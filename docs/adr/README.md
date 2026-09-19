@@ -31,7 +31,7 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0000 | Template | — | — |
 | 0001 | Native Swift/SwiftUI app on a Mac Catalyst target | Accepted | 2026-09-19 |
 | 0002 | Embedded SQLite as the only datastore | Accepted | 2026-09-19 |
-| 0003 | JSON events between actions with `{{ }}` template references | Accepted | 2026-09-19 |
+| 0003 | JSON events between actions, addressed by a small `{{ }}` template language | Accepted | 2026-09-19 |
 | 0004 | First-class step-reference autocomplete from real run data | Accepted | 2026-09-19 |
 | 0005 | Fixed set of 11 action types for MVP | Accepted | 2026-09-19 |
 | 0006 | Send to Flow: wait and fire-and-forget, with a call-depth limit | Accepted | 2026-09-19 |
@@ -40,7 +40,7 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0009 | Versioned Flow export format ships in MVP; community sharing deferred to phase 2 | Accepted | 2026-09-19 |
 | 0010 | macOS-only local notifications in MVP, channel-based for future push | Accepted | 2026-09-19 |
 | 0011 | Apache-2.0 license; no Mac App Store for MVP; dev-signed builds | Accepted | 2026-09-19 |
-| 0012 | Simple marketing site at end of MVP; open-core plus optional paid cloud services | Accepted | 2026-09-19 |
+| 0012 | Simple marketing site at end of MVP; open-core plus optional paid cloud services as the future business model | Accepted | 2026-09-19 |
 | 0013 | Phase 0 HTML/JS mockups before any SwiftUI canvas code | Accepted | 2026-09-19 |
 | 0014 | SQLite library choice | Proposed | 2026-09-19 |
 | 0015 | Canvas rendering strategy | Proposed | 2026-09-19 |
