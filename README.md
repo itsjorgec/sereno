@@ -35,10 +35,9 @@ open a file directly in Safari or Chrome:
 - `mockups/shared/` — shared tokens, node styling, theme toggle, and sample
   Flow/event/device data used by all of the above
 
-As of this writing, `mockups/shared/` exists; the four page mockups above are
-being built out page by page. Check `docs/PLAN.md` before assuming a given
-file exists. Once signed off, the resulting design spec will live at
-`docs/DESIGN.md` and becomes the source of truth for the Swift build.
+All four mockups are complete. The resulting design spec is
+[`docs/DESIGN.md`](docs/DESIGN.md), which becomes the source of truth for the
+Swift build once signed off; Appendix A there is a step-by-step review script.
 
 ## Why you must build from source
 
@@ -69,8 +68,7 @@ APP_NAME/
 │   CODE_OF_CONDUCT.md, SECURITY.md, CHANGELOG.md
 ├── docs/            — PRD, PLAN, DESIGN.md (draft), ADRs,       — exists (PRD.md, PLAN.md,
 │                       ARCHITECTURE.md, action/template reference    DESIGN.md draft)
-├── mockups/         — Phase 0 HTML/JS                          — exists (shared/ design kit;
-│                                                                   page mockups in progress)
+├── mockups/         — Phase 0 HTML/JS                          — exists (4 mockups + shared/ kit)
 ├── App/             — Xcode project, Catalyst target,          — not yet (Phase 1)
 │                       macOSBridge bundle, Local.xcconfig.example
 ├── Packages/        — FlowEngine, FlowStore, DeviceKit,        — not yet (Phase 1)

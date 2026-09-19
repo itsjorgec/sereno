@@ -31,12 +31,12 @@ Gate: Jorge reviews `docs/DESIGN.md` and says "go" before any Swift.
 | 0.4 | Mockup 01 — canvas editor | Opus | `mockups/01-canvas.html` | ☑ |
 | 0.5 | Mockup 02 — inspector + `{{` autocomplete | Opus | `mockups/02-inspector-autocomplete.html` | ☑ |
 | 0.6 | Mockup 03 — runs & events drawer | Sonnet | `mockups/03-run-and-events.html` | ☑ |
-| 0.7 | Mockup 04 — Flows list, devices, data, settings | Sonnet | `mockups/04-flows-list-and-devices.html` | ◐ |
+| 0.7 | Mockup 04 — Flows list, devices, data, settings | Sonnet | `mockups/04-flows-list-and-devices.html` | ☑ |
 | 0.8 | ADRs 0001–0013 from PRD §1 decision table | Sonnet | `docs/adr/*` | ☑ |
 | 0.9 | Repo hygiene: LICENSE, README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, CHANGELOG, .gitignore, .editorconfig | Sonnet | root files | ☑ |
-| 0.10 | Review every mockup against PRD §11 + brief; fix-up rounds | Fable | — | ☐ |
-| 0.11 | `docs/DESIGN.md`: tokens (both themes), node anatomy, interaction rules, animation timings, final keyboard map, every context-menu item, component list for Phase 1 issues | Fable (structure + review), Sonnet (fill from mockups) | `docs/DESIGN.md` | ☐ |
-| 0.12 | Checkpoint (a): Jorge reviews `DESIGN.md`, says "go" | Jorge | — | ⏸ |
+| 0.10 | Review every mockup against PRD §11 + brief; fix-up rounds | Fable | — | ☑ |
+| 0.11 | `docs/DESIGN.md`: tokens (both themes), node anatomy, interaction rules, animation timings, final keyboard map, every context-menu item, component list for Phase 1 issues | Fable (structure + review), Sonnet (fill from mockups) | `docs/DESIGN.md` | ☑ |
+| 0.12 | Checkpoint (a): Jorge reviews `DESIGN.md` (Appendix A has the review script), says "go" | Jorge | — | ⏸ waiting since 2026-09-19 |
 
 Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt) rather than `mockups/DESIGN.md`.
 

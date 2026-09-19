@@ -16,3 +16,10 @@ once it has a first release.
 - Phase 0 design kit (`mockups/shared/`): design tokens, node styling, theme
   toggle, and sample Flow/event/device data shared across the interactive
   HTML mockups.
+- Four interactive mockups (`mockups/01`–`04`): canvas editor, inspector with
+  `{{ }}` autocomplete, runs and events drawer, Flows list / devices / data /
+  settings.
+- `docs/DESIGN.md`: the design specification derived from the mockups.
+- ADRs 0001–0013 recording the PRD decision table; 0014–0015 proposed.
+- `docs/research/`: HomeKit / Catalyst constraint re-verification (2026-09-19).
+- `scripts/lint-mockups.py` and `scripts/screenshot-mockup.sh` for mockup review.
