@@ -26,17 +26,20 @@
   --warning-soft: rgba(255, 149, 0, 0.14);
   --danger-soft:  rgba(255, 59, 48, 0.12);
   --success-soft: rgba(52, 199, 89, 0.14);
+  --scrim: rgba(0, 0, 0, 0.28);  /* modal backdrop behind the help sheet */
 }
 :root[data-theme="dark"] {
   --warning-soft: rgba(255, 159, 10, 0.22);
   --danger-soft:  rgba(255, 69, 58, 0.20);
   --success-soft: rgba(48, 209, 88, 0.20);
+  --scrim: rgba(0, 0, 0, 0.50);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --warning-soft: rgba(255, 159, 10, 0.22);
     --danger-soft:  rgba(255, 69, 58, 0.20);
     --success-soft: rgba(48, 209, 88, 0.20);
+    --scrim: rgba(0, 0, 0, 0.50);
   }
 }
 
@@ -98,7 +101,10 @@ body { overflow: hidden; }
 .strip-item.is-selected { background: var(--accent); }
 .strip-item.is-selected .si-name,
 .strip-item.is-selected .si-sub { color: var(--text-on-accent); }
-.strip-item.is-selected .si-icon { background: rgba(255,255,255,0.22); color: var(--text-on-accent); }
+.strip-item.is-selected .si-icon {
+  background: color-mix(in srgb, var(--text-on-accent) 22%, transparent);
+  color: var(--text-on-accent);
+}
 .strip-item.is-disabled { opacity: 0.5; }
 .si-icon {
   flex: none; width: 22px; height: 22px; border-radius: var(--r-pill);
@@ -237,7 +243,7 @@ body { overflow: hidden; }
 }
 .switch::after {
   content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
-  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+  border-radius: 50%; background: var(--text-on-accent); box-shadow: 0 1px 2px rgba(0,0,0,0.3);
   transition: transform var(--t-fast) var(--ease);
 }
 .switch[aria-checked="true"] { background: var(--accent); }
@@ -525,7 +531,7 @@ body { overflow: hidden; }
 #pillpop .pp-meta { margin-top: 6px; font-size: var(--fs-sm); color: var(--text-secondary); }
 
 /* ========================= Help overlay / toast ========================= */
-.scrim { position: fixed; inset: 0; z-index: 200; background: rgba(0,0,0,0.28); display: none; }
+.scrim { position: fixed; inset: 0; z-index: 200; background: var(--scrim); display: none; }
 .scrim.is-open { display: grid; place-items: center; }
 .sheet {
   width: min(720px, 92vw); max-height: 82vh; overflow: auto;
@@ -828,6 +834,12 @@ function renderTemplate(str, ctx, slug) {
   return { typed: false, value: out, state: worst };
 }
 
+/* Per-viewer preferences. localStorage can be empty or throw (private window,
+   blocked site data, file://), so every access is guarded and has a default. */
+var LS_SAMPLE = 'appname.inspector.sampleOpen';
+function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
 /* ------------------------------------------------------------------ state */
 var state = {
   flow: clone(APP.FLOW),
@@ -837,7 +849,7 @@ var state = {
   test: null,                 /* { slug, ok, output, ms } */
   testing: false,
   failMode: false,            /* error demo toggle for fetch_weather */
-  sections: { sample: false, adv: true },
+  sections: { sample: lsGet(LS_SAMPLE, '1') !== '0', adv: true },
   treeQuery: '',
   treeOpen: { '': true },
   jsonRaw: {},                /* field key -> true when the raw editor is showing */
@@ -2210,7 +2222,11 @@ function renderSample(a) {
   h.type = 'button';
   h.setAttribute('aria-expanded', open ? 'true' : 'false');
   h.innerHTML = ICON.tw + '<span>Sample event</span><span class="count">last input · click a key to insert</span>';
-  h.addEventListener('click', function () { state.sections.sample = !open; render(); });
+  h.addEventListener('click', function () {
+    state.sections.sample = !open;
+    lsSet(LS_SAMPLE, state.sections.sample ? '1' : '0');
+    render();
+  });
   sec.appendChild(h);
   if (!open) return sec;
 
