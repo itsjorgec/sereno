@@ -285,9 +285,40 @@ Validated in `mockups/03-run-and-events.html`.
 - Colors: category stripes are never the only signal (icon + label always present). Contrast ≥ 4.5:1 for text on
   `surface*` in both themes.
 
-## 12. Component list for Phase 1 `[pending: review]`
+## 12. Component list for Phase 1
 
-One GitHub issue per component, labeled `component` and `good first issue` where appropriate.
+One GitHub issue per component, labeled `component`; ★ marks `good first issue` candidates (self-contained, SwiftUI,
+no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
+
+| # | Component | Scope | Depends on |
+|---|---|---|---|
+| 1 | `CanvasView` (UIKit) | `UIView` + `UIViewRepresentable` host; pan/zoom transform; hit-testing; marquee; alignment guides; snap; keyboard nav | ADR 0015 |
+| 2 | `NodeLayer` | `CALayer` per node: stripe, icon, name, subtitle, badge, footer, ports, states (§3) | 1 |
+| 3 | `EdgeLayer` | cached bezier paths, hit paths, on-path / error / running styles (§4) | 1 |
+| 4 | `ConnectionGesture` | port drag, valid-target highlight, drop-on-body, drop-on-empty → palette, ⌥-drag | 1–3 |
+| 5 | `SpliceGesture` | drag node onto edge → insert between | 1–3 |
+| 6 | `CanvasCommands` | undo/redo stack, coalescing, duplicate, delete-with-reconnect, clipboard JSON | FlowEngine model |
+| 7 | `AutoLayout` ★ | layered top-down layout, animated | pure function over the graph |
+| 8 | `Minimap` ★ | viewport thumbnail, click/drag | 1 |
+| 9 | `CommandPalette` ★ | ⌘K: fuzzy search over actions, Flows, devices, commands; find mode | SwiftUI |
+| 10 | `ContextMenus` ★ | node / edge / canvas / port / sidebar Flow menus (§6) via `UIContextMenuInteraction` | 1 |
+| 11 | `ActionTray` ★ | left rail of 11 types, drag to canvas | 1 |
+| 12 | `Toolbar` ★ | Flows popover, name, enabled, Run/Test/Share, zoom menu, theme | SwiftUI |
+| 13 | `Sidebar` ★ | source list: Flows (search, tags, status), Devices, Data, Runs | SwiftUI |
+| 14 | `Inspector` | header, slug validation, schema-generated form, footer (§8) | 15–18 |
+| 15 | `FieldControls` ★ | text, number+unit, switch, popup, chips, duration, device/capability/flow/credential pickers | SwiftUI |
+| 16 | `TemplateEditor` | monospace field with atomic pills, states, hover popover | FlowEngine template parser |
+| 17 | `ReferenceAutocomplete` | caret-anchored popover, tree navigation, filter list, declared-shape fallback | 16, sample events |
+| 18 | `JSONEditor` ★ | key/value editor with template string values, Raw JSON toggle | 15, 16 |
+| 19 | `RulesEditor` ★ | Condition rules rows, match all/any, live evaluation | 16 |
+| 20 | `SampleEventTree` ★ | JSON tree, search, copy-path / insert | 16 |
+| 21 | `RunsDrawer` | three panes, resize, filters, auto-select (§9) | SwiftUI |
+| 22 | `JSONViewer` ★ | tree/raw, search + highlight, collapse, copy, truncation marker | SwiftUI |
+| 23 | `RunPathHighlighter` | maps a Run onto node/edge states, live animation | 2, 3 |
+| 24 | `TestActionSheet` ★ | which input, run, result | 21 |
+| 25 | `HelpOverlay` ★ | keyboard map (§7) | SwiftUI |
+| 26 | `Theme` / `DesignTokens` ★ | Asset Catalog colors + `DesignTokens` enum mirroring §2 | — |
+| 27–33 | mockup 04 components | Devices table + detail + manual controls, Data tab grid + export, Settings panes (General, HomeKit health, Notifications, Webhook, Credentials, Advanced), first-launch permission + sleep warning | after 04 review |
 
 ## 13. Deviations from the PRD
 
