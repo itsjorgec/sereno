@@ -1,0 +1,46 @@
+# Architecture Decision Records
+
+This directory records the significant architectural decisions for APP_NAME, in [MADR](https://adr.github.io/madr/)-style format. It exists so a contributor can understand *why* the codebase looks the way it does without re-deriving it from the PRD or git history.
+
+Start with `docs/PRD.md` for full product context — these ADRs summarize and justify individual decisions from PRD §1 (the D1–D13 decisions log) and PRD §18 (open questions), not the product as a whole.
+
+## Numbering
+
+- ADRs are numbered sequentially with a 4-digit, zero-padded prefix: `0001`, `0002`, ...
+- `0000-template.md` is reserved for the template and is not itself a decision.
+- Numbers are never reused. A decision that changes gets a **new** ADR number; the old one is marked `Superseded by NNNN` rather than edited or deleted.
+- Filenames are `NNNN-kebab-case-slug.md`, where the slug is a short, descriptive title.
+
+## Status vocabulary
+
+| Status | Meaning |
+|---|---|
+| `Proposed` | Options and criteria are recorded, but the decision has not been made yet. |
+| `Accepted` | The decision is locked in and reflects the current design. |
+| `Deprecated` | The decision no longer applies and has not been replaced by a specific alternative ADR. |
+| `Superseded by NNNN` | The decision has been replaced by ADR `NNNN`, which should be read instead. |
+
+## Writing a new ADR
+
+Copy `0000-template.md` to the next available number, fill it in, and add a row to the index below. Keep each ADR short (150–400 words) — link to the PRD or other ADRs for detail rather than restating it.
+
+## Index
+
+| # | Title | Status | Date |
+|---|-------|--------|------|
+| 0000 | Template | — | — |
+| 0001 | Native Swift/SwiftUI app on a Mac Catalyst target | Accepted | 2026-09-19 |
+| 0002 | Embedded SQLite as the only datastore | Accepted | 2026-09-19 |
+| 0003 | JSON events between actions with `{{ }}` template references | Accepted | 2026-09-19 |
+| 0004 | First-class step-reference autocomplete from real run data | Accepted | 2026-09-19 |
+| 0005 | Fixed set of 11 action types for MVP | Accepted | 2026-09-19 |
+| 0006 | Send to Flow: wait and fire-and-forget, with a call-depth limit | Accepted | 2026-09-19 |
+| 0007 | HomeKit-only device backend, with a Device Abstraction Layer designed for more | Accepted | 2026-09-19 |
+| 0008 | MCP server deferred to phase 2, local stdio only | Accepted | 2026-09-19 |
+| 0009 | Versioned Flow export format ships in MVP; community sharing deferred to phase 2 | Accepted | 2026-09-19 |
+| 0010 | macOS-only local notifications in MVP, channel-based for future push | Accepted | 2026-09-19 |
+| 0011 | Apache-2.0 license; no Mac App Store for MVP; dev-signed builds | Accepted | 2026-09-19 |
+| 0012 | Simple marketing site at end of MVP; open-core plus optional paid cloud services | Accepted | 2026-09-19 |
+| 0013 | Phase 0 HTML/JS mockups before any SwiftUI canvas code | Accepted | 2026-09-19 |
+| 0014 | SQLite library choice | Proposed | 2026-09-19 |
+| 0015 | Canvas rendering strategy | Proposed | 2026-09-19 |
