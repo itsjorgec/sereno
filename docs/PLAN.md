@@ -28,7 +28,7 @@ Gate: Jorge reviews `docs/DESIGN.md` and says "go" before any Swift.
 | 0.1 | Init repo, move PRD to `docs/PRD.md` | Fable | `docs/PRD.md` | ☑ |
 | 0.2 | Re-verify PRD §3 HomeKit/Catalyst constraints against current Apple docs | Sonnet | `docs/research/2026-09-19-homekit-catalyst-verification.md` | ☑ |
 | 0.3 | Shared design kit: tokens, node anatomy, theme toggle, sample Flow/events/devices/runs, brief | Fable | `mockups/shared/*` | ☑ |
-| 0.4 | Mockup 01 — canvas editor | Opus | `mockups/01-canvas.html` | ◐ |
+| 0.4 | Mockup 01 — canvas editor | Opus | `mockups/01-canvas.html` | ☑ |
 | 0.5 | Mockup 02 — inspector + `{{` autocomplete | Opus | `mockups/02-inspector-autocomplete.html` | ☑ |
 | 0.6 | Mockup 03 — runs & events drawer | Sonnet | `mockups/03-run-and-events.html` | ◐ |
 | 0.7 | Mockup 04 — Flows list, devices, data, settings | Sonnet | `mockups/04-flows-list-and-devices.html` | ◐ |
