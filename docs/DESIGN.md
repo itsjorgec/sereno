@@ -330,3 +330,35 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | §11.5 ⌘F | implemented as the ⌘K palette in find mode | one search surface; mockup 01 |
 | §11.3 frames / notes | cut from MVP | PRD marks them stretch |
 | §7.2 A8 `timeout` | proposed: drop, use common `timeout_seconds` | duplicate field; awaiting Jorge |
+
+## Appendix A. Review script for checkpoint (a)
+
+Open the files directly in Safari (no build step). Each has a `?` overlay listing keys; ⌃ substitutes for ⌘ where
+the browser swallows a shortcut. Append `?theme=dark` or `?theme=light` to force a theme.
+
+**Exit test 1 — layout without the keyboard** (`mockups/01-canvas.html`)
+1. Toolbar zoom menu → reset; ⌘K → "Reset to the sample Flow" if needed, then delete everything with a marquee + ⌫.
+2. Drag "Device Event" from the tray onto the canvas. Drag from its output port into empty space → pick
+   "Condition" in the palette (auto-connects). Drag from the `true` port twice → "Device Action", "HTTP Request".
+3. Drag from HTTP Request's port → "Transform"; from Transform → "Store"; from Store → "Send to Flow".
+4. Drag from Device Action → "Notify" and → "Delay"; from Delay → "Device Action".
+5. Drag any node onto an edge to splice it; right-click canvas → Auto-layout; right-click a node → Duplicate,
+   then ⌫ it and confirm the edges reconnected. Toggle the theme.
+
+**Exit test 2 — configuration without the mouse** (`mockups/01-canvas.html` then `mockups/02-inspector-autocomplete.html`)
+1. In 01: ⇥ through the nodes in graph order, ↩ to enter the inspector, rename, ⎋ back, ⌘↑/⌘↓ to jump.
+2. In 02: ⇥ to the strip, ↑↓ to "Build reading", ⇥ into `template.temperature_c`, type `{{ fe`, ↩ to accept
+   `fetch_weather`, `.` to drill to `body.main.temp`, type ` | round: 1`, watch the pill resolve to `18.4 number`.
+3. Move to "Welcome home" and confirm the grey `fetch_weather` pill and the "branch did not execute" banner.
+4. Move to "After sunset?", add a rule with the keyboard, then "Test this action" (⇥ to the button, ↩).
+
+**Runs** (`mockups/03-run-and-events.html`): select the error run, the aborted run, the live run; search the JSON
+viewer; "Re-run with this event"; "Test this action" with simulate-failure on.
+
+**Everything else** (`mockups/04-flows-list-and-devices.html`): sidebar search + context menu, Devices table and
+detail with manual controls, "Create Flow from this device", Data tab export, Settings panes, and the
+first-launch states from the `?` overlay.
+
+Record findings as GitHub issues per `CONTRIBUTING.md`, or reply in the orchestration thread with
+"go" plus a list.
+
