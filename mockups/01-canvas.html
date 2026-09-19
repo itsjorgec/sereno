@@ -138,7 +138,6 @@ html, body { height: 100%; overflow: hidden; }
    Kept locally so this file renders the same before and after that change lands.
    Edge anchors are measured from the DOM, so either version is transparent. */
 .node-ports .port-error { position: absolute; left: auto; right: 20px; }
-.node.is-return .node-icon { box-shadow: 0 0 0 2px var(--accent); }
 .overlay-svg { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-overlay); overflow: hidden; }
 .guide { stroke: var(--accent); stroke-width: 1; }
 .marquee {
@@ -566,7 +565,9 @@ function portsHtml(a, connected) {
     out += '<div class="port port-out' + (connected.has(a.slug + '|' + p) ? ' is-connected' : '') + '" data-port="' + p + '" data-slug="' + a.slug + '" title="' + p + '">' +
       (ps.length > 1 ? '<span class="port-label">' + p + '</span>' : '') + '</div>';
   });
-  out += '<div class="port port-out port-error' + (connected.has(a.slug + '|error') ? ' is-connected' : '') + '" data-port="error" data-slug="' + a.slug + '" title="error"><span class="port-label">error</span></div>';
+  // Triggers get no error port: a trigger that never fires has no Run to route an
+  // error into, so PRD §7's "every action" covers the 8 actions only.
+  if (!isTrigger(a)) out += '<div class="port port-out port-error' + (connected.has(a.slug + '|error') ? ' is-connected' : '') + '" data-port="error" data-slug="' + a.slug + '" title="error"><span class="port-label">error</span></div>';
   return out;
 }
 function updateNodeEl(rec, connected) {
@@ -574,7 +575,6 @@ function updateNodeEl(rec, connected) {
   n.setAttribute('data-category', t.category);
   n.setAttribute('data-status', statusOf(a.slug));
   n.classList.toggle('is-disabled', a.enabled === false);
-  n.classList.toggle('is-return', flow.return_action === a.slug);
   n.style.transform = 'translate(' + a.position.x + 'px,' + a.position.y + 'px)';
   var icon = n.firstChild.firstChild;
   if (icon.getAttribute('data-t') !== a.type) { icon.innerHTML = t.icon; icon.setAttribute('data-t', a.type); }
@@ -733,8 +733,11 @@ function addNode(type, pt, name) {
 }
 function canConnect(from, port, to) {
   if (!from || !to || from === to) return false;
-  var ta = actionBy(to);
-  if (!ta || isTrigger(ta)) return false;
+  var fa = actionBy(from), ta = actionBy(to);
+  if (!fa || !ta) return false;
+  if (isTrigger(ta)) return false;                       // triggers have no input
+  if (port === 'error' && isTrigger(fa)) return false;   // triggers have no error port
+  if (port !== 'error' && (APP.ACTION_TYPES[fa.type].ports || ['default']).indexOf(port) < 0) return false;
   return !flow.edges.some(function (e) { return e.from === from && (e.port || 'default') === port && e.to === to; });
 }
 function connect(from, port, to) {
@@ -779,7 +782,7 @@ function duplicateSelection() {
     map[a.slug] = s; flow.actions.push(c); added.push(s);
   });
   flow.edges.slice().forEach(function (e) {
-    if (map[e.from] && map[e.to]) flow.edges.push({ id: newEdgeId(), from: map[e.from], port: e.port, to: map[e.to] });
+    if (map[e.from] && map[e.to]) connect(map[e.from], e.port || 'default', map[e.to]);
   });
   commit('duplicate', b); renderGraph(); select(added);
 }
@@ -894,7 +897,9 @@ function pasteJSON(text, at) {
     added.push(s);
   });
   (data.edges || []).forEach(function (e) {
-    if (map[e.from] && map[e.to]) flow.edges.push({ id: newEdgeId(), from: map[e.from], port: e.port || 'default', to: map[e.to] });
+    // connect() re-validates, so pasted JSON can never introduce an edge from a
+    // trigger's (non-existent) error port or from a port the source type lacks.
+    if (map[e.from] && map[e.to]) connect(map[e.from], e.port || 'default', map[e.to]);
   });
   if (!added.length) { toast('Nothing to paste'); return; }
   commit('paste', b); renderGraph(); select(added);
