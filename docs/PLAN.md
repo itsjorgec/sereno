@@ -6,6 +6,19 @@ Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jor
 Branching: orchestrator setup commits go to `main`; every subagent works on its own branch (`p0/<task>`) in a
 git worktree and is merged after review. Conventional commits.
 
+## Working rules (from the kickoff prompt, 2026-09-19)
+
+- Orchestrator plans, delegates, reviews, integrates. Own effort reserved for architecture, ADRs, canvas/engine design, template-language design, security review, final review of every PR.
+- Model policy: Fable for architecture/ADR review/canvas interaction design/security/final review; Opus for canvas mockup, autocomplete mockup, FlowEngine core, HomeKitAdapter, canvas UIView/CALayer, SQLite schema; Sonnet for mockups 03/04, README/CI/lint, tests for written specs, fixtures, SimulatedBackend, docs, marketing page, inspector forms.
+- Every subagent gets: PRD sections owned, allowed file paths, acceptance criteria, report format. Independent tasks run in parallel; no two subagents edit the same file concurrently.
+- Every non-trivial decision not in the PRD gets an ADR in `docs/adr/NNNN-title.md`.
+- Deviating from the PRD requires asking Jorge first.
+- Small conventional commits; PR-sized branches.
+- Tests: template parser at 100% coverage; `FlowEngine` and `FlowFormat` pass `swift test` without Catalyst or HomeKit.
+- Checkpoints (stop and wait for Jorge): (a) after `DESIGN.md`; (b) after package skeleton + CI green; (c) after the canvas perf prototype (PRD §18 Q2); (d) before the first HomeKit write to a real device.
+- Progress reports: TL;DR · what shipped · what's blocked · decisions needed. Bullets only.
+- App name stays `APP_NAME` until Jorge renames.
+
 ## Phase 0 — Design (PRD §4)
 
 Gate: Jorge reviews `docs/DESIGN.md` and says "go" before any Swift.
@@ -15,10 +28,10 @@ Gate: Jorge reviews `docs/DESIGN.md` and says "go" before any Swift.
 | 0.1 | Init repo, move PRD to `docs/PRD.md` | Fable | `docs/PRD.md` | ☑ |
 | 0.2 | Re-verify PRD §3 HomeKit/Catalyst constraints against current Apple docs | Sonnet | `docs/research/2026-09-19-homekit-catalyst-verification.md` | ◐ |
 | 0.3 | Shared design kit: tokens, node anatomy, theme toggle, sample Flow/events/devices/runs, brief | Fable | `mockups/shared/*` | ☑ |
-| 0.4 | Mockup 01 — canvas editor | Opus | `mockups/01-canvas.html` | ☐ |
-| 0.5 | Mockup 02 — inspector + `{{` autocomplete | Opus | `mockups/02-inspector-autocomplete.html` | ☐ |
-| 0.6 | Mockup 03 — runs & events drawer | Sonnet | `mockups/03-run-and-events.html` | ☐ |
-| 0.7 | Mockup 04 — Flows list, devices, data, settings | Sonnet | `mockups/04-flows-list-and-devices.html` | ☐ |
+| 0.4 | Mockup 01 — canvas editor | Opus | `mockups/01-canvas.html` | ◐ |
+| 0.5 | Mockup 02 — inspector + `{{` autocomplete | Opus | `mockups/02-inspector-autocomplete.html` | ◐ |
+| 0.6 | Mockup 03 — runs & events drawer | Sonnet | `mockups/03-run-and-events.html` | ◐ |
+| 0.7 | Mockup 04 — Flows list, devices, data, settings | Sonnet | `mockups/04-flows-list-and-devices.html` | ◐ |
 | 0.8 | ADRs 0001–0013 from PRD §1 decision table | Sonnet | `docs/adr/*` | ◐ |
 | 0.9 | Repo hygiene: LICENSE, README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, CHANGELOG, .gitignore, .editorconfig | Sonnet | root files | ◐ |
 | 0.10 | Review every mockup against PRD §11 + brief; fix-up rounds | Fable | — | ☐ |
