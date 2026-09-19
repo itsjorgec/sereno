@@ -60,7 +60,7 @@ No iOS app, no cloud sync, no accounts, no MCP, no community library UI, no dash
 
 ---
 
-## 3. Hard platform constraints (verified 2026-09; re-verify at project start)
+## 3. Hard platform constraints (verified 2026-09; re-verified 2026-09-19 — see `docs/research/2026-09-19-homekit-catalyst-verification.md`)
 
 **C1 — HomeKit on macOS is Mac Catalyst only.** Apple DTS: "HomeKit is an outlier in that it's supported on the Mac but only for Mac Catalyst apps." There is no AppKit-native HomeKit API. Consequence: the app is a Mac Catalyst target built with SwiftUI, using the `.mac` idiom ("Optimize interface for Mac") so controls render natively. An AppKit bundle loaded at runtime can provide `NSStatusItem` menu bar, `NSWindow` tweaks, etc. (established pattern in HomeClaw / HomeKitMCP open-source projects).
 
@@ -69,9 +69,9 @@ No iOS app, no cloud sync, no accounts, no MCP, no community library UI, no dash
 - Open-source users: build from source with their own Team ID (`Local.xcconfig`, gitignored). Document this prominently.
 - Non-developer public distribution: requires Mac App Store (sandboxed) — phase 3 decision. Design so sandboxing is not a rewrite (see §5.4).
 
-**C3 — Catalyst HomeKit lacks `addAndSetupAccessories`.** Users pair accessories in Apple Home; APP_NAME reads and controls only. Not a product problem.
+**C3 — Catalyst HomeKit lacks `addAndSetupAccessories`.** Users pair accessories in Apple Home; APP_NAME reads and controls only. Not a product problem. *Update 2026-09-19:* Apple's documentation lists `HMAccessorySetupManager` (the modern pairing API) as available on Mac Catalyst from 27.0 — unannounced and untested. MVP keeps "no device pairing" (§2.4); Phase 1 includes a time-boxed spike after checkpoint (b) to test it, and §2.4 is revisited only if the spike succeeds.
 
-**C4 — Always-on requirement.** Flows run only while the app process is alive. The Mac must be awake/on (or a dedicated Mac mini "hub"). App supports launch-at-login, menu-bar-resident mode, and warns if System Settings allow sleep. macOS 26 (Tahoe) removed the legacy Home architecture; assume the new architecture only. A HomeKit home hub (Apple TV/HomePod) is still recommended for remote and hub-dependent accessories.
+**C4 — Always-on requirement.** Flows run only while the app process is alive. The Mac must be awake/on (or a dedicated Mac mini "hub"). App supports launch-at-login, menu-bar-resident mode, and warns if System Settings allow sleep. The legacy Home architecture was retired by Apple in February 2026 across all platforms; assume the new architecture only (floor macOS 13.1; macOS 27 is current as of 2026-09-19). A HomeKit home hub (Apple TV/HomePod) is still recommended for remote and hub-dependent accessories.
 
 **C5 — HomeKit permission prompt.** First launch prompts for Home access; provide a recovery path (System Settings › Privacy & Security › HomeKit).
 

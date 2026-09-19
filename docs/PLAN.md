@@ -42,14 +42,8 @@ Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt)
 
 ## Decisions needed from Jorge
 
-- **PRD §3 C3 / §2.4 — pairing from the Mac may have become possible.** Apple's doc metadata (verified 2026-09-19,
-  `docs/research/2026-09-19-homekit-catalyst-verification.md`) lists `HMAccessorySetupManager` as available on
-  Mac Catalyst from 27.0. Unannounced, untested. Proposal: keep "no device pairing" as the MVP non-goal, add a
-  time-boxed spike to Phase 1 (after checkpoint (b)) and a note under C3. Needs your OK to edit the PRD.
-- **PRD §3 C4 wording.** "macOS 26 (Tahoe) removed the legacy Home architecture" is imprecise: Apple ended legacy
-  architecture support on 2026-02-10 across platforms (floor macOS 13.1), and macOS 27 is current as of
-  2026-09-14. Proposed text: "The legacy Home architecture was retired by Apple in February 2026; assume the new
-  architecture only (floor macOS 13.1)." Needs your OK to edit the PRD.
+Resolved 2026-09-19: PRD §3 C3 note and C4 wording (approved by Jorge, applied).
+
 
 - **Store `read` mode.** The kickoff message says the PRD was updated with a `read` mode; the committed PRD
   (§7.2 A6) has only `insert | upsert`. Proceeding with the committed text. Send the updated A6 text and I will
@@ -66,6 +60,7 @@ loopback default (§18 Q5).
 2. ADR 0014 SQLite library (lean GRDB); ADR 0015 canvas rendering after the perf prototype — checkpoint (c).
 3. FlowEngine model + template parser (100% coverage) + runner + scheduler; FlowFormat schema + codecs.
 4. SimulatedBackend; HomeKitAdapter — checkpoint (d) before first real write.
+   Spike (time-boxed, 1 day): `HMAccessorySetupManager` on Catalyst 27 — can the app pair accessories? (PRD §3 C3 update, approved 2026-09-19.)
 5. Actions: Condition, Transform, Delay, Send to Flow, Store, HTTP, Webhook, Notify.
 6. Canvas UI port from mockups; inspector; autocomplete; runs drawer; devices; data view.
 7. Export/import + mapping sheet; launch at login; menu-bar mode; diagnostics export.
