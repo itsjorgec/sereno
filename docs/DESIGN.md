@@ -1,6 +1,6 @@
 # APP_NAME — Design specification
 
-Status: **draft** — sections marked `[pending: NN]` are filled in after the corresponding mockup is reviewed.
+Status: **draft for review** — §10 and §12 are filled in after mockup 04 is reviewed.
 Source of truth for the SwiftUI/UIKit build (Phase 1). Derived from `docs/PRD.md` §11 and the Phase 0 mockups in
 `mockups/`. Tokens here are mirrored 1:1 by `mockups/shared/tokens.css` (Phase 0) and by the Asset Catalog +
 a `DesignTokens` enum in `FlowUI` (Phase 1). When this file and a mockup disagree, this file wins once it is signed off.
@@ -131,10 +131,42 @@ S-curve with a 60 pt minimum offset. 2 pt stroke `edge`; hover/selected `accent`
 edge `danger`; live run: 6/6 dash moving at 20 pt/s. Hit path 14 pt wide. Edge paths are cached per (from, to,
 positions) and invalidated only when an endpoint node moves.
 
-## 5. Canvas interactions (PRD §11.3, as finalized) `[pending: 01]`
+## 5. Canvas interactions (PRD §11.3, as finalized)
 
-The decided rules are in `mockups/shared/BRIEF.md` §4; this section will restate them with any changes discovered
-in mockup 01 and list the cut items.
+Validated in `mockups/01-canvas.html`.
+
+- **Pan:** plain wheel/trackpad scroll, space+drag, middle-drag. **Zoom:** ⌘+wheel and pinch, ⌘+/⌘− in 1.2× steps,
+  ⌘0 fit (24 pt padding, animated 240 ms, capped at 100% so small Flows don't balloon), ⌘⇧0 = 100%. Zoom is always
+  around the cursor; range 10%–300%. The toolbar shows the zoom percentage; clicking it opens Fit / 100% / 50% / 200%.
+- **Select:** click; ⇧click add/remove; drag-marquee on empty canvas (1 pt accent stroke, `accentSoft` fill); ⌘A.
+  Multi-select shows "N actions selected" in the inspector with bulk Enable / Disable / Delete.
+- **Move:** drag; ↑↓←→ nudge 1 pt, ⇧ = 10 pt; snap-to-grid 8 pt, on by default, toggled from the canvas menu,
+  bypassed while ⌥ is held. Smart alignment guides (1 pt accent lines against neighbor edges and centers) snap
+  within 6 pt at 100%.
+- **Connect:** drag from an output port; valid input ports scale 1.3× as the cursor approaches; drop on a node body
+  connects to its input; drop on empty canvas opens the Add Action palette at that point and auto-connects the new
+  node; ⌥-drag from a port does the same. A node cannot connect to itself; a trigger has no input port and no error
+  port; duplicate edges are ignored.
+- **Insert between:** dragging a node so its center is within 24 pt of an edge highlights the edge; release
+  splices A→B→C.
+- **Add:** ⌘K palette (560 pt wide, top at 16% of window height; fuzzy search grouped Actions / Flows / Devices /
+  Commands with right-aligned shortcut hints; ↑↓ ↩ ⎋); double-click on empty canvas opens the palette anchored to
+  that point; the left tray rail (44 pt) lists the 11 types grouped by category for drag-to-canvas.
+- **Find:** ⌘F opens the palette in find mode (results limited to this Flow's nodes; choosing one selects and
+  centers it). ⌘⇧F searches across Flows (Phase 1).
+- **Delete:** ⌫ removes the selection and reconnects through (A→B→C minus B = A→C); ⇧⌫ leaves the gap.
+- **Duplicate / clipboard:** ⌘D duplicates offset 24 pt. ⌘C/⌘X put export-format JSON on the clipboard
+  (`{ format, format_version, actions, edges }`, PRD §10 superset); ⌘V accepts a full export or a fragment and pastes
+  at the cursor with fresh unique slugs; pasting non-JSON text does nothing.
+- **Undo/redo:** ⌘Z / ⇧⌘Z for every graph and config change; typing in one field coalesces within 500 ms.
+- **Rename:** double-click the name (or ⌘L) → inline edit; ↩ commits, ⎋ cancels; slug auto-derives until edited.
+- **Flow return:** the node marked as the Flow's return shows a footer line "Flow return".
+- **Minimap:** bottom-right 180×120, hidden when the canvas is narrower than 600 pt; click to jump, drag the
+  viewport.
+- **Auto-layout:** ⇧⌥L, layered top-down, 340 pt column pitch, 140 pt row pitch, animated 240 ms.
+- **Cut from MVP:** frames (⌘G) and sticky notes (N) — PRD stretch items; ⌘⇧F across-Flows search is Phase 1.
+- **Performance note:** the DOM mockup remains usable at 500 nodes with transform-based pan/zoom, rAF-batched
+  drag, cached edge paths, and dirty-edge redraw; Phase 1 must meet PRD §11.11 with `CALayer`s (ADR 0015).
 
 ## 6. Context menus (PRD §11.4, complete list)
 
@@ -142,16 +174,36 @@ in mockup 01 and list the cut items.
 |---|---|
 | Node | Run from here `⌘R` · Test this action `⌘⇧R` — Edit name `⌘L` · Duplicate `⌘D` · Disable/Enable `⌘E` — Copy `⌘C` · Copy as JSON — Set as Flow return · Add note — Open device *(device types only)* — Delete `⌫` |
 | Edge | Insert action… — Delete edge |
-| Canvas | Add action… `⌘K` · Paste `⌘V` — Select all `⌘A` — Fit to screen `⌘0` · Auto-layout `⇧⌥L` — Toggle grid · Toggle minimap |
-| Port | Connect to… |
+| Canvas | Add action… `⌘K` · Paste `⌘V` — Select all `⌘A` — Fit to screen `⌘0` · Auto-layout `⇧⌥L` — ✓ Show grid · ✓ Snap to grid · ✓ Show minimap |
+| Port (output) | Connect to… (searchable list of valid targets) |
+| Port (input) | Connect to… · Disconnect all inputs |
 | Sidebar Flow | Run `⌘R` · Enable/Disable — Duplicate · Export… `⌘⇧E` — Rename · Delete |
 
-Grouping and separators are a Phase 0 decision (the PRD lists items only). `[pending: 01, 04]` may adjust.
+Grouping and separators are a Phase 0 decision (the PRD lists items only). Additions to PRD §11.4: "Snap to grid"
+(canvas) and "Disconnect all inputs" (input port). Items marked ✓ are checkmark toggles.
 
-## 7. Keyboard map (final) `[pending: 01, 02]`
+## 7. Keyboard map (final)
 
-Starts from PRD §11.5 plus canvas keys (⌘A ⌘D ⌘C ⌘V ⌘Z ⇧⌘Z ⌫ ⇧⌫ ⌘+ ⌘− ⌘0 ⌘⇧0 ⇧⌥L, arrows, space-drag).
-Browser-swallowed keys in the mockups (⌘N ⌘W ⌘Q ⌘,) are irrelevant in the app.
+| Keys | Action | | Keys | Action |
+|---|---|---|---|---|
+| ⌘K | Command palette / add action | | ⌘A | Select all |
+| ⌘N | New Flow | | ⌘D | Duplicate |
+| ⌘S | Save: bump version + snapshot | | ⌘C / ⌘X / ⌘V | Copy / cut / paste as JSON |
+| ⌘R | Run Flow now | | ⌘Z / ⇧⌘Z | Undo / redo |
+| ⌘⇧R | Test selected action with last event | | ⌫ / ⇧⌫ | Delete, reconnect through / keep gap |
+| ⌘E | Enable/disable selected | | ↑↓←→ / ⇧ | Nudge 1 pt / 10 pt |
+| ⌘J | Toggle runs drawer | | ⌘+ / ⌘− | Zoom in / out |
+| ⌘1 / ⌘2 | Toggle sidebar / inspector | | ⌘0 / ⌘⇧0 | Fit to screen / 100% |
+| ⌘F / ⌘⇧F | Find in Flow / across Flows | | ⇧⌥L | Auto-layout |
+| ⌘L | Rename selected node | | Space+drag | Pan |
+| ↩ | Focus inspector for selection | | ⌥+drag node | Ignore snap |
+| ⎋ | Deselect / close palette or menu / leave field | | ⌥+drag port | New connected node via palette |
+| ⇥ / ⇧⇥ | Next / previous node in graph order | | ⌘⇧E | Export Flow |
+| ⌘↑ / ⌘↓ | Jump upstream / downstream | | ⌘, | Settings |
+
+Inside the inspector: ⇥ moves between fields; `{{` opens autocomplete (↑↓ → ← ↩ ⇥ ⎋ as in §8); ⎋ returns focus to
+the canvas. All shortcuts also appear in the menu bar via `UIMenuBuilder`. Browser-swallowed keys in the mockups
+(⌘N ⌘W ⌘Q ⌘,) use ⌃ as a stand-in there only.
 
 ## 8. Inspector and reference autocomplete (PRD §11.6–11.7)
 
@@ -196,7 +248,31 @@ Validated in `mockups/02-inspector-autocomplete.html`.
 - **Template-language semantics surfaced by the mockup, to lock in the Phase 1 spec:** comparisons are numeric
   when both sides parse as numbers, otherwise string comparison; the mockup uses this so `18:51 >= 18:49` works.
 
-## 9. Runs and events drawer (PRD §11.8) `[pending: 03]`
+## 9. Runs and events drawer (PRD §11.8)
+
+Validated in `mockups/03-run-and-events.html`.
+
+- **Drawer:** bottom, default 260 pt, resizable by dragging its top edge, ⌘J toggles, height remembered. Three
+  panes: Runs (300 pt) · Steps (260 pt) · Event (flexible).
+- **Run row:** status glyph (✓ success `success`, ✕ error `danger`, spinner running `accent`, ⚠ aborted
+  `warning`), primary line = start time ("7:42 PM", "Yesterday 10:10 PM", "Sep 15, 10:03 PM"), secondary line =
+  trigger name · duration. The running run's duration ticks live. Filters: status chips (multi), date (Today / 7
+  days / All, default All), action type (types that executed in the run).
+- **Selecting a run** drives the canvas: executed nodes `.is-on-path`, others dimmed to 35%; edges on the path
+  `accent`; the edge into a failed node `danger`; an aborted step's incoming edge dashed `warning`; the live run's
+  active edge animated. Each node shows its execution status in the badge and its duration in a small label. A
+  failed node shows the error message in its footer; hovering the badge shows `code: message`.
+- **Steps pane:** the run's executions in graph order with status dot, name, duration. On run selection the
+  most relevant step is auto-selected: the failed step (Error tab), the aborted step, the running step, else the
+  last executed step (Output tab).
+- **Event pane:** Input / Output / Error tabs. JSON viewer: `json.*` colors, per-node collapse, expand/collapse
+  all, search that filters and highlights, click a value to copy it, click a key to copy `{{ slug.path }}`,
+  Tree/Raw toggle, payloads over 256 KB truncated with a "Show more" marker (PRD §9.1).
+- **Test this action:** from the toolbar, node menu, or Event pane; a sheet states which run's input is used;
+  the node badge pulses while running; the result (output or error event) replaces the Event pane. Test results
+  are not stored as executions of the run (Test ≠ Run, as in node-graph automation) and clear when another run is selected.
+- **Re-run with this event** clones the run's trigger event into a new run, which animates through the path and
+  is selected. The toolbar Run button does the same with a synthetic trigger event.
 
 ## 10. Sidebar, devices, data, settings (PRD §11.9, §9.3, §12) `[pending: 04]`
 
@@ -218,3 +294,8 @@ One GitHub issue per component, labeled `component` and `good first issue` where
 | PRD | Decision | Why |
 |---|---|---|
 | §4.1 `mockups/DESIGN.md` | file lives at `docs/DESIGN.md` | kickoff prompt |
+| §7 "error port on every action" | triggers have no error port (and no input port) | a trigger that fails to fire has no Run to route into |
+| §11.4 canvas menu | adds "Snap to grid"; input-port menu adds "Disconnect all inputs" | needed to expose §11.3 snap; mockup 01 |
+| §11.5 ⌘F | implemented as the ⌘K palette in find mode | one search surface; mockup 01 |
+| §11.3 frames / notes | cut from MVP | PRD marks them stretch |
+| §7.2 A8 `timeout` | proposed: drop, use common `timeout_seconds` | duplicate field; awaiting Jorge |
