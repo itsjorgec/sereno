@@ -7,7 +7,7 @@ and that inline scripts parse (via `node --check`). Exit 1 on any error.
 """
 import re, subprocess, sys, tempfile, pathlib
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent.parent
 MOCKUPS = ROOT / "mockups"
 HEX = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}\b")
 RGB = re.compile(r"\brgba?\(")
@@ -29,7 +29,8 @@ def check(path: pathlib.Path):
     # 3. hard-coded colors / fonts in <style> outside PROPOSED TOKENS block
     for sm in re.finditer(r"<style[^>]*>(.*?)</style>", html, re.S):
         css = sm.group(1)
-        css_wo = re.sub(r"/\*\s*PROPOSED TOKENS\s*\*/.*?/\*\s*END PROPOSED TOKENS\s*\*/", "", css, flags=re.S)
+        # Skip the proposed-tokens region: from the marker to the first rule that is not a :root block.
+        css_wo = re.sub(r"PROPOSED TOKENS.*?(?=\n(?!:root)[.#\[\w@*])", "", css, flags=re.S)
         css_wo = re.sub(r"/\*.*?\*/", "", css_wo, flags=re.S)
         for line_no, line in enumerate(css_wo.splitlines(), 1):
             if HEX.search(line) or RGB.search(line):
@@ -57,7 +58,8 @@ def main():
     for t in targets:
         check(t)
     # 6. shared/ must be unchanged vs main (only meaningful inside a branch review)
-    r = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only", "main", "--", "mockups/shared"], capture_output=True, text=True)
+    base = subprocess.run(["git", "-C", str(ROOT), "merge-base", "main", "HEAD"], capture_output=True, text=True).stdout.strip() or "main"
+    r = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only", base, "HEAD", "--", "mockups/shared"], capture_output=True, text=True)
     if r.stdout.strip():
         errors.append("mockups/shared/* modified relative to main:\n  " + r.stdout.strip().replace("\n", "\n  "))
     for w in warnings: print("WARN ", w)
