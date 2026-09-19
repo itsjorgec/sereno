@@ -1,0 +1,1445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Evening motion lights — Runs</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<link rel="stylesheet" href="shared/node.css">
+<style>
+/* PROPOSED TOKENS — not in shared/tokens.css, scoped to this mockup only */
+:root {
+  --scrim: rgba(0, 0, 0, 0.32);              /* modal/sheet backdrop */
+  --json-match-bg: color-mix(in srgb, var(--warning) 40%, transparent); /* search-match highlight */
+  --t-spin: 900ms;                            /* continuous spinner rotation; none of the base t-* tokens fit a loop */
+}
+:root[data-theme="dark"] { --scrim: rgba(0, 0, 0, 0.55); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --scrim: rgba(0, 0, 0, 0.55); }
+}
+
+/* ---------------------------------------------------------------- layout shell */
+html, body { overflow: hidden; }
+.app { display: flex; flex-direction: column; height: 100vh; }
+
+.toolbar {
+  flex: none; height: var(--toolbar-h); display: flex; align-items: center; justify-content: space-between;
+  padding: 0 var(--sp-3); border-bottom: 1px solid var(--border); background: var(--surface); gap: var(--sp-3);
+  -webkit-app-region: drag;
+}
+.toolbar-group { display: flex; align-items: center; gap: var(--sp-2); -webkit-app-region: no-drag; }
+.flow-name { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-semibold); min-width: 0; }
+.flow-name-icon { width: 16px; height: 16px; color: var(--text-secondary); flex: none; }
+.flow-name-icon svg { width: 16px; height: 16px; }
+.flow-name-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.flow-run-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.flow-run-dot.is-running { background: var(--accent); animation: node-pulse 1s var(--ease) infinite; }
+
+.btn {
+  height: 28px; padding: 0 var(--sp-3); border-radius: var(--r-control); border: 1px solid transparent;
+  background: transparent; color: var(--text-primary); font-size: var(--fs-md); font-weight: var(--fw-medium);
+  display: inline-flex; align-items: center; gap: 6px; cursor: default; transition: background var(--t-fast) var(--ease);
+}
+.btn:hover { background: var(--surface-hover); }
+.btn:active { background: var(--surface-active); }
+.btn-icon { width: 14px; height: 14px; display: inline-flex; }
+.btn-icon svg { width: 14px; height: 14px; }
+.btn-primary { background: var(--accent); color: var(--text-on-accent); }
+.btn-primary:hover { background: var(--accent); filter: brightness(1.08); }
+.btn-primary:active { filter: brightness(0.94); }
+.btn.icon-btn { width: 28px; padding: 0; justify-content: center; }
+.btn.icon-btn svg { width: 15px; height: 15px; }
+.btn[disabled], .btn[aria-disabled="true"] { opacity: 0.4; pointer-events: none; }
+.toolbar-sep { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+
+.main { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+
+/* ---------------------------------------------------------------- canvas */
+.canvas-wrap { flex: 1; min-height: 0; position: relative; overflow: hidden; cursor: grab; }
+.canvas-wrap.is-panning { cursor: grabbing; }
+.canvas-inner { position: absolute; top: 0; left: 0; width: 2000px; height: 1400px; transform-origin: 0 0; }
+.edges { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; }
+.canvas-zoom {
+  position: absolute; right: var(--sp-3); bottom: var(--sp-3); z-index: var(--z-overlay);
+  background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-control);
+  padding: 3px var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); box-shadow: var(--shadow-popover);
+  pointer-events: none; font-variant-numeric: tabular-nums;
+}
+.node-duration {
+  flex: none; font-size: var(--fs-xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums;
+  margin-left: 2px;
+}
+.node[data-status="pending"] .node-badge,
+.node[data-status="skipped"] .node-badge { background: transparent; border-color: var(--border-strong); }
+.node[data-status="aborted"] .node-badge { background: var(--warning); border-color: var(--warning); }
+.node.is-selected.is-on-path { box-shadow: var(--selection-ring), 0 0 0 4px var(--accent-soft), var(--shadow-node); }
+.node.is-test-running .node-badge { background: var(--accent); border-color: var(--accent); animation: node-pulse 1s var(--ease) infinite; }
+.node[data-teststatus="error"] .node-badge { background: var(--danger); border-color: var(--danger); }
+.edge.is-aborted { stroke: var(--warning); stroke-dasharray: 4 4; }
+
+/* ---------------------------------------------------------------- drawer */
+.drawer-handle {
+  flex: none; height: 6px; margin-top: -6px; position: relative; z-index: var(--z-overlay);
+  cursor: row-resize; background: transparent;
+}
+.drawer-handle:hover, .drawer-handle.is-dragging { background: var(--accent-soft); }
+.drawer {
+  flex: none; height: var(--drawer-h); display: flex; flex-direction: row; overflow: hidden;
+  border-top: 1px solid var(--border); background: var(--surface);
+}
+.drawer.is-collapsed { height: 0 !important; border-top-color: transparent; }
+.drawer-pane { display: flex; flex-direction: column; min-width: 0; border-right: 1px solid var(--border); }
+.drawer-pane:last-child { border-right: none; }
+.pane-runs { width: 300px; flex: none; }
+.pane-steps { width: 260px; flex: none; }
+.pane-detail { flex: 1; min-width: 0; }
+.pane-head {
+  flex: none; height: 32px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--border); font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em;
+}
+.pane-body { flex: 1; min-height: 0; overflow-y: auto; }
+.pane-empty { padding: var(--sp-4); font-size: var(--fs-sm); color: var(--text-tertiary); text-align: center; }
+
+/* filters */
+.runs-filters { flex: none; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.filter-row { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.chip {
+  height: 20px; padding: 0 7px; border-radius: var(--r-full); border: 1px solid var(--border);
+  background: var(--surface); font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text-secondary);
+  display: inline-flex; align-items: center; gap: 4px; cursor: default;
+}
+.chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; }
+.select-sm {
+  height: 22px; font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: var(--r-control);
+  background: var(--surface); color: var(--text-primary); padding: 0 4px; flex: 1; min-width: 0;
+}
+
+/* run rows */
+.run-row {
+  display: flex; align-items: flex-start; gap: var(--sp-2); padding: 7px var(--sp-3); cursor: default;
+  border-bottom: 1px solid var(--border); outline-offset: -2px;
+}
+.run-row:hover { background: var(--surface-hover); }
+.run-row[aria-selected="true"] { background: var(--accent-soft); }
+.run-status { flex: none; width: 14px; height: 14px; margin-top: 1px; display: grid; place-items: center; }
+.run-status svg { width: 13px; height: 13px; }
+.run-status.status-success { color: var(--success); }
+.run-status.status-error { color: var(--danger); }
+.run-status.status-running { color: var(--accent); }
+.run-status.status-aborted { color: var(--warning); }
+.run-main { flex: 1; min-width: 0; }
+.run-trigger { font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.run-meta { display: flex; gap: 6px; font-size: var(--fs-xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; margin-top: 1px; }
+.spinner { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--accent-soft); border-top-color: var(--accent); animation: spin var(--t-spin) linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* steps pane */
+.run-summary { flex: none; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.run-summary-status { display: flex; align-items: center; gap: 6px; font-weight: var(--fw-semibold); }
+.run-summary-meta { color: var(--text-tertiary); font-size: var(--fs-xs); margin-top: 2px; }
+.btn-rerun { margin-top: 6px; width: 100%; justify-content: center; }
+.step-row { display: flex; align-items: center; gap: 6px; padding: 5px var(--sp-3); cursor: default; }
+.step-row:hover { background: var(--surface-hover); }
+.step-row[aria-selected="true"] { background: var(--accent-soft); }
+.step-status { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: transparent; }
+.step-status.st-ok { background: var(--success); border-color: var(--success); }
+.step-status.st-error { background: var(--danger); border-color: var(--danger); }
+.step-status.st-running { background: var(--accent); border-color: var(--accent); animation: node-pulse 1s var(--ease) infinite; }
+.step-status.st-aborted { background: var(--warning); border-color: var(--warning); }
+.step-name { flex: 1; min-width: 0; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step-dur { flex: none; font-size: var(--fs-xs); color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+
+/* detail pane */
+.detail-head { flex: none; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
+.detail-title { display: flex; align-items: center; gap: 6px; }
+.detail-icon { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; background: color-mix(in srgb, var(--cat) 16%, transparent); color: var(--cat); flex: none; }
+.detail-icon svg { width: 12px; height: 12px; }
+.detail-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.detail-test-btn { flex: none; }
+.detail-slug { font-size: var(--fs-xs); color: var(--text-tertiary); font-family: var(--font-mono); margin-top: 2px; }
+.tabs { flex: none; display: flex; gap: 2px; padding: 0 var(--sp-3); border-bottom: 1px solid var(--border); }
+.tab {
+  height: 28px; padding: 0 10px; font-size: var(--fs-sm); color: var(--text-secondary); border-bottom: 2px solid transparent;
+  cursor: default; display: flex; align-items: center; gap: 4px;
+}
+.tab:hover { color: var(--text-primary); }
+.tab[aria-selected="true"] { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: var(--fw-medium); }
+.tab .tab-flag { width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
+.detail-toolbar { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px var(--sp-3); border-bottom: 1px solid var(--border); }
+.json-search {
+  flex: 1; height: 22px; font-size: var(--fs-xs); border: 1px solid var(--border); border-radius: var(--r-control);
+  background: var(--surface-sunken); color: var(--text-primary); padding: 0 6px;
+}
+.seg { display: flex; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; flex: none; }
+.seg button { height: 22px; padding: 0 8px; font-size: var(--fs-xs); background: var(--surface); color: var(--text-secondary); border: none; border-right: 1px solid var(--border); }
+.seg button:last-child { border-right: none; }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.icon-sm { flex: none; width: 22px; height: 22px; border-radius: var(--r-control); display: grid; place-items: center; color: var(--text-secondary); }
+.icon-sm:hover { background: var(--surface-hover); color: var(--text-primary); }
+.icon-sm svg { width: 13px; height: 13px; }
+.detail-body { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-2) var(--sp-3); font-family: var(--font-mono); font-size: 12px; }
+.detail-empty-tab { font-family: var(--font-ui); font-size: var(--fs-sm); color: var(--text-tertiary); padding: var(--sp-4) 0; text-align: center; }
+
+/* json tree */
+.json-tree { line-height: 1.6; }
+.json-row { position: relative; padding-left: calc(var(--depth, 0) * 14px); white-space: nowrap; }
+.json-row.is-hidden { display: none; }
+.json-toggle { width: 13px; height: 13px; display: inline-flex; vertical-align: -2px; color: var(--text-tertiary); border: none; background: none; padding: 0; cursor: default; }
+.json-toggle svg { width: 10px; height: 10px; transition: transform var(--t-fast) var(--ease); }
+.json-row.is-collapsed > .json-toggle svg { transform: rotate(-90deg); }
+.json-row.is-collapsed > .json-children, .json-row.is-collapsed > .json-close-line { display: none; }
+.json-key { color: var(--json-key); cursor: default; border-radius: 3px; padding: 0 1px; }
+.json-key:hover { background: var(--code-bg); text-decoration: underline dotted; }
+.json-punc { color: var(--text-tertiary); }
+.json-string { color: var(--json-string); }
+.json-number { color: var(--json-number); }
+.json-bool { color: var(--json-bool); }
+.json-null { color: var(--json-null); }
+.json-value { cursor: default; border-radius: 3px; padding: 0 1px; }
+.json-value:hover { background: var(--code-bg); }
+.json-bracket { color: var(--text-tertiary); }
+.json-count { color: var(--text-tertiary); font-size: 10px; margin-left: 2px; }
+.json-hl { background: var(--json-match-bg); border-radius: 2px; color: inherit; }
+.json-truncated { color: var(--text-tertiary); font-style: italic; }
+.json-showmore {
+  margin-left: 6px; font-family: var(--font-ui); font-size: var(--fs-xs); color: var(--accent); background: none;
+  border: none; padding: 0; cursor: default; text-decoration: underline;
+}
+.json-raw { white-space: pre-wrap; word-break: break-word; margin: 0; }
+.copy-flash { outline: 2px solid var(--success) !important; outline-offset: 1px; }
+
+/* toast */
+.toast-host { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: var(--z-palette); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+.toast {
+  background: var(--surface-raised); color: var(--text-primary); border: 1px solid var(--border); box-shadow: var(--shadow-popover);
+  border-radius: var(--r-control); padding: 6px 12px; font-size: var(--fs-sm); opacity: 0; transform: translateY(6px);
+  transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease);
+}
+.toast.is-visible { opacity: 1; transform: translateY(0); }
+
+/* context menu */
+.context-menu {
+  position: fixed; z-index: var(--z-popover); min-width: 220px; background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: var(--r-panel); box-shadow: var(--shadow-popover); padding: 4px; font-size: var(--fs-md);
+}
+.menu-item {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); padding: 5px 8px; border-radius: var(--r-control);
+  color: var(--text-primary); cursor: default;
+}
+.menu-item:hover:not([aria-disabled="true"]), .menu-item.is-focused:not([aria-disabled="true"]) { background: var(--accent); color: var(--text-on-accent); }
+.menu-item:hover:not([aria-disabled="true"]) .menu-shortcut, .menu-item.is-focused:not([aria-disabled="true"]) .menu-shortcut { color: var(--text-on-accent); opacity: 0.8; }
+.menu-item[aria-disabled="true"] { color: var(--text-tertiary); }
+.menu-shortcut { font-size: var(--fs-xs); color: var(--text-tertiary); }
+.menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
+
+/* sheet / overlays */
+.sheet-overlay, .help-overlay {
+  position: fixed; inset: 0; background: var(--scrim); z-index: var(--z-palette); display: flex; align-items: center; justify-content: center;
+}
+.sheet-overlay[hidden], .help-overlay[hidden] { display: none; }
+.sheet {
+  width: 420px; background: var(--surface-raised); border-radius: var(--r-panel); box-shadow: var(--shadow-popover); border: 1px solid var(--border);
+  display: flex; flex-direction: column;
+}
+.sheet-header { display: flex; align-items: center; justify-content: space-between; padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border); }
+.sheet-header h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.sheet-body { padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
+.field-label { font-size: var(--fs-sm); color: var(--text-secondary); display: block; margin-bottom: 4px; }
+.field-control { width: 100%; height: 26px; border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); color: var(--text-primary); padding: 0 6px; font-size: var(--fs-md); }
+.sheet-note { font-size: var(--fs-sm); color: var(--text-secondary); background: var(--surface-sunken); border-radius: var(--r-control); padding: var(--sp-2); margin: 0; }
+.checkbox-row { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.checkbox-row input { accent-color: var(--accent); }
+.checkbox-row.is-disabled { opacity: 0.45; }
+.sheet-status { font-size: var(--fs-sm); min-height: 18px; display: flex; align-items: center; gap: 6px; }
+.sheet-status.is-ok { color: var(--success); }
+.sheet-status.is-error { color: var(--danger); }
+.sheet-footer { display: flex; justify-content: flex-end; gap: 8px; padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--border); }
+
+/* help overlay */
+.help-card { width: 560px; max-height: 80vh; overflow-y: auto; background: var(--surface-raised); border-radius: var(--r-panel); box-shadow: var(--shadow-popover); border: 1px solid var(--border); }
+.help-section { padding: var(--sp-3) var(--sp-4); }
+.help-section + .help-section { border-top: 1px solid var(--border); }
+.help-section h3 { margin: 0 0 8px; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-secondary); }
+.help-row { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-size: var(--fs-sm); gap: var(--sp-3); }
+.help-row .help-note { color: var(--text-tertiary); font-size: var(--fs-xs); }
+.help-row.is-cut { opacity: 0.5; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="toolbar" role="toolbar" aria-label="Flow toolbar">
+    <div class="toolbar-group toolbar-left">
+      <div class="flow-name" id="flowRunDot">
+        <span class="flow-name-icon" id="flowIcon"></span>
+        <span class="flow-name-text">Evening motion lights</span>
+        <span class="flow-run-dot" id="flowLiveDot" title="A run is in progress"></span>
+      </div>
+    </div>
+    <div class="toolbar-group toolbar-right">
+      <button class="btn btn-primary" id="btnRun" title="Run Flow now (⌃R)"></button>
+      <button class="btn" id="btnTest" title="Test an action">Test</button>
+      <span class="toolbar-sep"></span>
+      <button class="btn icon-btn" data-theme-toggle aria-label="Switch appearance"></button>
+      <button class="btn icon-btn" id="btnHelp" aria-label="Help" title="Keyboard shortcuts (?)">?</button>
+    </div>
+  </header>
+
+  <main class="main">
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="canvas-inner" id="canvasInner">
+        <svg class="edges" id="edgesSvg" aria-hidden="true"></svg>
+        <div id="nodesLayer"></div>
+      </div>
+      <div class="canvas-zoom" id="zoomIndicator">100%</div>
+    </div>
+
+    <div class="drawer-handle" id="drawerHandle" role="separator" aria-orientation="horizontal" aria-label="Resize runs drawer" tabindex="0"></div>
+
+    <section class="drawer" id="drawer" aria-label="Runs and events">
+      <div class="drawer-pane pane-runs" id="paneRuns" tabindex="-1">
+        <div class="pane-head">Runs</div>
+        <div class="runs-filters">
+          <div class="filter-row" id="statusFilters" role="group" aria-label="Filter by status"></div>
+          <div class="filter-row">
+            <select class="select-sm" id="dateFilter" aria-label="Filter by date">
+              <option value="all">All dates</option>
+              <option value="today">Today</option>
+              <option value="7d">Last 7 days</option>
+            </select>
+            <select class="select-sm" id="typeFilter" aria-label="Filter by action type">
+              <option value="all">All types</option>
+            </select>
+          </div>
+        </div>
+        <div class="pane-body" id="runsList" role="listbox" aria-label="Run history"></div>
+      </div>
+
+      <div class="drawer-pane pane-steps" id="paneSteps" tabindex="-1">
+        <div class="pane-head">Steps</div>
+        <div class="run-summary" id="runSummary"></div>
+        <div class="pane-body" id="stepsList" role="listbox" aria-label="Run steps"></div>
+      </div>
+
+      <div class="drawer-pane pane-detail" id="paneDetail" tabindex="-1">
+        <div class="pane-head">Event</div>
+        <div id="detailEmpty" class="pane-empty" style="margin-top: 40px;">Select a node on the canvas or a step in the list to inspect its input, output, and error.</div>
+        <div id="detailContent" style="display: none; flex: 1; min-height: 0; display: flex; flex-direction: column;">
+          <div class="detail-head">
+            <div class="detail-title">
+              <span class="detail-icon" id="detailIcon"></span>
+              <span class="detail-name" id="detailName"></span>
+              <button class="btn detail-test-btn" id="detailTestBtn">Test this action</button>
+            </div>
+            <div class="detail-slug" id="detailSlug"></div>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Event data">
+            <button class="tab" id="tabInput" role="tab" aria-selected="false">Input</button>
+            <button class="tab" id="tabOutput" role="tab" aria-selected="false">Output</button>
+            <button class="tab" id="tabError" role="tab" aria-selected="false">Error<span class="tab-flag" id="tabErrorFlag" hidden></span></button>
+          </div>
+          <div class="detail-toolbar">
+            <input type="search" class="json-search" id="jsonSearch" placeholder="Search keys and values… (⌃F)" aria-label="Search JSON">
+            <button class="icon-sm" id="btnExpandAll" title="Expand all" aria-label="Expand all"></button>
+            <button class="icon-sm" id="btnCollapseAll" title="Collapse all" aria-label="Collapse all"></button>
+            <div class="seg" role="group" aria-label="View mode">
+              <button id="viewTree" aria-pressed="true">Tree</button>
+              <button id="viewRaw" aria-pressed="false">Raw</button>
+            </div>
+          </div>
+          <div class="detail-body" id="detailBody" role="tree"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="context-menu" id="ctxMenu" role="menu" hidden tabindex="-1"></div>
+<div class="toast-host" id="toastHost" aria-live="polite"></div>
+
+<div class="sheet-overlay" id="testOverlay" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="testSheetTitle">
+    <div class="sheet-header">
+      <h2 id="testSheetTitle">Test this action</h2>
+      <button class="btn icon-btn" id="testSheetClose" aria-label="Close"></button>
+    </div>
+    <div class="sheet-body">
+      <div>
+        <label class="field-label" for="testNodeSelect">Action</label>
+        <select class="field-control" id="testNodeSelect"></select>
+      </div>
+      <p class="sheet-note" id="testInputNote"></p>
+      <label class="checkbox-row" id="simulateFailureRow">
+        <input type="checkbox" id="simulateFailure">
+        Simulate failure <span style="color: var(--text-tertiary)">(Fetch weather only, in this mockup)</span>
+      </label>
+      <div class="sheet-status" id="testStatus"></div>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn" id="testSheetCancel">Cancel</button>
+      <button class="btn btn-primary" id="testSheetRun">Run test</button>
+    </div>
+  </div>
+</div>
+
+<div class="help-overlay" id="helpOverlay" hidden>
+  <div class="help-card" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="help-section">
+      <h3 id="helpTitle" style="font-size: var(--fs-lg); text-transform: none; color: var(--text-primary);">Keyboard shortcuts</h3>
+    </div>
+    <div class="help-section">
+      <h3>This mockup</h3>
+      <div id="helpLocal"></div>
+    </div>
+    <div class="help-section">
+      <h3>Full canvas keymap (PRD §11.5) — mostly not implemented here; the canvas is read-only</h3>
+      <div id="helpGlobal"></div>
+    </div>
+  </div>
+</div>
+
+<script src="shared/theme.js"></script>
+<script src="shared/sample-flow.js"></script>
+<script>
+(function () {
+  'use strict';
+  var ICONS = APP.ICONS;
+
+  // ---------------------------------------------------------------- constants
+  var ZOOM_MIN = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom-min')) || 0.10;
+  var ZOOM_MAX = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom-max')) || 3.00;
+  var GRID_DOT = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--grid-dot')) || 24;
+  var DRAWER_MIN = 140;
+
+  // ---------------------------------------------------------------- DOM refs
+  var $ = function (id) { return document.getElementById(id); };
+  var canvasWrap = $('canvasWrap'), canvasInner = $('canvasInner'), edgesSvg = $('edgesSvg'), nodesLayer = $('nodesLayer');
+  var zoomIndicator = $('zoomIndicator');
+  var drawer = $('drawer'), drawerHandle = $('drawerHandle');
+  var paneRuns = $('paneRuns'), paneSteps = $('paneSteps'), paneDetail = $('paneDetail');
+  var statusFiltersEl = $('statusFilters'), dateFilterEl = $('dateFilter'), typeFilterEl = $('typeFilter');
+  var runsListEl = $('runsList'), stepsListEl = $('stepsList'), runSummaryEl = $('runSummary');
+  var detailEmpty = $('detailEmpty'), detailContent = $('detailContent');
+  var detailIcon = $('detailIcon'), detailName = $('detailName'), detailSlug = $('detailSlug'), detailTestBtn = $('detailTestBtn');
+  var tabInput = $('tabInput'), tabOutput = $('tabOutput'), tabError = $('tabError'), tabErrorFlag = $('tabErrorFlag');
+  var jsonSearch = $('jsonSearch'), btnExpandAll = $('btnExpandAll'), btnCollapseAll = $('btnCollapseAll');
+  var viewTree = $('viewTree'), viewRaw = $('viewRaw'), detailBody = $('detailBody');
+  var ctxMenu = $('ctxMenu'), toastHost = $('toastHost');
+  var testOverlay = $('testOverlay'), testNodeSelect = $('testNodeSelect'), testInputNote = $('testInputNote');
+  var simulateFailureRow = $('simulateFailureRow'), simulateFailure = $('simulateFailure'), testStatus = $('testStatus');
+  var testSheetRun = $('testSheetRun'), testSheetCancel = $('testSheetCancel'), testSheetClose = $('testSheetClose');
+  var helpOverlay = $('helpOverlay'), helpLocal = $('helpLocal'), helpGlobal = $('helpGlobal');
+  var btnRun = $('btnRun'), btnTest = $('btnTest'), btnHelp = $('btnHelp'), flowIcon = $('flowIcon'), flowLiveDot = $('flowLiveDot');
+
+  flowIcon.innerHTML = ICONS.flow;
+  btnRun.innerHTML = '<span class="btn-icon">' + ICONS.run + '</span>Run';
+  btnExpandAll.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+  btnCollapseAll.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+  testSheetClose.innerHTML = ICONS.x;
+
+  // ---------------------------------------------------------------- state
+  var state = {
+    pan: { x: 0, y: 0 }, zoom: 1,
+    runs: (typeof structuredClone === 'function' ? structuredClone(APP.RUNS) : JSON.parse(JSON.stringify(APP.RUNS))),
+    selectedRunId: null,
+    selectedNodeSlug: null,
+    activeTab: 'output',
+    testOverride: null,         // { slug, status, input, output, error }
+    filters: { status: new Set(['success', 'error', 'running', 'aborted']), date: 'all', type: 'all' },
+    jsonViewMode: 'tree',
+    drawerOpen: true,
+    drawerHeight: parseInt(getComputedStyle(document.documentElement).getPropertyValue('--drawer-h')) || 260,
+    ctxMenuSlug: null,
+  };
+  var runById = function (id) { return state.runs.find(function (r) { return r.id === id; }); };
+  var selectedRun = function () { return state.selectedRunId ? runById(state.selectedRunId) : null; };
+  var execFor = function (run, slug) { return run ? run.executions.find(function (e) { return e.action_slug === slug; }) : null; };
+
+  // ---------------------------------------------------------------- query params
+  (function applyQueryParams() {
+    var q = new URLSearchParams(location.search);
+    var theme = q.get('theme');
+    if (theme === 'light' || theme === 'dark') Theme.set(theme, false);
+    var run = q.get('run');
+    if (run && runById(run)) state.selectedRunId = run;
+  })();
+  if (!state.selectedRunId) state.selectedRunId = state.runs[0].id;
+
+  // ---------------------------------------------------------------- utils
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  function highlightText(raw, q) {
+    var esc = escapeHtml(raw);
+    if (!q) return esc;
+    var escQ = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var re = new RegExp('(' + escQ + ')', 'ig');
+    return esc.replace(re, '<mark class="json-hl">$1</mark>');
+  }
+  function joinPath(parent, key, isIndex) {
+    if (isIndex) return parent + '[' + key + ']';
+    var safe = /^[a-zA-Z_]\w*$/.test(key);
+    if (!parent) return safe ? key : '["' + key + '"]';
+    return safe ? parent + '.' + key : parent + '["' + key + '"]';
+  }
+  function toast(msg) {
+    var el = document.createElement('div');
+    el.className = 'toast'; el.textContent = msg;
+    toastHost.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add('is-visible'); });
+    setTimeout(function () {
+      el.classList.remove('is-visible');
+      setTimeout(function () { el.remove(); }, 200);
+    }, 1600);
+  }
+  function copyText(text, label) {
+    function done() { toast('Copied ' + (label || '')); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(text); done(); });
+    } else { fallbackCopy(text); done(); }
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+  }
+  function fmtDur(ms) { return APP.fmtDur(ms); }
+  function fmtTime(iso) { return iso ? APP.fmtTime(iso) : '—'; }
+  function newRunId() {
+    var max = 0;
+    state.runs.forEach(function (r) { var n = parseInt((r.id.match(/(\d+)/) || [0, '0'])[1], 10); if (n > max) max = n; });
+    return 'run_' + String(max + 1).padStart(4, '0');
+  }
+  function cssEsc(s) { return window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, '\\$&'); }
+
+  // ---------------------------------------------------------------- canvas: nodes + edges
+  canvasWrap.classList.add('canvas-bg');
+
+  function nodeStatusInfo(action) {
+    var slug = action.slug;
+    if (state.testOverride && state.testOverride.slug === slug) {
+      return { status: state.testOverride.status, isTest: true,
+        footerText: state.testOverride.status === 'error' && state.testOverride.error ? state.testOverride.error.message : null };
+    }
+    var run = selectedRun(), ex = execFor(run, slug);
+    if (!ex) return { status: 'never' };
+    var footerText = null;
+    if ((ex.status === 'error' || ex.status === 'aborted') && ex.error) footerText = ex.error.message;
+    return { status: ex.status, ex: ex, footerText: footerText };
+  }
+  function badgeTitle(info) {
+    if (info.isTest) {
+      if (info.status === 'running') return 'Testing…';
+      if (info.status === 'error') return state.testOverride.error.code + ': ' + state.testOverride.error.message;
+      return 'Test result: ok';
+    }
+    switch (info.status) {
+      case 'ok': return 'Last run: ok' + (info.ex && info.ex.duration_ms != null ? ' · ' + fmtDur(info.ex.duration_ms) : '');
+      case 'error': return info.ex && info.ex.error ? (info.ex.error.code + ': ' + info.ex.error.message) : 'Last run: error';
+      case 'aborted': return info.ex && info.ex.error ? (info.ex.error.code + ': ' + info.ex.error.message) : 'Aborted';
+      case 'running': return 'Running…';
+      case 'skipped': return 'Skipped — branch not taken';
+      case 'pending': return 'Not yet run';
+      default: return 'Never run';
+    }
+  }
+
+  function renderNodes() {
+    nodesLayer.innerHTML = '';
+    APP.FLOW.actions.forEach(function (action) {
+      var type = APP.ACTION_TYPES[action.type];
+      var cat = APP.category(action);
+      var isTrigger = type.kind === 'trigger';
+      var info = nodeStatusInfo(action);
+      var el = document.createElement('div');
+      el.className = 'node';
+      el.dataset.category = cat;
+      el.dataset.slug = action.slug;
+      el.dataset.status = info.status || 'never';
+      if (info.isTest) el.dataset.teststatus = info.status;
+      el.style.left = action.position.x + 'px';
+      el.style.top = action.position.y + 'px';
+      el.tabIndex = 0;
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', action.name + ' — status ' + (info.status || 'never'));
+      if (action.slug === state.selectedNodeSlug) el.classList.add('is-selected');
+      var onPath = ['ok', 'error', 'running', 'aborted'].indexOf(info.status) !== -1;
+      el.classList.add(onPath ? 'is-on-path' : 'is-dimmed');
+      if (info.isTest && info.status === 'running') el.classList.add('is-test-running');
+
+      var subtitle = APP.subtitle(action);
+      var durText = info.ex && info.ex.duration_ms != null ? fmtDur(info.ex.duration_ms) : '';
+      el.innerHTML =
+        (isTrigger ? '' : '<div class="port port-in" data-port="in"></div>') +
+        '<div class="node-header">' +
+          '<div class="node-icon">' + type.icon + '</div>' +
+          '<div class="node-title">' +
+            '<div class="node-name">' + escapeHtml(action.name) + '</div>' +
+            '<div class="node-subtitle">' + escapeHtml(subtitle) + '</div>' +
+          '</div>' +
+          (durText ? '<div class="node-duration">' + durText + '</div>' : '') +
+          '<div class="node-badge" title="' + escapeHtml(badgeTitle(info)) + '"></div>' +
+        '</div>' +
+        (info.footerText ? '<div class="node-footer is-error">' + escapeHtml(info.footerText) + '</div>' : '') +
+        '<div class="node-ports"></div>';
+
+      var portsWrap = el.querySelector('.node-ports');
+      type.ports.forEach(function (p) {
+        var portEl = document.createElement('div');
+        portEl.className = 'port port-out'; portEl.dataset.port = p;
+        if (p !== 'default') {
+          var lbl = document.createElement('span'); lbl.className = 'port-label'; lbl.textContent = p; portEl.appendChild(lbl);
+        }
+        portsWrap.appendChild(portEl);
+      });
+      var errPort = document.createElement('div');
+      errPort.className = 'port port-out port-error'; errPort.dataset.port = 'error';
+      var errLbl = document.createElement('span'); errLbl.className = 'port-label'; errLbl.textContent = 'error'; errPort.appendChild(errLbl);
+      portsWrap.appendChild(errPort);
+
+      nodesLayer.appendChild(el);
+    });
+  }
+
+  function edgePath(from, to) {
+    var dy = to.y - from.y;
+    var off = Math.min(Math.max(Math.abs(dy) / 2, 40), 120);
+    if (dy < 0) off = Math.max(off, 60);
+    return 'M ' + from.x + ' ' + from.y + ' C ' + from.x + ' ' + (from.y + off) + ', ' + to.x + ' ' + (to.y - off) + ', ' + to.x + ' ' + to.y;
+  }
+  function edgeClassFor(edge) {
+    var run = selectedRun(), toEx = execFor(run, edge.to);
+    if (!toEx) return '';
+    if (toEx.status === 'running') return 'is-running';
+    if (toEx.status === 'ok') return 'is-on-path';
+    if (toEx.status === 'error') return 'is-error';
+    if (toEx.status === 'aborted') return 'is-aborted';
+    return '';
+  }
+  function updateEdges() {
+    requestAnimationFrame(function () {
+      var innerRect = canvasInner.getBoundingClientRect();
+      var scale = state.zoom;
+      function pointFor(slug, portName, isInput) {
+        var nodeEl = nodesLayer.querySelector('.node[data-slug="' + cssEsc(slug) + '"]');
+        if (!nodeEl) return null;
+        var portEl = isInput ? nodeEl.querySelector('.port-in') : nodeEl.querySelector('.port-out[data-port="' + cssEsc(portName) + '"]');
+        if (!portEl) {
+          if (isInput) { var r0 = nodeEl.getBoundingClientRect(); return { x: (r0.left + r0.width / 2 - innerRect.left) / scale, y: (r0.top - innerRect.top) / scale }; }
+          return null;
+        }
+        var r = portEl.getBoundingClientRect();
+        var cx = (r.left + r.width / 2 - innerRect.left) / scale;
+        var cy = isInput ? (r.top - innerRect.top) / scale : (r.bottom - innerRect.top) / scale;
+        return { x: cx, y: cy };
+      }
+      var parts = [];
+      APP.FLOW.edges.forEach(function (edge) {
+        var from = pointFor(edge.from, edge.port, false);
+        var to = pointFor(edge.to, null, true);
+        if (!from || !to) return;
+        var d = edgePath(from, to);
+        var cls = edgeClassFor(edge);
+        parts.push('<path class="edge-hit" d="' + d + '"></path>');
+        parts.push('<path class="edge ' + cls + '" d="' + d + '"></path>');
+      });
+      edgesSvg.innerHTML = parts.join('');
+    });
+  }
+  function renderCanvas() { renderNodes(); updateEdges(); }
+
+  function applyTransform() {
+    canvasInner.style.transform = 'translate(' + state.pan.x + 'px,' + state.pan.y + 'px) scale(' + state.zoom + ')';
+    zoomIndicator.textContent = Math.round(state.zoom * 100) + '%';
+    var dot = GRID_DOT * state.zoom;
+    canvasWrap.style.backgroundSize = dot + 'px ' + dot + 'px';
+    canvasWrap.style.backgroundPosition = state.pan.x + 'px ' + state.pan.y + 'px';
+    updateEdges();
+  }
+
+  function fitToView() {
+    var xs = APP.FLOW.actions.map(function (a) { return a.position.x; });
+    var ys = APP.FLOW.actions.map(function (a) { return a.position.y; });
+    var minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs) + 280;
+    var minY = Math.min.apply(null, ys), maxY = Math.max.apply(null, ys) + 130;
+    var pad = 48;
+    var w = (maxX - minX) + pad * 2, h = (maxY - minY) + pad * 2;
+    var rect = canvasWrap.getBoundingClientRect();
+    var z = Math.min(rect.width / w, rect.height / h);
+    z = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+    state.zoom = z;
+    state.pan.x = (rect.width - w * z) / 2 - (minX - pad) * z;
+    state.pan.y = (rect.height - h * z) / 2 - (minY - pad) * z;
+    applyTransform();
+  }
+
+  // ---------------------------------------------------------------- pan / zoom interactions
+  var panning = false, panStart = null, panOrigin = null;
+  canvasWrap.addEventListener('mousedown', function (e) {
+    if (e.target.closest('.node')) return;
+    if (e.button !== 0) return;
+    panning = true; panStart = { x: e.clientX, y: e.clientY }; panOrigin = { x: state.pan.x, y: state.pan.y };
+    canvasWrap.classList.add('is-panning');
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', function (e) {
+    if (!panning) return;
+    requestAnimationFrame(function () {
+      if (!panning) return;
+      state.pan.x = panOrigin.x + (e.clientX - panStart.x);
+      state.pan.y = panOrigin.y + (e.clientY - panStart.y);
+      applyTransform();
+    });
+  });
+  window.addEventListener('mouseup', function () { panning = false; canvasWrap.classList.remove('is-panning'); });
+
+  canvasWrap.addEventListener('wheel', function (e) {
+    e.preventDefault();
+    if (e.metaKey || e.ctrlKey) {
+      var rect = canvasWrap.getBoundingClientRect();
+      var cx = e.clientX - rect.left, cy = e.clientY - rect.top;
+      var contentX = (cx - state.pan.x) / state.zoom, contentY = (cy - state.pan.y) / state.zoom;
+      var factor = Math.exp(-e.deltaY * 0.0015);
+      state.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, state.zoom * factor));
+      state.pan.x = cx - contentX * state.zoom;
+      state.pan.y = cy - contentY * state.zoom;
+    } else {
+      state.pan.x -= e.deltaX; state.pan.y -= e.deltaY;
+    }
+    applyTransform();
+  }, { passive: false });
+
+  // ---------------------------------------------------------------- run list + filters
+  var STATUS_META = {
+    success: { label: 'Success', color: 'var(--success)' },
+    error: { label: 'Error', color: 'var(--danger)' },
+    running: { label: 'Running', color: 'var(--accent)' },
+    aborted: { label: 'Aborted', color: 'var(--warning)' },
+  };
+  Object.keys(STATUS_META).forEach(function (key) {
+    var chip = document.createElement('button');
+    chip.className = 'chip'; chip.dataset.status = key;
+    chip.setAttribute('aria-pressed', state.filters.status.has(key) ? 'true' : 'false');
+    chip.innerHTML = '<span class="dot" style="background:' + STATUS_META[key].color + '"></span>' + STATUS_META[key].label;
+    chip.addEventListener('click', function () {
+      if (state.filters.status.has(key)) state.filters.status.delete(key); else state.filters.status.add(key);
+      chip.setAttribute('aria-pressed', state.filters.status.has(key) ? 'true' : 'false');
+      renderRunList();
+    });
+    statusFiltersEl.appendChild(chip);
+  });
+  dateFilterEl.addEventListener('change', function () { state.filters.date = dateFilterEl.value; renderRunList(); });
+  var actionTypesInFlow = Array.from(new Set(APP.FLOW.actions.map(function (a) { return a.type; })));
+  actionTypesInFlow.forEach(function (t) {
+    var opt = document.createElement('option'); opt.value = t; opt.textContent = APP.ACTION_TYPES[t].label;
+    typeFilterEl.appendChild(opt);
+  });
+  typeFilterEl.addEventListener('change', function () { state.filters.type = typeFilterEl.value; renderRunList(); });
+
+  function filteredRuns() {
+    return state.runs.filter(function (r) {
+      if (!state.filters.status.has(r.status)) return false;
+      if (state.filters.date !== 'all') {
+        var started = new Date(r.started_at), now = new Date();
+        if (state.filters.date === 'today') { if (started.toDateString() !== now.toDateString()) return false; }
+        else if (state.filters.date === '7d') { var diff = (now - started) / 86400000; if (diff > 7 || diff < 0) return false; }
+      }
+      if (state.filters.type !== 'all') {
+        var ex = r.executions.find(function (e) { var a = APP.actionBySlug(APP.FLOW, e.action_slug); return a && a.type === state.filters.type; });
+        if (!ex || ex.status === 'skipped' || ex.status === 'pending') return false;
+      }
+      return true;
+    });
+  }
+
+  function statusIconSvg(status) {
+    if (status === 'running') return '<span class="spinner"></span>';
+    if (status === 'success') return ICONS.check;
+    if (status === 'error') return ICONS.x;
+    if (status === 'aborted') return ICONS.alert;
+    return '';
+  }
+
+  function runRowHtml(run) {
+    var trig = APP.actionBySlug(APP.FLOW, run.trigger_action_slug);
+    var selected = run.id === state.selectedRunId;
+    return '<div class="run-row" role="option" tabindex="-1" data-run-id="' + run.id + '" aria-selected="' + selected + '">' +
+      '<span class="run-status status-' + run.status + '">' + statusIconSvg(run.status) + '</span>' +
+      '<span class="run-main">' +
+        '<span class="run-trigger">' + escapeHtml(trig ? trig.name : run.trigger_action_slug) + '</span>' +
+        '<span class="run-meta"><span>' + fmtTime(run.started_at) + '</span><span data-run-dur="' + run.id + '">' + fmtDur(liveDuration(run)) + '</span></span>' +
+      '</span>' +
+    '</div>';
+  }
+  function renderRunList() {
+    var visible = filteredRuns();
+    runsListEl.innerHTML = visible.length ? visible.map(runRowHtml).join('') : '<div class="pane-empty">No runs match these filters.</div>';
+    Array.prototype.forEach.call(runsListEl.querySelectorAll('.run-row'), function (row) {
+      row.addEventListener('click', function () { selectRun(row.dataset.runId); });
+    });
+    updateFlowLiveDot();
+  }
+  function updateFlowLiveDot() {
+    var isLive = state.runs.some(function (r) { return r.status === 'running'; });
+    flowLiveDot.classList.toggle('is-running', isLive);
+    flowLiveDot.title = isLive ? 'A run is in progress' : '';
+  }
+
+  function selectRun(id) {
+    if (!runById(id)) return;
+    state.selectedRunId = id;
+    state.selectedNodeSlug = null;
+    state.testOverride = null;
+    hideDetail();
+    Array.prototype.forEach.call(runsListEl.querySelectorAll('.run-row'), function (row) {
+      row.setAttribute('aria-selected', row.dataset.runId === id ? 'true' : 'false');
+    });
+    renderSteps();
+    renderCanvas();
+  }
+
+  // ---------------------------------------------------------------- live duration ticking
+  var simClocks = {}; // runId -> performance.now() at moment it became "live"
+  function liveDuration(run) {
+    if (run.status !== 'running') return run.duration_ms;
+    var base = simClocks[run.id] != null ? simClocks[run.id] : performance.now();
+    return Math.round(performance.now() - base);
+  }
+  setInterval(function () {
+    state.runs.forEach(function (r) {
+      if (r.status !== 'running') return;
+      var el = runsListEl.querySelector('[data-run-dur="' + r.id + '"]');
+      if (el) el.textContent = fmtDur(liveDuration(r));
+    });
+  }, 1000);
+
+  // ---------------------------------------------------------------- steps pane (middle)
+  function stepStatusClass(st) { return st === 'ok' ? 'st-ok' : st === 'error' ? 'st-error' : st === 'running' ? 'st-running' : st === 'aborted' ? 'st-aborted' : ''; }
+  function renderSteps() {
+    var run = selectedRun();
+    if (!run) { runSummaryEl.innerHTML = ''; stepsListEl.innerHTML = ''; return; }
+    var trig = APP.actionBySlug(APP.FLOW, run.trigger_action_slug);
+    runSummaryEl.innerHTML =
+      '<div class="run-summary-status"><span class="run-status status-' + run.status + '" style="width:12px;height:12px;">' + statusIconSvg(run.status) + '</span>' +
+      ' ' + (run.status.charAt(0).toUpperCase() + run.status.slice(1)) + '</div>';
+    var metaLine = document.createElement('div');
+    metaLine.className = 'run-summary-meta';
+    metaLine.textContent = run.id + ' · triggered by ' + (trig ? trig.name : run.trigger_action_slug) + ' · ' + fmtTime(run.started_at);
+    runSummaryEl.appendChild(metaLine);
+    var rerunBtn = document.createElement('button');
+    rerunBtn.className = 'btn btn-rerun'; rerunBtn.id = 'btnRerun'; rerunBtn.textContent = 'Re-run with this event';
+    rerunBtn.addEventListener('click', function () { reRunWithEvent(run); });
+    runSummaryEl.appendChild(rerunBtn);
+
+    var order = APP.graphOrder(APP.FLOW);
+    stepsListEl.innerHTML = order.map(function (slug) {
+      var ex = execFor(run, slug);
+      var action = APP.actionBySlug(APP.FLOW, slug);
+      if (!ex || !action) return '';
+      var sel = slug === state.selectedNodeSlug;
+      return '<div class="step-row" role="option" tabindex="-1" data-slug="' + slug + '" aria-selected="' + sel + '">' +
+        '<span class="step-status ' + stepStatusClass(ex.status) + '"></span>' +
+        '<span class="step-name">' + escapeHtml(action.name) + '</span>' +
+        '<span class="step-dur">' + (ex.duration_ms != null ? fmtDur(ex.duration_ms) : '—') + '</span>' +
+      '</div>';
+    }).join('');
+    Array.prototype.forEach.call(stepsListEl.querySelectorAll('.step-row'), function (row) {
+      row.addEventListener('click', function () { selectNode(row.dataset.slug); });
+    });
+  }
+
+  // ---------------------------------------------------------------- run simulation
+  function cloneTemplateRun(sourceId, newId, startedAtIso) {
+    var src = runById(sourceId);
+    var clone = (typeof structuredClone === 'function' ? structuredClone(src) : JSON.parse(JSON.stringify(src)));
+    clone.id = newId; clone.status = 'running'; clone.started_at = startedAtIso; clone.finished_at = null; clone.duration_ms = null; clone.error = null;
+    clone.executions.forEach(function (e) {
+      e.id = newId + '_' + e.action_slug; e.status = 'pending'; e.started_at = null; e.finished_at = null; e.duration_ms = null;
+    });
+    return clone;
+  }
+  function computeRunStatus(run) {
+    var hasAbort = run.executions.some(function (e) { return e.status === 'aborted'; });
+    var hasError = run.executions.some(function (e) { return e.status === 'error'; });
+    if (hasAbort) return 'aborted';
+    if (hasError) return 'error';
+    return 'success';
+  }
+  function animateFreshRun(run, totalMs) {
+    var template = runById('run_0192'); // canonical full-success run: target statuses
+    var order = APP.graphOrder(APP.FLOW).filter(function (slug) {
+      var t = execFor(template, slug);
+      return t && t.status !== 'skipped';
+    });
+    var stepMs = totalMs / order.length;
+    simClocks[run.id] = performance.now();
+    order.forEach(function (slug, i) {
+      var ex = execFor(run, slug), tEx = execFor(template, slug);
+      setTimeout(function () {
+        ex.status = 'running'; ex.started_at = new Date().toISOString();
+        refreshAfterSim(run);
+        setTimeout(function () {
+          ex.status = tEx.status; ex.output = tEx.output; ex.error = tEx.error;
+          ex.duration_ms = tEx.duration_ms; ex.finished_at = new Date().toISOString();
+          if (i === order.length - 1) {
+            run.status = computeRunStatus(run);
+            run.finished_at = new Date().toISOString();
+            run.duration_ms = Math.round(performance.now() - simClocks[run.id]);
+            delete simClocks[run.id];
+          }
+          refreshAfterSim(run);
+        }, stepMs * 0.6);
+      }, i * stepMs);
+    });
+  }
+  function refreshAfterSim(run) {
+    renderRunList();
+    if (state.selectedRunId === run.id) { renderSteps(); renderCanvas(); if (state.selectedNodeSlug) renderDetail(); }
+  }
+  function startNewRun(sourceId) {
+    var id = newRunId();
+    var run = cloneTemplateRun(sourceId, id, new Date().toISOString());
+    state.runs.unshift(run);
+    state.selectedRunId = id;
+    state.selectedNodeSlug = null;
+    state.testOverride = null;
+    hideDetail();
+    renderRunList(); renderSteps(); renderCanvas();
+    animateFreshRun(run, 3000);
+  }
+  function reRunWithEvent(run) { startNewRun('run_0192'); }
+
+  // ---------------------------------------------------------------- node selection + detail pane
+  var truncationRevealed = {}; // path -> true, reset per node/tab render
+
+  function selectNode(slug) {
+    state.selectedNodeSlug = slug;
+    var run = selectedRun();
+    var ex = execFor(run, slug);
+    if (state.testOverride && state.testOverride.slug === slug) {
+      state.activeTab = state.testOverride.status === 'error' ? 'error' : 'output';
+    } else if (ex && (ex.status === 'error' || ex.status === 'aborted')) {
+      state.activeTab = 'error';
+    } else {
+      state.activeTab = 'output';
+    }
+    truncationRevealed = {};
+    Array.prototype.forEach.call(nodesLayer.querySelectorAll('.node'), function (n) { n.classList.toggle('is-selected', n.dataset.slug === slug); });
+    Array.prototype.forEach.call(stepsListEl.querySelectorAll('.step-row'), function (r) { r.setAttribute('aria-selected', r.dataset.slug === slug ? 'true' : 'false'); });
+    showDetail(); renderDetail();
+  }
+  function hideDetail() {
+    state.selectedNodeSlug = null;
+    detailEmpty.style.display = ''; detailContent.style.display = 'none';
+    Array.prototype.forEach.call(nodesLayer.querySelectorAll('.node.is-selected'), function (n) { n.classList.remove('is-selected'); });
+    Array.prototype.forEach.call(stepsListEl.querySelectorAll('.step-row[aria-selected="true"]'), function (r) { r.setAttribute('aria-selected', 'false'); });
+  }
+  function showDetail() { detailEmpty.style.display = 'none'; detailContent.style.display = 'flex'; }
+
+  function currentDetailData() {
+    var slug = state.selectedNodeSlug;
+    if (!slug) return null;
+    var action = APP.actionBySlug(APP.FLOW, slug);
+    var run = selectedRun();
+    var ex = execFor(run, slug);
+    if (state.testOverride && state.testOverride.slug === slug) {
+      return { action: action, input: state.testOverride.input, output: state.testOverride.output, error: state.testOverride.error, status: state.testOverride.status, isTest: true };
+    }
+    return { action: action, input: ex ? ex.input : null, output: ex ? ex.output : null, error: ex ? ex.error : null, status: ex ? ex.status : 'never' };
+  }
+
+  function renderDetail() {
+    var data = currentDetailData();
+    if (!data) return;
+    var action = data.action, type = APP.ACTION_TYPES[action.type], cat = APP.category(action);
+    detailIcon.style.color = 'var(--cat-' + cat + ')';
+    detailIcon.style.background = 'color-mix(in srgb, var(--cat-' + cat + ') 16%, transparent)';
+    detailIcon.innerHTML = type.icon;
+    detailName.textContent = action.name;
+    detailSlug.textContent = action.slug;
+    tabErrorFlag.hidden = !data.error;
+
+    Array.prototype.forEach.call([tabInput, tabOutput, tabError], function (t) { t.setAttribute('aria-selected', 'false'); });
+    ({ input: tabInput, output: tabOutput, error: tabError })[state.activeTab].setAttribute('aria-selected', 'true');
+
+    renderTreeOrRaw();
+  }
+
+  function renderTreeOrRaw() {
+    var data = currentDetailData();
+    if (!data) return;
+    jsonSearch.value = '';
+    var tab = state.activeTab;
+    var value = tab === 'input' ? data.input : tab === 'output' ? data.output : data.error;
+    var slug = data.action.slug;
+
+    if (value == null) {
+      var msg = tab === 'error' ? 'No error for this execution.' :
+        tab === 'output' ? (data.status === 'pending' ? 'This step has not run yet.' : data.status === 'skipped' ? 'This step was skipped — its branch was not taken.' : data.status === 'running' ? 'Running…' : 'No output.') :
+        'No input recorded.';
+      detailBody.innerHTML = '<div class="detail-empty-tab">' + escapeHtml(msg) + '</div>';
+      return;
+    }
+    if (state.jsonViewMode === 'raw') {
+      detailBody.innerHTML = '<pre class="json-raw">' + highlightRawJson(JSON.stringify(value, null, 2)) + '</pre>';
+    } else {
+      var basePrefix = tab === 'input' ? '' : slug;
+      var root = document.createElement('div');
+      root.className = 'json-tree'; root.setAttribute('role', 'tree');
+      buildJsonRows(root, value, '', 0, basePrefix, { fakeTruncate: tab === 'output' && slug === 'fetch_weather' });
+      detailBody.innerHTML = '';
+      detailBody.appendChild(root);
+    }
+  }
+
+  function highlightRawJson(json) {
+    var esc = escapeHtml(json);
+    return esc.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g, function (m) {
+      var cls = 'json-number';
+      if (/^"/.test(m)) cls = /:$/.test(m) ? 'json-key' : 'json-string';
+      else if (/true|false/.test(m)) cls = 'json-bool';
+      else if (/null/.test(m)) cls = 'json-null';
+      return '<span class="' + cls + '">' + m + '</span>';
+    });
+  }
+
+  function leafRender(value) {
+    if (value === null || value === undefined) return { cls: 'json-null', text: 'null' };
+    if (typeof value === 'string') return { cls: 'json-string', text: JSON.stringify(value) };
+    if (typeof value === 'number') return { cls: 'json-number', text: String(value) };
+    if (typeof value === 'boolean') return { cls: 'json-bool', text: String(value) };
+    return { cls: 'json-null', text: String(value) };
+  }
+
+  function buildJsonRows(container, obj, parentPath, depth, basePrefix, opts) {
+    if (obj === null || typeof obj !== 'object') return;
+    var isArray = Array.isArray(obj);
+    var keys = isArray ? obj.map(function (_, i) { return i; }) : Object.keys(obj);
+    keys.forEach(function (k) {
+      var v = obj[k];
+      var path = joinPath(parentPath, String(k), isArray);
+      var fullPath = basePrefix ? (path ? basePrefix + '.' + path : basePrefix) : path;
+      var row = document.createElement('div');
+      row.className = 'json-row'; row.style.setProperty('--depth', depth);
+      row.setAttribute('role', 'treeitem');
+      row.dataset.path = path;
+
+      var isFakeTruncate = opts.fakeTruncate && depth === 0 && k === 'body' && !truncationRevealed[path];
+      var isObj = v !== null && typeof v === 'object' && !isFakeTruncate;
+
+      var keyHtml = '<span class="json-key" tabindex="0" data-copy-path="' + escapeHtml(fullPath) + '">' + escapeHtml(String(k)) + '</span><span class="json-punc">: </span>';
+
+      if (isFakeTruncate) {
+        row.dataset.searchtext = String(k);
+        row.innerHTML = keyHtml + '<span class="json-truncated">{ … } truncated — over the 256 KB inline limit (PRD §9.1)</span>' +
+          '<button class="json-showmore" data-reveal="' + path + '">Show more</button>';
+        row.querySelector('.json-showmore').addEventListener('click', function () { truncationRevealed[path] = true; renderTreeOrRaw(); });
+        container.appendChild(row);
+        var truncKeyEl = row.querySelector(':scope > .json-key');
+        truncKeyEl.addEventListener('click', function () { copyText('{{ ' + fullPath + ' }}', '{{ ' + fullPath + ' }}'); flashCopy(truncKeyEl); });
+        return;
+      }
+
+      if (isObj) {
+        var entries = isArray ? v.length : Object.keys(v).length;
+        var open = isArray ? '[' : '{'; var close = isArray ? ']' : '}';
+        row.classList.add('json-expandable');
+        row.setAttribute('aria-expanded', 'true');
+        row.dataset.searchtext = String(k);
+        row.innerHTML =
+          '<button class="json-toggle" aria-label="Collapse">' + ICONS.chevron + '</button>' +
+          keyHtml +
+          '<span class="json-bracket">' + open + '</span><span class="json-count">' + entries + (isArray ? ' items' : ' keys') + '</span>' +
+          '<div class="json-children"></div>' +
+          '<div class="json-close-line" style="padding-left:calc(' + depth + ' * 14px)"><span class="json-bracket">' + close + '</span></div>';
+        container.appendChild(row);
+        var childWrap = row.querySelector('.json-children');
+        buildJsonRows(childWrap, v, path, depth + 1, basePrefix, opts);
+        row.querySelector('.json-toggle').addEventListener('click', function () {
+          var collapsed = row.classList.toggle('is-collapsed');
+          row.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        });
+      } else {
+        var leaf = leafRender(v);
+        row.dataset.searchtext = String(k) + ' ' + leaf.text;
+        row.innerHTML = keyHtml + '<span class="json-value ' + leaf.cls + '" tabindex="0" data-copy-value="1">' + escapeHtml(leaf.text) + '</span>';
+        container.appendChild(row);
+      }
+
+      var keyEl = row.querySelector(':scope > .json-key');
+      if (keyEl) keyEl.addEventListener('click', function () { copyText('{{ ' + fullPath + ' }}', '{{ ' + fullPath + ' }}'); flashCopy(keyEl); });
+      var valEl = row.querySelector(':scope > .json-value');
+      if (valEl) valEl.addEventListener('click', function () {
+        var copyVal = typeof v === 'string' ? v : JSON.stringify(v);
+        copyText(copyVal, typeof v === 'string' ? (v.length > 40 ? v.slice(0, 40) + '…' : v) : copyVal);
+        flashCopy(valEl);
+      });
+    });
+  }
+  function flashCopy(el) { el.classList.add('copy-flash'); setTimeout(function () { el.classList.remove('copy-flash'); }, 400); }
+
+  // ---------------------------------------------------------------- tabs / search / expand / raw toggle
+  [['input', tabInput], ['output', tabOutput], ['error', tabError]].forEach(function (pair) {
+    pair[1].addEventListener('click', function () { state.activeTab = pair[0]; renderDetail(); });
+  });
+  jsonSearch.addEventListener('input', function () { applySearch(jsonSearch.value.trim()); });
+  function applySearch(q) {
+    if (state.jsonViewMode === 'raw') {
+      var pre = detailBody.querySelector('.json-raw');
+      if (!pre) return;
+      pre.innerHTML = q ? highlightText(currentRawText(), q) : highlightRawJson(currentRawText());
+      return;
+    }
+    var rows = detailBody.querySelectorAll('.json-row');
+    var existingNoMatches = detailBody.querySelector('.json-no-matches');
+    if (!q) {
+      rows.forEach(function (r) { r.classList.remove('is-hidden'); resetRowHighlight(r); });
+      if (existingNoMatches) existingNoMatches.remove();
+      return;
+    }
+    var ql = q.toLowerCase();
+    var matchSet = new Set();
+    rows.forEach(function (r) {
+      var text = (r.dataset.searchtext || '').toLowerCase();
+      if (text.indexOf(ql) !== -1) {
+        matchSet.add(r);
+        var p = r.parentElement;
+        while (p) { if (p.classList && p.classList.contains('json-row')) { matchSet.add(p); p.classList.remove('is-collapsed'); p.setAttribute('aria-expanded', 'true'); } p = p.parentElement; }
+      }
+    });
+    rows.forEach(function (r) {
+      if (matchSet.has(r)) { r.classList.remove('is-hidden'); highlightRowMatch(r, q); }
+      else { r.classList.add('is-hidden'); resetRowHighlight(r); }
+    });
+    var noMatches = detailBody.querySelector('.json-no-matches');
+    if (matchSet.size === 0 && rows.length) {
+      if (!noMatches) {
+        noMatches = document.createElement('div');
+        noMatches.className = 'json-no-matches detail-empty-tab';
+        detailBody.appendChild(noMatches);
+      }
+      var hint = detailBody.querySelector('.json-row[data-path="body"]') ? ' A truncated value above may contain matches once expanded.' : '';
+      noMatches.textContent = 'No matches for "' + q + '".' + hint;
+    } else if (noMatches) {
+      noMatches.remove();
+    }
+  }
+  function highlightRowMatch(row, q) {
+    var keyEl = row.querySelector(':scope > .json-key');
+    var valEl = row.querySelector(':scope > .json-value, :scope > .json-truncated');
+    [keyEl, valEl].forEach(function (el) {
+      if (!el) return;
+      if (el.dataset.raw == null) el.dataset.raw = el.textContent;
+      el.innerHTML = highlightText(el.dataset.raw, q);
+    });
+  }
+  function resetRowHighlight(row) {
+    var keyEl = row.querySelector(':scope > .json-key');
+    var valEl = row.querySelector(':scope > .json-value, :scope > .json-truncated');
+    [keyEl, valEl].forEach(function (el) { if (el && el.dataset.raw != null) el.textContent = el.dataset.raw; });
+  }
+  function currentRawText() {
+    var data = currentDetailData(); if (!data) return '';
+    var v = state.activeTab === 'input' ? data.input : state.activeTab === 'output' ? data.output : data.error;
+    return JSON.stringify(v, null, 2);
+  }
+  btnExpandAll.addEventListener('click', function () {
+    Array.prototype.forEach.call(detailBody.querySelectorAll('.json-row.json-expandable'), function (r) { r.classList.remove('is-collapsed'); r.setAttribute('aria-expanded', 'true'); });
+  });
+  btnCollapseAll.addEventListener('click', function () {
+    Array.prototype.forEach.call(detailBody.querySelectorAll('.json-row.json-expandable'), function (r) { r.classList.add('is-collapsed'); r.setAttribute('aria-expanded', 'false'); });
+  });
+  viewTree.addEventListener('click', function () { state.jsonViewMode = 'tree'; viewTree.setAttribute('aria-pressed', 'true'); viewRaw.setAttribute('aria-pressed', 'false'); renderTreeOrRaw(); });
+  viewRaw.addEventListener('click', function () { state.jsonViewMode = 'raw'; viewRaw.setAttribute('aria-pressed', 'true'); viewTree.setAttribute('aria-pressed', 'false'); renderTreeOrRaw(); });
+
+  // ---------------------------------------------------------------- canvas node click / context menu
+  nodesLayer.addEventListener('click', function (e) {
+    var nodeEl = e.target.closest('.node');
+    if (!nodeEl) return;
+    selectNode(nodeEl.dataset.slug);
+  });
+  nodesLayer.addEventListener('keydown', function (e) {
+    var nodeEl = e.target.closest('.node');
+    if (!nodeEl) return;
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectNode(nodeEl.dataset.slug); }
+    else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) { e.preventDefault(); var r = nodeEl.getBoundingClientRect(); openNodeContextMenu(nodeEl.dataset.slug, r.right, r.top); }
+  });
+  nodesLayer.addEventListener('contextmenu', function (e) {
+    var nodeEl = e.target.closest('.node');
+    if (!nodeEl) return;
+    e.preventDefault();
+    selectNode(nodeEl.dataset.slug);
+    openNodeContextMenu(nodeEl.dataset.slug, e.clientX, e.clientY);
+  });
+
+  // ---------------------------------------------------------------- node context menu (PRD §11.4)
+  function notAvailable() { toast('Not available — the canvas is read-only in this mockup'); }
+  function menuItemsFor(slug) {
+    var action = APP.actionBySlug(APP.FLOW, slug);
+    var cat = APP.category(action);
+    var items = [
+      { id: 'run-from-here', label: 'Run from here', enabled: true, action: function () { startNewRun('run_0192'); } },
+      { id: 'test', label: 'Test this action', shortcut: '⌘⇧R', enabled: true, action: function () { openTestSheet(slug); } },
+      'sep',
+      { id: 'edit-name', label: 'Edit name', shortcut: '⌘L', enabled: false },
+      { id: 'duplicate', label: 'Duplicate', shortcut: '⌘D', enabled: false },
+      'sep',
+      { id: 'toggle', label: action.enabled === false ? 'Enable' : 'Disable', shortcut: '⌘E', enabled: false },
+      'sep',
+      { id: 'copy', label: 'Copy', shortcut: '⌘C', enabled: false },
+      { id: 'copy-json', label: 'Copy as JSON', enabled: true, action: function () { copyText(JSON.stringify(action, null, 2), action.name + ' JSON'); } },
+      'sep',
+      { id: 'set-return', label: 'Set as Flow return', enabled: false },
+      { id: 'add-note', label: 'Add note', enabled: false },
+      'sep',
+      { id: 'delete', label: 'Delete', shortcut: '⌫', enabled: false },
+    ];
+    if (cat === 'device') items.push('sep', { id: 'open-device', label: 'Open device', enabled: false });
+    return items;
+  }
+  function openNodeContextMenu(slug, x, y) {
+    state.ctxMenuSlug = slug;
+    var items = menuItemsFor(slug);
+    ctxMenu.innerHTML = items.map(function (it, i) {
+      if (it === 'sep') return '<div class="menu-sep" role="separator"></div>';
+      return '<div class="menu-item" role="menuitem" id="ctxItem' + i + '" data-idx="' + i + '" aria-disabled="' + (!it.enabled) + '">' +
+        '<span>' + escapeHtml(it.label) + '</span>' + (it.shortcut ? '<span class="menu-shortcut">' + it.shortcut + '</span>' : '') + '</div>';
+    }).join('');
+    ctxMenu.hidden = false;
+    var rect0 = { w: ctxMenu.offsetWidth || 220, h: ctxMenu.offsetHeight || 300 };
+    var left = Math.min(x, window.innerWidth - rect0.w - 8);
+    var top = Math.min(y, window.innerHeight - rect0.h - 8);
+    ctxMenu.style.left = left + 'px'; ctxMenu.style.top = top + 'px';
+    var rows = Array.prototype.filter.call(ctxMenu.children, function (c) { return c.classList.contains('menu-item'); });
+    rows.forEach(function (row, idx) {
+      row.addEventListener('click', function () {
+        var it = items[parseInt(row.dataset.idx, 10)];
+        closeContextMenu();
+        if (it && it.enabled && it.action) it.action(); else notAvailable();
+      });
+      row.addEventListener('mouseenter', function () { rows.forEach(function (r) { r.classList.remove('is-focused'); }); row.classList.add('is-focused'); });
+    });
+    ctxMenu.focus();
+    var focusIdx = rows.findIndex(function (r) { return r.getAttribute('aria-disabled') === 'false'; });
+    if (focusIdx >= 0) { rows[focusIdx].classList.add('is-focused'); ctxMenu.setAttribute('aria-activedescendant', rows[focusIdx].id); }
+    ctxMenu._rows = rows;
+  }
+  function closeContextMenu() { ctxMenu.hidden = true; ctxMenu.innerHTML = ''; state.ctxMenuSlug = null; }
+  document.addEventListener('mousedown', function (e) { if (!ctxMenu.hidden && !ctxMenu.contains(e.target)) closeContextMenu(); });
+  ctxMenu.addEventListener('keydown', function (e) {
+    var rows = ctxMenu._rows || [];
+    var enabled = rows.filter(function (r) { return r.getAttribute('aria-disabled') === 'false'; });
+    var cur = enabled.findIndex(function (r) { return r.classList.contains('is-focused'); });
+    if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); cur = (cur + 1) % enabled.length; enabled.forEach(function (r) { r.classList.remove('is-focused'); }); enabled[cur].classList.add('is-focused'); ctxMenu.setAttribute('aria-activedescendant', enabled[cur].id); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); cur = (cur - 1 + enabled.length) % enabled.length; enabled.forEach(function (r) { r.classList.remove('is-focused'); }); enabled[cur].classList.add('is-focused'); ctxMenu.setAttribute('aria-activedescendant', enabled[cur].id); }
+    else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); var f = enabled[cur >= 0 ? cur : 0]; if (f) f.click(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeContextMenu(); }
+  });
+
+  // ---------------------------------------------------------------- test this action sheet
+  function populateTestNodeSelect(selected) {
+    testNodeSelect.innerHTML = '';
+    APP.FLOW.actions.filter(function (a) { return APP.ACTION_TYPES[a.type].kind === 'action'; }).forEach(function (a) {
+      var opt = document.createElement('option'); opt.value = a.slug; opt.textContent = a.name;
+      testNodeSelect.appendChild(opt);
+    });
+    testNodeSelect.value = selected && testNodeSelect.querySelector('option[value="' + cssEsc(selected) + '"]') ? selected : testNodeSelect.options[0].value;
+  }
+  function lastInputFor(slug) {
+    for (var i = 0; i < state.runs.length; i++) {
+      var ex = execFor(state.runs[i], slug);
+      if (ex && ex.input) return { input: ex.input, run: state.runs[i] };
+    }
+    return null;
+  }
+  function updateTestNote() {
+    var slug = testNodeSelect.value;
+    var action = APP.actionBySlug(APP.FLOW, slug);
+    var found = lastInputFor(slug);
+    testInputNote.textContent = found
+      ? 'Uses the last recorded input for "' + action.name + '" — from ' + found.run.id + ' at ' + fmtTime(found.run.started_at) + '.'
+      : 'No prior run for "' + action.name + '" — using its declared context as a stand-in input.';
+    var isFetchWeather = slug === 'fetch_weather';
+    simulateFailureRow.classList.toggle('is-disabled', !isFetchWeather);
+    simulateFailure.disabled = !isFetchWeather;
+    if (!isFetchWeather) simulateFailure.checked = false;
+  }
+  testNodeSelect.addEventListener('change', updateTestNote);
+  function openTestSheet(preferSlug) {
+    var kindIsAction = preferSlug && APP.actionBySlug(APP.FLOW, preferSlug) && APP.ACTION_TYPES[APP.actionBySlug(APP.FLOW, preferSlug).type].kind === 'action';
+    populateTestNodeSelect(kindIsAction ? preferSlug : null);
+    updateTestNote();
+    testStatus.className = 'sheet-status'; testStatus.textContent = '';
+    testSheetRun.disabled = false; testSheetRun.textContent = 'Run test';
+    testOverlay.hidden = false;
+    testNodeSelect.focus();
+  }
+  function closeTestSheet() { testOverlay.hidden = true; }
+  testSheetRun.addEventListener('click', function () {
+    var slug = testNodeSelect.value;
+    var found = lastInputFor(slug);
+    var input = found ? found.input : APP.templateContext(APP.FLOW, slug);
+    testSheetRun.disabled = true; testSheetRun.textContent = 'Running…';
+    testStatus.className = 'sheet-status'; testStatus.textContent = 'Running…';
+    state.testOverride = { slug: slug, status: 'running', input: input, output: null, error: null };
+    renderCanvas();
+    if (state.selectedNodeSlug === slug) renderDetail();
+    setTimeout(function () {
+      var willFail = slug === 'fetch_weather' && simulateFailure.checked;
+      if (willFail) {
+        state.testOverride = { slug: slug, status: 'error', input: input, output: null,
+          error: { code: 'http_timeout', message: 'Request to api.openweathermap.org timed out after 10s', action: slug } };
+        testStatus.className = 'sheet-status is-error'; testStatus.textContent = 'Error — http_timeout: request timed out.';
+      } else {
+        state.testOverride = { slug: slug, status: 'ok', input: input, output: APP.EVENTS[slug] || null, error: null };
+        testStatus.className = 'sheet-status is-ok'; testStatus.textContent = 'Success — output ready.';
+      }
+      selectNode(slug);
+      renderCanvas();
+      testSheetRun.disabled = false; testSheetRun.textContent = 'Run test';
+      setTimeout(closeTestSheet, 900);
+    }, 500);
+  });
+  testSheetCancel.addEventListener('click', closeTestSheet);
+  testSheetClose.addEventListener('click', closeTestSheet);
+  testOverlay.addEventListener('mousedown', function (e) { if (e.target === testOverlay) closeTestSheet(); });
+  detailTestBtn.addEventListener('click', function () { openTestSheet(state.selectedNodeSlug); });
+  btnTest.addEventListener('click', function () { openTestSheet(state.selectedNodeSlug); });
+  btnRun.addEventListener('click', function () { startNewRun('run_0192'); toast('Run started'); });
+
+  // ---------------------------------------------------------------- help overlay
+  function buildHelp() {
+    var local = [
+      ['↑ / ↓', 'Move through runs'],
+      ['⇥ / ⇧⇥', 'Move between the drawer panes'],
+      ['⌘J or ⌃J', 'Toggle the runs drawer'],
+      ['⎋', 'Clear selection / close menus and sheets'],
+      ['⌘F or ⌃F', 'Focus the JSON search field'],
+      ['⌃R', 'Run Flow now'],
+      ['?', 'Open this help'],
+    ];
+    helpLocal.innerHTML = local.map(function (r) {
+      return '<div class="help-row"><span>' + escapeHtml(r[1]) + '</span><kbd>' + escapeHtml(r[0]) + '</kbd></div>';
+    }).join('');
+    var swallowed = { '⌘N': 1, '⌘W': 1, '⌘Q': 1, '⌘,': 1 };
+    var sometimes = { '⌘1': 1, '⌘2': 1, '⌘R': 1, '⌘F': 1 };
+    var implementedHere = { '⌘J': 1 };
+    helpGlobal.innerHTML = APP.KEYMAP.map(function (pair) {
+      var keys = pair[0], label = pair[1];
+      var note = swallowed[keys] ? 'Browser reserves this.' : sometimes[keys] ? 'Sometimes swallowed by the browser.' : '';
+      var cutClass = implementedHere[keys] ? '' : ' is-cut';
+      return '<div class="help-row' + cutClass + '"><span>' + escapeHtml(label) + (note ? ' <span class="help-note">' + note + '</span>' : '') + '</span><kbd>' + escapeHtml(keys) + '</kbd></div>';
+    }).join('');
+  }
+  btnHelp.addEventListener('click', function () { helpOverlay.hidden = false; });
+  helpOverlay.addEventListener('mousedown', function (e) { if (e.target === helpOverlay) helpOverlay.hidden = true; });
+
+  // ---------------------------------------------------------------- drawer toggle / resize
+  function setDrawerOpen(open) {
+    state.drawerOpen = open;
+    drawer.style.transition = 'height var(--t-slow) var(--ease)';
+    if (open) { drawer.classList.remove('is-collapsed'); drawer.style.height = state.drawerHeight + 'px'; }
+    else { state.drawerHeight = drawer.offsetHeight || state.drawerHeight; drawer.style.height = '0px'; }
+    drawer.addEventListener('transitionend', function handler() { drawer.style.transition = 'none'; drawer.removeEventListener('transitionend', handler); });
+  }
+  function toggleDrawer() { setDrawerOpen(!state.drawerOpen); }
+
+  var dragging = false, dragStartY = 0, dragStartH = 0;
+  drawerHandle.addEventListener('mousedown', function (e) {
+    dragging = true; dragStartY = e.clientY; dragStartH = drawer.offsetHeight;
+    drawer.style.transition = 'none'; drawerHandle.classList.add('is-dragging'); e.preventDefault();
+  });
+  window.addEventListener('mousemove', function (e) {
+    if (!dragging) return;
+    var maxH = window.innerHeight * 0.75;
+    var h = Math.max(DRAWER_MIN, Math.min(maxH, dragStartH - (e.clientY - dragStartY)));
+    drawer.style.height = h + 'px'; state.drawerHeight = h; state.drawerOpen = true;
+  });
+  window.addEventListener('mouseup', function () { if (dragging) { dragging = false; drawerHandle.classList.remove('is-dragging'); } });
+  drawerHandle.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowUp') { state.drawerHeight = Math.min(window.innerHeight * 0.75, drawer.offsetHeight + 10); drawer.style.height = state.drawerHeight + 'px'; e.preventDefault(); }
+    else if (e.key === 'ArrowDown') { state.drawerHeight = Math.max(DRAWER_MIN, drawer.offsetHeight - 10); drawer.style.height = state.drawerHeight + 'px'; e.preventDefault(); }
+  });
+
+  // ---------------------------------------------------------------- global keyboard
+  document.addEventListener('keydown', function (e) {
+    var active = document.activeElement, tag = active ? active.tagName : '';
+    var inField = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (active && active.isContentEditable);
+
+    if (e.key === '?' && !inField) { e.preventDefault(); helpOverlay.hidden = false; return; }
+    if (!helpOverlay.hidden && e.key === 'Escape') { e.preventDefault(); helpOverlay.hidden = true; return; }
+    if (!testOverlay.hidden && e.key === 'Escape') { e.preventDefault(); closeTestSheet(); return; }
+    if (!ctxMenu.hidden && e.key === 'Escape') { e.preventDefault(); closeContextMenu(); return; }
+
+    var mod = e.metaKey || e.ctrlKey;
+    if (mod && (e.key === 'j' || e.key === 'J')) { e.preventDefault(); toggleDrawer(); return; }
+    if (mod && (e.key === 'f' || e.key === 'F')) {
+      e.preventDefault();
+      if (state.selectedNodeSlug) { jsonSearch.focus(); jsonSearch.select(); } else toast('Select a node to search its data');
+      return;
+    }
+    if (e.ctrlKey && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); startNewRun('run_0192'); toast('Run started'); return; }
+
+    if (e.key === 'Escape') { if (state.selectedNodeSlug) hideDetail(); return; }
+
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !inField) {
+      e.preventDefault();
+      var visible = filteredRuns();
+      var idx = visible.findIndex(function (r) { return r.id === state.selectedRunId; });
+      if (idx === -1) idx = 0;
+      idx = e.key === 'ArrowUp' ? Math.max(0, idx - 1) : Math.min(visible.length - 1, idx + 1);
+      if (visible[idx]) selectRun(visible[idx].id);
+      return;
+    }
+    if (e.key === 'Tab' && drawer.contains(active)) {
+      e.preventDefault();
+      var panes = [paneRuns, paneSteps, paneDetail];
+      var cur = panes.findIndex(function (p) { return p.contains(active); });
+      var next = e.shiftKey ? (cur - 1 + panes.length) % panes.length : (cur + 1) % panes.length;
+      panes[next].focus();
+    }
+  });
+
+  // ---------------------------------------------------------------- live run completion (run_0193)
+  function startLiveRunCompletion() {
+    var run = runById('run_0193');
+    if (!run) return;
+    simClocks[run.id] = performance.now();
+    setTimeout(function () {
+      var wait = execFor(run, 'wait_10m');
+      if (!wait) return;
+      wait.status = 'ok'; wait.output = { delayed_ms: 8000, resumed_at: new Date().toISOString() };
+      wait.duration_ms = 8000; wait.finished_at = new Date().toISOString();
+      refreshAfterSim(run);
+      var lampOff = execFor(run, 'lamp_off');
+      lampOff.status = 'running'; lampOff.started_at = new Date().toISOString();
+      refreshAfterSim(run);
+      setTimeout(function () {
+        lampOff.status = 'ok'; lampOff.output = APP.EVENTS.lamp_off; lampOff.duration_ms = 298; lampOff.finished_at = new Date().toISOString();
+        run.status = computeRunStatus(run);
+        run.finished_at = new Date().toISOString();
+        run.duration_ms = Math.round(performance.now() - simClocks[run.id]);
+        delete simClocks[run.id];
+        refreshAfterSim(run);
+        toast('run_0193 finished — Lamp off complete');
+      }, 600);
+    }, 8000);
+  }
+
+  // ---------------------------------------------------------------- init
+  function init() {
+    renderRunList();
+    renderSteps();
+    fitToView();
+    renderCanvas();
+    buildHelp();
+    startLiveRunCompletion();
+  }
+  requestAnimationFrame(init);
+})();
+</script>
+</body>
+</html>
