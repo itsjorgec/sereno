@@ -1,0 +1,175 @@
+# APP_NAME — Design specification
+
+Status: **draft** — sections marked `[pending: NN]` are filled in after the corresponding mockup is reviewed.
+Source of truth for the SwiftUI/UIKit build (Phase 1). Derived from `docs/PRD.md` §11 and the Phase 0 mockups in
+`mockups/`. Tokens here are mirrored 1:1 by `mockups/shared/tokens.css` (Phase 0) and by the Asset Catalog +
+a `DesignTokens` enum in `FlowUI` (Phase 1). When this file and a mockup disagree, this file wins once it is signed off.
+
+## 1. Principles
+
+1. **Native Mac, not a web app in a window.** System font, 13pt controls, 4pt grid, small radii, subtle depth,
+   source-list sidebar, Xcode-style inspector. Every surface must look right in light and dark, with Reduce Motion
+   and Increase Contrast honored.
+2. **Keyboard-first, right-click everywhere.** Every canvas and inspector operation has a keyboard path and a
+   context-menu path. Shortcuts appear in the menu bar (Catalyst `UIMenuBuilder`) so they are discoverable.
+3. **The canvas is the product.** Pan/zoom/drag must be 120 Hz-smooth at 500 nodes (PRD §11.11). The canvas is
+   UIKit/Core Animation; SwiftUI is for chrome.
+4. **Data flows visibly.** Event references are pills, sample values are one hover away, executed paths light up.
+
+## 2. Tokens
+
+Names are the canonical semantic names. CSS custom properties in Phase 0 are `--<name>` with kebab-case; Swift
+uses the same names in camelCase (`surfaceRaised`). Values are sRGB hex or alpha-black/white.
+
+### 2.1 Typography
+
+| Token | Value | Use |
+|---|---|---|
+| `font.ui` | SF Pro Text (system) | everything |
+| `font.mono` | SF Mono (system monospace) | templates, JSON, slugs, IDs |
+| `fs.xs` | 10 | port labels, badges |
+| `fs.sm` | 11 | subtitles, meta, section headers, inspector labels |
+| `fs.md` | 13 | body, node names, controls |
+| `fs.lg` | 15 | panel titles |
+| `fs.xl` | 17 | Flow title |
+| `lh.tight` / `lh.normal` | 1.2 / 1.45 | |
+| `fw.regular` / `medium` / `semibold` / `bold` | 400 / 500 / 600 / 700 | |
+
+Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (it scales with zoom).
+
+### 2.2 Spacing, radii, metrics
+
+| Token | Value | Token | Value |
+|---|---|---|---|
+| `sp.1…10` | 4, 8, 12, 16, 20, 24, 32, 40 | `r.node` | 10 |
+| `node.w` | 280 | `r.panel` | 8 |
+| `node.minH` | 56 | `r.control` | 6 |
+| `node.stripeW` | 4 | `r.pill` | 4 |
+| `port.size` / `port.hit` | 10 / 24 | `edge.w` | 2 |
+| `grid.snap` / `grid.dot` | 8 / 24 | `zoom.min` / `zoom.max` | 0.10 / 3.00 |
+| `toolbar.h` | 44 | `sidebar.w` | 240 |
+| `inspector.w` | 320 | `drawer.h` | 260 |
+| `minimap.w` × `minimap.h` | 180 × 120 | | |
+
+### 2.3 Motion
+
+| Token | Value | Use |
+|---|---|---|
+| `t.fast` | 120 ms | hover, press, badge changes |
+| `t.base` | 180 ms | panels, popovers, selection ring |
+| `t.slow` | 240 ms | fit-to-screen, auto-layout, drawer |
+| `ease` | cubic-bezier(0.2, 0.8, 0.2, 1) | default |
+| `ease.in` | cubic-bezier(0.4, 0, 1, 1) | dismissals |
+
+Reduce Motion: all durations collapse to 1 ms (state changes remain, movement does not). Live-run edge animation
+becomes a static highlight.
+
+### 2.4 Color
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `surface` | #FFFFFF | #1E1E20 | panels, inspector, drawer |
+| `surfaceRaised` | #FFFFFF | #2A2A2D | node cards, popovers, menus |
+| `surfaceSunken` | #F2F2F7 | #161618 | canvas background, sidebar |
+| `surfaceHover` | black 4% | white 6% | |
+| `surfaceActive` | black 8% | white 10% | |
+| `border` | black 10% | white 10% | |
+| `borderStrong` | black 22% | white 24% | port rings, "never run" badge |
+| `textPrimary` | #1D1D1F | #F5F5F7 | |
+| `textSecondary` | (60,60,67) 60% | (235,235,245) 60% | |
+| `textTertiary` | (60,60,67) 30% | (235,235,245) 30% | non-executed-branch pills |
+| `textOnAccent` | #FFFFFF | #FFFFFF | |
+| `accent` | #007AFF | #0A84FF | follows system accent in the app |
+| `accentSoft` | accent 12% | accent 20% | selection fills, pill backgrounds |
+| `danger` | #FF3B30 | #FF453A | errors, error port |
+| `warning` | #FF9500 | #FF9F0A | unresolved references |
+| `success` | #34C759 | #30D158 | ok badge |
+| `info` | #5AC8FA | #64D2FF | |
+| `cat.trigger` | #FF9500 | #FF9F0A | device_event, schedule, webhook |
+| `cat.device` | #34C759 | #30D158 | device_action |
+| `cat.logic` | #AF52DE | #BF5AF2 | condition, delay, send_to_flow |
+| `cat.data` | #5856D6 | #5E5CE6 | transform, store |
+| `cat.io` | #32ADE6 | #64D2FF | http_request, notify |
+| `gridDot` | black 10% | white 8% | |
+| `edge` | black 28% | white 28% | |
+| `json.key` / `string` / `number` / `bool` / `null` | #7A3E9D / #C41A16 / #1C00CF / #AA0D91 / #8E8E93 | #D0A8FF / #FF8170 / #D9C97C / #FF7AB2 / #98989D | JSON viewer |
+
+Shadows: `shadow.node` = 0 1 2 black 6% + 0 2 8 black 6% (dark: 40% / 30%); `shadow.popover` = 0 8 24 black 14% +
+1px hairline; `shadow.drag` = 0 8 24 black 18% (dark 60%). Selection ring = 2 px `accent`, no fill.
+
+## 3. Node anatomy (PRD §11.2)
+
+```
+┌─┬──────────────────────────────────────────────┐
+│▌│ [icon]  Name (13 semibold)              ● badge│   ▌ = 4px category stripe
+│▌│         subtitle (11 secondary, 1 line)        │   icon = 26×26 tile, cat color @16% fill
+├─┴──────────────────────────────────────────────┤
+│   footer: note / last error (11, optional)      │
+└───────────────○──────────────○──────────────────┘
+      ports: in (top center) · outputs (bottom, 56px apart, labeled) · error (rightmost, hover/connected only)
+```
+
+- Width 280, height content-driven (min 56). Name truncates in the middle; subtitle truncates at the end.
+- Subtitle is derived from config per type (see `mockups/shared/sample-flow.js` `summary` functions); it is not
+  user-editable.
+- Badge: `never` = hollow ring `borderStrong`; `ok` = `success`; `error` = `danger`; `running` = `accent` with a
+  1 s pulse.
+- States: hover = hairline `borderStrong` ring; selected = 2 px `accent` ring; dragging = `shadow.drag`;
+  disabled = 50% opacity + dashed border; drop-target = accent ring + 6 px `accentSoft` halo; on executed path =
+  `accentSoft` ring; dimmed (not on path) = 35% opacity.
+- Ports: 10 px ring, 24 px hit target, scale 1.3× when hovered or a valid drop target; connected ports fill
+  `borderStrong`. The `error` port is `danger` and appears on hover, selection, or when connected.
+
+## 4. Edges
+
+Cubic bezier, vertical tangents, control offset `clamp(|dy|/2, 40, 120)`; when the target is above the source, an
+S-curve with a 60 pt minimum offset. 2 pt stroke `edge`; hover/selected `accent`; on executed path `accent`; error
+edge `danger`; live run: 6/6 dash moving at 20 pt/s. Hit path 14 pt wide. Edge paths are cached per (from, to,
+positions) and invalidated only when an endpoint node moves.
+
+## 5. Canvas interactions (PRD §11.3, as finalized) `[pending: 01]`
+
+The decided rules are in `mockups/shared/BRIEF.md` §4; this section will restate them with any changes discovered
+in mockup 01 and list the cut items.
+
+## 6. Context menus (PRD §11.4, complete list)
+
+| Surface | Items (in order; `—` = separator) |
+|---|---|
+| Node | Run from here `⌘R` · Test this action `⌘⇧R` — Edit name `⌘L` · Duplicate `⌘D` · Disable/Enable `⌘E` — Copy `⌘C` · Copy as JSON — Set as Flow return · Add note — Open device *(device types only)* — Delete `⌫` |
+| Edge | Insert action… — Delete edge |
+| Canvas | Add action… `⌘K` · Paste `⌘V` — Select all `⌘A` — Fit to screen `⌘0` · Auto-layout `⇧⌥L` — Toggle grid · Toggle minimap |
+| Port | Connect to… |
+| Sidebar Flow | Run `⌘R` · Enable/Disable — Duplicate · Export… `⌘⇧E` — Rename · Delete |
+
+Grouping and separators are a Phase 0 decision (the PRD lists items only). `[pending: 01, 04]` may adjust.
+
+## 7. Keyboard map (final) `[pending: 01, 02]`
+
+Starts from PRD §11.5 plus canvas keys (⌘A ⌘D ⌘C ⌘V ⌘Z ⇧⌘Z ⌫ ⇧⌫ ⌘+ ⌘− ⌘0 ⌘⇧0 ⇧⌥L, arrows, space-drag).
+Browser-swallowed keys in the mockups (⌘N ⌘W ⌘Q ⌘,) are irrelevant in the app.
+
+## 8. Inspector and reference autocomplete (PRD §11.6–11.7) `[pending: 02]`
+
+## 9. Runs and events drawer (PRD §11.8) `[pending: 03]`
+
+## 10. Sidebar, devices, data, settings (PRD §11.9, §9.3, §12) `[pending: 04]`
+
+## 11. Accessibility (PRD §11.12)
+
+- Every node is an accessibility element: label "<name>, <type>, <status>", value = subtitle, actions = the
+  node context-menu items. Ports are elements labeled "<port> output of <name>".
+- Focus ring on the canvas follows keyboard selection (⇥/⇧⇥ in graph order).
+- Inspector: Dynamic Type; all controls labeled; template pills expose their resolved value as the accessibility value.
+- Colors: category stripes are never the only signal (icon + label always present). Contrast ≥ 4.5:1 for text on
+  `surface*` in both themes.
+
+## 12. Component list for Phase 1 `[pending: review]`
+
+One GitHub issue per component, labeled `component` and `good first issue` where appropriate.
+
+## 13. Deviations from the PRD
+
+| PRD | Decision | Why |
+|---|---|---|
+| §4.1 `mockups/DESIGN.md` | file lives at `docs/DESIGN.md` | kickoff prompt |
