@@ -140,8 +140,12 @@
   font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text-secondary);
   white-space: nowrap; pointer-events: none;
 }
-/* Error port: hidden until the node is hovered/selected or the port is connected (PRD §11.2) */
-.port-error { border-color: var(--danger); opacity: 0; }
+/* Error port: rightmost, hidden until the node is hovered/selected or the port is connected (PRD §11.2).
+ * Triggers have no input port (PRD §7.1): omit .port-in on trigger nodes. */
+.port-error {
+  position: absolute; right: 20px; top: 0;            /* out of the flex flow: rightmost, never shifts other ports */
+  border-color: var(--danger); opacity: 0;
+}
 .port-error.is-connected, .node:hover .port-error, .node.is-selected .port-error { opacity: 1; }
 .port-error:hover, .port-error.is-active { background: color-mix(in srgb, var(--danger) 20%, transparent); }
 .port-error .port-label { color: var(--danger); }
