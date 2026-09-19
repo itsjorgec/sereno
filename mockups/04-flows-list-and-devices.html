@@ -200,8 +200,8 @@ table.data-table tbody tr.is-flash { animation: flash 900ms var(--ease); }
   transition: background var(--t-fast); cursor: default; flex: none; }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
   background: var(--surface-raised); box-shadow: var(--shadow-node); transition: transform var(--t-fast) var(--ease); }
-.switch.is-on { background: var(--success); }
-.switch.is-on::after { transform: translateX(14px); }
+.switch.is-on { background: var(--accent); }
+.switch.is-on::after { transform: translateX(14px); background: var(--text-on-accent); }
 .switch.is-disabled { opacity: 0.5; pointer-events: none; }
 
 input[type="range"] { accent-color: var(--accent); width: 100%; }
@@ -588,7 +588,7 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     devices: APP.DEVICES.map(function (d) { return Object.assign({}, d, { state: Object.assign({}, d.state) }); }),
     deviceSearch: '', deviceRoom: 'All', deviceType: 'All', deviceSort: { col: 'name', dir: 1 },
     selectedDeviceId: null, kbdDeviceIndex: 0,
-    dataView: 'list', selectedTableKey: null, dataSort: { col: 'created_at', dir: -1 }, dataPage: 0, kbdTableIndex: 0,
+    dataView: 'grid', selectedTableKey: null, dataSort: { col: 'created_at', dir: -1 }, dataPage: 0, kbdTableIndex: 0,
     settingsTab: 'general',
     settings: loadSettings(),
     hkState: 'connected',
@@ -658,6 +658,9 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     return rows;
   }
   function findTable(key) { for (var i = 0; i < DATA_TABLES.length; i++) if (DATA_TABLES[i].key === key) return DATA_TABLES[i]; return null; }
+  // Auto-select the first table so the Data tab never opens on an empty pane (mirrors the Flows/Devices default selection).
+  state.selectedTableKey = DATA_TABLES.length ? DATA_TABLES[0].key : null;
+  if (!state.selectedTableKey) state.dataView = 'list';
 
   /* ============================================================ generic context/popup menu (PRD §11.4) */
   var Menu = (function () {
@@ -1223,7 +1226,10 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
       confirmLabel: 'Delete', danger: true,
       onConfirm: function () {
         var idx = DATA_TABLES.indexOf(t); DATA_TABLES.splice(idx, 1);
-        if (state.selectedTableKey === t.key) backToTableList(); else renderDataView();
+        if (state.selectedTableKey === t.key) {
+          if (DATA_TABLES.length) { state.selectedTableKey = DATA_TABLES[Math.min(idx, DATA_TABLES.length - 1)].key; state.dataView = 'grid'; state.dataPage = 0; renderDataView(); }
+          else { state.selectedTableKey = null; backToTableList(); }
+        } else renderDataView();
         toast('Deleted table “' + t.label + '”');
       }
     });
