@@ -1,0 +1,1672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>APP_NAME — Flows, Devices, Data, Settings</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<script src="shared/theme.js"></script>
+<script src="shared/sample-flow.js"></script>
+<style>
+/* PROPOSED TOKENS — not in shared/tokens.css; layout metrics analogous to --sidebar-w/--inspector-w,
+   and a scrim color analogous to the existing shadow tokens. Listed in the report. */
+:root {
+  --detail-panel-w: 380px;   /* device detail slide-in panel width */
+  --sheet-w: 440px;          /* centered modal sheet width */
+  --settings-nav-w: 190px;   /* settings left tab list width */
+}
+:root, :root[data-theme="light"] { --scrim: rgba(0, 0, 0, 0.32); }
+:root[data-theme="dark"] { --scrim: rgba(0, 0, 0, 0.55); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --scrim: rgba(0, 0, 0, 0.55); } }
+
+/* ---------------------------------------------------------------- layout shell */
+.app { height: 100%; display: flex; flex-direction: column; }
+.toolbar { height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--sp-1);
+  padding: 0 var(--sp-2); border-bottom: 1px solid var(--border); background: var(--surface); }
+.toolbar .spacer { flex: 1; }
+.toolbar-menu-btn { height: 28px; padding: 0 10px; display: flex; align-items: center; gap: 6px;
+  border-radius: var(--r-control); border: 0; background: transparent; font-size: var(--fs-md);
+  font-weight: var(--fw-medium); color: var(--text-primary); cursor: default; }
+.toolbar-menu-btn:hover { background: var(--surface-hover); }
+.toolbar-menu-btn:active { background: var(--surface-active); }
+.toolbar-menu-btn svg { width: 10px; height: 10px; color: var(--text-secondary); transform: rotate(90deg); }
+.toolbar-btn { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--r-control);
+  border: 0; background: transparent; color: var(--text-secondary); cursor: default; }
+.toolbar-btn svg { width: 15px; height: 15px; }
+.toolbar-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.toolbar-btn:active { background: var(--surface-active); }
+
+.body { flex: 1; display: flex; min-height: 0; }
+.sidebar { width: var(--sidebar-w); flex: none; display: flex; flex-direction: column;
+  border-right: 1px solid var(--border); background: var(--surface-sunken); min-height: 0; }
+.main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative;
+  background: var(--surface); overflow: hidden; }
+.viewport { flex: 1; position: relative; min-height: 0; overflow: hidden; }
+.view { position: absolute; inset: 0; display: none; flex-direction: column; min-height: 0; }
+.view.is-active { display: flex; }
+
+/* ---------------------------------------------------------------- sidebar nav */
+.nav-list { padding: var(--sp-2) var(--sp-2) 0; flex: none; }
+.nav-item { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: 0 var(--sp-2);
+  border-radius: var(--r-control); font-size: var(--fs-md); color: var(--text-primary); cursor: default; }
+.nav-item svg { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
+.nav-item .count { margin-left: auto; font-size: var(--fs-sm); color: var(--text-tertiary); }
+.nav-item:hover { background: var(--surface-hover); }
+.nav-item.is-active { background: var(--accent-soft); color: var(--accent); }
+.nav-item.is-active svg { color: var(--accent); }
+.nav-item.is-stub { color: var(--text-tertiary); }
+.nav-item.is-stub svg { color: var(--text-tertiary); }
+
+.sidebar-flows { flex: 1; display: none; flex-direction: column; min-height: 0; margin-top: var(--sp-2); }
+.sidebar-flows.is-active { display: flex; }
+.sidebar-toolbar { display: flex; align-items: center; gap: 4px; padding: 0 var(--sp-2) var(--sp-2); flex: none; }
+.search-field { flex: 1; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px;
+  border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--border); min-width: 0; }
+.search-field svg { width: 12px; height: 12px; color: var(--text-tertiary); flex: none; }
+.search-field input { border: 0; background: transparent; outline: none; font-size: var(--fs-sm); flex: 1;
+  color: var(--text-primary); min-width: 0; }
+.icon-btn { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: var(--r-control);
+  border: 0; background: transparent; color: var(--text-secondary); cursor: default; }
+.icon-btn svg { width: 13px; height: 13px; }
+.icon-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.icon-btn:active { background: var(--surface-active); }
+.icon-btn.is-danger:hover { background: var(--danger); color: var(--text-on-accent); }
+
+.flow-list { flex: 1; overflow: auto; padding: 0 var(--sp-1) var(--sp-2); }
+.flow-row { display: flex; flex-direction: column; gap: 3px; padding: 6px var(--sp-2); margin: 1px 0;
+  border-radius: var(--r-control); cursor: default; }
+.flow-row:hover { background: var(--surface-hover); }
+.flow-row.is-selected { background: var(--accent-soft); }
+.flow-row.is-selected .flow-name { color: var(--accent); }
+.flow-row.is-kbd-active { box-shadow: inset 0 0 0 1px var(--accent); }
+.flow-row.is-disabled { opacity: 0.5; }
+.flow-row-top { display: flex; align-items: center; gap: 6px; }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; border: 1.5px solid var(--border-strong); background: transparent; }
+.status-dot[data-status="success"] { background: var(--success); border-color: var(--success); }
+.status-dot[data-status="error"] { background: var(--danger); border-color: var(--danger); }
+.status-dot[data-status="running"] { background: var(--accent); border-color: var(--accent); animation: pulse 1s var(--ease) infinite; }
+.status-dot[data-status="aborted"] { background: var(--warning); border-color: var(--warning); }
+@keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 var(--accent-soft); } 50% { box-shadow: 0 0 0 4px var(--accent-soft); } }
+.flow-name { font-size: var(--fs-md); font-weight: var(--fw-medium); flex: 1; min-width: 0; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.flow-name[contenteditable="true"] { outline: none; box-shadow: 0 0 0 2px var(--accent); border-radius: 3px;
+  background: var(--surface); padding: 0 2px; margin: 0 -2px; white-space: normal; }
+.flow-time { font-size: var(--fs-xs); color: var(--text-tertiary); flex: none; }
+.flow-tags { display: flex; gap: 4px; flex-wrap: wrap; padding-left: 13px; }
+.chip { font-size: var(--fs-xs); padding: 1px 6px; border-radius: var(--r-full); background: var(--surface-hover); color: var(--text-secondary); }
+.chip.is-unmapped { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
+
+.sidebar-footer { margin-top: auto; flex: none; padding: var(--sp-2); border-top: 1px solid var(--border); }
+.hk-pill { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: var(--r-full);
+  font-size: var(--fs-sm); cursor: default; background: var(--surface); border: 1px solid var(--border); width: 100%; }
+.hk-pill .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+.hk-pill[data-state="connected"] { color: var(--success); }
+.hk-pill[data-state="connected"] .dot { background: var(--success); }
+.hk-pill[data-state="reconnecting"] { color: var(--warning); }
+.hk-pill[data-state="reconnecting"] .dot { background: var(--warning); animation: pulse 1s var(--ease) infinite; }
+.hk-pill:hover { background: var(--surface-hover); }
+.hk-pill span.label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------------------------------------------------------------- canvas placeholder */
+.canvas-placeholder { flex: 1; display: flex; align-items: center; justify-content: center; flex-direction: column;
+  gap: var(--sp-1); background-color: var(--surface-sunken);
+  background-image: radial-gradient(var(--grid-dot-color) 1px, transparent 1.5px); background-size: var(--grid-dot) var(--grid-dot); }
+.canvas-placeholder h1 { font-size: var(--fs-xl); font-weight: var(--fw-semibold); color: var(--text-primary); margin: 0; }
+.canvas-placeholder p { font-size: var(--fs-sm); color: var(--text-secondary); margin: 0; }
+.canvas-placeholder .hint { font-size: var(--fs-xs); color: var(--text-tertiary); margin-top: var(--sp-2); }
+.canvas-placeholder .empty-icon { color: var(--text-tertiary); margin-bottom: var(--sp-2); }
+.canvas-placeholder .empty-icon svg { width: 32px; height: 32px; }
+
+/* ---------------------------------------------------------------- generic view toolbar / table */
+.view-toolbar { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border); }
+.view-toolbar .search-field { max-width: 220px; }
+.view-body { flex: 1; overflow: auto; min-height: 0; }
+.popup-btn { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-control);
+  border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sm); color: var(--text-primary); cursor: default; }
+.popup-btn:hover { background: var(--surface-hover); }
+.popup-btn svg { width: 9px; height: 9px; color: var(--text-tertiary); transform: rotate(90deg); }
+.view-toolbar .spacer { flex: 1; }
+.view-toolbar .count-label { font-size: var(--fs-sm); color: var(--text-secondary); }
+
+table.data-table { width: 100%; border-collapse: collapse; font-size: var(--fs-md); }
+table.data-table thead th { position: sticky; top: 0; background: var(--surface); text-align: left; font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold); color: var(--text-secondary); padding: 6px var(--sp-3); border-bottom: 1px solid var(--border);
+  cursor: default; user-select: none; white-space: nowrap; z-index: 1; }
+table.data-table thead th:hover { color: var(--text-primary); }
+table.data-table thead th .sort-arrow { margin-left: 4px; font-size: 9px; opacity: 0.7; }
+table.data-table tbody td { padding: 6px var(--sp-3); border-bottom: 1px solid var(--border); vertical-align: middle;
+  font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+table.data-table tbody tr { cursor: default; }
+table.data-table tbody tr:hover { background: var(--surface-hover); }
+table.data-table tbody tr.is-selected { background: var(--accent-soft); }
+table.data-table tbody tr.is-kbd-active { box-shadow: inset 0 0 0 1px var(--accent); }
+table.data-table tbody tr.is-flash { animation: flash 900ms var(--ease); }
+@keyframes flash { 0% { background: var(--accent-soft); } 100% { background: transparent; } }
+.chips-cell { display: flex; gap: 4px; flex-wrap: wrap; max-width: 260px; white-space: normal; }
+.reach-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
+.reach-dot[data-reachable="true"] { background: var(--success); }
+.reach-dot[data-reachable="false"] { background: var(--danger); }
+
+/* ---------------------------------------------------------------- menus */
+.menu { position: fixed; min-width: 190px; background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: var(--r-panel); box-shadow: var(--shadow-popover); padding: 4px; z-index: var(--z-popover); }
+.menu-item { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border-radius: 4px;
+  font-size: var(--fs-sm); cursor: default; color: var(--text-primary); }
+.menu-item .check { width: 12px; flex: none; color: var(--accent); }
+.menu-item:hover, .menu-item.is-active { background: var(--accent); color: var(--text-on-accent); }
+.menu-item:hover .check, .menu-item.is-active .check { color: var(--text-on-accent); }
+.menu-item .kbd { margin-left: auto; font-size: 10px; color: var(--text-tertiary); }
+.menu-item.is-active .kbd, .menu-item:hover .kbd { color: var(--text-on-accent); opacity: 0.85; }
+.menu-item.is-danger { color: var(--danger); }
+.menu-item.is-danger:hover, .menu-item.is-danger.is-active { background: var(--danger); color: var(--text-on-accent); }
+.menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
+
+/* ---------------------------------------------------------------- device detail panel */
+.detail-panel { position: absolute; top: 0; right: 0; bottom: 0; width: var(--detail-panel-w);
+  background: var(--surface-raised); border-left: 1px solid var(--border); box-shadow: var(--shadow-popover);
+  display: flex; flex-direction: column; transform: translateX(100%); transition: transform var(--t-slow) var(--ease);
+  z-index: var(--z-overlay); }
+.detail-panel.is-open { transform: translateX(0); }
+.detail-header { flex: none; display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-3);
+  border-bottom: 1px solid var(--border); }
+.detail-icon { width: 30px; height: 30px; border-radius: var(--r-control); display: grid; place-items: center;
+  background: color-mix(in srgb, var(--cat-device) 16%, transparent); color: var(--cat-device); flex: none; }
+.detail-icon svg { width: 16px; height: 16px; }
+.detail-title { flex: 1; min-width: 0; }
+.detail-title h3 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.detail-title .sub { font-size: var(--fs-sm); color: var(--text-secondary); display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+.detail-body { flex: 1; overflow: auto; padding: var(--sp-3); }
+.detail-warning { display: flex; align-items: center; gap: 8px; padding: var(--sp-2); border-radius: var(--r-control);
+  background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); font-size: var(--fs-sm); margin-bottom: var(--sp-3); }
+.detail-warning svg { width: 14px; height: 14px; flex: none; }
+.detail-id-row { display: flex; align-items: center; gap: 6px; margin-bottom: var(--sp-4); }
+.detail-id-row .mono { flex: 1; min-width: 0; font-size: 11px; color: var(--text-secondary); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.section-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 var(--sp-2); }
+.char-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 30px; padding: 3px 0; border-bottom: 1px solid var(--border); }
+.char-row:last-child { border-bottom: 0; }
+.char-label { width: 118px; flex: none; font-size: var(--fs-sm); color: var(--text-secondary); }
+.char-value { flex: 1; font-size: var(--fs-md); min-width: 0; }
+.char-value .mono { font-size: 11px; }
+.char-note { font-size: var(--fs-xs); color: var(--text-tertiary); }
+.control-status { font-size: var(--fs-xs); color: var(--text-tertiary); margin-left: 6px; }
+.control-status.is-busy { color: var(--warning); }
+.control-status.is-ok { color: var(--success); }
+.detail-section { margin-bottom: var(--sp-5); }
+
+.switch { position: relative; width: 34px; height: 20px; border-radius: var(--r-full); background: var(--border-strong);
+  transition: background var(--t-fast); cursor: default; flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--surface-raised); box-shadow: var(--shadow-node); transition: transform var(--t-fast) var(--ease); }
+.switch.is-on { background: var(--accent); }
+.switch.is-on::after { transform: translateX(14px); background: var(--text-on-accent); }
+.switch.is-disabled { opacity: 0.5; pointer-events: none; }
+
+input[type="range"] { accent-color: var(--accent); width: 100%; }
+.slider-row { display: flex; align-items: center; gap: 8px; }
+.slider-row .val { width: 48px; flex: none; text-align: right; font-size: var(--fs-sm); color: var(--text-secondary); }
+
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; }
+.segmented button { border: 0; background: var(--surface); padding: 4px 10px; font-size: var(--fs-sm);
+  color: var(--text-primary); cursor: default; border-right: 1px solid var(--border); }
+.segmented button:last-child { border-right: 0; }
+.segmented button.is-active { background: var(--accent); color: var(--text-on-accent); }
+.segmented button:hover:not(.is-active) { background: var(--surface-hover); }
+.segmented.is-disabled button { pointer-events: none; opacity: 0.6; }
+
+.hsb-swatch { width: 34px; height: 34px; border-radius: var(--r-control); border: 1px solid var(--border); flex: none; }
+.hsb-control { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+.hsb-control .hsb-row { display: flex; align-items: center; gap: 8px; }
+.hsb-control .hsb-row span { width: 14px; font-size: var(--fs-xs); color: var(--text-tertiary); flex: none; }
+
+.detail-footer { flex: none; padding: var(--sp-3); border-top: 1px solid var(--border); }
+
+/* ---------------------------------------------------------------- buttons / sheets */
+.btn { height: 28px; padding: 0 var(--sp-3); border-radius: var(--r-control); border: 1px solid var(--border);
+  background: var(--surface); font-size: var(--fs-md); color: var(--text-primary); cursor: default; }
+.btn:hover { background: var(--surface-hover); }
+.btn:active { background: var(--surface-active); }
+.btn.btn-block { width: 100%; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.btn-primary:hover { opacity: 0.9; }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: var(--text-on-accent); }
+.btn-danger:hover { opacity: 0.9; }
+.btn[disabled] { opacity: 0.45; pointer-events: none; }
+
+.sheet-scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center;
+  justify-content: center; z-index: var(--z-palette); }
+.sheet { width: var(--sheet-w); max-width: 90vw; background: var(--surface-raised); border-radius: var(--r-panel);
+  box-shadow: var(--shadow-popover); padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
+.sheet h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.sheet .body-text { font-size: var(--fs-md); color: var(--text-secondary); line-height: var(--lh-normal); margin: 0; }
+.sheet .row { display: flex; align-items: center; gap: var(--sp-2); }
+.sheet .row label { width: 110px; flex: none; font-size: var(--fs-sm); color: var(--text-secondary); }
+.sheet input[type="text"], .sheet input[type="password"], .sheet input[type="number"], .sheet select {
+  flex: 1; height: 26px; padding: 0 8px; border-radius: var(--r-control); border: 1px solid var(--border);
+  background: var(--surface); font-size: var(--fs-md); color: var(--text-primary); min-width: 0; }
+.sheet .actions { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-2); }
+.warn-inline { display: flex; align-items: flex-start; gap: 6px; font-size: var(--fs-sm); color: var(--warning);
+  background: color-mix(in srgb, var(--warning) 12%, transparent); border-radius: var(--r-control); padding: 6px 8px; }
+.warn-inline svg { width: 13px; height: 13px; flex: none; margin-top: 1px; }
+
+/* ---------------------------------------------------------------- settings */
+.settings-view { display: flex; height: 100%; }
+.settings-nav { width: var(--settings-nav-w); flex: none; border-right: 1px solid var(--border);
+  padding: var(--sp-3) var(--sp-2); overflow: auto; }
+.settings-content { flex: 1; overflow: auto; padding: var(--sp-5) var(--sp-6); }
+.settings-content-inner { max-width: 560px; }
+.settings-content h2 { font-size: var(--fs-lg); font-weight: var(--fw-semibold); margin: 0 0 var(--sp-4); }
+.settings-group { margin-bottom: var(--sp-6); }
+.settings-group-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: var(--sp-2); }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3);
+  min-height: 36px; padding: var(--sp-2) 0; border-bottom: 1px solid var(--border); }
+.settings-row:last-child { border-bottom: 0; }
+.settings-row .label { font-size: var(--fs-md); }
+.settings-row .desc { font-size: var(--fs-sm); color: var(--text-secondary); margin-top: 2px; max-width: 320px; }
+.settings-row .control { flex: none; display: flex; align-items: center; gap: 6px; }
+.settings-row input[type="number"], .settings-row input[type="text"] { height: 24px; width: 90px; padding: 0 8px;
+  border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sm);
+  color: var(--text-primary); }
+.settings-stat { display: flex; justify-content: space-between; padding: 5px 0; font-size: var(--fs-md); }
+.settings-stat .k { color: var(--text-secondary); font-size: var(--fs-sm); }
+.settings-stat .v { display: flex; align-items: center; gap: 6px; }
+.cred-row { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 0; border-bottom: 1px solid var(--border); }
+.cred-row:last-child { border-bottom: 0; }
+.cred-name { font-weight: var(--fw-medium); }
+.cred-ref { font-size: var(--fs-sm); color: var(--text-tertiary); margin-left: 8px; }
+.cred-secret { font-family: var(--font-mono); font-size: 12px; color: var(--text-tertiary); }
+
+/* ---------------------------------------------------------------- banner / toast / help */
+.banner { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3);
+  background: color-mix(in srgb, var(--warning) 16%, var(--surface)); border-bottom: 1px solid var(--warning);
+  font-size: var(--fs-sm); color: var(--text-primary); }
+.banner svg { color: var(--warning); width: 15px; height: 15px; flex: none; }
+.banner .spacer { flex: 1; }
+
+.toast-stack { position: fixed; bottom: var(--sp-4); left: 50%; transform: translateX(-50%); display: flex;
+  flex-direction: column; gap: 6px; z-index: var(--z-palette); pointer-events: none; align-items: center; }
+.toast { background: var(--surface-raised); border: 1px solid var(--border); box-shadow: var(--shadow-popover);
+  border-radius: var(--r-control); padding: 6px 12px; font-size: var(--fs-sm); color: var(--text-primary); }
+
+.notif-banner { position: fixed; top: var(--sp-4); right: var(--sp-4); width: 300px; background: var(--surface-raised);
+  border: 1px solid var(--border); box-shadow: var(--shadow-popover); border-radius: var(--r-panel); padding: var(--sp-3);
+  display: flex; gap: var(--sp-2); z-index: var(--z-palette); opacity: 0; transform: translateY(-6px);
+  transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease); }
+.notif-banner.is-shown { opacity: 1; transform: translateY(0); }
+.notif-banner .n-icon { width: 30px; height: 30px; border-radius: var(--r-control); background: var(--accent);
+  color: var(--text-on-accent); display: grid; place-items: center; flex: none; font-weight: var(--fw-semibold); font-size: var(--fs-md); }
+.notif-banner .n-body { flex: 1; min-width: 0; }
+.notif-banner .n-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.notif-banner .n-text { font-size: var(--fs-sm); color: var(--text-secondary); }
+
+.help-scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: flex-start;
+  justify-content: center; z-index: var(--z-palette); padding: 6vh 0; }
+.help-sheet { width: 640px; max-width: 92vw; max-height: 88vh; overflow: auto; background: var(--surface-raised);
+  border-radius: var(--r-panel); box-shadow: var(--shadow-popover); padding: var(--sp-5); }
+.help-sheet h2 { margin: 0 0 var(--sp-3); font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.help-sheet h3 { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em; margin: var(--sp-5) 0 var(--sp-2); }
+.help-sheet h3:first-of-type { margin-top: 0; }
+.keymap-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px var(--sp-4); }
+.keymap-row { display: flex; justify-content: space-between; gap: var(--sp-2); font-size: var(--fs-sm); padding: 3px 0; }
+.keymap-row .note { color: var(--text-tertiary); font-size: 10px; }
+.help-close { position: absolute; top: var(--sp-4); right: var(--sp-4); }
+.help-demo-actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); flex-wrap: wrap; }
+
+.json-cell { margin: 0; font-size: 11px; white-space: pre; max-height: 120px; overflow: auto; background: var(--code-bg);
+  border-radius: var(--r-control); padding: 6px 8px; }
+.json-key { color: var(--json-key); } .json-string { color: var(--json-string); } .json-number { color: var(--json-number); }
+.json-bool { color: var(--json-bool); } .json-null { color: var(--json-null); }
+
+.pager { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border); flex: none; }
+.pager .spacer { flex: 1; }
+.pager .page-label { font-size: var(--fs-sm); color: var(--text-secondary); }
+.breadcrumb { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--accent); cursor: default; }
+.breadcrumb:hover { text-decoration: underline; }
+.table-list-row { display: flex; align-items: center; gap: var(--sp-3); padding: 10px var(--sp-4); border-bottom: 1px solid var(--border); cursor: default; }
+.table-list-row:hover { background: var(--surface-hover); }
+.table-list-row .t-name { font-weight: var(--fw-medium); font-size: var(--fs-md); }
+.table-list-row .t-meta { font-size: var(--fs-sm); color: var(--text-secondary); }
+.table-list-row .t-info { flex: 1; min-width: 0; }
+.table-list-row.is-kbd-active { box-shadow: inset 0 0 0 1px var(--accent); }
+
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="toolbar">
+    <button class="toolbar-menu-btn" id="flowsMenuBtn" aria-haspopup="menu">
+      <span>Flows</span><span id="flowsMenuChevron" class="chev"></span>
+    </button>
+    <div class="spacer"></div>
+    <button class="toolbar-btn" id="settingsBtn" aria-label="Settings"></button>
+    <button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button>
+    <button class="toolbar-btn" id="helpBtn" aria-label="Help">?</button>
+  </header>
+  <div class="body">
+    <nav class="sidebar" id="sidebar">
+      <div class="nav-list" id="sectionNav" role="tablist" aria-label="Sections"></div>
+      <div class="sidebar-flows" id="sidebarFlows">
+        <div class="sidebar-toolbar">
+          <div class="search-field">
+            <span id="flowSearchIcon"></span>
+            <input type="text" id="flowSearch" placeholder="Search Flows" aria-label="Search Flows">
+          </div>
+          <button class="icon-btn" id="flowSortBtn" aria-label="Sort Flows" aria-haspopup="menu"></button>
+          <button class="icon-btn" id="newFlowBtn" aria-label="New Flow (⌘N / ⌃N)"></button>
+        </div>
+        <div class="flow-list" id="flowList" role="listbox" aria-label="Flows"></div>
+      </div>
+      <div class="sidebar-footer">
+        <button class="hk-pill" id="hkPill" data-state="connected"><span class="dot"></span><span class="label">Connected · 14 devices</span></button>
+      </div>
+    </nav>
+    <main class="main" id="mainArea">
+      <div class="banner" id="sleepBanner" hidden>
+        <span id="sleepIcon"></span>
+        <span>Your Mac is allowed to sleep. Flows won't run while it's asleep.</span>
+        <div class="spacer"></div>
+        <button class="btn" id="sleepOpenEnergy">Open Energy settings</button>
+        <button class="btn" id="sleepDismiss">Don't show again</button>
+      </div>
+      <div class="viewport" id="viewport">
+        <section class="view is-active" id="view-flows">
+          <div class="canvas-placeholder" id="canvasPlaceholder"></div>
+        </section>
+        <section class="view" id="view-devices">
+          <div class="view-toolbar">
+            <div class="search-field" style="max-width:220px">
+              <span id="deviceSearchIcon"></span>
+              <input type="text" id="deviceSearch" placeholder="Search devices" aria-label="Search devices">
+            </div>
+            <button class="popup-btn" id="roomFilterBtn" aria-haspopup="menu"><span id="roomFilterLabel">Room: All</span><span class="chev"></span></button>
+            <button class="popup-btn" id="typeFilterBtn" aria-haspopup="menu"><span id="typeFilterLabel">Type: All</span><span class="chev"></span></button>
+            <div class="spacer"></div>
+            <span class="count-label" id="deviceCount"></span>
+          </div>
+          <div class="view-body">
+            <table class="data-table" aria-label="Devices">
+              <thead><tr id="deviceHead"></tr></thead>
+              <tbody id="deviceBody"></tbody>
+            </table>
+          </div>
+          <div class="detail-panel" id="detailPanel"></div>
+        </section>
+        <section class="view" id="view-data">
+          <div id="dataListView">
+            <div class="view-toolbar"><span class="count-label">User tables</span></div>
+            <div class="view-body" id="tableListBody"></div>
+          </div>
+          <div id="dataGridView" hidden style="display:flex;flex-direction:column;height:100%;min-height:0;">
+            <div class="view-toolbar">
+              <span class="breadcrumb" id="dataBackBtn">← Data</span>
+              <span class="count-label" id="dataGridTitle"></span>
+              <div class="spacer"></div>
+              <button class="popup-btn" id="exportCsvBtn">Export CSV</button>
+              <button class="popup-btn" id="exportJsonBtn">Export JSON</button>
+              <button class="icon-btn is-danger" id="deleteTableBtn" aria-label="Delete table"></button>
+            </div>
+            <div class="view-body" style="flex:1;">
+              <table class="data-table" aria-label="Table rows">
+                <thead><tr id="gridHead"></tr></thead>
+                <tbody id="gridBody"></tbody>
+              </table>
+            </div>
+            <div class="pager">
+              <span class="page-label" id="pageLabel"></span>
+              <div class="spacer"></div>
+              <button class="btn" id="pagePrev">Prev</button>
+              <button class="btn" id="pageNext">Next</button>
+            </div>
+          </div>
+        </section>
+        <section class="view" id="view-settings">
+          <div class="settings-view">
+            <div class="settings-nav" id="settingsNav" role="tablist" aria-label="Settings tabs"></div>
+            <div class="settings-content"><div class="settings-content-inner" id="settingsContent"></div></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="toast-stack" id="toastStack"></div>
+<script>
+(function () {
+  'use strict';
+  var APP = window.APP;
+
+  /* ============================================================ time / constants */
+  var SIM_START = Date.parse('2026-09-18T19:42:10-05:00');
+  var REAL_START = Date.now();
+  function simNow() { return SIM_START + (Date.now() - REAL_START); }
+
+  var SETTINGS_KEY = 'appname.mockup04.settings';
+  var DEFAULT_SETTINGS = {
+    launchAtLogin: false, menuBarMode: true, showInDock: true, defaultTheme: 'system',
+    notifPermission: 'granted',
+    webhookEnabled: true, webhookBind: '127.0.0.1', webhookPort: 8642,
+    retentionDays: 30, sizeCapMB: 500
+  };
+  function loadSettings() {
+    try { var raw = localStorage.getItem(SETTINGS_KEY); if (raw) { var s = JSON.parse(raw); var out = {}; for (var k in DEFAULT_SETTINGS) out[k] = (k in s) ? s[k] : DEFAULT_SETTINGS[k]; return out; } } catch (_) {}
+    var d = {}; for (var k2 in DEFAULT_SETTINGS) d[k2] = DEFAULT_SETTINGS[k2]; return d;
+  }
+  function saveSettings() { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings)); } catch (_) {} }
+
+  /* ============================================================ small icon set (chrome-only, not sample data) */
+  function svgIcon(inner) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>'; }
+  var LOCK_ICON = svgIcon('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>');
+  var TUNE_ICON = svgIcon('<path d="M4 6h9M17 6h3M4 12h3M9 12h11M4 18h13M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>');
+  var COPY_ICON = svgIcon('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>');
+  var TRASH_ICON = svgIcon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-13"/>');
+  var DOWNLOAD_ICON = svgIcon('<path d="M12 3v12m0 0-4-4m4 4 4-4M4 19h16"/>');
+  var SORT_ICON = svgIcon('<path d="M7 4v16M7 4l-3 3M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"/>');
+
+  /* ============================================================ helpers */
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function round1(n) { return Math.round(n * 10) / 10; }
+  function titleCase(s) { return String(s).replace(/_/g, ' ').replace(/\b\w/g, function (c) { return c.toUpperCase(); }); }
+  function slugify(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'untitled'; }
+  var uidCounter = 1;
+  function uid(prefix) { return prefix + '_' + (Date.now().toString(36)) + '_' + (uidCounter++); }
+
+  function fmtWhen(iso) {
+    if (!iso) return '—';
+    var d = new Date(iso), now = new Date(simNow());
+    var sameDay = d.toDateString() === now.toDateString();
+    return sameDay ? APP.fmtTime(iso) : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + APP.fmtTime(iso);
+  }
+  function timeAgo(iso) {
+    if (!iso) return '—';
+    var diff = simNow() - Date.parse(iso);
+    if (diff < 45000) return 'just now';
+    var m = diff / 60000; if (m < 90) return Math.round(m) + ' min ago';
+    var h = m / 60; if (h < 36) return Math.round(h) + ' hr ago';
+    var d = h / 24; if (d < 14) return Math.round(d) + ' d ago';
+    return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+
+  function downloadBlob(filename, content, mime) {
+    var blob = new Blob([content], { type: mime });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function copyToClipboard(text, cb) {
+    function done(ok) { if (cb) cb(ok); }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    } else {
+      try {
+        var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); done(true);
+      } catch (_) { done(false); }
+    }
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var stack = $('#toastStack');
+    var el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
+    stack.appendChild(el);
+    setTimeout(function () { el.remove(); }, 2600);
+  }
+
+  function jsonHTML(v) {
+    var json = JSON.stringify(v, null, 2);
+    var esc = escapeHtml(json);
+    return esc.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\btrue\b|\bfalse\b|\bnull\b|-?\d+\.?\d*(?:[eE][+-]?\d+)?)/g, function (match) {
+      var cls = 'json-number';
+      if (/^&quot;/.test(match)) { cls = /:$/.test(match) ? 'json-key' : 'json-string'; }
+      else if (/true|false/.test(match)) cls = 'json-bool';
+      else if (/null/.test(match)) cls = 'json-null';
+      return '<span class="' + cls + '">' + match + '</span>';
+    });
+  }
+
+  /* ============================================================ device capability helpers */
+  var WRITABLE_CAPS = { on_off: 1, brightness: 1, color_temperature: 1, color_hsb: 1, lock: 1, target_position: 1 };
+  var CAP_LABELS = {
+    on_off: 'On/Off', color_hsb: 'Color', color_temperature: 'Color Temp', co2: 'CO2', light_level: 'Light Level',
+    air_quality: 'Air Quality', target_position: 'Target Position', current_position: 'Current Position', power_state: 'Power State'
+  };
+  function humanizeCap(cap) {
+    if (/^custom\(/.test(cap)) return 'Unmapped';
+    return CAP_LABELS[cap] || titleCase(cap);
+  }
+  var BOOL_LABELS = {
+    motion: ['Motion', 'Clear'], on_off: ['On', 'Off'], leak: ['Leak!', 'Dry'],
+    occupancy: ['Occupied', 'Vacant'], smoke: ['Smoke!', 'Clear']
+  };
+  function boolLabel(cap, v) { var pair = BOOL_LABELS[cap] || ['Yes', 'No']; return v ? pair[0] : pair[1]; }
+  function formatCapValue(cap, value) {
+    if (value === null || value === undefined) return '—';
+    if (/^custom\(/.test(cap)) return 'Unmapped';
+    var meta = APP.CAPABILITY_META[cap];
+    if (!meta) return String(value);
+    switch (meta.type) {
+      case 'boolean': return boolLabel(cap, value);
+      case 'number': return round1(value) + (meta.unit || '');
+      case 'enum': return titleCase(String(value));
+      case 'object': if (cap === 'color_hsb') return 'H' + value.h + '° S' + value.s + '% B' + value.b + '%'; return JSON.stringify(value);
+      case 'event': return '—';
+      default: return String(value);
+    }
+  }
+  var PRIMARY_ORDER = ['motion', 'leak', 'contact', 'occupancy', 'lock', 'current_position', 'on_off', 'temperature', 'air_quality', 'co2', 'humidity', 'light_level'];
+  function primaryCap(device) {
+    for (var i = 0; i < PRIMARY_ORDER.length; i++) if (device.capabilities.indexOf(PRIMARY_ORDER[i]) !== -1) return PRIMARY_ORDER[i];
+    var nonCustom = device.capabilities.filter(function (c) { return !/^custom\(/.test(c); });
+    return nonCustom[0] || device.capabilities[0];
+  }
+  function lastValueLabel(device) {
+    if (!device.reachable) return '—';
+    var cap = primaryCap(device);
+    if (cap === 'on_off' && device.capabilities.indexOf('brightness') !== -1) {
+      return device.state.on_off ? ('On · ' + device.state.brightness + '%') : 'Off';
+    }
+    return formatCapValue(cap, device.state[cap]);
+  }
+
+  /* ============================================================ state */
+  var state = {
+    view: 'flows',
+    flows: APP.FLOWS.map(function (f) { return Object.assign({}, f, { tags: (f.tags || []).slice() }); }),
+    selectedFlowId: APP.FLOWS[0].id,
+    kbdFlowIndex: 0,
+    flowSearch: '', flowSort: 'name',
+    devices: APP.DEVICES.map(function (d) { return Object.assign({}, d, { state: Object.assign({}, d.state) }); }),
+    deviceSearch: '', deviceRoom: 'All', deviceType: 'All', deviceSort: { col: 'name', dir: 1 },
+    selectedDeviceId: null, kbdDeviceIndex: 0,
+    dataView: 'grid', selectedTableKey: null, dataSort: { col: 'created_at', dir: -1 }, dataPage: 0, kbdTableIndex: 0,
+    settingsTab: 'general',
+    settings: loadSettings(),
+    hkState: 'connected',
+    credentials: [
+      { name: 'openweather_key', refs: 1 },
+      { name: 'sheets_bridge_token', refs: 1 }
+    ]
+  };
+  var NURSERY_ID = APP.DEVICES[12].id;   // Nursery Humidifier — always unreachable, never flapped
+  var FLAP_ID = APP.DEVICES[6].id;       // Hallway Motion — demo reachability flap
+
+  /* ============================================================ data tables (PRD §9.3) */
+  function seededRng(seed) {
+    var s = seed % 2147483647; if (s <= 0) s += 2147483646;
+    return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  }
+  var CONDITIONS = ['clear sky', 'few clouds', 'overcast clouds', 'light rain', 'partly cloudy', 'broken clouds'];
+  var DATA_TABLES = [
+    {
+      key: 'living_room_readings', label: 'living_room_readings', rowCount: 1842,
+      lastWrite: new Date(SIM_START - 60000).toISOString(),
+      scalarCols: ['room', 'motion', 'temperature_c', 'humidity', 'conditions'],
+      genRow: function (i) {
+        var rng = seededRng(9001 + i), rowsN = this.rowCount, id = rowsN - i;
+        var createdAt = new Date(Date.parse(this.lastWrite) - i * 18 * 60000 - Math.floor(rng() * 240000)).toISOString();
+        var data = {
+          room: 'Living Room', motion: rng() < 0.3,
+          temperature_c: round1(19.5 + Math.sin(i / 12) * 2.5 + rng()),
+          humidity: Math.round(45 + Math.sin(i / 9) * 10 + rng() * 5),
+          conditions: CONDITIONS[Math.floor(rng() * CONDITIONS.length)],
+          observed_at: createdAt
+        };
+        return { id: id, created_at: createdAt, room: data.room, motion: data.motion, temperature_c: data.temperature_c, humidity: data.humidity, conditions: data.conditions, data: data };
+      }
+    },
+    {
+      key: 'door_events', label: 'door_events', rowCount: 212,
+      lastWrite: new Date(SIM_START - 3 * 3600000).toISOString(),
+      scalarCols: ['device', 'room', 'state'],
+      genRow: function (i) {
+        var rng = seededRng(4001 + i), rowsN = this.rowCount, id = rowsN - i;
+        var createdAt = new Date(Date.parse(this.lastWrite) - i * 95 * 60000 - Math.floor(rng() * 500000)).toISOString();
+        var devices = [['Front Door', 'Entry'], ['Front Door Contact', 'Entry'], ['Garage Door', 'Garage']];
+        var pick = devices[Math.floor(rng() * devices.length)];
+        var data = { device: pick[0], room: pick[1], state: (i % 2 === 0) ? 'closed' : 'open' };
+        return { id: id, created_at: createdAt, device: data.device, room: data.room, state: data.state, data: data };
+      }
+    },
+    {
+      key: 'weather_log', label: 'weather_log', rowCount: 96,
+      lastWrite: new Date(SIM_START - 40 * 60000).toISOString(),
+      scalarCols: ['temp_c', 'conditions', 'humidity'],
+      genRow: function (i) {
+        var rng = seededRng(7001 + i), rowsN = this.rowCount, id = rowsN - i;
+        var createdAt = new Date(Date.parse(this.lastWrite) - i * 3600000).toISOString();
+        var data = { temp_c: round1(17 + Math.sin(i / 8) * 4 + rng()), conditions: CONDITIONS[Math.floor(rng() * CONDITIONS.length)], humidity: Math.round(50 + Math.sin(i / 6) * 12) };
+        return { id: id, created_at: createdAt, temp_c: data.temp_c, conditions: data.conditions, humidity: data.humidity, data: data };
+      }
+    }
+  ];
+  var rowCache = {};
+  function tableRows(table) {
+    if (rowCache[table.key]) return rowCache[table.key];
+    var rows = [];
+    for (var i = 0; i < table.rowCount; i++) rows.push(table.genRow(i));
+    rowCache[table.key] = rows;
+    return rows;
+  }
+  function findTable(key) { for (var i = 0; i < DATA_TABLES.length; i++) if (DATA_TABLES[i].key === key) return DATA_TABLES[i]; return null; }
+  // Auto-select the first table so the Data tab never opens on an empty pane (mirrors the Flows/Devices default selection).
+  state.selectedTableKey = DATA_TABLES.length ? DATA_TABLES[0].key : null;
+  if (!state.selectedTableKey) state.dataView = 'list';
+
+  /* ============================================================ generic context/popup menu (PRD §11.4) */
+  var Menu = (function () {
+    var el = null, items = [], activeIndex = -1;
+    function isOpen() { return !!el; }
+    function render() {
+      el.innerHTML = '';
+      items.forEach(function (it, i) {
+        if (it.sep) { var s = document.createElement('div'); s.className = 'menu-sep'; el.appendChild(s); return; }
+        var d = document.createElement('div');
+        d.className = 'menu-item' + (it.danger ? ' is-danger' : '') + (i === activeIndex ? ' is-active' : '');
+        d.setAttribute('role', 'menuitem');
+        if (it.disabled) d.setAttribute('aria-disabled', 'true');
+        var check = '<span class="check">' + (it.checked ? APP.ICONS.check : '') + '</span>';
+        d.innerHTML = check + '<span>' + escapeHtml(it.label) + '</span>' + (it.shortcut ? '<span class="kbd">' + escapeHtml(it.shortcut) + '</span>' : '');
+        d.addEventListener('mouseenter', function () { activeIndex = i; render(); });
+        d.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        d.addEventListener('click', function () { if (!it.disabled) { close(); it.action && it.action(); } });
+        el.appendChild(d);
+      });
+    }
+    function open(newItems, x, y) {
+      close();
+      items = newItems; activeIndex = -1;
+      el = document.createElement('div'); el.className = 'menu'; el.setAttribute('role', 'menu');
+      document.body.appendChild(el);
+      render();
+      var r = el.getBoundingClientRect();
+      var left = Math.min(x, window.innerWidth - r.width - 8);
+      var top = Math.min(y, window.innerHeight - r.height - 8);
+      el.style.left = Math.max(8, left) + 'px'; el.style.top = Math.max(8, top) + 'px';
+      setTimeout(function () { document.addEventListener('mousedown', onOutside); }, 0);
+    }
+    function close() {
+      if (!el) return;
+      document.removeEventListener('mousedown', onOutside);
+      el.remove(); el = null; items = []; activeIndex = -1;
+    }
+    function onOutside(e) { if (el && !el.contains(e.target)) close(); }
+    function handleKey(e) {
+      if (!el) return false;
+      if (e.key === 'ArrowDown') { e.preventDefault(); do { activeIndex = (activeIndex + 1) % items.length; } while (items[activeIndex].sep); render(); return true; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); do { activeIndex = (activeIndex - 1 + items.length) % items.length; } while (items[activeIndex].sep); render(); return true; }
+      if (e.key === 'Enter') { e.preventDefault(); var it = items[activeIndex]; if (it && !it.disabled) { close(); it.action && it.action(); } return true; }
+      if (e.key === 'Escape') { e.preventDefault(); close(); return true; }
+      return true;
+    }
+    return { open: open, close: close, isOpen: isOpen, handleKey: handleKey };
+  })();
+
+  /* ============================================================ confirm / generic sheets */
+  var openSheetEl = null;
+  function closeSheet() { if (openSheetEl) { openSheetEl.remove(); openSheetEl = null; } }
+  function openConfirm(opts) {
+    closeSheet();
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim';
+    scrim.innerHTML = '<div class="sheet" role="alertdialog" aria-label="' + escapeHtml(opts.title) + '">' +
+      '<h2>' + escapeHtml(opts.title) + '</h2>' +
+      '<p class="body-text">' + escapeHtml(opts.body) + '</p>' +
+      '<div class="actions"><button class="btn" data-act="cancel">Cancel</button>' +
+      '<button class="btn ' + (opts.danger ? 'btn-danger' : 'btn-primary') + '" data-act="ok">' + escapeHtml(opts.confirmLabel || 'OK') + '</button></div></div>';
+    document.body.appendChild(scrim);
+    openSheetEl = scrim;
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    scrim.querySelector('[data-act="cancel"]').addEventListener('click', closeSheet);
+    scrim.querySelector('[data-act="ok"]').addEventListener('click', function () { closeSheet(); opts.onConfirm && opts.onConfirm(); });
+    scrim.querySelector('[data-act="ok"]').focus();
+  }
+
+  /* ============================================================ view switching */
+  var SECTIONS = [
+    { key: 'flows', label: 'Flows', icon: APP.ICONS.flow },
+    { key: 'devices', label: 'Devices', icon: APP.ICONS.device },
+    { key: 'data', label: 'Data', icon: APP.ICONS.data },
+    { key: 'runs', label: 'Runs', icon: APP.ICONS.run, stub: true }
+  ];
+  function switchView(view) {
+    if (view === 'runs') {
+      state.view = 'runs';
+      renderSectionNav();
+      renderRunsStub();
+      return;
+    }
+    state.view = view;
+    $all('.view').forEach(function (v) { v.classList.remove('is-active'); });
+    $('#view-' + view).classList.add('is-active');
+    renderSectionNav();
+    if (view === 'flows') renderCanvasPlaceholder();
+    if (view === 'devices') renderDevicesView();
+    if (view === 'data') renderDataView();
+    if (view === 'settings') renderSettingsView();
+  }
+  function renderRunsStub() {
+    $all('.view').forEach(function (v) { v.classList.remove('is-active'); });
+    var v = $('#view-flows'); v.classList.add('is-active');
+    $('#canvasPlaceholder').innerHTML =
+      '<div class="empty-icon">' + APP.ICONS.run + '</div>' +
+      '<h1>Runs</h1><p>The runs list and run detail drawer are owned by <code class="mono">03-run-and-events.html</code>.</p>' +
+      '<p class="hint">This row is a stub in the sidebar per the Phase 0 ownership split.</p>';
+  }
+
+  function renderSectionNav() {
+    var wrap = $('#sectionNav'); wrap.innerHTML = '';
+    SECTIONS.forEach(function (s) {
+      var d = document.createElement('div');
+      d.className = 'nav-item' + (state.view === s.key ? ' is-active' : '') + (s.stub ? ' is-stub' : '');
+      d.setAttribute('role', 'tab'); d.setAttribute('aria-selected', state.view === s.key ? 'true' : 'false'); d.tabIndex = -1;
+      d.innerHTML = s.icon + '<span>' + s.label + '</span>' + (s.stub ? '<span class="count">stub</span>' : '');
+      d.addEventListener('click', function () { switchView(s.key); });
+      wrap.appendChild(d);
+    });
+    $('#sidebarFlows').classList.toggle('is-active', state.view === 'flows');
+  }
+
+  /* ============================================================ Flows sidebar list */
+  function filteredSortedFlows() {
+    var q = state.flowSearch.trim().toLowerCase();
+    var list = state.flows.filter(function (f) {
+      if (!q) return true;
+      if (f.name.toLowerCase().indexOf(q) !== -1) return true;
+      return (f.tags || []).some(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+    });
+    list = list.slice();
+    if (state.flowSort === 'name') list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+    else if (state.flowSort === 'updated') list.sort(function (a, b) { return Date.parse(b.updated_at) - Date.parse(a.updated_at); });
+    else if (state.flowSort === 'lastrun') list.sort(function (a, b) {
+      var at = a.last_run && a.last_run.at, bt = b.last_run && b.last_run.at;
+      if (!at && !bt) return 0; if (!at) return 1; if (!bt) return -1; return Date.parse(bt) - Date.parse(at);
+    });
+    return list;
+  }
+  function flowStatusText(f) {
+    if (!f.last_run || f.last_run.status === 'never') return 'Never run';
+    if (f.last_run.status === 'running') return 'Running…';
+    return timeAgo(f.last_run.at);
+  }
+  function renderFlowsList() {
+    var list = filteredSortedFlows();
+    var wrap = $('#flowList'); wrap.innerHTML = '';
+    if (!list.length) { wrap.innerHTML = '<p class="hint" style="padding:var(--sp-3);color:var(--text-tertiary);">No Flows match “' + escapeHtml(state.flowSearch) + '”.</p>'; return; }
+    list.forEach(function (f, i) {
+      var row = document.createElement('div');
+      row.className = 'flow-row' + (f.id === state.selectedFlowId ? ' is-selected' : '') + (!f.enabled ? ' is-disabled' : '') + (i === state.kbdFlowIndex && state.view === 'flows' ? ' is-kbd-active' : '');
+      row.setAttribute('role', 'option'); row.setAttribute('aria-selected', f.id === state.selectedFlowId ? 'true' : 'false');
+      row.dataset.id = f.id; row.tabIndex = -1;
+      var status = (f.last_run && f.last_run.status) || 'never';
+      row.innerHTML =
+        '<div class="flow-row-top">' +
+        '<span class="status-dot" data-status="' + status + '"></span>' +
+        '<span class="flow-name">' + escapeHtml(f.name) + '</span>' +
+        '<span class="flow-time">' + escapeHtml(flowStatusText(f)) + '</span>' +
+        '</div>' +
+        (f.tags && f.tags.length ? '<div class="flow-tags">' + f.tags.map(function (t) { return '<span class="chip">' + escapeHtml(t) + '</span>'; }).join('') + '</div>' : '');
+      row.addEventListener('click', function () { selectFlow(f.id); });
+      row.addEventListener('dblclick', function (e) { e.preventDefault(); startFlowRename(f, row); });
+      row.addEventListener('contextmenu', function (e) { e.preventDefault(); state.kbdFlowIndex = i; selectFlow(f.id); openFlowContextMenu(f, e.clientX, e.clientY); });
+      wrap.appendChild(row);
+    });
+  }
+  function selectFlow(id) {
+    state.selectedFlowId = id;
+    var list = filteredSortedFlows();
+    var idx = list.findIndex(function (f) { return f.id === id; });
+    if (idx !== -1) state.kbdFlowIndex = idx;
+    renderFlowsList();
+    if (state.view === 'flows') renderCanvasPlaceholder();
+  }
+  function startFlowRename(flow, row) {
+    var nameEl = row.querySelector('.flow-name');
+    nameEl.contentEditable = 'true'; nameEl.spellcheck = false;
+    var range = document.createRange(); range.selectNodeContents(nameEl);
+    var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    nameEl.focus();
+    var done = false;
+    function commit() { if (done) return; done = true; var v = nameEl.textContent.trim() || flow.name; flow.name = v; cleanup(); renderFlowsList(); }
+    function cancel() { if (done) return; done = true; cleanup(); renderFlowsList(); }
+    function onKey(e) { if (e.key === 'Enter') { e.preventDefault(); commit(); } else if (e.key === 'Escape') { e.preventDefault(); cancel(); } e.stopPropagation(); }
+    function onBlur() { commit(); }
+    function cleanup() { nameEl.contentEditable = 'false'; nameEl.removeEventListener('keydown', onKey); nameEl.removeEventListener('blur', onBlur); }
+    nameEl.addEventListener('keydown', onKey); nameEl.addEventListener('blur', onBlur);
+  }
+  function createNewFlow() {
+    switchView('flows');
+    var n = state.flows.length + 1;
+    var f = { id: uid('f'), slug: 'untitled-flow-' + n, name: 'Untitled Flow', description: '', enabled: true, version: 1,
+      tags: [], last_run: { status: 'never' }, updated_at: new Date(simNow()).toISOString(), actions: 0 };
+    state.flows.unshift(f);
+    state.flowSort = 'name' === state.flowSort ? state.flowSort : state.flowSort; // keep sort choice
+    selectFlow(f.id);
+    var row = $('#flowList [data-id="' + f.id + '"]');
+    if (row) startFlowRename(f, row);
+    toast('New Flow created');
+  }
+  function openFlowContextMenu(f, x, y) {
+    var enabled = f.enabled;
+    Menu.open([
+      { label: 'Run', shortcut: '⌘R', action: function () { runFlowDemo(f); } },
+      { sep: true },
+      { label: enabled ? 'Disable' : 'Enable', shortcut: '⌘E', action: function () { toggleFlowEnabled(f); } },
+      { label: 'Duplicate', shortcut: '⌘D', action: function () { duplicateFlow(f); } },
+      { sep: true },
+      { label: 'Export…', shortcut: '⌘⇧E', action: function () { exportFlow(f); } },
+      { sep: true },
+      { label: 'Rename', action: function () { var row = $('#flowList [data-id="' + f.id + '"]'); if (row) startFlowRename(f, row); } },
+      { sep: true },
+      { label: 'Delete', danger: true, action: function () { deleteFlowConfirm(f); } }
+    ], x, y);
+  }
+  function runFlowDemo(f) {
+    f.last_run = { status: 'running', at: new Date(simNow()).toISOString() };
+    renderFlowsList();
+    toast('Running “' + f.name + '”… (mock)');
+    setTimeout(function () { f.last_run = { status: 'success', at: new Date(simNow()).toISOString() }; f.updated_at = f.last_run.at; renderFlowsList(); toast('“' + f.name + '” finished'); }, 1400);
+  }
+  function toggleFlowEnabled(f) { f.enabled = !f.enabled; renderFlowsList(); toast(f.name + (f.enabled ? ' enabled' : ' disabled')); }
+  function duplicateFlow(f) {
+    var copy = Object.assign({}, f, { id: uid('f'), slug: f.slug + '-copy', name: f.name + ' copy', tags: (f.tags || []).slice(), updated_at: new Date(simNow()).toISOString(), last_run: { status: 'never' } });
+    var idx = state.flows.indexOf(f);
+    state.flows.splice(idx + 1, 0, copy);
+    selectFlow(copy.id);
+    toast('Duplicated “' + f.name + '”');
+  }
+  function exportFlow(f) {
+    var isSample = f.id === APP.FLOW.id;
+    var doc = {
+      format: 'APP_NAME.flow', format_version: 1,
+      flow: { slug: f.slug, name: f.name, description: f.description || '', tags: f.tags || [] },
+      actions: isSample ? APP.FLOW.actions.map(function (a) { return { slug: a.slug, type: a.type, name: a.name, config: a.config, position: a.position, notes: a.notes || '' }; }) : [],
+      edges: isSample ? APP.FLOW.edges.map(function (e) { return { from: e.from, port: e.port, to: e.to }; }) : [],
+      device_refs: {}, credential_refs: [], requires: { app_min_version: '0.1.0', backends: ['homekit'] }
+    };
+    downloadBlob(f.slug + '.flow.json', JSON.stringify(doc, null, 2), 'application/json');
+    toast('Exported “' + f.name + '”');
+  }
+  function deleteFlowConfirm(f) {
+    openConfirm({
+      title: 'Delete “' + f.name + '”?', body: 'This permanently deletes the Flow and its run history. This cannot be undone.',
+      confirmLabel: 'Delete', danger: true,
+      onConfirm: function () {
+        var idx = state.flows.indexOf(f);
+        state.flows.splice(idx, 1);
+        if (state.selectedFlowId === f.id) { var next = state.flows[Math.min(idx, state.flows.length - 1)]; state.selectedFlowId = next ? next.id : null; }
+        renderFlowsList();
+        if (state.view === 'flows') renderCanvasPlaceholder();
+        toast('Deleted “' + f.name + '”');
+      }
+    });
+  }
+
+  function renderCanvasPlaceholder() {
+    var f = state.flows.find(function (x) { return x.id === state.selectedFlowId; });
+    var el = $('#canvasPlaceholder');
+    if (!f) {
+      el.innerHTML = '<div class="empty-icon">' + APP.ICONS.flow + '</div><h1>No Flow selected</h1><p>Pick a Flow in the sidebar, or press ⌘N / ⌃N to create one.</p>';
+      return;
+    }
+    el.innerHTML =
+      '<div class="empty-icon">' + APP.ICONS.flow + '</div>' +
+      '<h1>' + escapeHtml(f.name) + '</h1>' +
+      '<p>' + (f.actions || 0) + ' action' + ((f.actions || 0) === 1 ? '' : 's') + ' · ' + (f.enabled ? 'Enabled' : 'Disabled') + '</p>' +
+      '<p class="hint">Canvas rendering, nodes and edges live in 01-canvas.html — this view is a placeholder per the ownership split.</p>';
+  }
+
+  /* ============================================================ HomeKit footer pill */
+  function renderFooterPill() {
+    var pill = $('#hkPill');
+    pill.dataset.state = state.hkState;
+    var label = state.hkState === 'connected' ? ('Connected · ' + state.devices.length + ' devices') : 'Reconnecting…';
+    pill.querySelector('.label').textContent = label;
+  }
+
+  /* ============================================================ Devices view (PRD §11.9) */
+  var DEVICE_COLS = [
+    { key: 'name', label: 'Name' }, { key: 'room', label: 'Room' }, { key: 'type', label: 'Type' },
+    { key: 'capabilities', label: 'Capabilities', nosort: true }, { key: 'reachable', label: 'Reachable' },
+    { key: 'last_value', label: 'Last value', nosort: true }, { key: 'last_seen', label: 'Last seen' }
+  ];
+  function roomList() { var s = {}; state.devices.forEach(function (d) { s[d.room] = 1; }); return Object.keys(s).sort(); }
+  function typeList() { var s = {}; state.devices.forEach(function (d) { s[d.type] = 1; }); return Object.keys(s).sort(); }
+  function filteredSortedDevices() {
+    var q = state.deviceSearch.trim().toLowerCase();
+    var list = state.devices.filter(function (d) {
+      if (state.deviceRoom !== 'All' && d.room !== state.deviceRoom) return false;
+      if (state.deviceType !== 'All' && d.type !== state.deviceType) return false;
+      if (q && d.name.toLowerCase().indexOf(q) === -1 && d.room.toLowerCase().indexOf(q) === -1) return false;
+      return true;
+    });
+    list = list.slice();
+    var col = state.deviceSort.col, dir = state.deviceSort.dir;
+    list.sort(function (a, b) {
+      var av, bv;
+      if (col === 'reachable') { av = a.reachable ? 1 : 0; bv = b.reachable ? 1 : 0; }
+      else if (col === 'last_seen') { av = Date.parse(a.last_seen); bv = Date.parse(b.last_seen); }
+      else { av = a[col]; bv = b[col]; }
+      if (av < bv) return -1 * dir; if (av > bv) return 1 * dir; return 0;
+    });
+    return list;
+  }
+  function renderDeviceHead() {
+    var tr = $('#deviceHead'); tr.innerHTML = '';
+    DEVICE_COLS.forEach(function (c) {
+      var th = document.createElement('th');
+      th.textContent = c.label;
+      if (!c.nosort) {
+        if (state.deviceSort.col === c.key) th.innerHTML += '<span class="sort-arrow">' + (state.deviceSort.dir === 1 ? '▲' : '▼') + '</span>';
+        th.addEventListener('click', function () {
+          if (state.deviceSort.col === c.key) state.deviceSort.dir *= -1; else state.deviceSort = { col: c.key, dir: 1 };
+          renderDeviceHead(); renderDeviceBody();
+        });
+      }
+      tr.appendChild(th);
+    });
+  }
+  function renderDeviceBody(flashId) {
+    var list = filteredSortedDevices();
+    var tbody = $('#deviceBody'); tbody.innerHTML = '';
+    $('#deviceCount').textContent = list.length + ' of ' + state.devices.length + ' devices';
+    list.forEach(function (d, i) {
+      var tr = document.createElement('tr');
+      tr.dataset.id = d.id; tr.tabIndex = -1;
+      tr.className = (d.id === state.selectedDeviceId ? 'is-selected ' : '') + (i === state.kbdDeviceIndex && state.view === 'devices' ? 'is-kbd-active ' : '') + (d.id === flashId ? 'is-flash' : '');
+      var chips = d.capabilities.map(function (c) { return '<span class="chip' + (/^custom\(/.test(c) ? ' is-unmapped' : '') + '">' + escapeHtml(humanizeCap(c)) + '</span>'; }).join('');
+      tr.innerHTML =
+        '<td>' + escapeHtml(d.name) + '</td>' +
+        '<td>' + escapeHtml(d.room) + '</td>' +
+        '<td>' + escapeHtml(titleCase(d.type)) + '</td>' +
+        '<td><div class="chips-cell">' + chips + '</div></td>' +
+        '<td><span class="reach-dot" data-reachable="' + d.reachable + '"></span></td>' +
+        '<td>' + escapeHtml(lastValueLabel(d)) + '</td>' +
+        '<td>' + escapeHtml(fmtWhen(d.last_seen)) + '</td>';
+      tr.addEventListener('click', function () { state.kbdDeviceIndex = i; openDeviceDetail(d.id); });
+      tbody.appendChild(tr);
+    });
+  }
+  function renderRoomTypeMenus() {
+    $('#roomFilterLabel').textContent = 'Room: ' + state.deviceRoom;
+    $('#typeFilterLabel').textContent = 'Type: ' + (state.deviceType === 'All' ? 'All' : titleCase(state.deviceType));
+  }
+  function renderDevicesView() {
+    renderDeviceHead(); renderDeviceBody(); renderRoomTypeMenus();
+    if (state.selectedDeviceId) renderDeviceDetailPanel(); else closeDeviceDetail();
+  }
+
+  /* ---- device detail panel ---- */
+  function openDeviceDetail(id) {
+    state.selectedDeviceId = id;
+    renderDeviceBody();
+    renderDeviceDetailPanel();
+  }
+  function closeDeviceDetail() {
+    state.selectedDeviceId = null;
+    $('#detailPanel').classList.remove('is-open');
+    $('#detailPanel').innerHTML = '';
+    renderDeviceBody();
+  }
+  function charControlHTML(device, cap) {
+    var meta = APP.CAPABILITY_META[cap];
+    var value = device.state[cap];
+    var writable = !!WRITABLE_CAPS[cap] && device.reachable;
+    var id = 'ctl_' + cap.replace(/[^a-z0-9]/gi, '');
+    if (!meta || !writable) return '';
+    if (meta.type === 'boolean') {
+      return '<button class="switch' + (value ? ' is-on' : '') + (writable ? '' : ' is-disabled') + '" data-cap="' + cap + '" data-kind="switch" aria-label="' + escapeHtml(humanizeCap(cap)) + '"></button><span class="control-status" data-status-for="' + cap + '"></span>';
+    }
+    if (meta.type === 'number') {
+      var min = cap === 'brightness' ? 0 : (cap === 'color_temperature' ? 2000 : 0);
+      var max = cap === 'brightness' ? 100 : (cap === 'color_temperature' ? 6500 : 100);
+      return '<div class="slider-row"><input type="range" min="' + min + '" max="' + max + '" step="' + (cap === 'color_temperature' ? 50 : 1) + '" value="' + value + '" data-cap="' + cap + '" data-kind="slider"><span class="val">' + round1(value) + (meta.unit || '') + '</span></div><span class="control-status" data-status-for="' + cap + '"></span>';
+    }
+    if (meta.type === 'enum') {
+      var opts = cap === 'lock' ? ['secured', 'unsecured'] : (cap === 'target_position' ? ['open', 'closed'] : meta.values);
+      return '<div class="segmented" data-cap="' + cap + '" data-kind="segmented">' + opts.map(function (o) {
+        return '<button data-value="' + o + '" class="' + (value === o ? 'is-active' : '') + '">' + escapeHtml(titleCase(o)) + '</button>';
+      }).join('') + '</div><span class="control-status" data-status-for="' + cap + '"></span>';
+    }
+    if (meta.type === 'object' && cap === 'color_hsb') {
+      return '<div class="hsb-control" data-cap="color_hsb" data-kind="hsb">' +
+        ['h', 's', 'b'].map(function (k) {
+          var mx = k === 'h' ? 360 : 100;
+          return '<div class="hsb-row"><span>' + k.toUpperCase() + '</span><input type="range" min="0" max="' + mx + '" value="' + value[k] + '" data-hsb="' + k + '"></div>';
+        }).join('') + '</div><span class="control-status" data-status-for="color_hsb"></span>';
+    }
+    return '';
+  }
+  function renderDeviceDetailPanel() {
+    var d = state.devices.find(function (x) { return x.id === state.selectedDeviceId; });
+    var panel = $('#detailPanel');
+    if (!d) { panel.classList.remove('is-open'); return; }
+    var writableCaps = d.capabilities.filter(function (c) { return WRITABLE_CAPS[c]; });
+    var charRows = d.capabilities.map(function (c) {
+      if (/^custom\(/.test(c)) {
+        return '<div class="char-row"><div class="char-label">Unmapped characteristic</div><div class="char-value"><div class="mono">' + escapeHtml(c) + '</div><div class="char-note">Not mapped to a known capability; raw HAP characteristic surfaced as-is.</div></div></div>';
+      }
+      var swatch = c === 'color_hsb' ? '<span class="hsb-swatch" style="background:hsl(' + d.state.color_hsb.h + 'deg ' + d.state.color_hsb.s + '% ' + (20 + d.state.color_hsb.b * 0.6) + '%)"></span>' : '';
+      return '<div class="char-row"><div class="char-label">' + escapeHtml(humanizeCap(c)) + '</div><div class="char-value" style="display:flex;align-items:center;gap:8px;">' + swatch + '<span>' + escapeHtml(formatCapValue(c, d.state[c])) + '</span></div></div>';
+    }).join('');
+    var controlRows;
+    if (!writableCaps.length) controlRows = '<p class="char-note">No writable capabilities on this device.</p>';
+    else if (!d.reachable) controlRows = '<p class="char-note">Unavailable while the device is unreachable.</p>';
+    else controlRows = writableCaps.map(function (c) {
+      return '<div class="char-row"><div class="char-label">' + escapeHtml(humanizeCap(c)) + '</div><div class="char-value">' + charControlHTML(d, c) + '</div></div>';
+    }).join('');
+    panel.innerHTML =
+      '<div class="detail-header">' +
+      '<div class="detail-icon">' + APP.ICONS.device + '</div>' +
+      '<div class="detail-title"><h3>' + escapeHtml(d.name) + '</h3><div class="sub"><span class="reach-dot" data-reachable="' + d.reachable + '"></span>' + escapeHtml(d.room) + ' · ' + escapeHtml(titleCase(d.type)) + '</div></div>' +
+      '<button class="icon-btn" id="detailClose" aria-label="Close">' + APP.ICONS.x + '</button>' +
+      '</div>' +
+      '<div class="detail-body">' +
+      (d.reachable ? '' : '<div class="detail-warning">' + APP.ICONS.alert + '<span>Unreachable since ' + escapeHtml(timeAgo(d.last_seen)) + '. Controls are disabled.</span></div>') +
+      '<div class="detail-id-row"><span class="mono">' + escapeHtml(d.id) + '</span><button class="icon-btn" id="detailCopyId" aria-label="Copy device ID">' + COPY_ICON + '</button></div>' +
+      '<div class="detail-section"><h4 class="section-title">Characteristics</h4>' + charRows + '</div>' +
+      '<div class="detail-section"><h4 class="section-title">Manual control</h4>' + controlRows + '</div>' +
+      '</div>' +
+      '<div class="detail-footer"><button class="btn btn-block" id="createFlowFromDevice">Create Flow from this device</button></div>';
+    panel.classList.add('is-open');
+
+    panel.querySelector('#detailClose').addEventListener('click', closeDeviceDetail);
+    panel.querySelector('#detailCopyId').addEventListener('click', function (e) {
+      copyToClipboard(d.id, function (ok) { toast(ok ? 'Device ID copied' : 'Copy failed'); });
+    });
+    panel.querySelector('#createFlowFromDevice').addEventListener('click', function () { openCreateFlowSheet(d); });
+
+    $all('[data-kind="switch"]', panel).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (btn.classList.contains('is-disabled')) return;
+        var cap = btn.dataset.cap, next = !d.state[cap];
+        writeCapability(d, cap, next, btn);
+      });
+    });
+    $all('[data-kind="slider"]', panel).forEach(function (input) {
+      input.addEventListener('input', function () { input.parentElement.querySelector('.val').textContent = round1(+input.value) + (APP.CAPABILITY_META[input.dataset.cap].unit || ''); });
+      input.addEventListener('change', function () { writeCapability(d, input.dataset.cap, +input.value, input); });
+    });
+    $all('[data-kind="segmented"]', panel).forEach(function (seg) {
+      $all('button', seg).forEach(function (b) {
+        b.addEventListener('click', function () {
+          $all('button', seg).forEach(function (x) { x.classList.remove('is-active'); });
+          b.classList.add('is-active');
+          writeCapability(d, seg.dataset.cap, b.dataset.value, seg);
+        });
+      });
+    });
+    $all('[data-kind="hsb"]', panel).forEach(function (hsb) {
+      $all('input', hsb).forEach(function (input) {
+        input.addEventListener('change', function () {
+          var next = Object.assign({}, d.state.color_hsb);
+          next[input.dataset.hsb] = +input.value;
+          writeCapability(d, 'color_hsb', next, hsb);
+        });
+      });
+    });
+  }
+  function writeCapability(device, cap, value, controlEl) {
+    var statusEl = controlEl.parentElement.querySelector('[data-status-for="' + cap + '"]') || (controlEl.nextElementSibling && controlEl.nextElementSibling.classList.contains('control-status') ? controlEl.nextElementSibling : controlEl.parentElement.parentElement.querySelector('[data-status-for="' + cap + '"]'));
+    if (statusEl) { statusEl.textContent = 'Verifying…'; statusEl.className = 'control-status is-busy'; }
+    controlEl.style.pointerEvents = 'none'; controlEl.style.opacity = '0.6';
+    setTimeout(function () {
+      device.state[cap] = value;
+      controlEl.style.pointerEvents = ''; controlEl.style.opacity = '';
+      if (statusEl) { statusEl.textContent = '✓ Confirmed'; statusEl.className = 'control-status is-ok'; setTimeout(function () { statusEl.textContent = ''; statusEl.className = 'control-status'; }, 1500); }
+      renderDeviceDetailPanel();
+      renderDeviceBody();
+    }, 400);
+  }
+
+  /* ---- Create Flow from device sheet ---- */
+  function openCreateFlowSheet(device) {
+    closeSheet();
+    var caps = device.capabilities.filter(function (c) { return !/^custom\(/.test(c); });
+    var conditions = ['changed', 'equals', 'greater_than', 'less_than', 'between', 'crosses_above', 'crosses_below'];
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim';
+    scrim.innerHTML = '<div class="sheet" role="dialog" aria-label="Create Flow from device">' +
+      '<h2>Create Flow from “' + escapeHtml(device.name) + '”</h2>' +
+      '<div class="row"><label for="cfCap">Capability</label><select id="cfCap">' + caps.map(function (c) { return '<option value="' + c + '">' + escapeHtml(humanizeCap(c)) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="row"><label for="cfCond">Condition</label><select id="cfCond">' + conditions.map(function (c) { return '<option value="' + c + '">' + c + '</option>'; }).join('') + '</select></div>' +
+      '<div class="row" id="cfValueRow" hidden><label for="cfVal">Value</label><input type="text" id="cfVal" placeholder="e.g. true, 22, 60"></div>' +
+      '<div class="actions"><button class="btn" data-act="cancel">Cancel</button><button class="btn btn-primary" data-act="ok">Create Flow</button></div></div>';
+    document.body.appendChild(scrim); openSheetEl = scrim;
+    var condSel = scrim.querySelector('#cfCond'), valRow = scrim.querySelector('#cfValueRow');
+    function syncValRow() { valRow.hidden = condSel.value === 'changed'; }
+    condSel.addEventListener('change', syncValRow); syncValRow();
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    scrim.querySelector('[data-act="cancel"]').addEventListener('click', closeSheet);
+    scrim.querySelector('[data-act="ok"]').addEventListener('click', function () {
+      var cap = scrim.querySelector('#cfCap').value, cond = condSel.value, val = scrim.querySelector('#cfVal').value;
+      closeSheet();
+      var f = {
+        id: uid('f'), slug: slugify('from-' + device.name), name: 'New Flow from ' + device.name,
+        description: 'Starts when ' + device.name + ' · ' + cap + ' ' + cond + (val ? ' ' + val : '') + '.',
+        enabled: true, version: 1, tags: ['device'], last_run: { status: 'never' }, updated_at: new Date(simNow()).toISOString(), actions: 1
+      };
+      state.flows.unshift(f);
+      closeDeviceDetail();
+      switchView('flows'); selectFlow(f.id);
+      toast('Created “' + f.name + '”');
+    });
+  }
+
+  /* ============================================================ live device simulation */
+  var LIVE_CAPS = ['motion', 'temperature', 'humidity', 'co2', 'light_level', 'brightness'];
+  function tickDevices() {
+    var candidates = state.devices.filter(function (d) { return d.reachable && d.id !== NURSERY_ID && d.capabilities.some(function (c) { return LIVE_CAPS.indexOf(c) !== -1; }); });
+    if (candidates.length) {
+      var d = candidates[Math.floor(Math.random() * candidates.length)];
+      var caps = d.capabilities.filter(function (c) { return LIVE_CAPS.indexOf(c) !== -1; });
+      var cap = caps[Math.floor(Math.random() * caps.length)];
+      if (cap === 'motion') d.state.motion = Math.random() < 0.5;
+      else if (cap === 'temperature') d.state.temperature = round1(d.state.temperature + (Math.random() - 0.5) * 0.6);
+      else if (cap === 'humidity') d.state.humidity = Math.max(20, Math.min(80, Math.round(d.state.humidity + (Math.random() - 0.5) * 3)));
+      else if (cap === 'co2') d.state.co2 = Math.max(400, Math.round(d.state.co2 + (Math.random() - 0.5) * 30));
+      else if (cap === 'light_level') d.state.light_level = Math.max(0, round1(d.state.light_level + (Math.random() - 0.5) * 4));
+      else if (cap === 'brightness' && d.state.on_off) d.state.brightness = Math.max(0, Math.min(100, Math.round(d.state.brightness + (Math.random() - 0.5) * 12)));
+      d.last_seen = new Date(simNow()).toISOString();
+      if (state.view === 'devices') { renderDeviceBody(d.id); if (state.selectedDeviceId === d.id) renderDeviceDetailPanel(); }
+    }
+    scheduleTick();
+  }
+  function scheduleTick() { setTimeout(tickDevices, 3000 + Math.random() * 3000); }
+
+  function flapCycle() {
+    var d = state.devices.find(function (x) { return x.id === FLAP_ID; });
+    d.reachable = false; state.hkState = 'reconnecting';
+    renderFooterPill();
+    if (state.view === 'devices') { renderDeviceBody(); if (state.selectedDeviceId === d.id) renderDeviceDetailPanel(); }
+    if (state.settingsTab === 'homekit' && state.view === 'settings') renderSettingsView();
+    setTimeout(function () {
+      d.reachable = true; d.last_seen = new Date(simNow()).toISOString(); state.hkState = 'connected';
+      renderFooterPill();
+      if (state.view === 'devices') { renderDeviceBody(); if (state.selectedDeviceId === d.id) renderDeviceDetailPanel(); }
+      if (state.settingsTab === 'homekit' && state.view === 'settings') renderSettingsView();
+      scheduleFlap();
+    }, 4000 + Math.random() * 3000);
+  }
+  function scheduleFlap() { setTimeout(flapCycle, 20000 + Math.random() * 12000); }
+
+  /* ============================================================ Data view (PRD §9.3) */
+  function renderDataView() {
+    if (state.dataView === 'list') { $('#dataListView').hidden = false; $('#dataGridView').hidden = true; renderTableList(); }
+    else { $('#dataListView').hidden = true; $('#dataGridView').hidden = false; renderTableGrid(); }
+  }
+  function renderTableList() {
+    var wrap = $('#tableListBody'); wrap.innerHTML = '';
+    if (!DATA_TABLES.length) { wrap.innerHTML = '<p class="hint" style="padding:var(--sp-4);color:var(--text-tertiary);">No user tables yet.</p>'; return; }
+    DATA_TABLES.forEach(function (t, i) {
+      var row = document.createElement('div');
+      row.className = 'table-list-row' + (i === state.kbdTableIndex ? ' is-kbd-active' : '');
+      row.tabIndex = -1;
+      row.innerHTML = '<span>' + APP.ICONS.data + '</span>' +
+        '<div class="t-info"><div class="t-name mono">' + escapeHtml(t.label) + '</div>' +
+        '<div class="t-meta">' + t.rowCount.toLocaleString() + ' rows · last write ' + escapeHtml(timeAgo(t.lastWrite)) + '</div></div>' +
+        '<button class="icon-btn is-danger" aria-label="Delete ' + escapeHtml(t.label) + '">' + TRASH_ICON + '</button>';
+      row.addEventListener('click', function (e) { if (e.target.closest('button')) return; state.kbdTableIndex = i; openTable(t.key); });
+      row.querySelector('button').addEventListener('click', function (e) { e.stopPropagation(); deleteTableConfirm(t); });
+      wrap.appendChild(row);
+    });
+  }
+  function openTable(key) { state.selectedTableKey = key; state.dataView = 'grid'; state.dataPage = 0; state.dataSort = { col: 'created_at', dir: -1 }; renderDataView(); }
+  function backToTableList() { state.dataView = 'list'; renderDataView(); }
+  function deleteTableConfirm(t) {
+    openConfirm({
+      title: 'Delete “' + t.label + '”?', body: 'This permanently deletes all ' + t.rowCount.toLocaleString() + ' rows. This cannot be undone.',
+      confirmLabel: 'Delete', danger: true,
+      onConfirm: function () {
+        var idx = DATA_TABLES.indexOf(t); DATA_TABLES.splice(idx, 1);
+        if (state.selectedTableKey === t.key) {
+          if (DATA_TABLES.length) { state.selectedTableKey = DATA_TABLES[Math.min(idx, DATA_TABLES.length - 1)].key; state.dataView = 'grid'; state.dataPage = 0; renderDataView(); }
+          else { state.selectedTableKey = null; backToTableList(); }
+        } else renderDataView();
+        toast('Deleted table “' + t.label + '”');
+      }
+    });
+  }
+  var GRID_PAGE_SIZE = 25;
+  function sortedTableRows(table) {
+    var rows = tableRows(table).slice();
+    var col = state.dataSort.col, dir = state.dataSort.dir;
+    rows.sort(function (a, b) {
+      var av = col === 'created_at' ? Date.parse(a.created_at) : a[col], bv = col === 'created_at' ? Date.parse(b.created_at) : b[col];
+      if (av < bv) return -1 * dir; if (av > bv) return 1 * dir; return 0;
+    });
+    return rows;
+  }
+  function renderTableGrid() {
+    var table = findTable(state.selectedTableKey);
+    if (!table) { backToTableList(); return; }
+    $('#dataGridTitle').textContent = table.label + ' · ' + table.rowCount.toLocaleString() + ' rows';
+    var cols = ['id', 'created_at'].concat(table.scalarCols).concat(['data']);
+    var thead = $('#gridHead'); thead.innerHTML = '';
+    cols.forEach(function (c) {
+      var th = document.createElement('th');
+      th.textContent = c;
+      if (c !== 'data') {
+        if (state.dataSort.col === c) th.innerHTML += '<span class="sort-arrow">' + (state.dataSort.dir === 1 ? '▲' : '▼') + '</span>';
+        th.addEventListener('click', function () { if (state.dataSort.col === c) state.dataSort.dir *= -1; else state.dataSort = { col: c, dir: 1 }; state.dataPage = 0; renderTableGrid(); });
+      }
+      thead.appendChild(th);
+    });
+    var rows = sortedTableRows(table);
+    var totalPages = Math.max(1, Math.ceil(rows.length / GRID_PAGE_SIZE));
+    state.dataPage = Math.max(0, Math.min(state.dataPage, totalPages - 1));
+    var start = state.dataPage * GRID_PAGE_SIZE, pageRows = rows.slice(start, start + GRID_PAGE_SIZE);
+    var tbody = $('#gridBody'); tbody.innerHTML = '';
+    pageRows.forEach(function (r) {
+      var tr = document.createElement('tr');
+      tr.innerHTML = cols.map(function (c) {
+        if (c === 'data') return '<td><pre class="json-cell mono">' + jsonHTML(r.data) + '</pre></td>';
+        if (c === 'created_at') return '<td class="mono">' + escapeHtml(fmtWhen(r.created_at)) + '</td>';
+        var v = r[c];
+        return '<td>' + escapeHtml(typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v)) + '</td>';
+      }).join('');
+      tbody.appendChild(tr);
+    });
+    $('#pageLabel').textContent = (rows.length ? (start + 1) + '–' + Math.min(start + GRID_PAGE_SIZE, rows.length) : '0') + ' of ' + rows.length.toLocaleString();
+    $('#pagePrev').disabled = state.dataPage === 0;
+    $('#pageNext').disabled = state.dataPage >= totalPages - 1;
+  }
+  function exportTable(format) {
+    var table = findTable(state.selectedTableKey); if (!table) return;
+    var rows = tableRows(table);
+    if (format === 'json') {
+      downloadBlob(table.key + '.json', JSON.stringify(rows, null, 2), 'application/json');
+    } else {
+      var cols = ['id', 'created_at'].concat(table.scalarCols);
+      var lines = [cols.join(',')];
+      rows.forEach(function (r) {
+        lines.push(cols.map(function (c) {
+          var v = r[c]; var s = v === undefined || v === null ? '' : String(v);
+          if (/[",\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+          return s;
+        }).join(','));
+      });
+      downloadBlob(table.key + '.csv', lines.join('\n'), 'text/csv');
+    }
+    toast('Exported ' + table.label + '.' + format);
+  }
+
+  /* ============================================================ Settings (PRD §5.2, §7.1 T3, §12, §15) */
+  var SETTINGS_TABS = [
+    { key: 'general', label: 'General', icon: APP.ICONS.settings },
+    { key: 'homekit', label: 'HomeKit', icon: APP.ICONS.device },
+    { key: 'notifications', label: 'Notifications', icon: APP.ICONS.notify },
+    { key: 'webhook', label: 'Webhook server', icon: APP.ICONS.webhook },
+    { key: 'credentials', label: 'Credentials', icon: LOCK_ICON },
+    { key: 'advanced', label: 'Advanced', icon: TUNE_ICON }
+  ];
+  function switchSettingsTab(key) { state.settingsTab = key; renderSettingsView(); }
+  function renderSettingsView() {
+    var nav = $('#settingsNav'); nav.innerHTML = '';
+    SETTINGS_TABS.forEach(function (t) {
+      var d = document.createElement('div');
+      d.className = 'nav-item' + (state.settingsTab === t.key ? ' is-active' : '');
+      d.setAttribute('role', 'tab'); d.setAttribute('aria-selected', state.settingsTab === t.key ? 'true' : 'false'); d.tabIndex = -1;
+      d.innerHTML = t.icon + '<span>' + t.label + '</span>';
+      d.addEventListener('click', function () { switchSettingsTab(t.key); });
+      nav.appendChild(d);
+    });
+    var body = $('#settingsContent');
+    body.innerHTML = ({
+      general: settingsGeneralHTML, homekit: settingsHomeKitHTML, notifications: settingsNotificationsHTML,
+      webhook: settingsWebhookHTML, credentials: settingsCredentialsHTML, advanced: settingsAdvancedHTML
+    })[state.settingsTab]();
+    wireSettingsTab(state.settingsTab, body);
+  }
+  function toggleHTML(id, on) { return '<button class="switch' + (on ? ' is-on' : '') + '" id="' + id + '" role="switch" aria-checked="' + on + '"></button>'; }
+
+  function settingsGeneralHTML() {
+    var s = state.settings;
+    return '<h2>General</h2>' +
+      '<div class="settings-row"><div><div class="label">Launch at login</div></div><div class="control">' + toggleHTML('setLaunchLogin', s.launchAtLogin) + '</div></div>' +
+      '<div class="settings-row"><div><div class="label">Menu-bar mode</div><div class="desc">Keep running when the window closes.</div></div><div class="control">' + toggleHTML('setMenuBar', s.menuBarMode) + '</div></div>' +
+      '<div class="settings-row"><div><div class="label">Show in Dock</div></div><div class="control">' + toggleHTML('setShowDock', s.showInDock) + '</div></div>' +
+      '<div class="settings-row"><div><div class="label">Default theme</div></div><div class="control"><div class="segmented" id="setTheme">' +
+      ['system', 'light', 'dark'].map(function (v) { return '<button data-value="' + v + '" class="' + (s.defaultTheme === v ? 'is-active' : '') + '">' + titleCase(v) + '</button>'; }).join('') + '</div></div></div>';
+  }
+  function settingsHomeKitHTML() {
+    var reachableN = state.devices.filter(function (d) { return d.reachable; }).length;
+    var lastEvent = state.devices.reduce(function (m, d) { return Date.parse(d.last_seen) > Date.parse(m) ? d.last_seen : m; }, state.devices[0].last_seen);
+    return '<h2>HomeKit</h2>' +
+      '<div class="settings-group"><div class="settings-group-title">Health</div>' +
+      '<div class="settings-stat"><span class="k">Connection</span><span class="v"><span class="status-dot" data-status="' + (state.hkState === 'connected' ? 'success' : 'running') + '"></span>' + (state.hkState === 'connected' ? 'Connected' : 'Reconnecting…') + '</span></div>' +
+      '<div class="settings-stat"><span class="k">Home name</span><span class="v">Jorge’s Home</span></div>' +
+      '<div class="settings-stat"><span class="k">Last event</span><span class="v">' + escapeHtml(fmtWhen(lastEvent)) + ' (' + escapeHtml(timeAgo(lastEvent)) + ')</span></div>' +
+      '<div class="settings-stat"><span class="k">Subscriptions</span><span class="v">' + state.devices.length + ' of ' + state.devices.length + ' devices</span></div>' +
+      '<div class="settings-stat"><span class="k">Reachable</span><span class="v">' + reachableN + '</span></div>' +
+      '<div class="settings-stat"><span class="k">Unreachable</span><span class="v">' + (state.devices.length - reachableN) + '</span></div>' +
+      '</div>' +
+      '<div class="settings-group"><button class="btn" id="resubAll">Re-subscribe all</button>' +
+      ' <button class="btn" id="openSysSettings">Open System Settings › Privacy &amp; Security › HomeKit</button>' +
+      '<p class="char-note" style="margin-top:6px;">(would open System Settings in the real app)</p></div>';
+  }
+  function settingsNotificationsHTML() {
+    var s = state.settings;
+    return '<h2>Notifications</h2>' +
+      '<div class="settings-stat"><span class="k">Permission</span><span class="v">' + titleCase(s.notifPermission) + '</span></div>' +
+      '<div class="settings-group" style="margin-top:var(--sp-3);"><div class="settings-group-title">Simulate permission state</div>' +
+      '<div class="segmented" id="setNotifPerm">' + ['granted', 'denied', 'not_determined'].map(function (v) { return '<button data-value="' + v + '" class="' + (s.notifPermission === v ? 'is-active' : '') + '">' + titleCase(v) + '</button>'; }).join('') + '</div></div>' +
+      '<div class="settings-group"><button class="btn" id="sendTestNotif">Send test notification</button></div>';
+  }
+  function settingsWebhookHTML() {
+    var s = state.settings;
+    var base = 'http://' + s.webhookBind + ':' + s.webhookPort;
+    return '<h2>Webhook server</h2>' +
+      '<div class="settings-row"><div><div class="label">Enabled</div></div><div class="control">' + toggleHTML('setWebhookEnabled', s.webhookEnabled) + '</div></div>' +
+      '<div class="settings-row"><div><div class="label">Bind address</div></div><div class="control"><div class="segmented" id="setWebhookBind">' +
+      ['127.0.0.1', '0.0.0.0'].map(function (v) { return '<button data-value="' + v + '" class="' + (s.webhookBind === v ? 'is-active' : '') + '">' + v + '</button>'; }).join('') + '</div></div></div>' +
+      (s.webhookBind === '0.0.0.0' ? '<div class="warn-inline" style="margin:var(--sp-2) 0;">' + APP.ICONS.alert + '<span>Binding to 0.0.0.0 exposes the webhook server to your local network. No TLS in MVP (PRD §7.1).</span></div>' : '') +
+      '<div class="settings-row"><div><div class="label">Port</div></div><div class="control"><input type="number" id="setWebhookPort" value="' + s.webhookPort + '"></div></div>' +
+      '<div class="settings-row"><div><div class="label">Base URL</div></div><div class="control"><span class="mono" style="font-size:12px;">' + escapeHtml(base) + '</span><button class="icon-btn" id="copyBaseUrl" aria-label="Copy base URL">' + COPY_ICON + '</button></div></div>';
+  }
+  function settingsCredentialsHTML() {
+    return '<h2>Credentials</h2>' +
+      '<div id="credList">' + state.credentials.map(function (c, i) {
+        return '<div class="cred-row"><div style="flex:1;min-width:0;"><span class="cred-name">' + escapeHtml(c.name) + '</span><span class="cred-secret">••••••••</span><span class="cred-ref">referenced by ' + c.refs + ' action' + (c.refs === 1 ? '' : 's') + '</span></div>' +
+          '<button class="icon-btn" data-edit="' + i + '" aria-label="Edit ' + escapeHtml(c.name) + '">' + TUNE_ICON + '</button>' +
+          '<button class="icon-btn is-danger" data-del="' + i + '" aria-label="Delete ' + escapeHtml(c.name) + '">' + TRASH_ICON + '</button></div>';
+      }).join('') + '</div>' +
+      '<div class="settings-group" style="margin-top:var(--sp-3);"><button class="btn" id="addCred">+ Add Credential</button></div>';
+  }
+  function settingsAdvancedHTML() {
+    var s = state.settings;
+    return '<h2>Advanced</h2>' +
+      '<div class="settings-row"><div><div class="label">Retention</div><div class="desc">Run history older than this is pruned.</div></div><div class="control"><input type="number" id="setRetention" value="' + s.retentionDays + '"><span class="desc">days</span></div></div>' +
+      '<div class="settings-row"><div><div class="label">Size cap</div></div><div class="control"><input type="number" id="setSizeCap" value="' + s.sizeCapMB + '"><span class="desc">MB</span></div></div>' +
+      '<div class="settings-group" style="margin-top:var(--sp-4);">' +
+      '<button class="btn" id="pruneNow">Prune run history now</button> ' +
+      '<button class="btn" id="exportDiag">Export diagnostics…</button> ' +
+      '<button class="btn" id="exportAll">Export everything…</button></div>';
+  }
+  function wireSettingsTab(tab, body) {
+    function bindToggle(id, key) { var el = $('#' + id, body); if (el) el.addEventListener('click', function () { state.settings[key] = !state.settings[key]; saveSettings(); renderSettingsView(); }); }
+    function bindSeg(id, key, after) {
+      var seg = $('#' + id, body); if (!seg) return;
+      $all('button', seg).forEach(function (b) { b.addEventListener('click', function () { state.settings[key] = b.dataset.value; saveSettings(); renderSettingsView(); if (after) after(b.dataset.value); }); });
+    }
+    if (tab === 'general') {
+      bindToggle('setLaunchLogin', 'launchAtLogin'); bindToggle('setMenuBar', 'menuBarMode'); bindToggle('setShowDock', 'showInDock');
+      bindSeg('setTheme', 'defaultTheme', function (v) {
+        if (v === 'system') { try { localStorage.removeItem('appname.theme'); } catch (_) {} window.Theme.set(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', false); }
+        else window.Theme.set(v);
+      });
+    } else if (tab === 'homekit') {
+      $('#resubAll', body).addEventListener('click', function (btn) {
+        var b = $('#resubAll', body); b.textContent = 'Re-subscribing…'; b.disabled = true;
+        setTimeout(function () {
+          state.devices.forEach(function (d) { if (d.id !== NURSERY_ID) d.reachable = true; });
+          state.hkState = 'connected'; renderFooterPill(); renderSettingsView(); toast('Re-subscribed to all devices');
+        }, 600);
+      });
+      $('#openSysSettings', body).addEventListener('click', function () { toast('Would open System Settings › Privacy & Security › HomeKit'); });
+    } else if (tab === 'notifications') {
+      bindSeg('setNotifPerm', 'notifPermission');
+      $('#sendTestNotif', body).addEventListener('click', sendTestNotification);
+    } else if (tab === 'webhook') {
+      bindToggle('setWebhookEnabled', 'webhookEnabled');
+      bindSeg('setWebhookBind', 'webhookBind');
+      $('#setWebhookPort', body).addEventListener('change', function (e) { state.settings.webhookPort = (+e.target.value) || 8642; saveSettings(); renderSettingsView(); });
+      $('#copyBaseUrl', body).addEventListener('click', function () { copyToClipboard('http://' + state.settings.webhookBind + ':' + state.settings.webhookPort, function (ok) { toast(ok ? 'Base URL copied' : 'Copy failed'); }); });
+    } else if (tab === 'credentials') {
+      $all('[data-edit]', body).forEach(function (b) { b.addEventListener('click', function () { openCredentialSheet(state.credentials[+b.dataset.edit]); }); });
+      $all('[data-del]', body).forEach(function (b) { b.addEventListener('click', function () {
+        var c = state.credentials[+b.dataset.del];
+        openConfirm({ title: 'Delete “' + c.name + '”?', body: 'Actions referencing this credential will fail to resolve {{ credentials.' + c.name + ' }}.', confirmLabel: 'Delete', danger: true,
+          onConfirm: function () { state.credentials.splice(+b.dataset.del, 1); renderSettingsView(); toast('Deleted credential'); } });
+      }); });
+      $('#addCred', body).addEventListener('click', function () { openCredentialSheet(null); });
+    } else if (tab === 'advanced') {
+      $('#setRetention', body).addEventListener('change', function (e) { state.settings.retentionDays = (+e.target.value) || 0; saveSettings(); });
+      $('#setSizeCap', body).addEventListener('change', function (e) { state.settings.sizeCapMB = (+e.target.value) || 0; saveSettings(); });
+      $('#pruneNow', body).addEventListener('click', function () { toast('Pruned 0 runs older than ' + state.settings.retentionDays + ' days (mock)'); });
+      $('#exportDiag', body).addEventListener('click', function () {
+        var diag = { generated_at: new Date(simNow()).toISOString(), app_version: '0.0.0-mockup', flows: state.flows, devices: state.devices, settings: state.settings, logs: ['[info] APP_NAME started', '[info] HomeKit connected: 14 devices', '[warn] Nursery Humidifier unreachable'] };
+        downloadBlob('diagnostics.json', JSON.stringify(diag, null, 2), 'application/json');
+        toast('Exported diagnostics');
+      });
+      $('#exportAll', body).addEventListener('click', function () {
+        var bundle = { flows: state.flows, tables: DATA_TABLES.map(function (t) { return { key: t.key, rows: tableRows(t) }; }) };
+        downloadBlob('appname-export.json', JSON.stringify(bundle), 'application/json');
+        toast('Exported everything');
+      });
+    }
+  }
+  function openCredentialSheet(cred) {
+    closeSheet();
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim';
+    scrim.innerHTML = '<div class="sheet" role="dialog" aria-label="Credential">' +
+      '<h2>' + (cred ? 'Edit Credential' : 'Add Credential') + '</h2>' +
+      '<div class="row"><label for="credName">Name</label><input type="text" id="credName" value="' + (cred ? escapeHtml(cred.name) : '') + '"></div>' +
+      '<div class="row"><label for="credSecret">Secret</label><input type="password" id="credSecret" placeholder="' + (cred ? 'Leave blank to keep unchanged' : '') + '"></div>' +
+      '<p class="body-text">The secret is stored in Keychain and never shown again after saving.</p>' +
+      '<div class="actions"><button class="btn" data-act="cancel">Cancel</button><button class="btn btn-primary" data-act="ok">Save</button></div></div>';
+    document.body.appendChild(scrim); openSheetEl = scrim;
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    scrim.querySelector('[data-act="cancel"]').addEventListener('click', closeSheet);
+    scrim.querySelector('[data-act="ok"]').addEventListener('click', function () {
+      var name = scrim.querySelector('#credName').value.trim(); if (!name) { closeSheet(); return; }
+      closeSheet();
+      if (cred) { cred.name = name; } else { state.credentials.push({ name: name, refs: 0 }); }
+      renderSettingsView(); toast('Saved credential “' + name + '”');
+    });
+  }
+  var notifTimer = null;
+  function sendTestNotification() {
+    var el = $('#notifBanner') || (function () { var d = document.createElement('div'); d.id = 'notifBanner'; d.className = 'notif-banner'; document.body.appendChild(d); return d; })();
+    el.innerHTML = '<div class="n-icon">A</div><div class="n-body"><div class="n-title">APP_NAME</div><div class="n-text">This is a test notification.</div></div>';
+    requestAnimationFrame(function () { el.classList.add('is-shown'); });
+    clearTimeout(notifTimer);
+    notifTimer = setTimeout(function () { el.classList.remove('is-shown'); }, 4000);
+  }
+
+  /* ============================================================ help overlay (? key / button) */
+  var MOCKUP_SHORTCUTS = [
+    ['↑ / ↓', 'Move through the active list'], ['↩', 'Open the highlighted row'],
+    ['⌘F / ⌃F', 'Focus search (⌘F is often swallowed by the browser — use ⌃F)'],
+    ['⌘, / ⌃,', 'Open Settings (⌘, is often swallowed by the browser — use ⌃,)'],
+    ['⌘N / ⌃N', 'New Flow (⌘N is often swallowed by the browser — use ⌃N)'],
+    ['⎋', 'Close the topmost sheet, panel or menu']
+  ];
+  function openHelp() {
+    closeSheet();
+    var scrim = document.createElement('div'); scrim.className = 'help-scrim'; scrim.id = 'helpScrim';
+    var html = '<div class="help-sheet" role="dialog" aria-label="Help">' +
+      '<button class="icon-btn help-close" id="helpCloseBtn" aria-label="Close">' + APP.ICONS.x + '</button>' +
+      '<h2>Keyboard &amp; shortcuts</h2>' +
+      '<h3>This mockup</h3>' +
+      MOCKUP_SHORTCUTS.map(function (r) { return '<div class="keymap-row"><span>' + escapeHtml(r[0]) + '</span><span class="note">' + escapeHtml(r[1]) + '</span></div>'; }).join('') +
+      '<h3>Full app keyboard map (PRD §11.5 — reference; most apply to 01/02/03)</h3>' +
+      '<div class="keymap-grid">' + APP.KEYMAP.map(function (r) { return '<div class="keymap-row"><span>' + escapeHtml(r[0]) + '</span><span class="note">' + escapeHtml(r[1]) + '</span></div>'; }).join('') + '</div>' +
+      '<h3>Demo: first-launch states</h3>' +
+      '<div class="help-demo-actions"><button class="btn" id="demoHomeKit">Show HomeKit permission prompt (PRD §3 C5)</button>' +
+      '<button class="btn" id="demoSleep">Show sleep warning banner (PRD §3 C4)</button></div>' +
+      '</div>';
+    scrim.innerHTML = html;
+    document.body.appendChild(scrim);
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeHelp(); });
+    $('#helpCloseBtn', scrim).addEventListener('click', closeHelp);
+    $('#demoHomeKit', scrim).addEventListener('click', function () { closeHelp(); showHomeKitPermissionSheet(); });
+    $('#demoSleep', scrim).addEventListener('click', function () { closeHelp(); showSleepWarningBanner(); });
+  }
+  function closeHelp() { var s = $('#helpScrim'); if (s) s.remove(); }
+
+  /* ============================================================ first-launch demo: HomeKit permission (PRD §3 C5) */
+  function showHomeKitPermissionSheet() {
+    closeSheet();
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim'; scrim.id = 'hkPermScrim';
+    renderHkPermStage(scrim, 'prompt');
+    document.body.appendChild(scrim);
+    openSheetEl = scrim;
+  }
+  function renderHkPermStage(scrim, stage) {
+    if (stage === 'prompt') {
+      scrim.innerHTML = '<div class="sheet" role="alertdialog" aria-label="Home access">' +
+        '<h2>“APP_NAME” Would Like to Access Your Home Data</h2>' +
+        '<p class="body-text">APP_NAME reads and controls the accessories in your Home to run Flows. You can change this later in System Settings.</p>' +
+        '<div class="actions"><button class="btn" data-act="deny">Don’t Allow</button><button class="btn btn-primary" data-act="allow">Allow</button></div></div>';
+      scrim.querySelector('[data-act="allow"]').addEventListener('click', function () { closeSheet(); state.hkState = 'connected'; renderFooterPill(); toast('Home access granted'); });
+      scrim.querySelector('[data-act="deny"]').addEventListener('click', function () { renderHkPermStage(scrim, 'denied'); });
+    } else {
+      scrim.innerHTML = '<div class="sheet" role="alertdialog" aria-label="Home access denied">' +
+        '<h2>Home Access Denied</h2>' +
+        '<p class="body-text">APP_NAME can’t read or control your HomeKit devices until you grant Home access. Device Event triggers and Device Actions won’t run.</p>' +
+        '<div class="warn-inline">' + APP.ICONS.alert + '<span>Recovery: System Settings → Privacy &amp; Security → HomeKit → enable APP_NAME.</span></div>' +
+        '<div class="actions"><button class="btn" data-act="continue">Continue without Home access</button><button class="btn btn-primary" data-act="open">Open System Settings › Privacy &amp; Security › HomeKit</button></div></div>';
+      scrim.querySelector('[data-act="open"]').addEventListener('click', function () { toast('Would open System Settings › Privacy & Security › HomeKit'); });
+      scrim.querySelector('[data-act="continue"]').addEventListener('click', function () { closeSheet(); state.hkState = 'reconnecting'; renderFooterPill(); toast('Continuing without Home access'); });
+    }
+  }
+
+  /* ============================================================ first-launch demo: sleep warning (PRD §3 C4) */
+  function showSleepWarningBanner() {
+    $('#sleepBanner').hidden = false;
+  }
+
+  /* ============================================================ global keyboard */
+  function isTypingTarget(t) { return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); }
+  function focusRelevantSearch() {
+    if (state.view === 'flows') $('#flowSearch').focus();
+    else if (state.view === 'devices') $('#deviceSearch').focus();
+  }
+  function closeTopmostOverlay() {
+    if ($('#helpScrim')) { closeHelp(); return true; }
+    if (openSheetEl) { closeSheet(); return true; }
+    if (Menu.isOpen()) { Menu.close(); return true; }
+    if (state.selectedDeviceId && state.view === 'devices') { closeDeviceDetail(); return true; }
+    var notif = $('#notifBanner'); if (notif && notif.classList.contains('is-shown')) { notif.classList.remove('is-shown'); return true; }
+    return false;
+  }
+  function moveActiveList(dir) {
+    if (state.view === 'flows') {
+      var list = filteredSortedFlows(); if (!list.length) return;
+      state.kbdFlowIndex = Math.max(0, Math.min(list.length - 1, state.kbdFlowIndex + dir));
+      state.selectedFlowId = list[state.kbdFlowIndex].id;
+      renderFlowsList(); renderCanvasPlaceholder();
+      var row = $('#flowList [data-id="' + state.selectedFlowId + '"]'); if (row) row.scrollIntoView({ block: 'nearest' });
+    } else if (state.view === 'devices' && !state.selectedDeviceId) {
+      var dl = filteredSortedDevices(); if (!dl.length) return;
+      state.kbdDeviceIndex = Math.max(0, Math.min(dl.length - 1, state.kbdDeviceIndex + dir));
+      renderDeviceBody();
+      var tr = $('#deviceBody tr[data-id="' + dl[state.kbdDeviceIndex].id + '"]'); if (tr) tr.scrollIntoView({ block: 'nearest' });
+    } else if (state.view === 'data' && state.dataView === 'list') {
+      state.kbdTableIndex = Math.max(0, Math.min(DATA_TABLES.length - 1, state.kbdTableIndex + dir));
+      renderTableList();
+    }
+  }
+  function openActiveListItem() {
+    if (state.view === 'flows') { /* already selected via arrow nav */ }
+    else if (state.view === 'devices' && !state.selectedDeviceId) {
+      var dl = filteredSortedDevices(); var d = dl[state.kbdDeviceIndex]; if (d) openDeviceDetail(d.id);
+    } else if (state.view === 'data' && state.dataView === 'list') {
+      var t = DATA_TABLES[state.kbdTableIndex]; if (t) openTable(t.key);
+    }
+  }
+  document.addEventListener('keydown', function (e) {
+    if (Menu.isOpen()) { Menu.handleKey(e); return; }
+    if (e.key === 'Escape') { if (closeTopmostOverlay()) { e.preventDefault(); return; } if (isTypingTarget(e.target)) { e.target.blur(); return; } }
+    var mod = e.metaKey || e.ctrlKey;
+    if (mod && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); createNewFlow(); return; }
+    if (mod && (e.key === 'f' || e.key === 'F') && !e.shiftKey) { e.preventDefault(); focusRelevantSearch(); return; }
+    if (mod && e.key === ',') { e.preventDefault(); switchView('settings'); return; }
+    if (isTypingTarget(e.target)) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); moveActiveList(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); moveActiveList(-1); }
+    else if (e.key === 'Enter') { e.preventDefault(); openActiveListItem(); }
+  });
+
+  /* ============================================================ init */
+  function init() {
+    renderSectionNav(); renderFlowsList(); renderFooterPill(); renderCanvasPlaceholder();
+    $('#flowSearchIcon').innerHTML = APP.ICONS.search;
+    $('#deviceSearchIcon').innerHTML = APP.ICONS.search;
+    $('#flowsMenuChevron').innerHTML = APP.ICONS.chevron;
+    $('#settingsBtn').innerHTML = APP.ICONS.settings;
+    $('#deleteTableBtn').innerHTML = TRASH_ICON;
+    $('#sleepIcon').innerHTML = APP.ICONS.alert;
+    $all('.popup-btn .chev').forEach(function (c) { c.innerHTML = APP.ICONS.chevron; });
+
+    $('#flowSearch').addEventListener('input', function (e) { state.flowSearch = e.target.value; renderFlowsList(); });
+    $('#newFlowBtn').innerHTML = APP.ICONS.plus;
+    $('#newFlowBtn').addEventListener('click', createNewFlow);
+    $('#flowSortBtn').innerHTML = SORT_ICON;
+    $('#flowSortBtn').addEventListener('click', function (e) {
+      e.stopPropagation();
+      var r = e.currentTarget.getBoundingClientRect();
+      Menu.open([
+        { label: 'Name', checked: state.flowSort === 'name', action: function () { state.flowSort = 'name'; renderFlowsList(); } },
+        { label: 'Updated', checked: state.flowSort === 'updated', action: function () { state.flowSort = 'updated'; renderFlowsList(); } },
+        { label: 'Last run', checked: state.flowSort === 'lastrun', action: function () { state.flowSort = 'lastrun'; renderFlowsList(); } }
+      ], r.left, r.bottom + 4);
+    });
+
+    $('#flowsMenuBtn').addEventListener('click', function (e) {
+      e.stopPropagation();
+      var r = e.currentTarget.getBoundingClientRect();
+      Menu.open([
+        { label: 'New Flow', shortcut: '⌘N', action: createNewFlow },
+        { sep: true },
+        { label: 'Go to Flows', action: function () { switchView('flows'); } },
+        { label: 'Go to Devices', action: function () { switchView('devices'); } },
+        { label: 'Go to Data', action: function () { switchView('data'); } },
+        { label: 'Go to Settings', shortcut: '⌘,', action: function () { switchView('settings'); } },
+        { sep: true },
+        { label: 'Import Flow…', action: function () { toast('Import not implemented in this mockup'); } }
+      ], r.left, r.bottom + 4);
+    });
+    $('#settingsBtn').addEventListener('click', function () { switchView('settings'); });
+    $('#helpBtn').addEventListener('click', openHelp);
+
+    $('#deviceSearch').addEventListener('input', function (e) { state.deviceSearch = e.target.value; renderDeviceBody(); });
+    $('#roomFilterBtn').addEventListener('click', function (e) {
+      e.stopPropagation(); var r = e.currentTarget.getBoundingClientRect();
+      var rooms = ['All'].concat(roomList());
+      Menu.open(rooms.map(function (rm) { return { label: rm, checked: state.deviceRoom === rm, action: function () { state.deviceRoom = rm; renderDevicesView(); } }; }), r.left, r.bottom + 4);
+    });
+    $('#typeFilterBtn').addEventListener('click', function (e) {
+      e.stopPropagation(); var r = e.currentTarget.getBoundingClientRect();
+      var types = ['All'].concat(typeList());
+      Menu.open(types.map(function (tp) { return { label: tp === 'All' ? 'All' : titleCase(tp), checked: state.deviceType === tp, action: function () { state.deviceType = tp; renderDevicesView(); } }; }), r.left, r.bottom + 4);
+    });
+
+    $('#dataBackBtn').addEventListener('click', backToTableList);
+    $('#exportCsvBtn').addEventListener('click', function () { exportTable('csv'); });
+    $('#exportJsonBtn').addEventListener('click', function () { exportTable('json'); });
+    $('#deleteTableBtn').addEventListener('click', function () { var t = findTable(state.selectedTableKey); if (t) deleteTableConfirm(t); });
+    $('#pagePrev').addEventListener('click', function () { state.dataPage--; renderTableGrid(); });
+    $('#pageNext').addEventListener('click', function () { state.dataPage++; renderTableGrid(); });
+
+    $('#sleepOpenEnergy').addEventListener('click', function () { toast('Would open System Settings › Energy'); });
+    $('#sleepDismiss').addEventListener('click', function () { $('#sleepBanner').hidden = true; });
+
+    document.addEventListener('click', function (e) {
+      if (e.target.closest && (e.target.closest('#flowSortBtn') || e.target.closest('#roomFilterBtn') || e.target.closest('#typeFilterBtn') || e.target.closest('#flowsMenuBtn'))) return;
+    });
+    document.addEventListener('mousedown', function (e) {
+      var panel = $('#detailPanel');
+      if (state.selectedDeviceId && panel && !panel.contains(e.target) && !e.target.closest('#deviceBody tr')) closeDeviceDetail();
+    });
+
+    scheduleTick();
+    scheduleFlap();
+
+    var qp = new URLSearchParams(window.location.search);
+    var theme = qp.get('theme'); if (theme === 'light' || theme === 'dark') window.Theme.set(theme, false);
+    var view = qp.get('view'); if (['flows', 'devices', 'data', 'settings'].indexOf(view) !== -1) switchView(view);
+  }
+  init();
+})();
+</script>
+</body>
+</html>
