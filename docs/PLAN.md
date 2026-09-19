@@ -44,6 +44,9 @@ Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt)
 
 Resolved 2026-09-19: PRD §3 C3 note and C4 wording (approved by Jorge, applied).
 
+- **PRD §7.2 A8 has two timeouts.** Send to Flow lists its own `timeout` and also inherits the common
+  `timeout_seconds`. Proposal: drop A8's `timeout`; the common field is the wait-mode timeout. Needs your OK.
+
 
 - **Store `read` mode.** The kickoff message says the PRD was updated with a `read` mode; the committed PRD
   (§7.2 A6) has only `insert | upsert`. Proceeding with the committed text. Send the updated A6 text and I will

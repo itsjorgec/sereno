@@ -49,7 +49,7 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 | `grid.snap` / `grid.dot` | 8 / 24 | `zoom.min` / `zoom.max` | 0.10 / 3.00 |
 | `toolbar.h` | 44 | `sidebar.w` | 240 |
 | `inspector.w` | 320 | `drawer.h` | 260 |
-| `minimap.w` × `minimap.h` | 180 × 120 | | |
+| `minimap.w` × `minimap.h` | 180 × 120 | `row.h` | 28 (inspector rows) |
 
 ### 2.3 Motion
 
@@ -82,9 +82,13 @@ becomes a static highlight.
 | `accent` | #007AFF | #0A84FF | follows system accent in the app |
 | `accentSoft` | accent 12% | accent 20% | selection fills, pill backgrounds |
 | `danger` | #FF3B30 | #FF453A | errors, error port |
+| `dangerSoft` | danger 12% | danger 20% | error panels |
 | `warning` | #FF9500 | #FF9F0A | unresolved references |
+| `warningSoft` | warning 14% | warning 22% | unresolved pill fill, validation banner |
 | `success` | #34C759 | #30D158 | ok badge |
+| `successSoft` | success 14% | success 20% | test-result panel |
 | `info` | #5AC8FA | #64D2FF | |
+| `scrim` | black 28% | black 50% | behind sheets / modal popovers |
 | `cat.trigger` | #FF9500 | #FF9F0A | device_event, schedule, webhook |
 | `cat.device` | #34C759 | #30D158 | device_action |
 | `cat.logic` | #AF52DE | #BF5AF2 | condition, delay, send_to_flow |
@@ -149,7 +153,48 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). `[pen
 Starts from PRD §11.5 plus canvas keys (⌘A ⌘D ⌘C ⌘V ⌘Z ⇧⌘Z ⌫ ⇧⌫ ⌘+ ⌘− ⌘0 ⌘⇧0 ⇧⌥L, arrows, space-drag).
 Browser-swallowed keys in the mockups (⌘N ⌘W ⌘Q ⌘,) are irrelevant in the app.
 
-## 8. Inspector and reference autocomplete (PRD §11.6–11.7) `[pending: 02]`
+## 8. Inspector and reference autocomplete (PRD §11.6–11.7)
+
+Validated in `mockups/02-inspector-autocomplete.html`.
+
+- **Layout, top to bottom:** header (26 pt category-tinted icon tile; type label 11 pt secondary over the name at
+  15 pt semibold; enabled switch at the right), slug row, one-line type description, validation banner (only when
+  needed), CONFIGURATION, SAMPLE EVENT (expanded by default; collapse state remembered), footer.
+- **Rows:** label left (11 pt secondary, right-aligned, 96 pt column) and control right, 28 pt tall, for
+  single-line controls. Multi-line controls (JSON, rules, multi-line templates) use a stacked label.
+- **Slug:** `[a-z][a-z0-9_]*`, unique within the Flow. Auto-derived from the name until edited by hand. Renaming
+  shows "N references will be updated" and, on commit, rewrites references in every action config, edges, and the
+  Flow-return marker. ⎋ reverts.
+- **Common fields** `on_error` (stop / continue / retry with count + backoff) and `timeout_seconds` live in the
+  footer next to "Test this action", never in the generated form.
+- **Field kinds → controls:** text → text field; template → template editor; number → numeric field with unit
+  suffix; boolean → switch; select → popup button; json → structured key/value editor with a "Raw JSON" escape
+  hatch, string values are template editors; device → searchable picker grouped by room, shows reachability;
+  capability → popup filtered by the chosen device; flow → picker over Flows; credential → popup over credential
+  names plus "New credential…"; list → chips; rules → rule rows (left / operator / right, add, remove, reorder) with
+  `match` all/any and a live "Against the sample event" line; duration → text field accepting `30s`, `5m`, `2h`
+  or seconds, validated inline.
+- **Template editor:** monospace 12 pt. `{{ … }}` renders as a pill: resolved = `accent` on `accentSoft`;
+  references a slug that exists but is not upstream on the executed path = `textTertiary` on `surfaceActive`
+  with tooltip "branch did not execute, resolves to null"; unknown slug, path, or filter = `warning` on
+  `warningSoft`. Hovering a pill shows the resolved sample value and its JSON type. Phase 1 pills are atomic:
+  one caret position per pill, ⌫ removes the whole pill, and pills wrap as a unit. (The mockup renders pills
+  through a textarea overlay, which can break a long pill across lines; that is a mockup limitation.)
+- **Validation banner:** "N unresolved references" in `warning`, click jumps to the first; a second muted line
+  counts off-path references. Rules: `is_null` / `is_not_null` hide the right-hand side.
+- **Autocomplete (§11.7):** opens when `{{` is typed, anchored at the caret. Roots in order: `trigger`, upstream
+  slugs nearest first, `flow`, `now`, `env`, `credentials`. Each row shows path, sample value (truncated), and a
+  type badge. Keys: ↑↓ move · → or `.` drill in · ← back · ↩ or ⇥ accept (inserts `{{ path }}`, adding the closing
+  braces if missing) · ⎋ close. Typing `|` after a path lists the PRD §8 filters with signatures. With no run
+  data, items come from the type's declared output shape and are labeled "declared shape"; a shape of `any`
+  admits any sub-path.
+- **Sample event:** JSON tree of the last input context with search; clicking a key inserts `{{ path }}` into the
+  focused template field (or copies it when no field is focused).
+- **Test this action:** uses the last input; 400 ms simulated run in the mockup; result panel shows output or the
+  error event. Downstream actions fall back to declared shapes after a failed test.
+- **Multi-select** (mockup 01): "N actions selected" summary with bulk Enable / Disable / Delete.
+- **Template-language semantics surfaced by the mockup, to lock in the Phase 1 spec:** comparisons are numeric
+  when both sides parse as numbers, otherwise string comparison; the mockup uses this so `18:51 >= 18:49` works.
 
 ## 9. Runs and events drawer (PRD §11.8) `[pending: 03]`
 

@@ -50,6 +50,7 @@
   --drawer-h: 260px;
   --minimap-w: 180px;
   --minimap-h: 120px;
+  --row-h: 28px;          /* inspector row height */
 
   /* ---- Motion ---- */
   --t-fast: 120ms;   /* hover, press, badge */
@@ -84,9 +85,13 @@
   --accent: #007AFF;                  /* follows system accent in the real app */
   --accent-soft: rgba(0, 122, 255, 0.12);
   --danger: #FF3B30;
+  --danger-soft: rgba(255, 59, 48, 0.12);
   --warning: #FF9500;                 /* unresolved template refs render in this */
+  --warning-soft: rgba(255, 149, 0, 0.14);
   --success: #34C759;
+  --success-soft: rgba(52, 199, 89, 0.14);
   --info: #5AC8FA;
+  --scrim: rgba(0, 0, 0, 0.28);       /* behind sheets and modal popovers */
   --cat-trigger: #FF9500;
   --cat-device: #34C759;
   --cat-logic: #AF52DE;
@@ -124,9 +129,13 @@
   --accent: #0A84FF;
   --accent-soft: rgba(10, 132, 255, 0.20);
   --danger: #FF453A;
+  --danger-soft: rgba(255, 69, 58, 0.20);
   --warning: #FF9F0A;
+  --warning-soft: rgba(255, 159, 10, 0.22);
   --success: #30D158;
+  --success-soft: rgba(48, 209, 88, 0.20);
   --info: #64D2FF;
+  --scrim: rgba(0, 0, 0, 0.50);
   --cat-trigger: #FF9F0A;
   --cat-device: #30D158;
   --cat-logic: #BF5AF2;
@@ -164,9 +173,13 @@
     --accent: #0A84FF;
     --accent-soft: rgba(10, 132, 255, 0.20);
     --danger: #FF453A;
+    --danger-soft: rgba(255, 69, 58, 0.20);
     --warning: #FF9F0A;
+    --warning-soft: rgba(255, 159, 10, 0.22);
     --success: #30D158;
+    --success-soft: rgba(48, 209, 88, 0.20);
     --info: #64D2FF;
+    --scrim: rgba(0, 0, 0, 0.50);
     --cat-trigger: #FF9F0A;
     --cat-device: #30D158;
     --cat-logic: #BF5AF2;
