@@ -1,6 +1,6 @@
 # APP_NAME — Design specification
 
-Status: **draft for review** — §10 and §12 are filled in after mockup 04 is reviewed.
+Status: **ready for checkpoint (a) review**.
 Source of truth for the SwiftUI/UIKit build (Phase 1). Derived from `docs/PRD.md` §11 and the Phase 0 mockups in
 `mockups/`. Tokens here are mirrored 1:1 by `mockups/shared/tokens.css` (Phase 0) and by the Asset Catalog +
 a `DesignTokens` enum in `FlowUI` (Phase 1). When this file and a mockup disagree, this file wins once it is signed off.
@@ -49,7 +49,9 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 | `grid.snap` / `grid.dot` | 8 / 24 | `zoom.min` / `zoom.max` | 0.10 / 3.00 |
 | `toolbar.h` | 44 | `sidebar.w` | 240 |
 | `inspector.w` | 320 | `drawer.h` | 260 |
-| `minimap.w` × `minimap.h` | 180 × 120 | `row.h` | 28 (inspector rows) |
+| `minimap.w` × `minimap.h` | 180 × 120 | `row.h` | 28 (inspector and source-list rows) |
+| `detailPanel.w` | 380 | `sheet.w` | 440 |
+| `settingsNav.w` | 190 | | |
 
 ### 2.3 Motion
 
@@ -274,7 +276,42 @@ Validated in `mockups/03-run-and-events.html`.
 - **Re-run with this event** clones the run's trigger event into a new run, which animates through the path and
   is selected. The toolbar Run button does the same with a synthetic trigger event.
 
-## 10. Sidebar, devices, data, settings (PRD §11.9, §9.3, §12) `[pending: 04]`
+## 10. Sidebar, devices, data, settings (PRD §11.1, §11.9, §9.3, §12)
+
+Validated in `mockups/04-flows-list-and-devices.html`. This section supersedes the inline-sections sidebar
+stub in mockup 01.
+
+- **Sidebar (240 pt, source list):** four navigation rows at the top — Flows, Devices, Data, Runs — then the
+  Flows list, which is always present because Flows are the primary object. Flows / Devices / Data switch the
+  main area (canvas, devices table, data tab). Runs opens the runs drawer (§9) in all-Flows mode. Footer: HomeKit
+  health pill (green "Connected · N devices", amber "Reconnecting…", red "Not authorized") that opens Settings ›
+  HomeKit. Selection is the filled accent row when the list has focus and `surfaceActive` when it does not.
+- **Flows list:** search field (⌘F when the sidebar has focus), sort menu (name · updated · last run; default name),
+  "+" (⌘N). Row: status dot (last run: ok / error / running / never), name (dimmed when disabled), relative time
+  or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6.
+- **Devices view (§11.9):** table with Name · Room · Type · Capabilities (chips; unmapped characteristics as a
+  `warning` chip "Unmapped") · Reachable (dot) · Last value · Last seen; search; Room and Type popups; sortable
+  columns; values update live. Row click → detail panel sliding in from the right (380 pt): current values per
+  capability rendered by type (switch for boolean, slider with unit for numbers, segmented for enums, HSB swatch),
+  manual controls for writable capabilities (`on_off`, `brightness`, `color_temperature`, `color_hsb`, `lock`,
+  `target_position`) with a "Verifying…" state until read-back confirms (PRD §7.2 A2), device ID in monospace
+  with copy, "Create Flow from this device" (sheet: capability + condition → new Flow with a Device Event
+  trigger). Unreachable devices show a red dot, disabled controls, and the last-seen time.
+- **Data tab (§9.3):** list of user tables (name in monospace, row count, last write); the first table is
+  selected on entry. Grid: id, created_at, generated scalar columns, raw `data` JSON in a monospace cell; sortable;
+  25 rows per page; Export CSV / JSON; "Delete table…" behind a confirm sheet.
+- **Settings (⌘,):** left tab list (190 pt) — General (launch at login, menu-bar mode, show in Dock, default
+  theme system/light/dark), HomeKit (connection state, home name, last event time, subscription count,
+  reachable/unreachable counts, "Re-subscribe all", "Open System Settings › Privacy & Security › HomeKit"),
+  Notifications (permission state, test notification), Webhook server (enabled, bind 127.0.0.1 or 0.0.0.0 with an
+  inline warning for LAN, port default 8642, base URL with copy), Credentials (name list, add/edit sheet whose
+  secret field is write-only, delete, "referenced by N actions"), Advanced (retention days, size cap, prune now,
+  Export diagnostics…, Export everything…). Connection state (HomeKit link) and per-device reachability are
+  independent signals.
+- **First launch (PRD §3 C4, C5):** HomeKit permission sheet with a denied state that shows the recovery path;
+  "Your Mac is allowed to sleep" banner with "Open Energy settings" and "Don't show again".
+- **Controls:** switches use the accent color (macOS), never green; popups, segmented controls, and sheets
+  (440 pt, centered, `scrim` behind) follow macOS System Settings.
 
 ## 11. Accessibility (PRD §11.12)
 
@@ -318,7 +355,13 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 24 | `TestActionSheet` ★ | which input, run, result | 21 |
 | 25 | `HelpOverlay` ★ | keyboard map (§7) | SwiftUI |
 | 26 | `Theme` / `DesignTokens` ★ | Asset Catalog colors + `DesignTokens` enum mirroring §2 | — |
-| 27–33 | mockup 04 components | Devices table + detail + manual controls, Data tab grid + export, Settings panes (General, HomeKit health, Notifications, Webhook, Credentials, Advanced), first-launch permission + sleep warning | after 04 review |
+| 27 | `DevicesTable` ★ | table, search, room/type filters, sort, live values | DeviceKit |
+| 28 | `DeviceDetailPanel` | per-capability controls, write + verify state, create-Flow sheet | 15, DeviceKit |
+| 29 | `DataTab` ★ | tables list, grid, paging, export, delete | FlowStore |
+| 30 | `SettingsWindow` ★ | six panes (§10) | SwiftUI |
+| 31 | `HomeKitHealth` | health pill + HomeKit settings pane data | DeviceKit |
+| 32 | `CredentialsPane` | Keychain-backed list, add/edit sheet, reference counts | FlowStore, Keychain |
+| 33 | `FirstLaunch` ★ | permission sheet with recovery, sleep warning banner | — |
 
 ## 13. Deviations from the PRD
 

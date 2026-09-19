@@ -50,7 +50,10 @@
   --drawer-h: 260px;
   --minimap-w: 180px;
   --minimap-h: 120px;
-  --row-h: 28px;          /* inspector row height */
+  --row-h: 28px;          /* inspector and source-list row height */
+  --detail-panel-w: 380px; /* device detail slide-in */
+  --sheet-w: 440px;        /* centered modal sheet */
+  --settings-nav-w: 190px; /* settings left tab list */
 
   /* ---- Motion ---- */
   --t-fast: 120ms;   /* hover, press, badge */
