@@ -26,7 +26,7 @@ Gate: Jorge reviews `docs/DESIGN.md` and says "go" before any Swift.
 | # | Task | Model | Files | Status |
 |---|------|-------|-------|--------|
 | 0.1 | Init repo, move PRD to `docs/PRD.md` | Fable | `docs/PRD.md` | ☑ |
-| 0.2 | Re-verify PRD §3 HomeKit/Catalyst constraints against current Apple docs | Sonnet | `docs/research/2026-09-19-homekit-catalyst-verification.md` | ◐ |
+| 0.2 | Re-verify PRD §3 HomeKit/Catalyst constraints against current Apple docs | Sonnet | `docs/research/2026-09-19-homekit-catalyst-verification.md` | ☑ |
 | 0.3 | Shared design kit: tokens, node anatomy, theme toggle, sample Flow/events/devices/runs, brief | Fable | `mockups/shared/*` | ☑ |
 | 0.4 | Mockup 01 — canvas editor | Opus | `mockups/01-canvas.html` | ◐ |
 | 0.5 | Mockup 02 — inspector + `{{` autocomplete | Opus | `mockups/02-inspector-autocomplete.html` | ◐ |
@@ -41,6 +41,15 @@ Gate: Jorge reviews `docs/DESIGN.md` and says "go" before any Swift.
 Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt) rather than `mockups/DESIGN.md`.
 
 ## Decisions needed from Jorge
+
+- **PRD §3 C3 / §2.4 — pairing from the Mac may have become possible.** Apple's doc metadata (verified 2026-09-19,
+  `docs/research/2026-09-19-homekit-catalyst-verification.md`) lists `HMAccessorySetupManager` as available on
+  Mac Catalyst from 27.0. Unannounced, untested. Proposal: keep "no device pairing" as the MVP non-goal, add a
+  time-boxed spike to Phase 1 (after checkpoint (b)) and a note under C3. Needs your OK to edit the PRD.
+- **PRD §3 C4 wording.** "macOS 26 (Tahoe) removed the legacy Home architecture" is imprecise: Apple ended legacy
+  architecture support on 2026-02-10 across platforms (floor macOS 13.1), and macOS 27 is current as of
+  2026-09-14. Proposed text: "The legacy Home architecture was retired by Apple in February 2026; assume the new
+  architecture only (floor macOS 13.1)." Needs your OK to edit the PRD.
 
 - **Store `read` mode.** The kickoff message says the PRD was updated with a `read` mode; the committed PRD
   (§7.2 A6) has only `insert | upsert`. Proceeding with the committed text. Send the updated A6 text and I will
