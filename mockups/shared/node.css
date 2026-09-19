@@ -1,0 +1,167 @@
+/* APP_NAME — node card anatomy (PRD §11.2). Shared by 01-canvas and 03-run-and-events.
+ * Requires tokens.css. Markup contract:
+ *
+ * <div class="node" data-category="device" data-status="ok" style="left:..;top:..">
+ *   <div class="port port-in" data-port="in"></div>
+ *   <div class="node-header">
+ *     <div class="node-icon">{svg}</div>
+ *     <div class="node-title">
+ *       <div class="node-name">Living Room Lamp</div>
+ *       <div class="node-subtitle">Living Room Lamp · brightness → 60</div>
+ *     </div>
+ *     <div class="node-badge" title="Last run: ok"></div>
+ *   </div>
+ *   <div class="node-ports">
+ *     <div class="port port-out" data-port="true"><span class="port-label">true</span></div>
+ *     <div class="port port-out" data-port="false"><span class="port-label">false</span></div>
+ *     <div class="port port-out port-error" data-port="error"><span class="port-label">error</span></div>
+ *   </div>
+ * </div>
+ *
+ * State classes: .is-selected .is-disabled .is-dragging .is-drop-target .is-on-path .is-dimmed
+ * data-status: ok | error | never | running
+ */
+
+.node {
+  position: absolute;
+  width: var(--node-w);
+  min-height: var(--node-min-h);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--r-node);
+  box-shadow: var(--shadow-node);
+  cursor: default;
+  z-index: var(--z-nodes);
+  transition: box-shadow var(--t-fast) var(--ease), opacity var(--t-base) var(--ease);
+  --cat: var(--border-strong);
+}
+.node[data-category="trigger"] { --cat: var(--cat-trigger); }
+.node[data-category="device"]  { --cat: var(--cat-device); }
+.node[data-category="logic"]   { --cat: var(--cat-logic); }
+.node[data-category="data"]    { --cat: var(--cat-data); }
+.node[data-category="io"]      { --cat: var(--cat-io); }
+
+/* Left category stripe */
+.node::before {
+  content: "";
+  position: absolute; left: 0; top: 0; bottom: 0;
+  width: var(--node-stripe-w);
+  background: var(--cat);
+  border-radius: var(--r-node) 0 0 var(--r-node);
+}
+
+.node:hover { box-shadow: var(--shadow-node), 0 0 0 1px var(--border-strong); }
+.node.is-selected { box-shadow: var(--selection-ring), var(--shadow-node); }
+.node.is-selected:hover { box-shadow: var(--selection-ring), var(--shadow-node); }
+.node.is-dragging { box-shadow: var(--selection-ring), var(--shadow-drag); cursor: grabbing; transition: none; }
+.node.is-disabled { opacity: 0.5; border-style: dashed; }
+.node.is-drop-target { box-shadow: 0 0 0 2px var(--accent), var(--accent-soft) 0 0 0 6px; }
+.node.is-dimmed { opacity: 0.35; }
+.node.is-on-path { box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-node); }
+
+.node-header {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: 10px var(--sp-3) 10px calc(var(--sp-3) + var(--node-stripe-w));
+  min-height: var(--node-min-h);
+}
+.node-icon {
+  flex: none; width: 26px; height: 26px; border-radius: var(--r-control);
+  display: grid; place-items: center;
+  color: var(--cat);
+  background: color-mix(in srgb, var(--cat) 16%, transparent);
+}
+.node-icon svg { width: 15px; height: 15px; }
+.node-title { flex: 1; min-width: 0; }
+.node-name {
+  font-size: var(--fs-md); font-weight: var(--fw-semibold); line-height: var(--lh-tight);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; /* SwiftUI: middle truncation */
+}
+.node-name[contenteditable="true"] {
+  outline: none; border-radius: 3px; box-shadow: 0 0 0 2px var(--accent);
+  background: var(--surface); padding: 0 2px; margin: 0 -2px;
+}
+.node-subtitle {
+  margin-top: 2px;
+  font-size: var(--fs-sm); color: var(--text-secondary); line-height: var(--lh-tight);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.node-subtitle .ref { color: var(--accent); }
+.node-subtitle .ref.is-unresolved { color: var(--warning); }
+
+/* Status badge: last run result */
+.node-badge {
+  flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: transparent; border: 1.5px solid var(--border-strong);   /* never */
+}
+.node[data-status="ok"] .node-badge      { background: var(--success); border-color: var(--success); }
+.node[data-status="error"] .node-badge   { background: var(--danger); border-color: var(--danger); }
+.node[data-status="running"] .node-badge { background: var(--accent); border-color: var(--accent); animation: node-pulse 1s var(--ease) infinite; }
+@keyframes node-pulse { 0%, 100% { box-shadow: 0 0 0 0 var(--accent-soft); } 50% { box-shadow: 0 0 0 5px var(--accent-soft); } }
+
+/* Optional note / error line under the header */
+.node-footer {
+  padding: 6px var(--sp-3) 8px calc(var(--sp-3) + var(--node-stripe-w));
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm); color: var(--text-secondary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.node-footer.is-error { color: var(--danger); }
+
+/* ---- Ports ---- */
+.node-ports {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 0;
+  display: flex; justify-content: center; gap: 56px;
+}
+.port {
+  position: absolute;
+  width: var(--port-size); height: var(--port-size);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  border: 2px solid var(--border-strong);
+  transition: transform var(--t-fast) var(--ease), border-color var(--t-fast), background var(--t-fast);
+  cursor: crosshair;
+}
+/* Enlarged invisible hit area */
+.port::after {
+  content: ""; position: absolute;
+  inset: calc((var(--port-size) - var(--port-hit)) / 2);
+}
+.port-in  { top: calc(var(--port-size) / -2 - 1px); left: 50%; transform: translateX(-50%); }
+.port-out { position: relative; transform: translateY(-50%); }
+.port:hover, .port.is-active, .port.is-valid-target {
+  border-color: var(--accent); background: var(--accent-soft);
+}
+.port-in:hover, .port-in.is-valid-target { transform: translateX(-50%) scale(1.3); }
+.port-out:hover, .port-out.is-active { transform: translateY(-50%) scale(1.3); }
+.port.is-connected { background: var(--border-strong); }
+.port.is-connected:hover { background: var(--accent); }
+.port-label {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+  font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text-secondary);
+  white-space: nowrap; pointer-events: none;
+}
+/* Error port: hidden until the node is hovered/selected or the port is connected (PRD §11.2) */
+.port-error { border-color: var(--danger); opacity: 0; }
+.port-error.is-connected, .node:hover .port-error, .node.is-selected .port-error { opacity: 1; }
+.port-error:hover, .port-error.is-active { background: color-mix(in srgb, var(--danger) 20%, transparent); }
+.port-error .port-label { color: var(--danger); }
+
+/* ---- Edges (SVG) ---- */
+.edges { position: absolute; inset: 0; overflow: visible; z-index: var(--z-edges); pointer-events: none; }
+.edge { fill: none; stroke: var(--edge); stroke-width: var(--edge-w); pointer-events: stroke; cursor: pointer; }
+.edge-hit { fill: none; stroke: transparent; stroke-width: 14px; pointer-events: stroke; cursor: pointer; }
+.edge:hover, .edge.is-hover { stroke: var(--edge-hover); }
+.edge.is-selected { stroke: var(--accent); stroke-width: calc(var(--edge-w) + 1px); }
+.edge.is-on-path { stroke: var(--accent); }
+.edge.is-error { stroke: var(--danger); }
+.edge.is-running { stroke: var(--accent); stroke-dasharray: 6 6; animation: edge-flow 0.6s linear infinite; }
+.edge.is-pending { stroke: var(--accent); stroke-dasharray: 4 6; }   /* while dragging a new connection */
+.edge.is-splice-target { stroke: var(--accent); stroke-width: 4px; }
+@keyframes edge-flow { to { stroke-dashoffset: -12; } }
+
+/* ---- Canvas background ---- */
+.canvas-bg {
+  background-color: var(--surface-sunken);
+  background-image: radial-gradient(var(--grid-dot-color) 1px, transparent 1.5px);
+  background-size: var(--grid-dot) var(--grid-dot);
+}
