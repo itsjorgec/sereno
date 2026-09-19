@@ -1,0 +1,2140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APP_NAME — Canvas</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<link rel="stylesheet" href="shared/node.css">
+<style>
+/* PROPOSED TOKENS — not in shared/tokens.css; see report. */
+:root {
+  --rail-w: 44px;          /* left action-tray rail */
+  --row-h: 28px;           /* inspector / source-list row height (BRIEF §1) */
+  --ctl-h: 22px;           /* small text control height inside a 28px row */
+  --z-toast: 300;          /* above --z-palette (200) */
+  --scrim: rgba(0, 0, 0, 0.18);
+}
+:root[data-theme="dark"] { --scrim: rgba(0, 0, 0, 0.45); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --scrim: rgba(0, 0, 0, 0.45); } }
+
+/* ---------------------------------------------------------------- shell */
+html, body { height: 100%; overflow: hidden; }
+.win { display: flex; flex-direction: column; height: 100vh; background: var(--surface); }
+.mid { flex: 1; min-height: 0; display: flex; }
+.pane { position: relative; flex: none; display: flex; flex-direction: column; min-height: 0; }
+.pane-rz { position: absolute; z-index: 6; }
+.pane-rz.e { top: 0; bottom: 0; right: -3px; width: 6px; cursor: col-resize; }
+.pane-rz.w { top: 0; bottom: 0; left: -3px; width: 6px; cursor: col-resize; }
+.pane-rz.n { left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; }
+.pane-rz:hover { background: var(--accent-soft); }
+.scroll { overflow: auto; overscroll-behavior: contain; }
+
+/* ---------------------------------------------------------------- toolbar */
+.toolbar {
+  height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--sp-1);
+  padding: 0 var(--sp-2); border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.tbtn {
+  height: 28px; min-width: 28px; display: inline-flex; align-items: center; justify-content: center;
+  gap: 6px; padding: 0 var(--sp-2); border: 1px solid transparent; border-radius: var(--r-control);
+  background: transparent; color: var(--text-primary); font-size: var(--fs-md); cursor: default;
+  white-space: nowrap; transition: background var(--t-fast) var(--ease);
+}
+.tbtn:hover { background: var(--surface-hover); }
+.tbtn:active, .tbtn.is-on { background: var(--surface-active); }
+.tbtn svg { width: 15px; height: 15px; flex: none; }
+.tbtn.primary { background: var(--accent); color: var(--text-on-accent); }
+.tbtn.primary:hover { background: color-mix(in srgb, var(--accent) 88%, var(--text-primary)); }
+.tsep { width: 1px; height: 18px; background: var(--border); margin: 0 var(--sp-1); flex: none; }
+.spacer { flex: 1; }
+.flow-name {
+  font-size: var(--fs-md); font-weight: var(--fw-semibold); padding: 3px var(--sp-2);
+  border-radius: var(--r-control); max-width: 280px; overflow: hidden; white-space: nowrap;
+  text-overflow: ellipsis; outline: none;
+}
+.flow-name:hover { background: var(--surface-hover); }
+.flow-name:focus { background: var(--surface-raised); box-shadow: 0 0 0 2px var(--accent); }
+.zoombtn { font-variant-numeric: tabular-nums; min-width: 52px; }
+.switch {
+  position: relative; width: 34px; height: 20px; flex: none; padding: 0; border: none;
+  border-radius: var(--r-full); background: var(--border-strong); cursor: default;
+  transition: background var(--t-base) var(--ease);
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
+  border-radius: var(--r-full); background: var(--surface-raised); box-shadow: var(--shadow-node);
+  transition: transform var(--t-base) var(--ease);
+}
+.switch[aria-checked="true"] { background: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+.switch.sm { width: 28px; height: 16px; }
+.switch.sm::after { width: 12px; height: 12px; }
+.switch.sm[aria-checked="true"]::after { transform: translateX(12px); }
+
+/* ---------------------------------------------------------------- sidebar */
+.sidebar { width: var(--sidebar-w); background: var(--surface-sunken); border-right: 1px solid var(--border); }
+.sec-head {
+  font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--text-secondary);
+  padding: var(--sp-3) var(--sp-3) var(--sp-1); user-select: none;
+}
+.srow {
+  display: flex; align-items: center; gap: var(--sp-2); height: var(--row-h); padding: 0 var(--sp-2);
+  margin: 0 var(--sp-2); border-radius: var(--r-control); font-size: var(--fs-md); cursor: default;
+}
+.srow:hover { background: var(--surface-hover); }
+.srow.is-active { background: var(--accent); color: var(--text-on-accent); }
+.srow.is-active .srow-meta, .srow.is-active .dot { color: var(--text-on-accent); opacity: .85; }
+.srow svg { width: 14px; height: 14px; flex: none; color: var(--text-secondary); }
+.srow.is-active svg { color: var(--text-on-accent); }
+.srow-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow-meta { font-size: var(--fs-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.srow.is-off .srow-label { color: var(--text-tertiary); }
+.dot { width: 7px; height: 7px; border-radius: var(--r-full); flex: none; background: var(--text-tertiary); }
+.dot[data-s="success"] { background: var(--success); }
+.dot[data-s="error"] { background: var(--danger); }
+.dot[data-s="running"] { background: var(--accent); }
+.dot[data-s="aborted"] { background: var(--warning); }
+
+/* ---------------------------------------------------------------- centre */
+.center { flex: 1; min-width: 0; display: flex; position: relative; }
+.tray {
+  width: var(--rail-w); flex: none; border-right: 1px solid var(--border); background: var(--surface);
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: var(--sp-2) 0;
+}
+.tray-group { width: 18px; height: 1px; background: var(--border); margin: var(--sp-1) 0; flex: none; }
+.tray-item {
+  width: 30px; height: 30px; border-radius: var(--r-control); display: grid; place-items: center;
+  border: 1px solid transparent; color: var(--cat, var(--text-secondary));
+  background: color-mix(in srgb, var(--cat, var(--border-strong)) 14%, transparent);
+  cursor: grab; padding: 0;
+}
+.tray-item svg { width: 15px; height: 15px; }
+.tray-item:hover { border-color: var(--cat, var(--border-strong)); }
+.tray-item[data-cat="trigger"] { --cat: var(--cat-trigger); }
+.tray-item[data-cat="device"] { --cat: var(--cat-device); }
+.tray-item[data-cat="logic"] { --cat: var(--cat-logic); }
+.tray-item[data-cat="data"] { --cat: var(--cat-data); }
+.tray-item[data-cat="io"] { --cat: var(--cat-io); }
+.ghost {
+  position: fixed; z-index: var(--z-toast); pointer-events: none; opacity: .85;
+  box-shadow: var(--shadow-drag); border-radius: var(--r-control);
+}
+.canvas { flex: 1; min-width: 0; position: relative; overflow: hidden; touch-action: none; }
+/* The canvas holds keyboard focus almost all the time; a full 2px ring around it
+   would be permanent visual noise, so it gets a quiet inset one instead. */
+.canvas:focus, .canvas:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent-soft); }
+/* node.css tints the badge for ok / error / running only — "never" needs a shape. */
+.node[data-status="never"] .node-badge { box-shadow: inset 0 0 0 1.5px var(--border-strong); }
+.canvas.no-grid { background-image: none; }
+.canvas.is-panning { cursor: grabbing; }
+.canvas.is-spacing { cursor: grab; }
+.world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+#edges.edges { left: -20000px; top: -20000px; right: auto; bottom: auto; width: 40000px; height: 40000px; }
+.temp-edge { stroke: var(--accent); stroke-dasharray: 4 4; pointer-events: none; }
+.port.is-candidate { border-color: var(--accent); background: var(--accent-soft); }
+/* Matches the updated shared/node.css (error port out of the flex flow, right:20px).
+   Kept locally so this file renders the same before and after that change lands.
+   Edge anchors are measured from the DOM, so either version is transparent. */
+.node-ports .port-error { position: absolute; left: auto; right: 20px; }
+.overlay-svg { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-overlay); overflow: hidden; }
+.guide { stroke: var(--accent); stroke-width: 1; }
+.marquee {
+  position: absolute; border: 1px solid var(--accent); background: var(--accent-soft);
+  z-index: var(--z-overlay); pointer-events: none; border-radius: 2px;
+}
+.minimap {
+  position: absolute; right: var(--sp-4); bottom: var(--sp-4);
+  width: var(--minimap-w); height: var(--minimap-h); background: var(--surface-raised);
+  border: 1px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-popover);
+  overflow: hidden; z-index: var(--z-overlay); cursor: default;
+}
+.minimap canvas { display: block; width: var(--minimap-w); height: var(--minimap-h); }
+.hint {
+  position: absolute; left: var(--sp-4); bottom: var(--sp-4); z-index: var(--z-overlay);
+  font-size: var(--fs-sm); color: var(--text-secondary); background: var(--surface-raised);
+  border: 1px solid var(--border); border-radius: var(--r-control); padding: var(--sp-1) var(--sp-2);
+  box-shadow: var(--shadow-node); pointer-events: none;
+}
+
+/* ---------------------------------------------------------------- inspector */
+.inspector { width: var(--inspector-w); background: var(--surface); border-left: 1px solid var(--border); }
+.insp-head { padding: var(--sp-3); border-bottom: 1px solid var(--border); display: flex; gap: var(--sp-2); align-items: flex-start; }
+.insp-icon {
+  width: 26px; height: 26px; flex: none; border-radius: var(--r-control); display: grid; place-items: center;
+  color: var(--cat, var(--text-secondary)); background: color-mix(in srgb, var(--cat, var(--border-strong)) 16%, transparent);
+}
+.insp-icon svg { width: 15px; height: 15px; }
+.insp-icon[data-cat="trigger"] { --cat: var(--cat-trigger); }
+.insp-icon[data-cat="device"] { --cat: var(--cat-device); }
+.insp-icon[data-cat="logic"] { --cat: var(--cat-logic); }
+.insp-icon[data-cat="data"] { --cat: var(--cat-data); }
+.insp-icon[data-cat="io"] { --cat: var(--cat-io); }
+.insp-row { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--row-h); padding: 1px var(--sp-3); }
+.insp-row.tall { align-items: flex-start; padding-top: var(--sp-1); }
+.insp-label {
+  flex: none; width: 92px; font-size: var(--fs-sm); color: var(--text-secondary);
+  text-align: right; line-height: var(--lh-normal);
+}
+.insp-ctl { flex: 1; min-width: 0; }
+.insp-help { font-size: var(--fs-sm); color: var(--text-tertiary); padding: 0 var(--sp-3) var(--sp-1) calc(92px + var(--sp-3) + var(--sp-2)); }
+.insp-err { font-size: var(--fs-sm); color: var(--danger); padding: 0 var(--sp-3) var(--sp-1) calc(92px + var(--sp-3) + var(--sp-2)); }
+.empty { padding: var(--sp-6) var(--sp-4); color: var(--text-secondary); font-size: var(--fs-md); text-align: center; }
+input[type="text"], input[type="number"], select, textarea {
+  width: 100%; height: var(--ctl-h); padding: 0 6px; border: 1px solid var(--border);
+  border-radius: var(--r-pill); background: var(--surface-raised); font-size: var(--fs-md);
+  outline: none; color: var(--text-primary);
+}
+textarea { height: auto; min-height: 46px; padding: 3px 6px; font-family: var(--font-mono); font-size: 12px; resize: vertical; }
+input.mono { font-family: var(--font-mono); font-size: 12px; }
+input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+input.is-invalid, textarea.is-invalid { border-color: var(--danger); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 18%, transparent); }
+select { height: var(--ctl-h); padding-right: 2px; }
+.bulk { display: flex; gap: var(--sp-2); padding: var(--sp-3); flex-wrap: wrap; }
+.btn {
+  height: 24px; padding: 0 10px; border: 1px solid var(--border); border-radius: var(--r-control);
+  background: var(--surface-raised); font-size: var(--fs-md); cursor: default; color: var(--text-primary);
+}
+.btn:hover { background: var(--surface-hover); }
+.btn.danger { color: var(--danger); }
+
+/* ---------------------------------------------------------------- drawer */
+.drawer { flex: none; height: var(--drawer-h); position: relative; border-top: 1px solid var(--border); background: var(--surface); display: flex; flex-direction: column; }
+.drawer-head { display: flex; align-items: center; gap: var(--sp-2); height: 32px; padding: 0 var(--sp-3); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.drawer-body { flex: 1; min-height: 0; }
+.run-row { display: flex; align-items: center; gap: var(--sp-3); height: var(--row-h); padding: 0 var(--sp-3); font-size: var(--fs-md); }
+.run-row:hover { background: var(--surface-hover); }
+.run-row .mono { color: var(--text-secondary); }
+.muted { color: var(--text-secondary); font-weight: var(--fw-regular); text-transform: none; letter-spacing: 0; }
+
+/* ---------------------------------------------------------------- menus */
+.menu {
+  position: fixed; min-width: 216px; max-width: 320px; padding: var(--sp-1);
+  background: var(--surface-raised); border-radius: var(--r-panel); box-shadow: var(--shadow-popover);
+  z-index: var(--z-popover); font-size: var(--fs-md);
+}
+.menu .msearch { margin: var(--sp-1); width: calc(100% - var(--sp-2)); }
+.menu-list { max-height: 320px; overflow: auto; }
+.mi { display: flex; align-items: center; gap: var(--sp-4); height: 24px; padding: 0 var(--sp-2); border-radius: var(--r-pill); cursor: default; }
+.mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mi .k { color: var(--text-secondary); font-size: var(--fs-sm); flex: none; }
+.mi.is-active { background: var(--accent); color: var(--text-on-accent); }
+.mi.is-active .k { color: var(--text-on-accent); opacity: .85; }
+.mi[aria-disabled="true"] { color: var(--text-tertiary); }
+.mi .check { width: 12px; flex: none; font-size: var(--fs-sm); }
+.msep { height: 1px; background: var(--border); margin: var(--sp-1) var(--sp-2); }
+
+/* ---------------------------------------------------------------- palette */
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: var(--z-palette); }
+.palette {
+  position: fixed; width: 560px; max-width: calc(100vw - 32px);
+  background: var(--surface-raised); border-radius: var(--r-panel); box-shadow: var(--shadow-popover);
+  z-index: calc(var(--z-palette) + 1); overflow: hidden; display: flex; flex-direction: column;
+}
+.palette input {
+  height: 38px; border: none; border-bottom: 1px solid var(--border); border-radius: 0;
+  font-size: var(--fs-lg); padding: 0 var(--sp-4); background: transparent;
+}
+.palette input:focus { box-shadow: none; border-color: var(--border); }
+.pal-list { max-height: 44vh; overflow: auto; padding: var(--sp-1); }
+.pal-group { font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); padding: var(--sp-2) var(--sp-3) var(--sp-1); }
+.pal-item { display: flex; align-items: center; gap: var(--sp-2); height: 30px; padding: 0 var(--sp-3); border-radius: var(--r-control); cursor: default; }
+.pal-item .pi-icon { width: 18px; height: 18px; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
+.pal-item .pi-icon svg { width: 14px; height: 14px; }
+.pal-item .pi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-item .pi-hint { font-size: var(--fs-sm); color: var(--text-secondary); flex: none; }
+.pal-item.is-active { background: var(--accent); color: var(--text-on-accent); }
+.pal-item.is-active .pi-hint, .pal-item.is-active .pi-icon { color: var(--text-on-accent); opacity: .9; }
+.pal-foot { border-top: 1px solid var(--border); padding: var(--sp-2) var(--sp-4); font-size: var(--fs-sm); color: var(--text-secondary); display: flex; gap: var(--sp-4); }
+
+/* ---------------------------------------------------------------- help + toast */
+.help {
+  position: fixed; inset: 0; z-index: var(--z-palette); display: grid; place-items: center;
+  background: var(--scrim); padding: var(--sp-6);
+}
+.help-panel {
+  width: min(820px, 100%); max-height: 84vh; overflow: auto; background: var(--surface-raised);
+  border-radius: var(--r-panel); box-shadow: var(--shadow-popover); padding: var(--sp-5);
+}
+.help h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-xl); }
+.help h3 { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+.help p { margin: 0; font-size: var(--fs-md); color: var(--text-secondary); }
+.kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 2px var(--sp-6); }
+.krow { display: flex; align-items: baseline; gap: var(--sp-3); font-size: var(--fs-md); padding: 3px 0; }
+.krow .kk { flex: none; min-width: 92px; }
+.krow .kd { flex: 1; color: var(--text-secondary); }
+.krow .kw { font-size: var(--fs-sm); color: var(--warning); }
+.toast {
+  position: fixed; left: 50%; bottom: var(--sp-8); transform: translateX(-50%);
+  z-index: var(--z-toast); background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: var(--r-full); box-shadow: var(--shadow-popover); padding: var(--sp-2) var(--sp-4);
+  font-size: var(--fs-md); pointer-events: none; opacity: 0;
+  transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease);
+}
+.toast.is-on { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="win">
+
+  <div class="toolbar" id="toolbar">
+    <button class="tbtn" id="btn-flows" aria-haspopup="menu" aria-label="Choose Flow">Flows <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div class="tsep"></div>
+    <span class="flow-name" id="flow-name" contenteditable="true" role="textbox" aria-label="Flow name" spellcheck="false"></span>
+    <button class="switch" id="flow-enabled" role="switch" aria-checked="true" aria-label="Flow enabled"></button>
+    <div class="spacer"></div>
+    <button class="tbtn primary" id="btn-run"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4v16l14-8z"/></svg> Run</button>
+    <button class="tbtn" id="btn-test">Test</button>
+    <button class="tbtn" id="btn-share">Share</button>
+    <div class="tsep"></div>
+    <button class="tbtn zoombtn" id="btn-zoom" aria-haspopup="menu" aria-label="Zoom level">100%</button>
+    <button class="tbtn" id="btn-help" aria-label="Keyboard shortcuts">?</button>
+    <button class="tbtn" data-theme-toggle aria-label="Toggle appearance"></button>
+  </div>
+
+  <div class="mid">
+    <aside class="pane sidebar" id="sidebar" role="tree" aria-label="Library">
+      <div class="scroll" id="sidebar-body" style="flex:1"></div>
+      <div class="pane-rz e" data-rz="sidebar"></div>
+    </aside>
+
+    <div class="center">
+      <div class="tray" id="tray" role="toolbar" aria-label="Action tray"></div>
+      <div class="canvas canvas-bg" id="canvas" tabindex="0" role="application" aria-label="Flow canvas">
+        <div class="world" id="world">
+          <svg class="edges" id="edges" aria-hidden="true"><g id="edge-layer" transform="translate(20000,20000)"></g></svg>
+        </div>
+        <svg class="overlay-svg" id="overlay" aria-hidden="true"></svg>
+        <div class="marquee" id="marquee" hidden></div>
+        <div class="hint" id="hint" hidden></div>
+        <div class="minimap" id="minimap"><canvas id="mm"></canvas></div>
+      </div>
+    </div>
+
+    <aside class="pane inspector" id="inspector" aria-label="Inspector">
+      <div class="pane-rz w" data-rz="inspector"></div>
+      <div class="scroll" id="inspector-body" style="flex:1"></div>
+    </aside>
+  </div>
+
+  <section class="drawer" id="drawer" hidden aria-label="Runs and events">
+    <div class="pane-rz n" data-rz="drawer"></div>
+    <div class="drawer-head">Runs &amp; events <span class="muted">— placeholder; mockup 03 owns this drawer</span><div class="spacer"></div><button class="btn" id="drawer-close">Close</button></div>
+    <div class="drawer-body scroll" id="drawer-body"></div>
+  </section>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="shared/theme.js"></script>
+<script src="shared/sample-flow.js"></script>
+<script>
+/* APP_NAME — mockup 01: canvas editor. Vanilla JS, no build, no CDN. */
+(function () {
+'use strict';
+var APP = window.APP, Theme = window.Theme;
+var SVGNS = 'http://www.w3.org/2000/svg';
+var $ = function (s, r) { return (r || document).querySelector(s); };
+var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+var CSS = getComputedStyle(document.documentElement);
+function tok(n, d) { var v = parseFloat(CSS.getPropertyValue(n)); return isNaN(v) ? d : v; }
+function ms(n, d) { var s = CSS.getPropertyValue(n).trim(); var v = parseFloat(s); if (isNaN(v)) return d; return /ms$/.test(s) ? v : v * 1000; }
+var NODE_W = tok('--node-w', 280);
+var GRID_DOT = tok('--grid-dot', 24);
+var SNAP_STEP = tok('--grid-snap', 8);
+var ZMIN = tok('--zoom-min', 0.1), ZMAX = tok('--zoom-max', 3);
+var MM_W = tok('--minimap-w', 180), MM_H = tok('--minimap-h', 120);
+var LS = 'appname.mock01.';
+function lsGet(k, d) { try { var v = localStorage.getItem(LS + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} }
+function slugify(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'action'; }
+function isTrigger(a) { var t = APP.ACTION_TYPES[a.type]; return !!t && t.kind === 'trigger'; }
+function editable(t) { return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); }
+
+// ---------------------------------------------------------------- DOM refs
+var el = {
+  canvas: $('#canvas'), world: $('#world'), edgeLayer: $('#edge-layer'), overlay: $('#overlay'),
+  marquee: $('#marquee'), minimap: $('#minimap'), mm: $('#mm'), hint: $('#hint'),
+  sidebar: $('#sidebar'), sidebarBody: $('#sidebar-body'), inspector: $('#inspector'),
+  inspectorBody: $('#inspector-body'), drawer: $('#drawer'), drawerBody: $('#drawer-body'),
+  tray: $('#tray'), toast: $('#toast'), flowName: $('#flow-name'), flowEnabled: $('#flow-enabled'),
+  zoomBtn: $('#btn-zoom')
+};
+
+// ---------------------------------------------------------------- state
+var flow = JSON.parse(JSON.stringify(APP.FLOW));
+var view = { x: 0, y: 0, z: 1 };
+var sel = new Set();
+var selEdge = null;
+var nodes = new Map();
+var edges = new Map();
+var layoutCache = new Map();
+var opts = {
+  grid: lsGet('grid', true), snap: lsGet('snap', true), minimap: lsGet('minimap', true),
+  sidebar: lsGet('sidebar', true), inspector: lsGet('inspector', true), drawer: lsGet('drawer', false)
+};
+var runStatus = (function () {
+  var m = {}, r = APP.RUNS[0];
+  if (r) r.executions.forEach(function (x) { m[x.action_slug] = x.status; });
+  return m;
+})();
+function statusOf(slug) {
+  var s = runStatus[slug];
+  if (s === 'ok') return 'ok';
+  if (s === 'error' || s === 'aborted') return 'error';
+  if (s === 'running') return 'running';
+  return 'never';
+}
+var edgeSeq = 100;
+function newEdgeId() { return 'e' + (++edgeSeq); }
+
+// ---------------------------------------------------------------- toast
+var toastT = null;
+function toast(msg) {
+  el.toast.textContent = msg;
+  el.toast.classList.add('is-on');
+  clearTimeout(toastT);
+  toastT = setTimeout(function () { el.toast.classList.remove('is-on'); }, 1800);
+}
+function nope() { toast('Not in this mockup'); }
+
+// ---------------------------------------------------------------- undo / redo
+var undoStack = [], redoStack = [], lastCoalesce = null;
+function snap() { return JSON.stringify({ a: flow.actions, e: flow.edges, r: flow.return_action || null }); }
+function begin() { return snap(); }
+function commit(label, before, coalesceKey) {
+  var after = snap();
+  if (after === before) return;
+  if (coalesceKey && lastCoalesce && lastCoalesce.key === coalesceKey && Date.now() - lastCoalesce.t < 500 && undoStack.length) {
+    undoStack[undoStack.length - 1].after = after;
+    lastCoalesce.t = Date.now();
+  } else {
+    undoStack.push({ label: label, before: before, after: after });
+    if (undoStack.length > 200) undoStack.shift();
+    lastCoalesce = coalesceKey ? { key: coalesceKey, t: Date.now() } : null;
+  }
+  redoStack.length = 0;
+}
+function restore(json) {
+  var s = JSON.parse(json);
+  flow.actions = s.a; flow.edges = s.e; flow.return_action = s.r;
+  var alive = new Set(flow.actions.map(function (a) { return a.slug; }));
+  Array.from(sel).forEach(function (x) { if (!alive.has(x)) sel.delete(x); });
+  if (selEdge && !flow.edges.some(function (e) { return e.id === selEdge; })) selEdge = null;
+  renderGraph(); renderInspector();
+}
+function undo() {
+  var t = undoStack.pop(); if (!t) { toast('Nothing to undo'); return; }
+  redoStack.push(t); lastCoalesce = null; restore(t.before); toast('Undo ' + t.label);
+}
+function redo() {
+  var t = redoStack.pop(); if (!t) { toast('Nothing to redo'); return; }
+  undoStack.push(t); lastCoalesce = null; restore(t.after); toast('Redo ' + t.label);
+}
+
+// ---------------------------------------------------------------- panes
+var rectCache = null;
+function crect() { if (!rectCache) rectCache = el.canvas.getBoundingClientRect(); return rectCache; }
+function invalidateRect() { rectCache = null; }
+function applyPanes() {
+  el.sidebar.hidden = !opts.sidebar;
+  el.inspector.hidden = !opts.inspector;
+  el.drawer.hidden = !opts.drawer;
+  el.sidebar.style.width = lsGet('sidebarW', tok('--sidebar-w', 240)) + 'px';
+  el.inspector.style.width = lsGet('inspectorW', tok('--inspector-w', 320)) + 'px';
+  el.drawer.style.height = lsGet('drawerH', tok('--drawer-h', 260)) + 'px';
+  invalidateRect();
+}
+function togglePane(which) {
+  opts[which] = !opts[which]; lsSet(which, opts[which]); applyPanes();
+  if (which === 'drawer' && opts.drawer) renderDrawer();
+  requestAnimationFrame(function () { invalidateRect(); applyView(); checkMinimap(); });
+}
+(function paneResize() {
+  var drag = null;
+  document.addEventListener('pointerdown', function (e) {
+    var h = e.target.closest ? e.target.closest('.pane-rz') : null;
+    if (!h) return;
+    var which = h.getAttribute('data-rz');
+    var node = which === 'sidebar' ? el.sidebar : which === 'inspector' ? el.inspector : el.drawer;
+    drag = { which: which, node: node, x: e.clientX, y: e.clientY, w: node.offsetWidth, h: node.offsetHeight };
+    h.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  document.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    if (drag.which === 'sidebar') { var w = clamp(drag.w + (e.clientX - drag.x), 180, 420); drag.node.style.width = w + 'px'; lsSet('sidebarW', w); }
+    else if (drag.which === 'inspector') { var w2 = clamp(drag.w - (e.clientX - drag.x), 240, 520); drag.node.style.width = w2 + 'px'; lsSet('inspectorW', w2); }
+    else { var hh = clamp(drag.h - (e.clientY - drag.y), 120, Math.max(160, window.innerHeight - 220)); drag.node.style.height = hh + 'px'; lsSet('drawerH', hh); }
+    invalidateRect(); applyView(); checkMinimap();
+  });
+  document.addEventListener('pointerup', function () { drag = null; });
+})();
+
+// ---------------------------------------------------------------- view (pan / zoom)
+function applyView() {
+  el.world.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.z + ')';
+  el.canvas.style.backgroundSize = (GRID_DOT * view.z) + 'px ' + (GRID_DOT * view.z) + 'px';
+  el.canvas.style.backgroundPosition = view.x + 'px ' + view.y + 'px';
+  el.zoomBtn.textContent = Math.round(view.z * 100) + '%';
+  scheduleMinimap();
+}
+function toWorld(cx, cy) { var r = crect(); return { x: (cx - r.left - view.x) / view.z, y: (cy - r.top - view.y) / view.z }; }
+function zoomAt(cx, cy, nz) {
+  nz = clamp(nz, ZMIN, ZMAX);
+  var r = crect(), px = cx - r.left, py = cy - r.top, k = nz / view.z;
+  view.x = px - (px - view.x) * k; view.y = py - (py - view.y) * k; view.z = nz;
+  applyView();
+}
+function zoomCentre(nz) { var r = crect(); zoomAt(r.left + r.width / 2, r.top + r.height / 2, nz); }
+var viewAnim = null;
+function animateView(target, dur) {
+  if (viewAnim) cancelAnimationFrame(viewAnim.raf);
+  viewAnim = null;
+  if (!dur || dur < 20) { view.x = target.x; view.y = target.y; view.z = target.z; applyView(); return; }
+  var from = { x: view.x, y: view.y, z: view.z }, t0 = performance.now();
+  var step = function (t) {
+    var p = clamp((t - t0) / dur, 0, 1), k = 1 - Math.pow(1 - p, 3);
+    view.x = from.x + (target.x - from.x) * k;
+    view.y = from.y + (target.y - from.y) * k;
+    view.z = from.z + (target.z - from.z) * k;
+    applyView();
+    if (p < 1) viewAnim = { raf: requestAnimationFrame(step) }; else viewAnim = null;
+  };
+  viewAnim = { raf: requestAnimationFrame(step) };
+}
+function bbox(list) {
+  var src = list && list.length ? list : flow.actions;
+  if (!src.length) return null;
+  var x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  src.forEach(function (a) {
+    var rec = nodes.get(a.slug), h = rec ? rec.h : 56;
+    x1 = Math.min(x1, a.position.x); y1 = Math.min(y1, a.position.y);
+    x2 = Math.max(x2, a.position.x + NODE_W); y2 = Math.max(y2, a.position.y + h);
+  });
+  return { x: x1, y: y1, w: Math.max(1, x2 - x1), h: Math.max(1, y2 - y1) };
+}
+function fit(animate) {
+  var bb = bbox(sel.size > 1 ? flow.actions.filter(function (a) { return sel.has(a.slug); }) : null);
+  if (!bb) return;
+  var r = crect(), pad = 24;
+  var z = clamp(Math.min((r.width - pad * 2) / bb.w, (r.height - pad * 2) / bb.h), ZMIN, 1);
+  animateView({ z: z, x: (r.width - bb.w * z) / 2 - bb.x * z, y: (r.height - bb.h * z) / 2 - bb.y * z },
+    animate === false ? 0 : ms('--t-slow', 240));
+}
+function centreOn(slug) {
+  var rec = nodes.get(slug); if (!rec) return;
+  var r = crect();
+  animateView({ z: view.z, x: r.width / 2 - (rec.a.position.x + NODE_W / 2) * view.z, y: r.height / 2 - (rec.a.position.y + rec.h / 2) * view.z }, ms('--t-base', 180));
+}
+// ---------------------------------------------------------------- graph rendering
+function footerText(a) {
+  var parts = [];
+  if (a.notes) parts.push(a.notes);
+  if (flow.return_action === a.slug) parts.push('Flow return');
+  if (statusOf(a.slug) === 'error') {
+    var r = APP.RUNS[0], x = r && r.executions.filter(function (q) { return q.action_slug === a.slug; })[0];
+    if (x && x.error) parts.unshift(x.error.message);
+  }
+  return parts.join(' · ');
+}
+function layoutKey(a) { return a.type + '|' + (footerText(a) ? 1 : 0); }
+
+function makeNodeEl(a) {
+  var n = document.createElement('div');
+  n.className = 'node';
+  n.setAttribute('data-slug', a.slug);
+  n.setAttribute('role', 'group');
+  n.tabIndex = -1;
+  n.innerHTML =
+    '<div class="node-header">' +
+      '<div class="node-icon"></div>' +
+      '<div class="node-title"><div class="node-name"></div><div class="node-subtitle"></div></div>' +
+      '<div class="node-badge"></div>' +
+    '</div>' +
+    '<div class="node-footer" hidden></div>' +
+    '<div class="node-ports"></div>';
+  return n;
+}
+function portsHtml(a, connected) {
+  var t = APP.ACTION_TYPES[a.type], out = '';
+  if (!isTrigger(a)) out += '<div class="port port-in' + (connected.has(a.slug + '|in') ? ' is-connected' : '') + '" data-port="in" data-slug="' + a.slug + '" title="input"></div>';
+  var ps = t.ports || ['default'];
+  ps.forEach(function (p) {
+    out += '<div class="port port-out' + (connected.has(a.slug + '|' + p) ? ' is-connected' : '') + '" data-port="' + p + '" data-slug="' + a.slug + '" title="' + p + '">' +
+      (ps.length > 1 ? '<span class="port-label">' + p + '</span>' : '') + '</div>';
+  });
+  // Triggers get no error port: a trigger that never fires has no Run to route an
+  // error into, so PRD §7's "every action" covers the 8 actions only.
+  if (!isTrigger(a)) out += '<div class="port port-out port-error' + (connected.has(a.slug + '|error') ? ' is-connected' : '') + '" data-port="error" data-slug="' + a.slug + '" title="error"><span class="port-label">error</span></div>';
+  return out;
+}
+function updateNodeEl(rec, connected) {
+  var a = rec.a, t = APP.ACTION_TYPES[a.type], n = rec.el;
+  n.setAttribute('data-category', t.category);
+  n.setAttribute('data-status', statusOf(a.slug));
+  n.classList.toggle('is-disabled', a.enabled === false);
+  n.style.transform = 'translate(' + a.position.x + 'px,' + a.position.y + 'px)';
+  var icon = n.firstChild.firstChild;
+  if (icon.getAttribute('data-t') !== a.type) { icon.innerHTML = t.icon; icon.setAttribute('data-t', a.type); }
+  var nameEl = n.querySelector('.node-name');
+  if (nameEl.getAttribute('contenteditable') !== 'true' && nameEl.textContent !== a.name) nameEl.textContent = a.name;
+  var sub = APP.subtitle(a);
+  var subEl = n.querySelector('.node-subtitle');
+  if (subEl.textContent !== sub) subEl.textContent = sub;
+  var ft = footerText(a), f = n.querySelector('.node-footer');
+  f.hidden = !ft;
+  if (ft) { f.textContent = ft; f.classList.toggle('is-error', statusOf(a.slug) === 'error'); }
+  var pk = a.type + '|' + [].concat(a.slug).join('') + '|' + Array.from(connected).filter(function (k) { return k.indexOf(a.slug + '|') === 0; }).sort().join(',');
+  if (n.getAttribute('data-pk') !== pk) { n.querySelector('.node-ports').innerHTML = portsHtml(a, connected); n.setAttribute('data-pk', pk); }
+  n.setAttribute('aria-label', t.label + ': ' + a.name + '. ' + sub);
+}
+function measureLayouts() {
+  var need = new Map();
+  nodes.forEach(function (rec) {
+    rec.key = layoutKey(rec.a);
+    if (!layoutCache.has(rec.key) && !need.has(rec.key)) need.set(rec.key, rec.el);
+  });
+  need.forEach(function (node, key) {
+    var z = view.z || 1, nr = node.getBoundingClientRect();
+    var info = { h: nr.height / z, ports: {} };
+    Array.prototype.forEach.call(node.querySelectorAll('.port'), function (p) {
+      var pr = p.getBoundingClientRect();
+      info.ports[p.getAttribute('data-port')] = { x: (pr.left + pr.width / 2 - nr.left) / z, y: (pr.top + pr.height / 2 - nr.top) / z };
+    });
+    layoutCache.set(key, info);
+  });
+  nodes.forEach(function (rec) { var i = layoutCache.get(rec.key); rec.h = i.h; rec.ports = i.ports; });
+}
+function portPos(slug, port) {
+  var rec = nodes.get(slug);
+  if (!rec) return { x: 0, y: 0 };
+  var p = rec.ports && (rec.ports[port] || rec.ports['default']);
+  if (!p) p = port === 'in' ? { x: NODE_W / 2, y: 0 } : { x: NODE_W / 2, y: rec.h };
+  return { x: rec.a.position.x + p.x, y: rec.a.position.y + p.y };
+}
+function edgeGeom(e) {
+  var a = portPos(e.from, e.port || 'default'), b = portPos(e.to, 'in');
+  var dy = b.y - a.y, off = clamp(Math.abs(dy) / 2, 40, 120);
+  if (b.y < a.y) off = Math.max(off, 60);
+  return { a: a, b: b, c1: { x: a.x, y: a.y + off }, c2: { x: b.x, y: b.y - off } };
+}
+function cubicPoints(g, n) {
+  var pts = [];
+  for (var i = 0; i <= n; i++) {
+    var t = i / n, u = 1 - t;
+    pts.push({
+      x: u * u * u * g.a.x + 3 * u * u * t * g.c1.x + 3 * u * t * t * g.c2.x + t * t * t * g.b.x,
+      y: u * u * u * g.a.y + 3 * u * u * t * g.c1.y + 3 * u * t * t * g.c2.y + t * t * t * g.b.y
+    });
+  }
+  return pts;
+}
+function updateEdgeGeom(rec, force) {
+  var g = edgeGeom(rec.e);
+  var key = [g.a.x, g.a.y, g.b.x, g.b.y].join(',');
+  if (!force && key === rec.key) return;
+  rec.key = key;
+  rec.d = 'M ' + g.a.x + ' ' + g.a.y + ' C ' + g.c1.x + ' ' + g.c1.y + ' ' + g.c2.x + ' ' + g.c2.y + ' ' + g.b.x + ' ' + g.b.y;
+  rec.pts = cubicPoints(g, 14);
+  rec.path.setAttribute('d', rec.d);
+  rec.hit.setAttribute('d', rec.d);
+}
+function renderEdges(force) {
+  var seen = new Set();
+  flow.edges.forEach(function (e) {
+    seen.add(e.id);
+    var rec = edges.get(e.id);
+    if (!rec) {
+      var g = document.createElementNS(SVGNS, 'g');
+      g.setAttribute('data-id', e.id);
+      var hit = document.createElementNS(SVGNS, 'path'); hit.setAttribute('class', 'edge-hit');
+      var p = document.createElementNS(SVGNS, 'path'); p.setAttribute('class', 'edge');
+      g.appendChild(hit); g.appendChild(p); el.edgeLayer.appendChild(g);
+      rec = { e: e, g: g, hit: hit, path: p, key: '', d: '', pts: null };
+      edges.set(e.id, rec);
+    }
+    rec.e = e;
+    updateEdgeGeom(rec, force);
+    var cls = 'edge';
+    if (e.id === selEdge) cls += ' is-selected';
+    if (e.port === 'error') cls += ' is-error';
+    if (statusOf(e.to) === 'running') cls += ' is-running';
+    if (rec.path.getAttribute('class') !== cls) rec.path.setAttribute('class', cls);
+  });
+  edges.forEach(function (rec, id) { if (!seen.has(id)) { rec.g.remove(); edges.delete(id); } });
+}
+function updateEdgesFor(slugSet) {
+  edges.forEach(function (rec) {
+    if (slugSet.has(rec.e.from) || slugSet.has(rec.e.to)) updateEdgeGeom(rec, false);
+  });
+}
+function renderGraph() {
+  var connected = new Set();
+  flow.edges.forEach(function (e) { connected.add(e.from + '|' + (e.port || 'default')); connected.add(e.to + '|in'); });
+  var seen = new Set();
+  flow.actions.forEach(function (a) {
+    if (!APP.ACTION_TYPES[a.type]) return;
+    seen.add(a.slug);
+    var rec = nodes.get(a.slug);
+    if (!rec) { var n = makeNodeEl(a); el.world.appendChild(n); rec = { a: a, el: n, h: 56, ports: null, key: '' }; nodes.set(a.slug, rec); }
+    rec.a = a;
+    updateNodeEl(rec, connected);
+  });
+  nodes.forEach(function (rec, slug) { if (!seen.has(slug)) { rec.el.remove(); nodes.delete(slug); } });
+  measureLayouts();
+  renderEdges(true);
+  applySelectionClasses();
+  scheduleMinimap();
+}
+function applySelectionClasses() {
+  nodes.forEach(function (rec, slug) { rec.el.classList.toggle('is-selected', sel.has(slug)); });
+  edges.forEach(function (rec, id) { rec.path.classList.toggle('is-selected', id === selEdge); });
+}
+function select(slugs, additive) {
+  if (!additive) sel.clear();
+  (slugs || []).forEach(function (s) { sel.add(s); });
+  selEdge = null;
+  applySelectionClasses(); renderInspector(); scheduleMinimap();
+}
+function toggleSel(slug) {
+  if (sel.has(slug)) sel.delete(slug); else sel.add(slug);
+  selEdge = null; applySelectionClasses(); renderInspector();
+}
+function selectEdge(id) { sel.clear(); selEdge = id; applySelectionClasses(); renderInspector(); }
+function selectedActions() { return flow.actions.filter(function (a) { return sel.has(a.slug); }); }
+function actionBy(slug) { return flow.actions.filter(function (a) { return a.slug === slug; })[0]; }
+// ---------------------------------------------------------------- graph mutations
+function uniqueSlug(base, taken) {
+  var used = taken || new Set(flow.actions.map(function (a) { return a.slug; }));
+  if (!used.has(base)) return base;
+  var i = 2; while (used.has(base + '_' + i)) i++;
+  return base + '_' + i;
+}
+function defaultConfig(type) {
+  var t = APP.ACTION_TYPES[type], cfg = {};
+  (t.fields || []).forEach(function (f) {
+    if (f['default'] !== undefined) cfg[f.key] = f['default'];
+    else if (f.type === 'text' || f.type === 'template' || f.type === 'duration' || f.type === 'device' || f.type === 'capability' || f.type === 'flow' || f.type === 'credential') cfg[f.key] = '';
+  });
+  return cfg;
+}
+function addNode(type, pt, name) {
+  var t = APP.ACTION_TYPES[type];
+  var slug = uniqueSlug(slugify(name || t.label));
+  var a = {
+    id: 'a_' + slug, slug: slug, type: type, name: name || t.label,
+    position: { x: Math.round((pt.x - NODE_W / 2) / SNAP_STEP) * SNAP_STEP, y: Math.round((pt.y - 28) / SNAP_STEP) * SNAP_STEP },
+    config: defaultConfig(type), notes: '', enabled: true
+  };
+  flow.actions.push(a);
+  return a;
+}
+function canConnect(from, port, to) {
+  if (!from || !to || from === to) return false;
+  var fa = actionBy(from), ta = actionBy(to);
+  if (!fa || !ta) return false;
+  if (isTrigger(ta)) return false;                       // triggers have no input
+  if (port === 'error' && isTrigger(fa)) return false;   // triggers have no error port
+  if (port !== 'error' && (APP.ACTION_TYPES[fa.type].ports || ['default']).indexOf(port) < 0) return false;
+  return !flow.edges.some(function (e) { return e.from === from && (e.port || 'default') === port && e.to === to; });
+}
+function connect(from, port, to) {
+  if (!canConnect(from, port, to)) return false;
+  flow.edges.push({ id: newEdgeId(), from: from, port: port, to: to });
+  return true;
+}
+function deleteSelection(keepGap) {
+  if (selEdge) {
+    var b0 = begin();
+    flow.edges = flow.edges.filter(function (e) { return e.id !== selEdge; });
+    selEdge = null; commit('delete edge', b0); renderGraph(); renderInspector(); return;
+  }
+  if (!sel.size) return;
+  var b = begin(), doomed = new Set(sel);
+  if (!keepGap) {
+    doomed.forEach(function (slug) {
+      var ins = flow.edges.filter(function (e) { return e.to === slug && !doomed.has(e.from); });
+      var outs = flow.edges.filter(function (e) { return e.from === slug && !doomed.has(e.to); });
+      ins.forEach(function (i) {
+        outs.forEach(function (o) {
+          if (canConnect(i.from, i.port || 'default', o.to)) flow.edges.push({ id: newEdgeId(), from: i.from, port: i.port || 'default', to: o.to });
+        });
+      });
+    });
+  }
+  flow.actions = flow.actions.filter(function (a) { return !doomed.has(a.slug); });
+  flow.edges = flow.edges.filter(function (e) { return !doomed.has(e.from) && !doomed.has(e.to); });
+  if (doomed.has(flow.return_action)) flow.return_action = null;
+  sel.clear();
+  commit(keepGap ? 'delete (keep gap)' : 'delete', b);
+  renderGraph(); renderInspector();
+  toast(doomed.size + ' action' + (doomed.size === 1 ? '' : 's') + ' deleted' + (keepGap ? '' : ' · reconnected through'));
+}
+function duplicateSelection() {
+  if (!sel.size) return;
+  var b = begin(), map = {}, used = new Set(flow.actions.map(function (a) { return a.slug; })), added = [];
+  selectedActions().forEach(function (a) {
+    var s = uniqueSlug(a.slug + '_copy', used); used.add(s);
+    var c = JSON.parse(JSON.stringify(a)); c.slug = s; c.id = 'a_' + s;
+    c.position = { x: a.position.x + 24, y: a.position.y + 24 };
+    map[a.slug] = s; flow.actions.push(c); added.push(s);
+  });
+  flow.edges.slice().forEach(function (e) {
+    if (map[e.from] && map[e.to]) connect(map[e.from], e.port || 'default', map[e.to]);
+  });
+  commit('duplicate', b); renderGraph(); select(added);
+}
+function renameSlug(a, next) {
+  var old = a.slug;
+  if (next === old) return;
+  a.slug = next; a.id = 'a_' + next;
+  flow.edges.forEach(function (e) { if (e.from === old) e.from = next; if (e.to === old) e.to = next; });
+  if (flow.return_action === old) flow.return_action = next;
+  if (sel.has(old)) { sel.delete(old); sel.add(next); }
+}
+function setName(a, name) {
+  a.name = name;
+  if (!a._slugLocked) renameSlug(a, uniqueSlug(slugify(name), new Set(flow.actions.filter(function (x) { return x !== a; }).map(function (x) { return x.slug; }))));
+}
+function spliceInto(edgeId, slug) {
+  var e = flow.edges.filter(function (x) { return x.id === edgeId; })[0];
+  if (!e || e.from === slug || e.to === slug) return false;
+  var a = actionBy(slug); if (!a || isTrigger(a)) return false;
+  var outPort = (APP.ACTION_TYPES[a.type].ports || ['default'])[0];
+  flow.edges = flow.edges.filter(function (x) { return x.id !== edgeId; });
+  flow.edges.push({ id: newEdgeId(), from: e.from, port: e.port || 'default', to: slug });
+  flow.edges.push({ id: newEdgeId(), from: slug, port: outPort, to: e.to });
+  return true;
+}
+
+// ---------------------------------------------------------------- auto layout
+function autoLayout() {
+  var targets = sel.size > 1 ? selectedActions() : flow.actions;
+  if (targets.length < 2) { toast('Nothing to lay out'); return; }
+  var set = new Set(targets.map(function (a) { return a.slug; }));
+  var depth = {}, indeg = {};
+  targets.forEach(function (a) { indeg[a.slug] = 0; });
+  flow.edges.forEach(function (e) { if (set.has(e.from) && set.has(e.to)) indeg[e.to]++; });
+  var q = targets.filter(function (a) { return !indeg[a.slug]; }).map(function (a) { return a.slug; });
+  q.forEach(function (s) { depth[s] = 0; });
+  var guard = 0;
+  while (q.length && guard++ < 20000) {
+    var cur = q.shift();
+    flow.edges.forEach(function (e) {
+      if (e.from !== cur || !set.has(e.to)) return;
+      var d = depth[cur] + 1;
+      if (depth[e.to] === undefined || depth[e.to] < d) { depth[e.to] = d; q.push(e.to); }
+    });
+  }
+  targets.forEach(function (a) { if (depth[a.slug] === undefined) depth[a.slug] = 0; });
+  var layers = {};
+  targets.forEach(function (a) { (layers[depth[a.slug]] = layers[depth[a.slug]] || []).push(a); });
+  var bb = bbox(targets), cx = bb.x + bb.w / 2, top = bb.y;
+  var from = {}, to = {};
+  Object.keys(layers).forEach(function (k) {
+    var row = layers[k].sort(function (p, r) { return p.position.x - r.position.x; });
+    row.forEach(function (a, i) {
+      from[a.slug] = { x: a.position.x, y: a.position.y };
+      to[a.slug] = { x: Math.round(cx + (i - (row.length - 1) / 2) * 340 - NODE_W / 2), y: Math.round(top + Number(k) * 140) };
+    });
+  });
+  var b = begin(), dur = ms('--t-slow', 240), t0 = performance.now();
+  var step = function (t) {
+    var p = clamp((t - t0) / dur, 0, 1), k = 1 - Math.pow(1 - p, 3), moved = new Set();
+    targets.forEach(function (a) {
+      a.position.x = Math.round(from[a.slug].x + (to[a.slug].x - from[a.slug].x) * k);
+      a.position.y = Math.round(from[a.slug].y + (to[a.slug].y - from[a.slug].y) * k);
+      var rec = nodes.get(a.slug);
+      if (rec) rec.el.style.transform = 'translate(' + a.position.x + 'px,' + a.position.y + 'px)';
+      moved.add(a.slug);
+    });
+    updateEdgesFor(moved); scheduleMinimap();
+    if (p < 1) requestAnimationFrame(step); else commit('auto-layout', b);
+  };
+  if (dur < 20) { step(t0 + dur); } else requestAnimationFrame(step);
+  toast('Auto-layout');
+}
+
+// ---------------------------------------------------------------- clipboard
+function exportJSON(actions) {
+  var set = new Set(actions.map(function (a) { return a.slug; }));
+  return JSON.stringify({
+    format: 'APP_NAME.flow', format_version: 1,
+    actions: actions.map(function (a) {
+      return { slug: a.slug, type: a.type, name: a.name, config: a.config, position: a.position, notes: a.notes || '' };
+    }),
+    edges: flow.edges.filter(function (e) { return set.has(e.from) && set.has(e.to); })
+      .map(function (e) { return { from: e.from, port: e.port || 'default', to: e.to }; })
+  }, null, 2);
+}
+function copySelection(evt) {
+  if (!sel.size) { toast('Nothing selected'); return false; }
+  var json = exportJSON(selectedActions());
+  if (evt && evt.clipboardData) { evt.clipboardData.setData('text/plain', json); evt.preventDefault(); }
+  else if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(json)['catch'](function () {});
+  toast('Copied ' + sel.size + ' action' + (sel.size === 1 ? '' : 's') + ' as JSON');
+  return true;
+}
+function pasteJSON(text, at) {
+  var data;
+  try { data = JSON.parse(text); } catch (e) { toast('Clipboard is not Flow JSON'); return; }
+  if (!data || !Array.isArray(data.actions) || !data.actions.length) { toast('Clipboard is not Flow JSON'); return; }
+  var b = begin(), used = new Set(flow.actions.map(function (a) { return a.slug; })), map = {}, added = [];
+  var src = data.actions, minx = Infinity, miny = Infinity;
+  src.forEach(function (a) { if (a.position) { minx = Math.min(minx, a.position.x); miny = Math.min(miny, a.position.y); } });
+  if (!isFinite(minx)) { minx = 0; miny = 0; }
+  var off = at ? { x: at.x - minx, y: at.y - miny } : { x: 24, y: 24 };
+  src.forEach(function (a) {
+    if (!APP.ACTION_TYPES[a.type]) return;
+    var s = uniqueSlug(a.slug || slugify(a.name || a.type), used); used.add(s); map[a.slug] = s;
+    flow.actions.push({
+      id: 'a_' + s, slug: s, type: a.type, name: a.name || APP.ACTION_TYPES[a.type].label,
+      position: { x: Math.round((a.position ? a.position.x : 0) + off.x), y: Math.round((a.position ? a.position.y : 0) + off.y) },
+      config: a.config || defaultConfig(a.type), notes: a.notes || '', enabled: a.enabled !== false
+    });
+    added.push(s);
+  });
+  (data.edges || []).forEach(function (e) {
+    // connect() re-validates, so pasted JSON can never introduce an edge from a
+    // trigger's (non-existent) error port or from a port the source type lacks.
+    if (map[e.from] && map[e.to]) connect(map[e.from], e.port || 'default', map[e.to]);
+  });
+  if (!added.length) { toast('Nothing to paste'); return; }
+  commit('paste', b); renderGraph(); select(added);
+  toast('Pasted ' + added.length + ' action' + (added.length === 1 ? '' : 's'));
+}
+
+// ---------------------------------------------------------------- stress test
+function stressTest(n) {
+  var b = begin(), types = Object.keys(APP.ACTION_TYPES).filter(function (t) { return APP.ACTION_TYPES[t].kind === 'action'; });
+  var used = new Set(flow.actions.map(function (a) { return a.slug; })), cols = 22, prev = null, prevPort = 'default';
+  var x0 = 1400, y0 = 0;
+  for (var i = 0; i < n; i++) {
+    var type = types[i % types.length];
+    var s = uniqueSlug('stress_' + (i + 1), used); used.add(s);
+    var a = {
+      id: 'a_' + s, slug: s, type: type, name: 'Stress ' + (i + 1),
+      position: { x: x0 + (i % cols) * 340, y: y0 + Math.floor(i / cols) * 200 },
+      config: defaultConfig(type), notes: '', enabled: true
+    };
+    flow.actions.push(a);
+    if (prev && i % cols !== 0) flow.edges.push({ id: newEdgeId(), from: prev, port: prevPort, to: s });
+    prev = s;
+    prevPort = (APP.ACTION_TYPES[type].ports || ['default'])[0];
+  }
+  commit('stress test', b); renderGraph(); fit();
+  toast('Added ' + n + ' nodes · ' + flow.actions.length + ' total');
+}
+// ---------------------------------------------------------------- overlay helpers
+function clearOverlay() { while (el.overlay.firstChild) el.overlay.removeChild(el.overlay.firstChild); }
+function drawGuides(list) {
+  clearOverlay();
+  if (!list.length) return;
+  var r = crect();
+  el.overlay.setAttribute('viewBox', '0 0 ' + r.width + ' ' + r.height);
+  el.overlay.setAttribute('width', r.width); el.overlay.setAttribute('height', r.height);
+  list.forEach(function (g) {
+    var ln = document.createElementNS(SVGNS, 'line');
+    ln.setAttribute('class', 'guide');
+    if (g.axis === 'x') {
+      var sx = g.at * view.z + view.x;
+      ln.setAttribute('x1', sx); ln.setAttribute('x2', sx);
+      ln.setAttribute('y1', g.a * view.z + view.y); ln.setAttribute('y2', g.b * view.z + view.y);
+    } else {
+      var sy = g.at * view.z + view.y;
+      ln.setAttribute('y1', sy); ln.setAttribute('y2', sy);
+      ln.setAttribute('x1', g.a * view.z + view.x); ln.setAttribute('x2', g.b * view.z + view.x);
+    }
+    el.overlay.appendChild(ln);
+  });
+}
+
+// ---------------------------------------------------------------- canvas pointer
+var space = false, drag = null, rafPending = false, pendingMove = null;
+function schedule(fn) {
+  pendingMove = fn;
+  if (rafPending) return;
+  rafPending = true;
+  requestAnimationFrame(function () { rafPending = false; var f = pendingMove; pendingMove = null; if (f) f(); });
+}
+function hitNode(x, y) {
+  var t = document.elementFromPoint(x, y);
+  return t && t.closest ? t.closest('.node') : null;
+}
+function hitPort(x, y) {
+  var t = document.elementFromPoint(x, y);
+  return t && t.closest ? t.closest('.port') : null;
+}
+
+el.canvas.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  invalidateRect();
+  if (e.ctrlKey || e.metaKey) zoomAt(e.clientX, e.clientY, view.z * Math.exp(-e.deltaY * 0.01));
+  else { view.x -= e.deltaX; view.y -= e.deltaY; applyView(); }
+}, { passive: false });
+
+el.canvas.addEventListener('pointerdown', function (e) {
+  if (e.button === 2) return;
+  invalidateRect();
+  closeMenu();
+  var portEl = e.target.closest ? e.target.closest('.port') : null;
+  var nodeEl = e.target.closest ? e.target.closest('.node') : null;
+  var edgeEl = e.target.closest ? e.target.closest('g[data-id]') : null;
+  var panning = e.button === 1 || space || (!portEl && !nodeEl && !edgeEl && e.altKey);
+
+  if (panning) { startPan(e); return; }
+  if (portEl && portEl.classList.contains('port-out')) { startConnect(e, portEl); return; }
+  if (portEl && portEl.classList.contains('port-in')) { return; }
+  if (nodeEl) { startNodeDrag(e, nodeEl); return; }
+  if (edgeEl) { selectEdge(edgeEl.getAttribute('data-id')); return; }
+  startMarquee(e);
+});
+
+function startPan(e) {
+  el.canvas.classList.add('is-panning');
+  var sx = e.clientX, sy = e.clientY, vx = view.x, vy = view.y;
+  drag = {
+    move: function (ev) { view.x = vx + (ev.clientX - sx); view.y = vy + (ev.clientY - sy); applyView(); },
+    up: function () { el.canvas.classList.remove('is-panning'); }
+  };
+  el.canvas.setPointerCapture(e.pointerId); e.preventDefault();
+}
+
+function startMarquee(e) {
+  if (!e.shiftKey) select([]);
+  var r = crect(), sx = e.clientX, sy = e.clientY, base = new Set(sel);
+  el.marquee.hidden = false;
+  drag = {
+    move: function (ev) {
+      var x1 = Math.min(sx, ev.clientX), y1 = Math.min(sy, ev.clientY);
+      var x2 = Math.max(sx, ev.clientX), y2 = Math.max(sy, ev.clientY);
+      el.marquee.style.left = (x1 - r.left) + 'px'; el.marquee.style.top = (y1 - r.top) + 'px';
+      el.marquee.style.width = (x2 - x1) + 'px'; el.marquee.style.height = (y2 - y1) + 'px';
+      var w1 = toWorld(x1, y1), w2 = toWorld(x2, y2), next = new Set(base);
+      flow.actions.forEach(function (a) {
+        var rec = nodes.get(a.slug); if (!rec) return;
+        if (a.position.x < w2.x && a.position.x + NODE_W > w1.x && a.position.y < w2.y && a.position.y + rec.h > w1.y) next.add(a.slug);
+      });
+      sel = next; selEdge = null; applySelectionClasses();
+    },
+    up: function () { el.marquee.hidden = true; renderInspector(); }
+  };
+  el.canvas.setPointerCapture(e.pointerId); e.preventDefault();
+}
+
+function startNodeDrag(e, nodeEl) {
+  var slug = nodeEl.getAttribute('data-slug');
+  if (e.target.closest('.node-name') && e.target.closest('.node-name').getAttribute('contenteditable') === 'true') return;
+  if (e.shiftKey) { toggleSel(slug); return; }
+  if (!sel.has(slug)) select([slug]);
+  var start = toWorld(e.clientX, e.clientY), moved = false, before = begin();
+  var picked = selectedActions();
+  var origin = {}; picked.forEach(function (a) { origin[a.slug] = { x: a.position.x, y: a.position.y }; });
+  var movedSet = new Set(picked.map(function (a) { return a.slug; }));
+  var statics = flow.actions.filter(function (a) { return !movedSet.has(a.slug); });
+  var spliceId = null;
+  drag = {
+    move: function (ev) {
+      var w = toWorld(ev.clientX, ev.clientY), dx = w.x - start.x, dy = w.y - start.y;
+      if (!moved && Math.abs(dx) * view.z < 3 && Math.abs(dy) * view.z < 3) return;
+      if (!moved) { moved = true; picked.forEach(function (a) { var r = nodes.get(a.slug); if (r) r.el.classList.add('is-dragging'); }); }
+      if (opts.snap && !ev.altKey) {
+        var a0 = picked[0];
+        dx = Math.round((origin[a0.slug].x + dx) / SNAP_STEP) * SNAP_STEP - origin[a0.slug].x;
+        dy = Math.round((origin[a0.slug].y + dy) / SNAP_STEP) * SNAP_STEP - origin[a0.slug].y;
+      }
+      schedule(function () {
+        var gx = null, gy = null, thr = 6 / view.z;
+        if (statics.length && statics.length < 400) {
+          var mb = { x1: Infinity, y1: Infinity, x2: -Infinity, y2: -Infinity };
+          picked.forEach(function (a) {
+            var h = (nodes.get(a.slug) || {}).h || 56;
+            mb.x1 = Math.min(mb.x1, origin[a.slug].x + dx); mb.y1 = Math.min(mb.y1, origin[a.slug].y + dy);
+            mb.x2 = Math.max(mb.x2, origin[a.slug].x + dx + NODE_W); mb.y2 = Math.max(mb.y2, origin[a.slug].y + dy + h);
+          });
+          var mxs = [mb.x1, (mb.x1 + mb.x2) / 2, mb.x2], mys = [mb.y1, (mb.y1 + mb.y2) / 2, mb.y2];
+          var bestX = null, bestY = null;
+          statics.forEach(function (s) {
+            var h = (nodes.get(s.slug) || {}).h || 56;
+            var sxs = [s.position.x, s.position.x + NODE_W / 2, s.position.x + NODE_W];
+            var sys = [s.position.y, s.position.y + h / 2, s.position.y + h];
+            mxs.forEach(function (m) { sxs.forEach(function (v) { var d = v - m; if (Math.abs(d) < thr && (!bestX || Math.abs(d) < Math.abs(bestX.d))) bestX = { d: d, at: v, s: s }; }); });
+            mys.forEach(function (m) { sys.forEach(function (v) { var d = v - m; if (Math.abs(d) < thr && (!bestY || Math.abs(d) < Math.abs(bestY.d))) bestY = { d: d, at: v, s: s }; }); });
+          });
+          var guides = [];
+          if (bestX) { dx += bestX.d; guides.push({ axis: 'x', at: bestX.at, a: Math.min(bestX.s.position.y, mb.y1) - 20, b: Math.max(bestX.s.position.y + 60, mb.y2) + 20 }); gx = 1; }
+          if (bestY) { dy += bestY.d; guides.push({ axis: 'y', at: bestY.at, a: Math.min(bestY.s.position.x, mb.x1) - 20, b: Math.max(bestY.s.position.x + NODE_W, mb.x2) + 20 }); gy = 1; }
+          drawGuides(guides);
+        } else clearOverlay();
+        picked.forEach(function (a) {
+          a.position.x = Math.round(origin[a.slug].x + dx);
+          a.position.y = Math.round(origin[a.slug].y + dy);
+          var rec = nodes.get(a.slug);
+          if (rec) rec.el.style.transform = 'translate(' + a.position.x + 'px,' + a.position.y + 'px)';
+        });
+        updateEdgesFor(movedSet);
+        // insert-between detection (single node only)
+        if (picked.length === 1) {
+          var rec1 = nodes.get(picked[0].slug);
+          var cx = picked[0].position.x + NODE_W / 2, cy = picked[0].position.y + (rec1 ? rec1.h : 56) / 2;
+          var best = null;
+          edges.forEach(function (er) {
+            if (er.e.from === picked[0].slug || er.e.to === picked[0].slug || !er.pts) return;
+            for (var i = 0; i < er.pts.length; i++) {
+              var d = Math.hypot(er.pts[i].x - cx, er.pts[i].y - cy);
+              if (d < 24 && (!best || d < best.d)) best = { d: d, id: er.e.id };
+            }
+          });
+          var id = best ? best.id : null;
+          if (id !== spliceId) {
+            if (spliceId && edges.get(spliceId)) edges.get(spliceId).path.classList.remove('is-splice-target');
+            spliceId = id;
+            if (spliceId && edges.get(spliceId)) edges.get(spliceId).path.classList.add('is-splice-target');
+          }
+        }
+        scheduleMinimap();
+      });
+    },
+    up: function () {
+      clearOverlay();
+      picked.forEach(function (a) { var r = nodes.get(a.slug); if (r) r.el.classList.remove('is-dragging'); });
+      if (spliceId && edges.get(spliceId)) edges.get(spliceId).path.classList.remove('is-splice-target');
+      if (!moved) { if (sel.size > 1) select([slug]); return; }
+      if (spliceId && spliceInto(spliceId, picked[0].slug)) { renderGraph(); toast('Inserted between'); }
+      commit('move', before);
+      renderGraph();
+    }
+  };
+  el.canvas.setPointerCapture(e.pointerId); e.preventDefault();
+}
+
+// ---------------------------------------------------------------- connect
+function startConnect(e, portEl) {
+  var from = portEl.getAttribute('data-slug'), port = portEl.getAttribute('data-port');
+  var forcePalette = e.altKey;
+  portEl.classList.add('is-active');
+  var temp = document.createElementNS(SVGNS, 'path');
+  temp.setAttribute('class', 'edge temp-edge');
+  el.edgeLayer.appendChild(temp);
+  var candidates = [];
+  nodes.forEach(function (rec, slug) {
+    if (!canConnect(from, port, slug)) return;
+    var p = rec.el.querySelector('.port-in');
+    if (p) { p.classList.add('is-candidate'); candidates.push({ slug: slug, el: p }); }
+  });
+  var near = null, hoverNode = null;
+  drag = {
+    move: function (ev) {
+      schedule(function () {
+        var a = portPos(from, port), w = toWorld(ev.clientX, ev.clientY);
+        var dy = w.y - a.y, off = clamp(Math.abs(dy) / 2, 40, 120);
+        if (w.y < a.y) off = Math.max(off, 60);
+        temp.setAttribute('d', 'M ' + a.x + ' ' + a.y + ' C ' + a.x + ' ' + (a.y + off) + ' ' + w.x + ' ' + (w.y - off) + ' ' + w.x + ' ' + w.y);
+        var best = null;
+        candidates.forEach(function (c) {
+          var p = portPos(c.slug, 'in'), d = Math.hypot(p.x - w.x, p.y - w.y);
+          if (d < 80 / view.z && (!best || d < best.d)) best = { d: d, c: c };
+        });
+        if (near !== (best && best.c)) {
+          if (near) near.el.classList.remove('is-valid-target');
+          near = best ? best.c : null;
+          if (near) near.el.classList.add('is-valid-target');
+        }
+        var nEl = hitNode(ev.clientX, ev.clientY);
+        if (nEl !== hoverNode) {
+          if (hoverNode) hoverNode.classList.remove('is-drop-target');
+          hoverNode = nEl && canConnect(from, port, nEl.getAttribute('data-slug')) ? nEl : null;
+          if (hoverNode) hoverNode.classList.add('is-drop-target');
+        }
+      });
+    },
+    up: function (ev) {
+      temp.remove();
+      portEl.classList.remove('is-active');
+      candidates.forEach(function (c) { c.el.classList.remove('is-candidate', 'is-valid-target'); });
+      if (hoverNode) hoverNode.classList.remove('is-drop-target');
+      var pEl = hitPort(ev.clientX, ev.clientY);
+      var target = pEl && pEl.classList.contains('port-in') ? pEl.getAttribute('data-slug') : null;
+      if (!target) { var nEl2 = hitNode(ev.clientX, ev.clientY); if (nEl2) target = nEl2.getAttribute('data-slug'); }
+      if (target && !forcePalette) {
+        if (canConnect(from, port, target)) { var b = begin(); connect(from, port, target); commit('connect', b); renderGraph(); }
+        else toast('Cannot connect there');
+        return;
+      }
+      var at = toWorld(ev.clientX, ev.clientY);
+      Palette.open({ mode: 'add', at: at, screen: { x: ev.clientX, y: ev.clientY }, pending: { from: from, port: port } });
+    }
+  };
+  el.canvas.setPointerCapture(e.pointerId); e.preventDefault(); e.stopPropagation();
+}
+
+document.addEventListener('pointermove', function (e) { if (drag && drag.move) drag.move(e); });
+document.addEventListener('pointerup', function (e) { if (drag) { var d = drag; drag = null; if (d.up) d.up(e); } });
+document.addEventListener('pointercancel', function (e) { if (drag) { var d = drag; drag = null; if (d.up) d.up(e); } });
+
+el.canvas.addEventListener('dblclick', function (e) {
+  var nameEl = e.target.closest ? e.target.closest('.node-name') : null;
+  if (nameEl) { startRename(nameEl); return; }
+  if (e.target.closest && (e.target.closest('.node') || e.target.closest('.port'))) return;
+  invalidateRect();
+  Palette.open({ mode: 'add', at: toWorld(e.clientX, e.clientY), screen: { x: e.clientX, y: e.clientY } });
+});
+
+function startRename(nameEl) {
+  var nodeEl = nameEl.closest('.node'), slug = nodeEl.getAttribute('data-slug'), a = actionBy(slug);
+  if (!a) return;
+  var before = begin(), original = a.name;
+  nameEl.setAttribute('contenteditable', 'true');
+  nameEl.focus();
+  var range = document.createRange(); range.selectNodeContents(nameEl);
+  var s = window.getSelection(); s.removeAllRanges(); s.addRange(range);
+  var done = function (keep) {
+    nameEl.removeAttribute('contenteditable');
+    nameEl.removeEventListener('keydown', onKey);
+    nameEl.removeEventListener('blur', onBlur);
+    var txt = (nameEl.textContent || '').replace(/\s+/g, ' ').trim() || original;
+    if (keep) { setName(a, txt); commit('rename', before); }
+    renderGraph(); renderInspector();
+    el.canvas.focus();
+  };
+  var onKey = function (ev) {
+    ev.stopPropagation();
+    if (ev.key === 'Enter') { ev.preventDefault(); done(true); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); nameEl.textContent = original; done(false); }
+  };
+  var onBlur = function () { done(true); };
+  nameEl.addEventListener('keydown', onKey);
+  nameEl.addEventListener('blur', onBlur);
+}
+
+// ---------------------------------------------------------------- action tray
+function buildTray() {
+  var html = '', cats = Object.keys(APP.CATEGORIES);
+  cats.forEach(function (cat, ci) {
+    Object.keys(APP.ACTION_TYPES).forEach(function (type) {
+      var t = APP.ACTION_TYPES[type];
+      if (t.category !== cat) return;
+      html += '<button class="tray-item" data-type="' + type + '" data-cat="' + cat + '" title="' + t.label + '" aria-label="Add ' + t.label + '">' + t.icon + '</button>';
+    });
+    if (ci < cats.length - 1) html += '<div class="tray-group" aria-hidden="true"></div>';
+  });
+  el.tray.innerHTML = html;
+}
+el.tray.addEventListener('pointerdown', function (e) {
+  var item = e.target.closest ? e.target.closest('.tray-item') : null;
+  if (!item) return;
+  var type = item.getAttribute('data-type');
+  var ghost = document.createElement('div');
+  ghost.className = 'ghost'; ghost.style.width = '30px'; ghost.style.height = '30px';
+  ghost.style.background = 'var(--surface-raised)'; ghost.style.border = '1px solid var(--border)';
+  ghost.style.display = 'grid'; ghost.style.placeItems = 'center';
+  ghost.innerHTML = APP.ACTION_TYPES[type].icon;
+  ghost.querySelector('svg').setAttribute('width', '16'); ghost.querySelector('svg').setAttribute('height', '16');
+  document.body.appendChild(ghost);
+  var moved = false;
+  var place = function (ev) { ghost.style.left = (ev.clientX - 15) + 'px'; ghost.style.top = (ev.clientY - 15) + 'px'; };
+  place(e);
+  item.setPointerCapture(e.pointerId);
+  drag = {
+    move: function (ev) { moved = true; place(ev); },
+    up: function (ev) {
+      ghost.remove();
+      invalidateRect();
+      var r = crect();
+      var inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+      var pt = (moved && inside) ? toWorld(ev.clientX, ev.clientY) : toWorld(r.left + r.width / 2, r.top + r.height / 2);
+      if (!moved || inside) {
+        var b = begin(), a = addNode(type, pt);
+        commit('add ' + APP.ACTION_TYPES[type].label, b);
+        renderGraph(); select([a.slug]);
+        toast('Added ' + a.name);
+      }
+    }
+  };
+  e.preventDefault();
+});
+// ---------------------------------------------------------------- minimap
+var mmColors = null, mmRaf = false;
+function colors() {
+  if (mmColors) return mmColors;
+  var cs = getComputedStyle(document.documentElement);
+  mmColors = { accent: cs.getPropertyValue('--accent').trim(), border: cs.getPropertyValue('--border-strong').trim(), soft: cs.getPropertyValue('--accent-soft').trim() };
+  ['trigger', 'device', 'logic', 'data', 'io'].forEach(function (k) { mmColors[k] = cs.getPropertyValue('--cat-' + k).trim(); });
+  return mmColors;
+}
+function scheduleMinimap() {
+  if (mmRaf || el.minimap.hidden) return;
+  mmRaf = true;
+  requestAnimationFrame(function () { mmRaf = false; drawMinimap(); });
+}
+function mmTransform() {
+  var r = crect();
+  var bb = bbox(null) || { x: 0, y: 0, w: 1, h: 1 };
+  var vx = -view.x / view.z, vy = -view.y / view.z, vw = r.width / view.z, vh = r.height / view.z;
+  var x1 = Math.min(bb.x, vx), y1 = Math.min(bb.y, vy);
+  var x2 = Math.max(bb.x + bb.w, vx + vw), y2 = Math.max(bb.y + bb.h, vy + vh);
+  var pad = 20;
+  var s = Math.min((MM_W - pad) / Math.max(1, x2 - x1), (MM_H - pad) / Math.max(1, y2 - y1));
+  return { s: s, ox: (MM_W - (x2 - x1) * s) / 2 - x1 * s, oy: (MM_H - (y2 - y1) * s) / 2 - y1 * s, vx: vx, vy: vy, vw: vw, vh: vh };
+}
+function drawMinimap() {
+  var c = el.mm, ctx = c.getContext('2d'), dpr = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(MM_W * dpr)) { c.width = Math.round(MM_W * dpr); c.height = Math.round(MM_H * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, MM_W, MM_H);
+  var C = colors(), t = mmTransform();
+  flow.actions.forEach(function (a) {
+    var rec = nodes.get(a.slug); if (!rec) return;
+    ctx.fillStyle = C[APP.ACTION_TYPES[a.type].category] || C.border;
+    ctx.globalAlpha = sel.has(a.slug) ? 1 : 0.65;
+    ctx.fillRect(t.ox + a.position.x * t.s, t.oy + a.position.y * t.s, Math.max(2, NODE_W * t.s), Math.max(1.5, rec.h * t.s));
+  });
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = C.accent; ctx.lineWidth = 1;
+  ctx.fillStyle = C.soft;
+  var vx = t.ox + t.vx * t.s, vy = t.oy + t.vy * t.s, vw = t.vw * t.s, vh = t.vh * t.s;
+  ctx.fillRect(vx, vy, vw, vh);
+  ctx.strokeRect(vx + 0.5, vy + 0.5, vw - 1, vh - 1);
+}
+function checkMinimap() {
+  invalidateRect();
+  var r = crect();
+  el.minimap.hidden = !opts.minimap || r.width < 600;
+  if (!el.minimap.hidden) scheduleMinimap();
+}
+el.minimap.addEventListener('pointerdown', function (e) {
+  e.stopPropagation();
+  var t = mmTransform(), mr = el.mm.getBoundingClientRect(), r = crect();
+  var jump = function (ev) {
+    var wx = (ev.clientX - mr.left - t.ox) / t.s, wy = (ev.clientY - mr.top - t.oy) / t.s;
+    view.x = r.width / 2 - wx * view.z; view.y = r.height / 2 - wy * view.z; applyView();
+  };
+  jump(e);
+  el.minimap.setPointerCapture(e.pointerId);
+  drag = { move: jump, up: function () {} };
+  e.preventDefault();
+});
+
+// ---------------------------------------------------------------- context menus
+var menuEl = null, menuIdx = -1, menuItems = [];
+function closeMenu() {
+  if (menuEl) { menuEl.remove(); menuEl = null; menuItems = []; menuIdx = -1; }
+}
+function openMenu(items, x, y, o) {
+  closeMenu();
+  o = o || {};
+  var m = document.createElement('div');
+  m.className = 'menu'; m.setAttribute('role', 'menu');
+  if (o.label) m.setAttribute('aria-label', o.label);
+  var search = null;
+  if (o.search) {
+    search = document.createElement('input');
+    search.type = 'text'; search.className = 'msearch'; search.placeholder = o.placeholder || 'Search…';
+    m.appendChild(search);
+  }
+  var list = document.createElement('div');
+  list.className = 'menu-list';
+  m.appendChild(list);
+  document.body.appendChild(m);
+  menuEl = m;
+
+  function paint(q) {
+    list.innerHTML = '';
+    menuItems = [];
+    items.forEach(function (it) {
+      if (it.sep) {
+        if (q) return;
+        var d = document.createElement('div'); d.className = 'msep'; list.appendChild(d); return;
+      }
+      if (q && it.label.toLowerCase().indexOf(q.toLowerCase()) < 0) return;
+      var r = document.createElement('div');
+      r.className = 'mi'; r.setAttribute('role', 'menuitem'); r.tabIndex = -1;
+      if (it.disabled) r.setAttribute('aria-disabled', 'true');
+      r.innerHTML = (o.checks ? '<span class="check">' + (it.checked ? '✓' : '') + '</span>' : '') +
+        '<span class="mi-label"></span>' + (it.hint ? '<span class="k"></span>' : '');
+      r.querySelector('.mi-label').textContent = it.label;
+      if (it.hint) r.querySelector('.k').textContent = it.hint;
+      r.addEventListener('mouseenter', function () { setIdx(menuItems.indexOf(entry)); });
+      r.addEventListener('click', function () { if (!it.disabled) { closeMenu(); if (it.run) it.run(); } });
+      var entry = { it: it, el: r };
+      menuItems.push(entry);
+      list.appendChild(r);
+    });
+    setIdx(menuItems.length ? 0 : -1);
+  }
+  function setIdx(i) {
+    menuIdx = i;
+    menuItems.forEach(function (e2, j) { e2.el.classList.toggle('is-active', j === i); });
+    if (i >= 0 && menuItems[i]) menuItems[i].el.scrollIntoView({ block: 'nearest' });
+  }
+  paint('');
+  if (search) search.addEventListener('input', function () { paint(search.value); });
+
+  var mw = m.offsetWidth, mh = m.offsetHeight;
+  m.style.left = Math.min(x, window.innerWidth - mw - 8) + 'px';
+  m.style.top = Math.min(y, window.innerHeight - mh - 8) + 'px';
+  if (search) search.focus();
+
+  m.addEventListener('keydown', onKey);
+  document.addEventListener('keydown', onKey, true);
+  function onKey(ev) {
+    if (!menuEl) return;
+    if (ev.key === 'ArrowDown') { ev.preventDefault(); ev.stopPropagation(); setIdx(Math.min(menuItems.length - 1, menuIdx + 1)); }
+    else if (ev.key === 'ArrowUp') { ev.preventDefault(); ev.stopPropagation(); setIdx(Math.max(0, menuIdx - 1)); }
+    else if (ev.key === 'Enter') {
+      ev.preventDefault(); ev.stopPropagation();
+      var e3 = menuItems[menuIdx];
+      if (e3 && !e3.it.disabled) { closeMenu(); if (e3.it.run) e3.it.run(); }
+    } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeMenu(); el.canvas.focus(); }
+  }
+  var off = function () { document.removeEventListener('keydown', onKey, true); };
+  var obs = setInterval(function () { if (!menuEl) { off(); clearInterval(obs); } }, 200);
+  if (!search) m.focus();
+}
+document.addEventListener('pointerdown', function (e) {
+  if (menuEl && !menuEl.contains(e.target)) closeMenu();
+}, true);
+
+function menuNode(slug, x, y) {
+  var a = actionBy(slug); if (!a) return;
+  if (!sel.has(slug)) select([slug]);
+  var isDev = a.type === 'device_action' || a.type === 'device_event';
+  var items = [
+    { label: 'Run from here', run: nope },
+    { label: 'Test this action', hint: '⌘⇧R', run: nope },
+    { sep: true },
+    { label: 'Edit name', hint: '⌘L', run: function () { var n = nodes.get(slug); if (n) startRename(n.el.querySelector('.node-name')); } },
+    { label: 'Duplicate', hint: '⌘D', run: duplicateSelection },
+    { label: a.enabled === false ? 'Enable' : 'Disable', hint: '⌘E', run: toggleEnabled },
+    { sep: true },
+    { label: 'Copy', hint: '⌘C', run: function () { copySelection(null); } },
+    { label: 'Copy as JSON', run: function () { copySelection(null); } },
+    { sep: true },
+    { label: flow.return_action === slug ? 'Clear Flow return' : 'Set as Flow return', run: function () { var b = begin(); flow.return_action = flow.return_action === slug ? null : slug; commit('flow return', b); renderGraph(); } },
+    { label: 'Add note', run: function () { select([slug]); renderInspector(); var f = el.inspectorBody.querySelector('[data-notes]'); if (f) { f.focus(); f.select && f.select(); } } },
+    { sep: true },
+    { label: 'Delete', hint: '⌫', run: function () { deleteSelection(false); } }
+  ];
+  if (isDev) { items.push({ sep: true }); items.push({ label: 'Open device', run: nope }); }
+  openMenu(items, x, y, { label: 'Action' });
+}
+function menuEdge(id, x, y) {
+  selectEdge(id);
+  openMenu([
+    { label: 'Insert action…', run: function () {
+        var rec = edges.get(id); if (!rec) return;
+        var mid = rec.pts ? rec.pts[Math.floor(rec.pts.length / 2)] : { x: 0, y: 0 };
+        Palette.open({ mode: 'add', at: mid, pending: null, spliceEdge: id });
+      } },
+    { label: 'Delete edge', hint: '⌫', run: function () { deleteSelection(false); } }
+  ], x, y, { label: 'Edge' });
+}
+function menuCanvas(at, x, y) {
+  openMenu([
+    { label: 'Add action…', hint: '⌘K', run: function () { Palette.open({ mode: 'add', at: at, screen: { x: x, y: y } }); } },
+    { label: 'Paste', hint: '⌘V', run: function () { readClipboard(at); } },
+    { label: 'Select all', hint: '⌘A', run: function () { select(flow.actions.map(function (a) { return a.slug; })); } },
+    { sep: true },
+    { label: 'Fit to screen', hint: '⌘0', run: function () { fit(); } },
+    { label: 'Auto-layout', hint: '⇧⌥L', run: autoLayout },
+    { sep: true },
+    { label: 'Toggle grid', checked: opts.grid, run: function () { opts.grid = !opts.grid; lsSet('grid', opts.grid); el.canvas.classList.toggle('no-grid', !opts.grid); } },
+    { label: 'Snap to grid', checked: opts.snap, run: function () { opts.snap = !opts.snap; lsSet('snap', opts.snap); toast('Snap to grid ' + (opts.snap ? 'on' : 'off')); } },
+    { label: 'Toggle minimap', checked: opts.minimap, run: function () { opts.minimap = !opts.minimap; lsSet('minimap', opts.minimap); checkMinimap(); } }
+  ], x, y, { label: 'Canvas', checks: true });
+}
+function menuPort(portEl, x, y) {
+  var from = portEl.getAttribute('data-slug'), port = portEl.getAttribute('data-port');
+  if (portEl.classList.contains('port-in')) {
+    openMenu([{ label: 'Disconnect all inputs', run: function () { var b = begin(); flow.edges = flow.edges.filter(function (e) { return e.to !== from; }); commit('disconnect', b); renderGraph(); } }], x, y, { label: 'Port' });
+    return;
+  }
+  var items = flow.actions.filter(function (a) { return canConnect(from, port, a.slug); })
+    .map(function (a) {
+      return { label: a.name, hint: a.slug, run: function () { var b = begin(); connect(from, port, a.slug); commit('connect', b); renderGraph(); } };
+    });
+  if (!items.length) items = [{ label: 'No valid targets', disabled: true }];
+  openMenu(items, x, y, { label: 'Connect to', search: true, placeholder: 'Connect to…' });
+}
+function menuFlowRow(f, x, y) {
+  openMenu([
+    { label: 'Run', hint: '⌘R', run: nope },
+    { label: f.enabled ? 'Disable' : 'Enable', run: function () { f.enabled = !f.enabled; buildSidebar(); toast(f.name + (f.enabled ? ' enabled' : ' disabled')); } },
+    { label: 'Duplicate', hint: '⌘D', run: nope },
+    { label: 'Export…', hint: '⌘⇧E', run: nope },
+    { sep: true },
+    { label: 'Rename', run: nope },
+    { label: 'Delete', run: nope }
+  ], x, y, { label: 'Flow' });
+}
+el.canvas.addEventListener('contextmenu', function (e) {
+  e.preventDefault();
+  invalidateRect();
+  closeMenu();
+  var portEl = e.target.closest ? e.target.closest('.port') : null;
+  var nodeEl = e.target.closest ? e.target.closest('.node') : null;
+  var edgeEl = e.target.closest ? e.target.closest('g[data-id]') : null;
+  if (portEl) menuPort(portEl, e.clientX, e.clientY);
+  else if (nodeEl) menuNode(nodeEl.getAttribute('data-slug'), e.clientX, e.clientY);
+  else if (edgeEl) menuEdge(edgeEl.getAttribute('data-id'), e.clientX, e.clientY);
+  else menuCanvas(toWorld(e.clientX, e.clientY), e.clientX, e.clientY);
+});
+// ---------------------------------------------------------------- command palette
+function fuzzy(q, s) {
+  if (!q) return 0;
+  q = q.toLowerCase(); s = String(s).toLowerCase();
+  var qi = 0, score = 0, last = -2;
+  for (var i = 0; i < s.length && qi < q.length; i++) {
+    if (s.charAt(i) === q.charAt(qi)) { score += (last === i - 1 ? 3 : 1) + (i === 0 ? 3 : 0); last = i; qi++; }
+  }
+  return qi === q.length ? score - s.length * 0.01 : -1;
+}
+// A hit in the visible label always outranks one that only matched the hidden
+// keyword blob (type name + description), so "reset" finds the command, not a
+// description that happens to contain those letters.
+function score(q, it) {
+  var a = fuzzy(q, it.label);
+  if (a >= 0) return a + 5;
+  return fuzzy(q, it.key || it.label);
+}
+var Palette = (function () {
+  var scrim = null, box = null, input = null, list = null, items = [], idx = 0, ctx = null;
+
+  function commands() {
+    return [
+      { label: 'Fit to screen', hint: '⌘0', run: function () { fit(); } },
+      { label: 'Zoom to 100%', hint: '⌘⇧0', run: function () { zoomCentre(1); } },
+      { label: 'Auto-layout', hint: '⇧⌥L', run: autoLayout },
+      { label: 'Toggle grid', run: function () { opts.grid = !opts.grid; lsSet('grid', opts.grid); el.canvas.classList.toggle('no-grid', !opts.grid); } },
+      { label: 'Toggle snap to grid', run: function () { opts.snap = !opts.snap; lsSet('snap', opts.snap); toast('Snap ' + (opts.snap ? 'on' : 'off')); } },
+      { label: 'Toggle minimap', run: function () { opts.minimap = !opts.minimap; lsSet('minimap', opts.minimap); checkMinimap(); } },
+      { label: 'Toggle sidebar', hint: '⌘1 / ⌃1', run: function () { togglePane('sidebar'); } },
+      { label: 'Toggle inspector', hint: '⌘2 / ⌃2', run: function () { togglePane('inspector'); } },
+      { label: 'Toggle runs drawer', hint: '⌘J', run: function () { togglePane('drawer'); } },
+      { label: 'Toggle light / dark appearance', run: function () { Theme.toggle(); } },
+      { label: 'Select all actions', hint: '⌘A', run: function () { select(flow.actions.map(function (a) { return a.slug; })); } },
+      { label: 'Duplicate selection', hint: '⌘D', run: duplicateSelection },
+      { label: 'Delete selection (reconnect through)', hint: '⌫', run: function () { deleteSelection(false); } },
+      { label: 'Copy selection as JSON', hint: '⌘C', run: function () { copySelection(null); } },
+      { label: 'Undo', hint: '⌘Z', run: undo },
+      { label: 'Redo', hint: '⇧⌘Z', run: redo },
+      { label: 'Keyboard shortcuts', hint: '?', run: showHelp },
+      { label: 'Stress test: add 500 nodes', run: function () { stressTest(500); } },
+      { label: 'Reset to the sample Flow', run: resetFlow }
+    ];
+  }
+  function build(q) {
+    var groups = [];
+    var addMode = ctx.mode === 'add';
+    var acts = Object.keys(APP.ACTION_TYPES).map(function (type) {
+      var t = APP.ACTION_TYPES[type];
+      return { group: 'Actions', label: t.label, hint: APP.CATEGORIES[t.category].label, icon: t.icon, key: t.label + ' ' + type + ' ' + t.description, run: function (c) { pick(type, null, c); } };
+    });
+    groups.push(acts);
+    if (!addMode) {
+      groups.push(flow.actions.map(function (a) {
+        return { group: 'In this Flow', label: a.name, hint: a.slug, icon: APP.ACTION_TYPES[a.type].icon, key: a.name + ' ' + a.slug, run: function () { select([a.slug]); centreOn(a.slug); } };
+      }));
+      groups.push(APP.FLOWS.map(function (f) {
+        return { group: 'Flows', label: f.name, hint: f.slug, icon: APP.ICONS.flow, key: f.name + ' ' + f.slug + ' ' + f.tags.join(' '), run: function () { openFlow(f); } };
+      }));
+    }
+    groups.push(APP.DEVICES.map(function (d) {
+      return { group: 'Devices', label: d.name, hint: d.room + ' · ' + d.type, icon: APP.ICONS.device, key: d.name + ' ' + d.room + ' ' + d.type, run: function (c) { pick('device_event', d, c); } };
+    }));
+    if (!addMode) groups.push(commands().map(function (c) { c.group = 'Commands'; c.icon = APP.ICONS.settings; c.key = c.label; return c; }));
+    // Score every item, keep the best few per group, then order the GROUPS by their
+    // best hit so a strong command match is not buried under weak action matches.
+    var blocks = [];
+    groups.forEach(function (g) {
+      var scored = g.map(function (it) { return { it: it, s: score(q, it) }; })
+        .filter(function (r) { return r.s >= 0; })
+        .sort(function (a, b) { return b.s - a.s; });
+      scored = scored.slice(0, q ? 6 : (ctx.mode === 'add' ? 99 : 6));
+      if (scored.length) blocks.push({ best: scored[0].s, items: scored.map(function (r) { return r.it; }) });
+    });
+    if (q) blocks.sort(function (a, b) { return b.best - a.best; });
+    var out = [];
+    blocks.forEach(function (b) { b.items.forEach(function (it) { out.push(it); }); });
+    return out;
+  }
+  function pick(type, device, c) {
+    c = c || ctx || {};
+    var at = c.at || (function () { var r = crect(); return toWorld(r.left + r.width / 2, r.top + r.height / 2); })();
+    var b = begin();
+    var a = addNode(type, at, device ? device.name : null);
+    if (device) { a.config.device_id = device.id; a.config.capability = device.capabilities[0]; }
+    if (c.pending) connect(c.pending.from, c.pending.port, a.slug);
+    if (c.spliceEdge) spliceInto(c.spliceEdge, a.slug);
+    commit('add ' + APP.ACTION_TYPES[type].label, b);
+    renderGraph(); select([a.slug]);
+    toast('Added ' + a.name);
+  }
+  function paint() {
+    var q = input.value.trim();
+    items = build(q);
+    idx = 0;
+    var html = '', last = null;
+    items.forEach(function (it, i) {
+      if (it.group !== last) { html += '<div class="pal-group">' + it.group + '</div>'; last = it.group; }
+      html += '<div class="pal-item" role="option" data-i="' + i + '"><span class="pi-icon">' + (it.icon || '') + '</span>' +
+        '<span class="pi-label"></span>' + (it.hint ? '<span class="pi-hint"></span>' : '') + '</div>';
+    });
+    if (!items.length) html = '<div class="pal-group">No matches</div>';
+    list.innerHTML = html;
+    Array.prototype.forEach.call(list.querySelectorAll('.pal-item'), function (r) {
+      var it = items[Number(r.getAttribute('data-i'))];
+      r.querySelector('.pi-label').textContent = it.label;
+      if (it.hint) r.querySelector('.pi-hint').textContent = it.hint;
+      r.addEventListener('mouseenter', function () { setIdx(Number(r.getAttribute('data-i'))); });
+      r.addEventListener('click', function () { run(Number(r.getAttribute('data-i'))); });
+    });
+    setIdx(0);
+  }
+  function setIdx(i) {
+    idx = i;
+    Array.prototype.forEach.call(list.querySelectorAll('.pal-item'), function (r) {
+      var on = Number(r.getAttribute('data-i')) === i;
+      r.classList.toggle('is-active', on);
+      if (on) r.scrollIntoView({ block: 'nearest' });
+    });
+  }
+  function run(i) { var it = items[i], c = ctx; close(); if (it && it.run) it.run(c); }
+  function close() {
+    if (scrim) { scrim.remove(); scrim = null; }
+    if (box) { box.remove(); box = null; }
+    ctx = null; items = [];
+    el.canvas.focus();
+  }
+  function open(o) {
+    close(); closeMenu();
+    ctx = o || { mode: 'command' };
+    scrim = document.createElement('div'); scrim.className = 'scrim';
+    scrim.addEventListener('pointerdown', close);
+    document.body.appendChild(scrim);
+    box = document.createElement('div');
+    box.className = 'palette';
+    box.innerHTML = '<input type="text" spellcheck="false" aria-label="Search" placeholder="' +
+      (ctx.mode === 'add' ? 'Add action…' : 'Search actions, Flows, devices, commands…') + '">' +
+      '<div class="pal-list" role="listbox"></div>' +
+      '<div class="pal-foot"><span>↑↓ navigate</span><span>↩ choose</span><span>⎋ close</span>' +
+      (ctx.mode === 'add' ? '<span>adds at the point you clicked</span>' : '') + '</div>';
+    document.body.appendChild(box);
+    input = box.querySelector('input'); list = box.querySelector('.pal-list');
+    var w = box.offsetWidth;
+    if (ctx.screen) {
+      box.style.left = clamp(ctx.screen.x - 40, 8, window.innerWidth - w - 8) + 'px';
+      box.style.top = clamp(ctx.screen.y, 8, Math.max(8, window.innerHeight - 260)) + 'px';
+    } else {
+      box.style.left = ((window.innerWidth - w) / 2) + 'px';
+      box.style.top = Math.round(window.innerHeight * 0.16) + 'px';
+    }
+    paint();
+    input.focus();
+    input.addEventListener('input', paint);
+    input.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'ArrowDown') { e.preventDefault(); setIdx(Math.min(items.length - 1, idx + 1)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setIdx(Math.max(0, idx - 1)); }
+      else if (e.key === 'Enter') { e.preventDefault(); run(idx); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+    });
+  }
+  return { open: open, close: close, isOpen: function () { return !!box; } };
+})();
+
+// ---------------------------------------------------------------- help overlay
+var helpEl = null;
+var SWALLOWED = {
+  '⌘N': '⌃N', '⌘W': '—', '⌘Q': '—', '⌘,': '⌃,', '⌘1': '⌃1', '⌘2': '⌃2',
+  '⌘R': '⌃R', '⌘F': '⌃F', '⌘L': '⌃L', '⌘1 / ⌘2': '⌃1 / ⌃2', '⌘⇧F': '⌃⇧F'
+};
+function showHelp() {
+  if (helpEl) { hideHelp(); return; }
+  var rows = APP.KEYMAP.map(function (k) {
+    var alt = SWALLOWED[k[0]];
+    return '<div class="krow"><kbd class="kk">' + k[0] + '</kbd><span class="kd">' + k[1] +
+      (alt ? ' <span class="kw">· browser may take this — use ' + alt + '</span>' : '') + '</span></div>';
+  }).join('');
+  helpEl = document.createElement('div');
+  helpEl.className = 'help';
+  helpEl.setAttribute('role', 'dialog');
+  helpEl.setAttribute('aria-label', 'Keyboard shortcuts');
+  helpEl.innerHTML = '<div class="help-panel"><h2>Keyboard</h2>' +
+    '<p>⌘ is the Command key. Shortcuts marked in amber are intercepted by Safari/Chrome; this mockup binds the ⌃ (Control) equivalent as well.</p>' +
+    '<h3>Flow &amp; window</h3><div class="kgrid">' + rows + '</div>' +
+    '<h3>Canvas gestures</h3><div class="kgrid">' +
+    '<div class="krow"><kbd class="kk">scroll</kbd><span class="kd">Pan</span></div>' +
+    '<div class="krow"><kbd class="kk">⌘scroll</kbd><span class="kd">Zoom around the pointer (pinch works too)</span></div>' +
+    '<div class="krow"><kbd class="kk">space+drag</kbd><span class="kd">Pan · middle-drag also pans</span></div>' +
+    '<div class="krow"><kbd class="kk">drag empty</kbd><span class="kd">Marquee select</span></div>' +
+    '<div class="krow"><kbd class="kk">dbl-click</kbd><span class="kd">Add action here · on a name: rename</span></div>' +
+    '<div class="krow"><kbd class="kk">port drag</kbd><span class="kd">Connect · onto empty canvas opens the palette</span></div>' +
+    '<div class="krow"><kbd class="kk">⌥ port drag</kbd><span class="kd">Always opens the palette and auto-connects</span></div>' +
+    '<div class="krow"><kbd class="kk">⌥ node drag</kbd><span class="kd">Temporarily ignore snap-to-grid</span></div>' +
+    '<div class="krow"><kbd class="kk">drag onto edge</kbd><span class="kd">Insert between (splice)</span></div>' +
+    '<div class="krow"><kbd class="kk">right-click</kbd><span class="kd">Context menu (node, edge, port, canvas, Flow)</span></div>' +
+    '</div><h3>Close</h3><p>⎋ or click outside.</p></div>';
+  helpEl.addEventListener('pointerdown', function (e) { if (e.target === helpEl) hideHelp(); });
+  document.body.appendChild(helpEl);
+}
+function hideHelp() { if (helpEl) { helpEl.remove(); helpEl = null; el.canvas.focus(); } }
+// ---------------------------------------------------------------- inspector
+function row(label, ctl, cls) {
+  var r = document.createElement('div');
+  r.className = 'insp-row' + (cls ? ' ' + cls : '');
+  var l = document.createElement('div'); l.className = 'insp-label'; l.textContent = label;
+  var c = document.createElement('div'); c.className = 'insp-ctl'; c.appendChild(ctl);
+  r.appendChild(l); r.appendChild(c);
+  return r;
+}
+function sectionHead(text) {
+  var d = document.createElement('div'); d.className = 'sec-head'; d.textContent = text; return d;
+}
+function setCfg(a, key, val, coalesce) {
+  var b = begin();
+  a.config = a.config || {};
+  a.config[key] = val;
+  commit('edit ' + key, b, coalesce ? 'cfg:' + a.slug + ':' + key : null);
+  var rec = nodes.get(a.slug);
+  if (rec) { var connected = new Set(); flow.edges.forEach(function (e) { connected.add(e.from + '|' + (e.port || 'default')); connected.add(e.to + '|in'); }); updateNodeEl(rec, connected); }
+}
+function makeSwitch(on, small) {
+  var b = document.createElement('button');
+  b.className = 'switch' + (small ? ' sm' : '');
+  b.setAttribute('role', 'switch');
+  b.setAttribute('aria-checked', on ? 'true' : 'false');
+  return b;
+}
+function renderInspector() {
+  var body = el.inspectorBody;
+  body.innerHTML = '';
+  if (selEdge) {
+    var e = flow.edges.filter(function (x) { return x.id === selEdge; })[0];
+    body.appendChild(sectionHead('Edge'));
+    if (e) {
+      var d1 = document.createElement('div'); d1.className = 'insp-help'; d1.style.paddingLeft = 'var(--sp-3)';
+      d1.textContent = e.from + ' · ' + (e.port || 'default') + ' → ' + e.to;
+      body.appendChild(d1);
+      var bulk0 = document.createElement('div'); bulk0.className = 'bulk';
+      var del0 = document.createElement('button'); del0.className = 'btn danger'; del0.textContent = 'Delete edge';
+      del0.addEventListener('click', function () { deleteSelection(false); });
+      bulk0.appendChild(del0); body.appendChild(bulk0);
+    }
+    return;
+  }
+  if (sel.size > 1) {
+    body.appendChild(sectionHead(sel.size + ' actions selected'));
+    var bulk = document.createElement('div'); bulk.className = 'bulk';
+    [['Enable', function () { bulkEnable(true); }], ['Disable', function () { bulkEnable(false); }]].forEach(function (p) {
+      var b2 = document.createElement('button'); b2.className = 'btn'; b2.textContent = p[0];
+      b2.addEventListener('click', p[1]); bulk.appendChild(b2);
+    });
+    var db = document.createElement('button'); db.className = 'btn danger'; db.textContent = 'Delete';
+    db.addEventListener('click', function () { deleteSelection(false); });
+    bulk.appendChild(db);
+    body.appendChild(bulk);
+    var ul = document.createElement('div');
+    selectedActions().forEach(function (a) {
+      var r = document.createElement('div'); r.className = 'srow';
+      r.innerHTML = '<span class="srow-label"></span><span class="srow-meta"></span>';
+      r.querySelector('.srow-label').textContent = a.name;
+      r.querySelector('.srow-meta').textContent = APP.ACTION_TYPES[a.type].label;
+      r.addEventListener('click', function () { select([a.slug]); });
+      ul.appendChild(r);
+    });
+    body.appendChild(ul);
+    return;
+  }
+  if (sel.size === 0) {
+    body.appendChild(sectionHead('Flow'));
+    var mk = function (label, value) {
+      var i = document.createElement('input'); i.type = 'text'; i.value = value; i.readOnly = true;
+      return row(label, i);
+    };
+    body.appendChild(mk('Name', flow.name));
+    body.appendChild(mk('Slug', flow.slug));
+    body.appendChild(mk('Version', String(flow.version)));
+    body.appendChild(mk('Tags', (flow.tags || []).join(', ')));
+    body.appendChild(mk('Actions', String(flow.actions.length) + ' · ' + flow.edges.length + ' edges'));
+    body.appendChild(mk('Returns', flow.return_action || '—'));
+    var hint = document.createElement('div'); hint.className = 'empty';
+    hint.textContent = 'Select an action to configure it. ⌘K adds one.';
+    body.appendChild(hint);
+    return;
+  }
+
+  var a = actionBy(Array.from(sel)[0]);
+  if (!a) return;
+  var t = APP.ACTION_TYPES[a.type];
+
+  var head = document.createElement('div'); head.className = 'insp-head';
+  head.innerHTML = '<div class="insp-icon" data-cat="' + t.category + '">' + t.icon + '</div>' +
+    '<div style="flex:1;min-width:0"><div style="font-size:var(--fs-sm);color:var(--text-secondary)">' + t.label + '</div></div>';
+  var sw = makeSwitch(a.enabled !== false);
+  sw.setAttribute('aria-label', 'Action enabled');
+  sw.addEventListener('click', function () { toggleEnabled(); });
+  head.appendChild(sw);
+  body.appendChild(head);
+
+  var nameI = document.createElement('input'); nameI.type = 'text'; nameI.value = a.name;
+  nameI.addEventListener('input', function () {
+    var b = begin(); setName(a, nameI.value); commit('rename', b, 'name:' + a.slug);
+    renderGraph();
+    slugI.value = a.slug;
+  });
+  body.appendChild(row('Name', nameI));
+
+  var slugI = document.createElement('input'); slugI.type = 'text'; slugI.className = 'mono'; slugI.value = a.slug;
+  var slugErr = document.createElement('div'); slugErr.className = 'insp-err'; slugErr.hidden = true;
+  slugI.addEventListener('input', function () {
+    var v = slugI.value.trim();
+    var dup = flow.actions.some(function (x) { return x !== a && x.slug === v; });
+    var bad = !/^[a-z][a-z0-9_]*$/.test(v);
+    slugI.classList.toggle('is-invalid', dup || bad);
+    slugErr.hidden = !(dup || bad);
+    slugErr.textContent = dup ? 'Another action already uses this slug.' : bad ? 'Lowercase letters, digits and _ only; must start with a letter.' : '';
+    if (dup || bad) return;
+    var b = begin(); a._slugLocked = true; renameSlug(a, v); commit('slug', b, 'slug:' + v);
+    renderGraph();
+  });
+  body.appendChild(row('Slug', slugI));
+  body.appendChild(slugErr);
+
+  body.appendChild(sectionHead('Configuration'));
+  (t.fields || []).forEach(function (f) {
+    var v = a.config ? a.config[f.key] : undefined;
+    var ctl;
+    if (f.type === 'boolean') {
+      ctl = makeSwitch(!!v, true);
+      ctl.setAttribute('aria-label', f.label);
+      ctl.addEventListener('click', function () {
+        var nv = !(a.config && a.config[f.key]);
+        ctl.setAttribute('aria-checked', nv ? 'true' : 'false');
+        setCfg(a, f.key, nv);
+      });
+    } else if (f.type === 'select') {
+      ctl = document.createElement('select');
+      (f.options || []).forEach(function (o) {
+        var op = document.createElement('option'); op.value = o; op.textContent = o; ctl.appendChild(op);
+      });
+      ctl.value = v === undefined ? (f['default'] || '') : v;
+      ctl.addEventListener('change', function () { setCfg(a, f.key, ctl.value); });
+    } else if (f.type === 'number') {
+      ctl = document.createElement('input'); ctl.type = 'number';
+      ctl.value = v === undefined ? '' : v;
+      ctl.addEventListener('input', function () { setCfg(a, f.key, ctl.value === '' ? undefined : Number(ctl.value), true); });
+    } else if (f.type === 'json' || f.type === 'rules' || f.multiline) {
+      ctl = document.createElement('textarea');
+      ctl.value = v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v, null, 2) : String(v));
+      ctl.addEventListener('input', function () {
+        var parsed = ctl.value;
+        if (f.type === 'json' || f.type === 'rules') {
+          try { parsed = JSON.parse(ctl.value); ctl.classList.remove('is-invalid'); }
+          catch (err) { ctl.classList.add('is-invalid'); return; }
+        }
+        setCfg(a, f.key, parsed, true);
+      });
+    } else {
+      ctl = document.createElement('input'); ctl.type = 'text';
+      if (f.type === 'template' || f.type === 'device' || f.type === 'flow' || f.type === 'credential') ctl.className = 'mono';
+      ctl.value = v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+      ctl.addEventListener('input', function () { setCfg(a, f.key, ctl.value, true); });
+    }
+    if (f.help) ctl.title = f.help;
+    body.appendChild(row(f.label + (f.unit ? ' (' + f.unit + ')' : ''), ctl, f.type === 'json' || f.type === 'rules' || f.multiline ? 'tall' : ''));
+  });
+
+  body.appendChild(sectionHead('Notes'));
+  var notes = document.createElement('textarea');
+  notes.setAttribute('data-notes', '1');
+  notes.value = a.notes || '';
+  notes.addEventListener('input', function () {
+    var b = begin(); a.notes = notes.value; commit('notes', b, 'notes:' + a.slug);
+    layoutCache.clear(); renderGraph();
+  });
+  body.appendChild(row('Notes', notes, 'tall'));
+
+  var foot = document.createElement('div'); foot.className = 'bulk';
+  [['Test this action', nope], ['Run from here', nope]].forEach(function (p) {
+    var b3 = document.createElement('button'); b3.className = 'btn'; b3.textContent = p[0];
+    b3.addEventListener('click', p[1]); foot.appendChild(b3);
+  });
+  body.appendChild(foot);
+}
+function toggleEnabled() {
+  if (!sel.size) return;
+  var b = begin(), any = selectedActions().some(function (a) { return a.enabled !== false; });
+  selectedActions().forEach(function (a) { a.enabled = !any; });
+  commit('enable/disable', b); renderGraph(); renderInspector();
+  toast(sel.size + ' action' + (sel.size === 1 ? '' : 's') + (any ? ' disabled' : ' enabled'));
+}
+function bulkEnable(on) {
+  var b = begin();
+  selectedActions().forEach(function (a) { a.enabled = on; });
+  commit('enable/disable', b); renderGraph(); renderInspector();
+}
+
+// ---------------------------------------------------------------- sidebar + drawer
+var currentFlowId = 'f_01';
+function buildSidebar() {
+  var h = '<div class="sec-head">Flows</div>';
+  APP.FLOWS.forEach(function (f) {
+    h += '<div class="srow' + (f.id === currentFlowId ? ' is-active' : '') + (f.enabled ? '' : ' is-off') + '" role="treeitem" data-flow="' + f.id + '" tabindex="-1">' +
+      '<span class="dot" data-s="' + (f.last_run ? f.last_run.status : 'never') + '"></span>' +
+      '<span class="srow-label">' + f.name + '</span><span class="srow-meta">' + f.actions + '</span></div>';
+  });
+  h += '<div class="sec-head">Devices</div>';
+  APP.DEVICES.slice(0, 5).forEach(function (d) {
+    h += '<div class="srow" role="treeitem" data-nope="1" tabindex="-1"><span class="srow-label">' + d.name + '</span><span class="srow-meta">' + d.room + '</span></div>';
+  });
+  h += '<div class="srow" role="treeitem" data-nope="1" tabindex="-1"><span class="srow-label" style="color:var(--text-secondary)">All ' + APP.DEVICES.length + ' devices…</span></div>';
+  h += '<div class="sec-head">Data</div>';
+  h += '<div class="srow" role="treeitem" data-nope="1" tabindex="-1"><span class="srow-label">living_room_readings</span><span class="srow-meta">1,842</span></div>';
+  h += '<div class="sec-head">Runs</div>';
+  APP.RUNS.slice(0, 4).forEach(function (r) {
+    h += '<div class="srow" role="treeitem" data-run="' + r.id + '" tabindex="-1"><span class="dot" data-s="' + r.status + '"></span>' +
+      '<span class="srow-label">' + APP.fmtTime(r.started_at) + '</span><span class="srow-meta">' + APP.fmtDur(r.duration_ms) + '</span></div>';
+  });
+  el.sidebarBody.innerHTML = h;
+}
+el.sidebarBody.addEventListener('click', function (e) {
+  var r = e.target.closest ? e.target.closest('.srow') : null;
+  if (!r) return;
+  if (r.getAttribute('data-flow')) {
+    var f = APP.FLOWS.filter(function (x) { return x.id === r.getAttribute('data-flow'); })[0];
+    openFlow(f);
+  } else if (r.getAttribute('data-run')) { opts.drawer = true; lsSet('drawer', true); applyPanes(); renderDrawer(); checkMinimap(); }
+  else nope();
+});
+el.sidebarBody.addEventListener('contextmenu', function (e) {
+  var r = e.target.closest ? e.target.closest('.srow[data-flow]') : null;
+  if (!r) return;
+  e.preventDefault();
+  var f = APP.FLOWS.filter(function (x) { return x.id === r.getAttribute('data-flow'); })[0];
+  menuFlowRow(f, e.clientX, e.clientY);
+});
+function openFlow(f) {
+  if (!f) return;
+  if (f.id !== 'f_01') { toast('Only “' + APP.FLOWS[0].name + '” is loaded in this mockup'); return; }
+  currentFlowId = f.id; buildSidebar();
+}
+function renderDrawer() {
+  var h = '';
+  APP.RUNS.forEach(function (r) {
+    h += '<div class="run-row"><span class="dot" data-s="' + r.status + '"></span>' +
+      '<span class="mono">' + r.id + '</span><span style="flex:1">' + r.status + '</span>' +
+      '<span class="mono">' + APP.fmtTime(r.started_at) + '</span><span class="mono">' + APP.fmtDur(r.duration_ms) + '</span></div>';
+  });
+  h += '<div class="empty">Run list, executed-path highlight and the Input / Output / Error JSON viewer live in <strong>03-run-and-events.html</strong>.</div>';
+  el.drawerBody.innerHTML = h;
+}
+
+// ---------------------------------------------------------------- toolbar
+function buildToolbar() {
+  el.flowName.textContent = flow.name;
+  el.flowEnabled.setAttribute('aria-checked', flow.enabled ? 'true' : 'false');
+  el.flowEnabled.addEventListener('click', function () {
+    flow.enabled = !flow.enabled;
+    el.flowEnabled.setAttribute('aria-checked', flow.enabled ? 'true' : 'false');
+    toast('Flow ' + (flow.enabled ? 'enabled' : 'disabled'));
+  });
+  el.flowName.addEventListener('keydown', function (e) {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); el.flowName.blur(); }
+    if (e.key === 'Escape') { e.preventDefault(); el.flowName.textContent = flow.name; el.flowName.blur(); }
+  });
+  el.flowName.addEventListener('blur', function () {
+    var v = (el.flowName.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!v) { el.flowName.textContent = flow.name; return; }
+    flow.name = v; el.flowName.textContent = v;
+  });
+  $('#btn-run').addEventListener('click', nope);
+  $('#btn-test').addEventListener('click', nope);
+  $('#btn-share').addEventListener('click', nope);
+  $('#btn-help').addEventListener('click', showHelp);
+  $('#drawer-close').addEventListener('click', function () { togglePane('drawer'); });
+  $('#btn-flows').addEventListener('click', function (e) {
+    var r = e.currentTarget.getBoundingClientRect();
+    openMenu(APP.FLOWS.map(function (f) {
+      return { label: f.name, hint: f.actions + ' actions', checked: f.id === currentFlowId, run: function () { openFlow(f); } };
+    }).concat([{ sep: true }, { label: 'New Flow…', hint: '⌘N', run: nope }]), r.left, r.bottom + 4, { label: 'Flows', checks: true, search: true, placeholder: 'Find a Flow…' });
+  });
+  el.zoomBtn.addEventListener('click', function (e) {
+    var r = e.currentTarget.getBoundingClientRect();
+    openMenu([
+      { label: 'Fit to screen', hint: '⌘0', run: function () { fit(); } },
+      { label: '100%', hint: '⌘⇧0', run: function () { zoomCentre(1); } },
+      { label: '50%', run: function () { zoomCentre(0.5); } },
+      { label: '200%', run: function () { zoomCentre(2); } }
+    ], r.left, r.bottom + 4, { label: 'Zoom' });
+  });
+}
+function resetFlow() {
+  var b = begin();
+  var f = JSON.parse(JSON.stringify(APP.FLOW));
+  flow.actions = f.actions; flow.edges = f.edges; flow.return_action = f.return_action;
+  flow.name = f.name; el.flowName.textContent = f.name;
+  sel.clear(); selEdge = null;
+  commit('reset', b); layoutCache.clear(); renderGraph(); renderInspector(); fit();
+  toast('Reset to the sample Flow');
+}
+// ---------------------------------------------------------------- clipboard
+function readClipboard(at) {
+  if (navigator.clipboard && navigator.clipboard.readText) {
+    navigator.clipboard.readText().then(function (txt) { pasteJSON(txt, at); })
+      ['catch'](function () { toast('Press ⌘V to paste (the browser blocks clipboard reads here)'); });
+  } else toast('Press ⌘V to paste');
+}
+document.addEventListener('copy', function (e) {
+  if (editable(document.activeElement)) return;
+  if (!sel.size) return;
+  copySelection(e);
+});
+document.addEventListener('cut', function (e) {
+  if (editable(document.activeElement) || !sel.size) return;
+  if (copySelection(e)) deleteSelection(false);
+});
+document.addEventListener('paste', function (e) {
+  if (editable(document.activeElement)) return;
+  var txt = e.clipboardData && e.clipboardData.getData('text/plain');
+  if (!txt) return;
+  e.preventDefault();
+  pasteJSON(txt, null);
+});
+
+// ---------------------------------------------------------------- keyboard
+function nudge(dx, dy) {
+  if (!sel.size) return;
+  var b = begin();
+  selectedActions().forEach(function (a) {
+    a.position.x += dx; a.position.y += dy;
+    var rec = nodes.get(a.slug);
+    if (rec) rec.el.style.transform = 'translate(' + a.position.x + 'px,' + a.position.y + 'px)';
+  });
+  updateEdgesFor(new Set(sel));
+  commit('nudge', b, 'nudge');
+  scheduleMinimap();
+}
+function walk(dir) {
+  var order = APP.graphOrder(flow);
+  if (!order.length) return;
+  var cur = Array.from(sel)[0];
+  var i = order.indexOf(cur);
+  var next = order[(i + dir + order.length * 2) % order.length];
+  if (i < 0) next = order[0];
+  select([next]); centreOn(next);
+}
+function jump(up) {
+  var cur = Array.from(sel)[0];
+  if (!cur) return;
+  var list = up ? APP.upstreamSlugs(flow, cur) : APP.downstreamSlugs(flow, cur);
+  if (!list.length) { toast(up ? 'No upstream action' : 'No downstream action'); return; }
+  select([list[0]]); centreOn(list[0]);
+}
+document.addEventListener('keydown', function (e) {
+  var k = e.key, meta = e.metaKey, ctrl = e.ctrlKey, cmd = meta || ctrl;
+  var inField = editable(e.target);
+
+  if (k === 'Escape') {
+    if (helpEl) { hideHelp(); return; }
+    if (Palette.isOpen()) { Palette.close(); return; }
+    if (menuEl) { closeMenu(); return; }
+    if (inField) { e.target.blur(); el.canvas.focus(); return; }
+    select([]); el.canvas.focus();
+    return;
+  }
+  if (menuEl || Palette.isOpen()) return;
+
+  if (meta && (k === 'z' || k === 'Z')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (meta && k === 'k') { e.preventDefault(); Palette.open({ mode: 'command' }); return; }
+  if (inField) return;
+
+  if (k === ' ') { if (!space) { space = true; el.canvas.classList.add('is-spacing'); } e.preventDefault(); return; }
+  if (k === '?' ) { e.preventDefault(); showHelp(); return; }
+
+  if (meta && (k === '=' || k === '+')) { e.preventDefault(); zoomCentre(view.z * 1.2); return; }
+  if (meta && k === '-') { e.preventDefault(); zoomCentre(view.z / 1.2); return; }
+  if (meta && k === '0') { e.preventDefault(); e.shiftKey ? zoomCentre(1) : fit(); return; }
+  if (meta && k === ')') { e.preventDefault(); zoomCentre(1); return; }
+
+  if (meta && k === 'a') { e.preventDefault(); select(flow.actions.map(function (a) { return a.slug; })); return; }
+  if (meta && k === 'd') { e.preventDefault(); duplicateSelection(); return; }
+  if (cmd && (k === 'j' || k === 'J')) { e.preventDefault(); togglePane('drawer'); return; }
+  if (cmd && (k === 'e' || k === 'E')) { e.preventDefault(); if (e.shiftKey) nope(); else toggleEnabled(); return; }
+  if (cmd && k === '1') { e.preventDefault(); togglePane('sidebar'); return; }
+  if (cmd && k === '2') { e.preventDefault(); togglePane('inspector'); return; }
+  if (cmd && (k === 'l' || k === 'L') && !e.altKey) {
+    e.preventDefault();
+    var cur = Array.from(sel)[0], rec = cur && nodes.get(cur);
+    if (rec) startRename(rec.el.querySelector('.node-name')); else toast('Select an action first');
+    return;
+  }
+  if (cmd && (k === 'f' || k === 'F')) { e.preventDefault(); if (e.shiftKey) nope(); else Palette.open({ mode: 'command' }); return; }
+  if (cmd && (k === 'r' || k === 'R')) { e.preventDefault(); nope(); return; }
+  if (cmd && (k === 's' || k === 'S')) { e.preventDefault(); flow.version++; toast('Saved · version ' + flow.version); return; }
+  if (cmd && (k === 'n' || k === 'N')) { e.preventDefault(); nope(); return; }
+  if (cmd && k === ',') { e.preventDefault(); nope(); return; }
+  if (cmd && (k === 'g' || k === 'G')) { e.preventDefault(); toast('Frames are a stretch goal — not in this mockup'); return; }
+  if (!cmd && (k === 'n' || k === 'N')) { toast('Sticky notes are a stretch goal — not in this mockup'); return; }
+
+  if (e.shiftKey && e.altKey && (e.code === 'KeyL' || k === 'l' || k === 'L')) { e.preventDefault(); autoLayout(); return; }
+
+  if (meta && k === 'ArrowUp') { e.preventDefault(); jump(true); return; }
+  if (meta && k === 'ArrowDown') { e.preventDefault(); jump(false); return; }
+  if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') {
+    e.preventDefault();
+    var d = e.shiftKey ? 10 : 1;
+    nudge(k === 'ArrowLeft' ? -d : k === 'ArrowRight' ? d : 0, k === 'ArrowUp' ? -d : k === 'ArrowDown' ? d : 0);
+    return;
+  }
+  if (k === 'Tab') { e.preventDefault(); walk(e.shiftKey ? -1 : 1); return; }
+  if (k === 'Enter') {
+    e.preventDefault();
+    if (!sel.size) return;
+    if (!opts.inspector) togglePane('inspector');
+    var first = el.inspectorBody.querySelector('input, textarea, select');
+    if (first) { first.focus(); first.select && first.select(); }
+    return;
+  }
+  if (k === 'Backspace' || k === 'Delete') { e.preventDefault(); deleteSelection(e.shiftKey); return; }
+}, false);
+document.addEventListener('keyup', function (e) {
+  if (e.key === ' ') { space = false; el.canvas.classList.remove('is-spacing'); }
+});
+window.addEventListener('blur', function () { space = false; el.canvas.classList.remove('is-spacing'); });
+
+// ---------------------------------------------------------------- init
+function init() {
+  try {
+    var p = new URLSearchParams(location.search);
+    if (p.has('theme')) Theme.set(p.get('theme') === 'dark' ? 'dark' : 'light', false);
+  } catch (err) {}
+  Theme.onChange(function () { mmColors = null; scheduleMinimap(); });
+
+  applyPanes();
+  el.canvas.classList.toggle('no-grid', !opts.grid);
+  buildToolbar();
+  buildSidebar();
+  buildTray();
+  renderDrawer();
+  renderGraph();
+  renderInspector();
+  checkMinimap();
+  requestAnimationFrame(function () { invalidateRect(); fit(false); checkMinimap(); });
+
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () { invalidateRect(); checkMinimap(); }).observe(el.canvas);
+  }
+  window.addEventListener('resize', function () { invalidateRect(); checkMinimap(); applyView(); });
+  window.addEventListener('scroll', invalidateRect, true);
+  el.canvas.focus();
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+})();
+</script>
+</body>
+</html>
