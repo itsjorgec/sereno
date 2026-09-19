@@ -93,6 +93,7 @@
   flex: none; width: 8px; height: 8px; border-radius: 50%;
   background: transparent; border: 1.5px solid var(--border-strong);   /* never */
 }
+.node[data-status="never"] .node-badge   { background: transparent; border-color: var(--border-strong); }
 .node[data-status="ok"] .node-badge      { background: var(--success); border-color: var(--success); }
 .node[data-status="error"] .node-badge   { background: var(--danger); border-color: var(--danger); }
 .node[data-status="running"] .node-badge { background: var(--accent); border-color: var(--accent); animation: node-pulse 1s var(--ease) infinite; }
