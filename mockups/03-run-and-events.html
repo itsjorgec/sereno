@@ -763,14 +763,24 @@ html, body { overflow: hidden; }
     return '';
   }
 
+  function fmtRunTime(iso) {
+    var d = new Date(iso), now = new Date();
+    var startOfDay = function (x) { return new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); };
+    var diffDays = Math.round((startOfDay(now) - startOfDay(d)) / 86400000);
+    var time = APP.fmtTime(iso);
+    if (diffDays === 0) return time;
+    if (diffDays === 1) return 'Yesterday ' + time;
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + time;
+  }
+
   function runRowHtml(run) {
     var trig = APP.actionBySlug(APP.FLOW, run.trigger_action_slug);
     var selected = run.id === state.selectedRunId;
     return '<div class="run-row" role="option" tabindex="-1" data-run-id="' + run.id + '" aria-selected="' + selected + '">' +
       '<span class="run-status status-' + run.status + '">' + statusIconSvg(run.status) + '</span>' +
       '<span class="run-main">' +
-        '<span class="run-trigger">' + escapeHtml(trig ? trig.name : run.trigger_action_slug) + '</span>' +
-        '<span class="run-meta"><span>' + fmtTime(run.started_at) + '</span><span data-run-dur="' + run.id + '">' + fmtDur(liveDuration(run)) + '</span></span>' +
+        '<span class="run-trigger">' + escapeHtml(fmtRunTime(run.started_at)) + '</span>' +
+        '<span class="run-meta">' + escapeHtml(trig ? trig.name : run.trigger_action_slug) + ' · <span data-run-dur="' + run.id + '">' + fmtDur(liveDuration(run)) + '</span></span>' +
       '</span>' +
     '</div>';
   }
@@ -788,17 +798,34 @@ html, body { overflow: hidden; }
     flowLiveDot.title = isLive ? 'A run is in progress' : '';
   }
 
+  // Most relevant step to auto-select for a run: the failing step for an error run, the aborted
+  // step for an aborted run, the running step for a running run, otherwise the last executed step.
+  function relevantStepFor(run) {
+    if (!run || !run.executions || !run.executions.length) return null;
+    var order = APP.graphOrder(APP.FLOW);
+    function lastWithStatus(status) {
+      var found = null;
+      order.forEach(function (slug) { var ex = execFor(run, slug); if (ex && ex.status === status) found = slug; });
+      return found;
+    }
+    if (run.status === 'error') return lastWithStatus('error') || lastWithStatus('aborted');
+    if (run.status === 'aborted') return lastWithStatus('aborted') || lastWithStatus('error');
+    if (run.status === 'running') return lastWithStatus('running') || lastWithStatus('ok');
+    return lastWithStatus('ok');
+  }
+
   function selectRun(id) {
     if (!runById(id)) return;
+    var run = runById(id);
     state.selectedRunId = id;
-    state.selectedNodeSlug = null;
     state.testOverride = null;
-    hideDetail();
     Array.prototype.forEach.call(runsListEl.querySelectorAll('.run-row'), function (row) {
       row.setAttribute('aria-selected', row.dataset.runId === id ? 'true' : 'false');
     });
     renderSteps();
     renderCanvas();
+    var relevant = relevantStepFor(run);
+    if (relevant) selectNode(relevant); else hideDetail();
   }
 
   // ---------------------------------------------------------------- live duration ticking
@@ -1044,15 +1071,16 @@ html, body { overflow: hidden; }
       }
 
       if (isObj) {
-        var entries = isArray ? v.length : Object.keys(v).length;
-        var open = isArray ? '[' : '{'; var close = isArray ? ']' : '}';
+        var vIsArray = Array.isArray(v);
+        var entries = vIsArray ? v.length : Object.keys(v).length;
+        var open = vIsArray ? '[' : '{'; var close = vIsArray ? ']' : '}';
         row.classList.add('json-expandable');
         row.setAttribute('aria-expanded', 'true');
         row.dataset.searchtext = String(k);
         row.innerHTML =
           '<button class="json-toggle" aria-label="Collapse">' + ICONS.chevron + '</button>' +
           keyHtml +
-          '<span class="json-bracket">' + open + '</span><span class="json-count">' + entries + (isArray ? ' items' : ' keys') + '</span>' +
+          '<span class="json-bracket">' + open + '</span><span class="json-count">' + entries + (vIsArray ? ' items' : ' keys') + '</span>' +
           '<div class="json-children"></div>' +
           '<div class="json-close-line" style="padding-left:calc(' + depth + ' * 14px)"><span class="json-bracket">' + close + '</span></div>';
         container.appendChild(row);
@@ -1436,6 +1464,8 @@ html, body { overflow: hidden; }
     fitToView();
     renderCanvas();
     buildHelp();
+    var relevant = relevantStepFor(selectedRun());
+    if (relevant) selectNode(relevant);
     startLiveRunCompletion();
   }
   requestAnimationFrame(init);
