@@ -67,8 +67,8 @@ practice that means:
 APP_NAME/
 ├── README.md, LICENSE, CONTRIBUTING.md,          — exists
 │   CODE_OF_CONDUCT.md, SECURITY.md, CHANGELOG.md
-├── docs/            — PRD, PLAN, and (pending) DESIGN.md, ARCHITECTURE.md,
-│                       action/template reference, ADRs        — exists (PRD.md, PLAN.md)
+├── docs/            — PRD, PLAN, DESIGN.md (draft), ADRs,       — exists (PRD.md, PLAN.md,
+│                       ARCHITECTURE.md, action/template reference    DESIGN.md draft)
 ├── mockups/         — Phase 0 HTML/JS                          — exists (shared/ design kit;
 │                                                                   page mockups in progress)
 ├── App/             — Xcode project, Catalyst target,          — not yet (Phase 1)
@@ -77,7 +77,8 @@ APP_NAME/
 │                       FlowFormat, FlowUI (local SPM)
 ├── Fixtures/        — sample Flows, perf fixture,              — not yet (Phase 1)
 │                       HomeKit simulator snapshots
-├── scripts/         — bootstrap.sh, lint, release               — not yet (Phase 1)
+├── scripts/         — bootstrap.sh, lint, release               — partial (mockup lint +
+│                                                                   screenshot helper)
 └── .github/         — CI, issue/PR templates, labels            — not yet (Phase 1)
 ```
 

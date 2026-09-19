@@ -32,3 +32,6 @@ Local.xcconfig
 
 # Scratch
 /tmp/
+
+# Claude Code agent worktrees
+.claude/worktrees/
