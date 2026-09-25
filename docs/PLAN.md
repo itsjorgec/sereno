@@ -68,3 +68,13 @@ loopback default (§18 Q5).
 6. Canvas UI port from mockups; inspector; autocomplete; runs drawer; devices; data view.
 7. Export/import + mapping sheet; launch at login; menu-bar mode; diagnostics export.
 8. Dogfood 2 weeks; marketing page.
+
+## Checkpoint (a) review log
+
+| Mockup | Feedback (Jorge) | Disposition |
+|---|---|---|
+| 01 | Feel: "great", no issues | — |
+| 01 | Rail click stacks new nodes on the same spot | Fixed 2026-09-24 (cascade to free spot) |
+| 01 | Condition rules need a richer editor | Deferred to the 02 review |
+| 01 | Frames/notes cut from MVP | Awaiting accept/reject |
+
