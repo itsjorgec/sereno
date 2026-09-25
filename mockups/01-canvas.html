@@ -720,12 +720,28 @@ function defaultConfig(type) {
   });
   return cfg;
 }
-function addNode(type, pt, name) {
+// Nearest free spot for an implicitly placed node (tray click, palette with no anchor):
+// cascade down-right in 32px steps until the card no longer overlaps an existing one.
+function freePosition(pos) {
+  var H = 72, PAD = 16, STEP = 32;
+  function clash(x, y) {
+    return flow.actions.some(function (o) {
+      return x < o.position.x + NODE_W + PAD && x + NODE_W + PAD > o.position.x &&
+             y < o.position.y + H + PAD && y + H + PAD > o.position.y;
+    });
+  }
+  var x = pos.x, y = pos.y, tries = 0;
+  while (clash(x, y) && tries++ < 60) { x += STEP; y += STEP; }
+  return { x: x, y: y };
+}
+function addNode(type, pt, name, cascade) {
   var t = APP.ACTION_TYPES[type];
   var slug = uniqueSlug(slugify(name || t.label));
+  var pos = { x: Math.round((pt.x - NODE_W / 2) / SNAP_STEP) * SNAP_STEP, y: Math.round((pt.y - 28) / SNAP_STEP) * SNAP_STEP };
+  if (cascade) pos = freePosition(pos);
   var a = {
     id: 'a_' + slug, slug: slug, type: type, name: name || t.label,
-    position: { x: Math.round((pt.x - NODE_W / 2) / SNAP_STEP) * SNAP_STEP, y: Math.round((pt.y - 28) / SNAP_STEP) * SNAP_STEP },
+    position: pos,
     config: defaultConfig(type), notes: '', enabled: true
   };
   flow.actions.push(a);
@@ -1246,7 +1262,7 @@ el.tray.addEventListener('pointerdown', function (e) {
       var inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
       var pt = (moved && inside) ? toWorld(ev.clientX, ev.clientY) : toWorld(r.left + r.width / 2, r.top + r.height / 2);
       if (!moved || inside) {
-        var b = begin(), a = addNode(type, pt);
+        var b = begin(), a = addNode(type, pt, null, !(moved && inside));
         commit('add ' + APP.ACTION_TYPES[type].label, b);
         renderGraph(); select([a.slug]);
         toast('Added ' + a.name);
@@ -1564,7 +1580,7 @@ var Palette = (function () {
     c = c || ctx || {};
     var at = c.at || (function () { var r = crect(); return toWorld(r.left + r.width / 2, r.top + r.height / 2); })();
     var b = begin();
-    var a = addNode(type, at, device ? device.name : null);
+    var a = addNode(type, at, device ? device.name : null, !c.at);
     if (device) { a.config.device_id = device.id; a.config.capability = device.capabilities[0]; }
     if (c.pending) connect(c.pending.from, c.pending.port, a.slug);
     if (c.spliceEdge) spliceInto(c.spliceEdge, a.slug);
