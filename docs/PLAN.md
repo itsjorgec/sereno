@@ -77,4 +77,10 @@ loopback default (§18 Q5).
 | 01 | Rail click stacks new nodes on the same spot | Fixed 2026-09-24 (cascade to free spot) |
 | 01 | Condition rules need a richer editor | Deferred to the 02 review |
 | 01 | Frames/notes cut from MVP | Awaiting accept/reject |
+| 02 | Inspector column too narrow vs. the preview pane | Fix-up dispatched 2026-09-24 (520/320, preview collapsible); app default `inspector.w` raised to 380 |
+| 02 | Test result "succeed" panel far too big and green | Fix-up dispatched (compact status row + plain JSON) |
+| 02 | Rule `false == true` reported true | Fix-up dispatched (reproduce, typed literals, live re-evaluation) |
+| 02 | Most keyboard shortcuts didn't work (Safari Tab behavior) | Fix-up dispatched (explicit Tab order, ⌃ fallbacks) |
+| 02 | Where are credentials / API keys managed? | Exists: Settings › Credentials in mockup 04 (PRD §5.5, Keychain); `{{ credentials.name }}` picker in 02 |
+| 02 | "How is the inspector opened?" | Answered; added to DESIGN.md §8 |
 

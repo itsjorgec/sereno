@@ -48,7 +48,7 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 | `port.size` / `port.hit` | 10 / 24 | `edge.w` | 2 |
 | `grid.snap` / `grid.dot` | 8 / 24 | `zoom.min` / `zoom.max` | 0.10 / 3.00 |
 | `toolbar.h` | 44 | `sidebar.w` | 240 |
-| `inspector.w` | 320 | `drawer.h` | 260 |
+| `inspector.w` | 380 (default; user-resizable) | `drawer.h` | 260 |
 | `minimap.w` × `minimap.h` | 180 × 120 | `row.h` | 28 (inspector and source-list rows) |
 | `detailPanel.w` | 380 | `sheet.w` | 440 |
 | `settingsNav.w` | 190 | | |
@@ -211,6 +211,9 @@ the canvas. All shortcuts also appear in the menu bar via `UIMenuBuilder`. Brows
 
 Validated in `mockups/02-inspector-autocomplete.html`.
 
+- **Where it lives:** the right column of the main window (PRD §11.1), 380 pt by default, resizable, hidden/shown
+  with ⌘2. It always shows the current selection: a node (config), several nodes (bulk actions), or nothing
+  (Flow settings). Click a node or press ↩ on the selected node to move focus into it; ⎋ returns to the canvas.
 - **Layout, top to bottom:** header (26 pt category-tinted icon tile; type label 11 pt secondary over the name at
   15 pt semibold; enabled switch at the right), slug row, one-line type description, validation banner (only when
   needed), CONFIGURATION, SAMPLE EVENT (expanded by default; collapse state remembered), footer.

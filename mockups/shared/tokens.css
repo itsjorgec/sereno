@@ -46,7 +46,7 @@
   /* ---- Chrome metrics (PRD §11.1) ---- */
   --toolbar-h: 44px;
   --sidebar-w: 240px;
-  --inspector-w: 320px;
+  --inspector-w: 380px;    /* default; resizable, collapsible with ⌘2 */
   --drawer-h: 260px;
   --minimap-w: 180px;
   --minimap-h: 120px;
