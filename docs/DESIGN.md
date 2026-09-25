@@ -250,8 +250,11 @@ Validated in `mockups/02-inspector-autocomplete.html`.
 - **Test this action:** uses the last input; 400 ms simulated run in the mockup; result panel shows output or the
   error event. Downstream actions fall back to declared shapes after a failed test.
 - **Multi-select** (mockup 01): "N actions selected" summary with bulk Enable / Disable / Delete.
-- **Template-language semantics surfaced by the mockup, to lock in the Phase 1 spec:** comparisons are numeric
-  when both sides parse as numbers, otherwise string comparison; the mockup uses this so `18:51 >= 18:49` works.
+- **Template-language semantics surfaced by the mockup, to lock in the Phase 1 spec:** bare rule sides are typed
+  literals per PRD §8 (`true`, `false`, `null`, numbers; quoted text is a string); `==` / `!=` are loose across
+  number and numeric-string (`60 == "60"` passes) because HTTP and HomeKit values arrive as either; ordering
+  comparisons are numeric when both sides parse as numbers, otherwise string comparison (so `18:51 >= 18:49`
+  works). Rule verdicts re-evaluate on every edit.
 
 ## 9. Runs and events drawer (PRD §11.8)
 
