@@ -83,8 +83,8 @@ loopback default (§18 Q5).
 | 02 | Most keyboard shortcuts didn't work (Safari Tab behavior) | Fixed 2026-09-24 (page-owned Tab order, ⌃ fallbacks) |
 | 02 | Where are credentials / API keys managed? | Exists: Settings › Credentials in mockup 04 (PRD §5.5, Keychain); `{{ credentials.name }}` picker in 02 |
 | 02 | "How is the inspector opened?" | Answered; added to DESIGN.md §8 |
-| 02 | Footer "Run · Test this action · uses the last input event" is cluttered; one button | Fix-up dispatched 2026-09-26 |
-| 02 | Test result area should be taller/resizable with Copy JSON | Fix-up dispatched 2026-09-26; rule added to DESIGN.md §8 |
-| 02 | Test does not use the edited configuration | Fix-up dispatched 2026-09-26: Transform/Condition computed, Store/Send/Notify show rendered payloads, network/device simulated |
-| 02 | Pane widths should be resizable with min/max | Fix-up dispatched 2026-09-26; app-wide pane limits added to DESIGN.md §2.2 |
+| 02 | Footer "Run · Test this action · uses the last input event" is cluttered; one button | Fixed 2026-09-26 |
+| 02 | Test result area should be taller/resizable with Copy JSON | Fixed 2026-09-26; rule added to DESIGN.md §8 |
+| 02 | Test does not use the edited configuration | Fixed 2026-09-26: Transform/Condition computed, Store/Send/Notify show rendered payloads, network/device simulated |
+| 02 | Pane widths should be resizable with min/max | Fixed 2026-09-26; app-wide pane limits added to DESIGN.md §2.2 |
 
