@@ -20,10 +20,17 @@
    PROPOSED TOKENS — mockup-only layout values (shared/tokens.css holds --row-h, --*-soft, --scrim).
    ========================================================================= */
 :root {
-  --strip-w: 260px;              /* mockup-only: context strip replacing the canvas */
-  --inspector-w-wide: 520px;     /* §11.6 inspector widened — the widest column on screen */
-  --preview-w: 320px;            /* mockup-only: resolved-preview pane */
+  --strip-w: 260px;              /* mockup-only: context strip replacing the canvas (fixed) */
+  --insp-w-min: 380px;           /* §11.6 inspector: drag limits for the pane divider */
+  --insp-w-max: 760px;
+  --insp-w-default: 640px;
+  --insp-w-cap: 640px;           /* live inspector width — written by the divider drag */
+  --preview-w-min: 240px;        /* mockup-only: resolved-preview pane floor */
+  --pv-w: 320px;                 /* live preview width — written by the divider drag */
   --preview-w-collapsed: 30px;   /* collapsed preview: just the chevron rail */
+  --divider-hit: 6px;            /* draggable hit area straddling a pane boundary */
+  --result-h: 220px;             /* test-result section height — remembered per viewer */
+  --result-h-min: 120px;
 }
 
 /* ========================= Window shell ========================= */
@@ -116,15 +123,20 @@ body { overflow: hidden; }
 .strip-foot .linkbtn { margin-left: auto; }
 
 /* ========================= Inspector ========================= */
-/* The inspector is the widest column: --inspector-w-wide is its floor, and it
-   absorbs whatever the strip and the preview pane leave over. */
+/* Resizable panes. The strip is fixed; the divider drag writes --insp-w-cap
+   (the inspector's width, always inside [--insp-w-min, --insp-w-max]) and
+   --pv-w (the remainder). The inspector never grows, so it sits exactly on its
+   basis; the preview is the one that grows, which means any rounding left over
+   lands there instead of becoming dead space. Collapsing the preview hands the
+   growth to the inspector so it absorbs the freed width. */
 .inspector {
-  flex: 1 1 var(--inspector-w-wide);
-  width: var(--inspector-w-wide); min-width: var(--inspector-w-wide);
+  flex: 0 1 var(--insp-w-cap);
+  width: auto; min-width: var(--insp-w-min);
   border-right: 1px solid var(--border);
   background: var(--surface);
   display: flex; flex-direction: column; min-height: 0;
 }
+.workspace.is-pv-collapsed .inspector { flex-grow: 1; }
 .insp-scroll { flex: 1; overflow-y: auto; }
 
 .insp-header { position: relative; padding: var(--sp-3); border-bottom: 1px solid var(--border); }
@@ -422,11 +434,31 @@ body { overflow: hidden; }
   animation: spin 700ms linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
-/* Test result: one status row + the payload in the sample-event tree style.
-   No tinted block — the icon carries the verdict. */
-.result { margin-top: var(--sp-1); }
+/* Test result: a resizable section — TEST RESULT header, one status row, and the
+   payload in the sample-event tree style. No tinted block: the icon carries the
+   verdict. Its height lives in --result-h (dragged on the top edge, remembered). */
+.result {
+  margin-top: var(--sp-2); position: relative;
+  height: var(--result-h); min-height: var(--result-h-min);
+  display: flex; flex-direction: column; min-width: 0;
+  border-top: 1px solid var(--border);
+}
+.result-grip {
+  position: absolute; height: var(--divider-hit); top: calc(var(--divider-hit) / -2);
+  left: calc(var(--sp-3) * -1); right: calc(var(--sp-3) * -1);
+  background: transparent; border: none; padding: 0;
+  cursor: row-resize; z-index: var(--z-nodes);
+  transition: background var(--t-fast) var(--ease);
+}
+.result-grip:hover, .result-grip.is-dragging, .result-grip:focus-visible, .result-grip.is-kfocus { background: var(--accent); }
+.result-title {
+  flex: none; height: var(--row-h); display: flex; align-items: center;
+  font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-secondary);
+}
 .result-head {
-  display: flex; align-items: center; gap: 6px; height: 28px;
+  flex: none;
+  display: flex; align-items: center; gap: 6px; height: 24px;
   font-size: var(--fs-md);
 }
 .result-head .ic { flex: none; width: 13px; height: 13px; display: grid; place-items: center; }
@@ -434,17 +466,38 @@ body { overflow: hidden; }
 .result.is-ok .result-head .ic { color: var(--success); }
 .result.is-err .result-head .ic { color: var(--danger); }
 .result-head .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.result-head .ms { color: var(--text-tertiary); font-family: var(--font-mono); font-size: var(--fs-sm); }
-.result-head .close { margin-left: auto; }
-.result-body { max-height: 152px; overflow: auto; }
+.result-head .sim { flex: none; color: var(--text-tertiary); font-size: var(--fs-sm); }
+.result-head .acts { margin-left: auto; flex: none; display: flex; align-items: center; gap: var(--sp-2); }
+.result-body { flex: 1; min-height: 0; overflow: auto; padding-top: 2px; }
+.result-root {
+  font-size: var(--fs-sm); color: var(--text-secondary);
+  margin: var(--sp-2) 0 2px;
+}
+.result-root:first-child { margin-top: 0; }
+
+/* ===================== Pane divider (inspector ↔ preview) ===================== */
+/* Zero net layout width: a --divider-hit strip centred on the boundary with
+   symmetric negative margins, so it straddles the inspector's right border. */
+.pane-divider {
+  flex: none; align-self: stretch;
+  width: var(--divider-hit); margin: 0 calc(var(--divider-hit) / -2);
+  background: transparent; border: none; padding: 0;
+  cursor: col-resize; z-index: var(--z-nodes);
+  transition: background var(--t-fast) var(--ease);
+}
+.pane-divider:hover, .pane-divider.is-dragging, .pane-divider:focus-visible { background: var(--accent); }
+.pane-divider.is-kfocus { background: var(--accent); }
+.workspace.is-pv-collapsed .pane-divider { display: none; }
+.workspace.is-resizing { cursor: col-resize; }
+.workspace.is-resizing .preview { transition: none; }
 
 /* ========================= Preview pane ========================= */
 .preview {
-  flex: none; width: var(--preview-w); min-width: 0;
+  flex: 1 1 var(--pv-w); width: auto; min-width: var(--preview-w-min);
   background: var(--surface-sunken); display: flex; flex-direction: column; min-height: 0;
-  transition: width var(--t-base) var(--ease);
+  transition: flex-basis var(--t-base) var(--ease);
 }
-.preview.is-collapsed { width: var(--preview-w-collapsed); }
+.preview.is-collapsed { flex: 0 0 var(--preview-w-collapsed); min-width: 0; }
 .preview.is-collapsed .pv-title, .preview.is-collapsed .pv-body { display: none; }
 .preview.is-collapsed .pv-head { padding: 0; justify-content: center; }
 .pv-head {
@@ -608,6 +661,10 @@ body { overflow: hidden; }
       <div class="insp-scroll" id="inspBody"></div>
       <div class="insp-footer" id="inspFoot"></div>
     </section>
+
+    <div class="pane-divider" id="paneDivider" role="separator" aria-orientation="vertical"
+         aria-label="Resize the inspector" aria-valuemin="380" aria-valuemax="760" aria-valuenow="640"
+         title="Drag to resize the inspector · double-click to reset · ←/→ when focused"></div>
 
     <section class="preview" id="previewPane" aria-label="Resolved preview">
       <div class="pv-head">
@@ -864,8 +921,24 @@ function renderTemplate(str, ctx, slug) {
    blocked site data, file://), so every access is guarded and has a default. */
 var LS_SAMPLE = 'appname.inspector.sampleOpen';
 var LS_PREVIEW = 'appname.inspector.previewOpen';
+var LS_INSP_W = 'appname.inspector.width';
+var LS_RESULT_H = 'appname.inspector.resultHeight';
 function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function lsNum(k, d) { var n = parseFloat(lsGet(k, '')); return isFinite(n) ? n : d; }
+
+/* Pane + result-pane geometry. The CSS tokens are the source of truth for the
+   limits, so a token edit moves the drag clamps with it. */
+function cssPx(name, fallback) {
+  var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
+  return isFinite(v) ? v : fallback;
+}
+function INSP_MIN() { return cssPx('--insp-w-min', 380); }
+function INSP_MAX() { return cssPx('--insp-w-max', 760); }
+function INSP_DEF() { return cssPx('--insp-w-default', 640); }
+function PV_MIN() { return cssPx('--preview-w-min', 240); }
+function RESULT_MIN() { return cssPx('--result-h-min', 120); }
+function RESULT_DEF() { return cssPx('--result-h', 220); }
 
 /* ------------------------------------------------------------------ state */
 var state = {
@@ -873,14 +946,16 @@ var state = {
   events: Object.assign({}, APP.EVENTS),
   selId: null,
   noData: {},                 /* slug -> true : last test failed, fall back to declared shape */
-  test: null,                 /* { slug, ok, output, ms } */
+  test: null,                 /* { slug, ok, output, roots, simulated, ms } */
   testing: false,
   failMode: false,            /* error demo toggle for fetch_weather */
   sections: { sample: lsGet(LS_SAMPLE, '1') !== '0', adv: true },
   previewOpen: lsGet(LS_PREVIEW, '1') !== '0',
+  inspW: lsNum(LS_INSP_W, INSP_DEF()),        /* inspector width, set by the divider */
+  resultH: lsNum(LS_RESULT_H, RESULT_DEF()),  /* test-result section height */
   treeQuery: '',
   treeOpen: { '': true },
-  testOpen: {},               /* path -> open, for the test-result tree */
+  testOpen: {},               /* root index -> { path -> open }, for the result trees */
   jsonRaw: {},                /* field key -> true when the raw editor is showing */
   focusField: null,           /* key of the field whose preview is shown */
   lastTpl: null               /* last focused template editor api (for tree click-to-insert) */
@@ -920,7 +995,10 @@ function ctxFor(slug) {
   var up = APP.upstreamSlugs(state.flow, slug);
   up.forEach(function (s) {
     if (state.noData[s]) { ctx[s] = null; return; }
-    if (ctx[s] == null && state.events[s] !== undefined) ctx[s] = state.events[s];
+    /* state.events wins over APP.EVENTS: a computed test (or a rename) has
+       replaced the baseline output for that slug, and everything downstream —
+       sample tree, pills, preview, the next test — must see the new value. */
+    if (state.events[s] !== undefined) ctx[s] = state.events[s];
   });
   var trig = state.flow.actions.filter(function (a) { return AT[a.type].kind === 'trigger'; })[0];
   if (trig) ctx.trigger = state.noData[trig.slug] ? null : (state.events[trig.slug] || ctx.trigger || null);
@@ -2490,12 +2568,15 @@ function renderFooter(a) {
   host.innerHTML = '';
   var t = AT[a.type];
 
+  /* One primary button, left-aligned. No "Run" label and no helper text beside
+     it — the input-event caveat lives in the button's tooltip. */
   var bar = el('div', 'row');
   bar.style.minHeight = '30px';
   var ctl = el('div', 'row-ctl');
   var test = el('button', 'btn is-accent', state.testing ? '<span class="spinner"></span> Testing…' : 'Test this action');
   test.type = 'button'; stop(test);
   test.disabled = state.testing;
+  test.title = 'Test this action — uses the last input event from the most recent run';
   test.addEventListener('click', function () { runTest(a); });
   ctl.appendChild(test);
   if (a.slug === 'fetch_weather') {
@@ -2510,8 +2591,6 @@ function renderFooter(a) {
     });
     ctl.appendChild(seg);
   }
-  ctl.appendChild(el('span', 'unit', 'uses the last input event'));
-  bar.innerHTML = '<div class="row-label">Run</div>';
   bar.appendChild(ctl);
   host.appendChild(bar);
 
@@ -2572,28 +2651,108 @@ function renderFooter(a) {
   }
 }
 /**
- * Compact result (one 28px status row + the payload as a tree, no tinted block).
- * §11.8's big run panel lives in mockup 03; here the verdict is a single line.
+ * TEST RESULT — a resizable section: status row (verdict glyph, headline, Copy
+ * JSON, close) over the payload tree. §11.8's big run panel lives in mockup 03.
+ * The height is dragged on the section's top edge and remembered per viewer.
  */
+function clampResultH(h) {
+  var insp = $('.inspector');
+  var max = Math.max(RESULT_MIN(), Math.round((insp ? insp.clientHeight : 600) * 0.6));
+  return Math.round(Math.max(RESULT_MIN(), Math.min(max, h)));
+}
+/** Lazily-made open/closed map for one root of the result tree. */
+function rootOpen(i) {
+  if (!state.testOpen[i]) state.testOpen[i] = {};
+  return state.testOpen[i];
+}
 function renderTestResult(a) {
   var t = state.test;
   var box = el('div', 'result ' + (t.ok ? 'is-ok' : 'is-err'));
+  state.resultH = clampResultH(state.resultH);
+  box.style.setProperty('--result-h', state.resultH + 'px');
+
+  var grip = el('div', 'result-grip');
+  grip.setAttribute('role', 'separator');
+  grip.setAttribute('aria-orientation', 'horizontal');
+  grip.title = 'Drag to resize the test result · ↑/↓ when focused';
+  stop(grip, 'Resize the test result');
+  wireResultGrip(grip, box);
+  box.appendChild(grip);
+
+  box.appendChild(el('div', 'result-title', 'Test result'));
+
   var head = el('div', 'result-head');
   head.innerHTML = '<span class="ic">' + (t.ok ? ICON.check : ICON.x) + '</span>'
-    + '<span class="t">' + (t.ok ? 'Succeeded in ' + t.ms + ' ms'
-                                 : 'Failed: ' + esc(t.output.error.code)) + '</span>'
-    + (t.ok ? '' : '<span class="ms">' + t.ms + ' ms</span>');
+    + '<span class="t">' + (t.ok ? 'Succeeded · ' + t.ms + ' ms'
+                                 : 'Failed · ' + esc(t.output.error.code)) + '</span>'
+    + (t.simulated && t.ok ? '<span class="sim">simulated response</span>' : '');
+  var acts = el('div', 'acts');
+  var cj = el('button', 'linkbtn', 'Copy JSON');
+  cj.type = 'button';
+  cj.title = 'Copy the pretty-printed ' + (t.ok ? 'output' : 'error') + ' to the clipboard';
+  stop(cj, 'Copy the test result as JSON');
+  cj.addEventListener('click', function () {
+    var payload = t.ok ? t.output : (t.output && t.output.error !== undefined ? t.output.error : t.output);
+    copyText(JSON.stringify(payload === undefined ? null : payload, null, 2));
+    toast('Copied');
+  });
+  acts.appendChild(cj);
   var close = el('button', 'iconbtn sm close', ICON.x);
   close.type = 'button'; close.title = 'Close';
   close.setAttribute('aria-label', 'Close the test result');
   stop(close);
   close.addEventListener('click', function () { state.test = null; renderFooter(act()); });
-  head.appendChild(close);
+  acts.appendChild(close);
+  head.appendChild(acts);
   box.appendChild(head);
+
+  /* One root normally; a second (and its label) when the action writes a
+     rendered payload somewhere — the row, the flow payload, the notification. */
+  var roots = [{ label: 'Output', value: t.output }].concat(t.roots || []);
   var body = el('div', 'result-body');
-  body.appendChild(jsonTree(t.output, state.testOpen));
+  roots.forEach(function (r, i) {
+    if (roots.length > 1) body.appendChild(el('div', 'result-root', esc(r.label)));
+    body.appendChild(jsonTree(r.value, rootOpen(i)));
+  });
   box.appendChild(body);
   return box;
+}
+/** Drag (or ↑/↓) the section's top edge: min 120px, max 60% of the inspector. */
+function wireResultGrip(grip, box) {
+  grip.addEventListener('mousedown', function (e) {
+    e.preventDefault();
+    var startY = e.clientY, startH = box.offsetHeight, raf = 0, pend = startH;
+    grip.classList.add('is-dragging');
+    document.body.style.cursor = 'row-resize';
+    function mv(ev) {
+      pend = clampResultH(startH - (ev.clientY - startY));
+      if (raf) return;
+      raf = requestAnimationFrame(function () {
+        raf = 0; state.resultH = pend; box.style.setProperty('--result-h', pend + 'px');
+      });
+    }
+    function up() {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      state.resultH = pend;
+      box.style.setProperty('--result-h', pend + 'px');
+      lsSet(LS_RESULT_H, String(pend));
+      grip.classList.remove('is-dragging');
+      document.body.style.cursor = '';
+      document.removeEventListener('mousemove', mv);
+      document.removeEventListener('mouseup', up);
+    }
+    document.addEventListener('mousemove', mv);
+    document.addEventListener('mouseup', up);
+  });
+  grip.addEventListener('keydown', function (e) {
+    var step = e.shiftKey ? 48 : 12;
+    var d = e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0;
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    state.resultH = clampResultH(box.offsetHeight + d);
+    box.style.setProperty('--result-h', state.resultH + 'px');
+    lsSet(LS_RESULT_H, String(state.resultH));
+  });
 }
 /** The Sample-event tree style, for any plain object (no context paths). */
 function jsonTree(value, openMap) {
@@ -2637,8 +2796,13 @@ function jsonTree(value, openMap) {
   }
   function redraw() {
     box.innerHTML = '';
-    var v = value == null ? {} : value;
-    if (typeof v !== 'object') { box.appendChild(el('div', 'trow', '<span class="tval s">' + esc(JSON.stringify(v)) + '</span>')); return; }
+    var v = value === undefined ? null : value;
+    if (v === null || typeof v !== 'object') {
+      /* extract mode and scalar outputs have no keys — show the bare value */
+      var c = v === null ? 'z' : typeof v === 'string' ? 's' : typeof v === 'number' ? 'n' : 'b';
+      box.appendChild(el('div', 'trow', '<span class="tval ' + c + '">' + esc(JSON.stringify(v) || 'null') + '</span>'));
+      return;
+    }
     var keys = Object.keys(v);
     if (!keys.length) { box.appendChild(el('div', 'empty', 'No output')); return; }
     keys.forEach(function (k) { box.appendChild(node(k, v[k], k, 0)); });
@@ -2646,14 +2810,125 @@ function jsonTree(value, openMap) {
   redraw();
   return box;
 }
+/* ------------------------------------------------------- computing a test
+   Where the mockup can actually run the action it does: anything whose output
+   is a pure function of the configuration and the sample context (transform,
+   condition, and the rendered payload of store / send_to_flow / notify) is
+   computed with the same template engine and rule evaluator the inspector's
+   pills and live verdict line use. Everything that would need the network, a
+   HomeKit accessory or the clock is labelled "simulated response" and answers
+   with the canned event (or its declared output shape). */
+
+/** Render every string inside a value against `ctx`, recursively, keeping the
+    type when a string is a single `{{ }}` (PRD §8). */
+function renderDeep(v, ctx, slug) {
+  if (typeof v === 'string') {
+    var r = renderTemplate(v, ctx, slug);
+    return r.value === undefined ? null : r.value;
+  }
+  if (Array.isArray(v)) return v.map(function (x) { return renderDeep(x, ctx, slug); });
+  if (v && typeof v === 'object') {
+    var o = {};
+    Object.keys(v).forEach(function (k) { o[k] = renderDeep(v[k], ctx, slug); });
+    return o;
+  }
+  return v === undefined ? null : v;
+}
+/** transform · pick — an object of the listed paths resolved from the context. */
+function pickPaths(tpl, ctx) {
+  var list = Array.isArray(tpl) ? tpl
+    : typeof tpl === 'string' ? tpl.split(/[\n,]/)
+    : (tpl && typeof tpl === 'object') ? Object.keys(tpl).map(function (k) { return tpl[k]; })
+    : [];
+  var out = {};
+  list.forEach(function (p) {
+    var path = String(p == null ? '' : p).trim().replace(/^\{\{/, '').replace(/\}\}$/, '').trim();
+    if (!path) return;
+    var v = APP.resolve(ctx, path);
+    var key = String(path.split('.').pop() || path).replace(/\[\d+\]/g, '');
+    if (!key || Object.prototype.hasOwnProperty.call(out, key)) key = path;
+    out[key] = v === undefined ? null : v;
+  });
+  return out;
+}
+/** A placeholder event for a type the sample Flow never ran, from outputShape. */
+function shapeSample(sh) {
+  if (sh === undefined || sh === 'any' || sh === null) return null;
+  if (Array.isArray(sh)) return sh.length ? [shapeSample(sh[0])] : [];
+  if (typeof sh === 'object') {
+    var o = {};
+    Object.keys(sh).forEach(function (k) { o[k] = shapeSample(sh[k]); });
+    return o;
+  }
+  switch (sh) {
+    case 'string': return '…';
+    case 'number': return 0;
+    case 'boolean': return true;
+    case 'object': return {};
+    default: return null;
+  }
+}
+/* Plausible, deterministic durations — screenshots and the exit test need the
+   same numbers every time, so nothing here reads the wall clock. */
+var SIM_MS = { transform: 3, condition: 2, store: 9, notify: 18, send_to_flow: 14,
+               http_request: 212, device_action: 320, device_event: 12, schedule: 4, webhook: 9, delay: 30 };
+var fakeSeq = 0;
+function computeTest(a) {
+  var ctx = ctxFor(a.slug), c = a.config || {}, t = AT[a.type];
+  var out, roots = [], simulated = false;
+
+  if (a.type === 'transform') {
+    var mode = c.mode || 'build';
+    if (mode === 'extract') {
+      out = renderDeep(typeof c.template === 'string' ? c.template : JSON.stringify(c.template == null ? '' : c.template), ctx, a.slug);
+    } else if (mode === 'pick') {
+      out = pickPaths(c.template, ctx);
+    } else {
+      out = renderDeep(c.template == null ? {} : c.template, ctx, a.slug);
+    }
+  } else if (a.type === 'condition') {
+    var rules = Array.isArray(c.rules) ? c.rules : [];
+    var rows = rules.map(function (rl) {
+      var l = ruleValue(rl.left, ctx, a.slug), r = ruleValue(rl.right, ctx, a.slug);
+      return { left_value: l === undefined ? null : l, right_value: r === undefined ? null : r,
+               passed: !!compare(l, rl.operator, r) };
+    });
+    var passed = function (x) { return x.passed; };
+    out = { result: rows.length ? (c.match === 'any' ? rows.some(passed) : rows.every(passed)) : false, rules: rows };
+  } else if (a.type === 'store') {
+    out = { table: c.table == null ? '' : c.table, row_id: 1842 + (++fakeSeq), inserted_at: ctx.now || new Date().toISOString() };
+    roots.push({ label: 'Row written', value: renderDeep(c.row == null ? {} : c.row, ctx, a.slug) });
+  } else if (a.type === 'send_to_flow') {
+    out = { run_id: (ctx.flow && ctx.flow.run_id ? ctx.flow.run_id : 'run_0192') + '_sub_' + (++fakeSeq) };
+    roots.push({ label: 'Payload sent', value: renderDeep(c.payload == null ? {} : c.payload, ctx, a.slug) });
+  } else if (a.type === 'notify') {
+    out = { channel: c.channel || 'macos', delivered: true, notification_id: 'ntf_01J8Q4Z' + (++fakeSeq) };
+    roots.push({ label: 'Notification', value: {
+      title: renderDeep(c.title == null ? '' : c.title, ctx, a.slug),
+      body: renderDeep(c.body == null ? '' : c.body, ctx, a.slug)
+    } });
+  } else {
+    /* network / HomeKit / clock — nothing here can be computed from the config */
+    simulated = true;
+    var canned = state.events[a.slug] !== undefined ? state.events[a.slug] : APP.EVENTS[a.slug];
+    out = canned !== undefined ? clone(canned) : shapeSample(t.outputShape);
+    if (out === undefined) out = {};
+  }
+  var ms = SIM_MS[a.type] || 12;
+  if (simulated && out && typeof out === 'object') ms = out.duration_ms || out.latency_ms || ms;
+  return { output: out, roots: roots, simulated: simulated, ms: ms };
+}
 /** Shared by the Test button and the ?test=ok|fail screenshot hook. */
 function applyTest(a, fail) {
   if (fail) {
-    state.test = { slug: a.slug, ok: false, ms: 10004, output: { error: clone(ERR_EXEC) } };
+    state.test = { slug: a.slug, ok: false, ms: 10004, output: { error: clone(ERR_EXEC) }, roots: [], simulated: true };
     state.noData[a.slug] = true;
     $('#live').textContent = 'Test failed: ' + ERR_EXEC.code;
   } else {
-    state.test = { slug: a.slug, ok: true, ms: 212, output: clone(state.events[a.slug]) || {} };
+    var r = computeTest(a);
+    state.test = { slug: a.slug, ok: true, ms: r.ms, output: r.output, roots: r.roots, simulated: r.simulated };
+    /* the computed output becomes this slug's event, so downstream actions see it */
+    state.events[a.slug] = clone(r.output);
     delete state.noData[a.slug];
     $('#live').textContent = 'Test succeeded';
   }
@@ -2669,6 +2944,71 @@ function runTest(a) {
 }
 
 /* ========================================================== preview pane */
+/* ------------------------------------------------- resizable panes (§11.6)
+   The strip is fixed. The divider drag picks the inspector's width inside
+   [--insp-w-min, --insp-w-max] — capped further so the preview keeps
+   --preview-w-min — and the preview takes exactly the remainder, so the three
+   panes always add up to the window with no dead space. Collapsing the preview
+   lifts the inspector's cap so it absorbs the freed width. */
+function layoutPanes() {
+  var ws = $('.workspace'), r = document.documentElement;
+  var total = ws.clientWidth || window.innerWidth;
+  var strip = cssPx('--strip-w', 260);
+  var cap = Math.max(INSP_MIN(), Math.min(INSP_MAX(), total - strip - PV_MIN()));
+  var w = Math.round(Math.max(INSP_MIN(), Math.min(state.inspW, cap)));
+  r.style.setProperty('--insp-w-cap', w + 'px');
+  r.style.setProperty('--pv-w', Math.max(PV_MIN(), total - strip - w) + 'px');
+  var d = $('#paneDivider');
+  if (d) d.setAttribute('aria-valuenow', String(w));
+}
+/** Commit a new inspector width: clamp through layoutPanes, then remember it. */
+function setInspW(w) {
+  state.inspW = w;
+  layoutPanes();
+  state.inspW = $('.inspector').offsetWidth || w;
+  lsSet(LS_INSP_W, String(state.inspW));
+}
+function wireDivider() {
+  var d = $('#paneDivider');
+  stop(d);
+  d.addEventListener('mousedown', function (e) {
+    if (!state.previewOpen || e.button !== 0) return;
+    e.preventDefault();
+    var startX = e.clientX, startW = $('.inspector').offsetWidth, raf = 0, pend = startW;
+    $('.workspace').classList.add('is-resizing');
+    d.classList.add('is-dragging');
+    document.body.style.cursor = 'col-resize';
+    function mv(ev) {
+      pend = startW + (ev.clientX - startX);
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; state.inspW = pend; layoutPanes(); });
+    }
+    function up() {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      setInspW(pend);
+      $('.workspace').classList.remove('is-resizing');
+      d.classList.remove('is-dragging');
+      document.body.style.cursor = '';
+      document.removeEventListener('mousemove', mv);
+      document.removeEventListener('mouseup', up);
+    }
+    document.addEventListener('mousemove', mv);
+    document.addEventListener('mouseup', up);
+  });
+  d.addEventListener('dblclick', function () {
+    setInspW(INSP_DEF());
+    toast('Panes reset');
+  });
+  d.addEventListener('keydown', function (e) {
+    var step = e.shiftKey ? 64 : 16;
+    if (e.key === 'Home') { e.preventDefault(); e.stopPropagation(); setInspW(INSP_DEF()); return; }
+    var dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0;
+    if (!dx) return;
+    e.preventDefault(); e.stopPropagation();
+    setInspW($('.inspector').offsetWidth + dx);
+  });
+}
+
 /* ---------------------------------------------- preview pane collapse (§11.6) */
 function applyPreview() {
   var pane = $('#previewPane'), b = $('#pvToggle');
@@ -2677,6 +3017,7 @@ function applyPreview() {
   b.setAttribute('aria-expanded', state.previewOpen ? 'true' : 'false');
   b.title = state.previewOpen ? 'Collapse the resolved preview' : 'Expand the resolved preview';
   b.setAttribute('aria-label', b.title);
+  layoutPanes();
 }
 function togglePreview(on) {
   state.previewOpen = on == null ? !state.previewOpen : !!on;
@@ -2763,6 +3104,8 @@ function buildHelp() {
     ['⇧⌘Z or ⇧⌃Z', 'Redo'],
     ['⌘1 or ⌃1', 'Focus the action list'],
     ['⌘F or ⌃F', 'Search the sample event'],
+    ['← →', 'Resize the inspector when the pane divider has focus (⇧ = 4×, ↖ Home resets, double-click resets)'],
+    ['↑ ↓', 'Resize the test result when its top edge has focus (⇧ = 4×)'],
     ['?', 'This overlay']
   ];
   s.innerHTML = '<h2>Keyboard</h2>'
@@ -2855,7 +3198,12 @@ $('#btnUndo').innerHTML = ICON.undo;
 $('#btnRedo').innerHTML = ICON.redo;
 $('#btnUndo').addEventListener('click', undo);
 $('#btnRedo').addEventListener('click', redo);
-window.addEventListener('resize', function () { if (ac.open) anchorAC(); });
+wireDivider();
+window.addEventListener('resize', function () {
+  layoutPanes();
+  if (state.test) { var rb = $('.result'); if (rb) rb.style.setProperty('--result-h', clampResultH(state.resultH) + 'px'); }
+  if (ac.open) anchorAC();
+});
 
 /* ------------------------------------------------------------------ boot */
 (function boot() {
@@ -2878,7 +3226,9 @@ window.addEventListener('resize', function () { if (ac.open) anchorAC(); });
   $('#tbSub').textContent = '— inspector · ' + state.flow.actions.length + ' actions';
 })();
 
-window.__MOCK = { state: state, classify: classify, renderTemplate: renderTemplate, ctxFor: ctxFor };
+window.__MOCK = { state: state, classify: classify, renderTemplate: renderTemplate, ctxFor: ctxFor,
+                  computeTest: computeTest, applyTest: applyTest, render: render, select: select,
+                  layoutPanes: layoutPanes };
 })();
 </script>
 </body>
