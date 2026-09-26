@@ -53,6 +53,11 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 | `detailPanel.w` | 380 | `sheet.w` | 440 |
 | `settingsNav.w` | 190 | | |
 
+Pane limits (PRD §11.1 "all panes remember size per window"): sidebar 200–360 pt, inspector 300–560 pt, runs
+drawer 160 pt to 60% of the window height, device detail panel 320–520 pt. Panes are resized by dragging their
+inner edge (6 pt hit area, `col-resize`/`row-resize` cursor), double-click resets the default, and ⌘1 / ⌘2 / ⌘J
+collapse them entirely. Sizes persist per window.
+
 ### 2.3 Motion
 
 | Token | Value | Use |
@@ -222,8 +227,15 @@ Validated in `mockups/02-inspector-autocomplete.html`.
 - **Slug:** `[a-z][a-z0-9_]*`, unique within the Flow. Auto-derived from the name until edited by hand. Renaming
   shows "N references will be updated" and, on commit, rewrites references in every action config, edges, and the
   Flow-return marker. ⎋ reverts.
-- **Common fields** `on_error` (stop / continue / retry with count + backoff) and `timeout_seconds` live in the
-  footer next to "Test this action", never in the generated form.
+- **Footer:** a single primary "Test this action" button (tooltip: uses the last input event from the most
+  recent run), then the common fields `on_error` (stop / continue / retry with count + backoff) and
+  `timeout_seconds`. These never appear in the generated form.
+- **Test result:** a "TEST RESULT" section above the common fields: status row (✓/✕, "Succeeded · 212 ms" or
+  "Failed · <code>", Copy JSON, close) and the output or error as a JSON tree. Resizable by its top edge
+  (120 pt to 60% of the inspector height, default 220 pt, remembered). Actions whose output is fully determined by
+  their configuration and inputs (Transform, Condition) show the real computed output; Store, Send to Flow, and
+  Notify additionally show what was written / sent / shown; device and network actions show the real response
+  in the app.
 - **Field kinds → controls:** text → text field; template → template editor; number → numeric field with unit
   suffix; boolean → switch; select → popup button; json → structured key/value editor with a "Raw JSON" escape
   hatch, string values are template editors; device → searchable picker grouped by room, shows reachability;
