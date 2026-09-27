@@ -333,9 +333,20 @@ stub in mockup 01.
   `target_position`) with a "Verifying…" state until read-back confirms (PRD §7.2 A2), device ID in monospace
   with copy, "Create Flow from this device" (sheet: capability + condition → new Flow with a Device Event
   trigger). Unreachable devices show a red dot, disabled controls, and the last-seen time.
-- **Data tab (§9.3):** list of user tables (name in monospace, row count, last write); the first table is
-  selected on entry. Grid: id, created_at, generated scalar columns, raw `data` JSON in a monospace cell; sortable;
-  25 rows per page; Export CSV / JSON; "Delete table…" behind a confirm sheet.
+- **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
+  *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
+  searchable, with "New table…" and "Import…" (CSV/JSON with preview and inferred types) in the toolbar and a row
+  context menu (Open · Export… · Rename · Delete…).
+  *Table view*: breadcrumb `Data › <table> ▾` (the name is a popup to switch tables) with row count, size and last
+  write; toolbar with Filter chips (`column · operator · value`, operators per column type), quick search across
+  columns, Columns popover (show/hide, reorder, pin id), Density (Compact/Comfortable), Query toggle, Export
+  (CSV/JSON, filtered or all). Grid: sticky header, click to sort and ⇧-click for secondary sort with order
+  badges, resizable columns, frozen `id`, monospace for id/timestamps/JSON, JSON cells collapsed to one line
+  with in-place expand and Copy JSON, multi-row selection with ⌘C as CSV, ↩ opens a row-detail sheet, Delete
+  rows… behind a confirm sheet; footer with range, filtered count, page size (25/50/100/500) and paging.
+  *Query mode*: a monospace SQL editor (read-only `SELECT` against `user_*` tables, ⌘↩ runs) whose results fill
+  the same grid; errors inline. Saved queries and Grafana-style dashboards over these tables are Phase 2 and
+  build on this grid and query surface.
 - **Settings (⌘,):** left tab list (190 pt) — General (launch at login, menu-bar mode, show in Dock, default
   theme system/light/dark), HomeKit (connection state, home name, last event time, subscription count,
   reachable/unreachable counts, "Re-subscribe all", "Open System Settings › Privacy & Security › HomeKit"),

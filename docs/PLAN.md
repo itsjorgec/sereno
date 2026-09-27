@@ -91,4 +91,5 @@ loopback default (§18 Q5).
 | 03 | "Copy JSON" everywhere JSON is shown | Applied 2026-09-27 to 02 sample event, 03 event pane, 04 data rows; rule in DESIGN.md §2.5 |
 | 03 | Drag-to-resize must look and behave the same everywhere | Jorge picked 03's drawer handle as the reference; 02's divider and result grip aligned to it 2026-09-27; rule in DESIGN.md §2.5. 01/04 handles: align in Phase 1 (mockups untouched) |
 | 03 | Otherwise "great, nicely done" | — |
+| 04 | Data tab: overview as a table; grid for data engineers (filter, sort, columns, query); better breadcrumbs; way to add tables | Spec written in DESIGN.md §10 (D-33, proposed PRD §9.3 change); mockup rebuild dispatched 2026-09-27 |
 

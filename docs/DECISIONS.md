@@ -42,6 +42,7 @@ Status: `Accepted` = approved by Jorge · `Proposed` = awaiting Jorge · `Supers
 | D-29 | 2026-09-27 | Shared controls: no platform default button chrome; primary/secondary/text/icon buttons; segmented controls; underline tabs; accent switches | §2.5, §10 | 02, 03, 04 | 15, 26 | Accepted 2026-09-27 |
 | D-30 | 2026-09-19 | Sidebar model: navigation rows (Flows, Devices, Data, Runs) above an always-present Flows list; supersedes the inline-sections sidebar in mockup 01 | §10 | 04 | 13 | Accepted 2026-09-27 |
 | D-31 | 2026-09-19 | Writable capabilities: `on_off`, `brightness`, `color_temperature`, `color_hsb`, `lock`, `target_position`; HomeKit connection state and per-device reachability are independent signals | §10 | 04 | 27, 28, 31 | Accepted 2026-09-27 |
+| D-33 | 2026-09-27 | Data tab expanded beyond PRD §9.3 ("simple grid"): table overview as a table, filters, multi-sort, column tools, query mode (read-only SQL), New table…, Import…; dashboards and saved queries stay Phase 2 | §10 | 04 | 29 (+ FlowStore query API) | Proposed (PRD §9.3 edit needed) |
 | D-32 | 2026-09-19 | Send to Flow's own `timeout` is dropped in favor of the common `timeout_seconds` (PRD §7.2 A8) | §13 | 02 | FlowEngine | Proposed |
 
 PRD text changes (approved edits to `docs/PRD.md`, not design decisions): §3 C3 note and C4 wording, 2026-09-19.
