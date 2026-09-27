@@ -1,0 +1,47 @@
+# Design decision log
+
+Product and UI decisions made during Phase 0 that are not architecture (architecture goes in `docs/adr/`).
+One row per decision. "Spec" is the section of `docs/DESIGN.md` that states the rule; "Mockup" is where it is
+demonstrated; "Phase 1" is the component (DESIGN.md §12 number) that must implement it.
+
+To change a decision: edit the DESIGN.md section, update the mockup if Phase 0 is still open, add a row here
+with status `Superseded by D-NN`, and reference the new row from the old one. Never delete rows.
+
+Status: `Accepted` = approved by Jorge · `Proposed` = awaiting Jorge · `Superseded by D-NN`.
+
+| ID | Date | Decision | Spec | Mockup | Phase 1 | Status |
+|---|---|---|---|---|---|---|
+| D-01 | 2026-09-19 | `DESIGN.md` lives in `docs/`, not `mockups/` (PRD §4.1) | §13 | — | — | Accepted 2026-09-24 |
+| D-02 | 2026-09-19 | Triggers have no input port and no error port; PRD §7 "every action" covers the 8 actions | §3, §5, §13 | 01 | 2, 4 | Accepted 2026-09-24 |
+| D-03 | 2026-09-19 | Fit to screen caps at 100% | §5 | 01 | 1 | Accepted 2026-09-24 |
+| D-04 | 2026-09-19 | ⌫ deletes and reconnects through; ⇧⌫ leaves the gap | §5, §7 | 01 | 6 | Accepted 2026-09-24 |
+| D-05 | 2026-09-19 | ⌘F is the ⌘K palette in find mode (no separate find bar) | §5, §13 | 01 | 9 | Accepted 2026-09-24 |
+| D-06 | 2026-09-19 | Flow-return marker is a footer line "Flow return" on the node | §5 | 01 | 2 | Accepted 2026-09-24 |
+| D-07 | 2026-09-19 | "Snap to grid" in the canvas menu, ⌥ bypasses while dragging; "Disconnect all inputs" in the input-port menu | §5, §6, §13 | 01 | 10 | Accepted 2026-09-24 |
+| D-08 | 2026-09-19 | Frames (⌘G) and sticky notes (N) cut from MVP; per-node notes stay | §5, §13 | 01 | — | Accepted 2026-09-24 |
+| D-09 | 2026-09-19 | Clipboard JSON is `{ format, format_version, actions, edges }`; paste accepts a full export or a fragment | §5 | 01 | 6 | Accepted 2026-09-24 |
+| D-10 | 2026-09-24 | Implicitly placed nodes (rail click, palette with no anchor) cascade to the nearest free spot | §5 | 01 | 6 | Accepted 2026-09-24 |
+| D-11 | 2026-09-19 | `on_error` and `timeout_seconds` live in the inspector footer, never in the generated form | §8 | 02 | 14 | Accepted 2026-09-27 |
+| D-12 | 2026-09-19 | Slug rename rewrites every reference after showing "N references will be updated" | §8 | 02 | 14 | Accepted 2026-09-27 |
+| D-13 | 2026-09-19 | Sample event section is open by default; collapse state remembered | §8 | 02 | 20 | Accepted 2026-09-27 |
+| D-14 | 2026-09-19 | Pills are atomic in the app: one caret stop, ⌫ removes the pill, pills wrap as a unit | §8 | 02 (limitation noted) | 16 | Accepted 2026-09-27 |
+| D-15 | 2026-09-19 | Multi-line controls (JSON, rules, multi-line templates) stack the label above the control | §8 | 02 | 14, 18, 19 | Accepted 2026-09-27 |
+| D-16 | 2026-09-19 | `is_null` / `is_not_null` hide the right-hand side of a rule | §8 | 02 | 19 | Accepted 2026-09-27 |
+| D-17 | 2026-09-24 | Template semantics: bare `true`/`false`/`null`/numbers are typed literals; `==`/`!=` loose across number and numeric string; ordering numeric when both sides are numbers, else string | §8 | 02 | FlowEngine template spec | Accepted 2026-09-27 |
+| D-18 | 2026-09-24 | Credentials = Keychain-backed store managed in Settings › Credentials, referenced as `{{ credentials.name }}`; rotation / per-Flow scoping / import are Phase 2 | §8, §10 | 02, 04 | 32 | Accepted 2026-09-27 |
+| D-19 | 2026-09-24 | Inspector default width 380 pt; pane limits: sidebar 200–360, inspector 300–560, drawer 160 pt–60% of window, device detail 320–520; sizes persist per window | §2.2 | 01, 02 | 1, 12, 13 | Accepted 2026-09-27 |
+| D-20 | 2026-09-26 | Inspector footer is a single "Test this action" button; the result is a resizable "TEST RESULT" section with Copy JSON; Transform/Condition tests compute real output, Store/Send/Notify also show what was written/sent/shown | §8 | 02 | 14, 24 | Accepted 2026-09-27 |
+| D-21 | 2026-09-19 | Run rows lead with start time; trigger name · duration on the second line | §9 | 03 | 21 | Accepted 2026-09-27 |
+| D-22 | 2026-09-19 | Selecting a run auto-selects the most relevant step: failed → aborted → running → last executed | §9 | 03 | 21 | Accepted 2026-09-27 |
+| D-23 | 2026-09-19 | Non-executed nodes dim to 35%; error edges `danger`; aborted edges dashed `warning`; live edge animated | §9 | 03 | 23 | Accepted 2026-09-27 |
+| D-24 | 2026-09-19 | Test results are not saved as run history (Test ≠ Run) and clear when another run is selected | §9 | 03 | 21, 24 | Accepted 2026-09-27 |
+| D-25 | 2026-09-19 | Action-type run filter means "types that executed in the run" | §9 | 03 | 21 | Accepted 2026-09-27 |
+| D-26 | 2026-09-19 | The Runs sidebar row opens the runs drawer in all-Flows mode, not a separate screen | §9, §10 | 04 | 13, 21 | Accepted 2026-09-27 |
+| D-27 | 2026-09-27 | Every JSON view has a "Copy JSON" text button in its header | §2.5 | 02, 03, 04 | 20, 22, 29 | Accepted 2026-09-27 |
+| D-28 | 2026-09-27 | One resize affordance app-wide, modeled on the 03 runs drawer: 6 pt strip, `accentSoft` on hover/drag, double-click reset, arrow nudge | §2.5 | 02, 03 (01, 04 in Phase 1) | 1, 12, 13, 21, 28 | Accepted 2026-09-27 |
+| D-29 | 2026-09-27 | Shared controls: no platform default button chrome; primary/secondary/text/icon buttons; segmented controls; underline tabs; accent switches | §2.5, §10 | 02, 03, 04 | 15, 26 | Accepted 2026-09-27 |
+| D-30 | 2026-09-19 | Sidebar model: navigation rows (Flows, Devices, Data, Runs) above an always-present Flows list; supersedes the inline-sections sidebar in mockup 01 | §10 | 04 | 13 | Accepted 2026-09-27 |
+| D-31 | 2026-09-19 | Writable capabilities: `on_off`, `brightness`, `color_temperature`, `color_hsb`, `lock`, `target_position`; HomeKit connection state and per-device reachability are independent signals | §10 | 04 | 27, 28, 31 | Accepted 2026-09-27 |
+| D-32 | 2026-09-19 | Send to Flow's own `timeout` is dropped in favor of the common `timeout_seconds` (PRD §7.2 A8) | §13 | 02 | FlowEngine | Proposed |
+
+PRD text changes (approved edits to `docs/PRD.md`, not design decisions): §3 C3 note and C4 wording, 2026-09-19.

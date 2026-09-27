@@ -4,6 +4,9 @@ This directory records the significant architectural decisions for APP_NAME, in 
 
 Start with `docs/PRD.md` for full product context — these ADRs summarize and justify individual decisions from PRD §1 (the D1–D13 decisions log) and PRD §18 (open questions), not the product as a whole.
 
+Product and UI decisions that are not architectural (canvas rules, inspector behavior, control styles) are
+logged in `docs/DECISIONS.md` instead.
+
 ## Numbering
 
 - ADRs are numbered sequentially with a 4-digit, zero-padded prefix: `0001`, `0002`, ...

@@ -36,7 +36,7 @@ Gate: Jorge reviews `docs/DESIGN.md` and says "go" before any Swift.
 | 0.9 | Repo hygiene: LICENSE, README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, CHANGELOG, .gitignore, .editorconfig | Sonnet | root files | ☑ |
 | 0.10 | Review every mockup against PRD §11 + brief; fix-up rounds | Fable | — | ☑ |
 | 0.11 | `docs/DESIGN.md`: tokens (both themes), node anatomy, interaction rules, animation timings, final keyboard map, every context-menu item, component list for Phase 1 issues | Fable (structure + review), Sonnet (fill from mockups) | `docs/DESIGN.md` | ☑ |
-| 0.12 | Checkpoint (a): Jorge reviews `DESIGN.md` (Appendix A has the review script), says "go" | Jorge | — | ⏸ waiting since 2026-09-19 |
+| 0.12 | Checkpoint (a): Jorge reviews `DESIGN.md` (Appendix A has the review script), says "go" | Jorge | — | ◐ 01–03 reviewed; decisions accepted 2026-09-27 (`docs/DECISIONS.md`); 04 in review |
 
 Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt) rather than `mockups/DESIGN.md`.
 

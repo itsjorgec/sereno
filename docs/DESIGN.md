@@ -401,6 +401,8 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 
 ## 13. Deviations from the PRD
 
+The full, dated decision log with owners is `docs/DECISIONS.md`; this table lists only PRD deviations.
+
 | PRD | Decision | Why |
 |---|---|---|
 | §4.1 `mockups/DESIGN.md` | file lives at `docs/DESIGN.md` | kickoff prompt |

@@ -66,8 +66,8 @@ practice that means:
 APP_NAME/
 ├── README.md, LICENSE, CONTRIBUTING.md,          — exists
 │   CODE_OF_CONDUCT.md, SECURITY.md, CHANGELOG.md
-├── docs/            — PRD, PLAN, DESIGN.md (draft), ADRs,       — exists (PRD.md, PLAN.md,
-│                       ARCHITECTURE.md, action/template reference    DESIGN.md draft)
+├── docs/            — PRD, PLAN, DESIGN.md, DECISIONS.md, ADRs, — exists (ARCHITECTURE.md and
+│                       ARCHITECTURE.md, action/template reference    references come in Phase 1)
 ├── mockups/         — Phase 0 HTML/JS                          — exists (4 mockups + shared/ kit)
 ├── App/             — Xcode project, Catalyst target,          — not yet (Phase 1)
 │                       macOSBridge bundle, Local.xcconfig.example
