@@ -120,11 +120,11 @@ Shadows: `shadow.node` = 0 1 2 black 6% + 0 2 8 black 6% (dark: 40% / 30%); `sha
 - **Copy JSON:** every view that shows JSON has a "Copy JSON" text button in its header — event-pane tabs,
   sample event, test result, declared output shape, data-grid rows (on hover), diagnostics. It copies the
   pretty-printed value and toasts "Copied JSON". Per-key and per-value click-to-copy remain in tree views.
-- **Resize handles:** one affordance for every resizable edge — sidebar, inspector, runs drawer, test-result
-  section, device detail panel, preview divider in the mockups: a 6 pt hit area centered on the boundary,
-  `col-resize` / `row-resize` cursor, a 2 pt `accent` line fades in on hover and stays during the drag, live
-  resize with no ghost, double-click resets the default, limits per §2.2, size persisted. Keyboard: with the
-  handle focused, ←/→ or ↑/↓ nudge 8 pt and Home resets.
+- **Resize handles** (reference: the runs drawer in mockup 03): a 6 pt transparent strip centered on the
+  boundary that fills `accentSoft` on hover and for the whole drag; `col-resize` / `row-resize` cursor; live
+  resize with no ghost; double-click resets the default; limits per §2.2; size persisted. The strip is focusable
+  (`role="separator"`) and arrow keys nudge 10 pt. Applies to the sidebar, inspector, runs drawer, test-result
+  section, and device detail panel.
 
 ## 3. Node anatomy (PRD §11.2)
 
