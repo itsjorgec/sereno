@@ -89,6 +89,6 @@ loopback default (§18 Q5).
 | 02 | Pane widths should be resizable with min/max | Fixed 2026-09-26; app-wide pane limits added to DESIGN.md §2.2 |
 | 03 | Event-pane tabs and expand/collapse buttons look like browser buttons | Fixed 2026-09-27 (button chrome stripped; shared-controls rules added to DESIGN.md §2.5) |
 | 03 | "Copy JSON" everywhere JSON is shown | Applied 2026-09-27 to 02 sample event, 03 event pane, 04 data rows; rule in DESIGN.md §2.5 |
-| 03 | Drag-to-resize must look and behave the same everywhere | Rule in DESIGN.md §2.5; mockup unification dispatched 2026-09-27 |
+| 03 | Drag-to-resize must look and behave the same everywhere | Jorge picked 03's drawer handle as the reference; 02's divider and result grip aligned to it 2026-09-27; rule in DESIGN.md §2.5. 01/04 handles: align in Phase 1 (mockups untouched) |
 | 03 | Otherwise "great, nicely done" | — |
 

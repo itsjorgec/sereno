@@ -450,7 +450,7 @@ body { overflow: hidden; }
   cursor: row-resize; z-index: var(--z-nodes);
   transition: background var(--t-fast) var(--ease);
 }
-.result-grip:hover, .result-grip.is-dragging, .result-grip:focus-visible, .result-grip.is-kfocus { background: var(--accent); }
+.result-grip:hover, .result-grip.is-dragging, .result-grip:focus-visible, .result-grip.is-kfocus { background: var(--accent-soft); }
 .result-title {
   flex: none; height: var(--row-h); display: flex; align-items: center;
   font-size: var(--fs-sm); font-weight: var(--fw-semibold);
@@ -485,8 +485,8 @@ body { overflow: hidden; }
   cursor: col-resize; z-index: var(--z-nodes);
   transition: background var(--t-fast) var(--ease);
 }
-.pane-divider:hover, .pane-divider.is-dragging, .pane-divider:focus-visible { background: var(--accent); }
-.pane-divider.is-kfocus { background: var(--accent); }
+.pane-divider:hover, .pane-divider.is-dragging, .pane-divider:focus-visible { background: var(--accent-soft); }
+.pane-divider.is-kfocus { background: var(--accent-soft); }
 .workspace.is-pv-collapsed .pane-divider { display: none; }
 .workspace.is-resizing { cursor: col-resize; }
 .workspace.is-resizing .preview { transition: none; }

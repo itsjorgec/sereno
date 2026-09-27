@@ -1397,6 +1397,10 @@ html, body { overflow: hidden; }
     drawer.style.height = h + 'px'; state.drawerHeight = h; state.drawerOpen = true;
   });
   window.addEventListener('mouseup', function () { if (dragging) { dragging = false; drawerHandle.classList.remove('is-dragging'); } });
+  drawerHandle.addEventListener('dblclick', function () {
+    var def = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--drawer-h')) || 260;
+    state.drawerHeight = def; drawer.style.height = def + 'px'; state.drawerOpen = true; toast('Drawer reset');
+  });
   drawerHandle.addEventListener('keydown', function (e) {
     if (e.key === 'ArrowUp') { state.drawerHeight = Math.min(window.innerHeight * 0.75, drawer.offsetHeight + 10); drawer.style.height = state.drawerHeight + 'px'; e.preventDefault(); }
     else if (e.key === 'ArrowDown') { state.drawerHeight = Math.max(DRAWER_MIN, drawer.offsetHeight - 10); drawer.style.height = state.drawerHeight + 'px'; e.preventDefault(); }
