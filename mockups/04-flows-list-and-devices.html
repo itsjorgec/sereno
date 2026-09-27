@@ -14,12 +14,14 @@
   padding: 0 var(--sp-2); border-bottom: 1px solid var(--border); background: var(--surface); }
 .toolbar .spacer { flex: 1; }
 .toolbar-menu-btn { height: 28px; padding: 0 10px; display: flex; align-items: center; gap: 6px;
+  appearance: none; -webkit-appearance: none;
   border-radius: var(--r-control); border: 0; background: transparent; font-size: var(--fs-md);
   font-weight: var(--fw-medium); color: var(--text-primary); cursor: default; }
 .toolbar-menu-btn:hover { background: var(--surface-hover); }
 .toolbar-menu-btn:active { background: var(--surface-active); }
 .toolbar-menu-btn svg { width: 10px; height: 10px; color: var(--text-secondary); transform: rotate(90deg); }
 .toolbar-btn { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--r-control);
+  appearance: none; -webkit-appearance: none;
   border: 0; background: transparent; color: var(--text-secondary); cursor: default; }
 .toolbar-btn svg { width: 15px; height: 15px; }
 .toolbar-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
@@ -55,6 +57,7 @@
 .search-field input { border: 0; background: transparent; outline: none; font-size: var(--fs-sm); flex: 1;
   color: var(--text-primary); min-width: 0; }
 .icon-btn { width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: var(--r-control);
+  appearance: none; -webkit-appearance: none;
   border: 0; background: transparent; color: var(--text-secondary); cursor: default; }
 .icon-btn svg { width: 13px; height: 13px; }
 .icon-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
@@ -112,6 +115,7 @@
 .view-toolbar .search-field { max-width: 220px; }
 .view-body { flex: 1; overflow: auto; min-height: 0; }
 .popup-btn { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--r-control);
+  appearance: none; -webkit-appearance: none;
   border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sm); color: var(--text-primary); cursor: default; }
 .popup-btn:hover { background: var(--surface-hover); }
 .popup-btn svg { width: 9px; height: 9px; color: var(--text-tertiary); transform: rotate(90deg); }
@@ -199,7 +203,8 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .slider-row .val { width: 48px; flex: none; text-align: right; font-size: var(--fs-sm); color: var(--text-secondary); }
 
 .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; }
-.segmented button { border: 0; background: var(--surface); padding: 4px 10px; font-size: var(--fs-sm);
+.segmented button { appearance: none; -webkit-appearance: none;
+  border: 0; background: var(--surface); padding: 4px 10px; font-size: var(--fs-sm);
   color: var(--text-primary); cursor: default; border-right: 1px solid var(--border); }
 .segmented button:last-child { border-right: 0; }
 .segmented button.is-active { background: var(--accent); color: var(--text-on-accent); }
@@ -215,6 +220,7 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 
 /* ---------------------------------------------------------------- buttons / sheets */
 .btn { height: 28px; padding: 0 var(--sp-3); border-radius: var(--r-control); border: 1px solid var(--border);
+  appearance: none; -webkit-appearance: none;
   background: var(--surface); font-size: var(--fs-md); color: var(--text-primary); cursor: default; }
 .btn:hover { background: var(--surface-hover); }
 .btn:active { background: var(--surface-active); }
@@ -319,14 +325,224 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .pager { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border); flex: none; }
 .pager .spacer { flex: 1; }
 .pager .page-label { font-size: var(--fs-sm); color: var(--text-secondary); }
-.breadcrumb { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--accent); cursor: default; }
-.breadcrumb:hover { text-decoration: underline; }
-.table-list-row { display: flex; align-items: center; gap: var(--sp-3); padding: 10px var(--sp-4); border-bottom: 1px solid var(--border); cursor: default; }
-.table-list-row:hover { background: var(--surface-hover); }
-.table-list-row .t-name { font-weight: var(--fw-medium); font-size: var(--fs-md); }
-.table-list-row .t-meta { font-size: var(--fs-sm); color: var(--text-secondary); }
-.table-list-row .t-info { flex: 1; min-width: 0; }
-.table-list-row.is-kbd-active { box-shadow: inset 0 0 0 1px var(--accent); }
+/* ================================================================ Data tab (PRD §9.3)
+   Built for a data engineer: the overview is itself a table; the table view has filters,
+   multi-sort, column show/hide + reorder + resize, density, a read-only SQL query mode,
+   pagination and row multi-select. Dashboards over these tables are Phase 2 (PRD §16). */
+.data-view { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
+.data-view[hidden] { display: none !important; }
+/* 28 pt controls in Data toolbars (DESIGN §2.5: 28 pt in toolbars and footers). */
+.data-toolbar { min-height: 44px; }
+.data-toolbar .btn, .data-toolbar .popup-btn, .data-toolbar .search-field,
+.data-toolbar .segmented button { height: 28px; }
+.data-toolbar .popup-btn { padding: 0 8px; }
+.tb-group { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.btn.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.count-label .num { font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------ breadcrumb */
+.crumbs { display: flex; align-items: center; gap: 2px; min-width: 0; flex: none; }
+.crumb-static { font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--text-primary); padding: 0 4px; }
+.crumb-link, .crumb-pop { appearance: none; -webkit-appearance: none; border: 0; background: transparent;
+  margin: 0; padding: 0 5px; height: 24px; font: inherit; font-size: var(--fs-md); border-radius: var(--r-pill);
+  cursor: default; display: inline-flex; align-items: center; gap: 4px; }
+.crumb-link { color: var(--accent); }
+.crumb-link:hover { background: var(--surface-hover); text-decoration: underline; }
+.crumb-pop { color: var(--text-primary); font-weight: var(--fw-medium); }
+.crumb-pop .mono { font-size: 12px; }
+.crumb-pop:hover { background: var(--surface-hover); }
+.crumb-pop svg { width: 9px; height: 9px; color: var(--text-tertiary); transform: rotate(90deg); }
+.crumb-sep { color: var(--text-tertiary); font-size: var(--fs-md); padding: 0 1px; }
+.crumb-meta { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; min-width: 0; }
+
+/* ------------------------------------------------ filter chips */
+.filter-bar { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 6px var(--sp-3); border-bottom: 1px solid var(--border); background: var(--surface-sunken); }
+.filter-bar .fb-label { font-size: var(--fs-sm); color: var(--text-secondary); }
+.fchip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 3px 0 8px;
+  border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent);
+  font-size: var(--fs-sm); cursor: default; max-width: 340px; }
+.fchip:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.fchip .fc-col { font-family: var(--font-mono); font-size: 11px; }
+.fchip .fc-op { opacity: 0.7; }
+.fchip .fc-val { font-family: var(--font-mono); font-size: 11px; max-width: 160px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.fchip .fc-x { appearance: none; -webkit-appearance: none; width: 16px; height: 16px; flex: none; border: 0;
+  padding: 0; border-radius: 50%; background: transparent; color: inherit; display: grid; place-items: center;
+  cursor: default; }
+.fchip .fc-x svg { width: 9px; height: 9px; }
+.fchip .fc-x:hover { background: var(--accent); color: var(--text-on-accent); }
+
+/* ------------------------------------------------ data grid */
+.dgrid-wrap { flex: 1; min-height: 0; overflow: auto; }
+table.dgrid { border-collapse: separate; border-spacing: 0; table-layout: fixed;
+  width: max-content; min-width: 100%; font-size: var(--fs-md); }
+table.dgrid th { position: sticky; top: 0; z-index: 2; background: var(--surface); text-align: left;
+  font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  padding: 0 var(--sp-2); height: 26px; border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border); white-space: nowrap; user-select: none; cursor: default; }
+table.dgrid th:hover { color: var(--text-primary); }
+table.dgrid th.is-sorted { color: var(--text-primary); }
+table.dgrid th.is-pinned { left: 0; z-index: 3; border-right: 1px solid var(--border-strong); }
+table.dgrid th.num { text-align: right; }
+table.dgrid th.num .th-inner { justify-content: flex-end; }
+table.dgrid td { padding: 3px var(--sp-2); border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border); vertical-align: top; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; line-height: 18px; }
+table.dgrid.is-comfortable td { padding: 7px var(--sp-2); }
+table.dgrid td.is-pinned { position: sticky; left: 0; z-index: 1; background: var(--surface);
+  border-right: 1px solid var(--border-strong); }
+table.dgrid td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.dgrid td.mono { font-size: 11px; }
+table.dgrid tbody tr { cursor: default; }
+table.dgrid tbody tr:hover > td { background-image: linear-gradient(var(--surface-hover), var(--surface-hover)); }
+table.dgrid tbody tr.is-selected > td { background-image: linear-gradient(var(--accent-soft), var(--accent-soft)); }
+table.dgrid tbody tr.is-focus > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+table.dgrid tbody tr.is-empty td { text-align: center; color: var(--text-tertiary); padding: var(--sp-6); white-space: normal; }
+.th-inner { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.th-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.th-type { font-size: 9px; color: var(--text-tertiary); flex: none; letter-spacing: 0.04em; text-transform: uppercase; }
+.th-sort { font-size: 9px; flex: none; color: var(--accent); }
+.th-ord { font-size: 9px; font-weight: var(--fw-semibold); color: var(--accent); flex: none;
+  background: var(--accent-soft); border-radius: var(--r-pill); padding: 0 3px; line-height: 12px; }
+/* Column resize: the DESIGN §2.5 affordance — 6 pt strip, accentSoft on hover and for the whole drag. */
+.col-grip { position: absolute; top: 0; bottom: 0; right: -1px; width: 7px; z-index: 4;
+  appearance: none; -webkit-appearance: none; border: 0; padding: 0; background: transparent;
+  cursor: col-resize; transition: background var(--t-fast) var(--ease); }
+.col-grip:hover, .col-grip.is-dragging, .col-grip:focus-visible { background: var(--accent-soft); }
+body.is-col-resizing { cursor: col-resize; }
+
+/* JSON cells: one line, disclosure expands in place, Copy JSON on hover. */
+.jcell { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+.jdisc { appearance: none; -webkit-appearance: none; flex: none; width: 14px; height: 18px; border: 0; padding: 0;
+  background: transparent; color: var(--text-tertiary); display: grid; place-items: center; cursor: default; }
+.jdisc svg { width: 9px; height: 9px; transition: transform var(--t-fast) var(--ease); }
+.jdisc.is-open svg { transform: rotate(90deg); }
+.jdisc:hover { color: var(--text-primary); }
+.jone { font-family: var(--font-mono); font-size: 11px; flex: 1; min-width: 0; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.jpre { font-family: var(--font-mono); font-size: 11px; margin: 0; flex: 1; min-width: 0; white-space: pre;
+  overflow: auto; max-height: 200px; background: var(--code-bg); border-radius: var(--r-pill); padding: 4px 6px; }
+.jcopy { flex: none; opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+tr:hover .jcopy, .jcell:focus-within .jcopy { opacity: 1; }
+td.dg-json { white-space: normal; text-overflow: clip; }
+
+/* ------------------------------------------------ pager / footer */
+.pager .sel-count { font-size: var(--fs-sm); color: var(--accent); font-variant-numeric: tabular-nums; }
+.pager .filtered-note { font-size: var(--fs-sm); color: var(--text-tertiary); }
+.pager .popup-btn, .pager .btn { height: 28px; }
+
+/* ------------------------------------------------ query mode */
+.qbar { flex: none; padding: var(--sp-2) var(--sp-3) var(--sp-3); border-bottom: 1px solid var(--border);
+  background: var(--surface-sunken); }
+.q-wrap { position: relative; }
+.qeditor { display: block; width: 100%; box-sizing: border-box; resize: none; height: var(--q-h, 68px);
+  min-height: 68px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--r-control);
+  background: var(--surface); color: var(--text-primary); font-family: var(--font-mono); font-size: 12px;
+  line-height: 18px; outline: none; -webkit-user-select: text; user-select: text; }
+.qeditor:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.q-grip { position: absolute; left: 0; right: 0; bottom: -3px; height: 6px; appearance: none;
+  -webkit-appearance: none; border: 0; padding: 0; background: transparent; border-radius: var(--r-pill);
+  cursor: row-resize; transition: background var(--t-fast) var(--ease); }
+.q-grip:hover, .q-grip.is-dragging, .q-grip:focus-visible { background: var(--accent-soft); }
+body.is-row-resizing { cursor: row-resize; }
+.q-row { display: flex; align-items: center; gap: var(--sp-2); margin-top: 10px; }
+.q-row .btn { height: 28px; }
+.q-hint { font-size: var(--fs-sm); color: var(--text-tertiary); }
+.q-err { font-size: var(--fs-sm); color: var(--danger); display: flex; align-items: center; gap: 5px; min-width: 0; }
+.q-err svg { width: 12px; height: 12px; flex: none; }
+.q-ok { font-size: var(--fs-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------ popovers (Columns, Filter, page size) */
+.popover { position: fixed; z-index: var(--z-popover); background: var(--surface-raised);
+  border: 1px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-popover);
+  padding: 6px; min-width: 230px; max-height: 70vh; overflow: auto; }
+.pop-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em; padding: 3px 6px 6px; }
+.pop-sep { height: 1px; background: var(--border); margin: 5px 2px; }
+.pop-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px; font-size: var(--fs-sm); }
+.pop-row label { flex: none; width: 66px; color: var(--text-secondary); }
+.pop-row select, .pop-row input[type="text"] { flex: 1; min-width: 0; height: 24px; padding: 0 6px;
+  border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface);
+  font-size: var(--fs-sm); color: var(--text-primary); }
+.pop-actions { display: flex; justify-content: flex-end; gap: 6px; padding: 6px 6px 2px; }
+.pop-actions .btn { height: 24px; }
+.col-item { display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 6px; border-radius: 4px;
+  font-size: var(--fs-sm); cursor: default; }
+.col-item:hover { background: var(--surface-hover); }
+.col-item.is-dragging { opacity: 0.4; }
+.col-item.is-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.col-item.is-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.col-item .grab { flex: none; color: var(--text-tertiary); font-size: 10px; letter-spacing: 1px; cursor: grab; }
+.col-item .cname { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 11px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.col-item .ctype { flex: none; font-size: 9px; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.04em; }
+input[type="checkbox"] { accent-color: var(--accent); margin: 0; }
+
+/* ------------------------------------------------ New table / Import sheets */
+.sheet.is-wide { width: 640px; }
+.sheet-scroll { max-height: 54vh; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-2); }
+.sheet .prefix-field { flex: 1; display: flex; align-items: center; height: 26px;
+  border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface); min-width: 0; }
+.sheet .prefix-field.is-invalid { border-color: var(--danger); }
+.sheet .prefix-field .pfx { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary);
+  flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 8px;
+  background: var(--code-bg); border-right: 1px solid var(--border);
+  border-radius: calc(var(--r-control) - 1px) 0 0 calc(var(--r-control) - 1px); }
+.sheet .prefix-field input { flex: 1; min-width: 0; height: 24px; border: 0; background: transparent;
+  outline: none; font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); padding: 0 8px; }
+.field-error { font-size: var(--fs-sm); color: var(--danger); }
+.sheet .note { font-size: var(--fs-sm); color: var(--text-tertiary); line-height: var(--lh-normal); }
+.colspec { display: flex; flex-direction: column; gap: 5px; }
+.colspec-row { display: flex; align-items: center; gap: 6px; }
+.colspec-row input[type="text"] { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border-radius: var(--r-control);
+  border: 1px solid var(--border); background: var(--surface); font-family: var(--font-mono); font-size: 12px;
+  color: var(--text-primary); }
+.colspec-row select { flex: none; width: 116px; height: 26px; padding: 0 6px; border-radius: var(--r-control);
+  border: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sm); color: var(--text-primary); }
+.tchip-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.tchip { appearance: none; -webkit-appearance: none; display: inline-flex; align-items: center; gap: 4px;
+  height: 21px; padding: 0 7px; border: 1px solid var(--border); border-radius: var(--r-full);
+  background: var(--surface); font-size: 10px; color: var(--text-secondary); cursor: default; }
+.tchip:hover { background: var(--surface-hover); }
+.tchip .tc-name { font-family: var(--font-mono); font-size: 11px; color: var(--text-primary); }
+.tchip .tc-type { text-transform: uppercase; letter-spacing: 0.04em; }
+.tchip svg { width: 8px; height: 8px; color: var(--text-tertiary); transform: rotate(90deg); }
+.preview-wrap { border: 1px solid var(--border); border-radius: var(--r-control); overflow: auto; max-height: 172px; }
+table.mini { width: 100%; border-collapse: collapse; font-size: 11px; font-family: var(--font-mono); }
+table.mini th { position: sticky; top: 0; background: var(--surface-raised); text-align: left; padding: 4px 8px;
+  font-size: 10px; font-weight: var(--fw-semibold); font-family: var(--font-ui); color: var(--text-secondary);
+  border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.mini td { padding: 3px 8px; border-bottom: 1px solid var(--border); white-space: nowrap;
+  max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+table.mini tr:last-child td { border-bottom: 0; }
+.file-row { display: flex; align-items: center; gap: var(--sp-2); }
+.file-row .fname { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-secondary);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+input[type="file"] { display: none; }
+
+/* ------------------------------------------------ row detail sheet + JSON tree */
+.detail-grid { display: grid; grid-template-columns: 132px 1fr; gap: 2px var(--sp-3); align-items: baseline; }
+.detail-grid .dk { font-size: var(--fs-sm); color: var(--text-secondary); font-family: var(--font-mono);
+  padding: 4px 0; overflow: hidden; text-overflow: ellipsis; }
+.detail-grid .dv { font-size: var(--fs-md); padding: 4px 0; min-width: 0; overflow-wrap: anywhere; }
+.detail-grid .dv.mono { font-size: 12px; }
+.sheet-head-row { display: flex; align-items: center; gap: var(--sp-2); }
+.sheet-head-row h2 { flex: 1; min-width: 0; }
+.jtree { font-family: var(--font-mono); font-size: 11px; line-height: 17px; background: var(--code-bg);
+  border-radius: var(--r-control); padding: 6px 8px; max-height: 240px; overflow: auto; }
+.jt-head { display: flex; align-items: center; gap: 3px; cursor: default; }
+.jt-head:hover { background: var(--surface-hover); border-radius: var(--r-pill); }
+.jt-disc { flex: none; width: 12px; height: 12px; color: var(--text-tertiary); display: grid; place-items: center; }
+.jt-disc svg { width: 8px; height: 8px; transform: rotate(90deg); transition: transform var(--t-fast) var(--ease); }
+.jt-node.is-closed > .jt-head .jt-disc svg { transform: rotate(0deg); }
+.jt-colon, .jt-brace { color: var(--text-tertiary); }
+.jt-count { color: var(--text-tertiary); font-size: 10px; padding: 0 2px; }
+.jt-kids { padding-left: 13px; }
+.jt-node.is-closed > .jt-kids { display: none; }
+.jt-leaf { display: flex; align-items: center; gap: 3px; }
+.jt-leaf .jt-disc { visibility: hidden; }
 
 [hidden] { display: none !important; }
 </style>
@@ -392,28 +608,88 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
           <div class="detail-panel" id="detailPanel"></div>
         </section>
         <section class="view" id="view-data">
-          <div id="dataListView">
-            <div class="view-toolbar"><span class="count-label">User tables</span></div>
-            <div class="view-body" id="tableListBody"></div>
-          </div>
-          <div id="dataGridView" hidden style="display:flex;flex-direction:column;height:100%;min-height:0;">
-            <div class="view-toolbar">
-              <span class="breadcrumb" id="dataBackBtn">← Data</span>
-              <span class="count-label" id="dataGridTitle"></span>
+          <!-- Data root: the overview is itself a table (sortable, searchable, right-clickable). -->
+          <div class="data-view" id="dataOverview">
+            <div class="view-toolbar data-toolbar">
+              <div class="crumbs"><span class="crumb-static">Data</span></div>
+              <div class="search-field" style="max-width:200px">
+                <span id="ovSearchIcon"></span>
+                <input type="text" id="ovSearch" placeholder="Search tables" aria-label="Search tables">
+              </div>
               <div class="spacer"></div>
-              <button class="popup-btn" id="exportCsvBtn">Export CSV</button>
-              <button class="popup-btn" id="exportJsonBtn">Export JSON</button>
-              <button class="icon-btn is-danger" id="deleteTableBtn" aria-label="Delete table"></button>
+              <span class="count-label" id="ovCount"></span>
+              <button class="btn" id="newTableBtn">New table…</button>
+              <button class="btn" id="importBtn">Import…</button>
             </div>
-            <div class="view-body" style="flex:1;">
-              <table class="data-table" aria-label="Table rows">
+            <div class="dgrid-wrap">
+              <table class="dgrid is-comfortable" id="ovTable" aria-label="User tables">
+                <colgroup id="ovColGroup"></colgroup>
+                <thead><tr id="ovHead"></tr></thead>
+                <tbody id="ovBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <!-- Table view -->
+          <div class="data-view" id="dataTableView" hidden>
+            <div class="view-toolbar data-toolbar">
+              <div class="crumbs">
+                <button class="crumb-link" id="crumbData">Data</button>
+                <span class="crumb-sep">›</span>
+                <button class="crumb-pop" id="crumbTable" aria-haspopup="menu" aria-label="Switch table">
+                  <span class="mono" id="crumbTableName"></span><span class="chev"></span>
+                </button>
+              </div>
+              <span class="crumb-meta" id="crumbMeta"></span>
+              <div class="spacer"></div>
+              <button class="btn" id="deleteTableBtn">Delete table…</button>
+            </div>
+            <div class="view-toolbar data-toolbar" id="gridToolbar">
+              <!-- Query mode replaces this filter group with the SQL editor; the Query toggle itself stays. -->
+              <div class="tb-group" id="tbFilters">
+                <button class="btn" id="filterBtn">Filter</button>
+                <div class="search-field" style="max-width:200px">
+                  <span id="gridSearchIcon"></span>
+                  <input type="text" id="gridSearch" placeholder="Search rows" aria-label="Search rows in this table">
+                </div>
+              </div>
+              <div class="spacer"></div>
+              <button class="popup-btn" id="columnsBtn" aria-haspopup="true"><span>Columns</span><span class="chev"></span></button>
+              <div class="segmented" id="densitySeg" role="group" aria-label="Row density">
+                <button data-value="compact" class="is-active">Compact</button>
+                <button data-value="comfortable">Comfortable</button>
+              </div>
+              <button class="btn" id="queryBtn" aria-pressed="false">Query</button>
+              <button class="popup-btn" id="exportBtn" aria-haspopup="menu"><span>Export</span><span class="chev"></span></button>
+            </div>
+            <div class="qbar" id="queryBar" hidden>
+              <div class="q-wrap">
+                <textarea class="qeditor" id="qEditor" spellcheck="false" aria-label="SQL query"></textarea>
+                <button class="q-grip" id="qGrip" role="separator" aria-orientation="horizontal" aria-label="Resize the query editor" tabindex="0"></button>
+              </div>
+              <div class="q-row">
+                <button class="btn btn-primary" id="qRun">Run</button>
+                <span class="q-hint">⌘↩ / ⌃↩</span>
+                <span class="q-err" id="qError" hidden></span>
+                <span class="q-ok" id="qStatus"></span>
+                <div class="spacer" style="flex:1"></div>
+                <span class="q-hint">Saved queries and dashboards arrive in Phase 2</span>
+              </div>
+            </div>
+            <div class="filter-bar" id="filterBar" hidden></div>
+            <div class="dgrid-wrap" id="gridWrap">
+              <table class="dgrid is-compact" id="grid" aria-label="Table rows">
+                <colgroup id="gridColGroup"></colgroup>
                 <thead><tr id="gridHead"></tr></thead>
                 <tbody id="gridBody"></tbody>
               </table>
             </div>
             <div class="pager">
               <span class="page-label" id="pageLabel"></span>
+              <span class="filtered-note" id="filteredLabel" hidden></span>
+              <button class="popup-btn" id="pageSizeBtn" aria-haspopup="menu"><span id="pageSizeLabel">25</span><span class="chev"></span></button>
               <div class="spacer"></div>
+              <span class="sel-count" id="selLabel" hidden></span>
+              <button class="btn" id="deleteRowsBtn" hidden>Delete rows…</button>
               <button class="btn" id="pagePrev">Prev</button>
               <button class="btn" id="pageNext">Next</button>
             </div>
@@ -523,9 +799,8 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     setTimeout(function () { el.remove(); }, 2600);
   }
 
-  function jsonHTML(v) {
-    var json = JSON.stringify(v, null, 2);
-    var esc = escapeHtml(json);
+  function jsonColor(json) {
+    var esc = escapeHtml(String(json));
     return esc.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\btrue\b|\bfalse\b|\bnull\b|-?\d+\.?\d*(?:[eE][+-]?\d+)?)/g, function (match) {
       var cls = 'json-number';
       if (/^&quot;/.test(match)) { cls = /:$/.test(match) ? 'json-key' : 'json-string'; }
@@ -533,6 +808,14 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
       else if (/null/.test(match)) cls = 'json-null';
       return '<span class="' + cls + '">' + match + '</span>';
     });
+  }
+  function jsonHTML(v) { return jsonColor(JSON.stringify(v, null, 2)); }
+  /** JSON collapsed to one line for a data-grid cell; the disclosure expands it in place. */
+  function jsonInline(v, max) {
+    var s = JSON.stringify(v);
+    if (s === undefined) s = 'null';
+    if (max && s.length > max) s = s.slice(0, max - 1) + '…';
+    return jsonColor(s);
   }
 
   /* ============================================================ device capability helpers */
@@ -589,7 +872,8 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     devices: APP.DEVICES.map(function (d) { return Object.assign({}, d, { state: Object.assign({}, d.state) }); }),
     deviceSearch: '', deviceRoom: 'All', deviceType: 'All', deviceSort: { col: 'name', dir: 1 },
     selectedDeviceId: null, kbdDeviceIndex: 0,
-    dataView: 'grid', selectedTableKey: null, dataSort: { col: 'created_at', dir: -1 }, dataPage: 0, kbdTableIndex: 0,
+    dataView: 'overview', selectedTableKey: null, grid: null,
+    ovSearch: '', ovSort: { col: 'name', dir: 1 }, ovFocusKey: null,
     settingsTab: 'general',
     settings: loadSettings(),
     hkState: 'connected',
@@ -601,17 +885,25 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
   var NURSERY_ID = APP.DEVICES[12].id;   // Nursery Humidifier — always unreachable, never flapped
   var FLAP_ID = APP.DEVICES[6].id;       // Hallway Motion — demo reachability flap
 
-  /* ============================================================ data tables (PRD §9.3) */
+  /* ============================================================ data tables (PRD §9.3)
+     `user_<table>` = (id, data JSON, created_at, updated_at) plus generated indexed columns for the
+     top-level scalar keys of the first row. Here each table carries an explicit column list with a
+     logical type, because the Data tab's filters, sorting and SQL subset are all driven by it. */
   function seededRng(seed) {
     var s = seed % 2147483647; if (s <= 0) s += 2147483646;
     return function () { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
   }
   var CONDITIONS = ['clear sky', 'few clouds', 'overcast clouds', 'light rain', 'partly cloudy', 'broken clouds'];
+  var COL_TYPES = ['text', 'number', 'boolean', 'datetime', 'json'];
+  function col(name, type) { return { name: name, type: type }; }
   var DATA_TABLES = [
     {
       key: 'living_room_readings', label: 'living_room_readings', rowCount: 1842,
       lastWrite: new Date(SIM_START - 60000).toISOString(),
-      scalarCols: ['room', 'motion', 'temperature_c', 'humidity', 'conditions'],
+      createdAt: '2026-06-02T08:12:00-05:00', bytesPerRow: 683,
+      writtenBy: ['evening-motion-lights / store_reading'],
+      columns: [col('id', 'number'), col('created_at', 'datetime'), col('room', 'text'), col('motion', 'boolean'),
+        col('temperature_c', 'number'), col('humidity', 'number'), col('conditions', 'text'), col('data', 'json')],
       genRow: function (i) {
         var rng = seededRng(9001 + i), rowsN = this.rowCount, id = rowsN - i;
         var createdAt = new Date(Date.parse(this.lastWrite) - i * 18 * 60000 - Math.floor(rng() * 240000)).toISOString();
@@ -628,7 +920,10 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     {
       key: 'door_events', label: 'door_events', rowCount: 212,
       lastWrite: new Date(SIM_START - 3 * 3600000).toISOString(),
-      scalarCols: ['device', 'room', 'state'],
+      createdAt: '2026-07-14T21:03:00-05:00', bytesPerRow: 715,
+      writtenBy: ['away-mode / store_door_event'],
+      columns: [col('id', 'number'), col('created_at', 'datetime'), col('device', 'text'), col('room', 'text'),
+        col('state', 'text'), col('data', 'json')],
       genRow: function (i) {
         var rng = seededRng(4001 + i), rowsN = this.rowCount, id = rowsN - i;
         var createdAt = new Date(Date.parse(this.lastWrite) - i * 95 * 60000 - Math.floor(rng() * 500000)).toISOString();
@@ -641,7 +936,10 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     {
       key: 'weather_log', label: 'weather_log', rowCount: 96,
       lastWrite: new Date(SIM_START - 40 * 60000).toISOString(),
-      scalarCols: ['temp_c', 'conditions', 'humidity'],
+      createdAt: '2026-08-30T12:00:00-05:00', bytesPerRow: 660,
+      writtenBy: ['log-sensors-hourly / store_weather', 'evening-motion-lights / log_weather'],
+      columns: [col('id', 'number'), col('created_at', 'datetime'), col('temp_c', 'number'),
+        col('conditions', 'text'), col('humidity', 'number'), col('data', 'json')],
       genRow: function (i) {
         var rng = seededRng(7001 + i), rowsN = this.rowCount, id = rowsN - i;
         var createdAt = new Date(Date.parse(this.lastWrite) - i * 3600000).toISOString();
@@ -650,18 +948,29 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
       }
     }
   ];
-  var rowCache = {};
   function tableRows(table) {
-    if (rowCache[table.key]) return rowCache[table.key];
-    var rows = [];
-    for (var i = 0; i < table.rowCount; i++) rows.push(table.genRow(i));
-    rowCache[table.key] = rows;
-    return rows;
+    if (!table._rows) {
+      var rows = [];
+      for (var i = 0; i < table.rowCount; i++) rows.push(table.genRow(i));
+      table._rows = rows;
+    }
+    return table._rows;
   }
   function findTable(key) { for (var i = 0; i < DATA_TABLES.length; i++) if (DATA_TABLES[i].key === key) return DATA_TABLES[i]; return null; }
-  // Auto-select the first table so the Data tab never opens on an empty pane (mirrors the Flows/Devices default selection).
-  state.selectedTableKey = DATA_TABLES.length ? DATA_TABLES[0].key : null;
-  if (!state.selectedTableKey) state.dataView = 'list';
+  function tableColumn(table, name) {
+    for (var i = 0; i < table.columns.length; i++) if (table.columns[i].name === name) return table.columns[i];
+    return null;
+  }
+  function colType(table, name) { var c = tableColumn(table, name); return c ? c.type : 'text'; }
+  function tableBytes(t) { return t.rowCount * t.bytesPerRow; }
+  function fmtBytes(b) {
+    if (b <= 0) return '0 B';
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return Math.round(b / 1024).toLocaleString() + ' KB';
+    return (b / 1048576).toFixed(1) + ' MB';
+  }
+  function fmtInt(n) { return Number(n).toLocaleString(); }
+  function totalRowCount() { return DATA_TABLES.reduce(function (a, t) { return a + t.rowCount; }, 0); }
 
   /* ============================================================ generic context/popup menu (PRD §11.4) */
   var Menu = (function () {
@@ -1198,107 +1507,1425 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
   }
   function scheduleFlap() { setTimeout(flapCycle, 20000 + Math.random() * 12000); }
 
-  /* ============================================================ Data view (PRD §9.3) */
-  function renderDataView() {
-    if (state.dataView === 'list') { $('#dataListView').hidden = false; $('#dataGridView').hidden = true; renderTableList(); }
-    else { $('#dataListView').hidden = true; $('#dataGridView').hidden = false; renderTableGrid(); }
+  /* ============================================================ Data tab (PRD §9.3, DESIGN §10)
+     Overview = a table of tables. Table view = filters + multi-sort + column control + query mode.
+     Everything is read-only except New table / Import / Rename / Delete (row and table). */
+
+  var TYPE_TAG = { text: 'str', number: 'num', boolean: 'bool', datetime: 'ts', json: 'json' };
+  var DEFAULT_W = { number: 96, text: 150, boolean: 84, datetime: 172, json: 340 };
+  var PAGE_SIZES = [25, 50, 100, 500];
+
+  /* ---------------------------------------------------------------- operators per column type */
+  var OPS = {
+    text: [['is', 'is'], ['is_not', 'is not'], ['contains', 'contains'], ['starts', 'starts with'],
+      ['empty', 'is empty'], ['not_empty', 'is not empty']],
+    number: [['eq', '='], ['ne', '≠'], ['gt', '>'], ['ge', '≥'], ['lt', '<'], ['le', '≤'], ['between', 'between']],
+    boolean: [['is_true', 'is true'], ['is_false', 'is false']],
+    datetime: [['before', 'before'], ['after', 'after'], ['between', 'between'], ['last24', 'last 24 h'], ['last7d', 'last 7 d']],
+    json: [['key_exists', 'key exists']]
+  };
+  var NO_VALUE_OPS = { empty: 1, not_empty: 1, is_true: 1, is_false: 1, last24: 1, last7d: 1 };
+  function opLabel(type, op) {
+    var list = OPS[type] || OPS.text;
+    for (var i = 0; i < list.length; i++) if (list[i][0] === op) return list[i][1];
+    return op;
   }
-  function renderTableList() {
-    var wrap = $('#tableListBody'); wrap.innerHTML = '';
-    if (!DATA_TABLES.length) { wrap.innerHTML = '<p class="hint" style="padding:var(--sp-4);color:var(--text-tertiary);">No user tables yet.</p>'; return; }
-    DATA_TABLES.forEach(function (t, i) {
-      var row = document.createElement('div');
-      row.className = 'table-list-row' + (i === state.kbdTableIndex ? ' is-kbd-active' : '');
-      row.tabIndex = -1;
-      row.innerHTML = '<span>' + APP.ICONS.data + '</span>' +
-        '<div class="t-info"><div class="t-name mono">' + escapeHtml(t.label) + '</div>' +
-        '<div class="t-meta">' + t.rowCount.toLocaleString() + ' rows · last write ' + escapeHtml(timeAgo(t.lastWrite)) + '</div></div>' +
-        '<button class="icon-btn is-danger" aria-label="Delete ' + escapeHtml(t.label) + '">' + TRASH_ICON + '</button>';
-      row.addEventListener('click', function (e) { if (e.target.closest('button')) return; state.kbdTableIndex = i; openTable(t.key); });
-      row.querySelector('button').addEventListener('click', function (e) { e.stopPropagation(); deleteTableConfirm(t); });
-      wrap.appendChild(row);
+  function opTakesValue(op) { return !NO_VALUE_OPS[op]; }
+  function opTakesTwo(op) { return op === 'between'; }
+
+  function asText(v) { return v === null || v === undefined ? '' : (typeof v === 'object' ? JSON.stringify(v) : String(v)); }
+  function parseWhen(s) { var t = Date.parse(s); return isNaN(t) ? null : t; }
+
+  function matchFilter(row, f) {
+    var v = row[f.col], s = asText(v).toLowerCase(), q = String(f.value || '').toLowerCase();
+    switch (f.op) {
+      case 'is': return s === q;
+      case 'is_not': return s !== q;
+      case 'contains': return s.indexOf(q) !== -1;
+      case 'starts': return s.lastIndexOf(q, 0) === 0;
+      case 'empty': return s === '';
+      case 'not_empty': return s !== '';
+      case 'eq': return Number(v) === Number(f.value);
+      case 'ne': return Number(v) !== Number(f.value);
+      case 'gt': return Number(v) > Number(f.value);
+      case 'ge': return Number(v) >= Number(f.value);
+      case 'lt': return Number(v) < Number(f.value);
+      case 'le': return Number(v) <= Number(f.value);
+      case 'between': {
+        if (f.type === 'datetime') {
+          var tv = parseWhen(v), a = parseWhen(f.value), b = parseWhen(f.value2);
+          if (tv === null || a === null || b === null) return false;
+          return tv >= Math.min(a, b) && tv <= Math.max(a, b);
+        }
+        var n = Number(v), lo = Number(f.value), hi = Number(f.value2);
+        return n >= Math.min(lo, hi) && n <= Math.max(lo, hi);
+      }
+      case 'is_true': return v === true;
+      case 'is_false': return v === false;
+      case 'before': { var t1 = parseWhen(v), r1 = parseWhen(f.value); return t1 !== null && r1 !== null && t1 < r1; }
+      case 'after': { var t2 = parseWhen(v), r2 = parseWhen(f.value); return t2 !== null && r2 !== null && t2 > r2; }
+      case 'last24': { var t3 = parseWhen(v); return t3 !== null && simNow() - t3 <= 86400000; }
+      case 'last7d': { var t4 = parseWhen(v); return t4 !== null && simNow() - t4 <= 7 * 86400000; }
+      case 'key_exists': return !!v && typeof v === 'object' && Object.prototype.hasOwnProperty.call(v, f.value);
+    }
+    return true;
+  }
+  function filterChipText(f) {
+    var val = '';
+    if (opTakesTwo(f.op)) val = f.value + ' … ' + f.value2;
+    else if (opTakesValue(f.op)) val = f.value;
+    return { col: f.col, op: opLabel(f.type, f.op), val: val };
+  }
+
+  function cmpVal(a, b, type) {
+    if (type === 'datetime') { a = Date.parse(a) || 0; b = Date.parse(b) || 0; }
+    else if (type === 'number') { a = Number(a); b = Number(b); if (isNaN(a)) a = -Infinity; if (isNaN(b)) b = -Infinity; }
+    else if (type === 'boolean') { a = a === true ? 1 : 0; b = b === true ? 1 : 0; }
+    else { a = asText(a).toLowerCase(); b = asText(b).toLowerCase(); }
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  /* ---------------------------------------------------------------- per-table grid state */
+  function defaultWidth(table, name) {
+    if (name === 'id') return 70;
+    return DEFAULT_W[colType(table, name)] || 150;
+  }
+  function defaultSql(table) {
+    if (table.key === 'living_room_readings') {
+      return 'SELECT id, created_at, temperature_c, humidity\nFROM user_living_room_readings\nWHERE motion = true ORDER BY created_at DESC LIMIT 100';
+    }
+    var order = tableColumn(table, 'created_at') ? 'created_at' : 'id';
+    return 'SELECT *\nFROM user_' + table.key + '\nORDER BY ' + order + ' DESC LIMIT 100';
+  }
+  function newGridState(table) {
+    var g = {
+      sort: [{ col: tableColumn(table, 'created_at') ? 'created_at' : 'id', dir: -1 }],
+      filters: [], search: '',
+      cols: table.columns.map(function (c) { return { name: c.name, visible: true }; }),
+      widths: {}, pinId: true, density: 'compact',
+      page: 0, pageSize: 25, exportScope: 'filtered',
+      sel: {}, focusId: null, anchorId: null, expanded: {},
+      qHeight: 68,
+      query: { on: false, sql: defaultSql(table), error: '', result: null, ms: 0 },
+      viewRows: [], pageRows: []
+    };
+    table.columns.forEach(function (c) { g.widths[c.name] = defaultWidth(table, c.name); });
+    return g;
+  }
+  function curTable() { return findTable(state.selectedTableKey); }
+  function sortIndex(g, name) { for (var i = 0; i < g.sort.length; i++) if (g.sort[i].col === name) return i; return -1; }
+
+  function gridColumns(table, g) {
+    if (g.query.on) return g.query.result ? g.query.result.cols.slice() : [];
+    return g.cols.filter(function (c) { return c.visible; }).map(function (c) { return c.name; });
+  }
+  function rowSearchText(table, r) {
+    if (r.__txt === undefined) {
+      r.__txt = table.columns.map(function (c) { return asText(r[c.name]); }).join('  ').toLowerCase();
+    }
+    return r.__txt;
+  }
+  function gridRows(table, g) {
+    if (g.query.on) return g.query.result ? g.query.result.rows.slice() : [];
+    var rows = tableRows(table);
+    if (g.filters.length) {
+      rows = rows.filter(function (r) {
+        for (var i = 0; i < g.filters.length; i++) if (!matchFilter(r, g.filters[i])) return false;
+        return true;
+      });
+    }
+    var q = g.search.trim().toLowerCase();
+    if (q) rows = rows.filter(function (r) { return rowSearchText(table, r).indexOf(q) !== -1; });
+    return rows === tableRows(table) ? rows.slice() : rows;
+  }
+  function sortRows(table, g, rows) {
+    if (!g.sort.length) return rows;
+    var keys = g.sort.map(function (s) { return { col: s.col, dir: s.dir, type: colType(table, s.col) }; });
+    return rows.sort(function (a, b) {
+      for (var i = 0; i < keys.length; i++) {
+        var c = cmpVal(a[keys[i].col], b[keys[i].col], keys[i].type) * keys[i].dir;
+        if (c) return c;
+      }
+      return a.id - b.id;
     });
   }
-  function openTable(key) { state.selectedTableKey = key; state.dataView = 'grid'; state.dataPage = 0; state.dataSort = { col: 'created_at', dir: -1 }; renderDataView(); }
-  function backToTableList() { state.dataView = 'list'; renderDataView(); }
-  function deleteTableConfirm(t) {
+  function isFiltered(g) { return !g.query.on && (g.filters.length > 0 || g.search.trim() !== ''); }
+  function selectedRows() {
+    var g = state.grid; if (!g) return [];
+    return g.viewRows.filter(function (r) { return g.sel[r.id]; });
+  }
+
+  /* ---------------------------------------------------------------- generic popover */
+  var Popover = (function () {
+    var el = null;
+    function isOpen() { return !!el; }
+    function open(node, rect, align) {
+      close();
+      el = document.createElement('div'); el.className = 'popover';
+      el.appendChild(node);
+      document.body.appendChild(el);
+      var r = el.getBoundingClientRect();
+      var left = align === 'right' ? rect.right - r.width : rect.left;
+      el.style.left = Math.max(8, Math.min(left, window.innerWidth - r.width - 8)) + 'px';
+      el.style.top = Math.max(8, Math.min(rect.bottom + 4, window.innerHeight - r.height - 8)) + 'px';
+      setTimeout(function () { document.addEventListener('mousedown', outside); }, 0);
+      return el;
+    }
+    function close() {
+      if (!el) return;
+      document.removeEventListener('mousedown', outside);
+      el.remove(); el = null;
+    }
+    function outside(e) { if (el && !el.contains(e.target)) close(); }
+    return { open: open, close: close, isOpen: isOpen };
+  })();
+
+  /* ---------------------------------------------------------------- Data view router */
+  function renderDataView() {
+    if (state.dataView !== 'table' || !curTable()) {
+      state.dataView = 'overview';
+      $('#dataOverview').hidden = false; $('#dataTableView').hidden = true;
+      renderOverview();
+    } else {
+      $('#dataOverview').hidden = true; $('#dataTableView').hidden = false;
+      renderTableView();
+    }
+  }
+  function openTable(key) {
+    var t = findTable(key); if (!t) return;
+    state.selectedTableKey = key;
+    state.dataView = 'table';
+    state.grid = newGridState(t);
+    renderDataView();
+  }
+  function backToOverview() { state.dataView = 'overview'; renderDataView(); }
+
+  /* ---------------------------------------------------------------- overview (a real table) */
+  var OV_COLS = [
+    { key: 'name', label: 'Name', w: 230 },
+    { key: 'rows', label: 'Rows', w: 92, num: true },
+    { key: 'size', label: 'Size', w: 92, num: true },
+    { key: 'lastWrite', label: 'Last write', w: 152 },
+    { key: 'created', label: 'Created', w: 132 },
+    { key: 'writtenBy', label: 'Written by', w: 320 }
+  ];
+  function ovValue(t, key) {
+    switch (key) {
+      case 'name': return t.label;
+      case 'rows': return t.rowCount;
+      case 'size': return tableBytes(t);
+      case 'lastWrite': return t.lastWrite ? Date.parse(t.lastWrite) : 0;
+      case 'created': return t.createdAt ? Date.parse(t.createdAt) : 0;
+      case 'writtenBy': return (t.writtenBy || []).join(', ');
+    }
+    return '';
+  }
+  function overviewTables() {
+    var q = state.ovSearch.trim().toLowerCase();
+    var list = DATA_TABLES.filter(function (t) {
+      if (!q) return true;
+      return (t.label + ' ' + (t.writtenBy || []).join(' ')).toLowerCase().indexOf(q) !== -1;
+    });
+    var s = state.ovSort;
+    return list.slice().sort(function (a, b) {
+      var av = ovValue(a, s.col), bv = ovValue(b, s.col);
+      if (typeof av === 'string') { av = av.toLowerCase(); bv = String(bv).toLowerCase(); }
+      return (av < bv ? -1 : av > bv ? 1 : 0) * s.dir;
+    });
+  }
+  function renderOverview() {
+    var list = overviewTables();
+    $('#ovCount').innerHTML = '<span class="num">' + fmtInt(DATA_TABLES.length) + '</span> table' +
+      (DATA_TABLES.length === 1 ? '' : 's') + ' · <span class="num">' + fmtInt(totalRowCount()) + '</span> rows';
+    $('#ovColGroup').innerHTML = OV_COLS.map(function (c) { return '<col style="width:' + c.w + 'px">'; }).join('');
+    $('#ovHead').innerHTML = OV_COLS.map(function (c) {
+      var on = state.ovSort.col === c.key;
+      return '<th data-ov="' + c.key + '" scope="col" class="' + (c.num ? 'num ' : '') + (on ? 'is-sorted' : '') + '"' +
+        ' aria-sort="' + (on ? (state.ovSort.dir === 1 ? 'ascending' : 'descending') : 'none') + '">' +
+        '<div class="th-inner"><span class="th-label">' + c.label + '</span>' +
+        (on ? '<span class="th-sort">' + (state.ovSort.dir === 1 ? '▲' : '▼') + '</span>' : '') + '</div></th>';
+    }).join('');
+    var body = $('#ovBody');
+    if (!list.length) {
+      body.innerHTML = '<tr class="is-empty"><td colspan="' + OV_COLS.length + '">' +
+        (DATA_TABLES.length ? 'No table matches “' + escapeHtml(state.ovSearch) + '”.'
+          : 'No user tables yet. A Store action creates one on its first write — or use New table….') + '</td></tr>';
+      return;
+    }
+    body.innerHTML = list.map(function (t) {
+      var writers = (t.writtenBy || []);
+      return '<tr data-key="' + escapeHtml(t.key) + '"' + (t.key === state.ovFocusKey ? ' class="is-focus"' : '') + '>' +
+        '<td class="mono">' + escapeHtml(t.label) + '</td>' +
+        '<td class="num mono">' + fmtInt(t.rowCount) + '</td>' +
+        '<td class="num mono">' + escapeHtml(fmtBytes(tableBytes(t))) + '</td>' +
+        '<td>' + escapeHtml(t.lastWrite ? timeAgo(t.lastWrite) : '—') + '</td>' +
+        '<td>' + escapeHtml(t.createdAt ? new Date(t.createdAt).toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }) : '—') + '</td>' +
+        '<td class="mono" title="' + escapeHtml(writers.join(', ')) + '">' + (writers.length ? escapeHtml(writers.join(', ')) : '—') + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+  function overviewMenu(t, x, y) {
+    Menu.open([
+      { label: 'Open', action: function () { openTable(t.key); } },
+      { label: 'Export…', action: function () { openExportSheet(t); } },
+      { label: 'Rename', action: function () { openRenameSheet(t); } },
+      { sep: true },
+      { label: 'Delete…', danger: true, action: function () { deleteTableConfirm(t); } }
+    ], x, y);
+  }
+
+  /* ---------------------------------------------------------------- table view */
+  function renderTableView() {
+    var table = curTable(); if (!table) { backToOverview(); return; }
+    var g = state.grid;
+    $('#crumbTableName').textContent = table.label;
+    $('#crumbMeta').textContent = fmtInt(table.rowCount) + ' rows · ' + fmtBytes(tableBytes(table)) +
+      ' · last write ' + (table.lastWrite ? timeAgo(table.lastWrite) : 'never');
+    $('#tbFilters').hidden = g.query.on;
+    $('#columnsBtn').hidden = g.query.on;
+    $('#queryBar').hidden = !g.query.on;
+    $('#queryBtn').classList.toggle('is-on', g.query.on);
+    $('#queryBtn').setAttribute('aria-pressed', g.query.on ? 'true' : 'false');
+    $('#gridSearch').value = g.search;
+    $all('#densitySeg button').forEach(function (b) { b.classList.toggle('is-active', b.dataset.value === g.density); });
+    renderFilterBar();
+    if (g.query.on) {
+      $('#qEditor').value = g.query.sql;
+      $('#qEditor').style.setProperty('--q-h', g.qHeight + 'px');
+      renderQueryStatus();
+    }
+    renderGrid();
+  }
+  function renderFilterBar() {
+    var g = state.grid, bar = $('#filterBar');
+    if (g.query.on || !g.filters.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+    bar.hidden = false;
+    bar.innerHTML = '<span class="fb-label">Filters</span>' + g.filters.map(function (f, i) {
+      var p = filterChipText(f);
+      return '<span class="fchip" data-fidx="' + i + '" title="Click to edit">' +
+        '<span class="fc-col">' + escapeHtml(p.col) + '</span>' +
+        '<span class="fc-op">' + escapeHtml(p.op) + '</span>' +
+        (p.val !== '' ? '<span class="fc-val">' + escapeHtml(p.val) + '</span>' : '') +
+        '<button class="fc-x" data-fdel="' + i + '" aria-label="Remove this filter">' + APP.ICONS.x + '</button></span>';
+    }).join('') + '<button class="linkbtn" id="clearFiltersBtn" type="button">Clear all</button>';
+  }
+
+  function renderGrid() {
+    var table = curTable(); if (!table) return;
+    var g = state.grid;
+    var cols = gridColumns(table, g);
+    var rows = sortRows(table, g, gridRows(table, g));
+    g.viewRows = rows;
+    var totalPages = Math.max(1, Math.ceil(rows.length / g.pageSize));
+    g.page = Math.max(0, Math.min(g.page, totalPages - 1));
+    var start = g.page * g.pageSize;
+    g.pageRows = rows.slice(start, start + g.pageSize);
+
+    var pinned = (g.pinId && cols[0] === 'id') ? 'id' : null;
+    $('#gridColGroup').innerHTML = cols.map(function (c) {
+      return '<col style="width:' + (g.widths[c] || defaultWidth(table, c)) + 'px">';
+    }).join('');
+    $('#gridHead').innerHTML = cols.map(function (c) {
+      var t = colType(table, c), si = sortIndex(g, c);
+      return '<th data-col="' + escapeHtml(c) + '" scope="col" class="' +
+        (t === 'number' ? 'num ' : '') + (si >= 0 ? 'is-sorted ' : '') + (pinned === c ? 'is-pinned' : '') + '"' +
+        ' title="' + escapeHtml(c + ' · ' + t + ' — click to sort, ⇧click to add a secondary sort') + '"' +
+        ' aria-sort="' + (si === 0 ? (g.sort[0].dir === 1 ? 'ascending' : 'descending') : 'none') + '">' +
+        '<div class="th-inner"><span class="th-label">' + escapeHtml(c) + '</span>' +
+        '<span class="th-type">' + (TYPE_TAG[t] || t) + '</span>' +
+        (si >= 0 ? '<span class="th-sort">' + (g.sort[si].dir === 1 ? '▲' : '▼') + '</span>' : '') +
+        (si >= 0 && g.sort.length > 1 ? '<span class="th-ord">' + (si + 1) + '</span>' : '') +
+        '</div><button class="col-grip" data-grip="' + escapeHtml(c) + '" tabindex="-1" aria-hidden="true"></button></th>';
+    }).join('');
+
+    var grid = $('#grid');
+    grid.classList.toggle('is-compact', g.density === 'compact');
+    grid.classList.toggle('is-comfortable', g.density === 'comfortable');
+
+    if (!g.pageRows.length) {
+      $('#gridBody').innerHTML = '<tr class="is-empty"><td colspan="' + Math.max(1, cols.length) + '">' +
+        (g.query.on ? (g.query.error ? 'The query did not run.' : 'No rows returned.')
+          : isFiltered(g) ? 'No row matches the current filters.' : 'This table has no rows yet.') + '</td></tr>';
+    } else {
+      $('#gridBody').innerHTML = g.pageRows.map(function (r) {
+        var cls = (g.sel[r.id] ? 'is-selected ' : '') + (g.focusId === r.id ? 'is-focus' : '');
+        return '<tr data-id="' + r.id + '"' + (cls.trim() ? ' class="' + cls.trim() + '"' : '') +
+          ' aria-selected="' + (g.sel[r.id] ? 'true' : 'false') + '">' +
+          cols.map(function (c) { return cellHTML(table, g, r, c, pinned === c); }).join('') + '</tr>';
+      }).join('');
+    }
+    renderPager(table, g, rows, start);
+  }
+  function cellHTML(table, g, r, c, pinned) {
+    var t = colType(table, c), v = r[c], pin = pinned ? ' is-pinned' : '';
+    if (t === 'json') {
+      var open = !!g.expanded[r.id];
+      return '<td class="dg-json' + pin + '"><div class="jcell">' +
+        '<button class="jdisc' + (open ? ' is-open' : '') + '" data-disc="' + r.id + '" aria-expanded="' + open +
+        '" aria-label="' + (open ? 'Collapse' : 'Expand') + ' JSON">' + APP.ICONS.chevron + '</button>' +
+        (open ? '<pre class="jpre">' + jsonHTML(v) + '</pre>'
+          : '<span class="jone">' + jsonInline(v, 180) + '</span>') +
+        '<button class="linkbtn jcopy" type="button" data-jcopy="' + r.id + '" title="Copy this row as pretty-printed JSON">Copy JSON</button>' +
+        '</div></td>';
+    }
+    if (t === 'datetime') return '<td class="mono' + pin + '">' + escapeHtml(fmtWhen(v)) + '</td>';
+    if (t === 'number') return '<td class="num' + (c === 'id' ? ' mono' : '') + pin + '">' + escapeHtml(v === null || v === undefined ? '—' : String(v)) + '</td>';
+    if (t === 'boolean') return '<td class="mono' + pin + '">' + (v === true ? 'true' : v === false ? 'false' : '—') + '</td>';
+    return '<td' + (pin ? ' class="is-pinned"' : '') + '>' + escapeHtml(v === null || v === undefined || v === '' ? '—' : String(v)) + '</td>';
+  }
+  function renderPager(table, g, rows, start) {
+    var shown = g.pageRows.length;
+    $('#pageLabel').textContent = shown
+      ? fmtInt(start + 1) + '–' + fmtInt(start + shown) + ' of ' + fmtInt(rows.length)
+      : '0 of ' + fmtInt(rows.length);
+    var fl = $('#filteredLabel');
+    if (isFiltered(g)) { fl.hidden = false; fl.textContent = '(filtered from ' + fmtInt(table.rowCount) + ')'; }
+    else { fl.hidden = true; fl.textContent = ''; }
+    $('#pageSizeLabel').textContent = String(g.pageSize);
+    var totalPages = Math.max(1, Math.ceil(rows.length / g.pageSize));
+    $('#pagePrev').disabled = g.page === 0;
+    $('#pageNext').disabled = g.page >= totalPages - 1;
+    var n = selectedRows().length;
+    $('#selLabel').hidden = n === 0;
+    $('#selLabel').textContent = fmtInt(n) + ' selected';
+    $('#deleteRowsBtn').hidden = n === 0;
+  }
+
+  /* ---------------------------------------------------------------- header sort + column resize */
+  function onHeaderClick(name, shift) {
+    var g = state.grid, i = sortIndex(g, name);
+    if (shift) {
+      if (i >= 0) g.sort[i].dir *= -1;
+      else g.sort.push({ col: name, dir: 1 });
+    } else if (i === 0 && g.sort.length === 1) {
+      g.sort[0].dir *= -1;
+    } else {
+      g.sort = [{ col: name, dir: 1 }];
+    }
+    g.page = 0; renderGrid();
+  }
+  function startColResize(grip, startX, name) {
+    var g = state.grid, table = curTable();
+    var startW = g.widths[name] || defaultWidth(table, name), pend = startW, raf = 0;
+    var idx = gridColumns(table, g).indexOf(name);
+    var colEl = $('#gridColGroup').children[idx];
+    grip.classList.add('is-dragging');
+    document.body.classList.add('is-col-resizing');
+    function mv(ev) {
+      pend = Math.max(52, Math.min(760, startW + (ev.clientX - startX)));
+      if (raf) return;
+      raf = requestAnimationFrame(function () { raf = 0; if (colEl) colEl.style.width = pend + 'px'; });
+    }
+    function up() {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      g.widths[name] = pend;
+      if (colEl) colEl.style.width = pend + 'px';
+      grip.classList.remove('is-dragging');
+      document.body.classList.remove('is-col-resizing');
+      document.removeEventListener('mousemove', mv);
+      document.removeEventListener('mouseup', up);
+    }
+    document.addEventListener('mousemove', mv);
+    document.addEventListener('mouseup', up);
+  }
+
+  /* ---------------------------------------------------------------- selection */
+  function onRowMouseDown(e, id) {
+    var g = state.grid;
+    id = Number(id);
+    var ids = g.pageRows.map(function (r) { return r.id; });
+    if (e.shiftKey) {
+      var a = ids.indexOf(g.anchorId); var b = ids.indexOf(id);
+      if (a === -1) a = b;
+      g.sel = {};
+      for (var i = Math.min(a, b); i <= Math.max(a, b); i++) g.sel[ids[i]] = true;
+      g.focusId = id;
+    } else if (e.metaKey || e.ctrlKey) {
+      if (g.sel[id]) delete g.sel[id]; else g.sel[id] = true;
+      g.anchorId = id; g.focusId = id;
+    } else {
+      g.sel = {}; g.sel[id] = true; g.anchorId = id; g.focusId = id;
+    }
+    renderGrid();
+  }
+  function selectAllOnPage() {
+    var g = state.grid;
+    g.sel = {};
+    g.pageRows.forEach(function (r) { g.sel[r.id] = true; });
+    if (g.pageRows.length) { g.anchorId = g.pageRows[0].id; g.focusId = g.pageRows[g.pageRows.length - 1].id; }
+    renderGrid();
+  }
+  function rowsToCsv(table, g, rows) {
+    var cols = gridColumns(table, g);
+    if (!cols.length) cols = table.columns.map(function (c) { return c.name; });
+    var out = [cols.join(',')];
+    rows.forEach(function (r) {
+      out.push(cols.map(function (c) {
+        var s = asText(r[c]);
+        if (/[",\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+        return s;
+      }).join(','));
+    });
+    return out.join('\n');
+  }
+  function copySelectionAsCsv() {
+    var table = curTable(), g = state.grid;
+    var rows = selectedRows();
+    if (!rows.length && g.focusId !== null) rows = g.pageRows.filter(function (r) { return r.id === g.focusId; });
+    if (!rows.length) { toast('Nothing selected'); return; }
+    copyToClipboard(rowsToCsv(table, g, rows), function () {});
+    toast('Copied ' + fmtInt(rows.length) + ' row' + (rows.length === 1 ? '' : 's') + ' as CSV');
+  }
+  function deleteSelectedRows() {
+    var table = curTable(), g = state.grid, rows = selectedRows();
+    if (!rows.length) return;
     openConfirm({
-      title: 'Delete “' + t.label + '”?', body: 'This permanently deletes all ' + t.rowCount.toLocaleString() + ' rows. This cannot be undone.',
+      title: 'Delete ' + fmtInt(rows.length) + (rows.length === 1 ? ' row?' : ' rows?'),
+      body: 'This permanently removes the selected row' + (rows.length === 1 ? '' : 's') + ' from user_' + table.key + '. This cannot be undone.',
       confirmLabel: 'Delete', danger: true,
       onConfirm: function () {
-        var idx = DATA_TABLES.indexOf(t); DATA_TABLES.splice(idx, 1);
-        if (state.selectedTableKey === t.key) {
-          if (DATA_TABLES.length) { state.selectedTableKey = DATA_TABLES[Math.min(idx, DATA_TABLES.length - 1)].key; state.dataView = 'grid'; state.dataPage = 0; renderDataView(); }
-          else { state.selectedTableKey = null; backToTableList(); }
-        } else renderDataView();
+        var kill = {}; rows.forEach(function (r) { kill[r.id] = true; });
+        table._rows = tableRows(table).filter(function (r) { return !kill[r.id]; });
+        table.rowCount = table._rows.length;
+        g.sel = {}; g.focusId = null; g.anchorId = null;
+        if (g.query.on) runCurrentQuery(false);
+        renderTableView();
+        toast('Deleted ' + fmtInt(rows.length) + ' row' + (rows.length === 1 ? '' : 's'));
+      }
+    });
+  }
+
+  /* ---------------------------------------------------------------- keyboard in the grid */
+  function focusRow(delta, where) {
+    var g = state.grid, ids = g.pageRows.map(function (r) { return r.id; });
+    if (!ids.length) return;
+    var i = ids.indexOf(g.focusId); if (i === -1) i = 0;
+    var n = where === 'home' ? 0 : where === 'end' ? ids.length - 1 : Math.max(0, Math.min(ids.length - 1, i + delta));
+    g.focusId = ids[n];
+    renderGrid();
+    var tr = $('#gridBody tr[data-id="' + g.focusId + '"]');
+    if (tr) tr.scrollIntoView({ block: 'nearest' });
+  }
+  function handleGridKey(e) {
+    var g = state.grid, mod = e.metaKey || e.ctrlKey;
+    if (mod && (e.key === 'c' || e.key === 'C')) { e.preventDefault(); copySelectionAsCsv(); return true; }
+    if (mod && (e.key === 'a' || e.key === 'A')) { e.preventDefault(); selectAllOnPage(); return true; }
+    if (mod) return false;
+    switch (e.key) {
+      case 'ArrowDown': e.preventDefault(); focusRow(1); return true;
+      case 'ArrowUp': e.preventDefault(); focusRow(-1); return true;
+      case 'PageDown': e.preventDefault(); focusRow(10); return true;
+      case 'PageUp': e.preventDefault(); focusRow(-10); return true;
+      case 'Home': e.preventDefault(); focusRow(0, 'home'); return true;
+      case 'End': e.preventDefault(); focusRow(0, 'end'); return true;
+      case ' ':
+        e.preventDefault();
+        if (g.focusId !== null) { if (g.sel[g.focusId]) delete g.sel[g.focusId]; else g.sel[g.focusId] = true; renderGrid(); }
+        return true;
+      case 'Enter': {
+        e.preventDefault();
+        var r = g.pageRows.filter(function (x) { return x.id === g.focusId; })[0] || g.pageRows[0];
+        if (r) openRowDetail(r);
+        return true;
+      }
+      case 'Backspace': case 'Delete':
+        if (selectedRows().length) { e.preventDefault(); deleteSelectedRows(); return true; }
+        return false;
+    }
+    return false;
+  }
+
+  /* ---------------------------------------------------------------- Filter popover */
+  function openFilterPopover(rect, editIdx) {
+    var table = curTable(), g = state.grid;
+    var editable = table.columns.filter(function (c) { return c.name !== 'id'; });
+    if (!editable.length) editable = table.columns;
+    var f = editIdx === undefined ? null : g.filters[editIdx];
+    var cur = f ? { col: f.col, op: f.op, value: f.value || '', value2: f.value2 || '' }
+      : { col: editable[0].name, op: (OPS[editable[0].type] || OPS.text)[0][0], value: '', value2: '' };
+    var node = document.createElement('div');
+    function draw() {
+      var type = colType(table, cur.col);
+      var ops = OPS[type] || OPS.text;
+      if (!ops.some(function (o) { return o[0] === cur.op; })) cur.op = ops[0][0];
+      node.innerHTML = '<div class="pop-title">' + (f ? 'Edit filter' : 'Add filter') + '</div>' +
+        '<div class="pop-row"><label for="flCol">Column</label><select id="flCol">' +
+        editable.map(function (c) {
+          return '<option value="' + escapeHtml(c.name) + '"' + (c.name === cur.col ? ' selected' : '') + '>' +
+            escapeHtml(c.name) + ' · ' + (TYPE_TAG[c.type] || c.type) + '</option>';
+        }).join('') + '</select></div>' +
+        '<div class="pop-row"><label for="flOp">Operator</label><select id="flOp">' +
+        ops.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur.op ? ' selected' : '') + '>' + escapeHtml(o[1]) + '</option>'; }).join('') +
+        '</select></div>' +
+        (opTakesValue(cur.op) ? '<div class="pop-row"><label for="flVal">' + (type === 'json' ? 'Key' : 'Value') + '</label>' +
+          '<input type="text" id="flVal" value="' + escapeHtml(cur.value) + '" placeholder="' + escapeHtml(valuePlaceholder(type)) + '" spellcheck="false"></div>' : '') +
+        (opTakesTwo(cur.op) ? '<div class="pop-row"><label for="flVal2">and</label>' +
+          '<input type="text" id="flVal2" value="' + escapeHtml(cur.value2) + '" placeholder="' + escapeHtml(valuePlaceholder(type)) + '" spellcheck="false"></div>' : '') +
+        '<div class="pop-actions"><button class="btn" data-act="cancel">Cancel</button>' +
+        '<button class="btn btn-primary" data-act="apply">' + (f ? 'Update' : 'Add filter') + '</button></div>';
+      $('#flCol', node).addEventListener('change', function (ev) { cur.col = ev.target.value; cur.op = ''; draw(); });
+      $('#flOp', node).addEventListener('change', function (ev) { cur.op = ev.target.value; draw(); });
+      var v1 = $('#flVal', node); if (v1) v1.addEventListener('input', function (ev) { cur.value = ev.target.value; });
+      var v2 = $('#flVal2', node); if (v2) v2.addEventListener('input', function (ev) { cur.value2 = ev.target.value; });
+      node.querySelector('[data-act="cancel"]').addEventListener('click', function () { Popover.close(); });
+      node.querySelector('[data-act="apply"]').addEventListener('click', function () {
+        var out = { col: cur.col, op: cur.op, type: colType(table, cur.col), value: cur.value, value2: cur.value2 };
+        if (editIdx === undefined) g.filters.push(out); else g.filters[editIdx] = out;
+        g.page = 0; g.sel = {};
+        Popover.close();
+        renderTableView();
+      });
+      if (v1) setTimeout(function () { v1.focus(); v1.select(); }, 0);
+    }
+    draw();
+    Popover.open(node, rect, 'left');
+  }
+  function valuePlaceholder(type) {
+    if (type === 'number') return '21.5';
+    if (type === 'datetime') return '2026-09-18';
+    if (type === 'json') return 'observed_at';
+    return 'Living Room';
+  }
+
+  /* ---------------------------------------------------------------- Columns popover */
+  function openColumnsPopover(rect) {
+    var table = curTable(), g = state.grid;
+    var node = document.createElement('div');
+    var dragFrom = -1;
+    function draw() {
+      node.innerHTML = '<div class="pop-title">Columns</div>' +
+        '<div id="colList">' + g.cols.map(function (c, i) {
+          return '<div class="col-item" data-i="' + i + '" draggable="true">' +
+            '<span class="grab" aria-hidden="true">⋮⋮</span>' +
+            '<input type="checkbox" id="cchk' + i + '" data-chk="' + i + '"' + (c.visible ? ' checked' : '') + '>' +
+            '<label class="cname" for="cchk' + i + '">' + escapeHtml(c.name) + '</label>' +
+            '<span class="ctype">' + (TYPE_TAG[colType(table, c.name)] || '') + '</span></div>';
+        }).join('') + '</div>' +
+        '<div class="pop-sep"></div>' +
+        '<div class="col-item"><span class="grab" style="visibility:hidden" aria-hidden="true">⋮⋮</span>' +
+        '<input type="checkbox" id="pinIdChk"' + (g.pinId ? ' checked' : '') + '>' +
+        '<label class="cname" for="pinIdChk" style="font-family:var(--font-ui);font-size:var(--fs-sm)">Pin id</label></div>' +
+        '<div class="pop-actions"><button class="btn" data-act="all">Show all</button>' +
+        '<button class="btn" data-act="reset">Reset widths</button></div>';
+      $all('[data-chk]', node).forEach(function (chk) {
+        chk.addEventListener('change', function () {
+          var i = +chk.dataset.chk;
+          var visibleCount = g.cols.filter(function (c) { return c.visible; }).length;
+          if (!chk.checked && visibleCount <= 1) { chk.checked = true; toast('Keep at least one column visible'); return; }
+          g.cols[i].visible = chk.checked;
+          renderGrid();
+        });
+      });
+      $('#pinIdChk', node).addEventListener('change', function (ev) { g.pinId = ev.target.checked; renderGrid(); });
+      node.querySelector('[data-act="all"]').addEventListener('click', function () {
+        g.cols.forEach(function (c) { c.visible = true; }); draw(); renderGrid();
+      });
+      node.querySelector('[data-act="reset"]').addEventListener('click', function () {
+        table.columns.forEach(function (c) { g.widths[c.name] = defaultWidth(table, c.name); });
+        renderGrid(); toast('Column widths reset');
+      });
+      $all('.col-item[data-i]', node).forEach(function (item) {
+        item.addEventListener('dragstart', function (ev) {
+          dragFrom = +item.dataset.i; item.classList.add('is-dragging');
+          if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; try { ev.dataTransfer.setData('text/plain', String(dragFrom)); } catch (_) {} }
+        });
+        item.addEventListener('dragend', function () { item.classList.remove('is-dragging'); clearDrop(); });
+        item.addEventListener('dragover', function (ev) {
+          ev.preventDefault();
+          clearDrop();
+          var r = item.getBoundingClientRect();
+          item.classList.add(ev.clientY < r.top + r.height / 2 ? 'is-drop-before' : 'is-drop-after');
+        });
+        item.addEventListener('drop', function (ev) {
+          ev.preventDefault();
+          var r = item.getBoundingClientRect();
+          var to = +item.dataset.i + (ev.clientY < r.top + r.height / 2 ? 0 : 1);
+          clearDrop();
+          if (dragFrom < 0) return;
+          var moved = g.cols.splice(dragFrom, 1)[0];
+          if (to > dragFrom) to--;
+          g.cols.splice(Math.max(0, Math.min(g.cols.length, to)), 0, moved);
+          dragFrom = -1;
+          draw(); renderGrid();
+        });
+      });
+      function clearDrop() { $all('.col-item', node).forEach(function (n) { n.classList.remove('is-drop-before', 'is-drop-after'); }); }
+    }
+    draw();
+    Popover.open(node, rect, 'right');
+  }
+
+  /* ---------------------------------------------------------------- export */
+  function gridExport(format) {
+    var table = curTable(), g = state.grid;
+    var rows = g.exportScope === 'filtered' ? g.viewRows : tableRows(table);
+    if (format === 'json') {
+      var plain = rows.map(function (r) {
+        var o = {}; table.columns.forEach(function (c) { o[c.name] = r[c.name]; }); return o;
+      });
+      downloadBlob(table.key + '.json', JSON.stringify(plain, null, 2), 'application/json');
+    } else {
+      downloadBlob(table.key + '.csv', rowsToCsv(table, g, rows), 'text/csv');
+    }
+    toast('Exported ' + fmtInt(rows.length) + ' ' + g.exportScope + ' row' + (rows.length === 1 ? '' : 's') + ' as ' + format.toUpperCase());
+  }
+  function openExportMenu(rect) {
+    var g = state.grid;
+    Menu.open([
+      { label: 'Filtered rows (' + fmtInt(g.viewRows.length) + ')', checked: g.exportScope === 'filtered', action: function () { g.exportScope = 'filtered'; } },
+      { label: 'All rows (' + fmtInt(curTable().rowCount) + ')', checked: g.exportScope === 'all', action: function () { g.exportScope = 'all'; } },
+      { sep: true },
+      { label: 'Export CSV', action: function () { gridExport('csv'); } },
+      { label: 'Export JSON', action: function () { gridExport('json'); } }
+    ], rect.left, rect.bottom + 4);
+  }
+  function openExportSheet(table) {
+    closeSheet();
+    var fmt = 'csv';
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim';
+    scrim.innerHTML = '<div class="sheet" role="dialog" aria-label="Export table">' +
+      '<h2>Export ' + escapeHtml(table.label) + '</h2>' +
+      '<p class="body-text">' + fmtInt(table.rowCount) + ' rows · ' + fmtBytes(tableBytes(table)) + '</p>' +
+      '<div class="row"><label>Format</label><div class="segmented" id="exFmt">' +
+      '<button data-value="csv" class="is-active">CSV</button><button data-value="json">JSON</button></div></div>' +
+      '<div class="actions"><button class="btn" data-act="cancel">Cancel</button>' +
+      '<button class="btn btn-primary" data-act="ok">Export</button></div></div>';
+    document.body.appendChild(scrim); openSheetEl = scrim;
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    $all('#exFmt button', scrim).forEach(function (b) {
+      b.addEventListener('click', function () {
+        fmt = b.dataset.value;
+        $all('#exFmt button', scrim).forEach(function (x) { x.classList.toggle('is-active', x === b); });
+      });
+    });
+    scrim.querySelector('[data-act="cancel"]').addEventListener('click', closeSheet);
+    scrim.querySelector('[data-act="ok"]').addEventListener('click', function () {
+      closeSheet();
+      var rows = tableRows(table);
+      if (fmt === 'json') {
+        var plain = rows.map(function (r) { var o = {}; table.columns.forEach(function (c) { o[c.name] = r[c.name]; }); return o; });
+        downloadBlob(table.key + '.json', JSON.stringify(plain, null, 2), 'application/json');
+      } else {
+        var cols = table.columns.map(function (c) { return c.name; });
+        var out = [cols.join(',')];
+        rows.forEach(function (r) {
+          out.push(cols.map(function (c) {
+            var s = asText(r[c]); if (/[",\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"'; return s;
+          }).join(','));
+        });
+        downloadBlob(table.key + '.csv', out.join('\n'), 'text/csv');
+      }
+      toast('Exported ' + table.label + '.' + fmt);
+    });
+  }
+
+  /* ---------------------------------------------------------------- row detail sheet */
+  function openRowDetail(row) {
+    var table = curTable();
+    closeSheet();
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim';
+    var sheet = document.createElement('div');
+    sheet.className = 'sheet is-wide'; sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-label', 'Row ' + row.id + ' of ' + table.label);
+    sheet.innerHTML = '<div class="sheet-head-row"><h2>' + escapeHtml(table.label) + ' · row ' + row.id + '</h2>' +
+      '<button class="linkbtn" id="rdCopyRow" type="button">Copy JSON</button></div>' +
+      '<div class="sheet-scroll"><div class="detail-grid">' +
+      table.columns.filter(function (c) { return c.name !== 'data'; }).map(function (c) {
+        var v = row[c.name], mono = (c.type === 'datetime' || c.name === 'id' || c.type === 'number');
+        return '<div class="dk">' + escapeHtml(c.name) + '</div><div class="dv' + (mono ? ' mono' : '') + '">' +
+          (c.type === 'datetime' ? escapeHtml(fmtWhen(v)) + ' <span style="color:var(--text-tertiary)">(' + escapeHtml(asText(v)) + ')</span>'
+            : c.type === 'boolean' ? (v === true ? 'true' : v === false ? 'false' : '—')
+              : escapeHtml(v === null || v === undefined || v === '' ? '—' : String(v))) + '</div>';
+      }).join('') + '</div>' +
+      '<div class="section-title" style="margin-top:var(--sp-3)">data <span style="text-transform:none;letter-spacing:0">(raw JSON)</span></div>' +
+      '<div id="rdTree"></div></div>' +
+      '<div class="actions"><button class="linkbtn" id="rdCopyData" type="button">Copy JSON</button>' +
+      '<div style="flex:1"></div><button class="btn btn-primary" data-act="close">Done</button></div>';
+    scrim.appendChild(sheet);
+    document.body.appendChild(scrim); openSheetEl = scrim;
+    var tree = document.createElement('div');
+    tree.className = 'jtree'; tree.setAttribute('role', 'tree');
+    tree.appendChild(jsonTreeEl(row.data === undefined ? null : row.data, null));
+    $('#rdTree', sheet).appendChild(tree);
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    $('#rdCopyRow', sheet).addEventListener('click', function () {
+      var o = {}; table.columns.forEach(function (c) { o[c.name] = row[c.name]; });
+      copyJson(JSON.stringify(o, null, 2));
+    });
+    $('#rdCopyData', sheet).addEventListener('click', function () { copyJson(JSON.stringify(row.data, null, 2)); });
+    sheet.querySelector('[data-act="close"]').addEventListener('click', closeSheet);
+    sheet.querySelector('[data-act="close"]').focus();
+  }
+  function jsonValueClass(v) {
+    return v === null ? 'json-null' : typeof v === 'number' ? 'json-number' : typeof v === 'boolean' ? 'json-bool' : 'json-string';
+  }
+  function jsonTreeEl(value, key) {
+    var wrap = document.createElement('div');
+    wrap.className = 'jt-node';
+    wrap.setAttribute('role', 'treeitem');
+    var isObj = value !== null && typeof value === 'object';
+    var keyHtml = key === null ? '' : '<span class="json-key">' + escapeHtml(key) + '</span><span class="jt-colon">:</span>';
+    if (!isObj) {
+      wrap.innerHTML = '<div class="jt-leaf"><span class="jt-disc">' + APP.ICONS.chevron + '</span>' + keyHtml +
+        '<span class="' + jsonValueClass(value) + '">' + escapeHtml(JSON.stringify(value)) + '</span></div>';
+      return wrap;
+    }
+    var arr = Array.isArray(value);
+    var keys = arr ? value.map(function (_, i) { return String(i); }) : Object.keys(value);
+    var head = document.createElement('div');
+    head.className = 'jt-head';
+    head.innerHTML = '<span class="jt-disc">' + APP.ICONS.chevron + '</span>' + keyHtml +
+      '<span class="jt-brace">' + (arr ? '[' : '{') + '</span>' +
+      '<span class="jt-count">' + keys.length + '</span>' +
+      '<span class="jt-brace">' + (arr ? ']' : '}') + '</span>';
+    var kids = document.createElement('div'); kids.className = 'jt-kids'; kids.setAttribute('role', 'group');
+    keys.forEach(function (k) { kids.appendChild(jsonTreeEl(value[k], k)); });
+    head.addEventListener('click', function () {
+      var closed = wrap.classList.toggle('is-closed');
+      wrap.setAttribute('aria-expanded', closed ? 'false' : 'true');
+    });
+    wrap.setAttribute('aria-expanded', 'true');
+    wrap.appendChild(head); wrap.appendChild(kids);
+    return wrap;
+  }
+
+  /* ---------------------------------------------------------------- query mode (read-only SELECT) */
+  var ONLY_SELECT = 'Only read-only SELECT on user_ tables is supported';
+  function parseSqlLiteral(tok) {
+    tok = String(tok).trim();
+    var m = /^'((?:[^']|'')*)'$/.exec(tok);
+    if (m) return { ok: true, value: m[1].replace(/''/g, "'") };
+    if (/^true$/i.test(tok)) return { ok: true, value: true };
+    if (/^false$/i.test(tok)) return { ok: true, value: false };
+    if (/^null$/i.test(tok)) return { ok: true, value: null };
+    if (/^-?\d+(?:\.\d+)?$/.test(tok)) return { ok: true, value: parseFloat(tok) };
+    return { ok: false };
+  }
+  function sqlCmp(v, op, lit) {
+    var a, b;
+    if (lit === null) { var isNull = (v === null || v === undefined); return op === '=' ? isNull : !isNull; }
+    if (typeof lit === 'number') { a = Number(v); b = lit; if (isNaN(a)) return false; }
+    else if (typeof lit === 'boolean') { a = (v === true) ? 1 : 0; b = lit ? 1 : 0; }
+    else { a = asText(v); b = String(lit); }
+    switch (op) {
+      case '=': return a === b;
+      case '!=': return a !== b;
+      case '>': return a > b;
+      case '>=': return a >= b;
+      case '<': return a < b;
+      case '<=': return a <= b;
+    }
+    return false;
+  }
+  /** `SELECT <cols|*> FROM user_<table> [WHERE …AND…] [ORDER BY col [ASC|DESC]] [LIMIT n]` and nothing else. */
+  function execSql(sql) {
+    var s = String(sql).replace(/\s+/g, ' ').trim().replace(/;+$/, '').trim();
+    var m = /^select\s+(.+?)\s+from\s+([A-Za-z_][A-Za-z0-9_]*)\s*(.*)$/i.exec(s);
+    if (!m) return { error: ONLY_SELECT };
+    var colPart = m[1].trim(), tname = m[2], rest = (m[3] || '').trim();
+    if (!/^user_/i.test(tname)) return { error: ONLY_SELECT };
+    var table = findTable(tname.replace(/^user_/i, '').toLowerCase());
+    if (!table) return { error: 'no such table: ' + tname };
+
+    var limit = null, order = null;
+    var lm = /\s*limit\s+(\d+)$/i.exec(rest);
+    if (lm) { limit = parseInt(lm[1], 10); rest = rest.slice(0, lm.index).trim(); }
+    var om = /\s*order\s+by\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+(asc|desc))?$/i.exec(rest);
+    if (om) { order = { col: om[1], dir: /^desc$/i.test(om[2] || '') ? -1 : 1 }; rest = rest.slice(0, om.index).trim(); }
+
+    var conds = [];
+    if (rest) {
+      var wm = /^where\s+(.+)$/i.exec(rest);
+      if (!wm) return { error: ONLY_SELECT };
+      var parts = wm[1].split(/\s+and\s+/i);
+      for (var i = 0; i < parts.length; i++) {
+        var cm = /^([A-Za-z_][A-Za-z0-9_]*)\s*(=|!=|<>|>=|<=|>|<)\s*(.+)$/.exec(parts[i].trim());
+        if (!cm) return { error: ONLY_SELECT };
+        if (!tableColumn(table, cm[1])) return { error: 'no such column: ' + cm[1] };
+        var lit = parseSqlLiteral(cm[3]);
+        if (!lit.ok) return { error: ONLY_SELECT };
+        conds.push({ col: cm[1], op: cm[2] === '<>' ? '!=' : cm[2], lit: lit.value });
+      }
+    }
+    var cols;
+    if (colPart === '*') cols = table.columns.map(function (c) { return c.name; });
+    else {
+      cols = colPart.split(',').map(function (x) { return x.trim(); });
+      for (var j = 0; j < cols.length; j++) {
+        if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(cols[j])) return { error: ONLY_SELECT };
+        if (!tableColumn(table, cols[j])) return { error: 'no such column: ' + cols[j] };
+      }
+    }
+    if (order && !tableColumn(table, order.col)) return { error: 'no such column: ' + order.col };
+
+    var rows = tableRows(table).filter(function (r) {
+      for (var k = 0; k < conds.length; k++) if (!sqlCmp(r[conds[k].col], conds[k].op, conds[k].lit)) return false;
+      return true;
+    });
+    if (order) {
+      var ot = colType(table, order.col);
+      rows = rows.slice().sort(function (a, b) { return cmpVal(a[order.col], b[order.col], ot) * order.dir; });
+    }
+    if (limit !== null) rows = rows.slice(0, limit);
+    return { table: table, cols: cols, rows: rows };
+  }
+  function runCurrentQuery(resetPage) {
+    var g = state.grid;
+    var sql = $('#qEditor') && !$('#queryBar').hidden ? $('#qEditor').value : g.query.sql;
+    g.query.sql = sql;
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    var res = execSql(sql);
+    var t1 = (window.performance && performance.now) ? performance.now() : Date.now();
+    g.query.ms = Math.max(1, Math.round(t1 - t0));
+    if (res.error) { g.query.error = res.error; g.query.result = null; }
+    else {
+      g.query.error = '';
+      g.query.result = { cols: res.cols, rows: res.rows };
+      res.cols.forEach(function (c) { if (!g.widths[c]) g.widths[c] = defaultWidth(res.table, c); });
+    }
+    g.sort = [];
+    if (resetPage !== false) { g.page = 0; g.sel = {}; g.focusId = null; g.anchorId = null; }
+    renderQueryStatus();
+    renderGrid();
+  }
+  function renderQueryStatus() {
+    var g = state.grid, err = $('#qError'), ok = $('#qStatus');
+    if (g.query.error) {
+      err.hidden = false;
+      err.innerHTML = APP.ICONS.alert + '<span>' + escapeHtml(g.query.error) + '</span>';
+      ok.textContent = '';
+    } else {
+      err.hidden = true; err.innerHTML = '';
+      ok.textContent = g.query.result
+        ? fmtInt(g.query.result.rows.length) + ' row' + (g.query.result.rows.length === 1 ? '' : 's') +
+          ' · ' + g.query.result.cols.length + ' col' + (g.query.result.cols.length === 1 ? '' : 's') +
+          ' · ' + g.query.ms + ' ms'
+        : '';
+    }
+  }
+  function toggleQueryMode() {
+    var g = state.grid;
+    g.query.on = !g.query.on;
+    g.page = 0; g.sel = {}; g.focusId = null; g.anchorId = null;
+    if (g.query.on) {
+      renderTableView();
+      runCurrentQuery(true);
+      $('#qEditor').focus();
+    } else {
+      g.sort = [{ col: tableColumn(curTable(), 'created_at') ? 'created_at' : 'id', dir: -1 }];
+      renderTableView();
+    }
+  }
+  function wireQueryGrip() {
+    var grip = $('#qGrip'), ed = $('#qEditor');
+    function setH(h) { state.grid.qHeight = h; ed.style.setProperty('--q-h', h + 'px'); }
+    function clamp(h) { return Math.max(68, Math.min(122, h)); }   /* 3–6 lines at 18px line-height */
+    grip.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+      var startY = e.clientY, startH = ed.offsetHeight, pend = startH, raf = 0;
+      grip.classList.add('is-dragging'); document.body.classList.add('is-row-resizing');
+      function mv(ev) {
+        pend = clamp(startH + (ev.clientY - startY));
+        if (raf) return;
+        raf = requestAnimationFrame(function () { raf = 0; setH(pend); });
+      }
+      function up() {
+        if (raf) { cancelAnimationFrame(raf); raf = 0; }
+        setH(pend);
+        grip.classList.remove('is-dragging'); document.body.classList.remove('is-row-resizing');
+        document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
+      }
+      document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
+    });
+    grip.addEventListener('dblclick', function () { setH(68); });
+    grip.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowDown' ? 10 : e.key === 'ArrowUp' ? -10 : 0;
+      if (!d) return;
+      e.preventDefault(); e.stopPropagation();
+      setH(clamp(ed.offsetHeight + d));
+    });
+  }
+
+  /* ---------------------------------------------------------------- create / rename / delete tables */
+  var NAME_RE = /^[a-z][a-z0-9_]*$/;
+  function createTable(name, colSpecs) {
+    var cols = [col('id', 'number'), col('created_at', 'datetime')];
+    var holder = { columns: cols };
+    (colSpecs || []).forEach(function (cs) {
+      if (!cs.name || cs.name === 'data' || tableColumn(holder, cs.name)) return;
+      cols.push(col(cs.name, cs.type));
+    });
+    cols.push(col('data', 'json'));
+    var t = {
+      key: name, label: name, rowCount: 0, lastWrite: null,
+      createdAt: new Date(simNow()).toISOString(), bytesPerRow: 512,
+      writtenBy: [], columns: cols, _rows: [],
+      genRow: function () { return null; }
+    };
+    DATA_TABLES.push(t);
+    return t;
+  }
+  function openNewTableSheet() {
+    closeSheet();
+    var specs = [{ name: '', type: 'text' }];
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim';
+    scrim.innerHTML = '<div class="sheet is-wide" role="dialog" aria-label="New table">' +
+      '<h2>New table</h2>' +
+      '<div class="row"><label for="ntName">Name</label>' +
+      '<div class="prefix-field" id="ntField"><span class="pfx">user_</span>' +
+      '<input type="text" id="ntName" spellcheck="false" autocomplete="off" placeholder="sensor_readings"></div></div>' +
+      '<div class="field-error" id="ntErr"></div>' +
+      '<div class="row" style="align-items:flex-start"><label style="padding-top:6px">Columns</label>' +
+      '<div style="flex:1;min-width:0"><div class="colspec" id="ntCols"></div>' +
+      '<div style="margin-top:6px"><button class="linkbtn" id="ntAdd" type="button">+ Add column</button></div></div></div>' +
+      '<p class="note">Optional. <code>id</code>, <code>created_at</code>, <code>updated_at</code> and the raw <code>data</code> JSON ' +
+      'column always exist; the columns you list become generated indexed columns. ' +
+      'Store actions also create tables automatically on first write.</p>' +
+      '<div class="actions"><button class="btn" data-act="cancel">Cancel</button>' +
+      '<button class="btn btn-primary" data-act="ok" disabled>Create table</button></div></div>';
+    document.body.appendChild(scrim); openSheetEl = scrim;
+    var nameInput = $('#ntName', scrim), errEl = $('#ntErr', scrim), okBtn = scrim.querySelector('[data-act="ok"]');
+    function nameError() {
+      var v = nameInput.value.trim();
+      if (!v) return '';
+      if (!NAME_RE.test(v)) return 'Use a–z, 0–9 and _, starting with a letter.';
+      if (findTable(v)) return 'user_' + v + ' already exists.';
+      return '';
+    }
+    function validate() {
+      var e = nameError(), v = nameInput.value.trim();
+      errEl.textContent = e;
+      $('#ntField', scrim).classList.toggle('is-invalid', !!e);
+      okBtn.disabled = !!e || !v;
+    }
+    function drawCols() {
+      $('#ntCols', scrim).innerHTML = specs.map(function (s, i) {
+        return '<div class="colspec-row"><input type="text" data-cn="' + i + '" value="' + escapeHtml(s.name) +
+          '" placeholder="column_name" spellcheck="false">' +
+          '<select data-ct="' + i + '">' + COL_TYPES.map(function (t) {
+            return '<option value="' + t + '"' + (t === s.type ? ' selected' : '') + '>' + t + '</option>';
+          }).join('') + '</select>' +
+          '<button class="icon-btn is-danger" data-cd="' + i + '" aria-label="Remove column">' + TRASH_ICON + '</button></div>';
+      }).join('');
+      $all('[data-cn]', scrim).forEach(function (el) {
+        el.addEventListener('input', function () { specs[+el.dataset.cn].name = el.value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_'); });
+        el.addEventListener('blur', function () { el.value = specs[+el.dataset.cn].name; });
+      });
+      $all('[data-ct]', scrim).forEach(function (el) {
+        el.addEventListener('change', function () { specs[+el.dataset.ct].type = el.value; });
+      });
+      $all('[data-cd]', scrim).forEach(function (el) {
+        el.addEventListener('click', function () { specs.splice(+el.dataset.cd, 1); if (!specs.length) specs.push({ name: '', type: 'text' }); drawCols(); });
+      });
+    }
+    drawCols();
+    nameInput.addEventListener('input', validate);
+    $('#ntAdd', scrim).addEventListener('click', function () { specs.push({ name: '', type: 'text' }); drawCols(); });
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    scrim.querySelector('[data-act="cancel"]').addEventListener('click', closeSheet);
+    okBtn.addEventListener('click', function () {
+      var v = nameInput.value.trim();
+      if (nameError() || !v) return;
+      closeSheet();
+      createTable(v, specs.filter(function (s) { return s.name; }));
+      state.ovFocusKey = v;
+      toast('Created user_' + v);
+      openTable(v);
+    });
+    nameInput.focus();
+    validate();
+  }
+  function openRenameSheet(t) {
+    closeSheet();
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim';
+    scrim.innerHTML = '<div class="sheet" role="dialog" aria-label="Rename table">' +
+      '<h2>Rename table</h2>' +
+      '<div class="row"><label for="rnName">Name</label>' +
+      '<div class="prefix-field" id="rnField"><span class="pfx">user_</span>' +
+      '<input type="text" id="rnName" spellcheck="false" autocomplete="off" value="' + escapeHtml(t.key) + '"></div></div>' +
+      '<div class="field-error" id="rnErr"></div>' +
+      '<div class="actions"><button class="btn" data-act="cancel">Cancel</button>' +
+      '<button class="btn btn-primary" data-act="ok">Rename</button></div></div>';
+    document.body.appendChild(scrim); openSheetEl = scrim;
+    var input = $('#rnName', scrim), errEl = $('#rnErr', scrim), ok = scrim.querySelector('[data-act="ok"]');
+    function err() {
+      var v = input.value.trim();
+      if (!v) return 'Enter a name.';
+      if (!NAME_RE.test(v)) return 'Use a–z, 0–9 and _, starting with a letter.';
+      if (v !== t.key && findTable(v)) return 'user_' + v + ' already exists.';
+      return '';
+    }
+    function validate() { var e = err(); errEl.textContent = e; $('#rnField', scrim).classList.toggle('is-invalid', !!e); ok.disabled = !!e; }
+    input.addEventListener('input', validate);
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    scrim.querySelector('[data-act="cancel"]').addEventListener('click', closeSheet);
+    ok.addEventListener('click', function () {
+      if (err()) return;
+      var v = input.value.trim(), was = t.key;
+      closeSheet();
+      t.key = v; t.label = v;
+      if (state.selectedTableKey === was) state.selectedTableKey = v;
+      if (state.ovFocusKey === was) state.ovFocusKey = v;
+      if (state.grid) state.grid.query.sql = state.grid.query.sql.replace('user_' + was, 'user_' + v);
+      renderDataView();
+      toast('Renamed to user_' + v);
+    });
+    input.focus(); input.select(); validate();
+  }
+  function deleteTableConfirm(t) {
+    openConfirm({
+      title: 'Delete “' + t.label + '”?',
+      body: 'This permanently deletes all ' + fmtInt(t.rowCount) + ' rows in user_' + t.key + '. This cannot be undone.',
+      confirmLabel: 'Delete', danger: true,
+      onConfirm: function () {
+        var idx = DATA_TABLES.indexOf(t);
+        DATA_TABLES.splice(idx, 1);
+        if (state.selectedTableKey === t.key) { state.selectedTableKey = null; state.grid = null; state.dataView = 'overview'; }
+        if (state.ovFocusKey === t.key) state.ovFocusKey = null;
+        renderDataView();
         toast('Deleted table “' + t.label + '”');
       }
     });
   }
-  var GRID_PAGE_SIZE = 25;
-  function sortedTableRows(table) {
-    var rows = tableRows(table).slice();
-    var col = state.dataSort.col, dir = state.dataSort.dir;
-    rows.sort(function (a, b) {
-      var av = col === 'created_at' ? Date.parse(a.created_at) : a[col], bv = col === 'created_at' ? Date.parse(b.created_at) : b[col];
-      if (av < bv) return -1 * dir; if (av > bv) return 1 * dir; return 0;
-    });
-    return rows;
-  }
-  function renderTableGrid() {
-    var table = findTable(state.selectedTableKey);
-    if (!table) { backToTableList(); return; }
-    $('#dataGridTitle').textContent = table.label + ' · ' + table.rowCount.toLocaleString() + ' rows';
-    var cols = ['id', 'created_at'].concat(table.scalarCols).concat(['data']);
-    var thead = $('#gridHead'); thead.innerHTML = '';
-    cols.forEach(function (c) {
-      var th = document.createElement('th');
-      th.textContent = c;
-      if (c !== 'data') {
-        if (state.dataSort.col === c) th.innerHTML += '<span class="sort-arrow">' + (state.dataSort.dir === 1 ? '▲' : '▼') + '</span>';
-        th.addEventListener('click', function () { if (state.dataSort.col === c) state.dataSort.dir *= -1; else state.dataSort = { col: c, dir: 1 }; state.dataPage = 0; renderTableGrid(); });
-      }
-      thead.appendChild(th);
-    });
-    var rows = sortedTableRows(table);
-    var totalPages = Math.max(1, Math.ceil(rows.length / GRID_PAGE_SIZE));
-    state.dataPage = Math.max(0, Math.min(state.dataPage, totalPages - 1));
-    var start = state.dataPage * GRID_PAGE_SIZE, pageRows = rows.slice(start, start + GRID_PAGE_SIZE);
-    var tbody = $('#gridBody'); tbody.innerHTML = '';
-    pageRows.forEach(function (r) {
-      var tr = document.createElement('tr');
-      tr.innerHTML = cols.map(function (c) {
-        if (c === 'data') return '<td><div class="json-cell-wrap"><pre class="json-cell mono">' + jsonHTML(r.data) + '</pre><button class="linkbtn json-copy" type="button" title="Copy this row as pretty-printed JSON">Copy JSON</button></div></td>';
-        if (c === 'created_at') return '<td class="mono">' + escapeHtml(fmtWhen(r.created_at)) + '</td>';
-        var v = r[c];
-        return '<td>' + escapeHtml(typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v)) + '</td>';
-      }).join('');
-      var cpb = tr.querySelector('.json-copy');
-      if (cpb) cpb.addEventListener('click', function (e) { e.stopPropagation(); copyJson(JSON.stringify(r.data, null, 2)); });
-      tbody.appendChild(tr);
-    });
-    $('#pageLabel').textContent = (rows.length ? (start + 1) + '–' + Math.min(start + GRID_PAGE_SIZE, rows.length) : '0') + ' of ' + rows.length.toLocaleString();
-    $('#pagePrev').disabled = state.dataPage === 0;
-    $('#pageNext').disabled = state.dataPage >= totalPages - 1;
-  }
-  function exportTable(format) {
-    var table = findTable(state.selectedTableKey); if (!table) return;
-    var rows = tableRows(table);
-    if (format === 'json') {
-      downloadBlob(table.key + '.json', JSON.stringify(rows, null, 2), 'application/json');
-    } else {
-      var cols = ['id', 'created_at'].concat(table.scalarCols);
-      var lines = [cols.join(',')];
-      rows.forEach(function (r) {
-        lines.push(cols.map(function (c) {
-          var v = r[c]; var s = v === undefined || v === null ? '' : String(v);
-          if (/[",\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
-          return s;
-        }).join(','));
+
+  /* ---------------------------------------------------------------- Import… */
+  function sampleImportRows() {
+    var base = SIM_START - 12 * 3600000, out = [];
+    for (var i = 0; i < 12; i++) {
+      var rng = seededRng(2200 + i);
+      out.push({
+        recorded_at: new Date(base + i * 3600000).toISOString(),
+        sensor: ['bedroom-1', 'bedroom-2', 'basement'][i % 3],
+        temp_c: round1(18 + Math.sin(i / 3) * 3 + rng()),
+        humidity: Math.round(44 + rng() * 14),
+        battery_ok: rng() > 0.2
       });
-      downloadBlob(table.key + '.csv', lines.join('\n'), 'text/csv');
     }
-    toast('Exported ' + table.label + '.' + format);
+    return out;
+  }
+  function inferType(values) {
+    var seen = values.filter(function (v) { return v !== null && v !== undefined && v !== ''; });
+    if (!seen.length) return 'text';
+    if (seen.every(function (v) { return typeof v === 'boolean' || /^(true|false)$/i.test(String(v)); })) return 'boolean';
+    if (seen.every(function (v) { return typeof v === 'number' || /^-?\d+(?:\.\d+)?$/.test(String(v).trim()); })) return 'number';
+    if (seen.every(function (v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2})?/.test(v) && !isNaN(Date.parse(v)); })) return 'datetime';
+    if (seen.every(function (v) { return v !== null && typeof v === 'object'; })) return 'json';
+    return 'text';
+  }
+  function coerce(v, type) {
+    if (v === undefined || v === null || v === '') return null;
+    if (type === 'number') { var n = Number(v); return isNaN(n) ? null : n; }
+    if (type === 'boolean') return typeof v === 'boolean' ? v : /^true$/i.test(String(v).trim());
+    if (type === 'json') { if (typeof v === 'object') return v; try { return JSON.parse(v); } catch (_) { return String(v); } }
+    if (type === 'datetime') { var t = Date.parse(v); return isNaN(t) ? String(v) : new Date(t).toISOString(); }
+    return String(v);
+  }
+  function parseCsv(text) {
+    var rows = [], cur = [], field = '', inQ = false;
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (inQ) {
+        if (ch === '"') { if (text.charAt(i + 1) === '"') { field += '"'; i++; } else inQ = false; }
+        else field += ch;
+      } else if (ch === '"') inQ = true;
+      else if (ch === ',') { cur.push(field); field = ''; }
+      else if (ch === '\n') { cur.push(field); rows.push(cur); cur = []; field = ''; }
+      else if (ch !== '\r') field += ch;
+    }
+    if (field !== '' || cur.length) { cur.push(field); rows.push(cur); }
+    if (rows.length < 2) return [];
+    var header = rows[0].map(function (h) { return h.trim(); });
+    return rows.slice(1)
+      .filter(function (r) { return r.some(function (c) { return String(c).trim() !== ''; }); })
+      .map(function (r) { var o = {}; header.forEach(function (h, j) { o[h] = r[j] === undefined ? '' : r[j]; }); return o; });
+  }
+  function openImportSheet() {
+    closeSheet();
+    var st = { rows: [], specs: [], fileName: '', target: 'new', newName: '', existing: DATA_TABLES.length ? DATA_TABLES[0].key : '' };
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim';
+    scrim.innerHTML = '<div class="sheet is-wide" role="dialog" aria-label="Import rows">' +
+      '<h2>Import</h2>' +
+      '<div class="file-row"><button class="btn" id="imPick">Choose file…</button>' +
+      '<button class="btn" id="imSample">Use sample file</button>' +
+      '<span class="fname" id="imName">No file chosen</span>' +
+      '<input type="file" id="imFile" accept=".csv,.json,text/csv,application/json"></div>' +
+      '<div class="sheet-scroll" id="imScroll"></div>' +
+      '<div class="actions"><button class="btn" data-act="cancel">Cancel</button>' +
+      '<button class="btn btn-primary" data-act="ok" disabled>Import</button></div></div>';
+    document.body.appendChild(scrim); openSheetEl = scrim;
+    var okBtn = scrim.querySelector('[data-act="ok"]');
+
+    function setRows(rows, fileName) {
+      st.rows = rows; st.fileName = fileName;
+      var keys = [];
+      rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (k && keys.indexOf(k) === -1) keys.push(k); }); });
+      st.specs = keys.map(function (k) { return { name: k, type: inferType(rows.map(function (r) { return r[k]; })) }; });
+      if (!st.newName) st.newName = (fileName || 'imported').replace(/\.[a-z]+$/i, '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '') || 'imported';
+      $('#imName', scrim).textContent = fileName + ' · ' + fmtInt(rows.length) + ' rows';
+      draw();
+    }
+    function targetError() {
+      if (st.target === 'existing') return findTable(st.existing) ? '' : 'Pick a table.';
+      var v = st.newName.trim();
+      if (!v) return 'Enter a table name.';
+      if (!NAME_RE.test(v)) return 'Use a–z, 0–9 and _, starting with a letter.';
+      if (findTable(v)) return 'user_' + v + ' already exists.';
+      return '';
+    }
+    function draw() {
+      var host = $('#imScroll', scrim);
+      if (!st.rows.length) {
+        host.innerHTML = '<p class="note">Choose a <code>.csv</code> or <code>.json</code> file, or load the sample file ' +
+          '(12 fake sensor rows) to see how the preview and type inference work.</p>';
+        okBtn.disabled = true;
+        return;
+      }
+      var cols = st.specs.map(function (s) { return s.name; });
+      host.innerHTML =
+        '<div class="section-title">Inferred columns</div>' +
+        '<div class="tchip-row" id="imChips">' + st.specs.map(function (s, i) {
+          return '<button class="tchip" data-tc="' + i + '" type="button" title="Change the column type">' +
+            '<span class="tc-name">' + escapeHtml(s.name) + '</span><span class="tc-type">' + s.type + '</span>' + APP.ICONS.chevron + '</button>';
+        }).join('') + '</div>' +
+        '<div class="section-title" style="margin-top:var(--sp-3)">Preview · first ' + Math.min(5, st.rows.length) + ' of ' + fmtInt(st.rows.length) + ' rows</div>' +
+        '<div class="preview-wrap"><table class="mini"><thead><tr>' +
+        cols.map(function (c) { return '<th>' + escapeHtml(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        st.rows.slice(0, 5).map(function (r) {
+          return '<tr>' + st.specs.map(function (s) {
+            return '<td>' + escapeHtml(asText(coerce(r[s.name], s.type)) || '—') + '</td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>' +
+        '<div class="section-title" style="margin-top:var(--sp-3)">Target</div>' +
+        '<div class="row"><label>Import into</label><div class="segmented" id="imTarget">' +
+        '<button data-value="new" class="' + (st.target === 'new' ? 'is-active' : '') + '">New table</button>' +
+        '<button data-value="existing" class="' + (st.target === 'existing' ? 'is-active' : '') + '"' + (DATA_TABLES.length ? '' : ' disabled') + '>Existing table</button>' +
+        '</div></div>' +
+        (st.target === 'new'
+          ? '<div class="row"><label for="imNew">Name</label><div class="prefix-field" id="imField"><span class="pfx">user_</span>' +
+            '<input type="text" id="imNew" spellcheck="false" value="' + escapeHtml(st.newName) + '"></div></div>'
+          : '<div class="row"><label for="imExisting">Table</label><select id="imExisting">' +
+            DATA_TABLES.map(function (t) { return '<option value="' + escapeHtml(t.key) + '"' + (t.key === st.existing ? ' selected' : '') + '>user_' + escapeHtml(t.key) + ' · ' + fmtInt(t.rowCount) + ' rows</option>'; }).join('') +
+            '</select></div>') +
+        '<div class="field-error" id="imErr">' + escapeHtml(targetError()) + '</div>' +
+        '<p class="note">Rows are appended. ' + (st.target === 'existing'
+          ? 'Columns the target table does not have yet are added as generated columns.'
+          : 'The new table gets id, created_at, updated_at, the raw data JSON column and one generated column per key above.') + '</p>';
+      $all('[data-tc]', scrim).forEach(function (b) {
+        b.addEventListener('click', function (ev) {
+          var i = +b.dataset.tc, r = b.getBoundingClientRect();
+          ev.stopPropagation();
+          Menu.open(COL_TYPES.map(function (t) {
+            return { label: t, checked: st.specs[i].type === t, action: function () { st.specs[i].type = t; draw(); } };
+          }), r.left, r.bottom + 4);
+        });
+      });
+      $all('#imTarget button', scrim).forEach(function (b) {
+        b.addEventListener('click', function () { if (b.disabled) return; st.target = b.dataset.value; draw(); });
+      });
+      var nn = $('#imNew', scrim);
+      if (nn) nn.addEventListener('input', function () {
+        st.newName = nn.value.trim().toLowerCase();
+        var e = targetError();
+        $('#imErr', scrim).textContent = e;
+        $('#imField', scrim).classList.toggle('is-invalid', !!e);
+        okBtn.disabled = !!e;
+      });
+      var ex = $('#imExisting', scrim);
+      if (ex) ex.addEventListener('change', function () { st.existing = ex.value; draw(); });
+      okBtn.disabled = !!targetError();
+    }
+    draw();
+
+    $('#imPick', scrim).addEventListener('click', function () { $('#imFile', scrim).click(); });
+    $('#imFile', scrim).addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var text = String(reader.result || ''), rows = [];
+        try {
+          if (/\.json$/i.test(file.name) || /^\s*[[{]/.test(text)) {
+            var parsed = JSON.parse(text);
+            rows = Array.isArray(parsed) ? parsed : (parsed && Array.isArray(parsed.rows) ? parsed.rows : [parsed]);
+            rows = rows.filter(function (r) { return r && typeof r === 'object'; });
+          } else {
+            rows = parseCsv(text);
+          }
+        } catch (_) { rows = []; }
+        if (!rows.length) { toast('Could not read any rows from that file'); return; }
+        setRows(rows, file.name);
+      };
+      reader.readAsText(file);
+    });
+    $('#imSample', scrim).addEventListener('click', function () { setRows(sampleImportRows(), 'sensor-sample.csv'); });
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    scrim.querySelector('[data-act="cancel"]').addEventListener('click', closeSheet);
+    okBtn.addEventListener('click', function () {
+      if (targetError() || !st.rows.length) return;
+      closeSheet();
+      var table = st.target === 'existing' ? findTable(st.existing) : createTable(st.newName.trim(), st.specs);
+      if (st.target === 'existing') {
+        st.specs.forEach(function (s) { if (!tableColumn(table, s.name)) table.columns.splice(table.columns.length - 1, 0, col(s.name, s.type)); });
+        if (!table.bytesPerRow) table.bytesPerRow = 512;
+      }
+      var rows = tableRows(table);
+      var nextId = rows.reduce(function (m, r) { return Math.max(m, r.id); }, 0) + 1;
+      var now = simNow();
+      st.rows.forEach(function (src, i) {
+        var data = {};
+        st.specs.forEach(function (s) { data[s.name] = coerce(src[s.name], s.type); });
+        var row = { id: nextId + i, created_at: new Date(now - (st.rows.length - i) * 1000).toISOString(), data: data };
+        st.specs.forEach(function (s) { row[s.name] = data[s.name]; });
+        rows.push(row);
+      });
+      table.rowCount = rows.length;
+      table.lastWrite = new Date(now).toISOString();
+      if (table.writtenBy.indexOf('import / ' + (st.fileName || 'file')) === -1) table.writtenBy.push('import / ' + (st.fileName || 'file'));
+      state.ovFocusKey = table.key;
+      toast('Imported ' + fmtInt(st.rows.length) + ' rows into user_' + table.key);
+      openTable(table.key);
+    });
+  }
+
+  /* ---------------------------------------------------------------- wiring */
+  function wireDataView() {
+    $('#ovSearchIcon').innerHTML = APP.ICONS.search;
+    $('#gridSearchIcon').innerHTML = APP.ICONS.search;
+    $('#ovSearch').addEventListener('input', function (e) { state.ovSearch = e.target.value; renderOverview(); });
+    $('#newTableBtn').addEventListener('click', openNewTableSheet);
+    $('#importBtn').addEventListener('click', openImportSheet);
+    $('#ovHead').addEventListener('click', function (e) {
+      var th = e.target.closest && e.target.closest('th[data-ov]'); if (!th) return;
+      var k = th.dataset.ov;
+      if (state.ovSort.col === k) state.ovSort.dir *= -1; else state.ovSort = { col: k, dir: 1 };
+      renderOverview();
+    });
+    $('#ovBody').addEventListener('click', function (e) {
+      var tr = e.target.closest && e.target.closest('tr[data-key]'); if (!tr) return;
+      state.ovFocusKey = tr.dataset.key;
+      openTable(tr.dataset.key);
+    });
+    $('#ovBody').addEventListener('contextmenu', function (e) {
+      var tr = e.target.closest && e.target.closest('tr[data-key]'); if (!tr) return;
+      e.preventDefault();
+      var t = findTable(tr.dataset.key); if (!t) return;
+      state.ovFocusKey = t.key; renderOverview();
+      overviewMenu(t, e.clientX, e.clientY);
+    });
+
+    $('#crumbData').addEventListener('click', backToOverview);
+    $('#crumbTable').addEventListener('click', function (e) {
+      e.stopPropagation();
+      var r = e.currentTarget.getBoundingClientRect();
+      Menu.open(DATA_TABLES.map(function (t) {
+        return {
+          label: t.label + '  (' + fmtInt(t.rowCount) + ')', checked: t.key === state.selectedTableKey,
+          action: function () { openTable(t.key); }
+        };
+      }).concat([{ sep: true }, { label: 'All tables…', action: backToOverview }]), r.left, r.bottom + 4);
+    });
+    $('#deleteTableBtn').addEventListener('click', function () { var t = curTable(); if (t) deleteTableConfirm(t); });
+
+    $('#filterBtn').addEventListener('click', function (e) {
+      e.stopPropagation();
+      openFilterPopover(e.currentTarget.getBoundingClientRect());
+    });
+    $('#gridSearch').addEventListener('input', function (e) {
+      state.grid.search = e.target.value; state.grid.page = 0; renderGrid();
+    });
+    $('#columnsBtn').addEventListener('click', function (e) {
+      e.stopPropagation(); openColumnsPopover(e.currentTarget.getBoundingClientRect());
+    });
+    $all('#densitySeg button').forEach(function (b) {
+      b.addEventListener('click', function () { state.grid.density = b.dataset.value; renderTableView(); });
+    });
+    $('#queryBtn').addEventListener('click', toggleQueryMode);
+    $('#exportBtn').addEventListener('click', function (e) {
+      e.stopPropagation(); openExportMenu(e.currentTarget.getBoundingClientRect());
+    });
+    $('#qRun').addEventListener('click', function () { runCurrentQuery(true); });
+    $('#qEditor').addEventListener('input', function (e) { state.grid.query.sql = e.target.value; });
+    wireQueryGrip();
+
+    $('#filterBar').addEventListener('click', function (e) {
+      var del = e.target.closest && e.target.closest('[data-fdel]');
+      if (del) {
+        state.grid.filters.splice(+del.dataset.fdel, 1);
+        state.grid.page = 0; renderTableView(); return;
+      }
+      if (e.target.id === 'clearFiltersBtn') {
+        state.grid.filters = []; state.grid.page = 0; renderTableView(); return;
+      }
+      var chip = e.target.closest && e.target.closest('[data-fidx]');
+      if (chip) openFilterPopover(chip.getBoundingClientRect(), +chip.dataset.fidx);
+    });
+
+    $('#gridHead').addEventListener('mousedown', function (e) {
+      var grip = e.target.closest && e.target.closest('.col-grip');
+      if (!grip) return;
+      e.preventDefault(); e.stopPropagation();
+      startColResize(grip, e.clientX, grip.dataset.grip);
+    });
+    $('#gridHead').addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('.col-grip')) return;
+      var th = e.target.closest && e.target.closest('th[data-col]');
+      if (th) onHeaderClick(th.dataset.col, e.shiftKey);
+    });
+    $('#gridBody').addEventListener('mousedown', function (e) {
+      if (e.target.closest && (e.target.closest('.jdisc') || e.target.closest('.jcopy') || e.target.closest('.jpre'))) return;
+      var tr = e.target.closest && e.target.closest('tr[data-id]');
+      if (tr) onRowMouseDown(e, tr.dataset.id);
+    });
+    $('#gridBody').addEventListener('click', function (e) {
+      var disc = e.target.closest && e.target.closest('[data-disc]');
+      if (disc) {
+        var id = disc.dataset.disc, g = state.grid;
+        if (g.expanded[id]) delete g.expanded[id]; else g.expanded[id] = true;
+        renderGrid(); return;
+      }
+      var cp = e.target.closest && e.target.closest('[data-jcopy]');
+      if (cp) {
+        var row = state.grid.pageRows.filter(function (r) { return String(r.id) === cp.dataset.jcopy; })[0];
+        if (row) copyJson(JSON.stringify(row.data, null, 2));
+      }
+    });
+    $('#gridBody').addEventListener('dblclick', function (e) {
+      if (e.target.closest && (e.target.closest('.jdisc') || e.target.closest('.jcopy'))) return;
+      var tr = e.target.closest && e.target.closest('tr[data-id]');
+      if (!tr) return;
+      var row = state.grid.pageRows.filter(function (r) { return String(r.id) === tr.dataset.id; })[0];
+      if (row) openRowDetail(row);
+    });
+    $('#gridBody').addEventListener('contextmenu', function (e) {
+      var tr = e.target.closest && e.target.closest('tr[data-id]');
+      if (!tr) return;
+      e.preventDefault();
+      var g = state.grid;
+      var row = g.pageRows.filter(function (r) { return String(r.id) === tr.dataset.id; })[0];
+      if (!row) return;
+      if (!g.sel[row.id]) { g.sel = {}; g.sel[row.id] = true; g.anchorId = row.id; }
+      g.focusId = row.id; renderGrid();
+      var n = selectedRows().length;
+      Menu.open([
+        { label: 'Open row…', shortcut: '↩', action: function () { openRowDetail(row); } },
+        { sep: true },
+        { label: 'Copy row as JSON', action: function () { copyJson(JSON.stringify(row.data, null, 2)); } },
+        { label: 'Copy ' + fmtInt(n) + ' row' + (n === 1 ? '' : 's') + ' as CSV', shortcut: '⌘C', action: copySelectionAsCsv },
+        { sep: true },
+        { label: 'Delete ' + fmtInt(n) + ' row' + (n === 1 ? '' : 's') + '…', danger: true, action: deleteSelectedRows }
+      ], e.clientX, e.clientY);
+    });
+
+    $('#pageSizeBtn').addEventListener('click', function (e) {
+      e.stopPropagation();
+      var r = e.currentTarget.getBoundingClientRect();
+      Menu.open(PAGE_SIZES.map(function (n) {
+        return { label: String(n) + ' rows', checked: state.grid.pageSize === n, action: function () { state.grid.pageSize = n; state.grid.page = 0; renderGrid(); } };
+      }), r.left, r.bottom + 4);
+    });
+    $('#pagePrev').addEventListener('click', function () { state.grid.page--; renderGrid(); });
+    $('#pageNext').addEventListener('click', function () { state.grid.page++; renderGrid(); });
+    $('#deleteRowsBtn').addEventListener('click', deleteSelectedRows);
   }
 
   /* ============================================================ Settings (PRD §5.2, §7.1 T3, §12, §15) */
@@ -1480,7 +3107,16 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     ['⌘F / ⌃F', 'Focus search (⌘F is often swallowed by the browser — use ⌃F)'],
     ['⌘, / ⌃,', 'Open Settings (⌘, is often swallowed by the browser — use ⌃,)'],
     ['⌘N / ⌃N', 'New Flow (⌘N is often swallowed by the browser — use ⌃N)'],
-    ['⎋', 'Close the topmost sheet, panel or menu']
+    ['⎋', 'Close the topmost sheet, panel or menu'],
+    ['↑ ↓ ⇞ ⇟ ↖ ↘', 'Data grid: move the focused row (⇞/⇟ by 10, ↖/↘ to the first/last row on the page)'],
+    ['␣', 'Data grid: toggle selection of the focused row'],
+    ['⇧click / ⌘click', 'Data grid: extend or toggle the row selection'],
+    ['⌘A / ⌃A', 'Data grid: select every row on the page'],
+    ['⌘C / ⌃C', 'Data grid: copy the selected rows as CSV'],
+    ['↩', 'Data grid: open the row detail sheet'],
+    ['⌫', 'Data grid: delete the selected rows (confirm sheet)'],
+    ['⇧click a header', 'Data grid: add a secondary sort (order badges 1, 2, …)'],
+    ['⌘↩ / ⌃↩', 'Data grid: run the query in Query mode']
   ];
   function openHelp() {
     closeSheet();
@@ -1547,6 +3183,7 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     if ($('#helpScrim')) { closeHelp(); return true; }
     if (openSheetEl) { closeSheet(); return true; }
     if (Menu.isOpen()) { Menu.close(); return true; }
+    if (Popover.isOpen()) { Popover.close(); return true; }
     if (state.selectedDeviceId && state.view === 'devices') { closeDeviceDetail(); return true; }
     var notif = $('#notifBanner'); if (notif && notif.classList.contains('is-shown')) { notif.classList.remove('is-shown'); return true; }
     return false;
@@ -1563,17 +3200,21 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
       state.kbdDeviceIndex = Math.max(0, Math.min(dl.length - 1, state.kbdDeviceIndex + dir));
       renderDeviceBody();
       var tr = $('#deviceBody tr[data-id="' + dl[state.kbdDeviceIndex].id + '"]'); if (tr) tr.scrollIntoView({ block: 'nearest' });
-    } else if (state.view === 'data' && state.dataView === 'list') {
-      state.kbdTableIndex = Math.max(0, Math.min(DATA_TABLES.length - 1, state.kbdTableIndex + dir));
-      renderTableList();
+    } else if (state.view === 'data' && state.dataView === 'overview') {
+      var ts = overviewTables(); if (!ts.length) return;
+      var at = ts.map(function (t) { return t.key; }).indexOf(state.ovFocusKey);
+      if (at === -1) at = dir > 0 ? -1 : ts.length;
+      state.ovFocusKey = ts[Math.max(0, Math.min(ts.length - 1, at + dir))].key;
+      renderOverview();
+      var tr = $('#ovBody tr[data-key="' + state.ovFocusKey + '"]'); if (tr) tr.scrollIntoView({ block: 'nearest' });
     }
   }
   function openActiveListItem() {
     if (state.view === 'flows') { /* already selected via arrow nav */ }
     else if (state.view === 'devices' && !state.selectedDeviceId) {
       var dl = filteredSortedDevices(); var d = dl[state.kbdDeviceIndex]; if (d) openDeviceDetail(d.id);
-    } else if (state.view === 'data' && state.dataView === 'list') {
-      var t = DATA_TABLES[state.kbdTableIndex]; if (t) openTable(t.key);
+    } else if (state.view === 'data' && state.dataView === 'overview') {
+      var t = findTable(state.ovFocusKey) || overviewTables()[0]; if (t) openTable(t.key);
     }
   }
   document.addEventListener('keydown', function (e) {
@@ -1583,7 +3224,14 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     if (mod && (e.key === 'n' || e.key === 'N')) { e.preventDefault(); createNewFlow(); return; }
     if (mod && (e.key === 'f' || e.key === 'F') && !e.shiftKey) { e.preventDefault(); focusRelevantSearch(); return; }
     if (mod && e.key === ',') { e.preventDefault(); switchView('settings'); return; }
+    // ⌘↩ / ⌃↩ runs the query even from inside the SQL editor.
+    if (mod && e.key === 'Enter' && state.view === 'data' && state.dataView === 'table' && state.grid && state.grid.query.on) {
+      e.preventDefault(); runCurrentQuery(true); return;
+    }
     if (isTypingTarget(e.target)) return;
+    if (state.view === 'data' && state.dataView === 'table' && state.grid && !openSheetEl && !$('#helpScrim') && !Popover.isOpen()) {
+      if (handleGridKey(e)) return;
+    }
     if (e.key === 'ArrowDown') { e.preventDefault(); moveActiveList(1); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); moveActiveList(-1); }
     else if (e.key === 'Enter') { e.preventDefault(); openActiveListItem(); }
@@ -1596,9 +3244,9 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     $('#deviceSearchIcon').innerHTML = APP.ICONS.search;
     $('#flowsMenuChevron').innerHTML = APP.ICONS.chevron;
     $('#settingsBtn').innerHTML = APP.ICONS.settings;
-    $('#deleteTableBtn').innerHTML = TRASH_ICON;
     $('#sleepIcon').innerHTML = APP.ICONS.alert;
-    $all('.popup-btn .chev').forEach(function (c) { c.innerHTML = APP.ICONS.chevron; });
+    $all('.popup-btn .chev, .crumb-pop .chev').forEach(function (c) { c.innerHTML = APP.ICONS.chevron; });
+    wireDataView();
 
     $('#flowSearch').addEventListener('input', function (e) { state.flowSearch = e.target.value; renderFlowsList(); });
     $('#newFlowBtn').innerHTML = APP.ICONS.plus;
@@ -1643,13 +3291,6 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
       Menu.open(types.map(function (tp) { return { label: tp === 'All' ? 'All' : titleCase(tp), checked: state.deviceType === tp, action: function () { state.deviceType = tp; renderDevicesView(); } }; }), r.left, r.bottom + 4);
     });
 
-    $('#dataBackBtn').addEventListener('click', backToTableList);
-    $('#exportCsvBtn').addEventListener('click', function () { exportTable('csv'); });
-    $('#exportJsonBtn').addEventListener('click', function () { exportTable('json'); });
-    $('#deleteTableBtn').addEventListener('click', function () { var t = findTable(state.selectedTableKey); if (t) deleteTableConfirm(t); });
-    $('#pagePrev').addEventListener('click', function () { state.dataPage--; renderTableGrid(); });
-    $('#pageNext').addEventListener('click', function () { state.dataPage++; renderTableGrid(); });
-
     $('#sleepOpenEnergy').addEventListener('click', function () { toast('Would open System Settings › Energy'); });
     $('#sleepDismiss').addEventListener('click', function () { $('#sleepBanner').hidden = true; });
 
@@ -1667,6 +3308,20 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     var qp = new URLSearchParams(window.location.search);
     var theme = qp.get('theme'); if (theme === 'light' || theme === 'dark') window.Theme.set(theme, false);
     var view = qp.get('view'); if (['flows', 'devices', 'data', 'settings'].indexOf(view) !== -1) switchView(view);
+    var tkey = qp.get('table');
+    if (tkey && findTable(tkey)) {
+      switchView('data'); openTable(tkey);
+      if (qp.get('query') === '1') toggleQueryMode();
+      var demo = qp.get('demo');
+      if (demo === 'filters') {
+        state.grid.filters = [
+          { col: 'motion', op: 'is_true', type: 'boolean', value: '', value2: '' },
+          { col: 'temperature_c', op: 'ge', type: 'number', value: '21', value2: '' }
+        ];
+        state.grid.sort = [{ col: 'conditions', dir: 1 }, { col: 'temperature_c', dir: -1 }];
+        renderTableView();
+      }
+    }
   }
   init();
 })();
