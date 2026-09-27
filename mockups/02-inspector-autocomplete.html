@@ -2468,9 +2468,9 @@ function renderSample(a) {
     var ni = $('#inspBody').querySelector('.tsearch input');
     if (ni) { ni.focus(); ni.setSelectionRange(pos, pos); }
   });
-  var cp = el('button', 'iconbtn', ICON.copy);
-  cp.type = 'button'; cp.title = 'Copy the whole context as JSON'; cp.setAttribute('aria-label', 'Copy context JSON'); stop(cp);
-  cp.addEventListener('click', function () { copyText(JSON.stringify(ctx, null, 2)); toast('Context JSON copied'); });
+  var cp = el('button', 'linkbtn', 'Copy JSON');
+  cp.type = 'button'; cp.title = 'Copy the whole sample event as pretty-printed JSON'; cp.setAttribute('aria-label', 'Copy sample event JSON'); stop(cp);
+  cp.addEventListener('click', function () { copyText(JSON.stringify(ctx, null, 2)); toast('Copied JSON'); });
   sr.appendChild(si); sr.appendChild(cp);
   sec.appendChild(sr);
   sec.appendChild(buildTree(ctx, a));

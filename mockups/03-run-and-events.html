@@ -178,6 +178,9 @@ html, body { overflow: hidden; }
 .seg button { height: 22px; padding: 0 8px; font-size: var(--fs-xs); background: var(--surface); color: var(--text-secondary); border: none; border-right: 1px solid var(--border); }
 .seg button:last-child { border-right: none; }
 .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
+.linkbtn { appearance: none; -webkit-appearance: none; background: transparent; border: 0; margin: 0; padding: 0 6px; height: 22px; font: inherit; font-size: var(--fs-sm); color: var(--accent); border-radius: var(--r-control); cursor: default; flex: none; }
+.linkbtn:hover { background: var(--surface-hover); }
+.linkbtn:active { background: var(--surface-active); }
 .icon-sm { appearance: none; -webkit-appearance: none; background: transparent; border: 0; padding: 0; margin: 0; flex: none; width: 22px; height: 22px; border-radius: var(--r-control); display: grid; place-items: center; color: var(--text-secondary); }
 .icon-sm:hover { background: var(--surface-hover); color: var(--text-primary); }
 .icon-sm svg { width: 13px; height: 13px; }
@@ -343,6 +346,7 @@ html, body { overflow: hidden; }
           </div>
           <div class="detail-toolbar">
             <input type="search" class="json-search" id="jsonSearch" placeholder="Search keys and values… (⌃F)" aria-label="Search JSON">
+            <button class="linkbtn" id="btnCopyJson" title="Copy this tab as pretty-printed JSON">Copy JSON</button>
             <button class="icon-sm" id="btnExpandAll" title="Expand all" aria-label="Expand all"></button>
             <button class="icon-sm" id="btnCollapseAll" title="Collapse all" aria-label="Collapse all"></button>
             <div class="seg" role="group" aria-label="View mode">
@@ -1176,6 +1180,10 @@ html, body { overflow: hidden; }
     var v = state.activeTab === 'input' ? data.input : state.activeTab === 'output' ? data.output : data.error;
     return JSON.stringify(v, null, 2);
   }
+  document.getElementById('btnCopyJson').addEventListener('click', function () {
+    var t = currentRawText(); if (!t) { toast('Nothing to copy'); return; }
+    copyText(t, 'JSON');
+  });
   btnExpandAll.addEventListener('click', function () {
     Array.prototype.forEach.call(detailBody.querySelectorAll('.json-row.json-expandable'), function (r) { r.classList.remove('is-collapsed'); r.setAttribute('aria-expanded', 'true'); });
   });

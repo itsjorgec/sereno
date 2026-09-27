@@ -306,6 +306,11 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .help-close { position: absolute; top: var(--sp-4); right: var(--sp-4); }
 .help-demo-actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); flex-wrap: wrap; }
 
+.json-cell-wrap { position: relative; }
+.json-cell-wrap .json-copy { position: absolute; top: 4px; right: 4px; opacity: 0; transition: opacity var(--t-fast) var(--ease); background: var(--surface-raised); }
+.json-cell-wrap:hover .json-copy, .json-cell-wrap:focus-within .json-copy { opacity: 1; }
+.linkbtn { appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 0 6px; height: 22px; font: inherit; font-size: var(--fs-sm); color: var(--accent); border-radius: var(--r-control); cursor: default; background: transparent; }
+.linkbtn:hover { background: var(--surface-hover); }
 .json-cell { margin: 0; font-size: 11px; white-space: pre; max-height: 120px; overflow: auto; background: var(--code-bg);
   border-radius: var(--r-control); padding: 6px 8px; }
 .json-key { color: var(--json-key); } .json-string { color: var(--json-string); } .json-number { color: var(--json-number); }
@@ -505,6 +510,12 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
   }
 
   var toastTimer = null;
+  function copyJson(text) {
+    function done() { toast('Copied JSON'); }
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done, done); return; }
+    var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (_) {} document.body.removeChild(ta); done();
+  }
   function toast(msg) {
     var stack = $('#toastStack');
     var el = document.createElement('div'); el.className = 'toast'; el.textContent = msg;
@@ -1257,11 +1268,13 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
     pageRows.forEach(function (r) {
       var tr = document.createElement('tr');
       tr.innerHTML = cols.map(function (c) {
-        if (c === 'data') return '<td><pre class="json-cell mono">' + jsonHTML(r.data) + '</pre></td>';
+        if (c === 'data') return '<td><div class="json-cell-wrap"><pre class="json-cell mono">' + jsonHTML(r.data) + '</pre><button class="linkbtn json-copy" type="button" title="Copy this row as pretty-printed JSON">Copy JSON</button></div></td>';
         if (c === 'created_at') return '<td class="mono">' + escapeHtml(fmtWhen(r.created_at)) + '</td>';
         var v = r[c];
         return '<td>' + escapeHtml(typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v)) + '</td>';
       }).join('');
+      var cpb = tr.querySelector('.json-copy');
+      if (cpb) cpb.addEventListener('click', function (e) { e.stopPropagation(); copyJson(JSON.stringify(r.data, null, 2)); });
       tbody.appendChild(tr);
     });
     $('#pageLabel').textContent = (rows.length ? (start + 1) + '–' + Math.min(start + GRID_PAGE_SIZE, rows.length) : '0') + ' of ' + rows.length.toLocaleString();
