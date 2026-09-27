@@ -157,12 +157,14 @@ html, body { overflow: hidden; }
 .detail-icon { width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; background: color-mix(in srgb, var(--cat) 16%, transparent); color: var(--cat); flex: none; }
 .detail-icon svg { width: 12px; height: 12px; }
 .detail-name { font-size: var(--fs-md); font-weight: var(--fw-semibold); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.detail-test-btn { flex: none; }
+.detail-test-btn { flex: none; border-color: var(--border); background: var(--surface-raised); }
+.detail-test-btn:hover { background: var(--surface-hover); }
 .detail-slug { font-size: var(--fs-xs); color: var(--text-tertiary); font-family: var(--font-mono); margin-top: 2px; }
 .tabs { flex: none; display: flex; gap: 2px; padding: 0 var(--sp-3); border-bottom: 1px solid var(--border); }
 .tab {
+  appearance: none; -webkit-appearance: none; background: transparent; border: 0; font: inherit; margin: 0;
   height: 28px; padding: 0 10px; font-size: var(--fs-sm); color: var(--text-secondary); border-bottom: 2px solid transparent;
-  cursor: default; display: flex; align-items: center; gap: 4px;
+  border-radius: 0; cursor: default; display: flex; align-items: center; gap: 4px;
 }
 .tab:hover { color: var(--text-primary); }
 .tab[aria-selected="true"] { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: var(--fw-medium); }
@@ -176,7 +178,7 @@ html, body { overflow: hidden; }
 .seg button { height: 22px; padding: 0 8px; font-size: var(--fs-xs); background: var(--surface); color: var(--text-secondary); border: none; border-right: 1px solid var(--border); }
 .seg button:last-child { border-right: none; }
 .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-.icon-sm { flex: none; width: 22px; height: 22px; border-radius: var(--r-control); display: grid; place-items: center; color: var(--text-secondary); }
+.icon-sm { appearance: none; -webkit-appearance: none; background: transparent; border: 0; padding: 0; margin: 0; flex: none; width: 22px; height: 22px; border-radius: var(--r-control); display: grid; place-items: center; color: var(--text-secondary); }
 .icon-sm:hover { background: var(--surface-hover); color: var(--text-primary); }
 .icon-sm svg { width: 13px; height: 13px; }
 .detail-body { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-2) var(--sp-3); font-family: var(--font-mono); font-size: 12px; }
