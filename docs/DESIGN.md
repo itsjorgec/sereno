@@ -108,6 +108,24 @@ becomes a static highlight.
 Shadows: `shadow.node` = 0 1 2 black 6% + 0 2 8 black 6% (dark: 40% / 30%); `shadow.popover` = 0 8 24 black 14% +
 1px hairline; `shadow.drag` = 0 8 24 black 18% (dark 60%). Selection ring = 2 px `accent`, no fill.
 
+### 2.5 Shared controls
+
+- **Buttons:** primary = `accent` fill, `textOnAccent`; secondary = `surfaceRaised` with a `border` hairline;
+  text button = accent text, no border, `surfaceHover` on hover (used for in-panel actions such as Copy JSON,
+  Raw JSON, + Add key); icon button = 22–28 pt square, borderless. All 28 pt tall in toolbars and footers,
+  22 pt inside dense panels. Never the platform's default push-button chrome.
+- **Segmented controls** (Tree/Raw, Succeed/Fail, theme): hairline-bordered group, selected segment `accentSoft`
+  with `accent` text. **Tabs** (Input/Output/Error): underline tabs, 2 pt `accent` underline on the selected tab.
+  **Switches:** accent track, white knob. **Popups:** macOS popup button style.
+- **Copy JSON:** every view that shows JSON has a "Copy JSON" text button in its header — event-pane tabs,
+  sample event, test result, declared output shape, data-grid rows (on hover), diagnostics. It copies the
+  pretty-printed value and toasts "Copied JSON". Per-key and per-value click-to-copy remain in tree views.
+- **Resize handles:** one affordance for every resizable edge — sidebar, inspector, runs drawer, test-result
+  section, device detail panel, preview divider in the mockups: a 6 pt hit area centered on the boundary,
+  `col-resize` / `row-resize` cursor, a 2 pt `accent` line fades in on hover and stays during the drag, live
+  resize with no ghost, double-click resets the default, limits per §2.2, size persisted. Keyboard: with the
+  handle focused, ←/→ or ↑/↓ nudge 8 pt and Home resets.
+
 ## 3. Node anatomy (PRD §11.2)
 
 ```

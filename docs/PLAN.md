@@ -87,4 +87,8 @@ loopback default (§18 Q5).
 | 02 | Test result area should be taller/resizable with Copy JSON | Fixed 2026-09-26; rule added to DESIGN.md §8 |
 | 02 | Test does not use the edited configuration | Fixed 2026-09-26: Transform/Condition computed, Store/Send/Notify show rendered payloads, network/device simulated |
 | 02 | Pane widths should be resizable with min/max | Fixed 2026-09-26; app-wide pane limits added to DESIGN.md §2.2 |
+| 03 | Event-pane tabs and expand/collapse buttons look like browser buttons | Fixed 2026-09-27 (button chrome stripped; shared-controls rules added to DESIGN.md §2.5) |
+| 03 | "Copy JSON" everywhere JSON is shown | Applied 2026-09-27 to 02 sample event, 03 event pane, 04 data rows; rule in DESIGN.md §2.5 |
+| 03 | Drag-to-resize must look and behave the same everywhere | Rule in DESIGN.md §2.5; mockup unification dispatched 2026-09-27 |
+| 03 | Otherwise "great, nicely done" | — |
 
