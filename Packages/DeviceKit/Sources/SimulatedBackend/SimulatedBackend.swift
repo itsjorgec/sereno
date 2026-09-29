@@ -1,4 +1,5 @@
 import DeviceKit
+import FlowEngine
 import Foundation
 
 /// Fixture-driven `DeviceBackend` for contributors without HomeKit devices and for CI (PRD §14: "A

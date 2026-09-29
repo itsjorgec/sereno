@@ -26,17 +26,17 @@ let package = Package(
         ),
         .target(
             name: "HomeKitAdapter",
-            dependencies: ["DeviceKit"],
+            dependencies: ["DeviceKit", "FlowEngine"],
             swiftSettings: [.enableUpcomingFeature("ExistentialAny")]
         ),
         .target(
             name: "SimulatedBackend",
-            dependencies: ["DeviceKit"],
+            dependencies: ["DeviceKit", "FlowEngine"],
             swiftSettings: [.enableUpcomingFeature("ExistentialAny")]
         ),
         .testTarget(
             name: "DeviceKitTests",
-            dependencies: ["DeviceKit", "SimulatedBackend"],
+            dependencies: ["DeviceKit", "SimulatedBackend", "FlowEngine"],
             resources: [.copy("Resources")]
         ),
     ],

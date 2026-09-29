@@ -1,4 +1,5 @@
 import DeviceKit
+import FlowEngine
 import Foundation
 
 /// Builds a `Device` for tests without going through the fixture, defaulting most fields.

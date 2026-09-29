@@ -3,6 +3,7 @@
 // under plain `swift build` on macOS and to the real adapter under the Mac Catalyst app build.
 #if canImport(HomeKit)
     import DeviceKit
+    import FlowEngine
     import HomeKit
 
     /// Guarded placeholder `DeviceBackend` for HomeKit (PRD §12, ADR 0007). The real
