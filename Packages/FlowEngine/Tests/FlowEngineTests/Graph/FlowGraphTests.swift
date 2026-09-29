@@ -6,7 +6,7 @@ struct FlowGraphTests {
     private let flow = SampleFlow.eveningMotionLights
 
     @Test("Lookup, triggers and direct neighbours")
-    func neighbours() throws {
+    func neighbours() {
         let graph = flow.graph
         #expect(graph.action("lamp_on")?.name == "Lamp on")
         #expect(graph.action("nope") == nil)

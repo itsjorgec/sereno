@@ -1,4 +1,4 @@
-@testable import FlowEngine
+import FlowEngine
 import Foundation
 import Testing
 
@@ -22,16 +22,6 @@ struct FlowValidationTests {
         let issue = broken.validate().first { $0.code == .duplicateSlug }
         #expect(issue?.severity == .error)
         #expect(issue?.action == "lamp_on")
-    }
-
-    @Test("invalidFlowSlug: only reachable by bypassing Slug's own validation (DESIGN §8)")
-    func invalidFlowSlug() {
-        var broken = flow
-        broken.slug = Slug(unchecked: "Not A Slug")
-        let issue = broken.validate().first { $0.code == .invalidFlowSlug }
-        #expect(issue?.severity == .error)
-        #expect(issue?.action == nil)
-        #expect(!codes(flow).contains(.invalidFlowSlug))
     }
 
     @Test("edgeFromUnknownAction: the source is not in the Flow")
@@ -118,6 +108,7 @@ struct FlowValidationTests {
         broken.edges.removeAll { $0.from == "motion_detected" }
         let issue = broken.validate().first { $0.code == .noTrigger }
         #expect(issue?.severity == .warning)
+        #expect(!codes(broken).contains(.unreachableAction), "noTrigger already covers every action")
     }
 
     @Test("unreachableAction: no path from a trigger (PRD §6.1)")
@@ -149,7 +140,7 @@ struct FlowValidationTests {
 
     @Test("Every code has a message and a stable raw value")
     func codesAreComplete() {
-        #expect(FlowIssue.Code.allCases.count == 14)
+        #expect(FlowIssue.Code.allCases.count == 13)
         #expect(FlowIssue.Code.cycle.rawValue == "cycle")
         #expect(FlowIssue.Code.duplicateSlug.rawValue == "duplicate_slug")
         #expect(FlowIssue.Severity.allCases.map(\.rawValue) == ["error", "warning"])

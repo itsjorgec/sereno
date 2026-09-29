@@ -35,7 +35,9 @@ public struct Slug: Sendable, Hashable, RawRepresentable, CustomStringConvertibl
             case "a" ... "z":
                 break
             case "0" ... "9", "_":
-                if isFirst { return false }
+                if isFirst {
+                    return false
+                }
             default:
                 return false
             }
@@ -55,7 +57,9 @@ public struct Slug: Sendable, Hashable, RawRepresentable, CustomStringConvertibl
         for scalar in name.lowercased().unicodeScalars {
             switch scalar {
             case "a" ... "z", "0" ... "9":
-                if separatorPending, !text.isEmpty { text.unicodeScalars.append("_") }
+                if separatorPending, !text.isEmpty {
+                    text.unicodeScalars.append("_")
+                }
                 separatorPending = false
                 text.unicodeScalars.append(scalar)
             default:
@@ -63,7 +67,9 @@ public struct Slug: Sendable, Hashable, RawRepresentable, CustomStringConvertibl
             }
         }
         guard let first = text.unicodeScalars.first else { return .fallback }
-        if !("a" ... "z").contains(first) { text = "a_" + text }
+        if !("a" ... "z").contains(first) {
+            text = "a_" + text
+        }
         return Slug(rawValue: text) ?? .fallback
     }
 
@@ -75,7 +81,9 @@ public struct Slug: Sendable, Hashable, RawRepresentable, CustomStringConvertibl
         var suffix = 2
         while suffix < Int.max {
             guard let candidate = Slug(rawValue: "\(rawValue)_\(suffix)") else { return self }
-            if !taken.contains(candidate) { return candidate }
+            if !taken.contains(candidate) {
+                return candidate
+            }
             suffix += 1
         }
         return self

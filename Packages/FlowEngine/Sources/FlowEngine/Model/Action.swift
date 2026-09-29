@@ -82,15 +82,15 @@ public extension Action {
     /// Decodes an action, defaulting every field the export format may omit (PRD §10).
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(
-            id: try container.decodeIfPresent(ActionID.self, forKey: .id) ?? ActionID(),
-            slug: try container.decode(Slug.self, forKey: .slug),
-            type: try container.decode(ActionType.self, forKey: .type),
-            name: try container.decode(String.self, forKey: .name),
-            config: try container.decodeIfPresent([String: JSONValue].self, forKey: .config) ?? [:],
-            position: try container.decodeIfPresent(Point.self, forKey: .position) ?? .zero,
-            notes: try container.decodeIfPresent(String.self, forKey: .notes) ?? "",
-            enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        try self.init(
+            id: container.decodeIfPresent(ActionID.self, forKey: .id) ?? ActionID(),
+            slug: container.decode(Slug.self, forKey: .slug),
+            type: container.decode(ActionType.self, forKey: .type),
+            name: container.decode(String.self, forKey: .name),
+            config: container.decodeIfPresent([String: JSONValue].self, forKey: .config) ?? [:],
+            position: container.decodeIfPresent(Point.self, forKey: .position) ?? .zero,
+            notes: container.decodeIfPresent(String.self, forKey: .notes) ?? "",
+            enabled: container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
         )
     }
 }

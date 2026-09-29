@@ -16,13 +16,6 @@ public extension Flow {
 
     private func flowIssues() -> [FlowIssue] {
         var issues: [FlowIssue] = []
-        if !Slug.isValid(slug.rawValue) {
-            issues.append(FlowIssue(
-                severity: .error,
-                code: .invalidFlowSlug,
-                message: "Flow slug \"\(slug.rawValue)\" is not [a-z][a-z0-9_]*."
-            ))
-        }
         if name.allSatisfy(\.isWhitespace) {
             issues.append(FlowIssue(severity: .error, code: .emptyName, message: "The Flow has no name."))
         }
@@ -154,8 +147,9 @@ public extension Flow {
 
     private func graphIssues(_ graph: FlowGraph) -> [FlowIssue] {
         var issues: [FlowIssue] = []
+        // With no trigger every action is unreachable; `noTrigger` already says so once.
         let reachable = graph.reachableFromTriggers
-        for action in actions where !reachable.contains(action.slug) {
+        for action in actions where !graph.triggers.isEmpty && !reachable.contains(action.slug) {
             issues.append(FlowIssue(
                 severity: .warning,
                 code: .unreachableAction,

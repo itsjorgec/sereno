@@ -148,7 +148,9 @@ public struct FlowGraph: Sendable {
             for next in successors(of: current) {
                 guard let count = remaining[next] else { continue }
                 remaining[next] = count - 1
-                if count - 1 == 0 { insert(next, into: &ready) }
+                if count - 1 == 0 {
+                    insert(next, into: &ready)
+                }
             }
         }
         let stranded = orderedSlugs.filter { remaining[$0] != nil }.sorted(by: precedes)
@@ -164,8 +166,12 @@ public struct FlowGraph: Sendable {
     private func precedes(_ lhs: Slug, _ rhs: Slug) -> Bool {
         let left = actionsBySlug[lhs]?.position ?? .zero
         let right = actionsBySlug[rhs]?.position ?? .zero
-        if left.y != right.y { return left.y < right.y }
-        if left.x != right.x { return left.x < right.x }
+        if left.y != right.y {
+            return left.y < right.y
+        }
+        if left.x != right.x {
+            return left.x < right.x
+        }
         return lhs < rhs
     }
 
@@ -179,7 +185,9 @@ public struct FlowGraph: Sendable {
     public func cycles() -> [[Slug]] {
         stronglyConnectedComponents()
             .compactMap { component -> [Slug]? in
-                if component.count > 1 { return representativeCycle(in: Set(component)) }
+                if component.count > 1 {
+                    return representativeCycle(in: Set(component))
+                }
                 guard let only = component.first, successors(of: only).contains(only) else { return nil }
                 return [only]
             }
@@ -214,12 +222,16 @@ public struct FlowGraph: Sendable {
             while let top = stack.popLast() {
                 onStack.remove(top)
                 component.append(top)
-                if top == slug { break }
+                if top == slug {
+                    break
+                }
             }
             components.append(component)
         }
 
-        for slug in orderedSlugs where index[slug] == nil { visit(slug) }
+        for slug in orderedSlugs where index[slug] == nil {
+            visit(slug)
+        }
         return components
     }
 
@@ -234,7 +246,9 @@ public struct FlowGraph: Sendable {
             let current = queue[head]
             head += 1
             for next in successors(of: current) where component.contains(next) {
-                if next == start { return path(to: current, parent: parent) }
+                if next == start {
+                    return path(to: current, parent: parent)
+                }
                 if visited.insert(next).inserted {
                     parent[next] = current
                     queue.append(next)

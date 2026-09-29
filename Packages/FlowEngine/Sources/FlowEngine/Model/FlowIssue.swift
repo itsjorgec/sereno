@@ -15,8 +15,6 @@ public struct FlowIssue: Sendable, Hashable {
     public enum Code: String, CaseIterable, Sendable, Hashable {
         /// Two actions share one slug (PRD §9.1 `UNIQUE(flow_id, slug)`).
         case duplicateSlug = "duplicate_slug"
-        /// The Flow's own slug breaks the grammar (DESIGN §8). Unreachable while ``Slug`` enforces it.
-        case invalidFlowSlug = "invalid_flow_slug"
         /// An edge leaves an action the Flow does not contain.
         case edgeFromUnknownAction = "edge_from_unknown_action"
         /// An edge arrives at an action the Flow does not contain.

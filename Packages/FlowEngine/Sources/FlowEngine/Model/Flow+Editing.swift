@@ -23,7 +23,9 @@ public extension Flow {
         }
         result.actions.removeAll { $0.slug == slug }
         result.edges.removeAll { $0.from == slug || $0.to == slug }
-        if result.returnAction == slug { result.returnAction = nil }
+        if result.returnAction == slug {
+            result.returnAction = nil
+        }
         return result.normalized()
     }
 
@@ -35,7 +37,9 @@ public extension Flow {
         for entry in incoming {
             for exit in outgoing {
                 let edge = Edge(from: entry.from, port: entry.port, to: exit.to)
-                if canConnect(edge) { bridged.append(edge) }
+                if canConnect(edge) {
+                    bridged.append(edge)
+                }
             }
         }
         return bridged
@@ -83,7 +87,9 @@ public extension Flow {
         var result = self
         result.actions = actions.map { action in
             var copy = action
-            if copy.slug == old { copy.slug = new }
+            if copy.slug == old {
+                copy.slug = new
+            }
             copy.config = copy.config.mapValues { $0.mappingStrings { Flow.rewriting($0, from: old, to: new) } }
             return copy
         }
@@ -94,7 +100,9 @@ public extension Flow {
                 to: edge.to == old ? new : edge.to
             )
         }
-        if result.returnAction == old { result.returnAction = new }
+        if result.returnAction == old {
+            result.returnAction = new
+        }
         return result
     }
 
@@ -133,7 +141,9 @@ public extension Flow {
     private static func isReferenceBoundary(_ characters: [Character], at index: Int) -> Bool {
         guard index < characters.count else { return false }
         let character = characters[index]
-        if character == "." || character == "[" || character == "|" || character.isWhitespace { return true }
+        if character == "." || character == "[" || character == "|" || character.isWhitespace {
+            return true
+        }
         return character == "}" && index + 1 < characters.count && characters[index + 1] == "}"
     }
 }

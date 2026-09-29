@@ -31,10 +31,10 @@ public extension Edge {
     /// Decodes an edge, defaulting `port` to `default` as the export format allows (PRD §10).
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(
-            from: try container.decode(Slug.self, forKey: .from),
-            port: try container.decodeIfPresent(Port.self, forKey: .port) ?? .default,
-            to: try container.decode(Slug.self, forKey: .to)
+        try self.init(
+            from: container.decode(Slug.self, forKey: .from),
+            port: container.decodeIfPresent(Port.self, forKey: .port) ?? .default,
+            to: container.decode(Slug.self, forKey: .to)
         )
     }
 }

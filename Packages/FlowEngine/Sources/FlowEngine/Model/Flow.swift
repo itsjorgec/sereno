@@ -94,19 +94,19 @@ public extension Flow {
     /// Decodes a Flow, defaulting every field the export format may omit (PRD §10).
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.init(
-            id: try container.decodeIfPresent(FlowID.self, forKey: .id) ?? FlowID(),
-            slug: try container.decode(Slug.self, forKey: .slug),
-            name: try container.decode(String.self, forKey: .name),
-            description: try container.decodeIfPresent(String.self, forKey: .description) ?? "",
-            enabled: try container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true,
-            version: try container.decodeIfPresent(Int.self, forKey: .version) ?? 1,
-            tags: try container.decodeIfPresent([String].self, forKey: .tags) ?? [],
-            actions: try container.decodeIfPresent([Action].self, forKey: .actions) ?? [],
-            edges: try container.decodeIfPresent([Edge].self, forKey: .edges) ?? [],
-            returnAction: try container.decodeIfPresent(Slug.self, forKey: .returnAction),
-            createdAt: try container.decodeIfPresent(Date.self, forKey: .createdAt),
-            updatedAt: try container.decodeIfPresent(Date.self, forKey: .updatedAt)
+        try self.init(
+            id: container.decodeIfPresent(FlowID.self, forKey: .id) ?? FlowID(),
+            slug: container.decode(Slug.self, forKey: .slug),
+            name: container.decode(String.self, forKey: .name),
+            description: container.decodeIfPresent(String.self, forKey: .description) ?? "",
+            enabled: container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true,
+            version: container.decodeIfPresent(Int.self, forKey: .version) ?? 1,
+            tags: container.decodeIfPresent([String].self, forKey: .tags) ?? [],
+            actions: container.decodeIfPresent([Action].self, forKey: .actions) ?? [],
+            edges: container.decodeIfPresent([Edge].self, forKey: .edges) ?? [],
+            returnAction: container.decodeIfPresent(Slug.self, forKey: .returnAction),
+            createdAt: container.decodeIfPresent(Date.self, forKey: .createdAt),
+            updatedAt: container.decodeIfPresent(Date.self, forKey: .updatedAt)
         )
     }
 }
