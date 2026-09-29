@@ -1,0 +1,128 @@
+@testable import FlowStore
+import GRDB
+import Testing
+
+@Suite("Migration v001_engine_tables")
+struct MigrationTests {
+    /// Every PRD §9.1 table with its columns, in declaration order.
+    static let expectedTables: [(name: String, columns: [String])] = [
+        ("flows", ["id", "slug", "name", "description", "enabled", "version", "created_at", "updated_at", "tags"]),
+        ("actions", [
+            "id", "flow_id", "slug", "type", "name", "config", "position_x", "position_y", "notes", "enabled",
+        ]),
+        ("edges", ["id", "flow_id", "from_action_id", "from_port", "to_action_id"]),
+        ("flow_versions", ["id", "flow_id", "version", "snapshot", "saved_at"]),
+        ("runs", [
+            "id", "flow_id", "flow_version", "trigger_action_id", "status", "started_at", "finished_at", "error",
+        ]),
+        ("action_executions", [
+            "id", "run_id", "action_id", "status", "input", "output", "error", "started_at", "finished_at",
+            "attempt",
+        ]),
+        ("devices_cache", [
+            "id", "backend", "name", "room", "type", "capabilities", "last_seen", "reachable",
+        ]),
+        ("device_state_log", ["id", "device_id", "capability", "value", "observed_at"]),
+        ("credentials", ["name", "keychain_ref"]),
+        ("settings", ["key", "value"]),
+    ]
+
+    @Test("creates all ten engine tables with the PRD §9.1 columns in order", arguments: expectedTables)
+    func tableColumns(table: (name: String, columns: [String])) async throws {
+        let database = try AppDatabase.inMemory()
+        let columns = try await database.read { db -> [String] in
+            let rows = try Row.fetchAll(db, sql: "PRAGMA table_info(\(table.name))")
+            return rows.compactMap { $0["name"] as String? }
+        }
+        #expect(columns == table.columns)
+    }
+
+    @Test("creates exactly the ten engine tables, no more")
+    func tableSet() async throws {
+        let database = try AppDatabase.inMemory()
+        let names = try await database.read { db in
+            try String.fetchAll(db, sql: """
+            SELECT name FROM sqlite_master
+            WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> 'grdb_migrations'
+            ORDER BY name
+            """)
+        }
+        #expect(names == Self.expectedTables.map(\.name).sorted())
+    }
+
+    @Test("creates the indexes the run and device queries depend on")
+    func indexes() async throws {
+        let database = try AppDatabase.inMemory()
+        let names = try await database.read { db in
+            try String.fetchAll(db, sql: """
+            SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL ORDER BY name
+            """)
+        }
+        #expect(names == [
+            "idx_action_executions_run_id",
+            "idx_device_state_log_device_id_observed_at",
+            "idx_edges_flow_id",
+            "idx_edges_from_action_id",
+            "idx_edges_to_action_id",
+            "idx_runs_flow_id_started_at",
+        ])
+    }
+
+    @Test("unique constraints from PRD §9.1 are enforced")
+    func uniqueConstraints() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.write { db in
+            try Fixtures.insertFlowWithOneAction(db)
+        }
+        await #expect(throws: DatabaseError.self, "flows.slug is UNIQUE") {
+            try await database.write { db in
+                try db.execute(sql: """
+                INSERT INTO flows (id, slug, name, created_at, updated_at)
+                VALUES ('flow-2', 'morning', 'Duplicate', '2026-09-28T10:00:00.000Z', '2026-09-28T10:00:00.000Z')
+                """)
+            }
+        }
+        await #expect(throws: DatabaseError.self, "UNIQUE(flow_id, slug) on actions") {
+            try await database.write { db in
+                try db.execute(sql: """
+                INSERT INTO actions (id, flow_id, slug, type, name)
+                VALUES ('action-2', 'flow-1', 'trigger', 'schedule', 'Clash')
+                """)
+            }
+        }
+    }
+
+    @Test("UNIQUE(flow_id, version) is enforced on flow_versions")
+    func flowVersionUniqueness() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.write { db in
+            try Fixtures.insertFlowWithOneAction(db)
+            try db.execute(sql: """
+            INSERT INTO flow_versions (flow_id, version, snapshot, saved_at)
+            VALUES ('flow-1', 1, '{}', '2026-09-28T10:00:00.000Z')
+            """)
+        }
+        await #expect(throws: DatabaseError.self) {
+            try await database.write { db in
+                try db.execute(sql: """
+                INSERT INTO flow_versions (flow_id, version, snapshot, saved_at)
+                VALUES ('flow-1', 1, '{}', '2026-09-28T10:01:00.000Z')
+                """)
+            }
+        }
+    }
+
+    @Test("migration identifiers parse into version numbers")
+    func identifierParsing() {
+        #expect(SchemaMigrator.version(ofIdentifier: "v001_engine_tables") == 1)
+        #expect(SchemaMigrator.version(ofIdentifier: "v042_something") == 42)
+        #expect(SchemaMigrator.version(ofIdentifier: "engine_tables") == nil)
+        #expect(SchemaMigrator.version(ofIdentifier: "v_engine") == nil)
+    }
+
+    @Test("the migrator never erases a user's database on schema change (PRD §9.2)")
+    func neverErases() {
+        #expect(SchemaMigrator.migrator.eraseDatabaseOnSchemaChange == false)
+        #expect(SchemaMigrator.migrator.migrations == ["v001_engine_tables"])
+    }
+}
