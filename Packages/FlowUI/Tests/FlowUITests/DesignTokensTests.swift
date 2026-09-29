@@ -171,6 +171,12 @@ struct DesignTokensTests {
 
     // MARK: Colors.category (DESIGN.md §2.4, §3)
 
+    @Test func typedCategoryOverloadMatchesStringMapping() {
+        for category in ActionCategory.allCases {
+            #expect(DesignTokens.Colors.category(category) == DesignTokens.Colors.category(category.rawValue))
+        }
+    }
+
     @Test func categoryFallsBackForUnknownNames() {
         #expect(DesignTokens.Colors.category("nonsense") == DesignTokens.Colors.textTertiary)
     }
