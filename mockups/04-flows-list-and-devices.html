@@ -8,6 +8,13 @@
 <script src="shared/sample-flow.js"></script>
 <style>
 /* Layout tokens (--detail-panel-w, --sheet-w, --settings-nav-w, --scrim) live in shared/tokens.css. */
+/* ---------------------------------------------------------------- no platform chrome (DESIGN §2.5)
+   "Never the platform's default push-button chrome." Every custom control in this file is a <button>,
+   so the element itself opts out once here and each class paints its own background and border.
+   Native <select> and <input type="checkbox"> keep their platform look on purpose. */
+button { appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 0;
+  background: transparent; font: inherit; color: inherit; cursor: default; text-align: inherit; }
+
 /* ---------------------------------------------------------------- layout shell */
 .app { height: 100%; display: flex; flex-direction: column; }
 .toolbar { height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--sp-1);
@@ -88,9 +95,19 @@
 .chip { font-size: var(--fs-xs); padding: 1px 6px; border-radius: var(--r-full); background: var(--surface-hover); color: var(--text-secondary); }
 .chip.is-unmapped { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
 
-.sidebar-footer { margin-top: auto; flex: none; padding: var(--sp-2); border-top: 1px solid var(--border); }
-.hk-pill { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: var(--r-full);
-  font-size: var(--fs-sm); cursor: default; background: var(--surface); border: 1px solid var(--border); width: 100%; }
+.sidebar-footer { margin-top: auto; flex: none; padding: var(--sp-2); border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 6px; }
+/* Settings is a pinned source-list row (DESIGN §10), directly above the HomeKit pill. */
+.sidebar-footer .nav-list { padding: 0; }
+.hk-pill { appearance: none; -webkit-appearance: none;
+  display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: var(--r-full);
+  font-size: var(--fs-sm); cursor: default; background: var(--surface); border: 1px solid var(--border); width: 100%;
+  color: var(--text-primary); }
+.hk-pill.is-flash { animation: pill-flash 900ms var(--ease); }
+@keyframes pill-flash {
+  0% { background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
+  100% { background: var(--surface); box-shadow: 0 0 0 0 transparent; }
+}
 .hk-pill .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
 .hk-pill[data-state="connected"] { color: var(--success); }
 .hk-pill[data-state="connected"] .dot { background: var(--success); }
@@ -153,6 +170,12 @@ table.data-table tbody tr.is-flash { animation: flash 900ms var(--ease); }
 .menu-item.is-active .kbd, .menu-item:hover .kbd { color: var(--text-on-accent); opacity: 0.85; }
 .menu-item.is-danger { color: var(--danger); }
 .menu-item.is-danger:hover, .menu-item.is-danger.is-active { background: var(--danger); color: var(--text-on-accent); }
+/* Disabled items stay visible and carry a title explaining why (e.g. Delete on a referenced credential). */
+.menu-item.is-disabled, .menu-item.is-disabled.is-danger { color: var(--text-tertiary); }
+.menu-item.is-disabled:hover, .menu-item.is-disabled.is-active,
+.menu-item.is-disabled.is-danger:hover, .menu-item.is-disabled.is-danger.is-active {
+  background: transparent; color: var(--text-tertiary); }
+.menu-item.is-disabled .kbd { color: var(--text-tertiary); opacity: 1; }
 .menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
 
 /* ---------------------------------------------------------------- device detail panel */
@@ -190,7 +213,9 @@ table.data-table tbody tr.is-flash { animation: flash 900ms var(--ease); }
 .control-status.is-ok { color: var(--success); }
 .detail-section { margin-bottom: var(--sp-5); }
 
-.switch { position: relative; width: 34px; height: 20px; border-radius: var(--r-full); background: var(--border-strong);
+/* Safari draws a push-button border and gradient under a styled <button>; this clears it (DESIGN §2.5). */
+.switch { appearance: none; -webkit-appearance: none; border: 0; padding: 0; margin: 0; font: inherit;
+  position: relative; width: 34px; height: 20px; border-radius: var(--r-full); background: var(--border-strong);
   transition: background var(--t-fast); cursor: default; flex: none; }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
   background: var(--surface-raised); box-shadow: var(--shadow-node); transition: transform var(--t-fast) var(--ease); }
@@ -269,11 +294,26 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .settings-stat { display: flex; justify-content: space-between; padding: 5px 0; font-size: var(--fs-md); }
 .settings-stat .k { color: var(--text-secondary); font-size: var(--fs-sm); }
 .settings-stat .v { display: flex; align-items: center; gap: 6px; }
-.cred-row { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 0; border-bottom: 1px solid var(--border); }
-.cred-row:last-child { border-bottom: 0; }
-.cred-name { font-weight: var(--fw-medium); }
-.cred-ref { font-size: var(--fs-sm); color: var(--text-tertiary); margin-left: 8px; }
-.cred-secret { font-family: var(--font-mono); font-size: 12px; color: var(--text-tertiary); }
+/* ---------------------------------------------------------------- Credentials section (DESIGN §10, §5.5)
+   A top-level section, not a Settings pane: every HTTP action depends on it. */
+.cred-name { font-family: var(--font-mono); font-size: 12px; }
+.cred-refs { height: 20px; padding: 0 5px; border-radius: var(--r-pill); font-size: var(--fs-md);
+  color: var(--accent); background: transparent; cursor: default; }
+.cred-refs:hover { background: var(--surface-hover); text-decoration: underline; }
+.cred-refs.is-none { color: var(--text-tertiary); pointer-events: none; }
+.ref-pop { min-width: 230px; }
+.ref-pop .ref-row { font-family: var(--font-mono); font-size: 11px; padding: 4px 6px; border-radius: var(--r-pill);
+  color: var(--text-primary); white-space: nowrap; }
+.ref-pop .ref-row:hover { background: var(--surface-hover); }
+.token-preview { font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+.token-preview b { font-weight: var(--fw-semibold); color: var(--accent); }
+
+/* Muted footnote under a view's table. */
+.table-hint { padding: var(--sp-2) var(--sp-3) var(--sp-4); font-size: var(--fs-sm); color: var(--text-tertiary); }
+
+.spinner { width: 13px; height: 13px; flex: none; display: inline-block; border-radius: 50%;
+  border: 2px solid var(--border-strong); border-top-color: var(--accent); animation: spin 700ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------------------------------------------------------------- banner / toast / help */
 .banner { flex: none; display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3);
@@ -590,7 +630,7 @@ input[type="file"] { display: none; }
       <span>Flows</span><span id="flowsMenuChevron" class="chev"></span>
     </button>
     <div class="spacer"></div>
-    <button class="toolbar-btn" id="settingsBtn" aria-label="Settings"></button>
+    <!-- No gear here: Settings is a pinned sidebar row (DESIGN §10). -->
     <button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button>
     <button class="toolbar-btn" id="helpBtn" aria-label="Help">?</button>
   </header>
@@ -609,6 +649,7 @@ input[type="file"] { display: none; }
         <div class="flow-list" id="flowList" role="listbox" aria-label="Flows"></div>
       </div>
       <div class="sidebar-footer">
+        <div class="nav-list" id="bottomNav" role="tablist" aria-label="Settings"></div>
         <button class="hk-pill" id="hkPill" data-state="connected"><span class="dot"></span><span class="label">Connected · 14 devices</span></button>
       </div>
     </nav>
@@ -634,14 +675,36 @@ input[type="file"] { display: none; }
             <button class="popup-btn" id="typeFilterBtn" aria-haspopup="menu"><span id="typeFilterLabel">Type: All</span><span class="chev"></span></button>
             <div class="spacer"></div>
             <span class="count-label" id="deviceCount"></span>
+            <!-- Devices are never added here (PRD §3 C3); the sheet explains where they come from. -->
+            <button class="btn" id="addDeviceBtn">Add device…</button>
           </div>
           <div class="view-body">
             <table class="data-table" aria-label="Devices">
               <thead><tr id="deviceHead"></tr></thead>
               <tbody id="deviceBody"></tbody>
             </table>
+            <p class="table-hint">Devices come from Apple Home. Pair new accessories there; they appear here automatically.</p>
           </div>
           <div class="detail-panel" id="detailPanel"></div>
+        </section>
+        <section class="view" id="view-credentials">
+          <div class="view-toolbar">
+            <span class="crumb-static">Credentials</span>
+            <div class="search-field" style="max-width:220px">
+              <span id="credSearchIcon"></span>
+              <input type="text" id="credSearch" placeholder="Search credentials" aria-label="Search credentials">
+            </div>
+            <div class="spacer"></div>
+            <span class="count-label" id="credCount"></span>
+            <button class="btn" id="newCredBtn">New credential…</button>
+          </div>
+          <div class="view-body">
+            <table class="data-table" aria-label="Credentials">
+              <thead><tr id="credHead"></tr></thead>
+              <tbody id="credBody"></tbody>
+            </table>
+            <p class="table-hint">Secrets live in the macOS Keychain. They never appear in exports, logs or this window.</p>
+          </div>
         </section>
         <section class="view" id="view-data">
           <!-- Data root: the overview is itself a table (sortable, searchable, right-clickable). -->
@@ -913,9 +976,21 @@ input[type="file"] { display: none; }
     settingsTab: 'general',
     settings: loadSettings(),
     hkState: 'connected',
+    /* Credentials are a top-level section (DESIGN §10 / §5.5), not a Settings pane. `refs` are the
+       actions that resolve {{ credentials.<name> }} — a referenced credential cannot be deleted. */
+    credSearch: '', credSort: { col: 'name', dir: 1 }, kbdCredIndex: 0,
     credentials: [
-      { name: 'openweather_key', refs: 1 },
-      { name: 'sheets_bridge_token', refs: 1 }
+      { name: 'openweather_key', kind: 'api_key', note: 'One Call 3.0 key for the weather lookups.',
+        created: '2026-06-02T08:04:00-05:00', lastUsed: '2026-09-18T19:42:11-05:00',
+        refs: [{ flow: 'evening-motion-lights', action: 'fetch_weather' }, { flow: 'log-sensors-hourly', action: 'fetch_weather' }] },
+      { name: 'sheets_bridge_token', kind: 'bearer', note: '',
+        created: '2026-08-30T11:52:00-05:00', lastUsed: '2026-09-18T19:42:12-05:00',
+        refs: [{ flow: 'append-to-sheet', action: 'post_row' }] },
+      { name: 'pushover_app', kind: 'header', note: 'Sent as X-Pushover-Token.',
+        created: '2026-09-02T21:31:00-05:00', lastUsed: '2026-09-15T22:03:00-05:00',
+        refs: [{ flow: 'away-mode', action: 'notify_pushover' }] },
+      { name: 'nas_basic_auth', kind: 'basic', note: 'Synology reverse proxy.',
+        created: '2026-07-14T20:40:00-05:00', lastUsed: null, refs: [] }
     ]
   };
   var NURSERY_ID = APP.DEVICES[12].id;   // Nursery Humidifier — always unreachable, never flapped
@@ -1017,9 +1092,11 @@ input[type="file"] { display: none; }
       items.forEach(function (it, i) {
         if (it.sep) { var s = document.createElement('div'); s.className = 'menu-sep'; el.appendChild(s); return; }
         var d = document.createElement('div');
-        d.className = 'menu-item' + (it.danger ? ' is-danger' : '') + (i === activeIndex ? ' is-active' : '');
+        d.className = 'menu-item' + (it.danger ? ' is-danger' : '') + (it.disabled ? ' is-disabled' : '') + (i === activeIndex ? ' is-active' : '');
         d.setAttribute('role', 'menuitem');
         if (it.disabled) d.setAttribute('aria-disabled', 'true');
+        /* A blocked item explains itself rather than disappearing (e.g. Delete on a referenced credential). */
+        if (it.title) d.title = it.title;
         var check = '<span class="check">' + (it.checked ? APP.ICONS.check : '') + '</span>';
         d.innerHTML = check + '<span>' + escapeHtml(it.label) + '</span>' + (it.shortcut ? '<span class="kbd">' + escapeHtml(it.shortcut) + '</span>' : '');
         d.addEventListener('mouseenter', function () { activeIndex = i; render(); });
@@ -1081,8 +1158,11 @@ input[type="file"] { display: none; }
     { key: 'flows', label: 'Flows', icon: APP.ICONS.flow },
     { key: 'devices', label: 'Devices', icon: APP.ICONS.device },
     { key: 'data', label: 'Data', icon: APP.ICONS.data },
+    { key: 'credentials', label: 'Credentials', icon: LOCK_ICON },
     { key: 'runs', label: 'Runs', icon: APP.ICONS.run, stub: true }
   ];
+  /* Pinned to the bottom of the sidebar, above the HomeKit pill (DESIGN §10). */
+  var BOTTOM_SECTION = { key: 'settings', label: 'Settings', icon: APP.ICONS.settings };
   function switchView(view) {
     if (view === 'runs') {
       state.view = 'runs';
@@ -1097,6 +1177,7 @@ input[type="file"] { display: none; }
     if (view === 'flows') renderCanvasPlaceholder();
     if (view === 'devices') renderDevicesView();
     if (view === 'data') renderDataView();
+    if (view === 'credentials') renderCredentialsView();
     if (view === 'settings') renderSettingsView();
   }
   function renderRunsStub() {
@@ -1108,16 +1189,21 @@ input[type="file"] { display: none; }
       '<p class="hint">This row is a stub in the sidebar per the Phase 0 ownership split.</p>';
   }
 
+  function navRowEl(s) {
+    var d = document.createElement('div');
+    d.className = 'nav-item' + (state.view === s.key ? ' is-active' : '') + (s.stub ? ' is-stub' : '');
+    d.dataset.section = s.key;
+    d.setAttribute('role', 'tab'); d.setAttribute('aria-selected', state.view === s.key ? 'true' : 'false'); d.tabIndex = -1;
+    d.innerHTML = s.icon + '<span>' + s.label + '</span>' + (s.stub ? '<span class="count">stub</span>' : '');
+    d.addEventListener('click', function () { switchView(s.key); });
+    return d;
+  }
   function renderSectionNav() {
     var wrap = $('#sectionNav'); wrap.innerHTML = '';
-    SECTIONS.forEach(function (s) {
-      var d = document.createElement('div');
-      d.className = 'nav-item' + (state.view === s.key ? ' is-active' : '') + (s.stub ? ' is-stub' : '');
-      d.setAttribute('role', 'tab'); d.setAttribute('aria-selected', state.view === s.key ? 'true' : 'false'); d.tabIndex = -1;
-      d.innerHTML = s.icon + '<span>' + s.label + '</span>' + (s.stub ? '<span class="count">stub</span>' : '');
-      d.addEventListener('click', function () { switchView(s.key); });
-      wrap.appendChild(d);
-    });
+    SECTIONS.forEach(function (s) { wrap.appendChild(navRowEl(s)); });
+    /* Selecting Settings deselects Flows/Devices/Data/Credentials and vice versa: one `state.view`. */
+    var bottom = $('#bottomNav'); bottom.innerHTML = '';
+    bottom.appendChild(navRowEl(BOTTOM_SECTION));
     $('#sidebarFlows').classList.toggle('is-active', state.view === 'flows');
   }
 
@@ -1504,6 +1590,45 @@ input[type="file"] { display: none; }
       switchView('flows'); selectFlow(f.id);
       toast('Created “' + f.name + '”');
     });
+  }
+
+  /* ---- "Add device…" explainer (PRD §3 C3, DESIGN §10)
+     Accessories are paired in Apple Home; this sheet exists so nobody hunts for a "+" that cannot exist. */
+  function openAddDeviceSheet() {
+    closeSheet();
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim'; scrim.id = 'addDeviceScrim';
+    scrim.innerHTML = '<div class="sheet" role="dialog" aria-label="Add a device">' +
+      '<h2>Add a device</h2>' +
+      '<p class="body-text">Accessories are paired in Apple’s Home app, not here. ' +
+      'Once HomeKit syncs, anything you pair there appears in this list automatically.</p>' +
+      '<div class="actions">' +
+      '<button class="btn" data-act="cancel">Done</button>' +
+      '<button class="btn" data-act="home">Open Home app</button>' +
+      '<button class="btn btn-primary" data-act="resync">Re-sync now</button>' +
+      '</div></div>';
+    document.body.appendChild(scrim); openSheetEl = scrim;
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    scrim.querySelector('[data-act="cancel"]').addEventListener('click', closeSheet);
+    scrim.querySelector('[data-act="home"]').addEventListener('click', function () { toast('Would open Home.app'); });
+    var resync = scrim.querySelector('[data-act="resync"]');
+    resync.addEventListener('click', function () {
+      if (resync.disabled) return;
+      resync.disabled = true;
+      resync.innerHTML = '<span class="spinner" aria-hidden="true"></span>';
+      resync.setAttribute('aria-label', 'Syncing…');
+      setTimeout(function () {
+        closeSheet();
+        toast('Synced · ' + state.devices.length + ' devices');
+        flashFooterPill();
+      }, 800);
+    });
+  }
+  function flashFooterPill() {
+    var pill = $('#hkPill');
+    pill.classList.remove('is-flash');
+    void pill.offsetWidth;   /* restart the animation */
+    pill.classList.add('is-flash');
+    setTimeout(function () { pill.classList.remove('is-flash'); }, 1000);
   }
 
   /* ============================================================ live device simulation */
@@ -3306,17 +3431,208 @@ input[type="file"] { display: none; }
     $('#deleteRowsBtn').addEventListener('click', deleteSelectedRows);
   }
 
+  /* ================================================================ Credentials (DESIGN §10, PRD §5.5)
+     A top-level section because every HTTP action depends on it. Secrets are write-only: they live in
+     Keychain and never appear in the table, in exports or in logs. A referenced credential cannot be
+     deleted — the row menu explains why instead of failing later. */
+  var CRED_KINDS = [
+    { value: 'api_key', label: 'API key' },
+    { value: 'bearer', label: 'Bearer token' },
+    { value: 'basic', label: 'Basic auth' },
+    { value: 'header', label: 'Custom header' }
+  ];
+  var CRED_NAME_RE = /^[a-z][a-z0-9_]*$/;
+  function credKindLabel(kind) {
+    for (var i = 0; i < CRED_KINDS.length; i++) if (CRED_KINDS[i].value === kind) return CRED_KINDS[i].label;
+    return titleCase(kind || '');
+  }
+  function credRefLabel(c) {
+    var n = c.refs.length;
+    return n === 0 ? 'Not referenced' : (n + ' action' + (n === 1 ? '' : 's'));
+  }
+  var CRED_COLS = [
+    { key: 'name', label: 'Name' }, { key: 'kind', label: 'Kind' }, { key: 'created', label: 'Created' },
+    { key: 'lastUsed', label: 'Last used' }, { key: 'refs', label: 'Referenced by' }
+  ];
+  function filteredSortedCredentials() {
+    var q = state.credSearch.trim().toLowerCase();
+    var list = state.credentials.filter(function (c) {
+      if (!q) return true;
+      if (c.name.toLowerCase().indexOf(q) !== -1) return true;
+      if (credKindLabel(c.kind).toLowerCase().indexOf(q) !== -1) return true;
+      return c.refs.some(function (r) { return (r.flow + '/' + r.action).toLowerCase().indexOf(q) !== -1; });
+    }).slice();
+    var col = state.credSort.col, dir = state.credSort.dir;
+    list.sort(function (a, b) {
+      var av, bv;
+      if (col === 'refs') { av = a.refs.length; bv = b.refs.length; }
+      else if (col === 'created' || col === 'lastUsed') { av = a[col] ? Date.parse(a[col]) : 0; bv = b[col] ? Date.parse(b[col]) : 0; }
+      else if (col === 'kind') { av = credKindLabel(a.kind); bv = credKindLabel(b.kind); }
+      else { av = a[col]; bv = b[col]; }
+      if (av < bv) return -1 * dir; if (av > bv) return 1 * dir; return 0;
+    });
+    return list;
+  }
+  function renderCredHead() {
+    var tr = $('#credHead'); tr.innerHTML = '';
+    CRED_COLS.forEach(function (c) {
+      var th = document.createElement('th');
+      th.textContent = c.label;
+      if (state.credSort.col === c.key) th.innerHTML += '<span class="sort-arrow">' + (state.credSort.dir === 1 ? '▲' : '▼') + '</span>';
+      th.addEventListener('click', function () {
+        if (state.credSort.col === c.key) state.credSort.dir *= -1; else state.credSort = { col: c.key, dir: 1 };
+        renderCredHead(); renderCredBody();
+      });
+      tr.appendChild(th);
+    });
+  }
+  function renderCredBody() {
+    var list = filteredSortedCredentials();
+    var tbody = $('#credBody'); tbody.innerHTML = '';
+    $('#credCount').textContent = list.length + ' of ' + state.credentials.length + ' credentials';
+    if (state.kbdCredIndex > list.length - 1) state.kbdCredIndex = Math.max(0, list.length - 1);
+    list.forEach(function (c, i) {
+      var tr = document.createElement('tr');
+      tr.dataset.name = c.name; tr.tabIndex = -1;
+      if (i === state.kbdCredIndex && state.view === 'credentials') tr.className = 'is-kbd-active';
+      tr.innerHTML =
+        '<td><span class="mono cred-name">' + escapeHtml(c.name) + '</span></td>' +
+        '<td>' + escapeHtml(credKindLabel(c.kind)) + '</td>' +
+        '<td>' + escapeHtml(fmtWhen(c.created)) + '</td>' +
+        '<td>' + escapeHtml(c.lastUsed ? fmtWhen(c.lastUsed) : 'Never') + '</td>' +
+        '<td><button class="cred-refs' + (c.refs.length ? '' : ' is-none') + '" data-refs="' + escapeHtml(c.name) + '"' +
+          (c.refs.length ? ' aria-haspopup="true"' : ' tabindex="-1" aria-disabled="true"') + '>' + credRefLabel(c) + '</button></td>';
+      tr.addEventListener('contextmenu', function (e) { e.preventDefault(); state.kbdCredIndex = i; renderCredBody(); openCredentialMenu(c, e.clientX, e.clientY); });
+      tr.addEventListener('dblclick', function () { openCredentialSheet(c); });
+      tr.addEventListener('click', function (e) {
+        state.kbdCredIndex = i;
+        var refBtn = e.target.closest && e.target.closest('[data-refs]');
+        if (refBtn && c.refs.length) { openRefsPopover(c, refBtn.getBoundingClientRect()); }
+        renderCredBody();
+      });
+      tbody.appendChild(tr);
+    });
+  }
+  function renderCredentialsView() { renderCredHead(); renderCredBody(); }
+
+  function openRefsPopover(c, rect) {
+    var node = document.createElement('div');
+    node.className = 'ref-pop';
+    node.innerHTML = '<div class="pop-title">Referenced by</div>' +
+      c.refs.map(function (r) { return '<div class="ref-row">' + escapeHtml(r.flow) + ' / ' + escapeHtml(r.action) + '</div>'; }).join('');
+    Popover.open(node, rect);
+  }
+
+  function openCredentialMenu(c, x, y) {
+    var blocked = c.refs.length > 0;
+    Menu.open([
+      { label: 'Edit…', action: function () { openCredentialSheet(c); } },
+      { label: 'Reveal usage', disabled: !blocked, title: blocked ? '' : 'Nothing references this credential yet.',
+        action: function () { revealCredentialUsage(c); } },
+      { sep: true },
+      { label: 'Delete…', danger: true, disabled: blocked,
+        title: blocked ? ('In use by ' + c.refs.length + ' action' + (c.refs.length === 1 ? '' : 's') + ' — remove the reference' + (c.refs.length === 1 ? '' : 's') + ' first.') : '',
+        action: function () { deleteCredentialConfirm(c); } }
+    ], x, y);
+  }
+  function revealCredentialUsage(c) {
+    closeSheet();
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim';
+    scrim.innerHTML = '<div class="sheet" role="dialog" aria-label="Credential usage">' +
+      '<h2>Where “' + escapeHtml(c.name) + '” is used</h2>' +
+      '<p class="body-text">These actions resolve <span class="token-preview">{{ credentials.' + escapeHtml(c.name) + ' }}</span> at run time.</p>' +
+      '<div class="jtree">' + c.refs.map(function (r) { return escapeHtml(r.flow) + ' / ' + escapeHtml(r.action); }).join('<br>') + '</div>' +
+      '<div class="actions"><button class="btn btn-primary" data-act="ok">Done</button></div></div>';
+    document.body.appendChild(scrim); openSheetEl = scrim;
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    scrim.querySelector('[data-act="ok"]').addEventListener('click', closeSheet);
+  }
+  function deleteCredentialConfirm(c) {
+    openConfirm({
+      title: 'Delete “' + c.name + '”?', danger: true, confirmLabel: 'Delete',
+      body: 'The secret is removed from the Keychain. This cannot be undone.',
+      onConfirm: function () {
+        state.credentials = state.credentials.filter(function (x) { return x !== c; });
+        renderCredentialsView(); toast('Deleted “' + c.name + '”');
+      }
+    });
+  }
+
+  /* New / Edit share one sheet. On edit the secret field starts empty behind a "Replace secret"
+     affordance, because the stored secret is never shown again. */
+  function openCredentialSheet(cred) {
+    closeSheet();
+    var editing = !!cred;
+    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim'; scrim.id = 'credSheet';
+    scrim.innerHTML = '<div class="sheet" role="dialog" aria-label="' + (editing ? 'Edit credential' : 'New credential') + '">' +
+      '<h2>' + (editing ? 'Edit credential' : 'New credential') + '</h2>' +
+      '<div class="row"><label for="cdName">Name</label><input type="text" id="cdName" spellcheck="false" autocomplete="off" placeholder="my_api_key" value="' + (editing ? escapeHtml(cred.name) : '') + '"></div>' +
+      '<div class="row"><label></label><span class="token-preview" id="cdPreview"></span></div>' +
+      '<div class="row" id="cdErrRow" hidden><label></label><span class="field-error">Use lowercase letters, digits and underscores, starting with a letter.</span></div>' +
+      '<div class="row"><label for="cdKind">Kind</label><select id="cdKind">' +
+        CRED_KINDS.map(function (k) { return '<option value="' + k.value + '"' + (editing && cred.kind === k.value ? ' selected' : '') + '>' + k.label + '</option>'; }).join('') +
+      '</select></div>' +
+      (editing
+        ? '<div class="row" id="cdMaskRow"><label>Secret</label><span class="token-preview">••••••••••••</span>' +
+          '<button class="linkbtn" id="cdReplace" type="button">Replace secret</button></div>' +
+          '<div class="row" id="cdSecretRow" hidden><label for="cdSecret">New secret</label><input type="password" id="cdSecret" autocomplete="new-password"></div>'
+        : '<div class="row" id="cdSecretRow"><label for="cdSecret">Secret</label><input type="password" id="cdSecret" autocomplete="new-password"></div>') +
+      '<p class="note">Stored in the macOS Keychain and never shown again after saving.' + (editing ? ' Leave it as it is to keep the current secret.' : '') + '</p>' +
+      '<div class="row"><label for="cdNote">Note</label><input type="text" id="cdNote" placeholder="Optional" value="' + (editing ? escapeHtml(cred.note || '') : '') + '"></div>' +
+      '<div class="actions"><button class="btn" data-act="cancel">Cancel</button>' +
+      '<button class="btn btn-primary" data-act="ok"' + (editing ? '' : ' disabled') + '>Save</button></div></div>';
+    document.body.appendChild(scrim); openSheetEl = scrim;
+
+    var nameEl = scrim.querySelector('#cdName'), preview = scrim.querySelector('#cdPreview');
+    var errRow = scrim.querySelector('#cdErrRow'), ok = scrim.querySelector('[data-act="ok"]');
+    function nameTaken(v) {
+      return state.credentials.some(function (x) { return x.name === v && x !== cred; });
+    }
+    function sync() {
+      var v = nameEl.value.trim();
+      var valid = CRED_NAME_RE.test(v) && !nameTaken(v);
+      preview.innerHTML = '{{ credentials.<b>' + escapeHtml(v || 'name') + '</b> }}';
+      errRow.hidden = v === '' || valid;
+      if (v && !CRED_NAME_RE.test(v)) errRow.querySelector('.field-error').textContent = 'Use lowercase letters, digits and underscores, starting with a letter.';
+      else if (v && nameTaken(v)) { errRow.hidden = false; errRow.querySelector('.field-error').textContent = 'A credential named “' + v + '” already exists.'; }
+      ok.disabled = !valid;
+    }
+    nameEl.addEventListener('input', sync); sync();
+    var replace = scrim.querySelector('#cdReplace');
+    if (replace) replace.addEventListener('click', function () {
+      scrim.querySelector('#cdMaskRow').hidden = true;
+      var row = scrim.querySelector('#cdSecretRow'); row.hidden = false;
+      row.querySelector('#cdSecret').focus();
+    });
+    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
+    scrim.querySelector('[data-act="cancel"]').addEventListener('click', closeSheet);
+    ok.addEventListener('click', function () {
+      if (ok.disabled) return;
+      var name = nameEl.value.trim(), kind = scrim.querySelector('#cdKind').value;
+      var note = scrim.querySelector('#cdNote').value.trim();
+      var secretEl = scrim.querySelector('#cdSecret');
+      var replaced = !!(secretEl && !secretEl.closest('.row').hidden && secretEl.value);
+      closeSheet();
+      if (editing) { cred.name = name; cred.kind = kind; cred.note = note; }
+      else state.credentials.push({ name: name, kind: kind, note: note, created: new Date(simNow()).toISOString(), lastUsed: null, refs: [] });
+      renderCredentialsView();
+      toast(editing ? ('Saved “' + name + '”' + (replaced ? ' · secret replaced' : '')) : ('Created “' + name + '”'));
+    });
+    setTimeout(function () { nameEl.focus(); nameEl.select(); }, 0);
+  }
+
   /* ============================================================ Settings (PRD §5.2, §7.1 T3, §12, §15) */
   var SETTINGS_TABS = [
     { key: 'general', label: 'General', icon: APP.ICONS.settings },
     { key: 'homekit', label: 'HomeKit', icon: APP.ICONS.device },
     { key: 'notifications', label: 'Notifications', icon: APP.ICONS.notify },
     { key: 'webhook', label: 'Webhook server', icon: APP.ICONS.webhook },
-    { key: 'credentials', label: 'Credentials', icon: LOCK_ICON },
+    /* Credentials moved out of Settings into their own top-level section (DESIGN §10). */
     { key: 'advanced', label: 'Advanced', icon: TUNE_ICON }
   ];
   function switchSettingsTab(key) { state.settingsTab = key; renderSettingsView(); }
   function renderSettingsView() {
+    if (!SETTINGS_TABS.some(function (t) { return t.key === state.settingsTab; })) state.settingsTab = 'general';
     var nav = $('#settingsNav'); nav.innerHTML = '';
     SETTINGS_TABS.forEach(function (t) {
       var d = document.createElement('div');
@@ -3327,10 +3643,12 @@ input[type="file"] { display: none; }
       nav.appendChild(d);
     });
     var body = $('#settingsContent');
-    body.innerHTML = ({
+    var panes = {
       general: settingsGeneralHTML, homekit: settingsHomeKitHTML, notifications: settingsNotificationsHTML,
-      webhook: settingsWebhookHTML, credentials: settingsCredentialsHTML, advanced: settingsAdvancedHTML
-    })[state.settingsTab]();
+      webhook: settingsWebhookHTML, advanced: settingsAdvancedHTML
+    };
+    if (!panes[state.settingsTab]) state.settingsTab = 'general';
+    body.innerHTML = panes[state.settingsTab]();
     wireSettingsTab(state.settingsTab, body);
   }
   function toggleHTML(id, on) { return '<button class="switch' + (on ? ' is-on' : '') + '" id="' + id + '" role="switch" aria-checked="' + on + '"></button>'; }
@@ -3379,15 +3697,6 @@ input[type="file"] { display: none; }
       '<div class="settings-row"><div><div class="label">Port</div></div><div class="control"><input type="number" id="setWebhookPort" value="' + s.webhookPort + '"></div></div>' +
       '<div class="settings-row"><div><div class="label">Base URL</div></div><div class="control"><span class="mono" style="font-size:12px;">' + escapeHtml(base) + '</span><button class="icon-btn" id="copyBaseUrl" aria-label="Copy base URL">' + COPY_ICON + '</button></div></div>';
   }
-  function settingsCredentialsHTML() {
-    return '<h2>Credentials</h2>' +
-      '<div id="credList">' + state.credentials.map(function (c, i) {
-        return '<div class="cred-row"><div style="flex:1;min-width:0;"><span class="cred-name">' + escapeHtml(c.name) + '</span><span class="cred-secret">••••••••</span><span class="cred-ref">referenced by ' + c.refs + ' action' + (c.refs === 1 ? '' : 's') + '</span></div>' +
-          '<button class="icon-btn" data-edit="' + i + '" aria-label="Edit ' + escapeHtml(c.name) + '">' + TUNE_ICON + '</button>' +
-          '<button class="icon-btn is-danger" data-del="' + i + '" aria-label="Delete ' + escapeHtml(c.name) + '">' + TRASH_ICON + '</button></div>';
-      }).join('') + '</div>' +
-      '<div class="settings-group" style="margin-top:var(--sp-3);"><button class="btn" id="addCred">+ Add Credential</button></div>';
-  }
   function settingsAdvancedHTML() {
     var s = state.settings;
     return '<h2>Advanced</h2>' +
@@ -3427,14 +3736,6 @@ input[type="file"] { display: none; }
       bindSeg('setWebhookBind', 'webhookBind');
       $('#setWebhookPort', body).addEventListener('change', function (e) { state.settings.webhookPort = (+e.target.value) || 8642; saveSettings(); renderSettingsView(); });
       $('#copyBaseUrl', body).addEventListener('click', function () { copyToClipboard('http://' + state.settings.webhookBind + ':' + state.settings.webhookPort, function (ok) { toast(ok ? 'Base URL copied' : 'Copy failed'); }); });
-    } else if (tab === 'credentials') {
-      $all('[data-edit]', body).forEach(function (b) { b.addEventListener('click', function () { openCredentialSheet(state.credentials[+b.dataset.edit]); }); });
-      $all('[data-del]', body).forEach(function (b) { b.addEventListener('click', function () {
-        var c = state.credentials[+b.dataset.del];
-        openConfirm({ title: 'Delete “' + c.name + '”?', body: 'Actions referencing this credential will fail to resolve {{ credentials.' + c.name + ' }}.', confirmLabel: 'Delete', danger: true,
-          onConfirm: function () { state.credentials.splice(+b.dataset.del, 1); renderSettingsView(); toast('Deleted credential'); } });
-      }); });
-      $('#addCred', body).addEventListener('click', function () { openCredentialSheet(null); });
     } else if (tab === 'advanced') {
       $('#setRetention', body).addEventListener('change', function (e) { state.settings.retentionDays = (+e.target.value) || 0; saveSettings(); });
       $('#setSizeCap', body).addEventListener('change', function (e) { state.settings.sizeCapMB = (+e.target.value) || 0; saveSettings(); });
@@ -3451,25 +3752,6 @@ input[type="file"] { display: none; }
       });
     }
   }
-  function openCredentialSheet(cred) {
-    closeSheet();
-    var scrim = document.createElement('div'); scrim.className = 'sheet-scrim';
-    scrim.innerHTML = '<div class="sheet" role="dialog" aria-label="Credential">' +
-      '<h2>' + (cred ? 'Edit Credential' : 'Add Credential') + '</h2>' +
-      '<div class="row"><label for="credName">Name</label><input type="text" id="credName" value="' + (cred ? escapeHtml(cred.name) : '') + '"></div>' +
-      '<div class="row"><label for="credSecret">Secret</label><input type="password" id="credSecret" placeholder="' + (cred ? 'Leave blank to keep unchanged' : '') + '"></div>' +
-      '<p class="body-text">The secret is stored in Keychain and never shown again after saving.</p>' +
-      '<div class="actions"><button class="btn" data-act="cancel">Cancel</button><button class="btn btn-primary" data-act="ok">Save</button></div></div>';
-    document.body.appendChild(scrim); openSheetEl = scrim;
-    scrim.addEventListener('mousedown', function (e) { if (e.target === scrim) closeSheet(); });
-    scrim.querySelector('[data-act="cancel"]').addEventListener('click', closeSheet);
-    scrim.querySelector('[data-act="ok"]').addEventListener('click', function () {
-      var name = scrim.querySelector('#credName').value.trim(); if (!name) { closeSheet(); return; }
-      closeSheet();
-      if (cred) { cred.name = name; } else { state.credentials.push({ name: name, refs: 0 }); }
-      renderSettingsView(); toast('Saved credential “' + name + '”');
-    });
-  }
   var notifTimer = null;
   function sendTestNotification() {
     var el = $('#notifBanner') || (function () { var d = document.createElement('div'); d.id = 'notifBanner'; d.className = 'notif-banner'; document.body.appendChild(d); return d; })();
@@ -3483,7 +3765,7 @@ input[type="file"] { display: none; }
   var MOCKUP_SHORTCUTS = [
     ['↑ / ↓', 'Move through the active list'], ['↩', 'Open the highlighted row'],
     ['⌘F / ⌃F', 'Focus search (⌘F is often swallowed by the browser — use ⌃F)'],
-    ['⌘, / ⌃,', 'Open Settings (⌘, is often swallowed by the browser — use ⌃,)'],
+    ['⌘, / ⌃,', 'Select the Settings row in the sidebar (⌘, is often swallowed by the browser — use ⌃,)'],
     ['⌘N / ⌃N', 'New Flow (⌘N is often swallowed by the browser — use ⌃N)'],
     ['⎋', 'Close the topmost sheet, panel or menu'],
     ['↑ ↓ ⇞ ⇟ ↖ ↘', 'Data grid: move the focused row (⇞/⇟ by 10, ↖/↘ to the first/last row on the page)'],
@@ -3507,6 +3789,10 @@ input[type="file"] { display: none; }
     var html = '<div class="help-sheet" role="dialog" aria-label="Help">' +
       '<button class="icon-btn help-close" id="helpCloseBtn" aria-label="Close">' + APP.ICONS.x + '</button>' +
       '<h2>Keyboard &amp; shortcuts</h2>' +
+      '<h3>Where things live</h3>' +
+      '<div class="keymap-row"><span>Settings</span><span class="note">A pinned sidebar row above the HomeKit pill — there is no gear in the toolbar.</span></div>' +
+      '<div class="keymap-row"><span>Credentials</span><span class="note">A top-level sidebar section below Data, not a Settings pane. Settings keeps General, HomeKit, Notifications, Webhook server and Advanced.</span></div>' +
+      '<div class="keymap-row"><span>Devices</span><span class="note">Pairing happens in Apple Home; “Add device…” explains where accessories come from and can re-sync.</span></div>' +
       '<h3>This mockup</h3>' +
       MOCKUP_SHORTCUTS.map(function (r) { return '<div class="keymap-row"><span>' + escapeHtml(r[0]) + '</span><span class="note">' + escapeHtml(r[1]) + '</span></div>'; }).join('') +
       '<h3>Full app keyboard map (PRD §11.5 — reference; most apply to 01/02/03)</h3>' +
@@ -3561,6 +3847,7 @@ input[type="file"] { display: none; }
   function focusRelevantSearch() {
     if (state.view === 'flows') $('#flowSearch').focus();
     else if (state.view === 'devices') $('#deviceSearch').focus();
+    else if (state.view === 'credentials') $('#credSearch').focus();
   }
   function closeTopmostOverlay() {
     if (sqlAcIsOpen()) { sqlAcClose(); return true; }
@@ -3584,6 +3871,11 @@ input[type="file"] { display: none; }
       state.kbdDeviceIndex = Math.max(0, Math.min(dl.length - 1, state.kbdDeviceIndex + dir));
       renderDeviceBody();
       var tr = $('#deviceBody tr[data-id="' + dl[state.kbdDeviceIndex].id + '"]'); if (tr) tr.scrollIntoView({ block: 'nearest' });
+    } else if (state.view === 'credentials') {
+      var cl = filteredSortedCredentials(); if (!cl.length) return;
+      state.kbdCredIndex = Math.max(0, Math.min(cl.length - 1, state.kbdCredIndex + dir));
+      renderCredBody();
+      var ctr = $('#credBody tr[data-name="' + cl[state.kbdCredIndex].name + '"]'); if (ctr) ctr.scrollIntoView({ block: 'nearest' });
     } else if (state.view === 'data' && state.dataView === 'overview') {
       var ts = overviewTables(); if (!ts.length) return;
       var at = ts.map(function (t) { return t.key; }).indexOf(state.ovFocusKey);
@@ -3597,6 +3889,8 @@ input[type="file"] { display: none; }
     if (state.view === 'flows') { /* already selected via arrow nav */ }
     else if (state.view === 'devices' && !state.selectedDeviceId) {
       var dl = filteredSortedDevices(); var d = dl[state.kbdDeviceIndex]; if (d) openDeviceDetail(d.id);
+    } else if (state.view === 'credentials') {
+      var c = filteredSortedCredentials()[state.kbdCredIndex]; if (c) openCredentialSheet(c);
     } else if (state.view === 'data' && state.dataView === 'overview') {
       var t = findTable(state.ovFocusKey) || overviewTables()[0]; if (t) openTable(t.key);
     }
@@ -3627,7 +3921,7 @@ input[type="file"] { display: none; }
     $('#flowSearchIcon').innerHTML = APP.ICONS.search;
     $('#deviceSearchIcon').innerHTML = APP.ICONS.search;
     $('#flowsMenuChevron').innerHTML = APP.ICONS.chevron;
-    $('#settingsBtn').innerHTML = APP.ICONS.settings;
+    $('#credSearchIcon').innerHTML = APP.ICONS.search;
     $('#sleepIcon').innerHTML = APP.ICONS.alert;
     $all('.popup-btn .chev, .crumb-pop .chev').forEach(function (c) { c.innerHTML = APP.ICONS.chevron; });
     wireDataView();
@@ -3655,13 +3949,17 @@ input[type="file"] { display: none; }
         { label: 'Go to Flows', action: function () { switchView('flows'); } },
         { label: 'Go to Devices', action: function () { switchView('devices'); } },
         { label: 'Go to Data', action: function () { switchView('data'); } },
+        { label: 'Go to Credentials', action: function () { switchView('credentials'); } },
         { label: 'Go to Settings', shortcut: '⌘,', action: function () { switchView('settings'); } },
         { sep: true },
         { label: 'Import Flow…', action: function () { toast('Import not implemented in this mockup'); } }
       ], r.left, r.bottom + 4);
     });
-    $('#settingsBtn').addEventListener('click', function () { switchView('settings'); });
     $('#helpBtn').addEventListener('click', openHelp);
+
+    $('#addDeviceBtn').addEventListener('click', openAddDeviceSheet);
+    $('#credSearch').addEventListener('input', function (e) { state.credSearch = e.target.value; state.kbdCredIndex = 0; renderCredBody(); });
+    $('#newCredBtn').addEventListener('click', function () { openCredentialSheet(null); });
 
     $('#deviceSearch').addEventListener('input', function (e) { state.deviceSearch = e.target.value; renderDeviceBody(); });
     $('#roomFilterBtn').addEventListener('click', function (e) {
@@ -3691,7 +3989,12 @@ input[type="file"] { display: none; }
 
     var qp = new URLSearchParams(window.location.search);
     var theme = qp.get('theme'); if (theme === 'light' || theme === 'dark') window.Theme.set(theme, false);
-    var view = qp.get('view'); if (['flows', 'devices', 'data', 'settings'].indexOf(view) !== -1) switchView(view);
+    var view = qp.get('view'); if (['flows', 'devices', 'data', 'credentials', 'settings'].indexOf(view) !== -1) switchView(view);
+    /* Screenshot hooks for the review pass. */
+    var sheet = qp.get('sheet');
+    if (sheet === 'new-credential') { switchView('credentials'); openCredentialSheet(null); }
+    else if (sheet === 'edit-credential') { switchView('credentials'); openCredentialSheet(state.credentials[0]); }
+    else if (sheet === 'add-device') { switchView('devices'); openAddDeviceSheet(); }
     var tkey = qp.get('table');
     if (!tkey && qp.get('query') === '1') tkey = DATA_TABLES[0].key;
     if (tkey && findTable(tkey)) {
