@@ -80,7 +80,7 @@ scripts/check-imports.sh
 
 ## Branch naming
 
-- `p1/<task>` is used by the orchestrated Phase 1 build (Fable's own task
+- `p1/<task>` is used by the orchestrated Phase 1 build (the orchestrator's task
   branches) — outside contributors shouldn't need this prefix.
 - Everyone else: `feat/<slug>`, `fix/<slug>`, `docs/<slug>` (and `design/<slug>`
   for mockup/DESIGN.md-only changes).

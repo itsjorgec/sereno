@@ -2,7 +2,7 @@
 #
 # Requires `macos-26` (arm64) because it selects the newest Xcode 26.x on the runner
 # and the app/package code targets Swift 6 / Xcode 26 toolchain features (see
-# docs/PLAN.md "Phase 1 — slice 1" and docs/adr/0021-build-tooling.md).
+# docs/PLAN.md "Phase 1 — slice 1" and docs/adr/0021-xcodegen-toolchain-deployment-floors.md).
 #
 # Jobs:
 #   packages — matrix over the five local SPM packages (FlowEngine, FlowFormat,
