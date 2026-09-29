@@ -1,0 +1,298 @@
+{
+  "format": "APP_NAME.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "evening_motion_lights",
+    "name": "Evening motion lights",
+    "description": "Lights and a weather log when motion is seen after sunset.",
+    "tags": [
+      "living-room",
+      "lights"
+    ],
+    "return_action": "store_reading"
+  },
+  "actions": [
+    {
+      "slug": "motion_detected",
+      "type": "device_event",
+      "name": "Motion detected",
+      "config": {
+        "device_id": "$device.living_room_motion",
+        "capability": "motion",
+        "condition": "equals",
+        "value": true,
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": ""
+    },
+    {
+      "slug": "after_sunset",
+      "type": "condition",
+      "name": "After sunset?",
+      "config": {
+        "match": "all",
+        "rules": [
+          {
+            "left": "{{ now | format_date: 'HH:mm' }}",
+            "operator": ">=",
+            "right": "{{ env.sunset | format_date: 'HH:mm' }}"
+          },
+          {
+            "left": "{{ trigger.value }}",
+            "operator": "==",
+            "right": "true"
+          }
+        ],
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 550,
+        "y": 200
+      },
+      "notes": ""
+    },
+    {
+      "slug": "lamp_on",
+      "type": "device_action",
+      "name": "Lamp on",
+      "config": {
+        "device_id": "$device.living_room_lamp",
+        "capability": "brightness",
+        "value": 60,
+        "transition_ms": 800,
+        "verify": true,
+        "on_error": "retry",
+        "retry": {
+          "count": 2,
+          "backoff": "exponential"
+        },
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 210,
+        "y": 340
+      },
+      "notes": ""
+    },
+    {
+      "slug": "fetch_weather",
+      "type": "http_request",
+      "name": "Fetch weather",
+      "config": {
+        "method": "GET",
+        "url": "https://api.openweathermap.org/data/2.5/weather",
+        "query": {
+          "q": "Chicago,US",
+          "units": "metric",
+          "appid": "{{ credentials.openweather_key }}"
+        },
+        "headers": {
+          "Accept": "application/json"
+        },
+        "content_type": "json",
+        "follow_redirects": true,
+        "fail_on_status": "5xx",
+        "insecure_tls": false,
+        "on_error": "stop",
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 890,
+        "y": 340
+      },
+      "notes": ""
+    },
+    {
+      "slug": "notify_arrival",
+      "type": "notify",
+      "name": "Welcome home",
+      "config": {
+        "channel": "macos",
+        "title": "Welcome home",
+        "body": "Living room at {{ lamp_on.confirmed_value }}% · {{ fetch_weather.body.main.temp | round: 0 }}°C outside",
+        "sound": "default",
+        "on_error": "continue",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 40,
+        "y": 480
+      },
+      "notes": "fetch_weather is on a sibling branch — reference resolves to null here (grey pill). Kept on purpose to demo the warning."
+    },
+    {
+      "slug": "wait_10m",
+      "type": "delay",
+      "name": "Wait 10 minutes",
+      "config": {
+        "duration": "10m",
+        "on_error": "stop",
+        "timeout_seconds": 900
+      },
+      "position": {
+        "x": 380,
+        "y": 480
+      },
+      "notes": ""
+    },
+    {
+      "slug": "build_reading",
+      "type": "transform",
+      "name": "Build reading",
+      "config": {
+        "mode": "build",
+        "template": {
+          "room": "{{ trigger.device.room }}",
+          "motion": "{{ trigger.value }}",
+          "temperature_c": "{{ fetch_weather.body.main.temp | round: 1 }}",
+          "humidity": "{{ fetch_weather.body.main.humidity }}",
+          "conditions": "{{ fetch_weather.body.weather[0].description }}",
+          "observed_at": "{{ now }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 890,
+        "y": 480
+      },
+      "notes": ""
+    },
+    {
+      "slug": "lamp_off",
+      "type": "device_action",
+      "name": "Lamp off",
+      "config": {
+        "device_id": "$device.living_room_lamp",
+        "capability": "on_off",
+        "value": false,
+        "verify": true,
+        "on_error": "continue",
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 380,
+        "y": 620
+      },
+      "notes": ""
+    },
+    {
+      "slug": "store_reading",
+      "type": "store",
+      "name": "Store reading",
+      "config": {
+        "table": "living_room_readings",
+        "mode": "insert",
+        "row": "{{ build_reading }}",
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 890,
+        "y": 620
+      },
+      "notes": ""
+    },
+    {
+      "slug": "log_to_sheet",
+      "type": "send_to_flow",
+      "name": "Log to sheet",
+      "config": {
+        "target_flow": "append_to_sheet",
+        "mode": "fire_and_forget",
+        "payload": {
+          "row": "{{ build_reading }}",
+          "source": "{{ flow.slug }}"
+        },
+        "on_error": "continue",
+        "timeout_seconds": 30
+      },
+      "position": {
+        "x": 890,
+        "y": 760
+      },
+      "notes": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "motion_detected",
+      "port": "default",
+      "to": "after_sunset"
+    },
+    {
+      "from": "after_sunset",
+      "port": "true",
+      "to": "lamp_on"
+    },
+    {
+      "from": "after_sunset",
+      "port": "true",
+      "to": "fetch_weather"
+    },
+    {
+      "from": "lamp_on",
+      "port": "default",
+      "to": "notify_arrival"
+    },
+    {
+      "from": "lamp_on",
+      "port": "default",
+      "to": "wait_10m"
+    },
+    {
+      "from": "wait_10m",
+      "port": "default",
+      "to": "lamp_off"
+    },
+    {
+      "from": "fetch_weather",
+      "port": "default",
+      "to": "build_reading"
+    },
+    {
+      "from": "build_reading",
+      "port": "default",
+      "to": "store_reading"
+    },
+    {
+      "from": "store_reading",
+      "port": "default",
+      "to": "log_to_sheet"
+    }
+  ],
+  "device_refs": {
+    "living_room_motion": {
+      "type": "sensor",
+      "capabilities": [
+        "motion",
+        "battery"
+      ],
+      "hint": "Living Room Motion"
+    },
+    "living_room_lamp": {
+      "type": "light",
+      "capabilities": [
+        "on_off",
+        "brightness",
+        "color_temperature"
+      ],
+      "hint": "Living Room Lamp"
+    }
+  },
+  "credential_refs": [
+    "openweather_key"
+  ],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}
