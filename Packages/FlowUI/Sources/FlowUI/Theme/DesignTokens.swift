@@ -10,6 +10,7 @@
 // - SwiftUI only, no UIKit/AppKit import, so this file compiles identically for `swift build` (macOS) and the
 //   Catalyst app target.
 
+import FlowEngine
 import SwiftUI
 
 /// Namespace for the app's semantic design tokens (DESIGN.md §2; component 26 "Theme / DesignTokens").
@@ -228,20 +229,9 @@ public extension DesignTokens {
     }
 }
 
-/// Dot-shorthand access to `DesignTokens.Motion`'s named durations, so call sites can write
-/// `.tokenAnimation(.base, value:)` (DESIGN.md §2.3).
-public extension TimeInterval {
-    /// `DesignTokens.Motion.fast` (DESIGN.md §2.3).
-    static let fast = DesignTokens.Motion.fast
-    /// `DesignTokens.Motion.base` (DESIGN.md §2.3).
-    static let base = DesignTokens.Motion.base
-    /// `DesignTokens.Motion.slow` (DESIGN.md §2.3).
-    static let slow = DesignTokens.Motion.slow
-}
-
 public extension View {
-    /// Animates changes to `value` over `duration`, honoring Reduce Motion via
-    /// `@Environment(\.accessibilityReduceMotion)` (DESIGN.md §2.3).
+    /// Animates changes to `value` over `duration` — pass `DesignTokens.Motion.fast` / `.base` / `.slow` —
+    /// honoring Reduce Motion via `@Environment(\.accessibilityReduceMotion)` (DESIGN.md §2.3).
     func tokenAnimation(_ duration: TimeInterval, value: some Equatable) -> some View {
         modifier(TokenAnimationModifier(duration: duration, value: value))
     }
@@ -340,11 +330,13 @@ public extension DesignTokens {
             accent.opacity(colorScheme == .dark ? 0.20 : 0.12)
         }
 
+        /// The `cat.*` color of an action category (DESIGN.md §2.4, §3).
+        public static func category(_ category: ActionCategory) -> Color {
+            self.category(category.rawValue)
+        }
+
         /// Maps a category name to its `cat.*` color (DESIGN.md §2.4, §3). Unknown names fall back to
         /// `textTertiary` so an unmapped category never renders as an unstyled system color.
-        ///
-        /// FlowEngine's `ActionCategory` enum lands on another branch; the orchestrator adds a typed overload
-        /// of this function once it merges.
         public static func category(_ name: String) -> Color {
             switch name {
             case "trigger": catTrigger

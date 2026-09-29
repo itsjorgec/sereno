@@ -2,7 +2,8 @@
 // `Colors` token has exactly one matching colorset in Sources/FlowUI/Resources/Colors.xcassets (and vice
 // versa: no orphan colorsets).
 
-@testable import FlowUI
+@testable import FlowEngine
+import FlowUI
 import Foundation
 import SwiftUI
 import Testing
