@@ -1,0 +1,13 @@
+# SwiftFormat — run `swiftformat .` locally; CI runs `swiftformat --lint .`
+--swiftversion 6.0
+--indent 4
+--maxwidth 120
+--wraparguments before-first
+--wrapparameters before-first
+--wrapcollections before-first
+--closingparen balanced
+--commas always
+--semicolons never
+--stripunusedargs closure-only
+--header ignore
+--exclude Packages/FlowEngine/.build,Packages/FlowFormat/.build,Packages/FlowStore/.build,Packages/DeviceKit/.build,Packages/FlowUI/.build,App/DerivedData,mockups,.claude,docs

@@ -1,0 +1,28 @@
+// swift-tools-version: 6.0
+// FlowFormat — .flow.json export/import schema, codecs, validation.
+// Pure Swift; depends only on FlowEngine (PRD §5.1, §10, ADR 0016).
+import PackageDescription
+
+let package = Package(
+    name: "FlowFormat",
+    platforms: [.macOS(.v15), .iOS(.v18), .macCatalyst(.v18)],
+    products: [
+        .library(name: "FlowFormat", targets: ["FlowFormat"]),
+    ],
+    dependencies: [
+        .package(path: "../FlowEngine"),
+    ],
+    targets: [
+        .target(
+            name: "FlowFormat",
+            dependencies: ["FlowEngine"],
+            resources: [.copy("Schema")],
+            swiftSettings: [.enableUpcomingFeature("ExistentialAny")]
+        ),
+        .testTarget(
+            name: "FlowFormatTests",
+            dependencies: ["FlowFormat"]
+        ),
+    ],
+    swiftLanguageModes: [.v6]
+)

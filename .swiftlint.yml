@@ -1,0 +1,53 @@
+# SwiftLint — run `swiftlint --strict` locally; CI does the same.
+included:
+  - Packages
+  - App
+excluded:
+  - Packages/FlowEngine/.build
+  - Packages/FlowFormat/.build
+  - Packages/FlowStore/.build
+  - Packages/DeviceKit/.build
+  - Packages/FlowUI/.build
+  - App/DerivedData
+  - .claude
+disabled_rules:
+  - todo
+  - trailing_comma            # SwiftFormat owns trailing commas
+  - opening_brace             # SwiftFormat owns brace placement
+  - switch_case_alignment     # allow the compact single-line switch style
+opt_in_rules:
+  - closure_spacing
+  - contains_over_first_not_nil
+  - empty_count
+  - fatal_error_message
+  - first_where
+  - force_unwrapping
+  - implicit_return
+  - last_where
+  - redundant_nil_coalescing
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - yoda_condition
+line_length:
+  warning: 120
+  error: 160
+  ignores_comments: true
+  ignores_urls: true
+identifier_name:
+  min_length: 2
+  excluded: [id, x, y, h, s, b, i, j, k, n, at, to, of, db, ms]
+type_name:
+  max_length: 50
+function_body_length:
+  warning: 80
+  error: 120
+type_body_length:
+  warning: 400
+  error: 600
+file_length:
+  warning: 800
+  error: 1200
+nesting:
+  type_level: 3
+force_unwrapping: warning
