@@ -1,8 +1,9 @@
 // ContentView.swift — temporary Phase 1 skeleton window.
 //
-// This view is scaffolding. It exists so `scripts/build-app.sh --open` produces
-// something that visibly proves the platform constraints hold, and it is
-// replaced by `FlowUI.RootView` (PRD §11, DESIGN.md) as soon as that lands.
+// This view is scaffolding: a launch-diagnostics strip that proves the platform
+// constraints hold (PRD §3 C1: `.mac` idiom; the AppKit bridge loads), above
+// `FlowUI.RootView`, which at checkpoint (b) is the design-token gallery and
+// later becomes the real app shell (PRD §11, DESIGN.md §12).
 
 import FlowUI
 import HomeKitAdapter
@@ -15,14 +16,16 @@ struct ContentView: View {
     private let diagnostics = LaunchDiagnostics.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            header
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                facts
+                footer
+            }
+            .padding(20)
             Divider()
-            facts
-            Spacer(minLength: 0)
-            footer
+            RootView()
         }
-        .padding(32)
         .frame(
             minWidth: Self.minimumWindowSize.width,
             maxWidth: .infinity,
@@ -34,13 +37,9 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("APP_NAME — Phase 1 skeleton")
-                .font(.largeTitle.weight(.semibold))
-            Text("Placeholder shell. The canvas UI arrives with FlowUI.RootView.")
-                .font(.title3)
-                .foregroundStyle(.secondary)
-        }
+        Text("Launch diagnostics")
+            .font(.headline)
+            .foregroundStyle(.secondary)
     }
 
     private var facts: some View {
