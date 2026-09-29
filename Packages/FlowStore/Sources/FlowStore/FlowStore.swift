@@ -2,7 +2,10 @@
 import FlowEngine
 import GRDB
 
+/// Package-level facts about the store (PRD §9).
 public enum FlowStore {
-    /// Schema version applied by the newest migration in `Migrations/`.
-    public static let schemaVersion = 0
+    /// Schema version applied by the newest migration in `Migrations/` (PRD §9.2).
+    ///
+    /// Compare against ``AppDatabase/schemaVersion()`` to see whether an open database is at head.
+    public static let schemaVersion = SchemaMigrator.latestVersion
 }

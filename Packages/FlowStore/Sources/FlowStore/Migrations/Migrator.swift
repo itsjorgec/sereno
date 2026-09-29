@@ -1,0 +1,73 @@
+// Migrator — the numbered migrations that define APP_NAME's schema (PRD §9.2, ADR 0002).
+import GRDB
+
+/// The ordered list of schema migrations, applied at launch (PRD §9.2).
+///
+/// Migration identifiers are `v<NNN>_<name>` and are **append-only**: once a numbered migration has shipped,
+/// its SQL is frozen and every later change is a new number. `eraseDatabaseOnSchemaChange` stays `false`
+/// forever — the numbered migrations *are* the contract, and silently recreating a user's database would
+/// destroy the sensor history that is the whole point of the store (PRD §2.3 goal 3).
+public enum SchemaMigrator {
+    /// The version of the newest migration in this build. Equal to ``FlowStore/schemaVersion``.
+    public static let latestVersion = 1
+
+    /// The migrator applied by ``AppDatabase/open(at:)`` and ``AppDatabase/inMemory()``.
+    public static let migrator: DatabaseMigrator = {
+        var migrator = DatabaseMigrator()
+        migrator.eraseDatabaseOnSchemaChange = false
+        migrator.registerMigration("v001_engine_tables") { db in
+            for statement in V001EngineTables.statements {
+                try db.execute(sql: statement)
+            }
+        }
+        return migrator
+    }()
+
+    /// The highest migration version recorded in GRDB's `grdb_migrations` ledger; `0` before any migration.
+    ///
+    /// - Parameter db: a database access, typically from ``AppDatabase/read(_:)``.
+    public static func appliedVersion(_ db: Database) throws -> Int {
+        try migrator.appliedMigrations(db).compactMap(version(ofIdentifier:)).max() ?? 0
+    }
+
+    /// Parses `v001_engine_tables` into `1`; `nil` for an identifier that does not follow the convention.
+    static func version(ofIdentifier identifier: String) -> Int? {
+        guard identifier.hasPrefix("v") else { return nil }
+        let digits = identifier.dropFirst().prefix(while: \.isNumber)
+        guard digits.isEmpty == false else { return nil }
+        return Int(digits)
+    }
+}
+
+// MARK: - Schema regression testing
+
+public extension SchemaMigrator {
+    /// The canonical schema dump used by the `schema-v1.sql` regression fixture (PRD §9.2).
+    ///
+    /// Every `CREATE` statement SQLite has stored for this database, ordered deterministically, one per line
+    /// group, each terminated by `;`. Implicit indexes created by `PRIMARY KEY`/`UNIQUE` have no SQL text and
+    /// are therefore excluded, which is what makes the dump stable across SQLite versions.
+    ///
+    /// ## Fixture policy
+    ///
+    /// `Tests/FlowStoreTests/Fixtures/schema-v1.sql` holds this dump for a freshly migrated database, and
+    /// `SchemaFixtureTests` re-derives and compares it. Any edit to `v001` therefore shows up as a reviewed
+    /// diff in the fixture rather than as a silent schema drift.
+    ///
+    /// When a release adds `v002`, two things happen:
+    /// 1. a new `schema-v2.sql` dump is committed alongside (the v1 dump stays, frozen, as the record of what
+    ///    shipped); and
+    /// 2. a binary fixture database `Fixtures/app-v1.sqlite` — an *actual* database file as written by the
+    ///    v1 release, with a few rows in it — is committed, and a test opens it through
+    ///    ``AppDatabase/open(at:)`` (on a temporary copy), asserts the migration succeeds, asserts the
+    ///    resulting dump equals `schema-v2.sql`, and asserts the pre-existing rows survived.
+    ///
+    /// No binary fixture exists yet because no release has shipped; `v001` is still the first schema.
+    static func canonicalSchemaDump(_ db: Database) throws -> String {
+        let statements = try String.fetchAll(
+            db,
+            sql: "SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type, name"
+        )
+        return statements.map { $0 + ";\n" }.joined(separator: "\n")
+    }
+}
