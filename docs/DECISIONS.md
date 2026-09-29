@@ -43,6 +43,9 @@ Status: `Accepted` = approved by Jorge · `Proposed` = awaiting Jorge · `Supers
 | D-30 | 2026-09-19 | Sidebar model: navigation rows (Flows, Devices, Data, Runs) above an always-present Flows list; supersedes the inline-sections sidebar in mockup 01 | §10 | 04 | 13 | Accepted 2026-09-27 |
 | D-31 | 2026-09-19 | Writable capabilities: `on_off`, `brightness`, `color_temperature`, `color_hsb`, `lock`, `target_position`; HomeKit connection state and per-device reachability are independent signals | §10 | 04 | 27, 28, 31 | Accepted 2026-09-27 |
 | D-33 | 2026-09-27 | Data tab expanded beyond PRD §9.3 ("simple grid"): table overview as a table, filters, multi-sort, column tools, query mode (read-only SQL with schema-aware autocomplete), New table…, Import…; dashboards and saved queries stay Phase 2 | §10 | 04 | 29 (+ FlowStore query API) | Proposed (PRD §9.3 edit needed) |
+| D-34 | 2026-09-28 | Settings is a row pinned to the bottom of the sidebar (above the health pill) and opens in the main area; no toolbar gear; ⌘, still works | §10 | 04 | 13, 30 | Accepted 2026-09-28 |
+| D-35 | 2026-09-28 | Credentials is a top-level sidebar section below Data, not a Settings pane | §10 | 04 | 13, 32 | Accepted 2026-09-28 |
+| D-36 | 2026-09-28 | Devices are never added in-app; "Add device…" opens a sheet explaining Apple Home pairing with Open Home / Re-sync (becomes the pairing entry if the C3 spike succeeds) | §10 | 04 | 27 | Accepted 2026-09-28 |
 | D-32 | 2026-09-19 | Send to Flow's own `timeout` is dropped in favor of the common `timeout_seconds` (PRD §7.2 A8) | §13 | 02 | FlowEngine | Proposed |
 
 PRD text changes (approved edits to `docs/PRD.md`, not design decisions): §3 C3 note and C4 wording, 2026-09-19.
