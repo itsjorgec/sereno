@@ -1,0 +1,60 @@
+// Shared.xcconfig — settings shared by every APP_NAME target and configuration.
+// Debug.xcconfig and Release.xcconfig both #include this file.
+//
+// Ordering matters in xcconfig files: the LAST assignment to a setting wins.
+// The defaults below therefore come first, and the optional include of the
+// gitignored App/Local.xcconfig comes last so a contributor's own values
+// override them. `#include?` (note the ?) does not fail when the file is
+// absent, which is what lets CI build with `scripts/build-app.sh --no-sign`
+// on a checkout that has no Local.xcconfig.
+
+// ---------------------------------------------------------------------------
+// Per-contributor values — overridden by App/Local.xcconfig (see the example).
+// ---------------------------------------------------------------------------
+
+// Reverse-DNS prefix for every bundle identifier in the project. Bundle ids may
+// not contain underscores, so the app is $(APP_BUNDLE_ID_PREFIX).appname.
+APP_BUNDLE_ID_PREFIX = com.example
+
+// Apple Developer Team ID. Empty on purpose: an unsigned build works without it
+// (scripts/build-app.sh --no-sign), a signed build tells you to set it.
+DEVELOPMENT_TEAM =
+
+// ---------------------------------------------------------------------------
+// Mac Catalyst (PRD §3 C1, ADR 0001)
+// ---------------------------------------------------------------------------
+
+// HomeKit on macOS exists only for Catalyst apps, so Catalyst is the only
+// destination we ship. "Designed for iPad" on Apple silicon is explicitly off.
+SUPPORTS_MACCATALYST = YES
+SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO
+
+// We set PRODUCT_BUNDLE_IDENTIFIER ourselves; do not let Xcode derive a
+// separate maccatalyst.* identifier from it.
+DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO
+
+// ---------------------------------------------------------------------------
+// Swift (PRD §5.3)
+// ---------------------------------------------------------------------------
+SWIFT_VERSION = 6.0
+SWIFT_STRICT_CONCURRENCY = complete
+SWIFT_EMIT_LOC_STRINGS = YES
+
+// ---------------------------------------------------------------------------
+// Signing (PRD §15, ADR 0011) — development signing only; the HomeKit
+// entitlement is not permitted in Developer ID / notarized builds.
+// ---------------------------------------------------------------------------
+CODE_SIGN_STYLE = Automatic
+
+// ---------------------------------------------------------------------------
+// Versioning & hygiene
+// ---------------------------------------------------------------------------
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+DEAD_CODE_STRIPPING = YES
+
+// ---------------------------------------------------------------------------
+// Per-contributor overrides. Keep this LAST. Created by scripts/bootstrap.sh.
+// ---------------------------------------------------------------------------
+#include? "../Local.xcconfig"

@@ -35,3 +35,8 @@ Local.xcconfig
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# Generated Xcode project — App/project.yml is the source of truth
+# (regenerate with `xcodegen generate --spec App/project.yml`)
+App/*.xcodeproj/
+App/DerivedData/

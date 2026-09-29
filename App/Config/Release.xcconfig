@@ -1,0 +1,9 @@
+// Release.xcconfig — optimized configuration. Still development-signed:
+// the HomeKit entitlement is not permitted in Developer ID builds (PRD §3 C2).
+#include "Shared.xcconfig"
+
+SWIFT_OPTIMIZATION_LEVEL = -O
+SWIFT_COMPILATION_MODE = wholemodule
+ONLY_ACTIVE_ARCH = NO
+ENABLE_TESTABILITY = NO
+GCC_OPTIMIZATION_LEVEL = s
