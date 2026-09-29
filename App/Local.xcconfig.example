@@ -1,0 +1,34 @@
+// App/Local.xcconfig.example
+//
+// Copy this file to App/Local.xcconfig and fill in your own values:
+//
+//     cp App/Local.xcconfig.example App/Local.xcconfig
+//
+// ...or just run `scripts/bootstrap.sh`, which writes it for you.
+//
+// App/Local.xcconfig is gitignored — it holds YOUR Apple Developer Team ID and
+// YOUR bundle identifier prefix, and must never be committed. It is optionally
+// included from App/Config/Shared.xcconfig, so a checkout without it still
+// builds unsigned (`scripts/build-app.sh --no-sign`).
+//
+// Why any of this is necessary: HomeKit on macOS is Mac Catalyst only, and
+// Apple does not permit the HomeKit entitlement in Developer ID (notarized)
+// builds — so everyone, the author included, runs a development-signed build
+// compiled locally with their own Team ID. See the README section
+// "Why you must build from source".
+
+// Your 10-character Apple Developer Team ID.
+//
+// Find it with either of:
+//   * Xcode › Settings… › Accounts › (your Apple ID) › the Team's "Team ID" column
+//   * security find-identity -v -p codesigning
+//     -> "Apple Development: you@example.com (ABCDE12345)"
+//                                              ^^^^^^^^^^ that is the Team ID
+DEVELOPMENT_TEAM = ABCDE12345
+
+// Reverse-DNS prefix for every bundle identifier in the project.
+// The app becomes $(APP_BUNDLE_ID_PREFIX).appname and the AppKit bundle
+// becomes $(APP_BUNDLE_ID_PREFIX).appname.macosbridge.
+// Bundle identifiers may not contain underscores, hence "appname" rather than
+// the APP_NAME placeholder used everywhere else.
+APP_BUNDLE_ID_PREFIX = com.example

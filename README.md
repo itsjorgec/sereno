@@ -14,11 +14,127 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 
 ## Status
 
-> **Phase 0 — design.** This repository currently holds interactive HTML/CSS/JS
-> mockups and a design spec, not a working app. There is no Swift code and
-> nothing to build or run yet. See [`docs/PLAN.md`](docs/PLAN.md) for the
-> current task-by-task status, and [`docs/PRD.md`](docs/PRD.md) for the full
-> product spec driving this work.
+> **Phase 1 — in progress.** Phase 0 (the mockups and the design spec) is done.
+> What is landing now is scaffolding: the local Swift package skeleton, the Mac
+> Catalyst app shell, and CI. The app builds and opens a window, and that window
+> reports on itself — there is no canvas, no engine, and no HomeKit reading yet.
+> Nothing here is usable. See [`docs/PLAN.md`](docs/PLAN.md) for task-by-task
+> status, [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec the Swift build
+> ports, and [`docs/PRD.md`](docs/PRD.md) for the full product spec.
+
+## Build & run in 5 minutes
+
+### Prerequisites
+
+- **macOS 26** or newer.
+- **Xcode 26.x**, from the Mac App Store. Launch it once so it finishes its
+  first-run setup, and make sure the command line agrees with you about which
+  Xcode is in charge: `xcode-select -p` should print a path inside
+  `Xcode.app`, not `/Library/Developer/CommandLineTools`.
+- **An Apple developer account** signed in under *Xcode › Settings… ›
+  Accounts*, and in practice a **paid** membership ($99/year). HomeKit is a
+  paid-membership capability: a free Personal Team is refused the entitlement
+  outright — Xcode answers `Entitlement com.apple.developer.homekit not found
+  and could not be included in profile` and the build stops. A free account can
+  still compile and link everything with `scripts/build-app.sh --no-sign`; it
+  just cannot produce an app you can run. Paid membership also removes the
+  7-day expiry that free development signing carries. See
+  [Why you must build from source](#why-you-must-build-from-source) for why
+  there is no download that skips all this.
+- **Homebrew**, used to install the three build tools (`xcodegen`,
+  `swiftlint`, `swiftformat`). `scripts/bootstrap.sh` offers to do it for you.
+
+### Steps
+
+```bash
+git clone <this repository>
+cd APP_NAME
+scripts/bootstrap.sh          # check the toolchain, write App/Local.xcconfig, generate the Xcode project
+scripts/build-app.sh --open   # build the Catalyst app and launch it
+```
+
+`bootstrap.sh` is idempotent — re-run it whenever you like; it never overwrites
+an `App/Local.xcconfig` you already have. It reads your Team ID out of your
+"Apple Development" codesigning identity and asks for a bundle identifier
+prefix: any reverse-DNS string you control, defaulting to `com.example`. The
+app's identifier becomes `<prefix>.appname` (lowercase, no underscore — bundle
+identifiers can't contain one, which is why it isn't spelled `APP_NAME`).
+
+### What you should see
+
+A window titled **APP_NAME — Phase 1 skeleton** listing what the app found out
+about itself at launch. In a correct build:
+
+| Row | Expected |
+|-----|----------|
+| Interface idiom | `mac` — Catalyst is running with the Mac idiom, not scaling an iPad layout |
+| Catalyst interface | `Optimize for Mac (UIDeviceFamily 6)` |
+| macOSBridge | `loaded`, with a version — the AppKit bundle in `Contents/PlugIns` opened inside the Catalyst process |
+| FlowUI module | `FlowUI` — the local SPM packages are linked |
+| Device backend | `homekit` — `DeviceKit/HomeKitAdapter` is linked |
+| Bundle identifier | `<your prefix>.appname` |
+
+The first two rows are the ones worth checking: they are the runtime proof of
+the platform constraint the whole app is built around (PRD §3 C1). If the idiom
+says `pad`, `TARGETED_DEVICE_FAMILY` lost its `6` and the app is a scaled iPad
+app, not a Mac app.
+
+That window is the entire app today.
+
+### First launch and HomeKit permission
+
+Nothing asks for HomeKit yet — the skeleton never touches a device. Once
+device reading lands, the first attempt triggers a one-time macOS prompt for
+Home access (PRD §3 C5). If you deny it, APP_NAME cannot ask again: re-enable
+it under **System Settings › Privacy & Security › HomeKit** and relaunch.
+
+### Other commands
+
+```bash
+scripts/build-app.sh --no-sign                # compile and link only; no Apple account needed (this is what CI runs)
+scripts/build-app.sh --configuration Release
+xcodegen generate --spec App/project.yml      # regenerate the project after editing App/project.yml
+open App/APP_NAME.xcodeproj                   # work in Xcode
+```
+
+`App/APP_NAME.xcodeproj` is generated and gitignored. `App/project.yml` is the
+source of truth — edit the YAML and regenerate, never the project file.
+
+### Troubleshooting
+
+**`No profiles for '<prefix>.appname' were found`** or **`... doesn't support
+the HomeKit capability`** — Xcode has to register the App ID and issue a
+development profile carrying the HomeKit entitlement. Sign in under *Xcode ›
+Settings… › Accounts*, then re-run `scripts/build-app.sh`, which passes
+`-allowProvisioningUpdates` so Xcode can do that itself. If it still refuses,
+register the App ID by hand at developer.apple.com › Certificates, Identifiers
+& Profiles, tick **HomeKit**, and build again. A bundle identifier prefix
+someone else already claimed will also produce this — pick another one in
+`App/Local.xcconfig`.
+
+**`Entitlement com.apple.developer.homekit not found and could not be included
+in profile`** — your team is a free Personal Team. HomeKit is a paid-membership
+capability. Join the Apple Developer Program, or use
+`scripts/build-app.sh --no-sign` to compile without running.
+
+**`No Account for Team "ABCDE12345"`** — the `DEVELOPMENT_TEAM` in
+`App/Local.xcconfig` belongs to a team none of the Apple IDs in *Xcode ›
+Settings… › Accounts* can see. Sign in with the right Apple ID, or set
+`DEVELOPMENT_TEAM` to a team ID that account actually has. Xcode shows the team
+IDs it knows under each account; `security find-identity -v -p codesigning`
+shows the one in your keychain, and the two have to agree.
+
+**`xcodegen: command not found`** — `brew install xcodegen`, or re-run
+`scripts/bootstrap.sh`, which installs `xcodegen`, `swiftlint` and
+`swiftformat` together.
+
+**Wrong Xcode selected** — if `xcodebuild -version` prints an old version, or
+bootstrap complains about the Command Line Tools, point the toolchain at the
+right Xcode: `sudo xcode-select --switch /Applications/Xcode.app`.
+
+**`Command CodeSign failed` on `macOSBridge.bundle`** — the AppKit bundle is
+deliberately built unsigned and signed on copy with the app's identity. If you
+changed its signing settings in `App/project.yml`, put them back.
 
 ## How to look at the mockups
 
@@ -50,13 +166,15 @@ practice that means:
   foreseeable future.
 - Everyone — the author included — runs a development-signed build, compiled
   locally with their own Apple Developer Team ID.
-- Your Team ID goes in a gitignored `Local.xcconfig` (at `App/Local.xcconfig`
-  once the Xcode project exists); an `App/Local.xcconfig.example` will show
-  the expected shape, and `scripts/bootstrap.sh` will automate the one-time
-  setup.
-- A free Apple Developer account works, but development-signed builds must
-  be re-signed every 7 days; a paid account ($99/year) removes that limit
-  and is recommended if you plan to run APP_NAME continuously.
+- Your Team ID goes in a gitignored `App/Local.xcconfig`.
+  [`App/Local.xcconfig.example`](App/Local.xcconfig.example) shows the expected
+  shape and where to find the Team ID, and `scripts/bootstrap.sh` writes the
+  file for you as part of the one-time setup.
+- A paid Apple Developer account ($99/year) is what you need in practice:
+  HomeKit is a paid-membership capability and a free Personal Team is refused
+  the entitlement (verified 2026-09-28 against Xcode 26.4). Free development
+  signing also expires every 7 days, so a paid account is doubly the answer if
+  you plan to run APP_NAME continuously.
 - A Mac App Store build (sandboxed, no re-signing) is a phase 3 decision and
   is not available today.
 
@@ -69,22 +187,23 @@ APP_NAME/
 ├── docs/            — PRD, PLAN, DESIGN.md, DECISIONS.md, ADRs, — exists (ARCHITECTURE.md and
 │                       ARCHITECTURE.md, action/template reference    references come in Phase 1)
 ├── mockups/         — Phase 0 HTML/JS                          — exists (4 mockups + shared/ kit)
-├── App/             — Xcode project, Catalyst target,          — not yet (Phase 1)
-│                       macOSBridge bundle, Local.xcconfig.example
-├── Packages/        — FlowEngine, FlowStore, DeviceKit,        — not yet (Phase 1)
-│                       FlowFormat, FlowUI (local SPM)
+├── App/             — project.yml (XcodeGen spec), Catalyst    — exists (app shell; the
+│                       app sources, macOSBridge AppKit bundle,      .xcodeproj is generated,
+│                       Config/*.xcconfig, Local.xcconfig.example    never committed)
+├── Packages/        — FlowEngine, FlowStore, DeviceKit,        — exists (five local SPM
+│                       FlowFormat, FlowUI (local SPM)               packages, near-empty)
 ├── Fixtures/        — sample Flows, perf fixture,              — not yet (Phase 1)
 │                       HomeKit simulator snapshots
-├── scripts/         — bootstrap.sh, lint, release               — partial (mockup lint +
-│                                                                   screenshot helper)
-└── .github/         — CI, issue/PR templates, labels            — not yet (Phase 1)
+├── scripts/         — bootstrap.sh, build-app.sh, lint          — exists (setup + build +
+│                                                                   mockup lint/screenshot)
+└── .github/         — CI, issue/PR templates, labels            — landing in this slice
 ```
 
 ## Roadmap
 
-- **Phase 0 (now):** finalize the canvas UI/UX with HTML mockups; produce
+- **Phase 0 (done):** finalize the canvas UI/UX with HTML mockups; produce
   `docs/DESIGN.md`; gate — the author reviews and says "go" before any Swift.
-- **Phase 1 — MVP:** Swift package skeleton and CI; FlowEngine (model,
+- **Phase 1 (now) — MVP:** Swift package skeleton and CI; FlowEngine (model,
   template language, runner, scheduler) and FlowFormat; HomeKitAdapter; the
   11 actions; the canvas UI ported from the mockups; export/import; dogfood
   the author's sensor pipeline for two weeks.
