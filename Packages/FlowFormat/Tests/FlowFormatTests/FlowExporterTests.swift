@@ -1,0 +1,101 @@
+// FlowExporterTests — building a `.flow.json` document from a `Flow` (PRD §10).
+import FlowEngine
+import FlowFormat
+import Foundation
+import Testing
+
+@Suite("FlowExporter")
+struct FlowExporterTests {
+    /// Imports the sample document with a mapping, then exports it back with a closure that maps
+    /// the same two real ids back to their original refs — the round trip an export/import cycle
+    /// through a mapping sheet should be.
+    @Test func exportRoundTripsSampleFlowExceptNormalisedFields() throws {
+        let original = try FlowFormat.decode(Fixtures.data("sample-flow.flow.json"))
+        let originalDeviceRefs = try #require(original.deviceRefs)
+        let motionRef = try #require(originalDeviceRefs["living_room_motion"])
+        let lampRef = try #require(originalDeviceRefs["living_room_lamp"])
+
+        let motionID = "homekit:AAAA-AAAA:1111"
+        let lampID = "homekit:BBBB-BBBB:2222"
+        let mapping = DeviceMapping(devices: [
+            "living_room_motion": motionID,
+            "living_room_lamp": lampID,
+        ])
+        let flow = try FlowImporter.flow(from: original, mapping: mapping)
+
+        let byRealID: [String: (ref: Slug, device: FlowDocument.DeviceRef)] = [
+            motionID: (ref: "living_room_motion", device: motionRef),
+            lampID: (ref: "living_room_lamp", device: lampRef),
+        ]
+        let exported = try FlowExporter.document(from: flow) { byRealID[$0] }
+
+        // Envelope and flow header.
+        #expect(exported.format == original.format)
+        #expect(exported.formatVersion == original.formatVersion)
+        #expect(exported.flow.slug == original.flow.slug)
+        #expect(exported.flow.name == original.flow.name)
+        #expect((exported.flow.description ?? "") == (original.flow.description ?? ""))
+        #expect((exported.flow.tags ?? []) == (original.flow.tags ?? []))
+        #expect(exported.flow.returnAction == original.flow.returnAction)
+
+        // Actions: slug/type/name/config/position exactly; notes/enabled normalised (absent vs.
+        // present-but-default) compare equal once that default is folded back in.
+        #expect(exported.actions.count == original.actions.count)
+        for (exportedAction, originalAction) in zip(exported.actions, original.actions) {
+            #expect(exportedAction.slug == originalAction.slug)
+            #expect(exportedAction.type == originalAction.type)
+            #expect(exportedAction.name == originalAction.name)
+            #expect(exportedAction.config == originalAction.config)
+            #expect(exportedAction.position == originalAction.position)
+            #expect((exportedAction.notes ?? "") == (originalAction.notes ?? ""))
+            #expect((exportedAction.enabled ?? true) == (originalAction.enabled ?? true))
+        }
+
+        // Edges, device refs, credential refs, requires.
+        #expect(exported.edges == original.edges)
+        #expect(exported.deviceRefs == original.deviceRefs)
+        #expect(exported.credentialRefs == original.credentialRefs)
+        #expect(exported.requires == original.requires)
+
+        // Never a raw device id in the result.
+        let encoded = try FlowFormat.encode(exported)
+        let text = try #require(String(data: encoded, encoding: .utf8))
+        #expect(!text.contains("homekit:"))
+    }
+
+    @Test func exportingUnmappedRawDeviceIDThrows() throws {
+        let flow = Flow(
+            slug: "test_flow",
+            name: "Test Flow",
+            actions: [
+                Action(
+                    slug: "turn_on",
+                    type: .deviceAction,
+                    name: "Turn on",
+                    config: [
+                        "device_id": "homekit:UNKNOWN-UNKNOWN:0000",
+                        "capability": "on_off",
+                        "value": true,
+                    ]
+                ),
+            ]
+        )
+        #expect(throws: FlowFormatError.unmappedDevice(id: "homekit:UNKNOWN-UNKNOWN:0000")) {
+            _ = try FlowExporter.document(from: flow) { _ in nil }
+        }
+    }
+
+    @Test func exportOmitsEmptyNotesAndTrueEnabled() throws {
+        let flow = Flow(
+            slug: "test_flow",
+            name: "Test Flow",
+            actions: [
+                Action(slug: "tick", type: .schedule, name: "Tick", config: ["mode": "interval", "expression": "1m"]),
+            ]
+        )
+        let document = try FlowExporter.document(from: flow) { _ in nil }
+        let action = try #require(document.actions.first)
+        #expect(action.notes == nil)
+        #expect(action.enabled == nil)
+    }
+}
