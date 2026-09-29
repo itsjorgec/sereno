@@ -327,8 +327,9 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
 .pager .page-label { font-size: var(--fs-sm); color: var(--text-secondary); }
 /* ================================================================ Data tab (PRD §9.3)
    Built for a data engineer: the overview is itself a table; the table view has filters,
-   multi-sort, column show/hide + reorder + resize, density, a read-only SQL query mode,
-   pagination and row multi-select. Dashboards over these tables are Phase 2 (PRD §16). */
+   multi-sort, column show/hide + reorder + resize, density, a read-only SQL query mode with
+   schema-aware autocomplete, pagination and row multi-select.
+   Dashboards over these tables are Phase 2 (PRD §16). */
 .data-view { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
 .data-view[hidden] { display: none !important; }
 /* 28 pt controls in Data toolbars (DESIGN §2.5: 28 pt in toolbars and footers). */
@@ -453,6 +454,41 @@ body.is-row-resizing { cursor: row-resize; }
 .q-err { font-size: var(--fs-sm); color: var(--danger); display: flex; align-items: center; gap: 5px; min-width: 0; }
 .q-err svg { width: 12px; height: 12px; flex: none; }
 .q-ok { font-size: var(--fs-sm); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+/* ------------------------------------------------ schema-aware SQL autocomplete
+   Same conventions and look as the `{{` reference autocomplete in 02 (DESIGN §8): caret-anchored,
+   one row per candidate with a right-aligned kind badge, ↑↓ move, ↩/⇥ accept, ⎋ close.
+   `width: auto` on a fixed element shrink-wraps, so min/max-width alone size the popover. */
+.sqlac { position: fixed; z-index: var(--z-popover); display: none; box-sizing: border-box;
+  min-width: 190px; max-width: 360px; background: var(--surface-raised);
+  border: 1px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-popover);
+  overflow: hidden; }
+.sqlac.is-open { display: block; }
+.sqlac-group { padding: 6px var(--sp-2) 3px; font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The table an identifier list belongs to keeps its own casing. */
+.sqlac-group .of { font-family: var(--font-mono); font-weight: var(--fw-regular);
+  text-transform: none; letter-spacing: 0; color: var(--text-tertiary); }
+/* 8 rows × 24px + 4px padding top and bottom; anything past that scrolls. */
+.sqlac-list { max-height: 200px; overflow-y: auto; padding: 4px; }
+.sqlac-row { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px;
+  border-radius: var(--r-pill); cursor: default; }
+.sqlac-row .ac-name { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 12px;
+  color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sqlac-row .ac-name b { font-weight: var(--fw-semibold); color: var(--accent); }
+.sqlac-row .ac-sub { flex: none; font-size: var(--fs-xs); color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sqlac-row .ac-badge { flex: none; font-size: var(--fs-xs); line-height: 15px; padding: 0 5px;
+  border-radius: var(--r-pill); background: var(--surface-active); color: var(--text-secondary); }
+.sqlac-row:hover { background: var(--surface-hover); }
+.sqlac-row.is-active { background: var(--accent-soft); }
+.sqlac-foot { border-top: 1px solid var(--border); padding: 4px var(--sp-2); display: flex;
+  align-items: center; gap: 5px; font-size: var(--fs-sm); color: var(--text-tertiary); white-space: nowrap; }
+.sqlac-foot kbd { font: inherit; font-size: var(--fs-xs); color: var(--text-secondary); }
+/* Off-screen clone of the editor used to measure the caret (the mirror-div trick from 02). */
+.sqlac-mirror { position: fixed; visibility: hidden; pointer-events: none; z-index: -1;
+  white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; }
 
 /* ------------------------------------------------ popovers (Columns, Filter, page size) */
 .popover { position: fixed; z-index: var(--z-popover); background: var(--surface-raised);
@@ -1778,6 +1814,7 @@ input[type="file"] { display: none; }
   function renderTableView() {
     var table = curTable(); if (!table) { backToOverview(); return; }
     var g = state.grid;
+    sqlAcClose();   /* this rewrites #qEditor.value, so any open completion list is stale */
     $('#crumbTableName').textContent = table.label;
     $('#crumbMeta').textContent = fmtInt(table.rowCount) + ' rows · ' + fmtBytes(tableBytes(table)) +
       ' · last write ' + (table.lastWrite ? timeAgo(table.lastWrite) : 'never');
@@ -2446,6 +2483,346 @@ input[type="file"] { display: none; }
     });
   }
 
+  /* ================================================================ schema-aware SQL autocomplete
+     Deliberately the same interaction as the `{{` reference autocomplete in 02 (DESIGN §8): the popover
+     is anchored at the caret, every row is a name plus a right-aligned kind badge, ↑↓ move, ↩ or ⇥
+     accept, ⎋ closes, and the fuzzy match runs over whatever has been typed since the last separator.
+     What is offered comes from the tokens before the caret and from the real table schemas, so the
+     completions and the SELECT-subset parser above can never disagree about a column or its type. */
+
+  var SQL_KW = ['SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT', 'ORDER BY', 'ASC', 'DESC', 'LIMIT', 'OFFSET',
+    'GROUP BY', 'HAVING', 'DISTINCT', 'AS', 'IN', 'BETWEEN', 'LIKE', 'IS', 'NULL'];
+  var SQL_FN = ['COUNT(', 'SUM(', 'AVG(', 'MIN(', 'MAX(', 'date(', 'datetime(', 'strftime(', 'json_extract('];
+  var SQL_OPS = ['=', '!=', '<>', '>', '>=', '<', '<=', 'LIKE', 'IN', 'IS NULL', 'IS NOT NULL', 'BETWEEN'];
+  /* Words after which a column belongs. BY covers both ORDER BY and GROUP BY. */
+  var SQL_COL_AFTER = { SELECT: 1, WHERE: 1, AND: 1, OR: 1, NOT: 1, ON: 1, BY: 1, HAVING: 1, DISTINCT: 1 };
+  var SQL_CLAUSE = { SELECT: 'select', FROM: 'from', JOIN: 'from', ON: 'on', WHERE: 'where',
+    HAVING: 'where', LIMIT: 'limit', OFFSET: 'limit' };
+  var SQL_AC_GROUP = { table: 'Tables', col: 'Columns', op: 'Operators', kw: 'Keywords & functions' };
+
+  /** Minimal SQL lexer: words, numbers, quoted strings ('' escapes), comparison operators, punctuation. */
+  function sqlTokens(src) {
+    var out = [], i = 0, n = src.length, j, two, c;
+    while (i < n) {
+      c = src.charAt(i);
+      if (/\s/.test(c)) { i++; continue; }
+      if (c === "'") {
+        j = i + 1;
+        while (j < n) {
+          if (src.charAt(j) === "'") { if (src.charAt(j + 1) === "'") { j += 2; continue; } j++; break; }
+          j++;
+        }
+        out.push({ t: src.slice(i, j), s: i, e: j, k: 'str' }); i = j; continue;
+      }
+      if (/[A-Za-z_]/.test(c)) {
+        j = i + 1; while (j < n && /[A-Za-z0-9_]/.test(src.charAt(j))) j++;
+        out.push({ t: src.slice(i, j), s: i, e: j, k: 'word' }); i = j; continue;
+      }
+      if (/[0-9]/.test(c)) {
+        j = i + 1; while (j < n && /[0-9.]/.test(src.charAt(j))) j++;
+        out.push({ t: src.slice(i, j), s: i, e: j, k: 'num' }); i = j; continue;
+      }
+      two = src.substr(i, 2);
+      if (two === '!=' || two === '<>' || two === '>=' || two === '<=') {
+        out.push({ t: two, s: i, e: i + 2, k: 'op' }); i += 2; continue;
+      }
+      out.push({ t: c, s: i, e: i + 1, k: /[=<>]/.test(c) ? 'op' : 'punct' });
+      i++;
+    }
+    return out;
+  }
+  function sqlTableByIdent(ident) { return findTable(String(ident).replace(/^user_/i, '').toLowerCase()); }
+  /** Tables named anywhere in the statement after FROM or JOIN (commas continue the list). */
+  function sqlSourceTables(text) {
+    var toks = sqlTokens(text), out = [], seen = {}, i, j, expect, t, w;
+    for (i = 0; i < toks.length; i++) {
+      w = toks[i].t.toUpperCase();
+      if (w !== 'FROM' && w !== 'JOIN') continue;
+      j = i + 1; expect = true;
+      while (j < toks.length) {
+        if (expect && toks[j].k === 'word') {
+          t = sqlTableByIdent(toks[j].t);
+          if (t && !seen[t.key]) { seen[t.key] = 1; out.push(t); }
+          expect = false; j++; continue;
+        }
+        if (!expect && toks[j].t === ',') { expect = true; j++; continue; }
+        break;
+      }
+    }
+    return out;
+  }
+  function sqlHasColumn(tables, name) {
+    for (var i = 0; i < tables.length; i++) if (tableColumn(tables[i], name)) return true;
+    return false;
+  }
+  /** What should be offered at `caret`, plus the partial token to replace. */
+  function sqlContextAt(text, caret) {
+    var head = text.slice(0, caret);
+    var m = /[A-Za-z_][A-Za-z0-9_]*$/.exec(head);
+    var term = m ? m[0] : '', start = m ? m.index : caret;
+    var toks = sqlTokens(head.slice(0, start));
+    var last = toks[toks.length - 1] || null, prev = toks[toks.length - 2] || null;
+    var srcs = sqlSourceTables(text), lastU = last ? last.t.toUpperCase() : '', i, u, clause = '';
+
+    /* `<table>.` → that table's columns, nothing else. */
+    if (last && last.t === '.' && prev && prev.k === 'word') {
+      var qt = sqlTableByIdent(prev.t);
+      if (qt) return { kind: 'col', term: term, start: start, tables: [qt], qualified: true, star: false };
+    }
+    for (i = 0; i < toks.length; i++) {
+      u = toks[i].t.toUpperCase();
+      if (u === 'BY') clause = (i && toks[i - 1].t.toUpperCase() === 'GROUP') ? 'group' : 'order';
+      else if (SQL_CLAUSE[u]) clause = SQL_CLAUSE[u];
+    }
+    if (lastU === 'FROM' || lastU === 'JOIN') return { kind: 'table', term: term, start: start };
+    if (last && last.t === ',' && clause === 'from') return { kind: 'table', term: term, start: start };
+    if (last && SQL_COL_AFTER[lastU]) {
+      return { kind: 'col', term: term, start: start, tables: srcs, star: lastU === 'SELECT' };
+    }
+    if (last && last.t === ',' && (clause === 'select' || clause === 'order' || clause === 'group')) {
+      return { kind: 'col', term: term, start: start, tables: srcs, star: false };
+    }
+    if (last && last.k === 'word' && (clause === 'where' || clause === 'on') && sqlHasColumn(srcs, last.t)) {
+      return { kind: 'op', term: term, start: start };
+    }
+    return { kind: 'kw', term: term, start: start };
+  }
+  function sqlItemsFor(ctx) {
+    var out = [];
+    if (ctx.kind === 'table') {
+      DATA_TABLES.forEach(function (t) {
+        out.push({
+          label: 'user_' + t.key, insert: 'user_' + t.key, badge: 'table',
+          sub: fmtInt(t.rowCount) + ' rows',
+          boost: t.key === state.selectedTableKey ? 3 : 0   /* the open table breaks ties */
+        });
+      });
+      return out;
+    }
+    if (ctx.kind === 'col') {
+      var tables = (ctx.tables && ctx.tables.length) ? ctx.tables : DATA_TABLES;
+      var prefix = !ctx.qualified && tables.length > 1;    /* ambiguous → qualify with the table name */
+      if (ctx.star) out.push({ label: '*', insert: '*', badge: 'all', sub: 'every column' });
+      tables.forEach(function (t) {
+        t.columns.forEach(function (c) {
+          var nm = prefix ? 'user_' + t.key + '.' + c.name : c.name;
+          out.push({ label: nm, insert: nm, badge: TYPE_TAG[c.type] || c.type });
+        });
+      });
+      return out;
+    }
+    if (ctx.kind === 'op') {
+      SQL_OPS.forEach(function (o) { out.push({ label: o, insert: o, badge: 'op' }); });
+      return out;
+    }
+    SQL_KW.forEach(function (k) { out.push({ label: k, insert: k, badge: 'kw' }); });
+    /* Functions insert their parens and drop the caret between them. */
+    SQL_FN.forEach(function (f) { out.push({ label: f, insert: f + ')', caretBack: -1, badge: 'fn' }); });
+    return out;
+  }
+  /** Subsequence fuzzy score; prefix and consecutive matches rank higher. null = no match. */
+  function sqlScore(q, s) {
+    if (!q) return 0;
+    var t = String(s).toLowerCase(), sc = 0, si = 0, streak = 0, i, idx;
+    q = String(q).toLowerCase();
+    for (i = 0; i < q.length; i++) {
+      idx = t.indexOf(q.charAt(i), si);
+      if (idx < 0) return null;
+      if (idx === si) { sc += 10 + streak * 5; streak++; } else { sc += 1; streak = 0; }
+      if (idx === 0) sc += 20;
+      si = idx + 1;
+    }
+    return sc - t.length * 0.1;
+  }
+  function sqlMark(q, s) {
+    if (!q) return escapeHtml(s);
+    var t = String(s).toLowerCase(), qq = String(q).toLowerCase(), out = '', qi = 0, i;
+    for (i = 0; i < s.length; i++) {
+      if (qi < qq.length && t.charAt(i) === qq.charAt(qi)) { out += '<b>' + escapeHtml(s.charAt(i)) + '</b>'; qi++; }
+      else out += escapeHtml(s.charAt(i));
+    }
+    return out;
+  }
+  function sqlRank(items, term) {
+    return items.map(function (it) {
+      var sc = sqlScore(term, it.label);
+      return sc === null ? null : { it: it, sc: sc + (it.boost || 0) };
+    }).filter(Boolean).sort(function (a, b) { return b.sc - a.sc; }).map(function (x) { return x.it; });
+  }
+
+  var SqlAc = { open: false, items: [], idx: 0, start: 0, term: '', kind: '', group: '', el: null, mirror: null };
+  function sqlAcEl() {
+    if (!SqlAc.el) {
+      SqlAc.el = document.createElement('div');
+      SqlAc.el.className = 'sqlac';
+      SqlAc.el.id = 'sqlAc';
+      SqlAc.el.setAttribute('role', 'listbox');
+      SqlAc.el.setAttribute('aria-label', 'SQL autocomplete');
+      document.body.appendChild(SqlAc.el);
+    }
+    return SqlAc.el;
+  }
+  function sqlAcIsOpen() { return SqlAc.open; }
+  function sqlAcClose() {
+    SqlAc.open = false; SqlAc.items = [];
+    if (SqlAc.el) SqlAc.el.classList.remove('is-open');
+    var ed = $('#qEditor');
+    if (ed) { ed.removeAttribute('aria-activedescendant'); ed.setAttribute('aria-expanded', 'false'); }
+  }
+  var SQL_MIRROR_PROPS = ['fontFamily', 'fontSize', 'fontWeight', 'fontStyle', 'letterSpacing', 'lineHeight',
+    'textTransform', 'wordSpacing', 'textIndent', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+    'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'boxSizing', 'tabSize'];
+  /** Caret rect inside a plain textarea, via an off-screen clone that wraps text the same way. */
+  function sqlCaretPoint(ta) {
+    if (!SqlAc.mirror) {
+      SqlAc.mirror = document.createElement('div');
+      SqlAc.mirror.className = 'sqlac-mirror';
+      SqlAc.mirror.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(SqlAc.mirror);
+    }
+    var m = SqlAc.mirror, cs = window.getComputedStyle(ta), box = ta.getBoundingClientRect();
+    SQL_MIRROR_PROPS.forEach(function (k) { m.style[k] = cs[k]; });
+    m.style.width = box.width + 'px';
+    m.style.left = box.left + 'px';
+    m.style.top = (box.top - ta.scrollTop) + 'px';
+    var i = ta.selectionStart;
+    m.textContent = ta.value.slice(0, i);
+    var mark = document.createElement('span');
+    mark.textContent = '​';                                   /* zero width, full line height */
+    m.appendChild(mark);
+    m.appendChild(document.createTextNode(ta.value.slice(i) + '​'));
+    var r = mark.getBoundingClientRect();
+    var lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
+    var top = Math.max(box.top, Math.min(r.top, box.bottom - 1));  /* clamp when the editor is scrolled */
+    return { left: r.left, top: top, bottom: top + lh };
+  }
+  function sqlAcAnchor() {
+    var p = sqlAcEl(), ta = $('#qEditor');
+    if (!ta) return;
+    var c = sqlCaretPoint(ta), w = p.offsetWidth, h = p.offsetHeight;
+    var left = Math.min(Math.max(8, c.left - 6), Math.max(8, window.innerWidth - w - 8));
+    var top = c.bottom + 4;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, c.top - h - 4);   /* flip above near the bottom */
+    p.style.left = left + 'px';
+    p.style.top = top + 'px';
+  }
+  function sqlAcGroupLabel(ctx) {
+    if (ctx.kind === 'col') {
+      var t = (ctx.tables && ctx.tables.length === 1) ? ctx.tables[0] : null;
+      return t ? 'Columns <span class="of">user_' + escapeHtml(t.key) + '</span>' : 'Columns';
+    }
+    return SQL_AC_GROUP[ctx.kind] || 'Suggestions';
+  }
+  function sqlAcDraw() {
+    var p = sqlAcEl(), ed = $('#qEditor');
+    var rows = SqlAc.items.map(function (it, n) {
+      return '<div class="sqlac-row' + (n === SqlAc.idx ? ' is-active' : '') + '" role="option"'
+        + ' id="sqlAcRow' + n + '" aria-selected="' + (n === SqlAc.idx ? 'true' : 'false') + '" data-n="' + n + '">'
+        + '<span class="ac-name">' + sqlMark(SqlAc.term, it.label) + '</span>'
+        + (it.sub ? '<span class="ac-sub">' + escapeHtml(it.sub) + '</span>' : '')
+        + '<span class="ac-badge">' + escapeHtml(it.badge) + '</span></div>';
+    }).join('');
+    p.innerHTML = '<div class="sqlac-group">' + SqlAc.group + '</div>'   /* built by sqlAcGroupLabel */
+      + '<div class="sqlac-list">' + rows + '</div>'
+      + '<div class="sqlac-foot"><kbd>↑↓</kbd> move <kbd>↩</kbd> accept <kbd>⎋</kbd> close</div>';
+    $all('.sqlac-row', p).forEach(function (n) {
+      n.addEventListener('mousemove', function () {
+        var k = Number(n.dataset.n);
+        if (k !== SqlAc.idx) { SqlAc.idx = k; sqlAcDraw(); }
+      });
+      n.addEventListener('mousedown', function (e) {
+        e.preventDefault();                                        /* keep focus in the editor */
+        SqlAc.idx = Number(n.dataset.n); sqlAcAccept();
+      });
+    });
+    p.classList.add('is-open');
+    sqlAcAnchor();
+    var a = p.querySelector('.is-active');
+    if (a) a.scrollIntoView({ block: 'nearest' });
+    if (ed) { ed.setAttribute('aria-expanded', 'true'); ed.setAttribute('aria-activedescendant', 'sqlAcRow' + SqlAc.idx); }
+  }
+  /** `force` = ⌃Space: offer completions even with nothing typed yet. */
+  function sqlAcUpdate(force) {
+    var ta = $('#qEditor'), bar = $('#queryBar');
+    if (!ta || !bar || bar.hidden || !state.grid || !state.grid.query.on) { sqlAcClose(); return; }
+    if (ta.selectionStart !== ta.selectionEnd) { sqlAcClose(); return; }
+    var ctx = sqlContextAt(ta.value, ta.selectionStart);
+    if (!force && ctx.term.length < 1) { sqlAcClose(); return; }   /* a space, comma or paren closes it */
+    var items = ctx.term ? sqlRank(sqlItemsFor(ctx), ctx.term) : sqlItemsFor(ctx);
+    var group = sqlAcGroupLabel(ctx);
+    /* Nothing in this clause matches what was typed, so fall back to keywords and functions —
+       that is what makes `SELECT cou…` reach COUNT( even though SELECT expects a column. */
+    if (!items.length && ctx.term && ctx.kind !== 'kw') {
+      items = sqlRank(sqlItemsFor({ kind: 'kw' }), ctx.term);
+      group = SQL_AC_GROUP.kw;
+    }
+    if (!items.length) { sqlAcClose(); return; }
+    SqlAc.open = true; SqlAc.items = items; SqlAc.idx = 0;
+    SqlAc.start = ctx.start; SqlAc.term = ctx.term; SqlAc.kind = ctx.kind;
+    SqlAc.group = group;
+    sqlAcDraw();
+  }
+  /** Close once the caret has left the token the list was built for; otherwise follow it. */
+  function sqlAcSync() {
+    if (!SqlAc.open) return;
+    var ta = $('#qEditor');
+    if (!ta) { sqlAcClose(); return; }
+    var c = ta.selectionStart;
+    if (ta.selectionEnd !== c || c < SqlAc.start || c > SqlAc.start + SqlAc.term.length) { sqlAcClose(); return; }
+    sqlAcAnchor();
+  }
+  function sqlAcAccept() {
+    var it = SqlAc.items[SqlAc.idx], ta = $('#qEditor');
+    if (!it || !ta) return;
+    var head = ta.value.slice(0, SqlAc.start), tailStart = SqlAc.start + SqlAc.term.length;
+    /* Replace the whole partial token, even when the caret sits inside it. */
+    if (SqlAc.term) tailStart += /^[A-Za-z0-9_]*/.exec(ta.value.slice(tailStart))[0].length;
+    ta.value = head + it.insert + ta.value.slice(tailStart);
+    var caret = head.length + it.insert.length + (it.caretBack || 0);
+    state.grid.query.sql = ta.value;
+    sqlAcClose();
+    ta.focus();
+    ta.setSelectionRange(caret, caret);
+  }
+  function sqlAcKey(e) {
+    if (!SqlAc.open || !SqlAc.items.length) return false;
+    if (e.key === 'ArrowDown') { e.preventDefault(); SqlAc.idx = (SqlAc.idx + 1) % SqlAc.items.length; sqlAcDraw(); return true; }
+    if (e.key === 'ArrowUp') { e.preventDefault(); SqlAc.idx = (SqlAc.idx - 1 + SqlAc.items.length) % SqlAc.items.length; sqlAcDraw(); return true; }
+    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); sqlAcAccept(); return true; }
+    if (e.key === 'Tab') { e.preventDefault(); sqlAcAccept(); return true; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); sqlAcClose(); return true; }
+    return false;
+  }
+  var SQL_CARET_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'];
+  function wireSqlAutocomplete() {
+    var ed = $('#qEditor');
+    ed.setAttribute('role', 'combobox');
+    ed.setAttribute('aria-autocomplete', 'list');
+    ed.setAttribute('aria-expanded', 'false');
+    ed.setAttribute('aria-controls', 'sqlAc');
+    ed.addEventListener('keydown', function (e) {
+      if (sqlAcKey(e)) return;
+      /* ⌃Space asks for completions explicitly (macOS may claim it — typing also opens the list). */
+      if (e.ctrlKey && !e.metaKey && !e.altKey && (e.key === ' ' || e.key === 'Spacebar' || e.code === 'Space')) {
+        e.preventDefault(); sqlAcUpdate(true); return;
+      }
+      /* With the list closed, ⇥ indents by two spaces instead of leaving the editor. */
+      if (e.key === 'Tab' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        var s = ed.selectionStart, t = ed.selectionEnd;
+        ed.value = ed.value.slice(0, s) + '  ' + ed.value.slice(t);
+        ed.setSelectionRange(s + 2, s + 2);
+        state.grid.query.sql = ed.value;
+        return;
+      }
+      if (SQL_CARET_KEYS.indexOf(e.key) !== -1) setTimeout(sqlAcSync, 0);
+    });
+    ed.addEventListener('click', function () { setTimeout(sqlAcSync, 0); });
+    ed.addEventListener('blur', sqlAcClose);
+    ed.addEventListener('scroll', function () { if (SqlAc.open) sqlAcAnchor(); });
+    window.addEventListener('resize', function () { if (SqlAc.open) sqlAcAnchor(); });
+  }
+
   /* ---------------------------------------------------------------- create / rename / delete tables */
   var NAME_RE = /^[a-z][a-z0-9_]*$/;
   function createTable(name, colSpecs) {
@@ -2844,8 +3221,9 @@ input[type="file"] { display: none; }
       e.stopPropagation(); openExportMenu(e.currentTarget.getBoundingClientRect());
     });
     $('#qRun').addEventListener('click', function () { runCurrentQuery(true); });
-    $('#qEditor').addEventListener('input', function (e) { state.grid.query.sql = e.target.value; });
+    $('#qEditor').addEventListener('input', function (e) { state.grid.query.sql = e.target.value; sqlAcUpdate(false); });
     wireQueryGrip();
+    wireSqlAutocomplete();
 
     $('#filterBar').addEventListener('click', function (e) {
       var del = e.target.closest && e.target.closest('[data-fdel]');
@@ -3116,7 +3494,12 @@ input[type="file"] { display: none; }
     ['↩', 'Data grid: open the row detail sheet'],
     ['⌫', 'Data grid: delete the selected rows (confirm sheet)'],
     ['⇧click a header', 'Data grid: add a secondary sort (order badges 1, 2, …)'],
-    ['⌘↩ / ⌃↩', 'Data grid: run the query in Query mode']
+    ['⌘↩ / ⌃↩', 'Data grid: run the query in Query mode'],
+    ['⌃␣', 'Query editor: open the SQL autocomplete (macOS may claim ⌃␣ — typing an identifier opens it too)'],
+    ['↑ / ↓', 'SQL autocomplete: move through the completions'],
+    ['↩ / ⇥', 'SQL autocomplete: accept the highlighted completion'],
+    ['⎋', 'SQL autocomplete: close the list (a second ⎋ leaves the editor)'],
+    ['⇥', 'Query editor: insert two spaces when the autocomplete is closed']
   ];
   function openHelp() {
     closeSheet();
@@ -3180,6 +3563,7 @@ input[type="file"] { display: none; }
     else if (state.view === 'devices') $('#deviceSearch').focus();
   }
   function closeTopmostOverlay() {
+    if (sqlAcIsOpen()) { sqlAcClose(); return true; }
     if ($('#helpScrim')) { closeHelp(); return true; }
     if (openSheetEl) { closeSheet(); return true; }
     if (Menu.isOpen()) { Menu.close(); return true; }
@@ -3309,9 +3693,22 @@ input[type="file"] { display: none; }
     var theme = qp.get('theme'); if (theme === 'light' || theme === 'dark') window.Theme.set(theme, false);
     var view = qp.get('view'); if (['flows', 'devices', 'data', 'settings'].indexOf(view) !== -1) switchView(view);
     var tkey = qp.get('table');
+    if (!tkey && qp.get('query') === '1') tkey = DATA_TABLES[0].key;
     if (tkey && findTable(tkey)) {
       switchView('data'); openTable(tkey);
-      if (qp.get('query') === '1') toggleQueryMode();
+      if (qp.get('query') === '1') {
+        toggleQueryMode();
+        /* Screenshot hooks: ac=from parks the caret in the FROM list, ac=where after WHERE. */
+        var acDemo = qp.get('ac');
+        if (acDemo === 'from' || acDemo === 'where') {
+          var ed = $('#qEditor');
+          ed.value = acDemo === 'from' ? 'SELECT * FROM user_' : 'SELECT * FROM user_' + tkey + '\nWHERE ';
+          state.grid.query.sql = ed.value;
+          ed.focus();
+          ed.setSelectionRange(ed.value.length, ed.value.length);
+          requestAnimationFrame(function () { ed.focus(); sqlAcUpdate(true); });
+        }
+      }
       var demo = qp.get('demo');
       if (demo === 'filters') {
         state.grid.filters = [
