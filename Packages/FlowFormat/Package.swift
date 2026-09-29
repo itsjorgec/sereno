@@ -21,7 +21,8 @@ let package = Package(
         ),
         .testTarget(
             name: "FlowFormatTests",
-            dependencies: ["FlowFormat"]
+            dependencies: ["FlowFormat"],
+            resources: [.copy("Fixtures")]
         ),
     ],
     swiftLanguageModes: [.v6]
