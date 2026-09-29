@@ -1,0 +1,58 @@
+name: Feature request
+description: Propose a new capability or a change to existing behavior.
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Small, single-topic proposals review faster than bundled ones.
+        Reference the relevant `docs/PRD.md` / `docs/DESIGN.md` section
+        where you can — it makes review much faster.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can't you do today? Who is affected?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: The behavior you'd like to see, concretely.
+    validations:
+      required: true
+
+  - type: input
+    id: spec-section
+    attributes:
+      label: PRD / DESIGN section this touches
+      description: e.g. "PRD §7.2 A4 Transform" or "DESIGN §8 Inspector"
+      placeholder: "PRD §... / DESIGN §..."
+    validations:
+      required: false
+
+  - type: dropdown
+    id: deviation
+    attributes:
+      label: Is this a deviation from the current PRD/DESIGN?
+      description: >
+        If yes, this needs a maintainer decision before implementation —
+        it will be labeled `needs-decision` and tracked in
+        `docs/DECISIONS.md` or an ADR.
+      options:
+        - "No — consistent with the current PRD/DESIGN"
+        - "Yes — this changes or contradicts current PRD/DESIGN"
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false

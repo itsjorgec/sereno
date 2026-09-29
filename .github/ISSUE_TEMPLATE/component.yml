@@ -1,0 +1,64 @@
+name: Phase 1 component
+description: Work on one of the components tracked in docs/DESIGN.md §12.
+title: "Component N: <Name>"
+labels: ["component", "phase:1"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One issue per row of the `docs/DESIGN.md` §12 component table. Most of
+        these are pre-seeded by `scripts/seed-component-issues.sh` — only use
+        this template directly for a component that needs re-scoping or a
+        follow-up.
+
+  - type: input
+    id: component-number
+    attributes:
+      label: Component number and name
+      description: As listed in docs/DESIGN.md §12.
+      placeholder: "e.g. 7 — AutoLayout"
+    validations:
+      required: true
+
+  - type: textarea
+    id: spec-sections
+    attributes:
+      label: Spec sections
+      description: DESIGN.md / PRD.md sections this component implements.
+      placeholder: |
+        - docs/DESIGN.md §12 (component table)
+        - docs/DESIGN.md §... (behavior spec)
+    validations:
+      required: true
+
+  - type: input
+    id: depends-on
+    attributes:
+      label: Depends on
+      description: Other components (by number) or packages this needs first.
+      placeholder: "e.g. 1–3, or FlowEngine model"
+    validations:
+      required: false
+
+  - type: input
+    id: package
+    attributes:
+      label: Package
+      description: Which local SPM package this lands in.
+      placeholder: "Packages/FlowUI"
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: What "done" looks like for this component.
+      value: |
+        - [ ] Implements the scope described in docs/DESIGN.md §12 for this component
+        - [ ] `swift test` passes for the owning package
+        - [ ] `swiftformat .` and `swiftlint --strict` are clean
+        - [ ] DESIGN.md tokens/rules honored (spacing, color, motion, a11y)
+        - [ ] Screenshots attached to the PR for any UI-visible change
+    validations:
+      required: true
