@@ -1,6 +1,106 @@
-// SimulatedBackend — fixture-driven DeviceBackend for contributors without HomeKit devices and for CI (PRD §14).
 import DeviceKit
+import Foundation
 
-public enum SimulatedBackendModule {
-    public static let backendID = "simulated"
+/// Fixture-driven `DeviceBackend` for contributors without HomeKit devices and for CI (PRD §14: "A
+/// HomeKit simulator backend (`SimulatedBackend` in DeviceKit, fixture-driven) so contributors …
+/// and CI can run the app and tests end-to-end").
+public actor SimulatedBackend: DeviceBackend {
+    public nonisolated let id: String
+
+    private var devicesByID: [DeviceID: Device]
+    private let subscribers = Subscribers()
+
+    /// Builds a simulated backend directly from an in-memory device list. `id` defaults to
+    /// `"simulated"` but is settable so tests can register two simulated backends side by side
+    /// (e.g. `"simulated"` and `"sim2"`).
+    public init(id: String = "simulated", devices: [Device]) {
+        self.id = id
+        devicesByID = Dictionary(uniqueKeysWithValues: devices.map { ($0.id, $0) })
+    }
+
+    /// Decodes `{ "devices": [ … ] }` — the shape of `Fixtures/devices.json` (PRD §14) — and builds
+    /// the backend from it.
+    public init(id: String = "simulated", snapshotData: Data) throws {
+        struct Snapshot: Decodable {
+            let devices: [Device]
+        }
+        let snapshot = try JSONDecoder().decode(Snapshot.self, from: snapshotData)
+        self.init(id: id, devices: snapshot.devices)
+    }
+
+    public func connect() async throws {
+        subscribers.emit(.backendStateChanged(backend: id, state: .connected))
+    }
+
+    public func devices() async throws -> [Device] {
+        Array(devicesByID.values)
+    }
+
+    public func read(_ device: Device.ID, _ cap: Capability) async throws -> JSONValue {
+        let found = try findDevice(device, supporting: cap)
+        return found.value(of: cap) ?? .null
+    }
+
+    /// Writes `value` to `cap` on `device`. Throws `notWritable` when `cap.isWritable` is `false`
+    /// (D-31) and `invalidValue` when `cap.validate(value)` fails, in addition to the `read` errors.
+    /// Keeps `on_off`/`brightness` consistent: writing a `brightness` above zero also turns the
+    /// light on; writing `on_off` to `false` leaves the stored `brightness` unchanged (a light
+    /// remembers its brightness while off, matching HomeKit's own semantics).
+    public func write(_ device: Device.ID, _ cap: Capability, _ value: JSONValue) async throws {
+        var found = try findDevice(device, supporting: cap)
+        guard cap.isWritable else { throw DeviceError.notWritable(cap) }
+        guard cap.validate(value) else { throw DeviceError.invalidValue(cap, value) }
+
+        let previous = found.value(of: cap)
+        found.state[cap.stringValue] = value
+        if cap == .brightness, let level = value.doubleValue, level > 0 {
+            found.state[Capability.onOff.stringValue] = .bool(true)
+        }
+        found.lastSeen = Date()
+        devicesByID[device] = found
+
+        subscribers.emit(.stateChanged(device: device, capability: cap, value: value, previous: previous, at: Date()))
+    }
+
+    public nonisolated var events: AsyncStream<DeviceEvent> {
+        subscribers.makeStream()
+    }
+
+    // MARK: - Test / UI helpers (PRD §14)
+
+    /// Applies `event`'s state to the simulated snapshot and re-emits it to subscribers, so tests
+    /// and the future Devices UI can drive the simulator without going through `write`.
+    public func simulate(_ event: DeviceEvent) {
+        switch event {
+        case let .stateChanged(device, capability, value, _, _):
+            devicesByID[device]?.state[capability.stringValue] = value
+        case let .reachabilityChanged(device, reachable, _):
+            devicesByID[device]?.reachable = reachable
+        case let .deviceAdded(device):
+            devicesByID[device.id] = device
+        case let .deviceRemoved(device):
+            devicesByID.removeValue(forKey: device)
+        case .backendStateChanged:
+            break
+        }
+        subscribers.emit(event)
+    }
+
+    /// Sets a device's reachability and emits `reachabilityChanged`.
+    public func setReachable(_ device: DeviceID, _ reachable: Bool) {
+        devicesByID[device]?.reachable = reachable
+        subscribers.emit(.reachabilityChanged(device: device, reachable: reachable, at: Date()))
+    }
+
+    /// Looks up `device`, checking it exists, supports `cap`, and is reachable — the three checks
+    /// common to both `read` and `write` (PRD §14 task spec order: `deviceNotFound`,
+    /// `unsupportedCapability`, `unreachable`).
+    private func findDevice(_ device: Device.ID, supporting cap: Capability) throws -> Device {
+        guard let found = devicesByID[device] else { throw DeviceError.deviceNotFound(device) }
+        guard found.capabilities.contains(cap) else {
+            throw DeviceError.unsupportedCapability(device, cap)
+        }
+        guard found.reachable else { throw DeviceError.unreachable(device) }
+        return found
+    }
 }
