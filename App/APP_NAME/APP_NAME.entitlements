@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- HomeKit. On macOS this entitlement exists only for Mac Catalyst apps
+	     (PRD §3 C1), and Apple does not permit it in Developer ID / notarized
+	     builds (PRD §3 C2, ADR 0011) — which is why APP_NAME is built from
+	     source and development-signed with each contributor's own Team ID. -->
+	<key>com.apple.developer.homekit</key>
+	<true/>
+
+	<!-- Deliberately NOT present: com.apple.security.app-sandbox.
+	     PRD §5.4 does not require the sandbox in the MVP; it requires that we
+	     stay sandbox-READY (no writes outside the app container except
+	     user-chosen export paths via security-scoped bookmarks, no shelling
+	     out, URLSession-only networking, future local listeners bound to
+	     loopback on a random port). That readiness is what keeps a Mac App
+	     Store build a configuration change rather than a rewrite (PRD §15,
+	     phase 3). ADR 0018 tracks it; turn the sandbox on there, not here. -->
+</dict>
+</plist>

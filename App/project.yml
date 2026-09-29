@@ -1,0 +1,140 @@
+# XcodeGen spec — the source of truth for App/APP_NAME.xcodeproj.
+#
+# The .xcodeproj is generated, never committed (see .gitignore). Regenerate with:
+#     xcodegen generate --spec App/project.yml
+# or just run scripts/bootstrap.sh, which does that for you.
+#
+# All relative paths below are resolved against this file's directory (App/).
+# Build-setting paths are resolved against SRCROOT, which is also App/.
+name: APP_NAME
+
+options:
+  # Catalyst runs on macOS 15+; the iOS floor is what the local SPM packages declare.
+  deploymentTarget:
+    iOS: "18.0"
+    macOS: "15.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+  minimumXcodeGenVersion: "2.46.0"
+  # Bundle identifiers come from $(APP_BUNDLE_ID_PREFIX) in Config/*.xcconfig,
+  # not from XcodeGen's bundleIdPrefix option.
+
+configs:
+  Debug: debug
+  Release: release
+
+# Project-level xcconfigs. Both #include Config/Shared.xcconfig, which in turn
+# optionally #includes the gitignored App/Local.xcconfig (Team ID + bundle id prefix).
+configFiles:
+  Debug: Config/Debug.xcconfig
+  Release: Config/Release.xcconfig
+
+packages:
+  FlowUI:
+    path: ../Packages/FlowUI
+  DeviceKit:
+    path: ../Packages/DeviceKit
+
+targets:
+  # ---------------------------------------------------------------------------
+  # APP_NAME — the Mac Catalyst app. Catalyst-only: no iPhone/iPad destinations,
+  # no "Designed for iPad" on Apple silicon (PRD §3 C1, ADR 0001).
+  # ---------------------------------------------------------------------------
+  APP_NAME:
+    type: application
+    platform: iOS
+    supportedDestinations: [macCatalyst]
+    sources:
+      - path: APP_NAME
+      - path: Shared
+    dependencies:
+      - package: FlowUI
+        product: FlowUI
+      - package: DeviceKit
+        product: HomeKitAdapter
+      # The AppKit bundle rides along in Contents/PlugIns and is dlopen'd at launch.
+      - target: macOSBridge
+        embed: true
+        codeSign: true
+        copy:
+          destination: plugins
+    settings:
+      base:
+        PRODUCT_NAME: APP_NAME
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID_PREFIX).appname
+        # THE setting that produces the `.mac` idiom (PRD §3 C1). Device family 6
+        # is the Mac idiom; this is what Xcode's "Optimize Interface for Mac"
+        # checkbox writes. 2 (iPad) stays for the iOS side of the Catalyst pair —
+        # with SUPPORTED_PLATFORMS = macosx the built Info.plist ends up with
+        # UIDeviceFamily = [6] alone. Runtime proof:
+        # UIDevice.current.userInterfaceIdiom == .mac (see LaunchDiagnostics).
+        TARGETED_DEVICE_FAMILY: "2,6"
+        # Catalyst-only: the app is never built for the iPhone/iPad SDKs.
+        SUPPORTED_PLATFORMS: macosx
+        SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD: false
+        # XcodeGen's iOS preset writes "iPhone Developer", which matches nothing
+        # on the macosx SDK a Catalyst build uses.
+        CODE_SIGN_IDENTITY: Apple Development
+        CODE_SIGN_ENTITLEMENTS: APP_NAME/APP_NAME.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: true
+        INFOPLIST_KEY_CFBundleDisplayName: APP_NAME
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_NSHomeKitUsageDescription: APP_NAME reads your HomeKit devices to trigger Flows and controls them when a Flow asks it to.
+        INFOPLIST_KEY_UILaunchScreen_Generation: true
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
+
+  # ---------------------------------------------------------------------------
+  # macOSBridge — plain AppKit (non-Catalyst) macOS bundle, loaded at runtime by
+  # the Catalyst app to reach APIs Catalyst does not expose (PRD §3 C1, ADR 0001).
+  # Phase 1 step 7 adds the NSStatusItem menu-bar mode here; today it only proves
+  # the load path works.
+  # ---------------------------------------------------------------------------
+  macOSBridge:
+    type: bundle
+    platform: macOS
+    sources:
+      - path: macOSBridge
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_NAME: macOSBridge
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID_PREFIX).appname.macosbridge
+        WRAPPER_EXTENSION: bundle
+        GENERATE_INFOPLIST_FILE: false
+        INFOPLIST_FILE: macOSBridge/Info.plist
+        SKIP_INSTALL: true
+        # Config/Shared.xcconfig turns SUPPORTS_MACCATALYST on for the whole
+        # project. This target is the one exception: it must be a PLAIN macOS
+        # binary (AppKit is unavailable under -macabi), so opt it back out or
+        # Xcode builds it for the Catalyst variant along with its host app.
+        SUPPORTS_MACCATALYST: false
+        SUPPORTED_PLATFORMS: macosx
+        # A loadable plug-in bundle needs no identity and no provisioning profile
+        # of its own: the app's "Embed Dependencies" phase copies it with
+        # CodeSignOnCopy, so it ends up signed with the APP's identity and team,
+        # which is also what library validation requires at dlopen time.
+        CODE_SIGNING_ALLOWED: false
+        # Loaded from Contents/PlugIns, so @loader_path/../Frameworks has to
+        # reach the host app's Frameworks directory.
+        LD_RUNPATH_SEARCH_PATHS: [$(inherited), "@executable_path/../Frameworks", "@loader_path/../Frameworks"]
+
+schemes:
+  APP_NAME:
+    build:
+      targets:
+        APP_NAME: all
+      parallelizeBuild: true
+      buildImplicitDependencies: true
+    run:
+      config: Debug
+    test:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
