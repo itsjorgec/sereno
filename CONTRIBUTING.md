@@ -1,27 +1,135 @@
 # Contributing to APP_NAME
 
-APP_NAME is in Phase 0: an HTML/JS mockup and design-spec phase, not yet a
-Swift codebase. See `docs/PRD.md` §4 and `docs/PLAN.md` for what that means
-in practice.
+APP_NAME is in Phase 1: a native Swift codebase (Catalyst + SwiftUI), built as
+five local Swift packages plus an Xcode app project. See `docs/PRD.md` §5 and
+`docs/PLAN.md` for the architecture and current slice.
 
-## Phase 0: proposing changes
+## Prerequisites
 
-There is no code to send a pull request against yet for the product itself.
-The highest-value contribution right now is feedback on the mockups and the
-emerging `docs/DESIGN.md`.
+- macOS 26 and Xcode 26 (the toolchain floor recorded in `docs/PLAN.md`
+  "Phase 1 — slice 1"; a newer Xcode 26.x is fine).
+- [Homebrew](https://brew.sh).
+- One "Apple Development" signing identity in Xcode (for the unsigned build
+  used by CI and most local development, you don't need this at all —
+  `scripts/build-app.sh --no-sign` skips signing entirely).
 
-Open a GitHub issue for:
-- A usability problem in a mockup (`mockups/01-canvas.html` etc.) — say
-  which mockup, which interaction, what you expected vs. what happened, and
-  ideally a screenshot or screen recording.
-- A gap against the PRD — an interaction in `docs/PRD.md` §11 that isn't
-  demonstrated in any mockup, or a mockup that contradicts the PRD.
-- A design proposal — reference the relevant PRD section, state the current
-  behavior, the proposed behavior, and why it's better. Small, single-topic
-  issues review faster than bundled ones.
+Run `scripts/bootstrap.sh` once after cloning. It checks your Xcode version,
+installs `swiftlint`/`swiftformat`/`xcodegen` via Homebrew if missing, and
+copies `App/Local.xcconfig.example` to `App/Local.xcconfig` (gitignored —
+your own Team ID goes there, never committed).
 
-Once Phase 1 starts, this section will be replaced with normal pull-request
-guidance for `Packages/` and `App/`.
+## Building the packages
+
+Each package under `Packages/` builds and tests independently with plain
+`swift build` / `swift test` — no Xcode project required:
+
+```sh
+cd Packages/FlowEngine && swift test
+cd Packages/FlowFormat && swift test
+cd Packages/FlowStore  && swift test   # needs network on first resolve (GRDB)
+cd Packages/DeviceKit  && swift test
+cd Packages/FlowUI     && swift test
+```
+
+`FlowEngine` and `FlowFormat` are pure Swift with no UI and no HomeKit
+dependency (PRD §5.1) — if a change to either needs Xcode to build, that's a
+bug. CI (`.github/workflows/ci.yml`, job `packages`) runs the same five
+`swift build` + `swift test --parallel` commands in a matrix.
+
+## Building the app
+
+The Xcode project is generated, not committed:
+
+```sh
+xcodegen generate --spec App/project.yml   # produces App/APP_NAME.xcodeproj (gitignored)
+scripts/build-app.sh --no-sign             # unsigned Catalyst build, scheme APP_NAME
+```
+
+Drop `--no-sign` once `App/Local.xcconfig` has your Team ID, to run the app
+locally with your own signing identity.
+
+## Lint
+
+```sh
+swiftformat .           # formats in place
+swiftlint --strict      # must be clean; CI runs the same command
+```
+
+Both read the root `.swiftformat` / `.swiftlint.yml`. Don't loosen line
+length, force-unwrap, or strictness rules in a PR that isn't specifically
+about the lint configuration itself — open an issue first if a rule seems
+wrong.
+
+## Import rules (PRD §5.1, ADR 0016)
+
+- Only `Packages/DeviceKit/Sources/HomeKitAdapter/` may `import HomeKit`.
+- `Packages/FlowEngine` and `Packages/FlowFormat` are pure Swift: no
+  UIKit/AppKit/SwiftUI/HomeKit/GRDB/Combine imports.
+- Only `Packages/FlowUI` (and `App/`, the composition root) may import
+  SwiftUI/UIKit/AppKit.
+- Only `App/` may `import HomeKitAdapter`.
+- No shelling out: no `Process(`/`NSTask` under `Packages/` or `App/` (PRD
+  §5.4).
+
+`scripts/check-imports.sh` enforces all of this; it runs in CI (job `lint`)
+and you can run it locally before opening a PR:
+
+```sh
+scripts/check-imports.sh
+```
+
+## Branch naming
+
+- `p1/<task>` is used by the orchestrated Phase 1 build (Fable's own task
+  branches) — outside contributors shouldn't need this prefix.
+- Everyone else: `feat/<slug>`, `fix/<slug>`, `docs/<slug>` (and `design/<slug>`
+  for mockup/DESIGN.md-only changes).
+
+## Pull requests
+
+Every PR uses `.github/PULL_REQUEST_TEMPLATE.md`, which mirrors this
+checklist:
+
+- [ ] `swift test` passes for every package touched
+- [ ] `swiftformat .` and `swiftlint --strict` are clean
+- [ ] `scripts/check-imports.sh` passes (no import-layering violations)
+- [ ] No secrets, API keys, or raw HomeKit device IDs in fixtures, logs, or
+      screenshots
+- [ ] An ADR was added under `docs/adr/` for any non-trivial architecture
+      decision
+- [ ] A `docs/DECISIONS.md` row was added for any UI/UX decision that
+      deviates from `docs/DESIGN.md`
+- [ ] Commits follow Conventional Commits (below)
+
+## Component issues and `good first issue`
+
+`docs/DESIGN.md` §12 lists every Phase 1 UI component as a table row.
+`scripts/seed-component-issues.sh` turns that table into one GitHub issue per
+component (`component`, `phase:1`, and a `pkg:*` label per row; `good first
+issue` for ★ rows, `canvas` for rows 1–8). If you want a self-contained,
+SwiftUI-only task with no canvas or HomeKit dependency, filter issues by
+`good first issue`. See `.github/ISSUE_TEMPLATE/component.yml` if you need to
+open a follow-up issue for a component that needs re-scoping.
+
+## Where decisions go
+
+- **ADR** (`docs/adr/`) — a non-trivial architecture decision: anything that
+  isn't already locked in `docs/PRD.md` §1 and would be expensive to reverse
+  (package boundaries, concurrency model, storage engine, protocol shapes).
+  Start at `docs/adr/README.md` for the process and index. If a decision
+  changes an existing ADR, add a new ADR that supersedes it — don't rewrite
+  history.
+- **`docs/DECISIONS.md`** — a UI/UX decision that deviates from
+  `docs/DESIGN.md` (a dated row, not a full ADR). `docs/DESIGN.md` §13
+  summarizes the deviations from the PRD in the same spirit.
+
+## Swift 6 strict concurrency
+
+The project targets Swift 6 with strict concurrency (language mode `.v6` in
+every package manifest) and Swift Testing (not XCTest) for tests. New code
+should not introduce concurrency-checking suppressions without discussion:
+`@unchecked Sendable` is not acceptable without a comment citing the ADR that
+justifies it, and that ADR must exist first.
 
 ## Commit messages
 
@@ -38,29 +146,6 @@ this repo:
 | `ci` | CI configuration |
 | `test` | tests only |
 | `refactor` | restructuring without behavior change |
-
-## Branch naming
-
-- Phase 0: `p0/<task>` (e.g. `p0/mockup-canvas`, `p0/adr-0003`).
-- Phase 1 and later: `feat/<slug>`, `fix/<slug>`, etc.
-
-## Architecture Decision Records
-
-Every non-trivial decision that isn't already locked in `docs/PRD.md` §1
-gets an ADR. Start at `docs/adr/README.md` for the process and index. If a
-decision changes an existing ADR, add a new ADR that supersedes it — don't
-rewrite history.
-
-## Engineering rules (apply from Phase 1 onward)
-
-- `FlowEngine` and `FlowFormat` are pure Swift with no UI and no HomeKit
-  dependency, and must build and pass tests with plain `swift test` — no
-  Xcode project required (PRD §5.1). If a change to either package needs
-  Xcode to build, that's a bug.
-- The project targets Swift 6 with strict concurrency. New code should not
-  introduce concurrency-checking suppressions without discussion.
-- SwiftLint and SwiftFormat configuration ships with Phase 1 (package
-  skeleton); until then there is no enforced style beyond `.editorconfig`.
 
 ## Code of Conduct
 
