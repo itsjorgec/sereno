@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/APP_NAME/flow.v1.schema.json",
+  "title": "APP_NAME Flow export v1",
+  "description": "Structural schema for the `.flow.json` export format (PRD §10, ADR 0009). Version 1 of `format_version`. Validates shape only. Two invariants the app's own validator must enforce beyond this schema, because JSON Schema draft 2020-12 cannot express cross-item uniqueness or graph reachability constraints: (1) every `actions[].slug` is unique within the document; (2) every `edges[].from`/`edges[].to` refers to an existing action slug, `port` is valid for that action's type (triggers: `default` only; `condition`: `true`/`false`/`error`; all other non-trigger actions: `default`/`error`), no edge targets a trigger, there are no self-edges, and no duplicate (from, port, to) edges. `flow.return_action`, when present, must also name an existing action slug. Exports never include secrets, run history, or raw device IDs (PRD §10) — device references in `config` are symbolic `$device.<ref>` strings resolved via `device_refs`, and credential references are `{{ credentials.<ref> }}` template strings resolved via `credential_refs`.",
+  "type": "object",
+  "required": ["format", "format_version", "flow", "actions", "edges"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "APP_NAME.flow",
+      "description": "Format identifier (FlowFormat.formatIdentifier)."
+    },
+    "format_version": {
+      "const": 1,
+      "description": "Schema version this document conforms to (FlowFormat.formatVersion)."
+    },
+    "flow": { "$ref": "#/$defs/flow" },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/action" }
+    },
+    "edges": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/edge" }
+    },
+    "device_refs": {
+      "type": "object",
+      "description": "Symbolic device references keyed by slug; resolved on import via a mapping sheet (PRD §10).",
+      "propertyNames": { "$ref": "#/$defs/slug" },
+      "additionalProperties": { "$ref": "#/$defs/deviceRef" }
+    },
+    "credential_refs": {
+      "type": "array",
+      "description": "Symbolic credential names referenced as `{{ credentials.<name> }}` in action configs.",
+      "items": { "$ref": "#/$defs/slug" },
+      "uniqueItems": true
+    },
+    "requires": { "$ref": "#/$defs/requires" }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "description": "One slug grammar shared by Flows and actions (DESIGN.md §8, PLAN.md D-37)."
+    },
+    "port": {
+      "enum": ["default", "true", "false", "error"],
+      "description": "Triggers expose only `default` and no `error` port; `condition` exposes `true`/`false` plus the optional `error` port; every other non-trigger action exposes `default` plus the optional `error` port (DESIGN.md §3)."
+    },
+    "flow": {
+      "type": "object",
+      "required": ["slug", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "slug": { "$ref": "#/$defs/slug" },
+        "name": { "type": "string", "minLength": 1 },
+        "description": { "type": "string" },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "return_action": {
+          "$ref": "#/$defs/slug",
+          "description": "Slug of the action whose output is this Flow's return value (D-06). Must name an existing action; enforced by the app's validator, not this schema."
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": ["slug", "type", "name", "config", "position"],
+      "additionalProperties": false,
+      "properties": {
+        "slug": { "$ref": "#/$defs/slug" },
+        "type": {
+          "enum": [
+            "device_event",
+            "schedule",
+            "webhook",
+            "http_request",
+            "device_action",
+            "condition",
+            "transform",
+            "delay",
+            "store",
+            "notify",
+            "send_to_flow"
+          ]
+        },
+        "name": { "type": "string", "minLength": 1 },
+        "config": {
+          "type": "object",
+          "description": "Free-form, shaped per action type (PRD §7). Common fields `on_error`, `retry`, `timeout_seconds` live inside this object, not as sibling action properties."
+        },
+        "position": {
+          "type": "object",
+          "required": ["x", "y"],
+          "additionalProperties": false,
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" }
+          }
+        },
+        "notes": { "type": "string", "default": "" },
+        "enabled": { "type": "boolean", "default": true }
+      }
+    },
+    "edge": {
+      "type": "object",
+      "required": ["from", "port", "to"],
+      "additionalProperties": false,
+      "properties": {
+        "from": { "$ref": "#/$defs/slug" },
+        "port": { "$ref": "#/$defs/port" },
+        "to": { "$ref": "#/$defs/slug" }
+      }
+    },
+    "deviceRef": {
+      "type": "object",
+      "required": ["type", "capabilities", "hint"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "type": "string" },
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "hint": { "type": "string" }
+      }
+    },
+    "requires": {
+      "type": "object",
+      "required": ["app_min_version", "backends"],
+      "additionalProperties": false,
+      "properties": {
+        "app_min_version": {
+          "type": "string",
+          "pattern": "^\\d+\\.\\d+\\.\\d+$"
+        },
+        "backends": {
+          "type": "array",
+          "items": { "enum": ["homekit"] },
+          "uniqueItems": true
+        }
+      }
+    }
+  }
+}
