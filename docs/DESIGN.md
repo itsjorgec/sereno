@@ -353,6 +353,8 @@ stub in mockup 01.
   from `data` (`json_extract`) with that type affinity and an index, so filters and sorts on it are fast and it
   shows as a first-class grid column. Undeclared keys still live in `data` and are inferred from the first row
   written (PRD §9.3); rows missing a declared key read NULL. `json` type means "keep nested, no generated column".
+  "Promote to column" on any key inside a JSON cell (or in the Columns popover) performs the same operation after
+  the fact: declare type, add the generated column and index, keep the data in place.
   *Table view*: breadcrumb `Data › <table> ▾` (the name is a popup to switch tables) with row count, size and last
   write; toolbar with Filter chips (`column · operator · value`, operators per column type), quick search across
   columns, Columns popover (show/hide, reorder, pin id), Density (Compact/Comfortable), Query toggle, Export

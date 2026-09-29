@@ -36,7 +36,7 @@ Gate: Jorge reviews `docs/DESIGN.md` and says "go" before any Swift.
 | 0.9 | Repo hygiene: LICENSE, README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, CHANGELOG, .gitignore, .editorconfig | Sonnet | root files | ☑ |
 | 0.10 | Review every mockup against PRD §11 + brief; fix-up rounds | Fable | — | ☑ |
 | 0.11 | `docs/DESIGN.md`: tokens (both themes), node anatomy, interaction rules, animation timings, final keyboard map, every context-menu item, component list for Phase 1 issues | Fable (structure + review), Sonnet (fill from mockups) | `docs/DESIGN.md` | ☑ |
-| 0.12 | Checkpoint (a): Jorge reviews `DESIGN.md` (Appendix A has the review script), says "go" | Jorge | — | ◐ 01–03 reviewed; decisions accepted 2026-09-27 (`docs/DECISIONS.md`); 04 in review |
+| 0.12 | Checkpoint (a): Jorge reviews `DESIGN.md` (Appendix A has the review script), says "go" | Jorge | — | ◐ all four mockups reviewed 2026-09-28; 36 decisions accepted (`docs/DECISIONS.md`); awaiting "go" |
 
 Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt) rather than `mockups/DESIGN.md`.
 
@@ -100,4 +100,7 @@ loopback default (§18 Q5).
 | 04 | Devices view "looks good" | — |
 | 04 | Credential kinds: rename "Custom header" to "Custom" (any secret value) | Done 2026-09-28 |
 | 04 | "Explain the add-column functionality in New table" | Explained; sheet note and DESIGN.md §10 now state the generated-column model |
+| 04 | First-launch demos (HomeKit permission + recovery, sleep warning) | "good" 2026-09-28 |
+| 04 | "Promote to column" on JSON keys | Accepted 2026-09-28; folded into D-33 and DESIGN.md §10 |
+| all | Four mockups reviewed end to end | Checkpoint (a) awaiting "go" |
 
