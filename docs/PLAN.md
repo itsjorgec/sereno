@@ -98,4 +98,6 @@ loopback default (§18 Q5).
 | 04 | Credentials should be surfaced as a section below Data | D-35; fixed 2026-09-28 |
 | 04 | "How do you add a device?" | Answered (Apple Home pairs; auto-sync); D-36 "Add device…" explainer sheet added 2026-09-28 |
 | 04 | Devices view "looks good" | — |
+| 04 | Credential kinds: rename "Custom header" to "Custom" (any secret value) | Done 2026-09-28 |
+| 04 | "Explain the add-column functionality in New table" | Explained; sheet note and DESIGN.md §10 now state the generated-column model |
 

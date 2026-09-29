@@ -986,7 +986,7 @@ input[type="file"] { display: none; }
       { name: 'sheets_bridge_token', kind: 'bearer', note: '',
         created: '2026-08-30T11:52:00-05:00', lastUsed: '2026-09-18T19:42:12-05:00',
         refs: [{ flow: 'append-to-sheet', action: 'post_row' }] },
-      { name: 'pushover_app', kind: 'header', note: 'Sent as X-Pushover-Token.',
+      { name: 'pushover_app', kind: 'custom', note: 'Any secret value; used as X-Pushover-Token via {{ credentials.pushover_app }}.',
         created: '2026-09-02T21:31:00-05:00', lastUsed: '2026-09-15T22:03:00-05:00',
         refs: [{ flow: 'away-mode', action: 'notify_pushover' }] },
       { name: 'nas_basic_auth', kind: 'basic', note: 'Synology reverse proxy.',
@@ -2980,9 +2980,10 @@ input[type="file"] { display: none; }
       '<div class="row" style="align-items:flex-start"><label style="padding-top:6px">Columns</label>' +
       '<div style="flex:1;min-width:0"><div class="colspec" id="ntCols"></div>' +
       '<div style="margin-top:6px"><button class="linkbtn" id="ntAdd" type="button">+ Add column</button></div></div></div>' +
-      '<p class="note">Optional. <code>id</code>, <code>created_at</code>, <code>updated_at</code> and the raw <code>data</code> JSON ' +
-      'column always exist; the columns you list become generated indexed columns. ' +
-      'Store actions also create tables automatically on first write.</p>' +
+      '<p class="note">Optional. Every row is a JSON document in <code>data</code>; <code>id</code>, <code>created_at</code> and ' +
+      '<code>updated_at</code> always exist. Each column you declare is extracted from that JSON as a typed, indexed column, so ' +
+      'filters and sorts on it are fast and the grid shows it first-class. Keys you do not declare still live in <code>data</code> ' +
+      'and are inferred from the first row written. Store actions also create tables automatically on first write.</p>' +
       '<div class="actions"><button class="btn" data-act="cancel">Cancel</button>' +
       '<button class="btn btn-primary" data-act="ok" disabled>Create table</button></div></div>';
     document.body.appendChild(scrim); openSheetEl = scrim;
@@ -3439,7 +3440,7 @@ input[type="file"] { display: none; }
     { value: 'api_key', label: 'API key' },
     { value: 'bearer', label: 'Bearer token' },
     { value: 'basic', label: 'Basic auth' },
-    { value: 'header', label: 'Custom header' }
+    { value: 'custom', label: 'Custom' }
   ];
   var CRED_NAME_RE = /^[a-z][a-z0-9_]*$/;
   function credKindLabel(kind) {

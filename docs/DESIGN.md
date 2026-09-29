@@ -340,7 +340,7 @@ stub in mockup 01.
   buttons, so nobody hunts for a "+" that cannot exist. (If the Phase 1 spike on `HMAccessorySetupManager`
   succeeds, this sheet becomes the pairing entry point.)
 - **Credentials view (§5.5):** a top-level section, not a Settings pane, because every HTTP action depends on it.
-  Table: Name (mono) · Kind (API key / bearer / basic / custom header) · Created · Last used · Referenced by (N
+  Table: Name (mono) · Kind (API key / Bearer token / Basic auth / Custom, where Custom is any secret value) · Created · Last used · Referenced by (N
   actions, click to list them). Toolbar: "New credential…" (sheet: name with slug validation, kind, secret field
   that is write-only and never shown again, optional note); row menu: Edit · Reveal usage · Delete… (blocked
   with an explanation while referenced). Secrets live in Keychain and never appear in exports, logs, or the UI.
@@ -348,6 +348,11 @@ stub in mockup 01.
   *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
   searchable, with "New table…" and "Import…" (CSV/JSON with preview and inferred types) in the toolbar and a row
   context menu (Open · Export… · Rename · Delete…).
+  *New table…*: name plus optional typed columns (text / number / boolean / datetime / json). A user table is
+  `user_<name>(id, data JSON, created_at, updated_at)`; each declared column becomes a generated column extracted
+  from `data` (`json_extract`) with that type affinity and an index, so filters and sorts on it are fast and it
+  shows as a first-class grid column. Undeclared keys still live in `data` and are inferred from the first row
+  written (PRD §9.3); rows missing a declared key read NULL. `json` type means "keep nested, no generated column".
   *Table view*: breadcrumb `Data › <table> ▾` (the name is a popup to switch tables) with row count, size and last
   write; toolbar with Filter chips (`column · operator · value`, operators per column type), quick search across
   columns, Columns popover (show/hide, reorder, pin id), Density (Compact/Comfortable), Query toggle, Export
