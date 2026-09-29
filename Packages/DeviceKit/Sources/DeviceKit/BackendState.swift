@@ -1,0 +1,13 @@
+// BackendState — a `DeviceBackend`'s connection state (PRD §12 reliability requirements: "automatic
+// re-subscription after `HMHomeManager` reloads; exponential-backoff reconnect"; DESIGN.md §10
+// "HomeKit health" pill: "Connected · N devices", "Reconnecting…", "Not authorized").
+
+/// The connection state of a registered `DeviceBackend`, as surfaced by `DeviceHub.backendState(_:)`
+/// and (eventually) the Settings › HomeKit health panel (PRD §12, DESIGN.md §10).
+public enum BackendState: Sendable, Hashable, Codable {
+    case disconnected
+    case connecting
+    case connected
+    case reconnecting
+    case notAuthorized
+}

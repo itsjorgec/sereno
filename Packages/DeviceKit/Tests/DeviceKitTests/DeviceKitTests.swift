@@ -4,8 +4,17 @@ import Testing
 
 @Suite("DeviceKit")
 struct DeviceKitTests {
-    @Test func backendIDs() {
+    @Test func homeKitBackendID() {
         #expect(DeviceKit.homeKitBackendID == "homekit")
-        #expect(SimulatedBackendModule.backendID == "simulated")
+    }
+
+    @Test func simulatedBackendDefaultsToSimulatedID() {
+        let backend = SimulatedBackend(devices: [])
+        #expect(backend.id == "simulated")
+    }
+
+    @Test func simulatedBackendAcceptsACustomID() {
+        let backend = SimulatedBackend(id: "sim2", devices: [])
+        #expect(backend.id == "sim2")
     }
 }

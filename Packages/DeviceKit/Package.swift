@@ -36,7 +36,8 @@ let package = Package(
         ),
         .testTarget(
             name: "DeviceKitTests",
-            dependencies: ["DeviceKit", "SimulatedBackend"]
+            dependencies: ["DeviceKit", "SimulatedBackend"],
+            resources: [.copy("Resources")]
         ),
     ],
     swiftLanguageModes: [.v6]

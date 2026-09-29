@@ -1,0 +1,158 @@
+{
+  "devices": [
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000001:00000085-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Living Room Motion",
+      "room": "Living Room",
+      "type": "sensor",
+      "capabilities": ["motion", "battery"],
+      "state": { "motion": true, "battery": 87 },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000002:00000043-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Living Room Lamp",
+      "room": "Living Room",
+      "type": "light",
+      "capabilities": ["on_off", "brightness", "color_temperature"],
+      "state": { "on_off": true, "brightness": 60, "color_temperature": 2700 },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000003:0000008A-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Living Room Climate",
+      "room": "Living Room",
+      "type": "sensor",
+      "capabilities": ["temperature", "humidity", "battery"],
+      "state": { "temperature": 21.3, "humidity": 48, "battery": 92 },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000004:00000047-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "TV Plug",
+      "room": "Living Room",
+      "type": "outlet",
+      "capabilities": ["on_off", "power_state"],
+      "state": { "on_off": true, "power_state": "on" },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000005:00000045-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Front Door",
+      "room": "Entry",
+      "type": "lock",
+      "capabilities": ["lock", "battery"],
+      "state": { "lock": "secured", "battery": 64 },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000006:00000080-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Front Door Contact",
+      "room": "Entry",
+      "type": "sensor",
+      "capabilities": ["contact", "battery"],
+      "state": { "contact": "closed", "battery": 71 },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000007:00000085-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Hallway Motion",
+      "room": "Hallway",
+      "type": "sensor",
+      "capabilities": ["motion", "light_level", "battery"],
+      "state": { "motion": false, "light_level": 12.5, "battery": 55 },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000008:00000043-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Kitchen Lights",
+      "room": "Kitchen",
+      "type": "light",
+      "capabilities": ["on_off", "brightness"],
+      "state": { "on_off": false, "brightness": 0 },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000009:00000083-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Under-Sink Leak",
+      "room": "Kitchen",
+      "type": "sensor",
+      "capabilities": ["leak", "battery"],
+      "state": { "leak": false, "battery": 98 },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000010:00000043-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Bedroom Lamp",
+      "room": "Bedroom",
+      "type": "light",
+      "capabilities": ["on_off", "brightness", "color_hsb"],
+      "state": { "on_off": false, "brightness": 0, "color_hsb": { "h": 30, "s": 20, "b": 0 } },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000011:0000008D-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Office Air Monitor",
+      "room": "Office",
+      "type": "sensor",
+      "capabilities": ["air_quality", "co2", "temperature", "humidity"],
+      "state": { "air_quality": "good", "co2": 612, "temperature": 22.8, "humidity": 41 },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000012:00000041-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Garage Door",
+      "room": "Garage",
+      "type": "garage_door",
+      "capabilities": ["target_position", "current_position", "contact"],
+      "state": { "target_position": "closed", "current_position": "closed", "contact": "closed" },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000013:000000BD-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Nursery Humidifier",
+      "room": "Nursery",
+      "type": "humidifier",
+      "capabilities": ["on_off", "humidity", "custom(000000CA-0000-1000-8000-0026BB765291)"],
+      "state": { "on_off": null, "humidity": null },
+      "reachable": false,
+      "last_seen": "2026-09-16T03:12:44-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000014:00000086-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Office Occupancy",
+      "room": "Office",
+      "type": "sensor",
+      "capabilities": ["occupancy"],
+      "state": { "occupancy": true },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    }
+  ]
+}
