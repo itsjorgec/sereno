@@ -1,17 +1,17 @@
 # APP_NAME — Build plan
 
-> **Start here (next session).** Phase 0 is complete and reviewed; checkpoint (a) is passed when Jorge says "go".
-> Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`. Phase 1 slice 1 = package skeleton + Catalyst app
-> + CI + lint + ADRs 0016–0020, ending at checkpoint (b). Assumption unless Jorge says otherwise: paid Apple
-> developer account (PRD §18 Q3). Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh`
-> (headless Microsoft Edge; Chrome is not installed). Subagents work in worktrees on `p1/<task>` branches, merged
-> with `--no-ff` after review.
+> **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is in progress
+> (this file, "Phase 1 — slice 1"). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
+> Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
+> not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
+> `main` with `--no-ff` after the orchestrator's review.
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
 
-Branching: orchestrator setup commits go to `main`; every subagent works on its own branch (`p0/<task>`) in a
-git worktree and is merged after review. Conventional commits.
+Branching: orchestrator setup commits go to `main`; every subagent works on its own branch (`p0/<task>`,
+`p1/<task>`) in a git worktree and is merged after review. Conventional commits.
 
 ## Working rules (from the kickoff prompt, 2026-09-19)
 
@@ -43,7 +43,7 @@ Gate: Jorge reviews `docs/DESIGN.md` and says "go" before any Swift.
 | 0.9 | Repo hygiene: LICENSE, README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, CHANGELOG, .gitignore, .editorconfig | Sonnet | root files | ☑ |
 | 0.10 | Review every mockup against PRD §11 + brief; fix-up rounds | Fable | — | ☑ |
 | 0.11 | `docs/DESIGN.md`: tokens (both themes), node anatomy, interaction rules, animation timings, final keyboard map, every context-menu item, component list for Phase 1 issues | Fable (structure + review), Sonnet (fill from mockups) | `docs/DESIGN.md` | ☑ |
-| 0.12 | Checkpoint (a): Jorge reviews `DESIGN.md` (Appendix A has the review script), says "go" | Jorge | — | ◐ all four mockups reviewed 2026-09-28; 36 decisions accepted (`docs/DECISIONS.md`); awaiting "go" |
+| 0.12 | Checkpoint (a): Jorge reviews `DESIGN.md` (Appendix A has the review script), says "go" | Jorge | — | ☑ "go" 2026-09-28; 36 decisions accepted (`docs/DECISIONS.md`) |
 
 Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt) rather than `mockups/DESIGN.md`.
 
@@ -58,22 +58,60 @@ Resolved 2026-09-28: D-32 (A8 timeout) and D-33 (Data tab scope) accepted; PRD �
   (§7.2 A6) has only `insert | upsert`. Proceeding with the committed text. Send the updated A6 text and I will
   apply it and adjust the sample data / mockup 02 schema.
 
-## Phase 1 — MVP (outline; detailed plan written before start, after checkpoint (a))
+## Phase 1 — slice 1: skeleton + CI (checkpoint (b))
 
-Phase 1 kickoff docs task (Sonnet): ADRs 0016–0020 documenting decisions that live in PRD §5/§18 but not in the
-§1 table — package layering and the HomeKit-import rule (§5.1), actor-based Swift 6 concurrency model (§5.3),
-sandbox-readiness constraints adopted in MVP (§5.4), Keychain-only secrets (§5.5), Webhook trigger in MVP with
-loopback default (§18 Q5).
+Started 2026-09-28. Toolchain recorded at start: **Xcode 26.4 (17E192)**, **Swift 6.3** (swiftlang-6.3.0.123.5),
+macOS 26.5.1 (25F80), SwiftLint 0.65.1, SwiftFormat 0.63.0, XcodeGen 2.46.0, GRDB.swift 7.11.1, gh 2.87.3.
+Signing: one "Apple Development" identity on this Mac (team `<old team id>`); one Apple ID registered in Xcode.
+The repository has **no git remote yet** — CI and labels are verified locally until Jorge creates the GitHub repo.
 
-1. Package skeleton (`FlowEngine`, `FlowStore`, `DeviceKit`, `FlowFormat`, `FlowUI`), Xcode Catalyst app, CI, lint — checkpoint (b).
-2. ADR 0014 SQLite library (lean GRDB); ADR 0015 canvas rendering after the perf prototype — checkpoint (c).
-3. FlowEngine model + template parser (100% coverage) + runner + scheduler; FlowFormat schema + codecs.
-4. SimulatedBackend; HomeKitAdapter — checkpoint (d) before first real write.
-   Spike (time-boxed, 1 day): `HMAccessorySetupManager` on Catalyst 27 — can the app pair accessories? (PRD §3 C3 update, approved 2026-09-19.)
-5. Actions: Condition, Transform, Delay, Send to Flow, Store, HTTP, Webhook, Notify.
-6. Canvas UI port from mockups; inspector; autocomplete; runs drawer; devices; data view.
-7. Export/import + mapping sheet; launch at login; menu-bar mode; diagnostics export.
+Architecture fixed by the orchestrator before delegation (details in ADR 0016–0021):
+
+```
+FlowEngine   ← (nothing; Foundation only)          JSONValue, model, template, runner, scheduler
+FlowFormat   ← FlowEngine                            .flow.json schema, codecs, validation
+FlowStore    ← FlowEngine, GRDB                      SQLite, migrations, user tables
+DeviceKit    ← FlowEngine                            targets: DeviceKit (pure) · HomeKitAdapter (only HomeKit importer,
+                                                     every file in #if canImport(HomeKit)) · SimulatedBackend (pure)
+FlowUI       ← FlowEngine, FlowFormat, FlowStore, DeviceKit, SimulatedBackend
+App          ← FlowUI, HomeKitAdapter               Catalyst composition root; macOSBridge AppKit bundle loaded at runtime
+```
+Swift tools 6.0, language mode 6, strict concurrency everywhere; platforms macOS 15 / iOS 18 / Mac Catalyst 18;
+Swift Testing for tests; Xcode project generated from `App/project.yml` by XcodeGen (the `.xcodeproj` is gitignored).
+
+| # | Task | Model | Branch | Files | Status |
+|---|------|-------|--------|-------|--------|
+| 1.0 | Package skeleton: five manifests, dependency graph, Swift 6 mode, `JSONValue` + tests, `.swiftlint.yml`, `.swiftformat` | Fable | main | `Packages/*`, root lint configs | ☑ 2026-09-28 (`d5778ea`) |
+| 1.1 | FlowEngine model: `Slug`, `ActionType`/`ActionCategory`/`Port`, `Point`, `OnErrorPolicy`, `Action`, `Edge`, `Flow`, graph queries (ancestors, topological order, cycles), delete-with-reconnect, slug rename, `Flow.validate()`; tests incl. the 10-step sample Flow in Swift | Opus | `p1/flowengine-model` | `Packages/FlowEngine/**` | ◐ |
+| 1.2 | FlowStore: GRDB spike; `AppDatabase` (WAL, §9.4 path, in-memory for tests); migration v1 = PRD §9.1 tables; user tables with generated columns (§9.3, D-33 promote-to-column); schema-dump regression fixture; spike answers for ADR 0014 | Opus | `p1/flowstore-grdb` | `Packages/FlowStore/**` | ◐ |
+| 1.3 | App: `App/project.yml` (XcodeGen) → Catalyst target with `.mac` idiom, HomeKit entitlement, `macOSBridge` AppKit bundle stub loaded at runtime, `Local.xcconfig.example`, `scripts/bootstrap.sh`, `scripts/build-app.sh`; README "Build & run in 5 minutes" + status | Opus | `p1/app-catalyst` | `App/**`, `scripts/bootstrap.sh`, `scripts/build-app.sh`, `README.md`, `.gitignore` | ◐ |
+| 1.4 | CI on `macos-26`: `swift build`/`swift test` per package, `xcodebuild` unsigned for the app, SwiftLint/SwiftFormat, `scripts/lint-mockups.py`, `scripts/check-imports.sh` (HomeKit-import + purity rule); issue/PR templates; `labels.yml` + sync workflow; `scripts/seed-component-issues.sh` from DESIGN §12; CONTRIBUTING for Phase 1 | Sonnet | `p1/ci-lint` | `.github/**`, `scripts/check-imports.sh`, `scripts/seed-component-issues.sh`, `CONTRIBUTING.md` | ◐ |
+| 1.5 | ADRs 0016 layering + HomeKit-import rule · 0017 actor concurrency · 0018 sandbox readiness · 0019 Keychain-only secrets · 0020 Webhook in MVP, loopback default · 0021 build tooling (XcodeGen, toolchain floors, Swift Testing); ADR index | Sonnet | `p1/adr-0016-0021` | `docs/adr/0016…0021`, `docs/adr/README.md` | ◐ |
+| 1.6 | Fixtures: `Fixtures/sample-flow.flow.json` (10-step Flow, symbolic device/credential refs), `Fixtures/devices.json` (14 devices), `scripts/flow-fixtures.py gen|check`, `Fixtures/perf-500x800.flow.json`; JSON Schema `flow.v1.schema.json` | Sonnet | `p1/fixtures` | `Fixtures/**`, `scripts/flow-fixtures.py`, `Packages/FlowFormat/Sources/FlowFormat/Schema/**` | ◐ |
+| 1.7 | DeviceKit: `DeviceID`, `Capability` (+ value kinds, D-31 writable set), `Device`, `DeviceEvent`, `DeviceBackend` (PRD §12 verbatim), `DeviceError` codes, `DeviceHub` actor, HAP type table, guarded `HomeKitAdapter` stub, fixture-driven `SimulatedBackend`; tests | Sonnet | `p1/devicekit` | `Packages/DeviceKit/**` | ◐ |
+| 1.8 | FlowUI: `DesignTokens` mirroring DESIGN §2 + `Colors.xcassets` (light/dark), Reduce-Motion-aware animation helpers, placeholder `RootView` token gallery; tests | Sonnet | `p1/flowui-tokens` | `Packages/FlowUI/**` | ◐ |
+| 1.9 | FlowFormat: `FlowDocument` codec for the schema, import → model / export → document mapping with symbolic device refs, structural validation, fixture round-trip tests | Sonnet | `p1/flowformat` | `Packages/FlowFormat/**` (except `Schema/`) | ☐ after 1.1 + 1.6 |
+| 1.10 | ADR 0014 decided from the 1.2 spike | Fable | main | `docs/adr/0014-sqlite-library.md`, ADR index | ☐ |
+| 1.11 | Review every branch, merge `--no-ff`, run the CI steps locally, follow README "Build & run" end to end, wire `RootView` into the app, CHANGELOG | Fable | main | — | ☐ |
+| 1.12 | Checkpoint (b): report (TL;DR · shipped · blocked · decisions) and wait for Jorge | Fable | — | — | ⏸ |
+
+### Slices after (b) (outline; detailed rows are written when each slice starts)
+
+2. ADR 0015 canvas rendering after the perf prototype against `Fixtures/perf-500x800.flow.json` — checkpoint (c). Template parser (100% coverage) lands here.
+3. FlowEngine runner + scheduler; typed per-action configs; FlowStore records + queries; FlowFormat template validation.
+4. HomeKitAdapter — checkpoint (d) before the first real write. Spike (1 day): `HMAccessorySetupManager` on Catalyst 26/27 (PRD §3 C3).
+5. Actions: Condition, Transform, Delay, Send to Flow, Store, HTTP, Webhook (ADR 0020), Notify.
+6. Canvas UI port from the mockups; inspector; autocomplete; runs drawer; devices; data view.
+7. Export/import + mapping sheet; launch at login; menu-bar mode (macOSBridge); diagnostics export.
 8. Dogfood 2 weeks; marketing page.
+
+### Open items surfaced in slice 1 (for the checkpoint (b) report)
+
+- PRD §5.4 says local listeners default to "a random port"; §7.1 T3 says the Webhook port defaults to 8642. ADR 0020 reads 8642 as the Webhook default and "random port" as applying to the future MCP listener. Confirm.
+- PRD §10 has no field for the Flow-return marker (D-06) or per-action `enabled`; the schema adds optional `flow.return_action` and `actions[].enabled` (default true). Confirm.
+- Mockup Flow slugs use hyphens (`evening-motion-lights`); the action-slug grammar is `[a-z][a-z0-9_]*`. The fixtures use one grammar for both (`evening_motion_lights`). Confirm (proposed D-37).
+- Deployment floors macOS 15 / Catalyst 18 (ADR 0021). PRD §3 C4's "13.1" is the HomeKit new-architecture floor, not an app target.
+- No GitHub remote: CI, label sync and component issues are verified locally only. Need the repo (org/name, visibility) to go green for real.
 
 ## Checkpoint (a) review log
 
