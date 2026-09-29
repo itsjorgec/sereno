@@ -1,5 +1,12 @@
 # APP_NAME — Build plan
 
+> **Start here (next session).** Phase 0 is complete and reviewed; checkpoint (a) is passed when Jorge says "go".
+> Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`. Phase 1 slice 1 = package skeleton + Catalyst app
+> + CI + lint + ADRs 0016–0020, ending at checkpoint (b). Assumption unless Jorge says otherwise: paid Apple
+> developer account (PRD §18 Q3). Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh`
+> (headless Microsoft Edge; Chrome is not installed). Subagents work in worktrees on `p1/<task>` branches, merged
+> with `--no-ff` after review.
+
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
 
