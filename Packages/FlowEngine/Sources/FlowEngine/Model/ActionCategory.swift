@@ -1,0 +1,28 @@
+// ActionCategory — the five colour/grouping families of the 11 action types (DESIGN §2.4).
+
+/// The category an action type belongs to; drives the node stripe colour, the tray grouping and the
+/// palette sections (DESIGN §2.4 `cat.*` tokens, §3; `mockups/shared/sample-flow.js` `CATEGORIES`).
+public enum ActionCategory: String, CaseIterable, Sendable, Codable {
+    /// `device_event`, `schedule`, `webhook` — the three triggers (PRD §7.1).
+    case trigger
+    /// `device_action` (PRD §7.2 A2).
+    case device
+    /// `condition`, `delay`, `send_to_flow` (PRD §7.2 A3, A5, A8).
+    case logic
+    /// `transform`, `store` (PRD §7.2 A4, A6).
+    case data
+    /// `http_request`, `notify` (PRD §7.2 A1, A7).
+    case io
+
+    /// The section title used by the action tray and the ⌘K palette
+    /// (`mockups/shared/sample-flow.js` `CATEGORIES`).
+    public var label: String {
+        switch self {
+        case .trigger: "Triggers"
+        case .device: "Devices"
+        case .logic: "Logic"
+        case .data: "Data"
+        case .io: "I/O"
+        }
+    }
+}

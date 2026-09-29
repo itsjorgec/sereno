@@ -133,6 +133,23 @@ public extension JSONValue {
     }
 }
 
+// MARK: - Structural mapping
+
+public extension JSONValue {
+    /// The value with `transform` applied to every string it contains, recursing through arrays and
+    /// object members. Object *keys* are left alone: they are config field names, not data.
+    ///
+    /// Used by slug renames to rewrite `{{ … }}` references inside an action's config (D-12).
+    func mappingStrings(_ transform: (String) -> String) -> JSONValue {
+        switch self {
+        case let .string(value): .string(transform(value))
+        case let .array(elements): .array(elements.map { $0.mappingStrings(transform) })
+        case let .object(members): .object(members.mapValues { $0.mappingStrings(transform) })
+        case .null, .bool, .number: self
+        }
+    }
+}
+
 // MARK: - Codable
 
 extension JSONValue: Codable {
