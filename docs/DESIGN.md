@@ -345,8 +345,11 @@ stub in mockup 01.
   with in-place expand and Copy JSON, multi-row selection with ⌘C as CSV, ↩ opens a row-detail sheet, Delete
   rows… behind a confirm sheet; footer with range, filtered count, page size (25/50/100/500) and paging.
   *Query mode*: a monospace SQL editor (read-only `SELECT` against `user_*` tables, ⌘↩ runs) whose results fill
-  the same grid; errors inline. Saved queries and Grafana-style dashboards over these tables are Phase 2 and
-  build on this grid and query surface.
+  the same grid; errors inline. Schema-aware autocomplete uses the same popover and keys as the `{{` reference
+  autocomplete (§8): after `FROM` it offers tables, after `SELECT` / `WHERE` / `ORDER BY` / a comma it offers
+  the columns of the tables in `FROM` with type badges, after a column in `WHERE` it offers operators, otherwise
+  keywords and SQLite functions; ⌃Space opens it on demand. Schema comes from `PRAGMA table_info`. Saved queries
+  and Grafana-style dashboards over these tables are Phase 2 and build on this grid and query surface.
 - **Settings (⌘,):** left tab list (190 pt) — General (launch at login, menu-bar mode, show in Dock, default
   theme system/light/dark), HomeKit (connection state, home name, last event time, subscription count,
   reachable/unreachable counts, "Re-subscribe all", "Open System Settings › Privacy & Security › HomeKit"),

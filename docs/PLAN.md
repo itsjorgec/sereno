@@ -93,4 +93,5 @@ loopback default (§18 Q5).
 | 03 | Otherwise "great, nicely done" | — |
 | 04 | Data tab: overview as a table; grid for data engineers (filter, sort, columns, query); better breadcrumbs; way to add tables | Spec in DESIGN.md §10 (D-33, proposed PRD §9.3 change); mockup rebuilt and merged 2026-09-27 |
 | 04 | Known inconsistency: 04's segmented controls use an accent fill; 02/03 use `accentSoft` (DESIGN.md §2.5 rule) | Left in the mockups; the Phase 1 `FieldControls`/`DesignTokens` components enforce §2.5 |
+| 04 | SQL autocomplete in query mode (tables, columns, operators, keywords) | Folded into D-33; mockup addition dispatched 2026-09-28; app LOE ≈ 2–3 days on top of query mode |
 
