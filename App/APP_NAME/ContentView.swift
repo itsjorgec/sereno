@@ -5,6 +5,7 @@
 // `FlowUI.RootView`, which at checkpoint (b) is the design-token gallery and
 // later becomes the real app shell (PRD §11, DESIGN.md §12).
 
+import DeviceKit
 import FlowUI
 import HomeKitAdapter
 import SwiftUI
@@ -49,7 +50,7 @@ struct ContentView: View {
             fact("macOSBridge", diagnostics.bridgeLoaded ? "loaded" : "not loaded", healthy: diagnostics.bridgeLoaded)
             fact("Bridge version", diagnostics.bridgeVersion ?? "—")
             fact("FlowUI module", FlowUI.moduleName)
-            fact("Device backend", HomeKitAdapterModule.backendID)
+            fact("Device backend", "\(HomeKitAdapter.self) (\(DeviceKit.homeKitBackendID))")
             fact("Bundle identifier", Bundle.main.bundleIdentifier ?? "—")
             fact("Version", Self.versionString)
         }

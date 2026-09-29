@@ -6,6 +6,9 @@ import Foundation
 /// HomeKit simulator backend (`SimulatedBackend` in DeviceKit, fixture-driven) so contributors …
 /// and CI can run the app and tests end-to-end").
 public actor SimulatedBackend: DeviceBackend {
+    /// The backend id used when none is given (PRD §14).
+    public static let defaultID = "simulated"
+
     public nonisolated let id: String
 
     private var devicesByID: [DeviceID: Device]
@@ -14,14 +17,14 @@ public actor SimulatedBackend: DeviceBackend {
     /// Builds a simulated backend directly from an in-memory device list. `id` defaults to
     /// `"simulated"` but is settable so tests can register two simulated backends side by side
     /// (e.g. `"simulated"` and `"sim2"`).
-    public init(id: String = "simulated", devices: [Device]) {
+    public init(id: String = SimulatedBackend.defaultID, devices: [Device]) {
         self.id = id
         devicesByID = Dictionary(uniqueKeysWithValues: devices.map { ($0.id, $0) })
     }
 
     /// Decodes `{ "devices": [ … ] }` — the shape of `Fixtures/devices.json` (PRD §14) — and builds
     /// the backend from it.
-    public init(id: String = "simulated", snapshotData: Data) throws {
+    public init(id: String = SimulatedBackend.defaultID, snapshotData: Data) throws {
         struct Snapshot: Decodable {
             let devices: [Device]
         }

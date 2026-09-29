@@ -299,7 +299,7 @@ public struct RootView: View {
             Text("FlowFormat.formatIdentifier = \(FlowFormat.formatIdentifier)")
             Text("FlowStore.schemaVersion = \(FlowStore.schemaVersion)")
             Text("DeviceKit.homeKitBackendID = \(DeviceKit.homeKitBackendID)")
-            Text("SimulatedBackendModule.backendID = \(SimulatedBackendModule.backendID)")
+            Text("SimulatedBackend.defaultID = \(SimulatedBackend.defaultID)")
         }
         .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
         .foregroundStyle(DesignTokens.Colors.textSecondary)
