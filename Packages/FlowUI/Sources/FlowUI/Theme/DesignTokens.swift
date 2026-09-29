@@ -1,0 +1,440 @@
+// DesignTokens — semantic design tokens mirroring docs/DESIGN.md §2 (DESIGN.md §12 component 26
+// "Theme / DesignTokens").
+//
+// Design notes:
+// - Every token here has a matching entry in `docs/DESIGN.md` §2. Color tokens additionally have a colorset
+//   in `Sources/FlowUI/Resources/Colors.xcassets` with an explicit light + dark appearance (docs/PRD.md §11.10
+//   "defined once in an Asset Catalog and mirrored in DESIGN.md").
+// - `mockups/shared/tokens.css` is the Phase 0 mirror of the same tokens. Where the two disagree, DESIGN.md
+//   wins (its own header note says so); the FlowUI Phase 1 report lists every place they differ.
+// - SwiftUI only, no UIKit/AppKit import, so this file compiles identically for `swift build` (macOS) and the
+//   Catalyst app target.
+
+import SwiftUI
+
+/// Namespace for the app's semantic design tokens (DESIGN.md §2; component 26 "Theme / DesignTokens").
+public enum DesignTokens {}
+
+// MARK: - Typography (DESIGN.md §2.1)
+
+public extension DesignTokens {
+    /// Font sizes, line heights, weights, and font-construction helpers (DESIGN.md §2.1).
+    enum Typography {
+        /// `fs.xs` — port labels, badges (DESIGN.md §2.1).
+        public static let fsXS: CGFloat = 10
+        /// `fs.sm` — subtitles, meta, section headers, inspector labels (DESIGN.md §2.1).
+        public static let fsSM: CGFloat = 11
+        /// `fs.md` — body, node names, controls (DESIGN.md §2.1).
+        public static let fsMD: CGFloat = 13
+        /// `fs.lg` — panel titles (DESIGN.md §2.1).
+        public static let fsLG: CGFloat = 15
+        /// `fs.xl` — Flow title (DESIGN.md §2.1).
+        public static let fsXL: CGFloat = 17
+
+        /// `lh.tight` — tight line-height multiplier (DESIGN.md §2.1).
+        public static let lineHeightTight: CGFloat = 1.2
+        /// `lh.normal` — normal line-height multiplier (DESIGN.md §2.1).
+        public static let lineHeightNormal: CGFloat = 1.45
+
+        /// `fw.regular` (DESIGN.md §2.1).
+        public static let weightRegular: Font.Weight = .regular
+        /// `fw.medium` (DESIGN.md §2.1).
+        public static let weightMedium: Font.Weight = .medium
+        /// `fw.semibold` (DESIGN.md §2.1).
+        public static let weightSemibold: Font.Weight = .semibold
+        /// `fw.bold` (DESIGN.md §2.1).
+        public static let weightBold: Font.Weight = .bold
+
+        /// `font.ui` — the system font (DESIGN.md §2.1 "everything") at `size`/`weight`.
+        public static func ui(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+            .system(size: size, weight: weight)
+        }
+
+        /// `font.mono` — the system monospaced font (DESIGN.md §2.1 "templates, JSON, slugs, IDs") at `size`.
+        public static func mono(_ size: CGFloat) -> Font {
+            .system(size: size, design: .monospaced)
+        }
+
+        /// Body text: `fs.md` regular (DESIGN.md §2.1).
+        public static let body: Font = ui(fsMD)
+        /// Node/inspector subtitle text: `fs.sm` regular (DESIGN.md §2.1, §3 node subtitle).
+        public static let subtitle: Font = ui(fsSM)
+        /// Panel title: `fs.lg` semibold (DESIGN.md §2.1; §8 inspector header name).
+        public static let panelTitle: Font = ui(fsLG, weight: weightSemibold)
+        /// Flow title: `fs.xl` semibold (DESIGN.md §2.1).
+        public static let flowTitle: Font = ui(fsXL, weight: weightSemibold)
+        /// Port label: `fs.xs` medium (DESIGN.md §2.1; §3 port labels).
+        public static let portLabel: Font = ui(fsXS, weight: weightMedium)
+        /// Template editor text: mono 12 pt (DESIGN.md §8 "Template editor: monospace 12 pt").
+        public static let template: Font = mono(12)
+    }
+}
+
+// MARK: - Spacing (DESIGN.md §2.2)
+
+public extension DesignTokens {
+    /// Spacing scale on the 4 pt grid.
+    ///
+    /// DESIGN.md §2.2 labels this row `sp.1…10` but only lists eight values (4, 8, 12, 16, 20, 24, 32, 40);
+    /// `mockups/shared/tokens.css` names them non-sequentially too (`--sp-1`…`--sp-6`, then `--sp-8`, `--sp-10`,
+    /// skipping 7 and 9). Neither source has ten distinct values, so this enum names them sequentially
+    /// `sp1`…`sp8` instead of preserving either numbering — see the Phase 1 FlowUI report for the flag.
+    enum Spacing {
+        /// `sp.1` = 4 (DESIGN.md §2.2).
+        public static let sp1: CGFloat = 4
+        /// `sp.2` = 8 (DESIGN.md §2.2).
+        public static let sp2: CGFloat = 8
+        /// `sp.3` = 12 (DESIGN.md §2.2).
+        public static let sp3: CGFloat = 12
+        /// `sp.4` = 16 (DESIGN.md §2.2).
+        public static let sp4: CGFloat = 16
+        /// `sp.5` = 20 (DESIGN.md §2.2).
+        public static let sp5: CGFloat = 20
+        /// `sp.6` = 24 (DESIGN.md §2.2).
+        public static let sp6: CGFloat = 24
+        /// Seventh spacing step = 32 (DESIGN.md §2.2 table, unlabeled between `sp.6` and the last value).
+        public static let sp7: CGFloat = 32
+        /// Eighth (last) spacing step = 40 (DESIGN.md §2.2 table).
+        public static let sp8: CGFloat = 40
+    }
+}
+
+// MARK: - Radius (DESIGN.md §2.2)
+
+public extension DesignTokens {
+    /// Corner radii (DESIGN.md §2.2).
+    enum Radius {
+        /// `r.node` — node cards (DESIGN.md §2.2, §3).
+        public static let node: CGFloat = 10
+        /// `r.panel` — panels, popovers, menus (DESIGN.md §2.2).
+        public static let panel: CGFloat = 8
+        /// `r.control` — controls (DESIGN.md §2.2).
+        public static let control: CGFloat = 6
+        /// `r.pill` — pills (DESIGN.md §2.2).
+        public static let pill: CGFloat = 4
+    }
+}
+
+// MARK: - Metrics (DESIGN.md §2.2)
+
+public extension DesignTokens {
+    /// Canvas, chrome, and pane metrics (DESIGN.md §2.2; pane limits per DESIGN.md §2.2 "Pane limits" and D-19).
+    enum Metrics {
+        /// `node.w` (DESIGN.md §2.2).
+        public static let nodeWidth: CGFloat = 280
+        /// `node.minH` (DESIGN.md §2.2).
+        public static let nodeMinHeight: CGFloat = 56
+        /// `node.stripeW` (DESIGN.md §2.2, §3).
+        public static let nodeStripeWidth: CGFloat = 4
+        /// `port.size` — visual port ring diameter (DESIGN.md §2.2, §3).
+        public static let portSize: CGFloat = 10
+        /// `port.hit` — port hit-target diameter (DESIGN.md §2.2, §3).
+        public static let portHitSize: CGFloat = 24
+        /// `edge.w` (DESIGN.md §2.2, §4).
+        public static let edgeWidth: CGFloat = 2
+        /// `grid.snap` — snap-to-grid step (DESIGN.md §2.2, §5).
+        public static let gridSnap: CGFloat = 8
+        /// `grid.dot` — visual dot-grid pitch at 100% zoom (DESIGN.md §2.2).
+        public static let gridDot: CGFloat = 24
+        /// `zoom.min` (DESIGN.md §2.2, §5).
+        public static let zoomMin: CGFloat = 0.10
+        /// `zoom.max` (DESIGN.md §2.2, §5).
+        public static let zoomMax: CGFloat = 3.00
+        /// `toolbar.h` (DESIGN.md §2.2).
+        public static let toolbarHeight: CGFloat = 44
+        /// `sidebar.w` default width (DESIGN.md §2.2, §10).
+        public static let sidebarWidth: CGFloat = 240
+        /// `inspector.w` default width (DESIGN.md §2.2, §8).
+        public static let inspectorWidth: CGFloat = 380
+        /// `drawer.h` default height (DESIGN.md §2.2, §9).
+        public static let drawerHeight: CGFloat = 260
+        /// `minimap.w` × `minimap.h` (DESIGN.md §2.2, §5).
+        public static let minimapSize = CGSize(width: 180, height: 120)
+        /// `row.h` — inspector and source-list row height (DESIGN.md §2.2).
+        public static let rowHeight: CGFloat = 28
+        /// `detailPanel.w` — device detail slide-in (DESIGN.md §2.2, §10).
+        public static let detailPanelWidth: CGFloat = 380
+        /// `sheet.w` — centered modal sheet (DESIGN.md §2.2, §10).
+        public static let sheetWidth: CGFloat = 440
+        /// `settingsNav.w` (DESIGN.md §2.2, §10).
+        public static let settingsNavWidth: CGFloat = 190
+        /// Resize-handle hit strip width (DESIGN.md §2.5 "a 6 pt transparent strip").
+        public static let resizeHandleHitSize: CGFloat = 6
+        /// Arrow-key nudge step for a focused resize handle (DESIGN.md §2.5 "arrow keys nudge 10 pt").
+        public static let resizeNudge: CGFloat = 10
+
+        /// Per-pane resizable size limits (DESIGN.md §2.2 "Pane limits"; D-19).
+        public enum PaneLimits {
+            /// Sidebar width range, 200–360 pt (DESIGN.md §2.2; D-19).
+            public static let sidebar: ClosedRange<CGFloat> = 200 ... 360
+            /// Inspector width range, 300–560 pt (DESIGN.md §2.2; D-19).
+            public static let inspector: ClosedRange<CGFloat> = 300 ... 560
+            /// Runs drawer minimum height, 160 pt (DESIGN.md §2.2; D-19). Paired with `drawerMaxFraction`
+            /// because the drawer's maximum is expressed as a fraction of the window height, not a fixed pt.
+            public static let drawerMin: CGFloat = 160
+            /// Runs drawer maximum height as a fraction of the window height, 60% (DESIGN.md §2.2; D-19).
+            public static let drawerMaxFraction: CGFloat = 0.6
+            /// Device detail panel width range, 320–520 pt (DESIGN.md §2.2; D-19).
+            public static let detailPanel: ClosedRange<CGFloat> = 320 ... 520
+        }
+    }
+}
+
+// MARK: - Motion (DESIGN.md §2.3)
+
+public extension DesignTokens {
+    /// Durations and easing curves (DESIGN.md §2.3).
+    enum Motion {
+        /// `t.fast` — hover, press, badge changes (DESIGN.md §2.3).
+        public static let fast: TimeInterval = 0.120
+        /// `t.base` — panels, popovers, selection ring (DESIGN.md §2.3).
+        public static let base: TimeInterval = 0.180
+        /// `t.slow` — fit-to-screen, auto-layout, drawer (DESIGN.md §2.3).
+        public static let slow: TimeInterval = 0.240
+
+        /// `t.fast` as a `Duration` (DESIGN.md §2.3).
+        public static let fastDuration: Duration = .milliseconds(120)
+        /// `t.base` as a `Duration` (DESIGN.md §2.3).
+        public static let baseDuration: Duration = .milliseconds(180)
+        /// `t.slow` as a `Duration` (DESIGN.md §2.3).
+        public static let slowDuration: Duration = .milliseconds(240)
+
+        /// Cubic-bezier control points for a `.timingCurve` animation (DESIGN.md §2.3).
+        public struct EasingCurve: Sendable, Equatable {
+            public let x1: CGFloat
+            public let y1: CGFloat
+            public let x2: CGFloat
+            public let y2: CGFloat
+
+            public init(_ x1: CGFloat, _ y1: CGFloat, _ x2: CGFloat, _ y2: CGFloat) {
+                self.x1 = x1
+                self.y1 = y1
+                self.x2 = x2
+                self.y2 = y2
+            }
+        }
+
+        /// `ease` — cubic-bezier(0.2, 0.8, 0.2, 1), the default easing curve (DESIGN.md §2.3).
+        public static let ease = EasingCurve(0.2, 0.8, 0.2, 1)
+        /// `ease.in` — cubic-bezier(0.4, 0, 1, 1), used for dismissals (DESIGN.md §2.3).
+        public static let easeIn = EasingCurve(0.4, 0, 1, 1)
+
+        /// A `.timingCurve` animation of `duration` using `ease`. When `reduceMotion` is true, the duration
+        /// collapses to 1 ms (DESIGN.md §2.3 "Reduce Motion: all durations collapse to 1 ms").
+        public static func animation(_ duration: TimeInterval, reduceMotion: Bool) -> Animation {
+            let effective = reduceMotion ? 0.001 : duration
+            return .timingCurve(ease.x1, ease.y1, ease.x2, ease.y2, duration: effective)
+        }
+    }
+}
+
+/// Dot-shorthand access to `DesignTokens.Motion`'s named durations, so call sites can write
+/// `.tokenAnimation(.base, value:)` (DESIGN.md §2.3).
+public extension TimeInterval {
+    /// `DesignTokens.Motion.fast` (DESIGN.md §2.3).
+    static let fast = DesignTokens.Motion.fast
+    /// `DesignTokens.Motion.base` (DESIGN.md §2.3).
+    static let base = DesignTokens.Motion.base
+    /// `DesignTokens.Motion.slow` (DESIGN.md §2.3).
+    static let slow = DesignTokens.Motion.slow
+}
+
+public extension View {
+    /// Animates changes to `value` over `duration`, honoring Reduce Motion via
+    /// `@Environment(\.accessibilityReduceMotion)` (DESIGN.md §2.3).
+    func tokenAnimation(_ duration: TimeInterval, value: some Equatable) -> some View {
+        modifier(TokenAnimationModifier(duration: duration, value: value))
+    }
+}
+
+private struct TokenAnimationModifier<Value: Equatable>: ViewModifier {
+    let duration: TimeInterval
+    let value: Value
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.animation(DesignTokens.Motion.animation(duration, reduceMotion: reduceMotion), value: value)
+    }
+}
+
+// MARK: - Colors (DESIGN.md §2.4)
+
+public extension DesignTokens {
+    /// Semantic color tokens (DESIGN.md §2.4), each backed by a colorset in
+    /// `Sources/FlowUI/Resources/Colors.xcassets` with an explicit light + dark appearance, except `accent`
+    /// (follows the system accent color) and `accentSoft` (derived from it).
+    enum Colors {
+        /// `surface` — panels, inspector, drawer (DESIGN.md §2.4).
+        public static let surface = Color("surface", bundle: .module)
+        /// `surfaceRaised` — node cards, popovers, menus (DESIGN.md §2.4).
+        public static let surfaceRaised = Color("surfaceRaised", bundle: .module)
+        /// `surfaceSunken` — canvas background, sidebar (DESIGN.md §2.4).
+        public static let surfaceSunken = Color("surfaceSunken", bundle: .module)
+        /// `surfaceHover` (DESIGN.md §2.4).
+        public static let surfaceHover = Color("surfaceHover", bundle: .module)
+        /// `surfaceActive` (DESIGN.md §2.4).
+        public static let surfaceActive = Color("surfaceActive", bundle: .module)
+        /// `border` (DESIGN.md §2.4).
+        public static let border = Color("border", bundle: .module)
+        /// `borderStrong` — port rings, "never run" badge (DESIGN.md §2.4).
+        public static let borderStrong = Color("borderStrong", bundle: .module)
+        /// `textPrimary` (DESIGN.md §2.4).
+        public static let textPrimary = Color("textPrimary", bundle: .module)
+        /// `textSecondary` (DESIGN.md §2.4).
+        public static let textSecondary = Color("textSecondary", bundle: .module)
+        /// `textTertiary` — non-executed-branch pills (DESIGN.md §2.4).
+        public static let textTertiary = Color("textTertiary", bundle: .module)
+        /// `textOnAccent` (DESIGN.md §2.4).
+        public static let textOnAccent = Color("textOnAccent", bundle: .module)
+        /// `danger` — errors, error port (DESIGN.md §2.4).
+        public static let danger = Color("danger", bundle: .module)
+        /// `dangerSoft` — error panels (DESIGN.md §2.4).
+        public static let dangerSoft = Color("dangerSoft", bundle: .module)
+        /// `warning` — unresolved references (DESIGN.md §2.4).
+        public static let warning = Color("warning", bundle: .module)
+        /// `warningSoft` — unresolved pill fill, validation banner (DESIGN.md §2.4).
+        public static let warningSoft = Color("warningSoft", bundle: .module)
+        /// `success` — ok badge (DESIGN.md §2.4).
+        public static let success = Color("success", bundle: .module)
+        /// `successSoft` — test-result panel (DESIGN.md §2.4).
+        public static let successSoft = Color("successSoft", bundle: .module)
+        /// `info` (DESIGN.md §2.4).
+        public static let info = Color("info", bundle: .module)
+        /// `scrim` — behind sheets / modal popovers (DESIGN.md §2.4).
+        public static let scrim = Color("scrim", bundle: .module)
+        /// `cat.trigger` — device_event, schedule, webhook (DESIGN.md §2.4, §3).
+        public static let catTrigger = Color("catTrigger", bundle: .module)
+        /// `cat.device` — device_action (DESIGN.md §2.4, §3).
+        public static let catDevice = Color("catDevice", bundle: .module)
+        /// `cat.logic` — condition, delay, send_to_flow (DESIGN.md §2.4, §3).
+        public static let catLogic = Color("catLogic", bundle: .module)
+        /// `cat.data` — transform, store (DESIGN.md §2.4, §3).
+        public static let catData = Color("catData", bundle: .module)
+        /// `cat.io` — http_request, notify (DESIGN.md §2.4, §3).
+        public static let catIO = Color("catIO", bundle: .module)
+        /// `gridDot` (DESIGN.md §2.4).
+        public static let gridDot = Color("gridDot", bundle: .module)
+        /// `edge` (DESIGN.md §2.4, §4).
+        public static let edge = Color("edge", bundle: .module)
+        /// `json.key` (DESIGN.md §2.4, §8).
+        public static let jsonKey = Color("jsonKey", bundle: .module)
+        /// `json.string` (DESIGN.md §2.4, §8).
+        public static let jsonString = Color("jsonString", bundle: .module)
+        /// `json.number` (DESIGN.md §2.4, §8).
+        public static let jsonNumber = Color("jsonNumber", bundle: .module)
+        /// `json.bool` (DESIGN.md §2.4, §8).
+        public static let jsonBool = Color("jsonBool", bundle: .module)
+        /// `json.null` (DESIGN.md §2.4, §8).
+        public static let jsonNull = Color("jsonNull", bundle: .module)
+
+        /// `accent` — follows the system accent color (DESIGN.md §2.4 "follows system accent in the app";
+        /// PRD §11.10 "Accent follows system accent color by default"), not the asset catalog. The catalog
+        /// still carries an `accent` colorset (#007AFF light / #0A84FF dark) as a fallback for previews and
+        /// tests that render outside of a live, system-accent-aware context.
+        public static let accent = Color.accentColor
+
+        /// `accentSoft` — `accent` at 12% (light) / 20% (dark) opacity (DESIGN.md §2.4). A function rather
+        /// than a stored color, because the correct opacity depends on the active color scheme; call it with
+        /// the color scheme you are rendering into (e.g. `@Environment(\.colorScheme)`).
+        public static func accentSoft(for colorScheme: ColorScheme) -> Color {
+            accent.opacity(colorScheme == .dark ? 0.20 : 0.12)
+        }
+
+        /// Maps a category name to its `cat.*` color (DESIGN.md §2.4, §3). Unknown names fall back to
+        /// `textTertiary` so an unmapped category never renders as an unstyled system color.
+        ///
+        /// FlowEngine's `ActionCategory` enum lands on another branch; the orchestrator adds a typed overload
+        /// of this function once it merges.
+        public static func category(_ name: String) -> Color {
+            switch name {
+            case "trigger": catTrigger
+            case "device": catDevice
+            case "logic": catLogic
+            case "data": catData
+            case "io": catIO
+            default: textTertiary
+            }
+        }
+    }
+}
+
+// MARK: - Shadows (DESIGN.md §2.4 "Shadows")
+
+public extension DesignTokens {
+    /// Drop-shadow recipes (DESIGN.md §2.4 "Shadows").
+    enum Shadows {
+        /// One drop-shadow layer: color, blur radius, and x/y offset (DESIGN.md §2.4 "Shadows").
+        public struct ShadowSpec: Sendable, Equatable {
+            public let color: Color
+            public let radius: CGFloat
+            public let x: CGFloat
+            public let y: CGFloat
+
+            public init(color: Color, radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) {
+                self.color = color
+                self.radius = radius
+                self.x = x
+                self.y = y
+            }
+        }
+
+        /// Names a shadow recipe for `.tokenShadow(_:)` (DESIGN.md §2.4 "Shadows").
+        public enum Token: Sendable, CaseIterable {
+            /// `shadow.node` — node cards (DESIGN.md §2.4, §3).
+            case node
+            /// `shadow.popover` — popovers and menus (DESIGN.md §2.4).
+            case popover
+            /// `shadow.drag` — dragging a node (DESIGN.md §2.4, §3).
+            case drag
+        }
+
+        /// The (always two, second may be a no-op) layers for `token` in `colorScheme` (DESIGN.md §2.4).
+        ///
+        /// `shadow.popover`'s "1px hairline" is approximated as a zero-radius, zero-offset shadow layer
+        /// (SwiftUI's `.shadow()` has no dedicated hairline primitive); a future popover component may prefer
+        /// an explicit `.overlay(strokeBorder:)` instead.
+        public static func layers(for token: Token, in colorScheme: ColorScheme) -> [ShadowSpec] {
+            let dark = colorScheme == .dark
+            let none = ShadowSpec(color: .clear, radius: 0)
+            return switch token {
+            case .node:
+                [
+                    ShadowSpec(color: .black.opacity(dark ? 0.40 : 0.06), radius: 2, y: 1),
+                    ShadowSpec(color: .black.opacity(dark ? 0.30 : 0.06), radius: 8, y: 2),
+                ]
+            case .popover:
+                [
+                    ShadowSpec(color: .black.opacity(dark ? 0.50 : 0.14), radius: 24, y: 8),
+                    ShadowSpec(color: dark ? Color.white.opacity(0.08) : Color.black.opacity(0.06), radius: 0),
+                ]
+            case .drag:
+                [
+                    ShadowSpec(color: .black.opacity(dark ? 0.60 : 0.18), radius: 24, y: 8),
+                    none,
+                ]
+            }
+        }
+    }
+}
+
+public extension View {
+    /// Applies `token`'s DESIGN.md §2.4 shadow recipe, picking the light/dark variant from the environment's
+    /// color scheme.
+    func tokenShadow(_ token: DesignTokens.Shadows.Token) -> some View {
+        modifier(TokenShadowModifier(token: token))
+    }
+}
+
+private struct TokenShadowModifier: ViewModifier {
+    let token: DesignTokens.Shadows.Token
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let layers = DesignTokens.Shadows.layers(for: token, in: colorScheme)
+        let first = layers[0]
+        let second = layers.count > 1 ? layers[1] : DesignTokens.Shadows.ShadowSpec(color: .clear, radius: 0)
+        return content
+            .shadow(color: first.color, radius: first.radius, x: first.x, y: first.y)
+            .shadow(color: second.color, radius: second.radius, x: second.x, y: second.y)
+    }
+}
