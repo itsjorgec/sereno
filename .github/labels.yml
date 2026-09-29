@@ -1,0 +1,93 @@
+# Label definitions for APP_NAME (PRD §14).
+#
+# Format consumed by crazy-max/ghaction-github-labeler@v5 (.github/workflows/labels.yml)
+# and by scripts/sync-labels.sh (local sync via `gh label`). Keep this the single
+# source of truth for labels — don't create labels by hand in the GitHub UI.
+
+- name: component
+  color: "1D76DB"
+  description: Tracks one component from docs/DESIGN.md §12.
+
+- name: good first issue
+  color: "7057FF"
+  description: Self-contained SwiftUI work with no canvas or HomeKit dependency.
+
+- name: help wanted
+  color: "008672"
+  description: Extra attention or hands welcome.
+
+- name: bug
+  color: "D73A4A"
+  description: Something doesn't work as expected.
+
+- name: enhancement
+  color: "A2EEEF"
+  description: A new capability or improvement to existing behavior.
+
+- name: docs
+  color: "0075CA"
+  description: Documentation-only changes.
+
+- name: ci
+  color: "FBCA04"
+  description: CI configuration and tooling.
+
+- name: security
+  color: "B60205"
+  description: Security-relevant issue or hardening work.
+
+- name: needs-decision
+  color: "E4E669"
+  description: Waiting on a decision from the maintainer before work proceeds.
+
+- name: adr
+  color: "5319E7"
+  description: Tracks or proposes an Architecture Decision Record.
+
+- name: "phase:1"
+  color: "C2E0C6"
+  description: Phase 1 (MVP) work — see docs/PLAN.md.
+
+- name: "phase:2"
+  color: "BFD4F2"
+  description: Phase 2 work — see docs/PRD.md §16.
+
+- name: "phase:3"
+  color: "D4C5F9"
+  description: Phase 3 work — see docs/PRD.md §16.
+
+- name: "pkg:FlowEngine"
+  color: "F9D0C4"
+  description: Packages/FlowEngine — Flow model, template language, scheduler, runner.
+
+- name: "pkg:FlowFormat"
+  color: "F9D0C4"
+  description: Packages/FlowFormat — .flow.json export/import schema and codecs.
+
+- name: "pkg:FlowStore"
+  color: "F9D0C4"
+  description: Packages/FlowStore — SQLite access, migrations, user tables.
+
+- name: "pkg:DeviceKit"
+  color: "F9D0C4"
+  description: Packages/DeviceKit — Device Abstraction Layer and HomeKitAdapter.
+
+- name: "pkg:FlowUI"
+  color: "F9D0C4"
+  description: Packages/FlowUI — canvas, inspector, runs drawer, settings.
+
+- name: app
+  color: "BFDADC"
+  description: App/ — Catalyst composition root, macOSBridge, project config.
+
+- name: canvas
+  color: "0E8A16"
+  description: The CanvasView/NodeLayer/EdgeLayer rendering and interaction stack.
+
+- name: homekit
+  color: "FEF2C0"
+  description: HomeKit device integration (Packages/DeviceKit/Sources/HomeKitAdapter).
+
+- name: design
+  color: "C5DEF5"
+  description: Mockups and docs/DESIGN.md — visual/interaction design questions.
