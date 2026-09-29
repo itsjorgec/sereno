@@ -34,8 +34,8 @@ the same redaction; deleting a credential is blocked while any action references
   the fact.
 
 ### Negative / risks
-- Keychain access requires consistent signing; a Team ID change (ADR 0011's free-account path) orphans existing
-  items.
+- Keychain access requires consistent signing; building with a different Team ID (for example a second contributor's
+  account, ADR 0011) cannot read items written by the first.
 - Unit tests must stub the keychain rather than exercise it directly.
 
 ## Alternatives considered
