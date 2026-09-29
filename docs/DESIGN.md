@@ -434,7 +434,8 @@ The full, dated decision log with owners is `docs/DECISIONS.md`; this table list
 | §11.4 canvas menu | adds "Snap to grid"; input-port menu adds "Disconnect all inputs" | needed to expose §11.3 snap; mockup 01 |
 | §11.5 ⌘F | implemented as the ⌘K palette in find mode | one search surface; mockup 01 |
 | §11.3 frames / notes | cut from MVP | PRD marks them stretch |
-| §7.2 A8 `timeout` | proposed: drop, use common `timeout_seconds` | duplicate field; awaiting Jorge |
+| §7.2 A8 `timeout` | dropped; common `timeout_seconds` bounds wait mode | duplicate field; D-32, PRD edited 2026-09-28 |
+| §9.3 Data tab | expanded (overview table, filters, sort, columns, query mode, import, new table) | D-33, PRD edited 2026-09-28 |
 
 ## Appendix A. Review script for checkpoint (a)
 

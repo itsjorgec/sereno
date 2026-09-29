@@ -218,7 +218,7 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 - Emits: `{ "channel", "delivered": bool, "notification_id" }`.
 
 **A8. Send to Flow**
-- Config: `target_flow`, `payload` (JSON template), `mode` (`wait` | `fire_and_forget`), `timeout`.
+- Config: `target_flow`, `payload` (JSON template), `mode` (`wait` | `fire_and_forget`). The common `timeout_seconds` bounds `wait` mode (D-32, 2026-09-28).
 - `wait` mode emits the target Flow's designated **Return** value (a Flow may mark one action's output as its return; default = last completed action). `fire_and_forget` emits `{ "run_id" }`.
 - Loop safety: max call depth 8; a Flow cannot `wait`-call itself; cycles detected at save time (warning) and at run time (hard stop).
 
@@ -261,7 +261,7 @@ Retention: `runs`/`action_executions` pruned by age (default 30 days) and size (
 Numbered SQL migrations in `FlowStore/Migrations`, applied at launch, tested in CI against a fixture DB from each prior release.
 
 ### 9.3 User tables (Store action)
-`user_<table>` with `(id INTEGER PK, data JSON, created_at, updated_at)` plus generated virtual columns for top-level scalar keys present in the first row (indexed). A **Data** tab in the UI lists tables, row counts, a simple grid, CSV/JSON export, and "delete table." Dashboards over these tables are phase 2.
+`user_<table>` with `(id INTEGER PK, data JSON, created_at, updated_at)` plus generated virtual columns for top-level scalar keys present in the first row (indexed). A **Data** tab in the UI (spec: `docs/DESIGN.md` §10; D-33, 2026-09-28): an overview table of user tables (rows, size, last write, created, written-by), "New table…" and "Import…" (CSV/JSON with preview and inferred types); per table a grid with per-column filters, quick search, multi-column sort, show/hide/reorder/pin columns, density, resizable columns, row detail, multi-row copy and delete, CSV/JSON export of filtered or all rows, and a query mode running read-only `SELECT` against `user_*` tables with schema-aware autocomplete. Saved queries and dashboards over these tables are phase 2.
 
 ### 9.4 Location
 `~/Library/Application Support/APP_NAME/app.sqlite` (WAL mode). Backup = "Export everything" (Flows + user tables) to a folder.
@@ -461,7 +461,7 @@ APP_NAME/
 - MCP server (local stdio, in-process or sidecar over Unix socket): tools `list_devices`, `list_flows`, `get_flow`, `create_or_update_flow` (takes export JSON, validates, returns diagnostics), `run_flow`, `get_run`, `query_table`. Plus a Claude Code skill/plugin describing the Flow format and action vocabulary.
 - Persisted timers (Delay survives restart), notification action buttons, frames/notes.
 - Community library: GitHub-hosted registry of `.flow.json` first; in-app browser later.
-- Dashboards over Store tables (charts, simple panels).
+- Saved queries and dashboards over Store tables (charts, simple panels), built on the Data tab's grid and query surface.
 - Home Assistant adapter.
 
 **Phase 3**

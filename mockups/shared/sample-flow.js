@@ -183,7 +183,6 @@
         { key: 'target_flow', label: 'Target Flow', type: 'flow' },
         { key: 'mode', label: 'Mode', type: 'select', options: ['wait', 'fire_and_forget'], default: 'wait' },
         { key: 'payload', label: 'Payload', type: 'json', template: true },
-        { key: 'timeout', label: 'Timeout', type: 'number', default: 30, unit: 's', help: 'wait mode only' },
       ],
       outputShape: { run_id: 'string' },
       summary: c => `${flowName(c.target_flow)} · ${c.mode === 'wait' ? 'wait' : 'fire & forget'}`,
@@ -263,7 +262,7 @@
           conditions: '{{ fetch_weather.body.weather[0].description }}', observed_at: '{{ now }}' }, on_error: 'stop', timeout_seconds: 5 }),
       A('lamp_off',        'device_action', 'Lamp off',          380, 620, { device_id: LAMP, capability: 'on_off', value: false, verify: true, on_error: 'continue', timeout_seconds: 10 }),
       A('store_reading',   'store',         'Store reading',     890, 620, { table: 'living_room_readings', mode: 'insert', row: '{{ build_reading }}', on_error: 'stop', timeout_seconds: 5 }),
-      A('log_to_sheet',    'send_to_flow',  'Log to sheet',      890, 760, { target_flow: 'append-to-sheet', mode: 'fire_and_forget', payload: { row: '{{ build_reading }}', source: '{{ flow.slug }}' }, timeout: 30, on_error: 'continue', timeout_seconds: 30 }),
+      A('log_to_sheet',    'send_to_flow',  'Log to sheet',      890, 760, { target_flow: 'append-to-sheet', mode: 'fire_and_forget', payload: { row: '{{ build_reading }}', source: '{{ flow.slug }}' }, on_error: 'continue', timeout_seconds: 30 }),
     ],
     edges: [
       { id: 'e1', from: 'motion_detected', port: 'default', to: 'after_sunset' },
