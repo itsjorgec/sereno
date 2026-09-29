@@ -92,8 +92,8 @@ Swift Testing for tests; Xcode project generated from `App/project.yml` by Xcode
 | 1.8 | FlowUI: `DesignTokens` mirroring DESIGN §2 + `Colors.xcassets` (light/dark), Reduce-Motion-aware animation helpers, placeholder `RootView` token gallery; tests | Sonnet | `p1/flowui-tokens` | `Packages/FlowUI/**` | ☑ merged 2026-09-28; 12 tests |
 | 1.9 | FlowFormat: `FlowDocument` codec for the schema, import → model / export → document mapping with symbolic device refs, structural validation, fixture round-trip tests | Sonnet | `p1/flowformat` | `Packages/FlowFormat/**` (except `Schema/`) | ☑ merged 2026-09-28; 25 tests |
 | 1.10 | ADR 0014 decided from the 1.2 spike | Fable | main | `docs/adr/0014-sqlite-library.md`, ADR index | ☑ 2026-09-28: GRDB.swift 7.11.1 accepted |
-| 1.11 | Review every branch, merge `--no-ff`, run the CI steps locally, follow README "Build & run" end to end, wire `RootView` into the app, CHANGELOG | Fable | main | — | ☐ |
-| 1.12 | Checkpoint (b): report (TL;DR · shipped · blocked · decisions) and wait for Jorge | Fable | — | — | ⏸ |
+| 1.11 | Review every branch, merge `--no-ff`, run the CI steps locally, follow README "Build & run" end to end, wire `RootView` into the app, CHANGELOG | Fable | main | — | ☑ 2026-09-28: 177 tests green across five packages; every CI lint step passes locally; README followed from a fresh clone (bootstrap → unsigned build → `swift test`) |
+| 1.12 | Checkpoint (b): report (TL;DR · shipped · blocked · decisions) and wait for Jorge | Fable | — | — | ⏸ report delivered 2026-09-28; waiting for Jorge |
 
 ### Slices after (b) (outline; detailed rows are written when each slice starts)
 
