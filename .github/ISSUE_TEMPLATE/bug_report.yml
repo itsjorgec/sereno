@@ -1,0 +1,93 @@
+name: Bug report
+description: Something in APP_NAME doesn't work as expected.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a bug. Please redact any personal
+        data (HomeKit home/room names, device IDs, API keys) from anything
+        you paste below.
+
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      placeholder: "e.g. macOS 26.1 (25B...)"
+    validations:
+      required: true
+
+  - type: input
+    id: xcode-version
+    attributes:
+      label: Xcode version (if building from source)
+      placeholder: "e.g. Xcode 26.4 (17E192)"
+    validations:
+      required: false
+
+  - type: input
+    id: app-version
+    attributes:
+      label: APP_NAME version / commit
+      placeholder: "e.g. v0.3.0, or a commit SHA if built from source"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: homekit-involved
+    attributes:
+      label: Is HomeKit involved?
+      description: Does the bug involve a HomeKit device, trigger, or action?
+      options:
+        - "No"
+        - "Yes — real HomeKit accessory"
+        - "Yes — SimulatedBackend"
+        - Not sure
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps, ideally against a sample Flow.
+      placeholder: |
+        1. Create a Flow with ...
+        2. Trigger it by ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / diagnostics export
+      description: >
+        Paste relevant output from the Diagnostics export or Console.app.
+        Redact secrets, Credentials values, API keys, and raw HomeKit device
+        identifiers before pasting — the app never uploads these for you.
+      render: shell
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+    validations:
+      required: false

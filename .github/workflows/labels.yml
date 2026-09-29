@@ -1,0 +1,28 @@
+# Syncs repository labels from .github/labels.yml (the single source of truth —
+# see that file's header comment). Runs on push to main only when labels.yml
+# changes, plus on-demand via workflow_dispatch. Additive: never deletes labels
+# that aren't in the file (skip-delete: true), so ad hoc labels survive a sync.
+name: Sync labels
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/labels.yml"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  sync-labels:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sync labels
+        uses: crazy-max/ghaction-github-labeler@v5
+        with:
+          yaml-file: .github/labels.yml
+          skip-delete: true
