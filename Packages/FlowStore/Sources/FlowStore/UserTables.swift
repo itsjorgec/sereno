@@ -1,0 +1,322 @@
+// UserTables — the Store action's `user_<name>` tables and their generated columns (PRD §9.3, DESIGN §10, D-33).
+import FlowEngine
+import GRDB
+
+/// The type a user declares for a column of a Store-action table (PRD §9.3, DESIGN §10).
+public enum ColumnType: String, Codable, Sendable, CaseIterable {
+    /// Free text. SQLite affinity `TEXT`.
+    case text
+    /// A floating-point or integer number. SQLite affinity `REAL`.
+    case number
+    /// `0` or `1`, the SQLite boolean convention. SQLite affinity `INTEGER`.
+    case boolean
+    /// An ISO-8601 timestamp string. SQLite affinity `TEXT`, matching the engine tables' timestamp format.
+    case datetime
+    /// Nested JSON that stays inside `data`. No generated column, so no affinity.
+    case json
+
+    /// The SQLite affinity used to declare the generated column, or `nil` for ``json``, which gets none.
+    ///
+    /// `datetime` deliberately shares `TEXT` with `text`: ISO-8601 strings sort correctly as text and are
+    /// accepted by SQLite's `date()`/`datetime()` functions, whereas a `NUMERIC`-affinity declaration would
+    /// invite silent coercion of values that happen to look numeric.
+    public var sqliteAffinity: String? {
+        switch self {
+        case .text, .datetime: "TEXT"
+        case .number: "REAL"
+        case .boolean: "INTEGER"
+        case .json: nil
+        }
+    }
+
+    /// The best `ColumnType` for a declared SQLite type read back from `PRAGMA table_xinfo`.
+    ///
+    /// - Note: lossy by construction. ``text`` and ``datetime`` both declare `TEXT`, so a promoted timestamp
+    ///   column reads back as ``text``. Recovering the distinction needs column metadata the v001 schema does
+    ///   not store; see the FlowStore report's "Decisions needed".
+    static func fromSQLiteType(_ declaredType: String) -> ColumnType {
+        switch declaredType.uppercased() {
+        case "REAL": .number
+        case "INTEGER": .boolean
+        default: .text
+        }
+    }
+}
+
+/// A column the user asked for by name and type, extracted from `data` (PRD §9.3, DESIGN §10).
+public struct DeclaredColumn: Sendable, Hashable, Codable {
+    /// The top-level key inside `data` this column reads, and the column's own name.
+    public let name: String
+
+    /// The declared type, which fixes the generated column's SQLite affinity.
+    public let type: ColumnType
+
+    /// Creates a declaration. The name is not validated here; ``UserTables`` validates it before any SQL runs.
+    public init(name: String, type: ColumnType) {
+        self.name = name
+        self.type = type
+    }
+}
+
+/// One row of the Data tab's overview table (PRD §9.3, DESIGN §10).
+public struct UserTableInfo: Sendable, Hashable {
+    /// The user-facing name, without the internal `user_` prefix.
+    public let name: String
+
+    /// Number of rows currently stored.
+    public let rowCount: Int
+
+    /// The generated columns this table has, in `PRAGMA table_xinfo` order. Columns declared at creation and
+    /// columns added later by "Promote to column" are indistinguishable — promotion produces the same DDL.
+    public let declaredColumns: [DeclaredColumn]
+
+    /// Bytes the table and its indexes occupy on disk, from SQLite's `dbstat` virtual table; `nil` when the
+    /// linked SQLite build does not provide `dbstat`.
+    public let sizeBytes: Int64?
+
+    /// Creates an overview row.
+    public init(name: String, rowCount: Int, declaredColumns: [DeclaredColumn], sizeBytes: Int64?) {
+        self.name = name
+        self.rowCount = rowCount
+        self.declaredColumns = declaredColumns
+        self.sizeBytes = sizeBytes
+    }
+}
+
+/// Create, inspect and write the Store action's user tables (PRD §9.3, DESIGN §10, D-33).
+///
+/// A user table called `readings` is physically `user_readings`; the prefix is added and stripped here and
+/// never appears in the public API, so nothing above FlowStore has to know about it.
+///
+/// Every table is `(id INTEGER PRIMARY KEY AUTOINCREMENT, data TEXT NOT NULL CHECK (json_valid(data)),
+/// created_at TEXT, updated_at TEXT)`. Each declared non-JSON column becomes a `VIRTUAL` generated column
+/// over `json_extract(data, '$.<name>')` plus an index, so filtering and sorting on it is an index seek while
+/// the row itself stays a single JSON document that undeclared keys can keep growing into.
+public struct UserTables: Sendable {
+    /// The database these tables live in.
+    public let database: AppDatabase
+
+    /// The prefix that separates user tables from engine tables in `sqlite_master`.
+    public static let tableNamePrefix = "user_"
+
+    /// Column names every user table already has, which a declared column may not shadow.
+    public static let reservedColumnNames: Set<String> = ["id", "data", "created_at", "updated_at"]
+
+    /// SQLite expression used for `created_at`/`updated_at` defaults: ISO-8601 with milliseconds, UTC.
+    static let timestampDefault = "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+
+    /// Binds this API to a database.
+    public init(database: AppDatabase) {
+        self.database = database
+    }
+}
+
+// MARK: - Async API
+
+public extension UserTables {
+    /// Creates `user_<name>` with a generated, indexed column for each non-JSON declared column (PRD §9.3).
+    ///
+    /// - Throws: ``UserTableError/invalidIdentifier(_:)`` or ``UserTableError/reservedColumnName(_:)`` before
+    ///   any SQL runs; a GRDB `DatabaseError` if a table of that name already exists.
+    func createTable(_ name: String, columns: [DeclaredColumn]) async throws {
+        try await database.write { db in
+            try UserTables.createTable(name, columns: columns, db: db)
+        }
+    }
+
+    /// Adds a generated, indexed column for `name` to an existing table — "Promote to column" (DESIGN §10).
+    ///
+    /// The data stays where it is: the column is computed from `data`, so existing rows become queryable
+    /// through it immediately and no rewrite happens.
+    func promoteColumn(_ name: String, type: ColumnType, in table: String) async throws {
+        try await database.write { db in
+            try UserTables.promoteColumn(name, type: type, in: table, db: db)
+        }
+    }
+
+    /// Appends one row and returns its `id` (PRD §9.3).
+    ///
+    /// - Parameter row: must be a JSON object; its keys become the row's top-level fields.
+    /// - Note: this slice implements the Store action's `insert` mode only. `upsert` with `key_fields` needs a
+    ///   `UNIQUE` index over the matching generated columns and arrives with the Store action itself.
+    @discardableResult
+    func insert(_ row: JSONValue, into table: String) async throws -> Int64 {
+        try await database.write { db in
+            try UserTables.insert(row, into: table, db: db)
+        }
+    }
+
+    /// Every user table, for the Data tab overview (DESIGN §10).
+    func listTables() async throws -> [UserTableInfo] {
+        try await database.read { db in
+            try UserTables.listTables(db: db)
+        }
+    }
+
+    /// Drops `user_<name>` and its indexes.
+    ///
+    /// - Throws: ``UserTableError/tableNotFound(_:)`` if there is no such table.
+    func dropTable(_ name: String) async throws {
+        try await database.write { db in
+            try UserTables.dropTable(name, db: db)
+        }
+    }
+}
+
+// MARK: - Transaction-scoped primitives
+
+public extension UserTables {
+    /// ``createTable(_:columns:)`` inside a caller-owned transaction.
+    static func createTable(_ name: String, columns: [DeclaredColumn], db: Database) throws {
+        let table = try physicalName(of: name)
+        let declared = try validated(columns, table: name)
+        try db.execute(sql: """
+        CREATE TABLE \(table.quoted) (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            data TEXT NOT NULL CHECK (json_valid(data)),
+            created_at TEXT NOT NULL DEFAULT \(timestampDefault),
+            updated_at TEXT NOT NULL DEFAULT \(timestampDefault)
+        )
+        """)
+        for column in declared {
+            try addGeneratedColumn(column.name, type: column.type, to: table, db: db)
+        }
+    }
+
+    /// ``promoteColumn(_:type:in:)`` inside a caller-owned transaction.
+    static func promoteColumn(_ name: String, type: ColumnType, in table: String, db: Database) throws {
+        let physical = try physicalName(of: table)
+        let column = try SQLIdentifier(name)
+        guard reservedColumnNames.contains(column.rawValue) == false else {
+            throw UserTableError.reservedColumnName(name)
+        }
+        guard type != .json else { throw UserTableError.jsonColumnCannotBePromoted(name) }
+        guard try db.tableExists(physical.rawValue) else { throw UserTableError.tableNotFound(table) }
+        guard try existingColumnNames(of: physical, db: db).contains(column.rawValue) == false else {
+            throw UserTableError.columnAlreadyExists(table: table, column: name)
+        }
+        try addGeneratedColumn(column, type: type, to: physical, db: db)
+    }
+
+    /// ``insert(_:into:)`` inside a caller-owned transaction.
+    @discardableResult
+    static func insert(_ row: JSONValue, into table: String, db: Database) throws -> Int64 {
+        let physical = try physicalName(of: table)
+        guard row.objectValue != nil else { throw UserTableError.rowIsNotAnObject(row.typeName) }
+        guard try db.tableExists(physical.rawValue) else { throw UserTableError.tableNotFound(table) }
+        // The row is a bound parameter; only the validated table name is spliced into the statement.
+        try db.execute(sql: "INSERT INTO \(physical.quoted) (data) VALUES (?)", arguments: [row.description])
+        return db.lastInsertedRowID
+    }
+
+    /// ``listTables()`` inside a caller-owned transaction.
+    static func listTables(db: Database) throws -> [UserTableInfo] {
+        let physicalNames = try String.fetchAll(db, sql: """
+        SELECT name FROM sqlite_master
+        WHERE type = 'table' AND name LIKE 'user\\_%' ESCAPE '\\'
+        ORDER BY name
+        """)
+        return try physicalNames.map { physicalName in
+            let physical = try SQLIdentifier(physicalName)
+            let rowCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(physical.quoted)") ?? 0
+            return UserTableInfo(
+                name: String(physicalName.dropFirst(tableNamePrefix.count)),
+                rowCount: rowCount,
+                declaredColumns: try declaredColumns(of: physical, db: db),
+                sizeBytes: try sizeBytes(of: physical, db: db)
+            )
+        }
+    }
+
+    /// ``dropTable(_:)`` inside a caller-owned transaction.
+    static func dropTable(_ name: String, db: Database) throws {
+        let physical = try physicalName(of: name)
+        guard try db.tableExists(physical.rawValue) else { throw UserTableError.tableNotFound(name) }
+        try db.execute(sql: "DROP TABLE \(physical.quoted)")
+    }
+}
+
+// MARK: - Internals
+
+extension UserTables {
+    /// `readings` → the validated identifier `user_readings`.
+    static func physicalName(of name: String) throws -> SQLIdentifier {
+        try SQLIdentifier(tableNamePrefix + SQLIdentifier(name).rawValue)
+    }
+
+    /// The index backing a generated column: `idx_user_<table>_<column>`.
+    static func indexName(table: SQLIdentifier, column: SQLIdentifier) throws -> SQLIdentifier {
+        try SQLIdentifier("idx_\(table.rawValue)_\(column.rawValue)")
+    }
+
+    /// Validates declared columns, rejecting bad names, reserved names and duplicates, before any SQL runs.
+    static func validated(
+        _ columns: [DeclaredColumn],
+        table: String
+    ) throws -> [(name: SQLIdentifier, type: ColumnType)] {
+        var seen: Set<String> = []
+        return try columns.compactMap { column in
+            let identifier = try SQLIdentifier(column.name)
+            guard reservedColumnNames.contains(identifier.rawValue) == false else {
+                throw UserTableError.reservedColumnName(column.name)
+            }
+            guard seen.insert(identifier.rawValue).inserted else {
+                throw UserTableError.columnAlreadyExists(table: table, column: column.name)
+            }
+            // A `json` column keeps its value nested in `data`; there is nothing to generate.
+            return column.type == .json ? nil : (identifier, column.type)
+        }
+    }
+
+    /// `ALTER TABLE … ADD COLUMN … GENERATED ALWAYS AS (json_extract(data, '$.<column>')) VIRTUAL` + index.
+    ///
+    /// `VIRTUAL` rather than `STORED` because SQLite only permits `ALTER TABLE ADD COLUMN` for virtual
+    /// generated columns — which is exactly what makes "Promote to column" a cheap, in-place operation.
+    /// The JSON path is a literal because SQLite allows no bind parameter in a generated-column expression;
+    /// `column` has already been proved to be `^[a-z][a-z0-9_]*$`, so it cannot close the quote.
+    static func addGeneratedColumn(
+        _ column: SQLIdentifier,
+        type: ColumnType,
+        to table: SQLIdentifier,
+        db: Database
+    ) throws {
+        guard let affinity = type.sqliteAffinity else { return }
+        try db.execute(sql: """
+        ALTER TABLE \(table.quoted) ADD COLUMN \(column.quoted) \(affinity) \
+        GENERATED ALWAYS AS (json_extract(data, '$.\(column.rawValue)')) VIRTUAL
+        """)
+        let index = try indexName(table: table, column: column)
+        try db.execute(sql: "CREATE INDEX \(index.quoted) ON \(table.quoted)(\(column.quoted))")
+    }
+
+    /// Every column name of `table`, generated columns included (`PRAGMA table_xinfo`).
+    static func existingColumnNames(of table: SQLIdentifier, db: Database) throws -> Set<String> {
+        let rows = try Row.fetchAll(db, sql: "PRAGMA table_xinfo(\(table.quoted))")
+        return Set(rows.compactMap { $0["name"] as String? })
+    }
+
+    /// The generated columns of `table`, which are exactly its declared columns.
+    ///
+    /// `PRAGMA table_xinfo` marks a column with `hidden = 2` for `VIRTUAL` and `hidden = 3` for `STORED`
+    /// generated columns; ordinary columns are `0` and `hidden` columns of virtual tables are `1`.
+    static func declaredColumns(of table: SQLIdentifier, db: Database) throws -> [DeclaredColumn] {
+        let rows = try Row.fetchAll(db, sql: "PRAGMA table_xinfo(\(table.quoted))")
+        return rows.compactMap { row in
+            guard let hidden = row["hidden"] as Int?, hidden == 2 || hidden == 3,
+                  let name = row["name"] as String? else { return nil }
+            let declaredType = (row["type"] as String?) ?? ""
+            return DeclaredColumn(name: name, type: ColumnType.fromSQLiteType(declaredType))
+        }
+    }
+
+    /// Bytes used by `table` and its indexes, via the `dbstat` virtual table; `nil` when it is unavailable.
+    static func sizeBytes(of table: SQLIdentifier, db: Database) throws -> Int64? {
+        let sql = """
+        SELECT total(pgsize) FROM dbstat
+        WHERE name = ? OR name IN (SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ?)
+        """
+        guard let total = try? Double.fetchOne(db, sql: sql, arguments: [table.rawValue, table.rawValue]),
+              total.isFinite else { return nil }
+        return Int64(total)
+    }
+}
