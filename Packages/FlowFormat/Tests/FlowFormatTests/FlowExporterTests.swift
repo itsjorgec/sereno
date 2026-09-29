@@ -98,4 +98,27 @@ struct FlowExporterTests {
         #expect(action.notes == nil)
         #expect(action.enabled == nil)
     }
+
+    @Test("a raw device id nested anywhere in a config is refused (PRD §10)")
+    func nestedRawDeviceIDIsRefused() throws {
+        let rawID = "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000002:00000043-0000-1000-8000-0026BB765291"
+        let flow = Flow(
+            slug: "leaky",
+            name: "Leaky",
+            actions: [
+                Action(slug: "tick", type: .schedule, name: "Tick", config: ["mode": "interval", "expression": "1m"]),
+                Action(
+                    slug: "build",
+                    type: .transform,
+                    name: "Build",
+                    config: ["mode": "build", "template": ["nested": ["device": .string(rawID)]]]
+                ),
+            ],
+            edges: [Edge(from: "tick", port: .default, to: "build")]
+        )
+        #expect(throws: FlowFormatError.unmappedDevice(id: rawID)) {
+            try FlowExporter.document(from: flow) { _ in nil }
+        }
+        #expect(FlowExporter.firstRawDeviceID(in: ["a": ["$device.lamp", "plain text", 42]]) == nil)
+    }
 }

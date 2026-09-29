@@ -90,7 +90,7 @@ Swift Testing for tests; Xcode project generated from `App/project.yml` by Xcode
 | 1.6 | Fixtures: `Fixtures/sample-flow.flow.json` (10-step Flow, symbolic device/credential refs), `Fixtures/devices.json` (14 devices), `scripts/flow-fixtures.py gen|check`, `Fixtures/perf-500x800.flow.json`; JSON Schema `flow.v1.schema.json` | Sonnet | `p1/fixtures` | `Fixtures/**`, `scripts/flow-fixtures.py`, `Packages/FlowFormat/Sources/FlowFormat/Schema/**` | ☑ merged 2026-09-28 |
 | 1.7 | DeviceKit: `DeviceID`, `Capability` (+ value kinds, D-31 writable set), `Device`, `DeviceEvent`, `DeviceBackend` (PRD §12 verbatim), `DeviceError` codes, `DeviceHub` actor, HAP type table, guarded `HomeKitAdapter` stub, fixture-driven `SimulatedBackend`; tests | Sonnet | `p1/devicekit` | `Packages/DeviceKit/**` | ☑ merged 2026-09-28; 35 tests |
 | 1.8 | FlowUI: `DesignTokens` mirroring DESIGN §2 + `Colors.xcassets` (light/dark), Reduce-Motion-aware animation helpers, placeholder `RootView` token gallery; tests | Sonnet | `p1/flowui-tokens` | `Packages/FlowUI/**` | ☑ merged 2026-09-28; 12 tests |
-| 1.9 | FlowFormat: `FlowDocument` codec for the schema, import → model / export → document mapping with symbolic device refs, structural validation, fixture round-trip tests | Sonnet | `p1/flowformat` | `Packages/FlowFormat/**` (except `Schema/`) | ☐ after 1.1 + 1.6 |
+| 1.9 | FlowFormat: `FlowDocument` codec for the schema, import → model / export → document mapping with symbolic device refs, structural validation, fixture round-trip tests | Sonnet | `p1/flowformat` | `Packages/FlowFormat/**` (except `Schema/`) | ☑ merged 2026-09-28; 25 tests |
 | 1.10 | ADR 0014 decided from the 1.2 spike | Fable | main | `docs/adr/0014-sqlite-library.md`, ADR index | ☑ 2026-09-28: GRDB.swift 7.11.1 accepted |
 | 1.11 | Review every branch, merge `--no-ff`, run the CI steps locally, follow README "Build & run" end to end, wire `RootView` into the app, CHANGELOG | Fable | main | — | ☐ |
 | 1.12 | Checkpoint (b): report (TL;DR · shipped · blocked · decisions) and wait for Jorge | Fable | — | — | ⏸ |
@@ -109,6 +109,7 @@ Swift Testing for tests; Xcode project generated from `App/project.yml` by Xcode
 
 - PRD §5.4 says local listeners default to "a random port"; §7.1 T3 says the Webhook port defaults to 8642. ADR 0020 reads 8642 as the Webhook default and "random port" as applying to the future MCP listener. Confirm.
 - PRD §10 has no field for the Flow-return marker (D-06) or per-action `enabled`; the schema adds optional `flow.return_action` and `actions[].enabled` (default true). Confirm.
+- Imported Flows start **disabled** (`FlowImporter`), so nothing fires before the user reviews the mapping and the canvas. PRD §10 is silent; confirm.
 - Mockup Flow slugs use hyphens (`evening-motion-lights`); the action-slug grammar is `[a-z][a-z0-9_]*`. The fixtures use one grammar for both (`evening_motion_lights`). Confirm (proposed D-37).
 - `on_error` defaults chosen by the orchestrator (PRD §7 is silent): absent/unknown → `stop`; `retry` without a count → 3 attempts, `exponential` backoff. Confirm.
 - Deployment floors macOS 15 / Catalyst 18 (ADR 0021). PRD §3 C4's "13.1" is the HomeKit new-architecture floor, not an app target.

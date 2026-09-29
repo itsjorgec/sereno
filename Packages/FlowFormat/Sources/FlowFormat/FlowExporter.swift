@@ -49,6 +49,15 @@ public enum FlowExporter {
 
         let credentials = credentialRefs(in: flow.actions.map(\.config))
 
+        // Belt and braces for PRD §10 "Export never includes … raw device IDs": the symbolizing pass
+        // above only knows the `device_id` / `device_ids` keys, so a raw id typed anywhere else in a
+        // config (a Transform template, an HTTP body) is caught here before the document leaves.
+        for entry in actionEntries {
+            if let rawID = firstRawDeviceID(in: .object(entry.config)) {
+                throw FlowFormatError.unmappedDevice(id: rawID)
+            }
+        }
+
         return FlowDocument(
             flow: header,
             actions: actionEntries,
@@ -102,6 +111,31 @@ public enum FlowExporter {
         }
         collected[mapped.ref] = mapped.device
         return .string(DeviceReference.prefix + mapped.ref.rawValue)
+    }
+
+    // MARK: - Raw id guard
+
+    /// The first string anywhere in `value` that is shaped like a `DeviceID`
+    /// (`<backend>:<accessory>:<service>` with a known backend prefix), or `nil`.
+    public static func firstRawDeviceID(in value: JSONValue) -> String? {
+        switch value {
+        case let .string(text):
+            looksLikeRawDeviceID(text) ? text : nil
+        case let .array(elements):
+            elements.lazy.compactMap(firstRawDeviceID(in:)).first
+        case let .object(members):
+            members.values.lazy.compactMap(firstRawDeviceID(in:)).first
+        case .null, .bool, .number:
+            nil
+        }
+    }
+
+    /// Backend prefixes whose ids must never appear in an export (PRD §10, §12).
+    static let rawDeviceIDPrefixes = ["homekit:", "simulated:", "home_assistant:", "matter:"]
+
+    private static func looksLikeRawDeviceID(_ text: String) -> Bool {
+        guard rawDeviceIDPrefixes.contains(where: { text.hasPrefix($0) }) else { return false }
+        return text.split(separator: ":", omittingEmptySubsequences: false).count == 3
     }
 
     // MARK: - Credential refs
