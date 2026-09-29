@@ -45,7 +45,7 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0011 | Apache-2.0 license; no Mac App Store for MVP; dev-signed builds | Accepted | 2026-09-19 |
 | 0012 | Simple marketing site at end of MVP; open-core plus optional paid cloud services as the future business model | Accepted | 2026-09-19 |
 | 0013 | Phase 0 HTML/JS mockups before any SwiftUI canvas code | Accepted | 2026-09-19 |
-| 0014 | SQLite library choice | Proposed | 2026-09-19 |
+| 0014 | SQLite library choice — GRDB.swift | Accepted | 2026-09-28 |
 | 0015 | Canvas rendering strategy | Proposed | 2026-09-19 |
 | 0016 | Package layering and the HomeKit-import rule | Accepted | 2026-09-28 |
 | 0017 | Actor-based concurrency model | Accepted | 2026-09-28 |

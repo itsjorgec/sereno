@@ -1,5 +1,5 @@
-import Foundation
 @testable import FlowStore
+import Foundation
 import GRDB
 import Testing
 

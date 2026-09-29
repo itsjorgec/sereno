@@ -1,5 +1,5 @@
-import Foundation
 @testable import FlowStore
+import Foundation
 import GRDB
 
 /// Opens a real file database in a throwaway directory, runs `body`, then deletes the directory.

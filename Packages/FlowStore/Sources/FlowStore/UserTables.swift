@@ -99,8 +99,11 @@ public struct UserTables: Sendable {
     /// The prefix that separates user tables from engine tables in `sqlite_master`.
     public static let tableNamePrefix = "user_"
 
-    /// Column names every user table already has, which a declared column may not shadow.
-    public static let reservedColumnNames: Set<String> = ["id", "data", "created_at", "updated_at"]
+    /// Column names a declared column may not use: the four every user table already has, plus SQLite's
+    /// rowid aliases (`rowid`, `oid`, `_rowid_`), which a user column would silently shadow.
+    public static let reservedColumnNames: Set<String> = [
+        "id", "data", "created_at", "updated_at", "rowid", "oid", "_rowid_",
+    ]
 
     /// SQLite expression used for `created_at`/`updated_at` defaults: ISO-8601 with milliseconds, UTC.
     static let timestampDefault = "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
@@ -219,11 +222,11 @@ public extension UserTables {
         return try physicalNames.map { physicalName in
             let physical = try SQLIdentifier(physicalName)
             let rowCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(physical.quoted)") ?? 0
-            return UserTableInfo(
+            return try UserTableInfo(
                 name: String(physicalName.dropFirst(tableNamePrefix.count)),
                 rowCount: rowCount,
-                declaredColumns: try declaredColumns(of: physical, db: db),
-                sizeBytes: try sizeBytes(of: physical, db: db)
+                declaredColumns: declaredColumns(of: physical, db: db),
+                sizeBytes: sizeBytes(of: physical, db: db)
             )
         }
     }

@@ -44,9 +44,9 @@ struct SettingRecordTests {
             try Setting(key: "theme", value: ["mode": "dark", "accent": "blue"]).insert(db)
         }
         let (text, valid) = try await database.read { db -> (String?, Int?) in
-            (
-                try String.fetchOne(db, sql: "SELECT value FROM settings WHERE key = 'theme'"),
-                try Int.fetchOne(db, sql: "SELECT json_valid(value) FROM settings WHERE key = 'theme'")
+            try (
+                String.fetchOne(db, sql: "SELECT value FROM settings WHERE key = 'theme'"),
+                Int.fetchOne(db, sql: "SELECT json_valid(value) FROM settings WHERE key = 'theme'")
             )
         }
         #expect(text == #"{"accent":"blue","mode":"dark"}"#)
@@ -61,9 +61,9 @@ struct SettingRecordTests {
             try Setting(key: "theme", value: "dark").save(db)
         }
         let (count, value) = try await database.read { db -> (Int?, JSONValue?) in
-            (
-                try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM settings"),
-                try Setting.fetchOne(db, key: "theme")?.value
+            try (
+                Int.fetchOne(db, sql: "SELECT COUNT(*) FROM settings"),
+                Setting.fetchOne(db, key: "theme")?.value
             )
         }
         #expect(count == 1)

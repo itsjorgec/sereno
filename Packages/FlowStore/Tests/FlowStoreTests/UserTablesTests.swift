@@ -186,6 +186,11 @@ struct SQLIdentifierTests {
                 DeclaredColumn(name: "data", type: .text),
             ])
         }
+        await #expect(throws: UserTableError.reservedColumnName("rowid"), "rowid aliases cannot be shadowed") {
+            try await database.userTables.createTable("readings", columns: [
+                DeclaredColumn(name: "rowid", type: .number),
+            ])
+        }
         await #expect(throws: UserTableError.columnAlreadyExists(table: "readings", column: "temp")) {
             try await database.userTables.createTable("readings", columns: [
                 DeclaredColumn(name: "temp", type: .number),
