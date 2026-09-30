@@ -189,10 +189,15 @@ Template.renaming(_:root:to:)   String → String                       rewrites
   legitimate value), and node-graph automation users expect Liquid.
 - **Errors instead of `null` for unknown paths** — rejected by PRD §8.
 
-## Open points for Jorge (defaults apply unless he objects)
+## Decisions taken on the open points (Jorge, 2026-09-30, checkpoint (c))
 
-- `default:` also replaces empty strings/arrays/objects, not only `null`.
-- `map:`/`filter:` inner expressions cannot see the outer context.
+Both defaults were confirmed. They are recorded here with the alternatives so they can be revisited without
+re-deriving the trade-off; changing either is a small, local change.
+
+| Point | Decided | Alternatives considered | To change it |
+|---|---|---|---|
+| `default:` replaces `null`, `""`, `[]` and `{}` (Liquid behaviour) | Keep | `null` only — stricter, but `{{ trigger.name \| default: 'unnamed' }}` would pass an empty string through | `Filters.isEmpty` in `Filters.swift`, its tests, `docs/TEMPLATE.md` §6 (≈ 20 min) |
+| `map:`/`filter:` inner expressions see only the element (`item` and its keys), never the outer context | Keep for MVP | (b) fall back to outer roots when the element lacks the key — makes validation and rename guess, and a key present in some elements only would switch meaning silently; (c) an explicit `outer.` prefix inside inner expressions | Preferred path is (c): add an `outer` root to `Filters.scope(of:)` bound to the enclosing context, teach `ReferenceCollector` to collect `outer.<slug>` paths as references, extend `Template.renaming`, document in `docs/TEMPLATE.md` §6. Trigger: a dogfooded Flow that must compare every element of a list of unknown length against an outer value (the Transform `build` workaround only covers fixed-size lists) |
 
 ## Related
 

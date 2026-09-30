@@ -79,8 +79,12 @@ Rules the real component inherits from the prototype:
   layers below ~35% zoom) and dropping port labels for unconnected ports are the mitigations if real Flows
   approach the fixture's size; a typical Flow is 10–40 nodes.
 - Text is briefly soft during a zoom gesture until the re-rasterise pass runs.
-- The pan verdict is marginal (1.0–2.3% vs ≤ 1%); the component's implementation must re-run
-  `scripts/perf-canvas.sh` and land level-of-detail if it does not improve.
+- The pan verdict is marginal (1.0–2.3% vs ≤ 1%). Jorge accepted the decision on that basis on 2026-09-30
+  (checkpoint (c)) rather than (b) holding the ADR to add level-of-detail to the prototype first, or (c)
+  relaxing §11.11 to ≤ 2% at fit zoom. Binding follow-up for the real component (slice 6, DESIGN §12
+  components 1–3): implement level-of-detail below ~35% zoom (no text layers, no port labels), re-run
+  `scripts/perf-canvas.sh --runs 3` on the same machine, and record the new pan number in
+  `docs/research/`. If it still misses 1%, reopen this ADR with option (c) as the fallback.
 
 ## Alternatives considered
 

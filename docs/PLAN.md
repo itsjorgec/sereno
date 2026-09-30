@@ -54,6 +54,11 @@ Resolved 2026-09-19: PRD §3 C3 note and C4 wording (approved by Jorge, applied)
 
 Resolved 2026-09-28: D-32 (A8 timeout) and D-33 (Data tab scope) accepted; PRD §7.2 A8, §9.3 and §16 edited.
 
+Resolved 2026-09-30 (checkpoint (c), "go"): ADR 0015 accepted with the marginal pan number (level-of-detail
+and a re-measure are binding for slice 6); ADR 0022 `default:` replaces empty values; `map:`/`filter:` inner
+scope stays element-only (an `outer.` prefix is the documented way to extend it). Alternatives and the exact
+change paths are recorded in the two ADRs.
+
 
 - **Store `read` mode.** The kickoff message says the PRD was updated with a `read` mode; the committed PRD
   (§7.2 A6) has only `insert | upsert`. Proceeding with the committed text. Send the updated A6 text and I will
@@ -131,7 +136,7 @@ Design fixed by the orchestrator before delegation:
 | 2.8 | Measure both renderers on this Mac (three runs each); `docs/research/2026-09-30-canvas-rendering-prototype.md` with the tables, the JSON reports, and the qualitative notes (live-run animation fit, VoiceOver fit, code size) | Fable runs; Sonnet writes | `p1/canvas-research` | `docs/research/2026-09-30-canvas-rendering-prototype.md`, `docs/research/canvas-perf/*.json` | ☑ merged 2026-09-30; 150-line note, tables generated from the six JSON reports |
 | 2.9 | ADR 0015 decided from 2.8; losing prototype deleted; winner stays as the seed of components 1–3 (slice 6); ADR index | Fable | main | `docs/adr/0015-canvas-rendering-strategy.md`, `docs/adr/README.md`, `Packages/FlowUI/Sources/FlowUI/Canvas/Prototype/**` | ☑ 2026-09-30: `CALayer` per node accepted (zoom: 116 fps vs ≈72 fps); drawn prototype deleted |
 | 2.10 | Security review of the template engine (recursion bounds, no I/O, error messages never echo context values, `parse_json`/`format_date` inputs); final review of every branch; merge `--no-ff`; `swiftformat` on main after each merge; CI steps run locally; CHANGELOG | Fable | main | — | ☑ 2026-09-30: 253 tests green across five packages; coverage gate 100%; every CI lint step passes locally; unsigned Catalyst build green |
-| 2.11 | Checkpoint (c): report (TL;DR · shipped · blocked · decisions) and wait for Jorge | Fable | — | — | ⏸ report delivered 2026-09-30; waiting for Jorge |
+| 2.11 | Checkpoint (c): report (TL;DR · shipped · blocked · decisions) and wait for Jorge | Fable | — | — | ☑ report delivered 2026-09-30; "go" 2026-09-30 |
 
 Dependencies: 2.3 and 2.4 start when 2.1 merges; 2.8 when 2.5–2.7 merge; 2.9 after 2.8. Everything else runs in
 parallel from the start. No two tasks own a file.
@@ -149,10 +154,13 @@ parallel from the start. No two tasks own a file.
 
 ### Slices after (c) (outline; detailed rows are written when each slice starts)
 
-3. FlowEngine runner + scheduler; typed per-action configs; FlowStore records + queries; FlowFormat template validation.
+3. FlowEngine runner + scheduler; typed per-action configs; FlowStore records + queries; `JSONValue` decoder
+   depth cap (slice-2 security follow-up). FlowFormat template validation landed in slice 2.
 4. HomeKitAdapter — checkpoint (d) before the first real write. Spike (1 day): `HMAccessorySetupManager` on Catalyst 26/27 (PRD §3 C3).
 5. Actions: Condition, Transform, Delay, Send to Flow, Store, HTTP, Webhook (ADR 0020), Notify.
-6. Canvas UI port from the mockups; inspector; autocomplete; runs drawer; devices; data view.
+6. Canvas UI port from the mockups (seed: `LayerTreeRenderer`; binding: level-of-detail below ~35% zoom and a
+   `scripts/perf-canvas.sh` re-measure recorded in `docs/research/`, ADR 0015); inspector; autocomplete; runs
+   drawer; devices; data view.
 7. Export/import + mapping sheet; launch at login; menu-bar mode (macOSBridge); diagnostics export.
 8. Dogfood 2 weeks; marketing page.
 

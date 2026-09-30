@@ -8,7 +8,7 @@ once it has a first release.
 
 ## [Unreleased]
 
-### Added — Phase 1 slice 2 (2026-09-30)
+### Added — Phase 1 slice 2 (2026-09-30; checkpoint (c) passed the same day)
 
 - `FlowEngine/Template`: the PRD §8 template language as a hand-written lexer, parser and
   evaluator (ADR 0022) — `{{ }}` delimiters, paths with bracket keys, literals, the operator set
