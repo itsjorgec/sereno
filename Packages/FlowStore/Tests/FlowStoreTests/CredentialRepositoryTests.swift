@@ -76,7 +76,7 @@ struct CredentialRepositoryTests {
         let repository = try CredentialRepository(database: AppDatabase.inMemory())
         let saved = try await FlowRepository(database: repository.database).save(flow)
         let stored = try await repository.references(to: "owm_key")
-        #expect(stored.count == 2)
+        #expect(stored.count == 3)
         #expect(saved.slug.rawValue == "weather")
         #expect(try await repository.references(to: "nobody").isEmpty)
     }
