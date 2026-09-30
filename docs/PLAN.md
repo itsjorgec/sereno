@@ -233,7 +233,13 @@ gets a `#Preview`; DESIGN tokens only (`DesignTokens`, `CanvasPalette`), never l
 
 ### Open items surfaced in slice 6
 
-- (none yet)
+- `SettingsKey` (FlowStore) should gain `webhook.port`, `webhook.bind_lan`, `webhook.always_on`; 6.6 reads and writes the raw keys from `AppRuntime+UIData.swift` (`WebhookSettingsKey`). `AppRuntime.start()` should apply them itself (`reconfigureWebhook(loadWebhookConfiguration())` after start until then), and build its `WebhookServerConfiguration` from them.
+- "Run from here" (`AppRuntime.runFlow(flowID:from:)`) works without engine changes by running a copy of the Flow whose first enabled trigger feeds the chosen action, but the run history then shows the action's input as the trigger's output, `{{ trigger.* }}` and upstream slugs resolve against that input instead of the original path, and the trigger's other edges are not followed. Exact semantics need an engine seam: `RunCoordinator.start(flow:startingAt:event:path:)` carrying a seeded `path` (slug -> output) and the original trigger event, with the start action executed rather than treated as a synthetic trigger.
+- `AppRuntime.testAction` rebuilds the executor table (`testExecutors`) and the runner's error mapping because `AppRuntime.executors(...)` is private and `RunExecution.runError` is internal; expose both (an `AppRuntime` `internal` accessor, a public `RunError.init(mapping:action:)`) and delete the copies. Test has no retry, no `on_error` routing and no cancellation hook from the UI beyond task cancellation.
+- `maxConcurrentRuns` is applied only at launch (the coordinator's `RunLimiter` has no resize); the Settings › Advanced field should say "takes effect on restart" or `RunLimiter` needs `resize(_:)`.
+- `FlowValidationContext` credential scanning re-implements FlowStore's `CredentialRepository.usesCredential` and FlowServices' `CredentialPlaceholderScanner` (FlowEngine cannot import either); move the scanner to FlowEngine and have both use it. `credentials.<name>` counts only inside a `{{ }}` string here, FlowStore counts it in any string.
+- `duplicateFlow` copies a Webhook trigger's `path`, so the copy reports `duplicate_path` when enabled; the inspector should offer a new path on duplicate.
+- `createFlow` makes an empty Flow (no trigger, so `no_trigger` shows until the user adds one); add a default trigger if the design calls for one.
 
 ### Open items surfaced in slice 5
 

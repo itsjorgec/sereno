@@ -1,0 +1,416 @@
+// AppRuntime+UI — the runtime API FlowUI drives (slice 6, task 6.6): validation context, manual runs, re-run,
+// Test this action, Webhook reconfiguration, retention and settings helpers, Flow list CRUD (ADR 0027 §3,
+// DESIGN §8–§10, D-20, D-24).
+
+import DeviceKit
+import FlowEngine
+import FlowStore
+import Foundation
+
+/// Why a UI call could not proceed (in addition to ``AppRuntimeError``).
+public enum AppRuntimeUIError: Error, Sendable, Hashable {
+    /// The Flow has no enabled trigger to start a run from.
+    case noEnabledTrigger(FlowID)
+    /// `runFlow(flowID:from:)` or `testAction` named an action the Flow does not have.
+    case actionNotFound(Slug)
+    /// `rerun` named a run the store does not have.
+    case runNotFound(RunID)
+    /// `rerun` found no trigger event recorded for the run.
+    case noTriggerEvent(RunID)
+    /// A setting was given a value outside its range; the text says which.
+    case invalidValue(String)
+}
+
+/// What ``AppRuntime/testAction(flowID:actionID:input:)`` returns (D-20, D-24). Never stored as an execution.
+public struct ActionTestResult: Sendable, Hashable {
+    /// Where the input of the test came from (the sheet states it, DESIGN §9).
+    public enum InputSource: Sendable, Hashable {
+        /// The caller passed the input.
+        case provided
+        /// The action's last recorded input, from this run.
+        case lastRun(RunID)
+        /// No run recorded the action: the declared output shape of its predecessor, `"any"` leaves `null`,
+        /// with `"declared_shape": true`.
+        case declaredShape
+    }
+
+    /// The emitted event; `nil` when the action failed.
+    public var output: JSONValue?
+    /// The output port (`condition` picks `true` / `false`); `nil` when the action failed.
+    public var port: FlowEngine.Port?
+    /// The failure, as a run would have recorded it.
+    public var error: RunError?
+    /// Wall-clock time of the executor call.
+    public var durationMilliseconds: Double
+    /// The event the action received.
+    public var inputUsed: JSONValue
+    public var inputSource: InputSource
+}
+
+// MARK: - Validation
+
+public extension AppRuntime {
+    /// What `Flow.validate(context:)` needs: whether a location is stored, the credential names in the secret
+    /// store and the slugs of the stored Flows. `.unknown` while stopped.
+    func validationContext() async -> FlowValidationContext {
+        guard let system else { return .unknown }
+        let hasLocation = await (try? system.database.location()) != nil
+        let names = await (try? system.secrets.names()) ?? []
+        let flows = await (try? system.flows.allFlows()) ?? []
+        return FlowValidationContext(
+            hasLocation: hasLocation,
+            credentialNames: Set(names),
+            flowSlugs: Set(flows.map(\.slug))
+        )
+    }
+}
+
+// MARK: - Manual runs
+
+public extension AppRuntime {
+    /// The toolbar Run (DESIGN §9): starts a run of the stored Flow from its first enabled trigger with a
+    /// synthetic event — the trigger type's declared output shape, `"any"` leaves `null`, plus
+    /// `"synthetic": true`. The Flow need not be enabled. Returns at once with the queued run's id.
+    func runFlow(flowID: FlowID) async throws -> RunID {
+        let (system, flow) = try await stored(flowID)
+        let trigger = try firstTrigger(of: flow)
+        let event = Self.sample(of: trigger.type, marker: "synthetic")
+        return try await system.coordinator.start(flow: flow, trigger: trigger, event: event)
+    }
+
+    /// "Run from here" (DESIGN §5 node menu): starts a run that executes `actionSlug` and everything after it.
+    ///
+    /// The coordinator only starts runs at a trigger, whose execution is synthetic and whose output is the
+    /// event. So the run is of a copy of the Flow in which the first enabled trigger feeds `actionSlug`
+    /// directly: the event is the action's last recorded input (most recent run that executed it), else the
+    /// declared shape of its predecessor with `"synthetic": true`. Caveats, all engine-side: the trigger
+    /// execution in the run history shows that event as the trigger's output, `{{ trigger.* }}` and upstream
+    /// slugs in templates resolve against it rather than the original path, and other actions' edges from the
+    /// trigger are not followed. Choosing a trigger as `actionSlug` is the same as ``runFlow(flowID:)`` from
+    /// that trigger.
+    func runFlow(flowID: FlowID, from actionSlug: Slug) async throws -> RunID {
+        let (system, flow) = try await stored(flowID)
+        guard let action = flow.action(actionSlug) else { throw AppRuntimeUIError.actionNotFound(actionSlug) }
+        if action.isTrigger {
+            return try await system.coordinator.start(
+                flow: flow, trigger: action, event: Self.sample(of: action.type, marker: "synthetic")
+            )
+        }
+        let trigger = try firstTrigger(of: flow)
+        let event: JSONValue = if let recorded = await lastRun(of: flow, containing: action.id, in: system),
+                                  let execution = recorded.executions.last(where: { $0.actionID == action.id })
+        {
+            execution.input
+        } else {
+            declaredInput(for: action, in: flow, marker: "synthetic")
+        }
+        var detour = flow
+        detour.edges = flow.edges.filter { $0.from != trigger.slug } + [Edge(from: trigger.slug, to: action.slug)]
+        return try await system.coordinator.start(flow: detour, trigger: trigger, event: event)
+    }
+
+    /// "Re-run with this event" (DESIGN §9): a new run of the run's Flow at its current version, from the same
+    /// trigger when it still exists and is enabled (else the first enabled trigger), with a clone of the event
+    /// the original trigger received.
+    func rerun(runID: RunID) async throws -> RunID {
+        guard let system else { throw AppRuntimeError.notRunning }
+        guard let run = try await system.runs.run(id: runID) else { throw AppRuntimeUIError.runNotFound(runID) }
+        let executions = try await system.runs.executions(of: runID)
+        let original = executions.first { $0.actionID == run.triggerActionID && $0.parentExecutionID == nil }
+            ?? executions.first { $0.actionType.isTrigger && $0.parentExecutionID == nil }
+        guard let original else { throw AppRuntimeUIError.noTriggerEvent(runID) }
+        let (_, flow) = try await stored(run.flowID)
+        let trigger = try flow.actions.first { $0.id == original.actionID && $0.isTrigger && $0.enabled }
+            ?? firstTrigger(of: flow)
+        return try await system.coordinator.start(flow: flow, trigger: trigger, event: original.input)
+    }
+
+    private func stored(_ flowID: FlowID) async throws -> (RuntimeSystem, Flow) {
+        guard let system else { throw AppRuntimeError.notRunning }
+        guard let flow = try await system.flows.flow(id: flowID) else { throw AppRuntimeError.flowNotFound(flowID) }
+        return (system, flow)
+    }
+
+    private func firstTrigger(of flow: Flow) throws -> Action {
+        guard let trigger = flow.actions.first(where: { $0.isTrigger && $0.enabled }) else {
+            throw AppRuntimeUIError.noEnabledTrigger(flow.id)
+        }
+        return trigger
+    }
+}
+
+// MARK: - Test this action
+
+public extension AppRuntime {
+    /// "Test this action" (D-20, D-24; DESIGN §8): runs the action's one executor once, with a context
+    /// assembled as the runner does, and returns the result. **Test is not Run**: nothing is recorded — no
+    /// run, no execution, no events.
+    ///
+    /// Effects are real: Store writes its row, Notify shows its notification, HTTP Request sends its request,
+    /// Device Action writes the device, and Send to Flow starts a real child run of the target (in `wait`
+    /// mode the test waits for it and emits its return value). The child run is recorded like any run.
+    ///
+    /// Input: `input` when given; else the action's last recorded input; else the declared shape of its
+    /// predecessor. Context: `trigger` and the upstream slugs' outputs come from the most recent run that
+    /// executed the action (else the most recent run of the Flow, else declared shapes) — except that an input
+    /// that is provided or declared stands in for the predecessor's output, and for `trigger` when the predecessor
+    /// is a trigger; `flow`, `now`, `env`
+    /// and `credentials` (placeholders) as in a run. The action's `timeout_seconds` applies, except for Delay.
+    /// A trigger has no executor: its test output is its input. A runtime that is stopped, or a missing Flow
+    /// or action, reports an error result (`not_running`, `flow_not_found`, `action_not_found`).
+    func testAction(flowID: FlowID, actionID: ActionID, input: JSONValue? = nil) async -> ActionTestResult {
+        guard let system else { return Self.failed("not_running", "The runtime is not running.") }
+        guard let flow = try? await system.flows.flow(id: flowID) else {
+            return Self.failed("flow_not_found", "The Flow no longer exists.")
+        }
+        guard let action = flow.actions.first(where: { $0.id == actionID }) else {
+            return Self.failed("action_not_found", "The action is not in this Flow.")
+        }
+        let recorded = await lastRun(of: flow, containing: actionID, in: system)
+        let history = if let recorded {
+            recorded
+        } else {
+            await lastRun(of: flow, containing: nil, in: system)
+        }
+        let (event, source): (JSONValue, ActionTestResult.InputSource)
+        if let input {
+            (event, source) = (input, .provided)
+        } else if let recorded, let last = recorded.executions.last(where: { $0.actionID == actionID }) {
+            (event, source) = (last.input, .lastRun(recorded.run.id))
+        } else {
+            (event, source) = (declaredInput(for: action, in: flow, marker: "declared_shape"), .declaredShape)
+        }
+        let started = await clock.now
+        let run = Run(flowID: flow.id, flowVersion: flow.version, startedAt: started)
+        var context = await testContext(
+            flow: flow, action: action, run: run, history: history, system: system
+        )
+        if case .lastRun = source {} else {
+            // The event did not come from a recorded run, so it stands for what reaches the action: the
+            // predecessor's output, and the trigger's when the predecessor is the trigger.
+            for edge in flow.graph.incomingEdges(to: action.slug) {
+                guard let predecessor = flow.action(edge.from) else { continue }
+                context[predecessor.slug.rawValue] = event
+                if predecessor.isTrigger {
+                    context["trigger"] = event
+                }
+            }
+        }
+        let executionInput = ExecutionInput(
+            flow: flow, action: action, event: event, context: context, run: run, attempt: 1
+        )
+        let wall = ContinuousClock.now
+        var result = await execute(action, executionInput, system: system)
+        let elapsed = ContinuousClock.now - wall
+        result.durationMilliseconds = Double(elapsed.components.seconds) * 1000
+            + Double(elapsed.components.attoseconds) / 1e15
+        result.inputUsed = event
+        result.inputSource = source
+        return result
+    }
+}
+
+private extension AppRuntime {
+    struct RecordedRun {
+        var run: Run
+        var executions: [ActionExecution]
+    }
+
+    static func failed(_ code: String, _ message: String) -> ActionTestResult {
+        ActionTestResult(
+            output: nil,
+            port: nil,
+            error: RunError(code: code, message: message),
+            durationMilliseconds: 0,
+            inputUsed: .null,
+            inputSource: .declaredShape
+        )
+    }
+
+    /// The newest of the Flow's last 20 runs that executed `actionID` (any execution when `nil`).
+    func lastRun(of flow: Flow, containing actionID: ActionID?, in system: RuntimeSystem) async -> RecordedRun? {
+        let runs = await (try? system.runs.runs(flowID: flow.id, limit: 20)) ?? []
+        for run in runs {
+            let executions = await (try? system.runs.executions(of: run.id)) ?? []
+            if actionID.map({ id in executions.contains { $0.actionID == id } }) ?? !executions.isEmpty {
+                return RecordedRun(run: run, executions: executions)
+            }
+        }
+        return nil
+    }
+
+    /// The declared output shape of `type` as a sample event: `"any"` leaves are `null`, other leaves keep
+    /// their type name; an object also gets `marker: true`.
+    static func sample(of type: ActionType, marker: String) -> JSONValue {
+        let shape = unknownsNulled(ActionConfigs.declaredOutputShape(for: type))
+        guard case var .object(members) = shape else { return shape }
+        members[marker] = .bool(true)
+        return .object(members)
+    }
+
+    static func unknownsNulled(_ shape: JSONValue) -> JSONValue {
+        switch shape {
+        case let .string(text): text == "any" ? .null : shape
+        case let .array(elements): .array(elements.map(unknownsNulled))
+        case let .object(members): .object(members.mapValues(unknownsNulled))
+        case .null, .bool, .number: shape
+        }
+    }
+
+    /// The sample of what reaches `action`: its first predecessor's declared output, else (for a trigger or an
+    /// orphan) the Flow's first trigger's.
+    func declaredInput(for action: Action, in flow: Flow, marker: String) -> JSONValue {
+        if action.isTrigger {
+            return Self.sample(of: action.type, marker: marker)
+        }
+        if let edge = flow.graph.incomingEdges(to: action.slug).first, let source = flow.action(edge.from) {
+            return Self.sample(of: source.type, marker: marker)
+        }
+        if let trigger = flow.actions.first(where: \.isTrigger) {
+            return Self.sample(of: trigger.type, marker: marker)
+        }
+        return .null
+    }
+
+    /// The PRD §6.1 context a run would give `action` (ADR 0023 §2): upstream outputs by slug, then `trigger`,
+    /// `flow`, `now`, `env`, `credentials`.
+    func testContext(
+        flow: Flow,
+        action: Action,
+        run: Run,
+        history: RecordedRun?,
+        system: RuntimeSystem
+    ) async -> [String: JSONValue] {
+        let now = run.startedAt
+        let ancestors = Set(flow.graph.ancestors(of: action.slug))
+        var context: [String: JSONValue] = [:]
+        for slug in ancestors {
+            if let upstream = flow.action(slug) {
+                context[slug.rawValue] = Self.sample(of: upstream.type, marker: "declared_shape")
+            }
+        }
+        var trigger = flow.actions.first(where: \.isTrigger).map { Self.sample(of: $0.type, marker: "declared_shape") }
+            ?? .null
+        if let history {
+            for execution in history.executions where ancestors.contains(execution.actionSlug) {
+                if execution.status == .succeeded, let output = execution.output {
+                    context[execution.actionSlug.rawValue] = output
+                }
+            }
+            if let recorded = history.executions
+                .first(where: { $0.actionType.isTrigger && $0.parentExecutionID == nil })
+            {
+                trigger = recorded.input
+            }
+        }
+        context["trigger"] = trigger
+        context["flow"] = [
+            "name": .string(flow.name),
+            "slug": .string(flow.slug.rawValue),
+            "run_id": .string(run.id.description),
+            "started_at": .string(now.formatted(Date.ISO8601FormatStyle())),
+        ]
+        context["now"] = .string(now.formatted(Date.ISO8601FormatStyle()))
+        let environment = RuntimeEnvironment(
+            location: SettingsLocationProvider(database: system.database),
+            secrets: system.secrets
+        )
+        context["env"] = await environment.environment(at: now)
+        let names = await environment.credentialNames()
+        context["credentials"] = .object(Dictionary(
+            names.map { ($0, CredentialPlaceholder.placeholder(for: $0)) },
+            uniquingKeysWith: { first, _ in first }
+        ))
+        return context
+    }
+
+    /// One executor call under the action's timeout, mapped to a result like the runner maps an attempt.
+    func execute(_ action: Action, _ input: ExecutionInput, system: RuntimeSystem) async -> ActionTestResult {
+        func outcome(_ result: ExecutionResult?, _ error: RunError?) -> ActionTestResult {
+            ActionTestResult(
+                output: result?.output,
+                port: result?.port,
+                error: error,
+                durationMilliseconds: 0,
+                inputUsed: input.event,
+                inputSource: .provided
+            )
+        }
+        if action.isTrigger {
+            return outcome(ExecutionResult(output: input.event), nil)
+        }
+        guard let executor = testExecutors(system)[action.type] else {
+            return outcome(nil, RunError(
+                code: ActionError.RunnerCode.executorUnavailable,
+                message: "No executor is available for \(action.type.label) actions.",
+                action: action.slug
+            ))
+        }
+        let seconds = action.timeoutSeconds > 0 ? action.timeoutSeconds : Action.defaultTimeoutSeconds
+        let deadline = action.type == .delay ? nil : input.run.startedAt.addingTimeInterval(seconds)
+        do {
+            guard let result = try await Self.race(executor, input, deadline: deadline, clock: clock) else {
+                return outcome(nil, RunError(
+                    code: ActionError.RunnerCode.timeout,
+                    message: "The action did not finish within \(Int(seconds)) s.",
+                    action: action.slug
+                ))
+            }
+            return outcome(result, nil)
+        } catch {
+            return outcome(nil, Self.runError(error, action: action.slug))
+        }
+    }
+
+    /// The executors a run uses (mirrors `AppRuntime.executors(database:hub:secrets:)`, ADR 0023 §5).
+    func testExecutors(_ system: RuntimeSystem) -> ActionExecutors {
+        var executors = ActionExecutors.pure(clock: clock)
+        executors.register(StoreExecutor(database: system.database), for: .store)
+        executors.register(DeviceActionExecutor(hub: system.hub, clock: clock), for: .deviceAction)
+        executors.register(HTTPRequestExecutor(transport: transport, secrets: system.secrets), for: .httpRequest)
+        executors.register(NotifyExecutor(channels: notificationChannels), for: .notify)
+        executors.register(SendToFlowExecutor(coordinator: system.coordinator), for: .sendToFlow)
+        return executors
+    }
+
+    static func race(
+        _ executor: any ActionExecutor,
+        _ input: ExecutionInput,
+        deadline: Date?,
+        clock: any SchedulerClock
+    ) async throws -> ExecutionResult? {
+        guard let deadline else { return try await executor.execute(input) }
+        return try await withThrowingTaskGroup(of: ExecutionResult?.self, returning: ExecutionResult?.self) { group in
+            group.addTask { try await executor.execute(input) }
+            group.addTask {
+                try await clock.sleep(until: deadline)
+                return nil
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { return nil }
+            return first
+        }
+    }
+
+    /// Mirrors the runner's error mapping (`RunExecution.runError`, ADR 0023 §3), which is internal to FlowEngine.
+    static func runError(_ error: any Error, action: Slug) -> RunError {
+        switch error {
+        case let error as ActionError:
+            RunError(code: error.code, message: error.message, action: action)
+        case let error as TemplateError:
+            RunError(
+                code: ActionError.RunnerCode.templateError,
+                message: "\(error.message) (at \(error.range.start)–\(error.range.end))",
+                action: action
+            )
+        case is CancellationError:
+            RunError(code: ActionError.RunnerCode.cancelled, message: "The action was cancelled.", action: action)
+        default:
+            RunError(
+                code: ActionError.RunnerCode.executorFailed,
+                message: "The executor failed with \(type(of: error)).",
+                action: action
+            )
+        }
+    }
+}

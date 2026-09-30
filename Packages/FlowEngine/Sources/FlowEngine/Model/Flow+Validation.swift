@@ -9,9 +9,17 @@ public extension Flow {
     /// An empty result means the Flow is well formed. Errors block; warnings are advisory —
     /// notably a cycle, which PRD §7.2 A8 makes a save-time warning and a run-time hard stop.
     func validate() -> [FlowIssue] {
+        validate(context: .unknown)
+    }
+
+    /// ``validate()`` plus the checks that need knowledge from outside the Flow: whether a location is
+    /// set, which credentials exist and which other Flows exist (``FlowValidationContext``). The context
+    /// findings are all warnings and come last, in action order. With ``FlowValidationContext/unknown``
+    /// the result equals ``validate()``.
+    func validate(context: FlowValidationContext) -> [FlowIssue] {
         let flowGraph = graph
         return flowIssues() + actionIssues() + templateIssues(flowGraph) + configIssues()
-            + edgeIssues(flowGraph) + graphIssues(flowGraph)
+            + edgeIssues(flowGraph) + graphIssues(flowGraph) + contextIssues(context)
     }
 
     // MARK: - Flow level
@@ -116,11 +124,16 @@ public extension Flow {
     /// Every string containing `{{` under `value`, paired with its field path: `.key` for
     /// identifier-shaped keys (no dot at the start), `["key"]` otherwise, `[n]` for array indexes.
     private static func templateStrings(in value: JSONValue, at path: String) -> [(String, String)] {
+        stringLeaves(in: value, at: path).filter { Template.containsExpression($0.1) }
+    }
+
+    /// Every string leaf under `value` with its field path, in the order ``templateStrings(in:at:)`` uses.
+    static func stringLeaves(in value: JSONValue, at path: String) -> [(String, String)] {
         switch value {
         case let .string(text):
-            Template.containsExpression(text) ? [(path, text)] : []
+            [(path, text)]
         case let .array(elements):
-            elements.indices.flatMap { templateStrings(in: elements[$0], at: path + "[\($0)]") }
+            elements.indices.flatMap { stringLeaves(in: elements[$0], at: path + "[\($0)]") }
         case let .object(members):
             members.keys.sorted().flatMap { key in
                 let step = if ASCII.isIdentifier(key) {
@@ -128,7 +141,7 @@ public extension Flow {
                 } else {
                     "[" + JSONValue.quote(key) + "]"
                 }
-                return templateStrings(in: members[key] ?? .null, at: path + step)
+                return stringLeaves(in: members[key] ?? .null, at: path + step)
             }
         case .null, .bool, .number:
             []
@@ -143,6 +156,68 @@ public extension Flow {
         case .offPathReference: .offPathReference
         case .unresolvedRoot, .unknownPath: .unresolvedReference
         }
+    }
+
+    // MARK: - Context
+
+    /// The warnings that depend on ``FlowValidationContext``: solar schedules without a location,
+    /// credentials that do not exist and `send_to_flow` targets that do not exist.
+    private func contextIssues(_ context: FlowValidationContext) -> [FlowIssue] {
+        guard context.isKnown else { return [] }
+        var issues: [FlowIssue] = []
+        for action in actions {
+            if !context.hasLocation, action.type == .schedule,
+               let mode = action.config["mode"]?.stringValue, mode == "sunrise" || mode == "sunset"
+            {
+                issues.append(FlowIssue(
+                    severity: .warning,
+                    code: .locationRequired,
+                    message: "Action \"\(action.slug)\" runs at \(mode) but no location is set. "
+                        + "Set one in Settings › General.",
+                    action: action.slug,
+                    field: "mode"
+                ))
+            }
+            issues += credentialIssues(action, known: context.credentialNames)
+            if action.type == .sendToFlow,
+               let target = action.config["target_flow"]?.stringValue,
+               !target.isEmpty, target != slug.rawValue, !context.flowSlugs.contains(where: { $0.rawValue == target })
+            {
+                issues.append(FlowIssue(
+                    severity: .warning,
+                    code: .unknownFlow,
+                    message: "Action \"\(action.slug)\" sends to \"\(target)\", which is not a Flow in this library.",
+                    action: action.slug,
+                    field: "target_flow"
+                ))
+            }
+        }
+        return issues
+    }
+
+    private func credentialIssues(_ action: Action, known: Set<String>) -> [FlowIssue] {
+        var issues: [FlowIssue] = []
+        var reported: Set<String> = []
+        func report(_ name: String, field: String, range: SourceRange?) {
+            guard !known.contains(name), reported.insert(field + "\u{0}" + name).inserted else { return }
+            issues.append(FlowIssue(
+                severity: .warning,
+                code: .unknownCredential,
+                message: "Action \"\(action.slug)\", field \(field): no credential named \"\(name)\".",
+                action: action.slug,
+                field: field,
+                range: range
+            ))
+        }
+        if action.type == .webhook, let secret = action.config["secret"]?.stringValue, !secret.isEmpty {
+            report(secret, field: "secret", range: nil)
+        }
+        for (field, text) in Flow.stringLeaves(in: .object(action.config), at: "") where !field.isEmpty {
+            for reference in CredentialReferenceScanner.references(in: text) {
+                report(reference.name, field: field, range: reference.range)
+            }
+        }
+        return issues
     }
 
     // MARK: - Configs
