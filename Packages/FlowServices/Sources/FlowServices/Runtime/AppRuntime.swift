@@ -114,7 +114,8 @@ public actor AppRuntime {
             await system.scheduler.start()
             await system.deviceSource.start()
             state = .running
-            Self.logger.notice("runtime running flows=\(known.count, privacy: .public)")
+            let flowCount = known.count
+            Self.logger.notice("runtime running flows=\(flowCount, privacy: .public)")
         } catch {
             state = .failed(String(describing: error))
             Self.logger.error("runtime failed to start: \(String(describing: error), privacy: .public)")
