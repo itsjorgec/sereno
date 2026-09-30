@@ -14,6 +14,9 @@ import SwiftUI
 /// replaces this view with the real app shell.
 public struct RootView: View {
     @State private var preference: ThemePreference = .system
+    #if canImport(UIKit)
+        @State private var canvasRendererID = LayerTreeRenderer.identifier
+    #endif
 
     public init() {}
 
@@ -26,6 +29,9 @@ public struct RootView: View {
                 spacingSection
                 colorSection
                 categoryNodeSection
+                #if canImport(UIKit)
+                    canvasPrototypeSection
+                #endif
                 footer
             }
             .padding(DesignTokens.Spacing.sp6)
@@ -289,6 +295,35 @@ public struct RootView: View {
         .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.node))
         .tokenShadow(.node)
     }
+
+    // MARK: Canvas prototype (ADR 0015)
+
+    #if canImport(UIKit)
+        private var canvasPrototypeSection: some View {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
+                sectionTitle("Canvas prototype")
+                if let fixture = Self.canvasFixture {
+                    Picker("Renderer", selection: $canvasRendererID) {
+                        ForEach(CanvasRenderers.all.map { ($0.identifier, $0.displayName) }, id: \.0) { entry in
+                            Text(entry.1).tag(entry.0)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 420)
+                    CanvasHarnessRepresentable(.interactive(rendererID: canvasRendererID, fixture: fixture))
+                        .frame(height: 600)
+                } else {
+                    Text("Launch with scripts/perf-canvas.sh --interactive to try the canvas prototypes.")
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                }
+            }
+        }
+
+        private static var canvasFixture: URL? {
+            PerfCanvasLaunch.parse(CommandLine.arguments, environment: ProcessInfo.processInfo.environment).fixture
+        }
+    #endif
 
     // MARK: Footer — linked modules
 
