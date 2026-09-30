@@ -2,8 +2,8 @@
 
 > **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is merged and
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
-> day ("go"). Slices 3 and 4 merged 2026-09-30; checkpoint (d) is reached (this file, "Phase 1 — slice 4"):
-> the first real write and the C3 spike wait for Jorge. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> day ("go"). Slices 3 and 4 merged and checkpoint (d) passed 2026-09-30 (first real write verified). Slice 5
+> is next (this file, "Slices after"). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
@@ -177,14 +177,15 @@ checkpoint (d) with Jorge present).
 | 4.2 | `HomeKitAdapter` (Catalyst, after 4.1): `HMHomeManager` enumeration over all homes, notifications → `DeviceEvent`, reachability, re-subscribe on reload/wake, raw read/write, privacy-redacted logging, `healthSnapshot()`; `HomeKitProbe` grows into the full read-only console model | Opus | `p1/homekit-adapter` | `Packages/DeviceKit/Sources/HomeKitAdapter/**` | ☑ merged 2026-09-30; verified read-only on the real Home: 90 devices, 214 subscriptions, 81/9 reachable, connect 8 s; 12 tracker tests |
 | 4.3 | DeviceKit pure: `DeviceEventSource` (T1 conditions, debounce, only_if_changed, reconcile-by-diff → `RunCoordinator.start`) and `DeviceActionExecutor` (A2 write + verify within 5 s, `verified` flag, `latency_ms`, error codes); tests on `SimulatedBackend` + `ManualClock` | Opus | `p1/device-trigger-action` | `Packages/DeviceKit/Sources/DeviceKit/{Triggers,Executors}/**`, tests | ☑ merged 2026-09-30; 27 tests; fixed debounce window; unknown devices accepted at registration |
 | 4.4 | App probe console (after 4.2): `--homekit-probe` view listing authorization, homes, accessories, services, live values and events through `DeviceHub` + the real adapter; "Write test" button gated behind a confirmation (checkpoint (d)); the C3 `HMAccessorySetupManager` spike button; `scripts/homekit-probe.sh`; research note for the spike | Sonnet | `p1/homekit-probe` | `App/Sereno/**`, `scripts/homekit-probe.sh`, `docs/research/2026-09-30-hmaccessorysetupmanager-catalyst-spike.md` | ☑ merged 2026-09-30; read-only launch verified (67 devices after hiding informational services); write path gated by flag + typed confirmation; spike button built, result pending |
-| 4.5 | Security review (no names/values in logs, denied-permission paths, write gating), final review, merges, run the read-only probe on Jorge's Home, CHANGELOG, checkpoint (d) report | Fable | main | — | ⏸ 2026-09-30: security review done (write gated at three layers; names/values `.private` in logs; denied → `notAuthorized`); 560 tests green across five packages; gate 100%; unsigned build green; checkpoint (d) report delivered — waiting for Jorge's first write and the C3 spike result |
+| 4.5 | Security review (no names/values in logs, denied-permission paths, write gating), final review, merges, run the read-only probe on Jorge's Home, CHANGELOG, checkpoint (d) report | Fable | main | — | ☑ 2026-09-30: security review done; 560 tests green; every CI step passes locally; **checkpoint (d) passed 16:31** — Jorge's first write (Living Room "Lamp", `on_off` → true) verified twice via HomeKit notification, latency 5.3 s; live events observed; C3 spike: helper unavailable |
 
 Dependencies: 4.2 after 4.1; 4.4 after 4.2; 4.1 and 4.3 run in parallel from the start.
 
 ### Open items surfaced in slice 4
 
 - C3 spike done 2026-09-30: `HMAccessorySetupManager` exists at runtime on Catalyst 27 but its helper service does not (`NSCocoaErrorDomain 4099`); PRD §2.4 "no pairing" stands, PRD §3 C3 annotated. Re-test with the macOS 27 SDK.
-- First write attempt 2026-09-30: the write sheet dismissed itself after Continue (unexplained; the app did not crash) and the throwaway action's hyphenated slug would have hit a precondition on the actual write. Both fixed: single-stage sheet with `interactiveDismissDisabled`, console lines for every UI step, valid slugs. Awaiting Jorge's retry.
+- Probe write sheet: it still dismisses itself the moment the write starts (`ui write sheet closed` right after `write pressed`), even with `interactiveDismissDisabled`; the result lands in the console instead. Likely the Catalyst `Table` re-rendering on `devices` refresh tearing down the sheet's host. Cosmetic for the probe; the Devices view (slice 6) presents writes from its own detail panel, so fix it there.
+- Write latency on Hue lamps is ~5.3 s although the confirming notification arrives within a second: `writeValue`'s completion is slow on this bridge (the same accessories time out on baseline reads). Log the write-completion time separately and consider returning as soon as the notification confirms the value (slice 5 wiring).
 
 - `connect()` takes ~8 s on Jorge's Home because 9 reachable accessories time out on the baseline read (HomeKit code 74); move baseline reads off the connect path or give them a per-read timeout (slice 5 app wiring).
 - Thermostat target/mode, security-system state, TV/speaker controls and fan speed surface as `custom`; extend `Capability` when a Flow needs them.
