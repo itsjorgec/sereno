@@ -5,8 +5,8 @@
 # docs/PLAN.md "Phase 1 — slice 1" and docs/adr/0021-xcodegen-toolchain-deployment-floors.md).
 #
 # Jobs:
-#   packages — matrix over the five local SPM packages (FlowEngine, FlowFormat,
-#              FlowStore, DeviceKit, FlowUI); `swift build` + `swift test --parallel`
+#   packages — matrix over the six local SPM packages (FlowEngine, FlowFormat,
+#              FlowStore, DeviceKit, FlowServices, FlowUI); `swift build` + `swift test --parallel`
 #              in each package directory, independent of Xcode/Catalyst (PRD §5.1).
 #   app      — generates the Xcode project with XcodeGen from `App/project.yml` and
 #              builds the Catalyst app unsigned via `scripts/build-app.sh --no-sign`.
@@ -40,6 +40,7 @@ jobs:
           - FlowFormat
           - FlowStore
           - DeviceKit
+          - FlowServices
           - FlowUI
     steps:
       - name: Checkout

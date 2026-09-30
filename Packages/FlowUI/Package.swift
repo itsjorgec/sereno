@@ -16,6 +16,7 @@ let package = Package(
         .package(path: "../FlowFormat"),
         .package(path: "../FlowStore"),
         .package(path: "../DeviceKit"),
+        .package(path: "../FlowServices"),
     ],
     targets: [
         .target(
@@ -26,6 +27,7 @@ let package = Package(
                 "FlowStore",
                 .product(name: "DeviceKit", package: "DeviceKit"),
                 .product(name: "SimulatedBackend", package: "DeviceKit"),
+                "FlowServices",
             ],
             resources: [.process("Resources")],
             swiftSettings: [.enableUpcomingFeature("ExistentialAny")]

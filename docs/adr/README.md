@@ -57,3 +57,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0023 | Runner execution model: event trees, executor registry, run records | Accepted | 2026-09-30 |
 | 0024 | Scheduler: cron grammar, solar events, catch-up and clocks | Accepted | 2026-09-30 |
 | 0025 | HomeKit adapter: mapping, subscriptions, write verification, health, and the testing seam | Accepted | 2026-09-30 |
+| 0026 | FlowServices package: HTTP Request, Webhook listener, Notify, secrets, and the app runtime | Accepted | 2026-09-30 |

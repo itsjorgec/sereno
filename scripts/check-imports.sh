@@ -29,6 +29,7 @@ Enforces the PRD §5.1 / ADR 0016 import-layering rules across Packages/ and App
   - only DeviceKit/Sources/HomeKitAdapter may `import HomeKit`
   - FlowEngine and FlowFormat stay pure Swift (no UI/HomeKit/GRDB/Combine imports)
   - only FlowUI (of the packages) may `import SwiftUI`/`UIKit`/`AppKit`
+  - FlowServices may import Network/UserNotifications/Security but never GRDB (use FlowStore) or HomeKit
   - only App/ may `import HomeKitAdapter`
   - no `Process(`/`NSTask` (no shelling out) anywhere under Packages/ or App/
 
@@ -68,6 +69,11 @@ for dir in Packages/FlowEngine/Sources Packages/FlowFormat/Sources; do
 done
 
 # --- (iii) only FlowUI may import SwiftUI/UIKit/AppKit among the packages ---
+while IFS= read -r line; do
+  [[ -z "$line" ]] && continue
+  report "$line: FlowServices must not import GRDB directly — go through FlowStore (ADR 0026)"
+done < <(grep -rn --include='*.swift' -E '^[[:space:]]*import[[:space:]]+GRDB\b' Packages/FlowServices/Sources 2>/dev/null || true)
+
 while IFS= read -r line; do
   [[ -z "$line" ]] && continue
   file="${line%%:*}"

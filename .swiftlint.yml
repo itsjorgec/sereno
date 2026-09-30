@@ -7,6 +7,7 @@ excluded:
   - Packages/FlowFormat/.build
   - Packages/FlowStore/.build
   - Packages/DeviceKit/.build
+  - Packages/FlowServices/.build
   - Packages/FlowUI/.build
   - App/DerivedData
   - .claude

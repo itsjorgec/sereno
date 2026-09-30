@@ -1,0 +1,56 @@
+// NotificationChannel — the PRD §13 channel abstraction the Notify action sends through (ADR 0026 §4).
+
+import Foundation
+
+/// What a channel returns after a delivery attempt (PRD §7.2 A7 "Emits").
+public struct NotificationReceipt: Sendable, Hashable {
+    public var delivered: Bool
+    public var notificationID: String
+
+    public init(delivered: Bool, notificationID: String) {
+        self.delivered = delivered
+        self.notificationID = notificationID
+    }
+}
+
+/// A rendered notification, ready to deliver. Values here are already free of credential placeholders
+/// (`NotifyExecutor` refuses them, ADR 0026 §4).
+public struct NotificationContent: Sendable, Hashable {
+    public var title: String
+    public var body: String
+    /// `default`, `none`, or a sound name.
+    public var sound: String
+
+    public init(title: String, body: String, sound: String = "default") {
+        self.title = title
+        self.body = body
+        self.sound = sound
+    }
+}
+
+/// A delivery channel (PRD §13): `macos` in MVP; `push` and `ios_companion` later.
+public protocol NotificationChannel: Sendable {
+    /// The channel id as it appears in the Notify config and the emitted event (`macos`).
+    var id: String { get }
+    /// Delivers one notification. Throws when the channel cannot deliver at all (e.g. `notifications_denied`);
+    /// returns `delivered: false` when the system accepted the request but did not show it.
+    func send(_ content: NotificationContent) async throws -> NotificationReceipt
+}
+
+/// A channel that records what it was asked to send — for tests and "Test this action" (D-20: the test
+/// result shows what would have been shown).
+public actor RecordingNotificationChannel: NotificationChannel {
+    public nonisolated let id: String
+    public private(set) var sent: [NotificationContent] = []
+    private var counter = 0
+
+    public init(id: String = "macos") {
+        self.id = id
+    }
+
+    public func send(_ content: NotificationContent) -> NotificationReceipt {
+        sent.append(content)
+        counter += 1
+        return NotificationReceipt(delivered: true, notificationID: "recording-\(counter)")
+    }
+}

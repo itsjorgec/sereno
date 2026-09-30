@@ -10,4 +10,4 @@
 --semicolons never
 --stripunusedargs closure-only
 --header ignore
---exclude Packages/FlowEngine/.build,Packages/FlowFormat/.build,Packages/FlowStore/.build,Packages/DeviceKit/.build,Packages/FlowUI/.build,App/DerivedData,mockups,.claude,docs
+--exclude Packages/FlowEngine/.build,Packages/FlowFormat/.build,Packages/FlowStore/.build,Packages/DeviceKit/.build,Packages/FlowServices/.build,Packages/FlowUI/.build,App/DerivedData,mockups,.claude,docs

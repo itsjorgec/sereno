@@ -3,7 +3,7 @@
 > **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is merged and
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
 > day ("go"). Slices 3 and 4 merged and checkpoint (d) passed 2026-09-30 (first real write verified). Slice 5
-> is next (this file, "Slices after"). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> is in progress (this file, "Phase 1 — slice 5"); Jorge kept the plan order (UI is slice 6). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
@@ -180,6 +180,24 @@ checkpoint (d) with Jorge present).
 | 4.5 | Security review (no names/values in logs, denied-permission paths, write gating), final review, merges, run the read-only probe on Jorge's Home, CHANGELOG, checkpoint (d) report | Fable | main | — | ☑ 2026-09-30: security review done; 560 tests green; every CI step passes locally; **checkpoint (d) passed 16:31** — Jorge's first write (Living Room "Lamp", `on_off` → true) verified twice via HomeKit notification, latency 5.3 s; live events observed; C3 spike: helper unavailable |
 
 Dependencies: 4.2 after 4.1; 4.4 after 4.2; 4.1 and 4.3 run in parallel from the start.
+
+## Phase 1 — slice 5: HTTP Request, Webhook listener, Notify, app runtime
+
+Started 2026-09-30 after checkpoint (d) (Jorge: keep the plan order). Design: ADR 0026 — a sixth package
+`FlowServices` (← FlowEngine, FlowStore, DeviceKit) holding the executors that need system frameworks behind
+protocol seams (`SecretStore`, `NotificationChannel`, `HTTPTransport`), the Webhook listener over
+`NWListener`, the Keychain store, and `AppRuntime`, the composition of everything but HomeKit.
+
+| # | Task | Model | Branch | Files | Status |
+|---|------|-------|--------|-------|--------|
+| 5.0 | ADR 0026; `Packages/FlowServices` skeleton with the three seams and `CredentialResolver`; FlowUI depends on it; CI matrix, lint excludes, `check-imports` rule; ADR 0016 amended; this table | Fable | main | `docs/adr/0026…`, `Packages/FlowServices/**`, `.github/workflows/ci.yml`, lint configs, `scripts/check-imports.sh` | ☑ 2026-09-30 |
+| 5.1 | `HTTPRequestExecutor` + `URLSessionTransport` (redirect control, insecure TLS per request, response cap, timeout): render, resolve `$credential:` only in headers/query/string body at send time, `credential_misuse`, JSON parsing, `fail_on_status`, error codes; tests on `ScriptedTransport` and one real loopback `NWListener` | Opus | `p1/http-request` | `Packages/FlowServices/Sources/FlowServices/HTTP/**` (except `HTTPTransport.swift`), tests | ☐ |
+| 5.2 | `WebhookServer` actor over `NWListener`: HTTP/1.1 parsing with caps, routing by path, methods, constant-time secret check via `SecretStore`, `202`/`wait` (30 s), lazy start/stop, LAN opt-in; emits T3 events to a handler; tests with `URLSession` against an ephemeral loopback port | Opus | `p1/webhook-server` | `Packages/FlowServices/Sources/FlowServices/Webhook/**`, tests | ☐ |
+| 5.3 | `MacNotificationChannel` (UNUserNotificationCenter, authorization, `notifications_denied`) + `NotifyExecutor`; `KeychainSecretStore` (ADR 0019 item class) + FlowStore migration v003 credential metadata; tests on the recording channel and in-memory store | Sonnet | `p1/notify-secrets` | `Packages/FlowServices/Sources/FlowServices/{Notify,Secrets}/**` (except the seam files), `Packages/FlowStore/Sources/FlowStore/Migrations/V003*`, records, tests | ☐ |
+| 5.4 | `AppRuntime` (after 5.1–5.3): composition, launch sequence (`markInterruptedRuns`, load Flows, connect backends, register triggers), `apply(flow:)`, `wake()`, `RuntimeStatus`; verify tuning (`confirmed_by`, 1 s read-back); App wiring with `HomeKitAdapter` injected; diagnostics strip rows; `--run-fixture <file>` launch mode that imports a Flow and logs its runs; end-to-end `swift test` on `SimulatedBackend` | Opus | `p1/app-runtime` | `Packages/FlowServices/Sources/FlowServices/Runtime/**`, `Packages/DeviceKit/Sources/DeviceKit/Executors/DeviceActionExecutor.swift`, `App/Sereno/**`, tests | ☐ |
+| 5.5 | Security review (send-time-only secrets, redaction, TLS, listener caps, loopback default), final review, merges, CI steps locally, CHANGELOG, README layout; end-to-end run on Jorge's Home (Lamp changed → Notify) | Fable | main | — | ☐ |
+
+Dependencies: 5.4 after 5.1–5.3; the rest in parallel from the start.
 
 ### Open items surfaced in slice 4
 
