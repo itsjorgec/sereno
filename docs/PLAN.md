@@ -1,8 +1,8 @@
 # Sereno — Build plan
 
 > **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is merged and
-> checkpoint (b) passed 2026-09-30 ("go for slice 2"). Slice 2 is merged and checkpoint (c) is reached
-> (this file, "Phase 1 — slice 2"; the report is waiting for Jorge). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
+> day ("go"). Slice 3 is in progress (this file, "Phase 1 — slice 3"). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
@@ -140,6 +140,27 @@ Design fixed by the orchestrator before delegation:
 
 Dependencies: 2.3 and 2.4 start when 2.1 merges; 2.8 when 2.5–2.7 merge; 2.9 after 2.8. Everything else runs in
 parallel from the start. No two tasks own a file.
+
+## Phase 1 — slice 3: runner, scheduler, typed configs, run records
+
+Started 2026-09-30 after checkpoint (c). No checkpoint inside this slice; (d) comes with the first HomeKit
+write in slice 4. Design fixed by the orchestrator before delegation: ADR 0023 (event-tree runs, no joins —
+Jorge 2026-09-30; injected executors; opaque `$credential:` placeholders; error/retry/timeout rules;
+`RunStore`) and ADR 0024 (five-field cron, NOAA solar with coordinates from settings — Jorge 2026-09-30;
+catch-up max 1; injected clock). Contracts on main: `FlowEngine/Runtime/{Run,ActionExecution,RunStore,
+ActionExecutor}.swift`, `FlowEngine/Config/ActionConfig.swift`.
+
+| # | Task | Model | Branch | Files | Status |
+|---|------|-------|--------|-------|--------|
+| 3.0 | ADR 0023, ADR 0024, PRD §7.1 T2 location line, runtime + config contracts with tests, this table | Fable | main | `docs/adr/0023…`, `0024…`, `Packages/FlowEngine/Sources/FlowEngine/{Runtime,Config}/**` | ☑ 2026-09-30 |
+| 3.1 | Typed configs for all 11 types under `Config/` (Condition rules with D-17 literal typing and the 13 operators; Transform build/extract/pick; Delay `30s/5m/2h`/seconds and `until`; Store; Send to Flow; HTTP; Notify; Device Event; Device Action; Webhook; Schedule reading ADR 0024's grammar), declared output shapes, `invalid_config` issues in `Flow.validate()`, `Duration` grammar shared with the scheduler | Opus | `p1/typed-configs` | `Packages/FlowEngine/Sources/FlowEngine/Config/**` (except `ActionConfig.swift`), `Model/Flow+Validation.swift`, `Model/FlowIssue.swift`, tests | ☐ |
+| 3.2 | Runner (after 3.1): `RunCoordinator`, `FlowRunner` actor per Flow, `RunLimiter` (8), context assembly, error/retry/timeout/cancellation per ADR 0023, executors for Condition, Transform, Delay, Send to Flow; tests over the sample Flow with fake executors and `InMemoryRunStore` | Opus | `p1/runner` | `Packages/FlowEngine/Sources/FlowEngine/Runtime/**` (new files), `Executors/**`, tests | ☐ |
+| 3.3 | `Scheduler` actor: `CronExpression` parser (100% gate), interval, daily_at, `SolarCalculator` (NOAA), time zone and DST rules, `days_of_week`, catch-up, `SchedulerClock` with `ManualClock` tests | Opus | `p1/scheduler` | `Packages/FlowEngine/Sources/FlowEngine/Schedule/**`, tests, `.github/workflows/ci.yml` (gate path) | ☐ |
+| 3.4 | FlowStore: `FlowRepository` (save/load Flows, `flow_versions` keep 50), `RunRepository: RunStore` (records, runs-drawer queries, `markInterruptedRuns`, retention 30 d / 500 MB, 256 KB truncation marker), `StoreExecutor` (insert/upsert with `key_fields` unique index), migration v002 if needed, schema fixture updated | Opus | `p1/flowstore-records` | `Packages/FlowStore/**` | ☐ |
+| 3.5 | `JSONValue` decoder depth cap (64) with tests; `Fixtures/runner/*.flow.json` (fan-out, fan-in, condition branches, error port, retry) with `scripts/flow-fixtures.py check`; README status | Sonnet | `p1/runtime-fixtures` | `Packages/FlowEngine/Sources/FlowEngine/JSON/JSONValue.swift`, `Packages/FlowEngine/Tests/FlowEngineTests/JSONValueTests.swift`, `Fixtures/runner/**`, `Fixtures/README.md`, `README.md` | ☐ |
+| 3.6 | Security review (timeouts, retry bounds, depth, truncation, placeholders never resolved outside sending executors), final review of every branch, merges `--no-ff`, CI steps locally, CHANGELOG, slice report | Fable | main | — | ☐ |
+
+Dependencies: 3.2 starts when 3.1 merges; everything else runs in parallel from the start.
 
 ### Open items surfaced in slice 2 (for the checkpoint (c) report)
 

@@ -173,7 +173,7 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 - Reliability: subscription re-established on HomeKit reconnect; missed transitions during reconnect are reconciled by state diff (emit if value differs from last known).
 
 **T2. Schedule**
-- Config: `mode` (`cron` | `interval` | `daily_at` | `sunrise` | `sunset`), `expression`, `offset_minutes` (for solar), `timezone` (default system), `days_of_week` filter.
+- Config: `mode` (`cron` | `interval` | `daily_at` | `sunrise` | `sunset`), `expression`, `offset_minutes` (for solar), `timezone` (default system), `days_of_week` filter. Solar modes use the location in Settings › General (latitude/longitude, prefilled from the Mac's time zone and labelled approximate; editable by hand; a "Use my location" button fills it through CoreLocation) — 2026-09-30, ADR 0024.
 - Emits: `{ "scheduled_for", "fired_at", "mode" }`.
 - Reliability: missed schedules while app was down are *not* replayed by default (`catch_up: false` option exists, max 1 replay).
 

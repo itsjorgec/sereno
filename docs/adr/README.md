@@ -54,3 +54,5 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0020 | Webhook trigger ships in MVP, loopback by default | Accepted | 2026-09-28 |
 | 0021 | Build tooling: XcodeGen-generated project, toolchain baseline, deployment floors, Swift Testing | Accepted | 2026-09-28 |
 | 0022 | Template language: grammar, evaluation semantics, and the edit-time validation API | Accepted | 2026-09-30 |
+| 0023 | Runner execution model: event trees, executor registry, run records | Accepted | 2026-09-30 |
+| 0024 | Scheduler: cron grammar, solar events, catch-up and clocks | Accepted | 2026-09-30 |
