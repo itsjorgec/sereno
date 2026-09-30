@@ -135,6 +135,17 @@ Design fixed by the orchestrator before delegation:
 Dependencies: 2.3 and 2.4 start when 2.1 merges; 2.8 when 2.5–2.7 merge; 2.9 after 2.8. Everything else runs in
 parallel from the start. No two tasks own a file.
 
+### Open items surfaced in slice 2 (for the checkpoint (c) report)
+
+- Security follow-up (orchestrator review of 2.1): `JSONValue.init(from:)` decodes recursively with no depth
+  cap. The template engine's own recursion is bounded (ADR 0022 §1), but `parse_json` and, in slice 5, the HTTP
+  action's response parsing hand untrusted text to `JSONDecoder`; a pathological `[[[[…]]]]` could overflow the
+  stack. Fix in slice 3 alongside the runner: a depth cap (e.g. 64) in the `JSONValue` decoder, with a test.
+- `TemplateReference` / `TemplateIssue` have internal memberwise inits; FlowUI tests that need to construct
+  them (slice 6, pills) will need public inits — add when needed.
+- Autocomplete (slice 6) needs the filter list with signatures; `Filters.table` is internal today. Expose a
+  public `Template.filterSignatures` when the autocomplete lands.
+
 ### Slices after (c) (outline; detailed rows are written when each slice starts)
 
 3. FlowEngine runner + scheduler; typed per-action configs; FlowStore records + queries; FlowFormat template validation.
