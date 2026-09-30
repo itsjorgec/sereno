@@ -169,6 +169,11 @@
         }
 
         /// Console line: stderr (for `scripts/homekit-probe.sh`) and the in-app log.
+        /// A console line from the UI (sheet opened, button pressed), so a failed attempt is diagnosable from the log.
+        public func note(_ line: String) {
+            emit("ui \(line)")
+        }
+
         private func emit(_ line: String) {
             Self.writeStderr(line)
             log.append("homekit-probe: \(line)")
@@ -230,7 +235,7 @@
             -> ExecutionInput
         {
             let action = Action(
-                slug: "write-test",
+                slug: "write_test",
                 type: .deviceAction,
                 name: "Write test",
                 config: [
@@ -240,7 +245,7 @@
                     "verify": true,
                 ]
             )
-            let flow = Flow(slug: "homekit-probe-write-test", name: "HomeKit probe write test", actions: [action])
+            let flow = Flow(slug: "homekit_probe_write_test", name: "HomeKit probe write test", actions: [action])
             let run = Run(flowID: flow.id, flowVersion: flow.version, startedAt: Date())
             return ExecutionInput(flow: flow, action: action, event: .null, context: [:], run: run, attempt: 1)
         }

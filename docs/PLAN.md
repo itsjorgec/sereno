@@ -183,6 +183,9 @@ Dependencies: 4.2 after 4.1; 4.4 after 4.2; 4.1 and 4.3 run in parallel from the
 
 ### Open items surfaced in slice 4
 
+- C3 spike done 2026-09-30: `HMAccessorySetupManager` exists at runtime on Catalyst 27 but its helper service does not (`NSCocoaErrorDomain 4099`); PRD §2.4 "no pairing" stands, PRD §3 C3 annotated. Re-test with the macOS 27 SDK.
+- First write attempt 2026-09-30: the write sheet dismissed itself after Continue (unexplained; the app did not crash) and the throwaway action's hyphenated slug would have hit a precondition on the actual write. Both fixed: single-stage sheet with `interactiveDismissDisabled`, console lines for every UI step, valid slugs. Awaiting Jorge's retry.
+
 - `connect()` takes ~8 s on Jorge's Home because 9 reachable accessories time out on the baseline read (HomeKit code 74); move baseline reads off the connect path or give them a per-read timeout (slice 5 app wiring).
 - Thermostat target/mode, security-system state, TV/speaker controls and fan speed surface as `custom`; extend `Capability` when a Flow needs them.
 - `EventFanOut` in the adapter uses `OSAllocatedUnfairLock` for the multi-subscriber `events` stream (same precedent as `SimulatedBackend`); ADR 0017's no-locks rule is about engine code, note it there if it ever moves.

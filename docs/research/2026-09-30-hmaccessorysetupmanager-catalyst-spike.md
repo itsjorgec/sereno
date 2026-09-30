@@ -50,18 +50,12 @@ the `performAccessorySetupUsingRequest:completionHandler:` IMP cast to a C funct
 
 Do not press it in automated runs.
 
-## Result
+## Result (Jorge, 2026-09-30, macOS 27.0.1, Xcode 26.4 SDK)
 
-Pending — to be filled in by Jorge.
-
-Possible outcomes and what they mean for PRD §2.4 ("no device pairing"):
-
-1. **Setup UI appears and an accessory pairs** (result returned). The API works on Catalyst 27. Revisit §2.4:
-   in-app pairing becomes possible, at least as an "Add accessory" entry in the Devices view (DESIGN.md §10). Record
-   the `HMAccessorySetupResult` contents and whether the new device appears through the adapter.
-2. **Setup UI appears but fails or is cancelled** (error with a domain/code, e.g. HMErrorDomain user-cancel or a
-   setup error). The API is present and reachable; the failure reason decides. A user cancel proves availability
-   and leaves pairing feasible (treat as 1 pending a real pairing); a configuration or entitlement error means the
-   entitlements or request need work; keep §2.4 until resolved.
-3. **`unavailable`, or an immediate error such as unrecognized selector / not supported on Mac Catalyst.** The API
-   is not usable on this OS. §2.4 stands: users pair in Apple Home, Sereno reads and controls only.
+- `HMAccessorySetupManager` resolves at runtime on Mac Catalyst 27 (`setup spike: available=true`).
+- `performAccessorySetup(using:)` fails immediately with `NSCocoaErrorDomain 4099` — "Couldn't communicate
+  with a helper application": the XPC service that presents the pairing UI is not available to Catalyst
+  processes. No sheet appeared.
+- Verdict: the API surface shipped but the feature did not; outcome (b) below. PRD §2.4 "no device pairing"
+  stands; users pair in Apple Home. Re-run this spike when the macOS 27 SDK ships with Xcode (the 26.4 SDK
+  headers still mark the class `API_UNAVAILABLE(macCatalyst)`), and again at macOS 28.

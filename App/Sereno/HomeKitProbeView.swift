@@ -164,13 +164,10 @@ private struct ProbeLog: View {
 // MARK: - Write test (checkpoint (d))
 
 private struct WriteTestSheet: View {
-    private enum Stage { case configure, confirm, done }
-
     private static let supported: [Capability] = [.onOff, .brightness, .lock, .colorTemperature, .targetPosition]
 
     let probe: HomeKitProbe
     @Environment(\.dismiss) private var dismiss
-    @State private var stage = Stage.configure
     @State private var deviceID: DeviceID?
     @State private var capability = Capability.onOff
     @State private var flag = true
@@ -181,60 +178,49 @@ private struct WriteTestSheet: View {
     @State private var writing = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Write test").font(.title2.bold())
-            switch stage {
-            case .configure: configure
-            case .confirm: confirm
-            case .done: done
+        Form {
+            Section("Target") {
+                Picker("Device", selection: $deviceID) {
+                    ForEach(candidates) { Text("\($0.name) — \($0.room ?? "no room")").tag(Optional($0.id)) }
+                }
+                Picker("Capability", selection: $capability) {
+                    ForEach(capabilities, id: \.self) { Text($0.stringValue).tag($0) }
+                }
+                valueControl
+            }
+            Section {
+                Text("Checkpoint (d): this is the first write to a real accessory")
+                    .font(.headline)
+                    .foregroundStyle(.red)
+                Text("Will set \(capability.stringValue) = \(value.description) on “\(selected?.name ?? "?")”.")
+                TextField("Type the device name exactly to enable the button", text: $typedName)
+                    .textFieldStyle(.roundedBorder)
+            }
+            if !result.isEmpty {
+                Section("Result") {
+                    ScrollView { Text(result).font(.caption.monospaced()).textSelection(.enabled) }
+                        .frame(minHeight: 120)
+                }
+            }
+            HStack {
+                Button("Close") { dismiss() }
+                Spacer()
+                Button(writing ? "Writing…" : "Write to accessory") { Task { await write() } }
+                    .disabled(typedName != selected?.name || writing || deviceID == nil)
             }
         }
         .padding(24)
-        .frame(minWidth: 520, minHeight: 360, alignment: .topLeading)
-        .onAppear { deviceID = deviceID ?? candidates.first?.id }
-    }
-
-    // MARK: Stages
-
-    private var configure: some View {
-        Form {
-            Picker("Device", selection: $deviceID) {
-                ForEach(candidates) { Text("\($0.name) — \($0.room ?? "no room")").tag(Optional($0.id)) }
-            }
-            Picker("Capability", selection: $capability) {
-                ForEach(capabilities, id: \.self) { Text($0.stringValue).tag($0) }
-            }
-            valueControl
-            HStack {
-                Button("Cancel") { dismiss() }
-                Button("Continue") { stage = .confirm }.disabled(selected == nil)
-            }
+        .frame(minWidth: 560, minHeight: 460, alignment: .topLeading)
+        .interactiveDismissDisabled(true)
+        .onAppear {
+            deviceID = deviceID ?? candidates.first?.id
+            probe.note("write sheet opened candidates=\(candidates.count)")
         }
-        .onChange(of: deviceID) { _, _ in capability = capabilities.first ?? .onOff }
-    }
-
-    private var confirm: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Checkpoint (d): this is the first write to a real accessory")
-                .font(.headline)
-                .foregroundStyle(.red)
-            Text("Will set \(capability.stringValue) = \(value.description) on “\(selected?.name ?? "?")”.")
-            Text("Type the device name exactly to enable the button:").foregroundStyle(.secondary)
-            TextField(selected?.name ?? "", text: $typedName).textFieldStyle(.roundedBorder)
-            HStack {
-                Button("Back") { stage = .configure }
-                Button("Write to accessory") { Task { await write() } }
-                    .disabled(typedName != selected?.name || writing)
-            }
+        .onChange(of: deviceID) { _, _ in
+            capability = capabilities.first ?? .onOff
+            typedName = ""
         }
-    }
-
-    private var done: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Result").font(.headline)
-            ScrollView { Text(result).font(.caption.monospaced()).textSelection(.enabled) }
-            Button("Close") { dismiss() }
-        }
+        .onDisappear { probe.note("write sheet closed") }
     }
 
     @ViewBuilder private var valueControl: some View {
@@ -290,10 +276,10 @@ private struct WriteTestSheet: View {
     private func write() async {
         guard let deviceID else { return }
         writing = true
+        probe.note("write pressed device=\(deviceID) cap=\(capability.stringValue)")
         let output = await probe.writeTest(device: deviceID, capability: capability, value: value)
         result = Self.pretty(output)
         writing = false
-        stage = .done
     }
 
     private static func pretty(_ json: JSONValue) -> String {
