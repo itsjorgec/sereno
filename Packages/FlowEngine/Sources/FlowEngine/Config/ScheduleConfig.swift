@@ -22,7 +22,8 @@ public struct ScheduleConfig: ActionConfig {
         case sunset
     }
 
-    /// A `days_of_week` entry: lowercase three-letter English day names (ADR 0024 `days_of_week`).
+    /// A `days_of_week` entry: three-letter English day names, matched in any case (ADR 0024 `days_of_week`;
+    /// the mockup writes `Mon`).
     public enum Weekday: String, CaseIterable, Sendable, Hashable {
         case mon, tue, wed, thu, fri, sat, sun
     }
@@ -50,7 +51,8 @@ public struct ScheduleConfig: ActionConfig {
     public var dailyAt: TimeOfDay?
     /// Minutes added to a solar event, negative for before; 0 when absent (PRD §7.1 T2).
     public var offsetMinutes: Int
-    /// The IANA zone id; `nil` means the system zone (PRD §7.1 T2 "default system").
+    /// The IANA zone id; `nil` means the system zone (PRD §7.1 T2 "default system"), which `""` and `System`
+    /// also select.
     public var timezone: String?
     /// The days occurrences may fall on, in the schedule's zone; empty means every day (ADR 0024).
     public var daysOfWeek: [Weekday]
@@ -96,7 +98,7 @@ public struct ScheduleConfig: ActionConfig {
         }
         offsetMinutes = reader.integer("offset_minutes") ?? 0
         timezone = Self.timezone(&reader)
-        daysOfWeek = reader.choiceList("days_of_week") ?? []
+        daysOfWeek = reader.choiceList("days_of_week", ignoringCase: true) ?? []
         catchUp = reader.bool("catch_up", default: false)
     }
 
@@ -127,9 +129,10 @@ public struct ScheduleConfig: ActionConfig {
         return TimeOfDay(hour: numbers[0], minute: numbers[1])
     }
 
-    /// An IANA zone id; an empty string reads as the system zone.
+    /// An IANA zone id; `""` and `System` (any case, the inspector's default) read as the system zone.
     private static func timezone(_ reader: inout ConfigReader) -> String? {
-        guard let identifier = reader.string("timezone"), !identifier.isEmpty else { return nil }
+        guard let identifier = reader.string("timezone"), !identifier.isEmpty,
+              identifier.lowercased() != "system" else { return nil }
         guard TimeZone(identifier: identifier) != nil else {
             reader.report("timezone", "\(JSONValue.quote(identifier)) is not a known time zone identifier.")
             return nil

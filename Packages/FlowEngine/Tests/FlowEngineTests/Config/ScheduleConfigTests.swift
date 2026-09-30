@@ -82,9 +82,9 @@ struct ScheduleConfigTests {
         let zone = ConfigCheck.only(ScheduleConfig.self, ["expression": "07:00", "timezone": "Mars/Olympus"])
         #expect(zone?.field == "timezone")
         #expect(zone?.message == "\"Mars/Olympus\" is not a known time zone identifier.")
-        #expect(ConfigCheck.fields(ScheduleConfig.self, ["expression": "07:00", "days_of_week": ["Mon", "xyz"]]) == [
-            "days_of_week[0]", "days_of_week[1]",
-        ])
+        let days = ConfigCheck.only(ScheduleConfig.self, ["expression": "07:00", "days_of_week": ["Mon", "Xyz"]])
+        #expect(days?.field == "days_of_week[1]")
+        #expect(days?.message.hasSuffix("got \"Xyz\".") == true, "the message quotes the text as written")
         #expect(ConfigCheck.fields(ScheduleConfig.self, ["expression": "07:00", "days_of_week": "mon"]) == [
             "days_of_week",
         ])
@@ -93,6 +93,29 @@ struct ScheduleConfigTests {
             == "expected a boolean, got string.")
         #expect(ConfigCheck.fields(ScheduleConfig.self, ["mode": "hourly"]) == ["mode", "expression"])
         #expect(ScheduleConfig(config: ["mode": "hourly"]) == nil)
+    }
+
+    @Test("Day names match in any case: the inspector writes Mon", arguments: [
+        ("mon", ScheduleConfig.Weekday.mon), ("Mon", .mon), ("MON", .mon), ("sUn", .sun), ("Fri", .fri),
+    ])
+    func dayCase(name: String, day: ScheduleConfig.Weekday) {
+        #expect(ScheduleConfig(config: ["expression": "07:00", "days_of_week": [.string(name)]])?.daysOfWeek == [day])
+    }
+
+    @Test("Time zone: empty and System (any case) are the system zone; unknown ids are rejected", arguments: [
+        ("", true), ("System", true), ("system", true), ("SYSTEM", true), ("Asia/Tokyo", false), (
+            "Europe/Madrid",
+            false
+        ),
+    ])
+    func systemZone(text: String, isSystem: Bool) throws {
+        let decoded = try #require(ScheduleConfig(config: ["expression": "07:00", "timezone": .string(text)]))
+        #expect((decoded.timezone == nil) == isSystem)
+        if isSystem {
+            #expect(decoded.timeZone == TimeZone.current)
+        } else {
+            #expect(decoded.timeZone.identifier == text)
+        }
     }
 
     @Test("Every weekday name is lowercase three letters")

@@ -131,15 +131,20 @@ struct ConfigReader {
         return choice(value, field: path(key)) ?? fallback
     }
 
-    /// One case of a closed set of string values read from `value`, reporting on `field`.
-    mutating func choice<E: RawRepresentable & CaseIterable>(_ value: JSONValue, field: String) -> E?
+    /// One case of a closed set of string values read from `value`, reporting on `field`. With `ignoringCase`,
+    /// the text is lowercased before lookup (for sets whose raw values are all lowercase).
+    mutating func choice<E: RawRepresentable & CaseIterable>(
+        _ value: JSONValue,
+        field: String,
+        ignoringCase: Bool = false
+    ) -> E?
         where E.RawValue == String
     {
         guard let text = value.stringValue else {
             report(field: field, "expected a string, got \(value.typeName).")
             return nil
         }
-        guard let result = E(rawValue: text) else {
+        guard let result = E(rawValue: ignoringCase ? text.lowercased() : text) else {
             let options = E.allCases.map { JSONValue.quote($0.rawValue) }.joined(separator: ", ")
             report(field: field, "must be one of \(options); got \(JSONValue.quote(text)).")
             return nil
@@ -173,8 +178,8 @@ struct ConfigReader {
     }
 
     /// An array of cases of a closed set; `nil` when absent or not an array. Unknown entries are reported and
-    /// dropped.
-    mutating func choiceList<E: RawRepresentable & CaseIterable>(_ key: String) -> [E]?
+    /// dropped. `ignoringCase` as in ``choice(_:field:ignoringCase:)``.
+    mutating func choiceList<E: RawRepresentable & CaseIterable>(_ key: String, ignoringCase: Bool = false) -> [E]?
         where E.RawValue == String
     {
         guard let value = value(key) else { return nil }
@@ -184,7 +189,7 @@ struct ConfigReader {
         }
         let base = path(key)
         return elements.enumerated().compactMap { index, element in
-            choice(element, field: base + "[\(index)]")
+            choice(element, field: base + "[\(index)]", ignoringCase: ignoringCase)
         }
     }
 
