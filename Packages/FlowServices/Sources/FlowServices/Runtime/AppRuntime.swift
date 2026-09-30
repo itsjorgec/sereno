@@ -48,7 +48,11 @@ struct RuntimeSystem: Sendable {
 /// `running` (`app_restart`, ADR 0023 §4), apply retention, build the secret store, register and connect every
 /// backend, build the executors (pure + Store + Device Action + HTTP Request + Notify, ADR 0023 §5), the
 /// `RunCoordinator`, `Scheduler`, `DeviceEventSource` and `WebhookServer`, register the triggers of every enabled
-/// Flow, then start the scheduler and the device source. A trigger that cannot register is reported in
+/// Flow, then start the scheduler and the device source — and the runtime is `.running`. Backends connect in a
+/// child task started before the triggers register (HomeKit takes ~8 s on a real Home, PLAN slice 4), so
+/// `start()` never waits for them: Device Event triggers accept devices the hub does not know yet, the status
+/// reports the backends `connecting` meanwhile, and once `connectAll()` returns the device source reconciles so
+/// its triggers see the connected baseline. A trigger that cannot register is reported in
 /// ``RuntimeStatus/triggerIssues``, never thrown, and never blocks the others.
 public actor AppRuntime {
     static let logger = Logger(subsystem: "sereno.services", category: "runtime")
@@ -63,6 +67,10 @@ public actor AppRuntime {
     let onEvent: (@Sendable (RuntimeEvent) -> Void)?
 
     var system: RuntimeSystem?
+    /// `hub.connectAll()` then `deviceSource.reconcile()`, running from `start()`; `nil` once it finished.
+    var connectTask: Task<Void, Never>?
+    /// Bumped on every start so a connect task from an earlier start cannot clear a newer one.
+    var generation = 0
     var state: RuntimeStatus.State = .stopped
     /// Every stored Flow's slug and enabled flag, for counts and event lines.
     var known: [FlowID: KnownFlow] = [:]
@@ -110,6 +118,13 @@ public actor AppRuntime {
         do {
             let system = try await build()
             self.system = system
+            generation += 1
+            let generation = generation
+            connectTask = Task { [weak self] in
+                await system.hub.connectAll()
+                await system.deviceSource.reconcile()
+                await self?.didConnect(generation: generation)
+            }
             await reloadFlows()
             await system.scheduler.start()
             await system.deviceSource.start()
@@ -127,6 +142,8 @@ public actor AppRuntime {
     public func stop() async {
         guard let system else { return }
         self.system = nil
+        connectTask?.cancel()
+        connectTask = nil
         await system.webhook.stop()
         await system.scheduler.stop()
         await system.deviceSource.stop()
@@ -172,7 +189,8 @@ public actor AppRuntime {
             status.triggerIssues = issues
             guard let system else { return status }
             for backend in backends {
-                status.backendStates[backend.id] = await system.hub.backendState(backend.id)
+                let state = await system.hub.backendState(backend.id)
+                status.backendStates[backend.id] = connectTask != nil && state == .disconnected ? .connecting : state
             }
             status.deviceCount = await system.hub.devices().count
             for case let backend as any HealthReporting in backends {
@@ -222,7 +240,6 @@ public actor AppRuntime {
         for backend in backends {
             await hub.register(backend)
         }
-        await hub.connectAll()
         let store = ObservedRunStore(
             base: makeRunStore?(database) ?? runs,
             flowSlug: { [weak self] id in await self?.slug(of: id) ?? id.description },
@@ -277,6 +294,12 @@ public actor AppRuntime {
         WebhookServer(secrets: secrets, clock: clock, configuration: configuration.webhook) { [weak self] fire in
             await self?.handleWebhook(fire) ?? .failed("Sereno is shutting down.")
         }
+    }
+
+    private func didConnect(generation: Int) {
+        guard generation == self.generation else { return }
+        connectTask = nil
+        Self.logger.notice("backends connected")
     }
 
     func slug(of id: FlowID) -> String {

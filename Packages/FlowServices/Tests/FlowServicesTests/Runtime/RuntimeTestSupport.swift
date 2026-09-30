@@ -43,6 +43,36 @@ actor WakeCountingBackend: ResubscribingBackend, HealthReporting {
     }
 }
 
+/// A backend whose `connect()` sleeps on the manual clock until `connectAt`, like HomeKit's slow first connect.
+actor SlowBackend: DeviceBackend {
+    nonisolated let id = "slow"
+    nonisolated let events: AsyncStream<DeviceEvent>
+    private let clock: ManualClock
+    private let connectAt: Date
+
+    init(clock: ManualClock, connectAt: Date) {
+        self.clock = clock
+        self.connectAt = connectAt
+        events = AsyncStream { _ in }
+    }
+
+    func connect() async throws {
+        try await clock.sleep(until: connectAt)
+    }
+
+    func devices() async throws -> [Device] {
+        []
+    }
+
+    func read(_ device: DeviceID, _: Capability) async throws -> JSONValue {
+        throw DeviceError.deviceNotFound(device)
+    }
+
+    func write(_ device: DeviceID, _: Capability, _: JSONValue) async throws {
+        throw DeviceError.deviceNotFound(device)
+    }
+}
+
 /// A `RunStore` whose every write throws, for the store-failure counter.
 struct FailingRunStore: RunStore {
     struct Failure: Error {}
@@ -89,8 +119,11 @@ struct RuntimeHarness {
     let channel: RecordingNotificationChannel
     let events: EventLog
 
-    init(runStore: (@Sendable (AppDatabase) -> any RunStore)? = nil) throws {
-        let clock = ManualClock(now: Self.t0)
+    init(
+        clock: ManualClock = ManualClock(now: t0),
+        runStore: (@Sendable (AppDatabase) -> any RunStore)? = nil,
+        extraBackends: [any DeviceBackend] = []
+    ) throws {
         let backend = try SimulatedBackend(id: "homekit", snapshotData: Data(contentsOf: Self.fixture("devices.json")))
         let counter = WakeCountingBackend()
         let secrets = InMemorySecretStore()
@@ -104,7 +137,7 @@ struct RuntimeHarness {
         self.events = events
         runtime = AppRuntime(
             configuration: AppRuntimeConfiguration(webhook: WebhookServerConfiguration(port: 0)),
-            backends: [backend, counter],
+            backends: [backend, counter] + extraBackends,
             clock: clock,
             notificationChannels: [channel],
             transport: ScriptedTransport(),
@@ -112,6 +145,14 @@ struct RuntimeHarness {
             runStore: runStore,
             onEvent: { event in Task { await events.append(event) } }
         )
+    }
+
+    /// Starts the runtime and waits until no backend is still `connecting` (connect runs off the start path).
+    func start(sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        await runtime.start()
+        try await waitUntil("backends connected", sourceLocation: sourceLocation) {
+            await !runtime.status.backendStates.values.contains(.connecting)
+        }
     }
 
     /// `Fixtures/<name>` at the repository root.

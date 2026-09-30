@@ -14,7 +14,7 @@ struct AppRuntimeTests {
     @Test("start() reaches running with the backend connected and health reported")
     func startsRunning() async throws {
         let harness = try Harness()
-        await harness.runtime.start()
+        try await harness.start()
         let status = await harness.runtime.status
         #expect(status.state == .running)
         #expect(status.backendStates["homekit"] == .connected)
@@ -26,10 +26,38 @@ struct AppRuntimeTests {
         await harness.runtime.stop()
     }
 
+    @Test("start() is running before a slow backend connects; it shows connected once connect returns")
+    func startDoesNotWaitForConnect() async throws {
+        let clock = ManualClock(now: RuntimeHarness.t0)
+        let slow = SlowBackend(clock: clock, connectAt: RuntimeHarness.t0.addingTimeInterval(8))
+        let harness = try Harness(clock: clock, extraBackends: [slow])
+        await harness.runtime.start()
+        var status = await harness.runtime.status
+        #expect(status.state == .running)
+        #expect(status.backendStates["slow"] == .connecting)
+        #expect(await harness.clock.now == RuntimeHarness.t0)
+
+        // Triggers registered before the hub knows the device still fire once it connects.
+        let flow = try await harness.save(Harness.flow("early", trigger: .deviceEvent, Harness.deviceTrigger()))
+        #expect(await harness.runtime.status.registeredTriggers == ["device_event": 1])
+
+        await clock.waitForSleeper(deadline: RuntimeHarness.t0.addingTimeInterval(8))
+        await clock.advance(by: 8)
+        try await harness.waitUntil("slow backend connected") {
+            await harness.runtime.status.backendStates["slow"] == .connected
+        }
+        status = await harness.runtime.status
+        #expect(status.backendStates["homekit"] == .connected)
+        #expect(status.deviceCount > 0)
+        await harness.setTemperature(24, from: 21.3)
+        #expect(try await harness.finishedRun(of: flow.id).status == .succeeded)
+        await harness.runtime.stop()
+    }
+
     @Test("runFixture registers the device trigger; a device change runs the Flow down the true branch")
     func fixtureRunsOnDeviceChange() async throws {
         let harness = try Harness()
-        await harness.runtime.start()
+        try await harness.start()
         let mapping = DeviceMapping(devices: ["living_room_sensor": Harness.climateID.rawValue])
         let flow = try await harness.runtime.runFixture(
             url: Harness.fixture("runner/condition-branches.flow.json"),
@@ -61,7 +89,7 @@ struct AppRuntimeTests {
     @Test("a schedule trigger fires when the manual clock advances")
     func scheduleFires() async throws {
         let harness = try Harness()
-        await harness.runtime.start()
+        try await harness.start()
         let flow = try await harness.save(Harness.flow(
             "ticker",
             trigger: .schedule,
@@ -79,7 +107,7 @@ struct AppRuntimeTests {
     @Test("a webhook trigger gets a generated credential and a request starts a run (202)")
     func webhookStartsRun() async throws {
         let harness = try Harness()
-        await harness.runtime.start()
+        try await harness.start()
         let flow = try await harness.save(Harness.flow("doorbell", trigger: .webhook, ["path": "ring"]))
         let status = await harness.runtime.status
         #expect(status.registeredTriggers == ["webhook": 1])
@@ -104,7 +132,7 @@ struct AppRuntimeTests {
     @Test("wait for flow result answers 200 with the Flow's return value")
     func webhookWaitsForResult() async throws {
         let harness = try Harness()
-        await harness.runtime.start()
+        try await harness.start()
         let config: [String: JSONValue] = ["path": "ask", "secret": "hook", "respond_with": "wait for flow result"]
         try await harness.secrets.setSecret("s3cret", named: "hook")
         try await harness.save(Harness.flow("oracle", trigger: .webhook, config))
@@ -123,7 +151,7 @@ struct AppRuntimeTests {
     @Test("apply(flow:) with the Flow disabled unregisters; setEnabled re-registers and disables")
     func applyAndSetEnabled() async throws {
         let harness = try Harness()
-        await harness.runtime.start()
+        try await harness.start()
         var flow = try await harness.save(Harness.flow("warmth", trigger: .deviceEvent, Harness.deviceTrigger()))
         #expect(await harness.runtime.status.registeredTriggers == ["device_event": 1])
 
@@ -154,7 +182,7 @@ struct AppRuntimeTests {
         let harness = try Harness()
         await harness.runtime.wake()
         #expect(await harness.counter.resubscribes == 0)
-        await harness.runtime.start()
+        try await harness.start()
         await harness.runtime.wake()
         await harness.runtime.wake()
         #expect(await harness.counter.resubscribes == 2)
@@ -164,7 +192,7 @@ struct AppRuntimeTests {
     @Test("stop() aborts running runs and leaves nothing running")
     func stopLeavesNothingRunning() async throws {
         let harness = try Harness()
-        await harness.runtime.start()
+        try await harness.start()
         var flow = Harness.flow("slow", trigger: .deviceEvent, Harness.deviceTrigger())
         flow.actions[1] = Action(slug: "echo", type: .delay, name: "Wait", config: ["duration": "1h"])
         flow = try await harness.save(flow)
@@ -188,7 +216,7 @@ struct AppRuntimeTests {
     @Test("an invalid trigger config is a trigger issue and does not block the other Flows")
     func invalidTriggerIsAnIssue() async throws {
         let harness = try Harness()
-        await harness.runtime.start()
+        try await harness.start()
         var broken = try await harness.save(
             Harness.flow("broken", trigger: .schedule, ["mode": "interval", "expression": "1s"])
         )
@@ -210,7 +238,7 @@ struct AppRuntimeTests {
     @Test("store write failures are counted, and the run still completes")
     func storeWriteFailuresAreCounted() async throws {
         let harness = try Harness(runStore: { _ in FailingRunStore() })
-        await harness.runtime.start()
+        try await harness.start()
         try await harness.save(Harness.flow("unsaved", trigger: .deviceEvent, Harness.deviceTrigger()))
         await harness.setTemperature(26, from: 21.3)
         try await harness.waitUntil("the run to finish") {
