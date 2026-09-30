@@ -102,6 +102,21 @@ open App/Sereno.xcodeproj                   # work in Xcode
 `App/Sereno.xcodeproj` is generated and gitignored. `App/project.yml` is the
 source of truth — edit the YAML and regenerate, never the project file.
 
+#### HomeKit probe
+
+```bash
+scripts/homekit-probe.sh                # signed build, launch the read-only HomeKit console, tail the log
+scripts/homekit-probe.sh --allow-write  # additionally enable the confirmed "Write test..." button
+```
+
+The probe (`--homekit-probe`) lists authorization, health, every device with live state, and live events from the
+real HomeKit adapter. It is read-only by default and the Write test button is hidden. With `--allow-write` (the app
+flag is `--homekit-probe-allow-write`) the button opens a sheet that writes one value to a real accessory only after
+you type the device name exactly (checkpoint (d)). "Try accessory setup (C3 spike)" calls `HMAccessorySetupManager`
+on Catalyst 27 and logs the outcome; see `docs/research/2026-09-30-hmaccessorysetupmanager-catalyst-spike.md`. The
+script launches the app through `open` (required for the HomeKit permission) and logs to
+`/tmp/sereno-homekit-probe.log`.
+
 ### Troubleshooting
 
 - **`Entitlement com.apple.developer.homekit not found and could not be included
