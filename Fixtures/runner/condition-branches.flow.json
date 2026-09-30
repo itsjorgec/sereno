@@ -1,0 +1,125 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "runner_condition_branches",
+    "name": "Runner: condition branches",
+    "description": "Condition routes to exactly one of the true/false ports.",
+    "tags": [
+      "runner-fixture"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "sensor_reading",
+      "type": "device_event",
+      "name": "Sensor reading",
+      "config": {
+        "device_id": "$device.living_room_sensor",
+        "capability": "temperature",
+        "condition": "changed",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "notes": "Run twice: value 75 and value 60.",
+      "position": {
+        "x": 40,
+        "y": 60
+      }
+    },
+    {
+      "slug": "is_hot",
+      "type": "condition",
+      "name": "Hot?",
+      "config": {
+        "match": "all",
+        "rules": [
+          {
+            "left": "{{ trigger.value }}",
+            "operator": ">=",
+            "right": "70"
+          }
+        ],
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Trigger value 75 -> result true, emits on the true port only. Value 60 -> false port only. Emits {result, rules[]}.",
+      "position": {
+        "x": 380,
+        "y": 60
+      }
+    },
+    {
+      "slug": "when_hot",
+      "type": "transform",
+      "name": "When hot",
+      "config": {
+        "mode": "build",
+        "template": {
+          "branch": "true",
+          "value": "{{ trigger.value }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Runs only when the condition result is true.",
+      "position": {
+        "x": 720,
+        "y": 60
+      }
+    },
+    {
+      "slug": "when_cool",
+      "type": "transform",
+      "name": "When cool",
+      "config": {
+        "mode": "build",
+        "template": {
+          "branch": "false",
+          "value": "{{ trigger.value }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Runs only when the condition result is false.",
+      "position": {
+        "x": 40,
+        "y": 200
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "is_hot"
+    },
+    {
+      "from": "is_hot",
+      "port": "true",
+      "to": "when_hot"
+    },
+    {
+      "from": "is_hot",
+      "port": "false",
+      "to": "when_cool"
+    }
+  ],
+  "device_refs": {
+    "living_room_sensor": {
+      "type": "sensor",
+      "capabilities": [
+        "temperature",
+        "motion"
+      ],
+      "hint": "Living Room Sensor"
+    }
+  },
+  "credential_refs": [],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

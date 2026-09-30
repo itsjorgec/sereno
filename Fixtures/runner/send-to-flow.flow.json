@@ -1,0 +1,97 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "runner_send_to_flow",
+    "name": "Runner: send to flow (parent)",
+    "description": "Parent waits for the child Flow's Return value.",
+    "tags": [
+      "runner-fixture"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "sensor_reading",
+      "type": "device_event",
+      "name": "Sensor reading",
+      "config": {
+        "device_id": "$device.living_room_sensor",
+        "capability": "temperature",
+        "condition": "changed",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "notes": "Test injects a trigger event with value 75.",
+      "position": {
+        "x": 40,
+        "y": 60
+      }
+    },
+    {
+      "slug": "call_child",
+      "type": "send_to_flow",
+      "name": "Call child",
+      "config": {
+        "target_flow": "runner_send_to_flow_child",
+        "mode": "wait",
+        "payload": {
+          "reading": "{{ trigger.value }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 30
+      },
+      "notes": "Wait mode: emits the child's Return output (the child's summarize action, {reading: 75}). Test registers the child under slug runner_send_to_flow_child.",
+      "position": {
+        "x": 380,
+        "y": 60
+      }
+    },
+    {
+      "slug": "use_result",
+      "type": "transform",
+      "name": "Use result",
+      "config": {
+        "mode": "build",
+        "template": {
+          "child_reading": "{{ call_child.reading }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Expect child_reading == 75 (trigger value 75 passed through the child).",
+      "position": {
+        "x": 720,
+        "y": 60
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "call_child"
+    },
+    {
+      "from": "call_child",
+      "port": "default",
+      "to": "use_result"
+    }
+  ],
+  "device_refs": {
+    "living_room_sensor": {
+      "type": "sensor",
+      "capabilities": [
+        "temperature",
+        "motion"
+      ],
+      "hint": "Living Room Sensor"
+    }
+  },
+  "credential_refs": [],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}
