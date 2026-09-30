@@ -1,0 +1,187 @@
+import DeviceKit
+import FlowEngine
+import Foundation
+import Testing
+
+/// DeviceActionExecutor on DeviceHub + SimulatedBackend/ScriptedBackend + ManualClock (PRD §7.2 A2, ADR 0025 §4).
+@Suite("DeviceActionExecutor", .timeLimit(.minutes(1)))
+struct DeviceActionExecutorTests {
+    typealias Fix = ExecutorFixture
+
+    static func expectError(
+        _ code: String,
+        _ executor: DeviceActionExecutor,
+        _ config: [String: JSONValue],
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        do {
+            _ = try await executor.execute(Fix.input(config))
+            Issue.record("Expected \(code)", sourceLocation: sourceLocation)
+        } catch let error as ActionError {
+            #expect(error.code == code, sourceLocation: sourceLocation)
+        } catch {
+            Issue.record("Unexpected \(error)", sourceLocation: sourceLocation)
+        }
+    }
+
+    // MARK: - Verified writes
+
+    @Test("a write confirmed by its stateChanged event is verified at once")
+    func verifiedByEvent() async throws {
+        let hub = try await Fix.fixtureHub()
+        let clock = ManualClock(now: Fix.t0)
+        let executor = DeviceActionExecutor(hub: hub, clock: clock)
+        let result = try await executor.execute(Fix.input(Fix.config(Fix.lampID, "brightness", 30)))
+        #expect(result.port == .default)
+        #expect(result.output == [
+            "device": [
+                "id": .string(Fix.lampID.rawValue), "name": "Living Room Lamp", "room": "Living Room", "type": "light",
+            ],
+            "capability": "brightness",
+            "requested_value": 30,
+            "confirmed_value": 30,
+            "verified": true,
+            "latency_ms": 0,
+        ])
+        #expect(try await hub.read(Fix.lampID, .brightness) == 30)
+    }
+
+    @Test("the value is rendered from the context")
+    func rendersValue() async throws {
+        let hub = try await Fix.fixtureHub()
+        let executor = DeviceActionExecutor(hub: hub, clock: ManualClock(now: Fix.t0))
+        let input = Fix.input(Fix.config(Fix.lampID, "brightness", "{{ level }}"), context: ["level": 42])
+        let result = try await executor.execute(input)
+        #expect(result.output["requested_value"] == 42)
+        #expect(result.output["verified"] == true)
+    }
+
+    @Test("with no event, the executor reads back after the verify timeout")
+    func verifiedByReadBack() async throws {
+        let hub = await Fix.scriptedHub(.silent)
+        let clock = ManualClock(now: Fix.t0)
+        let executor = DeviceActionExecutor(hub: hub, clock: clock)
+        let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
+        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(5))
+        await clock.advance(by: 5)
+        let output = try await task.value.output
+        #expect(output["confirmed_value"] == 80)
+        #expect(output["verified"] == true)
+        #expect(output["latency_ms"] == 5000)
+    }
+
+    @Test("a read-back mismatch is verified: false, not an error")
+    func mismatchByReadBack() async throws {
+        let hub = await Fix.scriptedHub(.stubborn)
+        let clock = ManualClock(now: Fix.t0)
+        let executor = DeviceActionExecutor(hub: hub, clock: clock)
+        let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
+        await clock.waitForSleeper()
+        await clock.advance(by: 5)
+        let output = try await task.value.output
+        #expect(output["requested_value"] == 80)
+        #expect(output["confirmed_value"] == 10)
+        #expect(output["verified"] == false)
+    }
+
+    @Test("a confirming event with another value is verified: false; a numeric string still verifies")
+    func confirmationByEvent() async throws {
+        let executor = await DeviceActionExecutor(hub: Fix.scriptedHub(.echo(55)), clock: ManualClock(now: Fix.t0))
+        let mismatch = try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))).output
+        #expect(mismatch["confirmed_value"] == 55)
+        #expect(mismatch["verified"] == false)
+
+        let loose = await DeviceActionExecutor(hub: Fix.scriptedHub(.echo("80")), clock: ManualClock(now: Fix.t0))
+        let matched = try await loose.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))).output
+        #expect(matched["verified"] == true)
+    }
+
+    @Test("verify: false writes without waiting")
+    func verifyFalse() async throws {
+        let hub = await Fix.scriptedHub(.silent)
+        let clock = ManualClock(now: Fix.t0)
+        let executor = DeviceActionExecutor(hub: hub, clock: clock)
+        var config = Fix.config(Fix.quietID, "brightness", 70)
+        config["verify"] = false
+        config["transition_ms"] = 400
+        let output = try await executor.execute(Fix.input(config)).output
+        #expect(output["confirmed_value"] == .null)
+        #expect(output["verified"] == false)
+        #expect(output["latency_ms"] == 0)
+        #expect(await clock.sleeperDeadlines.isEmpty)
+        #expect(try await hub.read(Fix.quietID, .brightness) == 70)
+    }
+
+    @Test("cancelling the run during the verify wait throws CancellationError")
+    func cancellationDuringWait() async throws {
+        let hub = await Fix.scriptedHub(.silent)
+        let clock = ManualClock(now: Fix.t0)
+        let executor = DeviceActionExecutor(hub: hub, clock: clock)
+        let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
+        await clock.waitForSleeper()
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+
+    // MARK: - Errors
+
+    @Test("unreachable, not writable, invalid value, unknown device, unsupported capability, bad config")
+    func errors() async throws {
+        let executor = try await DeviceActionExecutor(hub: Fix.fixtureHub(), clock: ManualClock(now: Fix.t0))
+        await Self.expectError("device_unreachable", executor, Fix.config(Fix.humidifierID, "on_off", true))
+        await Self.expectError("capability_not_writable", executor, Fix.config(Fix.motionID, "motion", true))
+        await Self.expectError("invalid_value", executor, Fix.config(Fix.lampID, "brightness", 150))
+        await Self.expectError("invalid_value", executor, Fix.config(Fix.lampID, "brightness", "30"))
+        let unknown = DeviceID(backend: "homekit", accessory: "nope", service: "nope")
+        await Self.expectError("device_not_found", executor, Fix.config(unknown, "on_off", true))
+        await Self.expectError("unsupported_capability", executor, Fix.config(Fix.motionID, "brightness", 10))
+        await Self.expectError("invalid_config", executor, ["device_id": .string(Fix.lampID.rawValue)])
+        await Self.expectError("invalid_config", executor, Fix.config(Fix.lampID, "warp", 1))
+        let malformed: [String: JSONValue] = ["device_id": "lamp", "capability": "on_off", "value": true]
+        await Self.expectError("invalid_config", executor, malformed)
+    }
+
+    @Test("a backend DeviceError maps to its code")
+    func backendErrorMaps() async {
+        let failure = DeviceError.backendUnavailable(backend: "quiet", reason: "offline")
+        let executor = await DeviceActionExecutor(
+            hub: Fix.scriptedHub(.failing(failure)),
+            clock: ManualClock(now: Fix.t0)
+        )
+        await Self.expectError("backend_unavailable", executor, Fix.config(Fix.quietID, "on_off", false))
+    }
+
+    // MARK: - device_ids[]
+
+    @Test("device_ids[] writes in order and emits results")
+    func multipleDevices() async throws {
+        let hub = try await Fix.fixtureHub()
+        let executor = DeviceActionExecutor(hub: hub, clock: ManualClock(now: Fix.t0))
+        let config: [String: JSONValue] = [
+            "device_ids": [.string(Fix.lampID.rawValue), .string(Fix.kitchenID.rawValue)],
+            "capability": "brightness",
+            "value": 25,
+        ]
+        let output = try await executor.execute(Fix.input(config)).output
+        let results = try #require(output["results"]?.arrayValue)
+        #expect(results.map { $0["device"]?["id"] } == [.string(Fix.lampID.rawValue), .string(Fix.kitchenID.rawValue)])
+        #expect(results.allSatisfy { $0["verified"] == true })
+        #expect(try await hub.read(Fix.kitchenID, .brightness) == 25)
+    }
+
+    @Test("device_ids[] stops at the first error")
+    func multipleDevicesStopOnError() async throws {
+        let hub = try await Fix.fixtureHub()
+        let executor = DeviceActionExecutor(hub: hub, clock: ManualClock(now: Fix.t0))
+        let config: [String: JSONValue] = [
+            "device_ids": [
+                .string(Fix.lampID.rawValue), .string(Fix.humidifierID.rawValue), .string(Fix.tvPlugID.rawValue),
+            ],
+            "capability": "on_off",
+            "value": false,
+        ]
+        await Self.expectError("device_unreachable", executor, config)
+        #expect(try await hub.read(Fix.lampID, .onOff) == false)
+        #expect(try await hub.read(Fix.tvPlugID, .onOff) == true)
+    }
+}
