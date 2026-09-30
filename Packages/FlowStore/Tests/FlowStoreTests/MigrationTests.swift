@@ -2,9 +2,10 @@
 import GRDB
 import Testing
 
-@Suite("Migrations v001_engine_tables + v002_run_tree")
+@Suite("Migrations v001 through v003")
 struct MigrationTests {
-    /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them.
+    /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them and v003 to
+    /// `credentials`.
     static let expectedTables: [(name: String, columns: [String])] = [
         ("flows", [
             "id", "slug", "name", "description", "enabled", "version", "created_at", "updated_at", "tags",
@@ -27,7 +28,7 @@ struct MigrationTests {
             "id", "backend", "name", "room", "type", "capabilities", "last_seen", "reachable",
         ]),
         ("device_state_log", ["id", "device_id", "capability", "value", "observed_at"]),
-        ("credentials", ["name", "keychain_ref"]),
+        ("credentials", ["name", "keychain_ref", "kind", "created_at", "last_used_at", "note"]),
         ("settings", ["key", "value"]),
     ]
 
@@ -129,6 +130,10 @@ struct MigrationTests {
     @Test("the migrator never erases a user's database on schema change (PRD §9.2)")
     func neverErases() {
         #expect(SchemaMigrator.migrator.eraseDatabaseOnSchemaChange == false)
-        #expect(SchemaMigrator.migrator.migrations == ["v001_engine_tables", "v002_run_tree"])
+        #expect(SchemaMigrator.migrator.migrations == [
+            "v001_engine_tables",
+            "v002_run_tree",
+            "v003_credential_metadata",
+        ])
     }
 }

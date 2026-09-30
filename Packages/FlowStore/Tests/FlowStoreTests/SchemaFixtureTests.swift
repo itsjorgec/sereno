@@ -22,13 +22,13 @@ struct SchemaFixtureTests {
         return queue
     }
 
-    @Test("a freshly migrated database matches the committed schema-v2.sql dump")
+    @Test("a freshly migrated database matches the committed schema-v3.sql dump")
     func schemaMatchesFixture() async throws {
         let database = try AppDatabase.inMemory()
         let dump = try await database.read { db in
             try SchemaMigrator.canonicalSchemaDump(db)
         }
-        #expect(try dump == (Self.fixture("schema-v2")), "Schema drifted from the fixture. If intended, update it.")
+        #expect(try dump == (Self.fixture("schema-v3")), "Schema drifted from the fixture. If intended, update it.")
     }
 
     @Test("a database migrated up to v001 still matches the frozen schema-v1.sql dump")
@@ -40,11 +40,12 @@ struct SchemaFixtureTests {
         #expect(try dump == (Self.fixture("schema-v1")))
     }
 
-    @Test("v001 → v002 applies to a database created at v001, and its rows survive (PRD §9.2)")
+    @Test("v001 → head applies to a database created at v001, and its rows survive (PRD §9.2)")
     func upgradeFromV1() async throws {
         let queue = try Self.database(upTo: "v001_engine_tables")
         try await queue.write { db in
             try Fixtures.insertFlowWithOneAction(db)
+            try db.execute(sql: "INSERT INTO credentials (name, keychain_ref) VALUES ('legacy', NULL)")
             try db.execute(sql: """
             INSERT INTO action_executions (id, run_id, action_id, status, input, started_at)
             VALUES ('exec-1', 'run-1', 'action-1', 'succeeded', '{"a":1}', '2026-09-28T10:00:00.000Z')
@@ -54,12 +55,13 @@ struct SchemaFixtureTests {
 
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 2)
+        #expect(try await database.schemaVersion() == 3)
         let dump = try await database.read { db in
             try SchemaMigrator.canonicalSchemaDump(db)
         }
-        #expect(try dump == (Self.fixture("schema-v2")))
+        #expect(try dump == (Self.fixture("schema-v3")))
 
+        #expect(try await CredentialRepository(database: database).all().map(\.name) == ["legacy"])
         let execution = try await database.read { db -> [String?] in
             let row = try Row.fetchOne(db, sql: """
             SELECT input, action_slug, action_type, parent_execution_id, port FROM action_executions
@@ -77,6 +79,29 @@ struct SchemaFixtureTests {
         }
         #expect(run.0 == 0)
         #expect(run.1 == nil)
+    }
+
+    @Test("v002 → v003 keeps credential rows and defaults the new columns (ADR 0026 §5)")
+    func upgradeFromV2() async throws {
+        let queue = try Self.database(upTo: "v002_run_tree")
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v2")))
+        try await queue.write { db in
+            try db.execute(sql: "INSERT INTO credentials (name, keychain_ref) VALUES ('owm_key', x'0102')")
+        }
+        try SchemaMigrator.migrator.migrate(queue)
+        let database = AppDatabase(writer: queue)
+        #expect(try await database.schemaVersion() == 3)
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v3")))
+        let record = try #require(await CredentialRepository(database: database).credential(named: "owm_key"))
+        #expect(record.keychainRef == Data([1, 2]))
+        #expect(record.kind == .custom)
+        #expect(record.createdAt == nil)
+        #expect(record.lastUsedAt == nil)
+        #expect(record.note == nil)
+    }
+
+    private static func fixtureDump(of queue: DatabaseQueue) throws -> String {
+        try queue.read { db in try SchemaMigrator.canonicalSchemaDump(db) }
     }
 
     @Test("the dump excludes implicit indexes, which have no SQL text")
