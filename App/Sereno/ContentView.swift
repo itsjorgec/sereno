@@ -77,6 +77,8 @@ struct ContentView: View {
             if HomeKitProbe.isRequested {
                 fact("HomeKit authorization", probe.authorization, healthy: probe.authorization.contains("authorized"))
                 fact("HomeKit homes", probe.homeSummary)
+                fact("HomeKit devices", probe.deviceSummary)
+                fact("HomeKit health", probe.healthSummary)
             }
         }
     }
