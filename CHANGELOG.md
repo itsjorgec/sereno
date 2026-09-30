@@ -8,6 +8,21 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — Phase 1 slice 5 (2026-09-30)
+
+- `FlowServices`, a sixth package (ADR 0026) for the executors that need system frameworks, behind
+  testable seams: `HTTPRequestExecutor` over `URLSessionTransport` (credentials resolved only at send time
+  in header values, query values and string bodies; separate strict and insecure-TLS sessions; header
+  injection guard; 10 MB response cap), `WebhookServer` over `NWListener` (loopback `127.0.0.1:8642` by
+  default, hand-parsed HTTP/1.1 with body and header caps, constant-time secret check, `202`/`wait` modes,
+  32-connection cap), `NotifyExecutor` with `MacNotificationChannel`, `KeychainSecretStore` per ADR 0019,
+  and `AppRuntime`, the composition of engine, stores, device hub, scheduler, listener and executors that
+  the app starts at launch.
+- FlowStore migration v003: credential metadata (`kind`, `created_at`, `last_used_at`, `note`) and a
+  `CredentialRepository` with the delete guard's reference scan.
+- Device Action verify tuning: an early read-back at 1 s while still listening for the notification, and
+  `confirmed_by` in the emitted event.
+
 ### Added — Phase 1 slice 4 (2026-09-30)
 
 - `HomeKitAdapter` (ADR 0025): a `@MainActor` bridge owns `HMHomeManager` and every HomeKit delegate; the
