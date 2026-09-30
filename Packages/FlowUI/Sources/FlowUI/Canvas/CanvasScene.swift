@@ -115,7 +115,8 @@ public struct CanvasScene: Sendable, Hashable {
     public var nodeIndex: [Slug: Int]
     /// Grid index over node frames; ids are indexes into `nodes`.
     public var nodeSpatialIndex: CanvasSpatialIndex
-    /// Grid index over edge bounds; ids are indexes into `edges`.
+    /// Grid index over edge bounds; ids are indexes into `edges`. Both indexes describe the scene as built:
+    /// a renderer that moves nodes keeps its own current geometry and indexes.
     public var edgeSpatialIndex: CanvasSpatialIndex
 
     public init(nodes: [CanvasNode], edges: [CanvasEdge]) {
