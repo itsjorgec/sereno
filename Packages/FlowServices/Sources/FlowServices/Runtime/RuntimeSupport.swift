@@ -1,0 +1,57 @@
+// RuntimeSupport — the adapters AppRuntime builds over FlowStore: the Flow provider, the run environment and
+// the schedule location (ADR 0023 §2, §4; ADR 0024; ADR 0026 §6).
+
+import FlowEngine
+import FlowStore
+import Foundation
+
+/// The runner's Flow library over `FlowRepository` (Send to Flow looks Flows up by slug, ADR 0023 §4).
+struct RepositoryFlowProvider: FlowProvider {
+    let repository: FlowRepository
+
+    func flow(slug: Slug) async throws -> Flow? {
+        try await repository.flow(slug: slug)
+    }
+
+    func flow(id: FlowID) async throws -> Flow? {
+        try await repository.flow(id: id)
+    }
+}
+
+/// The Settings › General location for solar schedules (ADR 0024); a read error counts as "no location".
+struct SettingsLocationProvider: ScheduleLocationProvider {
+    let database: AppDatabase
+
+    func location() async -> ScheduleLocation? {
+        guard let value = try? await database.location() else { return nil }
+        return ScheduleLocation(latitude: value.latitude, longitude: value.longitude)
+    }
+}
+
+/// `env` and credential names for every run context (PRD §6.1, ADR 0023 §2): `timezone` is the Mac's zone;
+/// `sunrise`/`sunset` are today's, from `SolarCalculator` and the Settings location, ISO-8601 in that zone,
+/// or `null` without a location or on a polar day; credential names come from the `SecretStore`.
+struct RuntimeEnvironment: RunEnvironment {
+    let location: any ScheduleLocationProvider
+    let secrets: any SecretStore
+    var timeZone: @Sendable () -> TimeZone = { TimeZone.current }
+
+    func environment(at now: Date) async -> JSONValue {
+        let zone = timeZone()
+        var sunrise = JSONValue.null
+        var sunset = JSONValue.null
+        if let place = await location.location() {
+            let solar = SolarCalculator()
+            let style = Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: zone)
+            let rise = solar.sunrise(on: now, latitude: place.latitude, longitude: place.longitude, in: zone)
+            let set = solar.sunset(on: now, latitude: place.latitude, longitude: place.longitude, in: zone)
+            sunrise = rise.map { .string($0.formatted(style)) } ?? .null
+            sunset = set.map { .string($0.formatted(style)) } ?? .null
+        }
+        return ["timezone": .string(zone.identifier), "sunrise": sunrise, "sunset": sunset]
+    }
+
+    func credentialNames() async -> [String] {
+        await (try? secrets.names()) ?? []
+    }
+}

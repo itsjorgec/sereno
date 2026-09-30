@@ -1,7 +1,8 @@
 // ContentView.swift — temporary Phase 1 skeleton window.
 //
 // This view is scaffolding: a launch-diagnostics strip that proves the platform
-// constraints hold (PRD §3 C1: `.mac` idiom; the AppKit bridge loads), above
+// constraints hold (PRD §3 C1: `.mac` idiom; the AppKit bridge loads), the
+// AppRuntime's facts (RuntimeFactsView, ADR 0026 §6), above
 // `FlowUI.RootView`, which at checkpoint (b) is the design-token gallery and
 // later becomes the real app shell (PRD §11, DESIGN.md §12).
 
@@ -42,6 +43,11 @@ struct ContentView: View {
                 footer
             }
             .padding(20)
+            if let observer = RuntimeHost.shared?.observer {
+                Divider()
+                RuntimeFactsView(observer: observer)
+                    .padding(20)
+            }
             Divider()
             RootView()
         }

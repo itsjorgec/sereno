@@ -3,6 +3,7 @@
 // Phase 1 skeleton: bring up a window, load the AppKit bridge, and record enough
 // launch facts to prove the two platform constraints that matter — that we run
 // with the `.mac` idiom, and that macOSBridge.bundle loads inside this process.
+// The app delegate also starts the AppRuntime (RuntimeHost.swift, ADR 0026 §6).
 
 import FlowUI
 import HomeKitAdapter
@@ -70,6 +71,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// NSStatusItem, which must outlive this method.
     private var bridge: (any MacBridgeProtocol)?
 
+    /// The running system; `nil` in the `--homekit-probe` and `--perf-canvas` modes (ADR 0026 §6).
+    private var runtimeHost: RuntimeHost?
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -80,7 +84,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let summary = "idiom=\(diagnostics.idiom) interface=\(diagnostics.catalystInterface) "
             + "bridgeLoaded=\(diagnostics.bridgeLoaded)"
         Self.logger.notice("launch \(summary, privacy: .public)")
+        runtimeHost = RuntimeHost.launch()
         return true
+    }
+
+    /// Stops the runtime (listener, scheduler, device source, running runs, hub; ADR 0026 §6). The process may
+    /// exit before every step lands; runs it leaves `running` are marked `app_restart` at the next launch.
+    func applicationWillTerminate(_: UIApplication) {
+        guard let runtimeHost else { return }
+        Task { await runtimeHost.stop() }
     }
 
     /// Loads Sereno.app/Contents/PlugIns/macOSBridge.bundle and calls

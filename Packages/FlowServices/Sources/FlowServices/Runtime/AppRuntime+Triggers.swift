@@ -1,0 +1,214 @@
+// AppRuntime+Triggers — registering each enabled Flow's triggers with its source, and starting runs from their
+// fires (PRD §7.1 T1–T3; ADR 0023 §5, ADR 0024, ADR 0025 §3, ADR 0026 §3, §6).
+
+import DeviceKit
+import FlowEngine
+import FlowFormat
+import FlowStore
+import Foundation
+
+public extension AppRuntime {
+    /// Re-registers `flow`'s triggers after a save (ADR 0026 §6): its current registrations and issues are
+    /// dropped, then — when the Flow is enabled — every enabled trigger is registered from `flow` as given.
+    func apply(flow: Flow) async {
+        known[flow.id] = KnownFlow(slug: flow.slug.rawValue, enabled: flow.enabled)
+        guard let system else { return }
+        await unregister(flow.id, in: system)
+        if flow.enabled {
+            await register(flow, in: system)
+        }
+    }
+
+    /// Stops tracking a deleted Flow: its triggers are unregistered and it leaves the counts.
+    func forget(flowID: FlowID) async {
+        known[flowID] = nil
+        guard let system else { return }
+        await unregister(flowID, in: system)
+    }
+
+    /// Saves the Flow with `enabled` flipped and applies it (PRD §11 Flow toggle); returns the saved Flow.
+    @discardableResult
+    func setEnabled(flowID: FlowID, enabled: Bool) async throws -> Flow {
+        guard let system else { throw AppRuntimeError.notRunning }
+        guard var flow = try await system.flows.flow(id: flowID) else { throw AppRuntimeError.flowNotFound(flowID) }
+        flow.enabled = enabled
+        let saved = try await system.flows.save(flow, at: clock.now)
+        await apply(flow: saved)
+        return saved
+    }
+
+    /// `--run-fixture`: decodes a `.flow.json`, imports it with `mapping`, enables it, saves it (replacing a
+    /// stored Flow with the same slug) and registers its triggers; returns the saved Flow (PRD §10).
+    @discardableResult
+    func runFixture(url: URL, mapping: DeviceMapping = .init()) async throws -> Flow {
+        guard let system else { throw AppRuntimeError.notRunning }
+        let document = try FlowFormat.decode(Data(contentsOf: url))
+        var flow = try FlowImporter.flow(from: document, mapping: mapping)
+        if let existing = try await system.flows.flow(slug: flow.slug) {
+            flow.id = existing.id
+        }
+        flow.enabled = true
+        let saved = try await system.flows.save(flow, at: clock.now)
+        await apply(flow: saved)
+        return saved
+    }
+}
+
+// MARK: - Registration
+
+extension AppRuntime {
+    /// A stored Flow as the counts and event lines need it.
+    struct KnownFlow {
+        var slug: String
+        var enabled: Bool
+    }
+
+    /// Loads every stored Flow and registers the triggers of the enabled ones (the launch sequence's last step).
+    func reloadFlows() async {
+        guard let system else { return }
+        let flows: [Flow]
+        do {
+            flows = try await system.flows.allFlows()
+        } catch {
+            Self.logger.error("could not load Flows: \(String(describing: error), privacy: .public)")
+            return
+        }
+        for flow in flows {
+            await apply(flow: flow)
+        }
+    }
+
+    func register(_ flow: Flow, in system: RuntimeSystem) async {
+        registeredFlows[flow.id] = flow
+        for action in flow.actions where action.isTrigger && action.enabled {
+            if let message = await registerTrigger(action, of: flow, in: system) {
+                issues.append(TriggerIssue(
+                    flowID: flow.id,
+                    flowSlug: flow.slug.rawValue,
+                    actionSlug: action.slug.rawValue,
+                    message: message
+                ))
+            } else {
+                registered[flow.id, default: [:]][action.id] = action.type
+            }
+        }
+    }
+
+    /// Registers one trigger with its source; returns the issue message when the source refuses it.
+    private func registerTrigger(_ action: Action, of flow: Flow, in system: RuntimeSystem) async -> String? {
+        switch action.type {
+        case .schedule:
+            let now = await clock.now
+            let lastFired = await lastFired(action.id, of: flow.id, in: system)
+            do {
+                try await system.scheduler.register(
+                    flowID: flow.id, actionID: action.id, slug: action.slug, config: action.config,
+                    enabledAt: min(flow.updatedAt ?? now, now), lastFiredAt: lastFired
+                )
+            } catch {
+                return Self.message(error.issues)
+            }
+        case .deviceEvent:
+            do {
+                try await system.deviceSource.register(
+                    flowID: flow.id, actionID: action.id, slug: action.slug, config: action.config
+                )
+            } catch {
+                return Self.message(error.issues)
+            }
+        case .webhook:
+            do {
+                try await system.webhook.register(
+                    flowID: flow.id, actionID: action.id, slug: action.slug, flowSlug: flow.slug, config: action.config
+                )
+            } catch {
+                return Self.message(error)
+            }
+        default:
+            return nil
+        }
+        return nil
+    }
+
+    func unregister(_ flowID: FlowID, in system: RuntimeSystem) async {
+        for (actionID, type) in registered.removeValue(forKey: flowID) ?? [:] {
+            switch type {
+            case .schedule: await system.scheduler.unregister(actionID: actionID)
+            case .deviceEvent: await system.deviceSource.unregister(actionID: actionID)
+            case .webhook: await system.webhook.unregister(actionID: actionID)
+            default: continue
+            }
+        }
+        registeredFlows[flowID] = nil
+        issues.removeAll { $0.flowID == flowID }
+    }
+
+    /// When the trigger last started a run, so a `catch_up` schedule does not replay what already ran (ADR 0024).
+    private func lastFired(_ actionID: ActionID, of flowID: FlowID, in system: RuntimeSystem) async -> Date? {
+        let recent = await (try? system.runs.runs(flowID: flowID, limit: 50)) ?? []
+        return recent.first { $0.triggerActionID == actionID }?.startedAt
+    }
+
+    static func message(_ issues: [ConfigIssue]) -> String {
+        "invalid_config: " + issues.map { "\($0.field) \($0.message)" }.joined(separator: "; ")
+    }
+
+    static func message(_ error: WebhookRegistrationError) -> String {
+        switch error {
+        case let .invalidConfig(issues):
+            message(issues)
+        case let .duplicatePath(path, existing, _):
+            "duplicate_path: /hooks/\(path) is already used by \(existing)"
+        case let .secretStoreFailed(credential):
+            "secret_store_failed: the secret \(credential) could not be stored"
+        }
+    }
+}
+
+// MARK: - Starting runs
+
+extension AppRuntime {
+    /// The registered, enabled Flow and its trigger action for a fire; `nil` when either is gone.
+    private func target(_ flowID: FlowID, _ actionID: ActionID) -> (Flow, Action)? {
+        guard let flow = registeredFlows[flowID], flow.enabled,
+              let trigger = flow.actions.first(where: { $0.id == actionID && $0.enabled }) else { return nil }
+        return (flow, trigger)
+    }
+
+    /// Starts a run for a Schedule or Device Event fire (ADR 0023 §5); `nil` when the Flow is gone.
+    func startRun(flowID: FlowID, actionID: ActionID, event: JSONValue) async -> RunID? {
+        guard let system, let (flow, trigger) = target(flowID, actionID) else { return nil }
+        do {
+            return try await system.coordinator.start(flow: flow, trigger: trigger, event: event)
+        } catch {
+            Self.logger.error("run did not start: \(String(describing: error), privacy: .public)")
+            return nil
+        }
+    }
+
+    /// PRD §7.1 T3 `respond_with`: `202 immediately` answers with the run id once it is queued; `wait for flow
+    /// result` awaits the run and answers with its return value, or `.failed` when it did not succeed. A
+    /// disabled or missing Flow is `.failed`.
+    func handleWebhook(_ fire: WebhookFire) async -> WebhookOutcome {
+        guard let system, let (flow, trigger) = target(fire.flowID, fire.actionID) else {
+            return .failed("The Flow is disabled or missing.")
+        }
+        let id: RunID
+        do {
+            id = try await system.coordinator.start(flow: flow, trigger: trigger, event: fire.event)
+        } catch {
+            return .failed("The run could not start.")
+        }
+        guard fire.respondWith == .waitForResult else {
+            return .accepted(runID: id.description)
+        }
+        guard let outcome = await system.coordinator.completion(of: id) else {
+            return .failed("The run was lost.")
+        }
+        guard outcome.run.status == .succeeded else {
+            let code = outcome.run.error.map { " (\($0.code))" } ?? ""
+            return .failed("The run \(outcome.run.status.rawValue)\(code).")
+        }
+        return .result(outcome.returnValue)
+    }
+}

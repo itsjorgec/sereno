@@ -40,6 +40,7 @@ struct DeviceActionExecutorTests {
             "capability": "brightness",
             "requested_value": 30,
             "confirmed_value": 30,
+            "confirmed_by": "notification",
             "verified": true,
             "latency_ms": 0,
         ])
@@ -56,32 +57,74 @@ struct DeviceActionExecutorTests {
         #expect(result.output["verified"] == true)
     }
 
-    @Test("with no event, the executor reads back after the verify timeout")
-    func verifiedByReadBack() async throws {
+    @Test("with no event, the executor reads back at 1 s, not at the 5 s deadline")
+    func verifiedByEarlyRead() async throws {
         let hub = await Fix.scriptedHub(.silent)
         let clock = ManualClock(now: Fix.t0)
         let executor = DeviceActionExecutor(hub: hub, clock: clock)
         let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
-        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(5))
-        await clock.advance(by: 5)
+        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(1))
+        await clock.advance(by: 1)
         let output = try await task.value.output
         #expect(output["confirmed_value"] == 80)
+        #expect(output["confirmed_by"] == "read")
         #expect(output["verified"] == true)
-        #expect(output["latency_ms"] == 5000)
+        #expect(output["latency_ms"] == 1000)
     }
 
-    @Test("a read-back mismatch is verified: false, not an error")
+    @Test("a notification at 0.5 s confirms before the 1 s read-back")
+    func notificationBeforeEarlyRead() async throws {
+        let (hub, backend) = await Fix.scripted(.stubborn)
+        let clock = ManualClock(now: Fix.t0)
+        let executor = DeviceActionExecutor(hub: hub, clock: clock)
+        let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
+        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(1))
+        await clock.advance(by: 0.5)
+        await backend.emit(.stateChanged(
+            device: Fix.quietID,
+            capability: .brightness,
+            value: 80,
+            previous: 10,
+            at: Fix.t0
+        ))
+        let output = try await task.value.output
+        #expect(output["confirmed_value"] == 80)
+        #expect(output["confirmed_by"] == "notification")
+        #expect(output["verified"] == true)
+        #expect(output["latency_ms"] == 500)
+    }
+
+    @Test("a read-back mismatch at 1 s keeps waiting; the final read at the deadline is verified: false")
     func mismatchByReadBack() async throws {
         let hub = await Fix.scriptedHub(.stubborn)
         let clock = ManualClock(now: Fix.t0)
         let executor = DeviceActionExecutor(hub: hub, clock: clock)
         let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
-        await clock.waitForSleeper()
-        await clock.advance(by: 5)
+        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(1))
+        await clock.advance(by: 1)
+        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(5))
+        #expect(await clock.sleeperDeadlines == [Fix.t0.addingTimeInterval(5)])
+        await clock.advance(by: 4)
         let output = try await task.value.output
         #expect(output["requested_value"] == 80)
         #expect(output["confirmed_value"] == 10)
+        #expect(output["confirmed_by"] == "read")
         #expect(output["verified"] == false)
+        #expect(output["latency_ms"] == 5000)
+    }
+
+    @Test("readBackAfter at or past the verify timeout disables the early read")
+    func earlyReadDisabled() async throws {
+        let hub = await Fix.scriptedHub(.silent)
+        let clock = ManualClock(now: Fix.t0)
+        let executor = DeviceActionExecutor(hub: hub, clock: clock, verifyTimeout: 5, readBackAfter: 5)
+        let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
+        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(5))
+        #expect(await clock.sleeperDeadlines == [Fix.t0.addingTimeInterval(5)])
+        await clock.advance(by: 5)
+        let output = try await task.value.output
+        #expect(output["confirmed_by"] == "read")
+        #expect(output["latency_ms"] == 5000)
     }
 
     @Test("a confirming event with another value is verified: false; a numeric string still verifies")
@@ -89,6 +132,7 @@ struct DeviceActionExecutorTests {
         let executor = await DeviceActionExecutor(hub: Fix.scriptedHub(.echo(55)), clock: ManualClock(now: Fix.t0))
         let mismatch = try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))).output
         #expect(mismatch["confirmed_value"] == 55)
+        #expect(mismatch["confirmed_by"] == "notification")
         #expect(mismatch["verified"] == false)
 
         let loose = await DeviceActionExecutor(hub: Fix.scriptedHub(.echo("80")), clock: ManualClock(now: Fix.t0))
@@ -106,6 +150,7 @@ struct DeviceActionExecutorTests {
         config["transition_ms"] = 400
         let output = try await executor.execute(Fix.input(config)).output
         #expect(output["confirmed_value"] == .null)
+        #expect(output["confirmed_by"] == .null)
         #expect(output["verified"] == false)
         #expect(output["latency_ms"] == 0)
         #expect(await clock.sleeperDeadlines.isEmpty)
