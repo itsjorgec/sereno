@@ -181,6 +181,15 @@ checkpoint (d) with Jorge present).
 
 Dependencies: 4.2 after 4.1; 4.4 after 4.2; 4.1 and 4.3 run in parallel from the start.
 
+### Open items surfaced in slice 4
+
+- A Catalyst app exec'd directly from a shell is attributed by TCC to the terminal, which has no
+  `NSHomeKitUsageDescription`, so the first HomeKit access aborts with
+  `__TCC_CRASHING_DUE_TO_PRIVACY_VIOLATION__` (three crash reports 2026-09-30 14:26–14:33). Launch through
+  LaunchServices: `open -n <app> --stderr <log> --args --homekit-probe`. `scripts/homekit-probe.sh` (4.4)
+  must do this; `scripts/perf-canvas.sh` keeps direct exec (no privacy-gated access) but the README should say
+  why the two differ.
+
 ### Open items surfaced in slice 3
 
 - Two unrelated runs that `wait` on each other's Flow block until `timeout_seconds` breaks one (ADR 0023 §4
