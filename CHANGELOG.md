@@ -8,6 +8,27 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — Phase 1 slice 2 (2026-09-30)
+
+- `FlowEngine/Template`: the PRD §8 template language as a hand-written lexer, parser and
+  evaluator (ADR 0022) — `{{ }}` delimiters, paths with bracket keys, literals, the operator set
+  with D-17 comparison semantics, all 22 filters, typed whole-field values, `null` for unknown
+  paths, `TemplateError` with UTF-16 positions, a 32-deep nesting cap and a 128-deep AST cap.
+  Edit-time API: `Template.references`, `Template.validate` with `TemplateScope`
+  (unresolved / off-path / unknown-path issues), `Template.renaming`. Every file under
+  `Template/` is at 100% line coverage, enforced by `scripts/coverage-gate.sh` in CI.
+- `Flow.validate()` now reports template issues (`template_syntax`, `unresolved_reference`,
+  `off_path_reference`) with the config field path and source range, and `reserved_slug` for
+  actions slugged `true`, `false`, `null` or `item`; `Slug.derive` never produces those.
+  `Flow.renamingAction` rewrites references through the parser. `FlowImporter` rejects a
+  document on errors only; warnings import with the Flow disabled.
+- `docs/TEMPLATE.md`: the user-facing language reference (every example run through the engine).
+- Canvas performance work for ADR 0015 (PRD §11.11): a renderer-independent
+  `CanvasScene`/`CanvasViewport`/`CanvasRenderer` contract in FlowUI, the `CALayer`-per-node
+  prototype (`LayerTreeRenderer`), the scripted perf harness (`--perf-canvas <renderer>` launch
+  path, `scripts/perf-canvas.sh`, `CanvasPerfReport` JSON) and an interactive "Canvas prototype"
+  section in the placeholder root view.
+
 ### Changed
 
 - The app is named **Sereno** (2026-09-30); the `APP_NAME` placeholder is gone from
