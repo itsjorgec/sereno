@@ -36,6 +36,22 @@ dependency (PRD §5.1) — if a change to either needs Xcode to build, that's a
 bug. CI (`.github/workflows/ci.yml`, job `packages`) runs the same five
 `swift build` + `swift test --parallel` commands in a matrix.
 
+### Coverage
+
+The template parser (`Packages/FlowEngine/Sources/FlowEngine/Template/`) is gated at 100% line
+coverage per file (ADR 0022 §7); CI runs the gate in the `packages (FlowEngine)` job. Run it locally:
+
+```sh
+scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEngine/Template
+# add --skip-test to reuse the coverage data from a previous run
+```
+
+It runs `swift test --enable-code-coverage` and prints one row per Swift file (lines covered / total,
+percent); a file below `--min` is marked `FAIL` and the script exits 1. Find the uncovered lines with
+`xcrun llvm-cov show -instr-profile=<bin>/codecov/default.profdata <bin>/<Pkg>PackageTests.xctest/Contents/MacOS/<Pkg>PackageTests <file>`
+(`<bin>` is `swift build --show-bin-path`), then add a test; don't lower `--min`. A path with no Swift
+files is also an error, so a typo can't pass silently.
+
 ## Building the app
 
 The Xcode project is generated, not committed:
