@@ -24,5 +24,11 @@ public struct DeviceType: RawRepresentable, Sendable, Hashable, Codable {
     public static let thermostat = DeviceType("thermostat")
     public static let `switch` = DeviceType("switch")
     public static let fan = DeviceType("fan")
+    /// HomeKit service kinds added for `HomeKitMapping` (ADR 0025 §1; `HAPService.deviceType(forService:)`).
+    public static let door = DeviceType("door")
+    public static let window = DeviceType("window")
+    public static let windowCovering = DeviceType("window_covering")
+    public static let doorbell = DeviceType("doorbell")
+    public static let button = DeviceType("button")
     public static let unknown = DeviceType("unknown")
 }
