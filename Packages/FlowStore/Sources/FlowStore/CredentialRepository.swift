@@ -79,7 +79,7 @@ public extension CredentialRepository {
     static func references(to name: String, in flows: [Flow]) -> [CredentialUse] {
         var uses: [CredentialUse] = []
         for flow in flows {
-            for action in flow.actions where action.config.values.contains(where: { mentions($0, name) }) {
+            for action in flow.actions where usesCredential(action, name) {
                 uses.append(CredentialUse(flowSlug: flow.slug.rawValue, actionSlug: action.slug.rawValue))
             }
         }
@@ -94,6 +94,15 @@ public extension CredentialRepository {
 }
 
 private extension CredentialRepository {
+    /// Template mentions anywhere in the config, plus the Webhook trigger's `secret` field, which names a
+    /// credential outright (PRD §7.1 T3, ADR 0026 §5).
+    static func usesCredential(_ action: Action, _ name: String) -> Bool {
+        if action.type == .webhook, action.config["secret"]?.stringValue == name {
+            return true
+        }
+        return action.config.values.contains { mentions($0, name) }
+    }
+
     static func mentions(_ value: JSONValue, _ name: String) -> Bool {
         switch value {
         case let .string(text):

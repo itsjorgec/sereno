@@ -66,10 +66,11 @@ struct CredentialRepositoryTests {
                 action("other", config: ["url": "{{ credentials.owm_key_2 }} $credential:owm_key2x"]),
                 action("prefix", config: ["url": "{{ mycredentials.owm_key }}"]),
                 action("plain", config: ["url": "https://x.test"]),
+                Action(slug: "hook", type: .webhook, name: "Hook", config: ["path": "h", "secret": "owm_key"]),
             ]
         )
         let uses = CredentialRepository.references(to: "owm_key", in: [flow])
-        #expect(uses.map(\.actionSlug) == ["fetch", "nested"])
+        #expect(uses.map(\.actionSlug) == ["fetch", "nested", "hook"])
         #expect(uses.allSatisfy { $0.flowSlug == "weather" })
 
         let repository = try CredentialRepository(database: AppDatabase.inMemory())

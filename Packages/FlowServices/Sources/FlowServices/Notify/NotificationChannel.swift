@@ -28,6 +28,12 @@ public struct NotificationContent: Sendable, Hashable {
     }
 }
 
+/// Why a channel could not deliver at all (PRD §7.2 A7 error `notifications_denied`; ADR 0026 §4).
+public enum NotificationChannelError: Error, Sendable, Hashable {
+    /// The user has not allowed notifications for Sereno (System Settings → Notifications).
+    case denied
+}
+
 /// A delivery channel (PRD §13): `macos` in MVP; `push` and `ios_companion` later.
 public protocol NotificationChannel: Sendable {
     /// The channel id as it appears in the Notify config and the emitted event (`macos`).

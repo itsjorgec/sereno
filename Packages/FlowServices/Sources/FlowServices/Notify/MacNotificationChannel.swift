@@ -5,12 +5,6 @@
 
 import Foundation
 
-/// Why a channel could not deliver at all (PRD §7.2 A7 error `notifications_denied`; ADR 0026 §4).
-public enum NotificationChannelError: Error, Sendable, Hashable {
-    /// The user has not allowed notifications for Sereno (System Settings → Notifications).
-    case denied
-}
-
 #if canImport(UserNotifications)
     import UserNotifications
 
