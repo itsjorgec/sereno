@@ -99,6 +99,13 @@ source of truth — edit the YAML and regenerate, never the project file.
 
 ### Troubleshooting
 
+- **`Entitlement com.apple.developer.homekit not found and could not be included
+  in profile`** with a paid team: the App ID exists in the portal without the
+  HomeKit capability (this happens when your first build was
+  `--without-homekit`). Open developer.apple.com/account/resources/identifiers,
+  select `<your prefix>.appname`, tick **HomeKit**, save, and build again.
+  Automatic signing does not add the capability to an existing App ID.
+
 **`No profiles for '<prefix>.appname' were found`** or **`... doesn't support
 the HomeKit capability`** — Xcode has to register the App ID and issue a
 development profile carrying the HomeKit entitlement. Sign in under *Xcode ›
