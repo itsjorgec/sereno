@@ -1,0 +1,183 @@
+// LayerTreeStyle — DESIGN §2.1/§2.4 tokens resolved to Core Animation values for one appearance, plus the
+// node-interior metrics and icon tiles `NodeLayer` draws (ADR 0015 option A, task 2.5).
+
+#if canImport(UIKit)
+    import FlowEngine
+    import UIKit
+
+    /// `CanvasPalette` colours resolved to `CGColor` for one trait collection (DESIGN §2.4). Core Animation
+    /// takes `CGColor`, which does not follow the appearance on its own, so the renderer rebuilds this when
+    /// the user interface style changes and re-applies it to every layer.
+    struct LayerTreeStyle {
+        let surfaceSunken: CGColor
+        let surfaceRaised: CGColor
+        let border: CGColor
+        let borderStrong: CGColor
+        let textPrimary: CGColor
+        let textSecondary: CGColor
+        let accent: CGColor
+        let danger: CGColor
+        let success: CGColor
+        let gridDot: CGColor
+        let edge: CGColor
+        let isDark: Bool
+        /// `shadow.node` (DESIGN §2.4) collapsed to one Core Animation shadow: 6% + 6% light, 40% + 30% dark.
+        let shadowOpacity: Float
+        private let categories: [ActionCategory: CGColor]
+        private let categoryTiles: [ActionCategory: CGColor]
+
+        init(traits: UITraitCollection) {
+            func resolve(_ color: UIColor) -> CGColor {
+                color.resolvedColor(with: traits).cgColor
+            }
+            surfaceSunken = resolve(CanvasPalette.surfaceSunken)
+            surfaceRaised = resolve(CanvasPalette.surfaceRaised)
+            border = resolve(CanvasPalette.border)
+            borderStrong = resolve(CanvasPalette.borderStrong)
+            textPrimary = resolve(CanvasPalette.textPrimary)
+            textSecondary = resolve(CanvasPalette.textSecondary)
+            accent = resolve(CanvasPalette.accent)
+            danger = resolve(CanvasPalette.danger)
+            success = resolve(CanvasPalette.success)
+            gridDot = resolve(CanvasPalette.gridDot)
+            edge = resolve(CanvasPalette.edge)
+            isDark = traits.userInterfaceStyle == .dark
+            shadowOpacity = isDark ? 0.45 : 0.10
+            var categories: [ActionCategory: CGColor] = [:]
+            var tiles: [ActionCategory: CGColor] = [:]
+            for category in ActionCategory.allCases {
+                let color = CanvasPalette.category(category).resolvedColor(with: traits)
+                categories[category] = color.cgColor
+                tiles[category] = color.withAlphaComponent(0.16).cgColor
+            }
+            self.categories = categories
+            categoryTiles = tiles
+        }
+
+        /// `cat.*` (DESIGN §2.4).
+        func category(_ category: ActionCategory) -> CGColor {
+            categories[category] ?? borderStrong
+        }
+
+        /// The icon tile fill: category colour at 16% (DESIGN §3).
+        func categoryTile(_ category: ActionCategory) -> CGColor {
+            categoryTiles[category] ?? border
+        }
+
+        /// The badge fill and ring for a last-run state (DESIGN §3): `never` is a hollow `borderStrong` ring.
+        func badge(_ badge: CanvasBadge) -> (fill: CGColor?, ring: CGColor) {
+            switch badge {
+            case .never: (nil, borderStrong)
+            case .ok: (success, success)
+            case .error: (danger, danger)
+            case .running: (accent, accent)
+            }
+        }
+    }
+
+    /// Node-interior metrics taken from `mockups/shared/node.css`, the Phase 0 source DESIGN §3 was validated
+    /// in: 10 pt vertical / 12 pt horizontal header padding (+ the 4 pt stripe), 8 pt gaps, `lh.tight` lines.
+    enum NodeMetrics {
+        static let paddingX: CGFloat = 12
+        static let gap: CGFloat = 8
+        static let contentLeft = CanvasGeometry.nodeStripeWidth + paddingX
+        static let tileRadius: CGFloat = 6
+        static let glyphPointSize: CGFloat = 13
+        static let nameSize: CGFloat = 13
+        static let subtitleSize: CGFloat = 11
+        static let portLabelSize: CGFloat = 10
+        static let nameLineHeight: CGFloat = 16
+        static let subtitleLineHeight: CGFloat = 14
+        static let subtitleGap: CGFloat = 2
+        static let badgeSize: CGFloat = 8
+        static let badgeRing: CGFloat = 1.5
+        static let portRing: CGFloat = 2
+        /// `port-label` sits 12 pt below the port's top edge (node.css).
+        static let portLabelTop: CGFloat = 7
+        static let portLabelWidth: CGFloat = 48
+        static let selectionRing: CGFloat = 2
+        static let footerTop: CGFloat = 6
+
+        static var titleLeft: CGFloat {
+            contentLeft + CanvasGeometry.iconTileSize + gap
+        }
+
+        static var badgeLeft: CGFloat {
+            CanvasGeometry.nodeWidth - paddingX - badgeSize
+        }
+    }
+
+    /// Fonts for node text (DESIGN §2.1). Node text does not follow Dynamic Type; it scales with zoom.
+    @MainActor
+    enum NodeFonts {
+        static let name = UIFont.systemFont(ofSize: NodeMetrics.nameSize, weight: .semibold)
+        static let subtitle = UIFont.systemFont(ofSize: NodeMetrics.subtitleSize, weight: .regular)
+        static let portLabel = UIFont.systemFont(ofSize: NodeMetrics.portLabelSize, weight: .medium)
+    }
+
+    /// Pre-rendered 26×26 icon tiles (16% category fill + category glyph, DESIGN §3), one bitmap per action
+    /// type and appearance, rendered once at 6× (2× screen × 300% `zoom.max`) so they stay sharp at every zoom
+    /// without re-rasterising. Eleven types × two appearances ≈ 2 MB.
+    @MainActor
+    enum NodeIconTiles {
+        static let renderScale: CGFloat = 6
+        private static var cache: [String: CGImage] = [:]
+
+        /// SF Symbols standing in for the mockup's stroke icons (`mockups/shared/sample-flow.js` `ICONS`).
+        static let symbolNames: [ActionType: String] = [
+            .deviceEvent: "bolt",
+            .schedule: "clock",
+            .webhook: "globe",
+            .httpRequest: "arrow.up.right",
+            .deviceAction: "lightbulb",
+            .condition: "arrow.triangle.branch",
+            .transform: "shuffle",
+            .delay: "hourglass",
+            .store: "cylinder",
+            .notify: "bell",
+            .sendToFlow: "arrow.right.square",
+        ]
+
+        static func tile(for type: ActionType, style: LayerTreeStyle) -> CGImage? {
+            let key = "\(type.rawValue)-\(style.isDark)"
+            if let cached = cache[key] {
+                return cached
+            }
+            let image = render(type: type, style: style)
+            cache[key] = image
+            return image
+        }
+
+        private static func render(type: ActionType, style: LayerTreeStyle) -> CGImage? {
+            let size = CGSize(width: CanvasGeometry.iconTileSize, height: CanvasGeometry.iconTileSize)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = renderScale
+            format.opaque = false
+            let tint = UIColor(cgColor: style.category(type.category))
+            let config = UIImage.SymbolConfiguration(pointSize: NodeMetrics.glyphPointSize, weight: .semibold)
+            let glyph = UIImage(systemName: symbolNames[type] ?? "square", withConfiguration: config)?
+                .withTintColor(tint, renderingMode: .alwaysOriginal)
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                let rect = CGRect(origin: .zero, size: size)
+                context.cgContext.setFillColor(style.categoryTile(type.category))
+                context.cgContext.addPath(
+                    CGPath(
+                        roundedRect: rect,
+                        cornerWidth: NodeMetrics.tileRadius,
+                        cornerHeight: NodeMetrics.tileRadius,
+                        transform: nil
+                    )
+                )
+                context.cgContext.fillPath()
+                if let glyph {
+                    let origin = CGPoint(
+                        x: (size.width - glyph.size.width) / 2,
+                        y: (size.height - glyph.size.height) / 2
+                    )
+                    glyph.draw(at: origin)
+                }
+            }
+            return image.cgImage
+        }
+    }
+#endif
