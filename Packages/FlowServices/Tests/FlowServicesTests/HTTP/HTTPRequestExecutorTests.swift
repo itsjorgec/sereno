@@ -108,6 +108,9 @@ struct HTTPRequestExecutorTests {
         let request = try #require(await transport.requests.first)
         #expect(request.httpBody == nil)
         #expect(request.value(forHTTPHeaderField: "Content-Type") == nil)
+        await transport.answer(.init(method: "HEAD", url: "https://h.test/y"), with: HTTPFixture.ok(body: ""))
+        let head = try await executor.execute(HTTPFixture.input(["method": "HEAD", "url": "https://h.test/y"]))
+        #expect(head.output["body"] == "")
     }
 
     @Test("Query names and values escape everything outside RFC 3986's unreserved set")

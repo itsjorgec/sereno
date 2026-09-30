@@ -51,8 +51,15 @@ public final class URLSessionTransport: HTTPTransport, Sendable {
                 body: body,
                 duration: elapsed / .seconds(1)
             )
+        } catch let error as HTTPTransportError {
+            throw error
         } catch let error as URLError {
             throw try Self.transportError(for: error)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            // POSIX and stream errors surface unwrapped from some loaders; they are still failed connections.
+            throw HTTPTransportError.connection(error.localizedDescription)
         }
     }
 
