@@ -161,17 +161,18 @@ struct CanvasSceneTests {
 
     @Test("Frame and latency statistics use nearest-rank percentiles and the PRD §11.11 budgets")
     func statistics() throws {
-        let smooth = FrameStats(frameDurationsMs: Array(repeating: 8.0, count: 600))
+        let jitter = [8.30, 8.33, 8.34, 8.36, 8.33, 8.32]
+        let smooth = FrameStats(frameDurationsMs: Array(repeating: jitter, count: 100).flatMap(\.self))
         #expect(smooth.frames == 600)
-        #expect(smooth.p99Ms == 8)
+        #expect(smooth.p99Ms == 8.36)
         #expect(smooth.framesOverBudget == 0)
         #expect(smooth.meetsTarget)
-        #expect(abs(smooth.achievedFPS - 125) < 1e-9)
+        #expect(abs(smooth.achievedFPS - 120) < 0.5)
 
-        let janky = FrameStats(frameDurationsMs: [8, 8, 8, 8, 8, 8, 8, 8, 20, 40])
+        let janky = FrameStats(frameDurationsMs: [8, 8, 8, 8, 8, 8, 8, 12, 16.7, 40])
         #expect(janky.maxMs == 40)
         #expect(janky.framesOverBudget == 2)
-        #expect(janky.framesOver60Budget == 2)
+        #expect(janky.framesOver60Budget == 1)
         #expect(janky.p95Ms == 40)
         #expect(janky.p50Ms == 8)
         #expect(!janky.meetsTarget)

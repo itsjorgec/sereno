@@ -11,6 +11,11 @@ public enum CanvasPerfTargets {
     public static let frameBudgetMs: Double = 1000 / 120
     /// A frame that misses the 120 Hz budget but makes 60 Hz.
     public static let frameBudget60Ms: Double = 1000 / 60
+    /// Display-link timestamps are vsync-quantised, so a steady 120 Hz stream measures 8.33 ms ± jitter and a
+    /// missed vsync measures ≈ 16.7 ms. A frame counts as over a budget when it exceeds 1.5× that budget
+    /// (12.5 ms at 120 Hz, 25 ms at 60 Hz) — halfway to the next vsync, so jitter never counts and a real miss
+    /// always does.
+    public static let overBudgetFactor: Double = 1.5
     /// "hit-testing < 1 ms" — judged on p99.
     public static let hitTestP99Ms: Double = 1
     /// "first paint of a 100-node Flow < 100 ms".
@@ -28,9 +33,9 @@ public struct FrameStats: Codable, Sendable, Hashable {
     public var p95Ms: Double
     public var p99Ms: Double
     public var maxMs: Double
-    /// Frames longer than the 120 Hz budget.
+    /// Frames that missed a 120 Hz vsync (longer than 1.5 × 8.33 ms).
     public var framesOverBudget: Int
-    /// Frames longer than the 60 Hz budget.
+    /// Frames that missed a 60 Hz vsync (longer than 1.5 × 16.67 ms).
     public var framesOver60Budget: Int
     public var achievedFPS: Double
 
@@ -43,8 +48,9 @@ public struct FrameStats: Codable, Sendable, Hashable {
         p95Ms = FrameStats.percentile(sorted, 0.95)
         p99Ms = FrameStats.percentile(sorted, 0.99)
         maxMs = sorted.last ?? 0
-        framesOverBudget = sorted.filter { $0 > CanvasPerfTargets.frameBudgetMs }.count
-        framesOver60Budget = sorted.filter { $0 > CanvasPerfTargets.frameBudget60Ms }.count
+        let factor = CanvasPerfTargets.overBudgetFactor
+        framesOverBudget = sorted.filter { $0 > CanvasPerfTargets.frameBudgetMs * factor }.count
+        framesOver60Budget = sorted.filter { $0 > CanvasPerfTargets.frameBudget60Ms * factor }.count
         achievedFPS = durationSeconds == 0 ? 0 : Double(frames) / durationSeconds
     }
 
