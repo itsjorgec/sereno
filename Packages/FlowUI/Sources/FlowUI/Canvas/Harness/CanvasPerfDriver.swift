@@ -1,8 +1,11 @@
 // CanvasPerfDriver — the scripted PRD §11.11 benchmark for one renderer, run inside a `CanvasHarnessView`
 // that is on screen, writing a `CanvasPerfReport` JSON and exiting the process.
 //
-// FIRST PAINT, defined exactly (ADR 0015, PRD §11.11 "first paint of a 100-node Flow"):
-//   t0 = ContinuousClock.now, immediately before `CanvasRenderers.make(identifier:scene:)`;
+// FIRST PAINT, defined exactly (ADR 0015, PRD §11.11 "first paint of a 100-node Flow", i.e. opening a Flow
+// in an already-running app, not window or compositor start-up):
+//   warm-up: before any measurement the empty container is presented in the window and two `CADisplayLink`
+//   callbacks are awaited;
+//   then t0 = ContinuousClock.now, immediately before `CanvasRenderers.make(identifier:scene:)`;
 //   then add the renderer's view to the container, set `viewport = .fitting(scene.bounds, in: bounds.size)`,
 //   `container.layoutIfNeeded()`, `CATransaction.flush()`; the first `CADisplayLink` callback that fires
 //   after the flush marks the frame on screen, and `firstPaint = now - t0` (milliseconds) is taken in that
@@ -79,6 +82,8 @@
 
         public func run() async throws -> CanvasPerfReport {
             try await waitForWindow()
+            _ = await nextFrame()
+            _ = await nextFrame()
             let memoryBefore = Self.residentMemoryMB()
             let scene = try CanvasScene.load(from: fixture)
             let first100 = try await measureFirstPaint(of: scene.prefix(nodeCount: 100), keep: false)
@@ -95,7 +100,7 @@
             let hit = runHitTests(renderer)
 
             let machine = machineInfo()
-            var notes: [String] = []
+            var notes = ["First paint excludes window warm-up (two display-link frames with the empty container)."]
             if machine.displayMaxFPS == 0 {
                 notes.append("Window has no screen: display maximumFramesPerSecond unknown.")
             } else if machine.displayMaxFPS < 120 {
