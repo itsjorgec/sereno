@@ -1,7 +1,7 @@
-// MacBridge.swift — the AppKit half of APP_NAME.
+// MacBridge.swift — the AppKit half of Sereno.
 //
 // Built for plain macOS (not Catalyst), packaged as macOSBridge.bundle, copied
-// into APP_NAME.app/Contents/PlugIns, and loaded at runtime by AppDelegate.
+// into Sereno.app/Contents/PlugIns, and loaded at runtime by AppDelegate.
 // Catalyst cannot reach AppKit directly; this bundle can, because it is a real
 // macOS binary running inside the same process (PRD §3 C1, ADR 0001).
 //
@@ -15,7 +15,7 @@ import os
 @objc(MacBridge)
 @MainActor
 public final class MacBridge: NSObject, MacBridgeProtocol {
-    private static let logger = Logger(subsystem: "appname.macosbridge", category: "bridge")
+    private static let logger = Logger(subsystem: "sereno.macosbridge", category: "bridge")
 
     /// Number of top-level items in the host process's AppKit main menu when
     /// `install()` ran. Expect 0: at `didFinishLaunchingWithOptions` time UIKit

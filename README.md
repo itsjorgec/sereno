@@ -1,13 +1,13 @@
-# APP_NAME
+# Sereno
 
-APP_NAME is a native Mac app that brings the node-graph automation automation model — a small,
+Sereno is a native Mac app that brings the node-graph automation automation model — a small,
 fixed vocabulary of composable actions, JSON events flowing between them, a
 visual node canvas, and shareable templates — to home automation, with
 HomeKit as the first device backend. It exists because Apple's Home
 automations and Shortcuts are shallow (limited conditions, no data
 transforms, no HTTP in/out, no persistence, no debugging, no versioning),
 while Home Assistant is powerful but heavy, YAML-centric, and not Mac-native.
-APP_NAME is the power-user alternative to Shortcuts and the Home app: build
+Sereno is the power-user alternative to Shortcuts and the Home app: build
 any automation on a visual canvas, react to and control HomeKit devices
 reliably, and keep your own sensor data on your own Mac. It is open source
 (Apache-2.0); the first user is the author.
@@ -44,7 +44,7 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 
 ```bash
 git clone <this repository>
-cd APP_NAME
+cd Sereno
 scripts/bootstrap.sh          # check the toolchain, write App/Local.xcconfig, generate the Xcode project
 scripts/build-app.sh --open                    # build the Catalyst app and launch it (paid team)
 scripts/build-app.sh --without-homekit --open  # same, free Personal Team: no HomeKit entitlement
@@ -54,12 +54,12 @@ scripts/build-app.sh --without-homekit --open  # same, free Personal Team: no Ho
 an `App/Local.xcconfig` you already have. It reads your Team ID out of your
 "Apple Development" codesigning identity and asks for a bundle identifier
 prefix: any reverse-DNS string you control, defaulting to `com.example`. The
-app's identifier becomes `<prefix>.appname` (lowercase, no underscore — bundle
-identifiers can't contain one, which is why it isn't spelled `APP_NAME`).
+app's identifier becomes `<prefix>.sereno` (bundle
+identifiers can't contain one, which is why it isn't spelled `Sereno`).
 
 ### What you should see
 
-A window titled **APP_NAME — Phase 1 skeleton** listing what the app found out
+A window titled **Sereno — Phase 1 skeleton** listing what the app found out
 about itself at launch. In a correct build:
 
 | Row | Expected |
@@ -69,7 +69,7 @@ about itself at launch. In a correct build:
 | macOSBridge | `loaded`, with a version — the AppKit bundle in `Contents/PlugIns` opened inside the Catalyst process |
 | FlowUI module | `FlowUI` — the local SPM packages are linked |
 | Device backend | `homekit` — `DeviceKit/HomeKitAdapter` is linked |
-| Bundle identifier | `<your prefix>.appname` |
+| Bundle identifier | `<your prefix>.sereno` |
 
 The first two rows are the ones worth checking: they are the runtime proof of
 the platform constraint the whole app is built around (PRD §3 C1). If the idiom
@@ -82,7 +82,7 @@ That window is the entire app today.
 
 Nothing asks for HomeKit yet — the skeleton never touches a device. Once
 device reading lands, the first attempt triggers a one-time macOS prompt for
-Home access (PRD §3 C5). If you deny it, APP_NAME cannot ask again: re-enable
+Home access (PRD §3 C5). If you deny it, Sereno cannot ask again: re-enable
 it under **System Settings › Privacy & Security › HomeKit** and relaunch.
 
 ### Other commands
@@ -91,10 +91,10 @@ it under **System Settings › Privacy & Security › HomeKit** and relaunch.
 scripts/build-app.sh --no-sign                # compile and link only; no Apple account needed (this is what CI runs)
 scripts/build-app.sh --configuration Release
 xcodegen generate --spec App/project.yml      # regenerate the project after editing App/project.yml
-open App/APP_NAME.xcodeproj                   # work in Xcode
+open App/Sereno.xcodeproj                   # work in Xcode
 ```
 
-`App/APP_NAME.xcodeproj` is generated and gitignored. `App/project.yml` is the
+`App/Sereno.xcodeproj` is generated and gitignored. `App/project.yml` is the
 source of truth — edit the YAML and regenerate, never the project file.
 
 ### Troubleshooting
@@ -103,10 +103,10 @@ source of truth — edit the YAML and regenerate, never the project file.
   in profile`** with a paid team: the App ID exists in the portal without the
   HomeKit capability (this happens when your first build was
   `--without-homekit`). Open developer.apple.com/account/resources/identifiers,
-  select `<your prefix>.appname`, tick **HomeKit**, save, and build again.
+  select `<your prefix>.sereno`, tick **HomeKit**, save, and build again.
   Automatic signing does not add the capability to an existing App ID.
 
-**`No profiles for '<prefix>.appname' were found`** or **`... doesn't support
+**`No profiles for '<prefix>.sereno' were found`** or **`... doesn't support
 the HomeKit capability`** — Xcode has to register the App ID and issue a
 development profile carrying the HomeKit entitlement. Sign in under *Xcode ›
 Settings… › Accounts*, then re-run `scripts/build-app.sh`, which passes
@@ -166,7 +166,7 @@ allow the HomeKit entitlement in Developer ID (notarized) builds — only
 development-signed builds, or a Mac App Store build, may request it. In
 practice that means:
 
-- APP_NAME will not ship as a notarized, drag-and-drop download for the
+- Sereno will not ship as a notarized, drag-and-drop download for the
   foreseeable future.
 - Everyone — the author included — runs a development-signed build, compiled
   locally with their own Apple Developer Team ID.
@@ -186,7 +186,7 @@ practice that means:
 ## Repository layout
 
 ```
-APP_NAME/
+Sereno/
 ├── README.md, LICENSE, CONTRIBUTING.md,          — exists
 │   CODE_OF_CONDUCT.md, SECURITY.md, CHANGELOG.md
 ├── docs/            — PRD, PLAN, DESIGN.md, DECISIONS.md, ADRs, — exists (ARCHITECTURE.md and

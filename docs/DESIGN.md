@@ -1,4 +1,4 @@
-# APP_NAME — Design specification
+# Sereno — Design specification
 
 Status: **ready for checkpoint (a) review**.
 Source of truth for the SwiftUI/UIKit build (Phase 1). Derived from `docs/PRD.md` §11 and the Phase 0 mockups in

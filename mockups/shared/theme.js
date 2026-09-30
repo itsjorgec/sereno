@@ -1,11 +1,11 @@
-/* APP_NAME — theme helper for Phase 0 mockups.
+/* Sereno — theme helper for Phase 0 mockups.
  * Sets <html data-theme="light|dark"> from localStorage → system preference.
  * API: Theme.get() → 'light'|'dark'; Theme.set(t); Theme.toggle(); Theme.onChange(fn)
  * Any element with [data-theme-toggle] becomes a toggle button (icon + label auto-updated).
  */
 (function () {
   'use strict';
-  const KEY = 'appname.theme';
+  const KEY = 'sereno.theme';
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
   const listeners = new Set();
 

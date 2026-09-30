@@ -39,7 +39,7 @@ public struct RootView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            Text("APP_NAME")
+            Text("Sereno")
                 .font(DesignTokens.Typography.flowTitle)
                 .foregroundStyle(DesignTokens.Colors.textPrimary)
             Text("Phase 1 skeleton — checkpoint (b)")

@@ -27,7 +27,7 @@ Reference autocomplete is a first-class UI feature, not an afterthought: it is p
 ## Alternatives considered
 
 - **Schema-only autocomplete** (declared output shape, no real values) — used only as the documented fallback when no run exists yet, not the primary design.
-- **No autocomplete** — rejected outright; it would reproduce the exact deficiency in Shortcuts/Home (no fluid, provable data referencing) that APP_NAME exists to fix (§2.1).
+- **No autocomplete** — rejected outright; it would reproduce the exact deficiency in Shortcuts/Home (no fluid, provable data referencing) that Sereno exists to fix (§2.1).
 
 ## Related
 

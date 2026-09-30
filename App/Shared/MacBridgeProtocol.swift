@@ -14,7 +14,7 @@ import Foundation
 ///
 /// The explicit `@objc(MacBridgeProtocol)` name is load-bearing. Both targets
 /// compile this file, so without it Swift would register two differently
-/// mangled Objective-C protocols (`_TtP8APP_NAME17MacBridgeProtocol_` and
+/// mangled Objective-C protocols (`_TtP8Sereno17MacBridgeProtocol_` and
 /// `_TtP11macOSBridge17MacBridgeProtocol_`), the runtime conformance check in
 /// `AppDelegate.loadBridge` would compare those two names, and the bridge would
 /// silently fail to load. Pinning one name makes both copies the same protocol.

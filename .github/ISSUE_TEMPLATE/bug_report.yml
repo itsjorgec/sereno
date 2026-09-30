@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in APP_NAME doesn't work as expected.
+description: Something in Sereno doesn't work as expected.
 title: "bug: "
 labels: ["bug"]
 body:
@@ -29,7 +29,7 @@ body:
   - type: input
     id: app-version
     attributes:
-      label: APP_NAME version / commit
+      label: Sereno version / commit
       placeholder: "e.g. v0.3.0, or a commit SHA if built from source"
     validations:
       required: true

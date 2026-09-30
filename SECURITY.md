@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-APP_NAME has not had a release yet (Phase 0: design mockups, no app). There
+Sereno has not had a release yet (Phase 0: design mockups, no app). There
 are no supported versions at this time. Once Phase 1 ships an initial
 release, this section will list which versions receive security fixes.
 
@@ -16,7 +16,7 @@ address for this project.
 ## Scope
 
 In scope:
-- The APP_NAME application itself (FlowEngine, FlowUI, DeviceKit, FlowStore).
+- The Sereno application itself (FlowEngine, FlowUI, DeviceKit, FlowStore).
 - The Webhook trigger's local HTTP listener (`Network.framework` `NWListener`).
 - The Credentials store (Keychain-backed secret storage referenced by
   `{{ credentials.name }}`).
@@ -26,7 +26,7 @@ Out of scope:
 - Third-party dependencies' own upstream security issues — report those to
   the upstream project directly (we'll still take a report noting the
   version affected).
-- The Apple frameworks APP_NAME builds on (HomeKit, HealthKit-adjacent APIs,
+- The Apple frameworks Sereno builds on (HomeKit, HealthKit-adjacent APIs,
   etc.) — report those to Apple.
 
 ## Response time
@@ -37,7 +37,7 @@ release. Until then, expect best-effort review from the maintainer.
 
 ## Data handling note
 
-APP_NAME never sends data off-device on its own. The only network traffic it
+Sereno never sends data off-device on its own. The only network traffic it
 initiates is (a) HTTP Request actions and Webhook responses that a Flow
 author explicitly configures, and (b) direct HomeKit communication with the
 user's own paired accessories. There is no telemetry, no analytics, and no

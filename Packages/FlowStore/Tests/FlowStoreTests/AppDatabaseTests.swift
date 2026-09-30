@@ -36,12 +36,12 @@ struct AppDatabaseTests {
         #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)))
     }
 
-    @Test("defaultURL() ends with APP_NAME/app.sqlite (PRD §9.4)")
+    @Test("defaultURL() ends with Sereno/app.sqlite (PRD §9.4)")
     func defaultURLLocation() throws {
         let url = try AppDatabase.defaultURL()
         #expect(url.lastPathComponent == "app.sqlite")
-        #expect(url.deletingLastPathComponent().lastPathComponent == "APP_NAME")
-        #expect(url.path(percentEncoded: false).hasSuffix("/APP_NAME/app.sqlite"))
+        #expect(url.deletingLastPathComponent().lastPathComponent == "Sereno")
+        #expect(url.path(percentEncoded: false).hasSuffix("/Sereno/app.sqlite"))
         #expect(url.path(percentEncoded: false).contains("/Application Support/"))
     }
 

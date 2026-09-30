@@ -29,7 +29,7 @@ conflict, the PRD wins and you report the conflict.
 - Toolbar buttons: 28px tall, icon 15px, radius `--r-control`, hover `--surface-hover`, active `--surface-active`.
   Primary action (Run) uses `--accent` fill + `--text-on-accent`.
 - Performance: transforms not layout; `requestAnimationFrame` for drag/pan; cache edge paths; only redraw what changed.
-- Do not put APP_NAME's real name anywhere. The placeholder `APP_NAME` is intentional.
+- Do not put Sereno's real name anywhere. The placeholder `Sereno` is intentional.
 
 ## 2. Node anatomy (contract in `shared/node.css`)
 

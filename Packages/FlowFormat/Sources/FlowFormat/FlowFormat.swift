@@ -4,7 +4,7 @@ import Foundation
 
 public enum FlowFormat {
     /// `format` field of every export.
-    public static let formatIdentifier = "APP_NAME.flow"
+    public static let formatIdentifier = "sereno.flow"
     /// `format_version` produced by this build; readers accept `1...formatVersion`.
     public static let formatVersion = 1
 

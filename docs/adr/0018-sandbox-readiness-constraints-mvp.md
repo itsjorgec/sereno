@@ -17,7 +17,7 @@ database inside the app container.
 
 MVP does not carry the `com.apple.security.app-sandbox` entitlement, but every subsystem is written as if it did,
 so Phase 3 is an entitlement change, not a rewrite: (1) file writes only inside the app container
-(`~/Library/Application Support/APP_NAME/`, resolved through one `AppPaths` helper using
+(`~/Library/Application Support/Sereno/`, resolved through one `AppPaths` helper using
 `FileManager.url(for: .applicationSupportDirectory…)`), plus user-chosen locations via the system open/save panels,
 persisted as security-scoped bookmarks (exports, "Export everything", diagnostics); (2) no shelling out —
 `Process`/`NSTask` are forbidden and CI greps for them; (3) network only through `URLSession` (HTTP Request action)

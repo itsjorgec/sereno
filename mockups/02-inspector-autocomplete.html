@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>APP_NAME — Inspector &amp; reference autocomplete</title>
+<title>Sereno — Inspector &amp; reference autocomplete</title>
 <link rel="stylesheet" href="shared/tokens.css">
 <script src="shared/theme.js"></script>
 <script>
@@ -919,10 +919,10 @@ function renderTemplate(str, ctx, slug) {
 
 /* Per-viewer preferences. localStorage can be empty or throw (private window,
    blocked site data, file://), so every access is guarded and has a default. */
-var LS_SAMPLE = 'appname.inspector.sampleOpen';
-var LS_PREVIEW = 'appname.inspector.previewOpen';
-var LS_INSP_W = 'appname.inspector.width';
-var LS_RESULT_H = 'appname.inspector.resultHeight';
+var LS_SAMPLE = 'sereno.inspector.sampleOpen';
+var LS_PREVIEW = 'sereno.inspector.previewOpen';
+var LS_INSP_W = 'sereno.inspector.width';
+var LS_RESULT_H = 'sereno.inspector.resultHeight';
 function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function lsNum(k, d) { var n = parseFloat(lsGet(k, '')); return isFinite(n) ? n : d; }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>APP_NAME — Canvas</title>
+<title>Sereno — Canvas</title>
 <link rel="stylesheet" href="shared/tokens.css">
 <link rel="stylesheet" href="shared/node.css">
 <style>
@@ -331,7 +331,7 @@ select { height: var(--ctl-h); padding-right: 2px; }
 <script src="shared/theme.js"></script>
 <script src="shared/sample-flow.js"></script>
 <script>
-/* APP_NAME — mockup 01: canvas editor. Vanilla JS, no build, no CDN. */
+/* Sereno — mockup 01: canvas editor. Vanilla JS, no build, no CDN. */
 (function () {
 'use strict';
 var APP = window.APP, Theme = window.Theme;
@@ -346,7 +346,7 @@ var GRID_DOT = tok('--grid-dot', 24);
 var SNAP_STEP = tok('--grid-snap', 8);
 var ZMIN = tok('--zoom-min', 0.1), ZMAX = tok('--zoom-max', 3);
 var MM_W = tok('--minimap-w', 180), MM_H = tok('--minimap-h', 120);
-var LS = 'appname.mock01.';
+var LS = 'sereno.mock01.';
 function lsGet(k, d) { try { var v = localStorage.getItem(LS + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
 function lsSet(k, v) { try { localStorage.setItem(LS + k, JSON.stringify(v)); } catch (e) {} }
 function slugify(s) { return String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'action'; }
@@ -877,7 +877,7 @@ function autoLayout() {
 function exportJSON(actions) {
   var set = new Set(actions.map(function (a) { return a.slug; }));
   return JSON.stringify({
-    format: 'APP_NAME.flow', format_version: 1,
+    format: 'sereno.flow', format_version: 1,
     actions: actions.map(function (a) {
       return { slug: a.slug, type: a.type, name: a.name, config: a.config, position: a.position, notes: a.notes || '' };
     }),

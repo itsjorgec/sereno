@@ -1,5 +1,5 @@
 {
-  "format": "APP_NAME.flow",
+  "format": "sereno.flow",
   "format_version": 1,
   "flow": {
     "slug": "evening_motion_lights",

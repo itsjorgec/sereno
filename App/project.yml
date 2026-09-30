@@ -1,4 +1,4 @@
-# XcodeGen spec — the source of truth for App/APP_NAME.xcodeproj.
+# XcodeGen spec — the source of truth for App/Sereno.xcodeproj.
 #
 # The .xcodeproj is generated, never committed (see .gitignore). Regenerate with:
 #     xcodegen generate --spec App/project.yml
@@ -6,7 +6,7 @@
 #
 # All relative paths below are resolved against this file's directory (App/).
 # Build-setting paths are resolved against SRCROOT, which is also App/.
-name: APP_NAME
+name: Sereno
 
 options:
   # Floors: macOS 26 (Tahoe) / iOS 26 SDK — decided by Jorge 2026-09-30 (ADR 0021).
@@ -38,15 +38,15 @@ packages:
 
 targets:
   # ---------------------------------------------------------------------------
-  # APP_NAME — the Mac Catalyst app. Catalyst-only: no iPhone/iPad destinations,
+  # Sereno — the Mac Catalyst app. Catalyst-only: no iPhone/iPad destinations,
   # no "Designed for iPad" on Apple silicon (PRD §3 C1, ADR 0001).
   # ---------------------------------------------------------------------------
-  APP_NAME:
+  Sereno:
     type: application
     platform: iOS
     supportedDestinations: [macCatalyst]
     sources:
-      - path: APP_NAME
+      - path: Sereno
       - path: Shared
     dependencies:
       - package: FlowUI
@@ -61,8 +61,8 @@ targets:
           destination: plugins
     settings:
       base:
-        PRODUCT_NAME: APP_NAME
-        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID_PREFIX).appname
+        PRODUCT_NAME: Sereno
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID_PREFIX).sereno
         # THE setting that produces the `.mac` idiom (PRD §3 C1). Device family 6
         # is the Mac idiom; this is what Xcode's "Optimize Interface for Mac"
         # checkbox writes. 2 (iPad) stays for the iOS side of the Catalyst pair —
@@ -76,13 +76,13 @@ targets:
         # XcodeGen's iOS preset writes "iPhone Developer", which matches nothing
         # on the macosx SDK a Catalyst build uses.
         CODE_SIGN_IDENTITY: Apple Development
-        CODE_SIGN_ENTITLEMENTS: APP_NAME/APP_NAME.entitlements
+        CODE_SIGN_ENTITLEMENTS: Sereno/Sereno.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: true
-        INFOPLIST_KEY_CFBundleDisplayName: APP_NAME
+        INFOPLIST_KEY_CFBundleDisplayName: Sereno
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
-        INFOPLIST_KEY_NSHomeKitUsageDescription: APP_NAME reads your HomeKit devices to trigger Flows and controls them when a Flow asks it to.
+        INFOPLIST_KEY_NSHomeKitUsageDescription: Sereno reads your HomeKit devices to trigger Flows and controls them when a Flow asks it to.
         INFOPLIST_KEY_UILaunchScreen_Generation: true
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
 
@@ -101,7 +101,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: macOSBridge
-        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID_PREFIX).appname.macosbridge
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID_PREFIX).sereno.macosbridge
         WRAPPER_EXTENSION: bundle
         GENERATE_INFOPLIST_FILE: false
         INFOPLIST_FILE: macOSBridge/Info.plist
@@ -122,10 +122,10 @@ targets:
         LD_RUNPATH_SEARCH_PATHS: [$(inherited), "@executable_path/../Frameworks", "@loader_path/../Frameworks"]
 
 schemes:
-  APP_NAME:
+  Sereno:
     build:
       targets:
-        APP_NAME: all
+        Sereno: all
       parallelizeBuild: true
       buildImplicitDependencies: true
     run:

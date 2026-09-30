@@ -1,4 +1,4 @@
-// APP_NAMEApp.swift — Mac Catalyst entry point (PRD §5.1, ADR 0001).
+// SerenoApp.swift — Mac Catalyst entry point (PRD §5.1, ADR 0001).
 //
 // Phase 1 skeleton: bring up a window, load the AppKit bridge, and record enough
 // launch facts to prove the two platform constraints that matter — that we run
@@ -12,10 +12,7 @@ import SwiftUI
 import UIKit
 
 @main
-// APP_NAME is the literal product-name placeholder this repository ships with
-// (see README); SwiftLint's type_name rule rejects the underscore it contains.
-// swiftlint:disable:next type_name
-struct APP_NAMEApp: App {
+struct SerenoApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     var body: some Scene {
@@ -67,7 +64,7 @@ final class LaunchDiagnostics {
 
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
-    private static let logger = Logger(subsystem: "appname.app", category: "launch")
+    private static let logger = Logger(subsystem: "sereno.app", category: "launch")
 
     /// Held for the process lifetime: Phase 1 step 7 gives the bridge an
     /// NSStatusItem, which must outlive this method.
@@ -86,7 +83,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
-    /// Loads APP_NAME.app/Contents/PlugIns/macOSBridge.bundle and calls
+    /// Loads Sereno.app/Contents/PlugIns/macOSBridge.bundle and calls
     /// `install()` on its principal class. Every failure is logged and survivable:
     /// the bridge is an enhancement, not a dependency (PRD §3 C1).
     private func loadBridge(into diagnostics: LaunchDiagnostics) {

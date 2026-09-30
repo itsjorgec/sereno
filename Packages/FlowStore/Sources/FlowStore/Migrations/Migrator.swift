@@ -1,4 +1,4 @@
-// Migrator — the numbered migrations that define APP_NAME's schema (PRD §9.2, ADR 0002).
+// Migrator — the numbered migrations that define Sereno's schema (PRD §9.2, ADR 0002).
 import GRDB
 
 /// The ordered list of schema migrations, applied at launch (PRD §9.2).

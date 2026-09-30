@@ -7,7 +7,7 @@
 
 ## Context
 
-Goal 3 is to "persist sensor data locally without external services," replacing the author's current Shortcuts → Lambda → Google Drive CSV pipeline. §9 defines the engine tables, migrations, and user-data ("Store" action) tables the datastore must support; §9.4 places the database at `~/Library/Application Support/APP_NAME/app.sqlite` in WAL mode, backed up via an "Export everything" folder copy.
+Goal 3 is to "persist sensor data locally without external services," replacing the author's current Shortcuts → Lambda → Google Drive CSV pipeline. §9 defines the engine tables, migrations, and user-data ("Store" action) tables the datastore must support; §9.4 places the database at `~/Library/Application Support/Sereno/app.sqlite` in WAL mode, backed up via an "Export everything" folder copy.
 
 ## Decision
 

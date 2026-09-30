@@ -4,7 +4,7 @@
 <dict>
 	<!-- HomeKit. On macOS this entitlement exists only for Mac Catalyst apps
 	     (PRD §3 C1), and Apple does not permit it in Developer ID / notarized
-	     builds (PRD §3 C2, ADR 0011) — which is why APP_NAME is built from
+	     builds (PRD §3 C2, ADR 0011) — which is why Sereno is built from
 	     source and development-signed with each contributor's own Team ID. -->
 	<key>com.apple.developer.homekit</key>
 	<true/>

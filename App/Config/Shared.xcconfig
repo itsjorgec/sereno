@@ -1,4 +1,4 @@
-// Shared.xcconfig — settings shared by every APP_NAME target and configuration.
+// Shared.xcconfig — settings shared by every Sereno target and configuration.
 // Debug.xcconfig and Release.xcconfig both #include this file.
 //
 // Ordering matters in xcconfig files: the LAST assignment to a setting wins.
@@ -13,7 +13,7 @@
 // ---------------------------------------------------------------------------
 
 // Reverse-DNS prefix for every bundle identifier in the project. Bundle ids may
-// not contain underscores, so the app is $(APP_BUNDLE_ID_PREFIX).appname.
+// not contain underscores, so the app is $(APP_BUNDLE_ID_PREFIX).sereno.
 APP_BUNDLE_ID_PREFIX = com.example
 
 // Apple Developer Team ID. Empty on purpose: an unsigned build works without it

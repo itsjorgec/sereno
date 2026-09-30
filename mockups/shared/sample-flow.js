@@ -1,4 +1,4 @@
-/* APP_NAME — shared sample data for Phase 0 mockups. Exposes window.APP.
+/* Sereno — shared sample data for Phase 0 mockups. Exposes window.APP.
  * Single source of truth for: the 11 action types (PRD §7) with config schemas and output
  * shapes, the 10-step sample Flow (PRD §4.2 exit criterion), last-run events (PRD §6.1
  * addressing), devices (PRD §12), the Flow list, and run history (PRD §11.8).
@@ -85,7 +85,7 @@
       description: 'Starts a Run when an HTTP request hits a local URL.',
       fields: [
         { key: 'path', label: 'Path', type: 'text', help: 'http://127.0.0.1:8642/hooks/<path>' },
-        { key: 'secret', label: 'Secret', type: 'credential', help: 'Checked as X-APP_NAME-Secret header or ?secret=' },
+        { key: 'secret', label: 'Secret', type: 'credential', help: 'Checked as X-Sereno-Secret header or ?secret=' },
         { key: 'methods', label: 'Methods', type: 'list', options: ['POST', 'GET', 'PUT'], default: ['POST'] },
         { key: 'respond_with', label: 'Respond', type: 'select', options: ['202 immediately', 'wait for flow result'], default: '202 immediately' },
       ],

@@ -1,4 +1,4 @@
-/* APP_NAME — node card anatomy (PRD §11.2). Shared by 01-canvas and 03-run-and-events.
+/* Sereno — node card anatomy (PRD §11.2). Shared by 01-canvas and 03-run-and-events.
  * Requires tokens.css. Markup contract:
  *
  * <div class="node" data-category="device" data-status="ok" style="left:..;top:..">

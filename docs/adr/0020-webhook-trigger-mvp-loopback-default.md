@@ -8,7 +8,7 @@
 ## Context
 
 §18 Q5 asks whether the Webhook trigger should ship in MVP given only loopback binding, and answers yes — "useful
-for local scripts/Shortcuts → APP_NAME bridging." §7.1 T3 specifies the trigger: path, auto-generated secret,
+for local scripts/Shortcuts → Sereno bridging." §7.1 T3 specifies the trigger: path, auto-generated secret,
 methods, `respond_with`, loopback/LAN binding, default port 8642, no TLS. §5.4 originally said local listeners default
 to "a random port"; Jorge fixed the defaults on 2026-09-30 — every local listener gets one stable, documented
 port (below) — and §5.4 was edited to match. DESIGN §10 gives the Settings pane: enabled toggle, bind address with an inline LAN
@@ -21,7 +21,7 @@ Ship T3. A single `NWListener` bound to `127.0.0.1:8642` by default, both config
 **8642** for the Webhook trigger and **8643** reserved for the Phase 2 MCP listener if it ever gains a socket
 transport (ADR 0008 makes it stdio-only, so 8643 is a reservation, not a plan). A stable URL is the point of a
 webhook. Every webhook has an auto-generated secret stored as a credential (ADR
-0019), checked as the `X-APP_NAME-Secret` header or `?secret=` with constant-time comparison; a missing or wrong
+0019), checked as the `X-Sereno-Secret` header or `?secret=` with constant-time comparison; a missing or wrong
 secret returns `401` with an empty body, unknown paths `404`. Bodies over 1 MB are rejected with `413`
 (orchestrator choice; PRD is silent on a body-size limit). JSON is parsed only for `application/json`, else the
 body is a string. Response is `202` immediately, or the Flow result within a 30 s wait (§7.1 T3). The listener

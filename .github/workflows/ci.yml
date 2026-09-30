@@ -1,4 +1,4 @@
-# CI for APP_NAME.
+# CI for Sereno.
 #
 # Requires `macos-26` (arm64) because it selects the newest Xcode 26.x on the runner
 # and the app/package code targets Swift 6 / Xcode 26 toolchain features (see

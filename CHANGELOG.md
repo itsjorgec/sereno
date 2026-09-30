@@ -8,6 +8,11 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed
+
+- The app is named **Sereno** (2026-09-30); the `APP_NAME` placeholder is gone from
+  code, docs, fixtures, mockups and the export format (`sereno.flow`).
+
 ### Added — Phase 1 slice 1 (2026-09-28)
 
 - Five local Swift packages under `Packages/` (Swift 6 language mode, strict

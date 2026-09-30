@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# One-time setup for building APP_NAME from source.
+# One-time setup for building Sereno from source.
 #
 #   scripts/bootstrap.sh [--yes]
 #
 # Checks the toolchain, installs the three Homebrew tools the build needs,
 # writes your gitignored App/Local.xcconfig (Apple Developer Team ID + bundle
-# identifier prefix), and generates App/APP_NAME.xcodeproj from App/project.yml.
+# identifier prefix), and generates App/Sereno.xcodeproj from App/project.yml.
 #
 # Safe to re-run: nothing here overwrites a file you already have.
 set -euo pipefail
@@ -66,7 +66,7 @@ step "Checking macOS"
 macos_version="$(sw_vers -productVersion)"
 macos_major="${macos_version%%.*}"
 if [ "$macos_major" -lt "$MIN_MACOS_MAJOR" ]; then
-  die "APP_NAME needs macOS ${MIN_MACOS_MAJOR} or newer; this Mac runs ${macos_version}."
+  die "Sereno needs macOS ${MIN_MACOS_MAJOR} or newer; this Mac runs ${macos_version}."
 fi
 info "macOS ${macos_version}"
 
@@ -88,7 +88,7 @@ xcode_line="$(xcodebuild -version 2>/dev/null | head -1 || true)"
 xcode_version="${xcode_line#Xcode }"
 xcode_major="${xcode_version%%.*}"
 if [ "$xcode_major" -lt "$MIN_XCODE_MAJOR" ]; then
-  die "APP_NAME needs Xcode ${MIN_XCODE_MAJOR} or newer; '${developer_dir}' is ${xcode_version}.
+  die "Sereno needs Xcode ${MIN_XCODE_MAJOR} or newer; '${developer_dir}' is ${xcode_version}.
        If you have a newer Xcode installed elsewhere, point at it:
            sudo xcode-select --switch /Applications/Xcode.app"
 fi
@@ -156,11 +156,11 @@ else
 DEVELOPMENT_TEAM = ${team_id}
 APP_BUNDLE_ID_PREFIX = ${bundle_prefix}
 LOCAL
-  info "wrote App/Local.xcconfig (prefix ${bundle_prefix}, app id ${bundle_prefix}.appname)"
+  info "wrote App/Local.xcconfig (prefix ${bundle_prefix}, app id ${bundle_prefix}.sereno)"
 fi
 
 # ---------------------------------------------------------------------------
-step "Generating App/APP_NAME.xcodeproj"
+step "Generating App/Sereno.xcodeproj"
 # ---------------------------------------------------------------------------
 xcodegen generate --spec "$repo_root/App/project.yml"
 
@@ -169,9 +169,9 @@ cat <<'NEXT'
 
 Done. Next:
 
-    scripts/build-app.sh --open     build and launch APP_NAME
+    scripts/build-app.sh --open     build and launch Sereno
     scripts/build-app.sh --no-sign  build without signing (what CI does)
-    open App/APP_NAME.xcodeproj     work in Xcode
+    open App/Sereno.xcodeproj     work in Xcode
 
 Re-run scripts/bootstrap.sh (or `xcodegen generate --spec App/project.yml`)
 whenever App/project.yml changes. The .xcodeproj is generated, not committed.

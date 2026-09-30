@@ -1,4 +1,4 @@
-# APP_NAME — Build plan
+# Sereno — Build plan
 
 > **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is in progress
 > (this file, "Phase 1 — slice 1"). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
@@ -24,7 +24,7 @@ Branching: orchestrator setup commits go to `main`; every subagent works on its 
 - Tests: template parser at 100% coverage; `FlowEngine` and `FlowFormat` pass `swift test` without Catalyst or HomeKit.
 - Checkpoints (stop and wait for Jorge): (a) after `DESIGN.md`; (b) after package skeleton + CI green; (c) after the canvas perf prototype (PRD §18 Q2); (d) before the first HomeKit write to a real device.
 - Progress reports: TL;DR · what shipped · what's blocked · decisions needed. Bullets only.
-- App name stays `APP_NAME` until Jorge renames.
+- App name: **Sereno** (Jorge, 2026-09-30); bundle id stem `sereno`, format id `sereno.flow`, header `X-Sereno-Secret`.
 
 ## Phase 0 — Design (PRD §4)
 
@@ -115,7 +115,7 @@ Swift Testing for tests; Xcode project generated from `App/project.yml` by Xcode
 - ~~Deployment floors~~ Resolved 2026-09-30 (Jorge): macOS 26 / iOS 26 / Catalyst 26; manifests, project.yml and ADR 0021 updated.
 - ADR orchestrator choices (0019 keychain class + metadata, 0020 body cap, 0014, 0016–0018, 0021): accepted by Jorge 2026-09-30 ("only surface the ones you're not sure about").
 - FlowStore follow-ups (not blockers): `datetime` and `text` columns both declare `TEXT`, so a promoted timestamp reads back as text — a `user_table_columns` metadata table lands with the Data tab (slice 6); `credentials` metadata (kind, created, last used) lands as migration v002 with the Credentials view (ADR 0019); Store `upsert` with `key_fields` needs a UNIQUE index over generated columns and arrives with the Store action.
-- ~~Signing~~ Resolved 2026-09-30: Jorge enrolled in the paid program (team `<team id>` upgraded in place; `<old team id>` was a certificate id, not a team) and enabled HomeKit on the App ID `com.jorgecastro.appname` in the portal (automatic signing did not add it to the pre-existing App ID). `scripts/build-app.sh --open` now produces a dev-signed app carrying `com.apple.developer.homekit`; verified launched and quit. `--without-homekit` remains for contributors on free teams.
+- ~~Signing~~ Resolved 2026-09-30: Jorge enrolled in the paid program (team `<team id>` upgraded in place; `<old team id>` was a certificate id, not a team) and enabled HomeKit on the App ID `com.jorgecastro.sereno` in the portal (automatic signing did not add it to the pre-existing App ID). `scripts/build-app.sh --open` now produces a dev-signed app carrying `com.apple.developer.homekit`; verified launched and quit. `--without-homekit` remains for contributors on free teams.
 - PRD §3 C2 and ADR 0011 say a free account works with 7-day re-signing; on Xcode 26.4 a free Personal Team is refused the HomeKit entitlement for the Catalyst target. README states the observed behaviour; PRD/ADR 0011 need a one-line correction if Jorge confirms.
 - No GitHub remote: CI, label sync and component issues are verified locally only. Need the repo (org/name, visibility) to go green for real.
 

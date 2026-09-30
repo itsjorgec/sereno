@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-This directory records the significant architectural decisions for APP_NAME, in [MADR](https://adr.github.io/madr/)-style format. It exists so a contributor can understand *why* the codebase looks the way it does without re-deriving it from the PRD or git history.
+This directory records the significant architectural decisions for Sereno, in [MADR](https://adr.github.io/madr/)-style format. It exists so a contributor can understand *why* the codebase looks the way it does without re-deriving it from the PRD or git history.
 
 Start with `docs/PRD.md` for full product context — these ADRs summarize and justify individual decisions from PRD §1 (the D1–D13 decisions log) and PRD §18 (open questions), not the product as a whole.
 

@@ -1,4 +1,4 @@
-# Label definitions for APP_NAME (PRD §14).
+# Label definitions for Sereno (PRD §14).
 #
 # Format consumed by crazy-max/ghaction-github-labeler@v5 (.github/workflows/labels.yml)
 # and by scripts/sync-labels.sh (local sync via `gh label`). Keep this the single

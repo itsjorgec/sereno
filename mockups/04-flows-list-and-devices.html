@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>APP_NAME — Flows, Devices, Data, Settings</title>
+<title>Sereno — Flows, Devices, Data, Settings</title>
 <link rel="stylesheet" href="shared/tokens.css">
 <script src="shared/theme.js"></script>
 <script src="shared/sample-flow.js"></script>
@@ -815,7 +815,7 @@ input[type="file"] { display: none; }
   var REAL_START = Date.now();
   function simNow() { return SIM_START + (Date.now() - REAL_START); }
 
-  var SETTINGS_KEY = 'appname.mockup04.settings';
+  var SETTINGS_KEY = 'sereno.mockup04.settings';
   var DEFAULT_SETTINGS = {
     launchAtLogin: false, menuBarMode: true, showInDock: true, defaultTheme: 'system',
     notifPermission: 'granted',
@@ -1318,7 +1318,7 @@ input[type="file"] { display: none; }
   function exportFlow(f) {
     var isSample = f.id === APP.FLOW.id;
     var doc = {
-      format: 'APP_NAME.flow', format_version: 1,
+      format: 'sereno.flow', format_version: 1,
       flow: { slug: f.slug, name: f.name, description: f.description || '', tags: f.tags || [] },
       actions: isSample ? APP.FLOW.actions.map(function (a) { return { slug: a.slug, type: a.type, name: a.name, config: a.config, position: a.position, notes: a.notes || '' }; }) : [],
       edges: isSample ? APP.FLOW.edges.map(function (e) { return { from: e.from, port: e.port, to: e.to }; }) : [],
@@ -3717,7 +3717,7 @@ input[type="file"] { display: none; }
     if (tab === 'general') {
       bindToggle('setLaunchLogin', 'launchAtLogin'); bindToggle('setMenuBar', 'menuBarMode'); bindToggle('setShowDock', 'showInDock');
       bindSeg('setTheme', 'defaultTheme', function (v) {
-        if (v === 'system') { try { localStorage.removeItem('appname.theme'); } catch (_) {} window.Theme.set(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', false); }
+        if (v === 'system') { try { localStorage.removeItem('sereno.theme'); } catch (_) {} window.Theme.set(window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', false); }
         else window.Theme.set(v);
       });
     } else if (tab === 'homekit') {
@@ -3742,13 +3742,13 @@ input[type="file"] { display: none; }
       $('#setSizeCap', body).addEventListener('change', function (e) { state.settings.sizeCapMB = (+e.target.value) || 0; saveSettings(); });
       $('#pruneNow', body).addEventListener('click', function () { toast('Pruned 0 runs older than ' + state.settings.retentionDays + ' days (mock)'); });
       $('#exportDiag', body).addEventListener('click', function () {
-        var diag = { generated_at: new Date(simNow()).toISOString(), app_version: '0.0.0-mockup', flows: state.flows, devices: state.devices, settings: state.settings, logs: ['[info] APP_NAME started', '[info] HomeKit connected: 14 devices', '[warn] Nursery Humidifier unreachable'] };
+        var diag = { generated_at: new Date(simNow()).toISOString(), app_version: '0.0.0-mockup', flows: state.flows, devices: state.devices, settings: state.settings, logs: ['[info] Sereno started', '[info] HomeKit connected: 14 devices', '[warn] Nursery Humidifier unreachable'] };
         downloadBlob('diagnostics.json', JSON.stringify(diag, null, 2), 'application/json');
         toast('Exported diagnostics');
       });
       $('#exportAll', body).addEventListener('click', function () {
         var bundle = { flows: state.flows, tables: DATA_TABLES.map(function (t) { return { key: t.key, rows: tableRows(t) }; }) };
-        downloadBlob('appname-export.json', JSON.stringify(bundle), 'application/json');
+        downloadBlob('sereno-export.json', JSON.stringify(bundle), 'application/json');
         toast('Exported everything');
       });
     }
@@ -3756,7 +3756,7 @@ input[type="file"] { display: none; }
   var notifTimer = null;
   function sendTestNotification() {
     var el = $('#notifBanner') || (function () { var d = document.createElement('div'); d.id = 'notifBanner'; d.className = 'notif-banner'; document.body.appendChild(d); return d; })();
-    el.innerHTML = '<div class="n-icon">A</div><div class="n-body"><div class="n-title">APP_NAME</div><div class="n-text">This is a test notification.</div></div>';
+    el.innerHTML = '<div class="n-icon">A</div><div class="n-body"><div class="n-title">Sereno</div><div class="n-text">This is a test notification.</div></div>';
     requestAnimationFrame(function () { el.classList.add('is-shown'); });
     clearTimeout(notifTimer);
     notifTimer = setTimeout(function () { el.classList.remove('is-shown'); }, 4000);
@@ -3822,16 +3822,16 @@ input[type="file"] { display: none; }
   function renderHkPermStage(scrim, stage) {
     if (stage === 'prompt') {
       scrim.innerHTML = '<div class="sheet" role="alertdialog" aria-label="Home access">' +
-        '<h2>“APP_NAME” Would Like to Access Your Home Data</h2>' +
-        '<p class="body-text">APP_NAME reads and controls the accessories in your Home to run Flows. You can change this later in System Settings.</p>' +
+        '<h2>“Sereno” Would Like to Access Your Home Data</h2>' +
+        '<p class="body-text">Sereno reads and controls the accessories in your Home to run Flows. You can change this later in System Settings.</p>' +
         '<div class="actions"><button class="btn" data-act="deny">Don’t Allow</button><button class="btn btn-primary" data-act="allow">Allow</button></div></div>';
       scrim.querySelector('[data-act="allow"]').addEventListener('click', function () { closeSheet(); state.hkState = 'connected'; renderFooterPill(); toast('Home access granted'); });
       scrim.querySelector('[data-act="deny"]').addEventListener('click', function () { renderHkPermStage(scrim, 'denied'); });
     } else {
       scrim.innerHTML = '<div class="sheet" role="alertdialog" aria-label="Home access denied">' +
         '<h2>Home Access Denied</h2>' +
-        '<p class="body-text">APP_NAME can’t read or control your HomeKit devices until you grant Home access. Device Event triggers and Device Actions won’t run.</p>' +
-        '<div class="warn-inline">' + APP.ICONS.alert + '<span>Recovery: System Settings → Privacy &amp; Security → HomeKit → enable APP_NAME.</span></div>' +
+        '<p class="body-text">Sereno can’t read or control your HomeKit devices until you grant Home access. Device Event triggers and Device Actions won’t run.</p>' +
+        '<div class="warn-inline">' + APP.ICONS.alert + '<span>Recovery: System Settings → Privacy &amp; Security → HomeKit → enable Sereno.</span></div>' +
         '<div class="actions"><button class="btn" data-act="continue">Continue without Home access</button><button class="btn btn-primary" data-act="open">Open System Settings › Privacy &amp; Security › HomeKit</button></div></div>';
       scrim.querySelector('[data-act="open"]').addEventListener('click', function () { toast('Would open System Settings › Privacy & Security › HomeKit'); });
       scrim.querySelector('[data-act="continue"]').addEventListener('click', function () { closeSheet(); state.hkState = 'reconnecting'; renderFooterPill(); toast('Continuing without Home access'); });

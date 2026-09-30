@@ -1,14 +1,14 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/APP_NAME/flow.v1.schema.json",
-  "title": "APP_NAME Flow export v1",
+  "$id": "https://github.com/Sereno/flow.v1.schema.json",
+  "title": "Sereno Flow export v1",
   "description": "Structural schema for the `.flow.json` export format (PRD §10, ADR 0009). Version 1 of `format_version`. Validates shape only. Two invariants the app's own validator must enforce beyond this schema, because JSON Schema draft 2020-12 cannot express cross-item uniqueness or graph reachability constraints: (1) every `actions[].slug` is unique within the document; (2) every `edges[].from`/`edges[].to` refers to an existing action slug, `port` is valid for that action's type (triggers: `default` only; `condition`: `true`/`false`/`error`; all other non-trigger actions: `default`/`error`), no edge targets a trigger, there are no self-edges, and no duplicate (from, port, to) edges. `flow.return_action`, when present, must also name an existing action slug. Exports never include secrets, run history, or raw device IDs (PRD §10) — device references in `config` are symbolic `$device.<ref>` strings resolved via `device_refs`, and credential references are `{{ credentials.<ref> }}` template strings resolved via `credential_refs`.",
   "type": "object",
   "required": ["format", "format_version", "flow", "actions", "edges"],
   "additionalProperties": false,
   "properties": {
     "format": {
-      "const": "APP_NAME.flow",
+      "const": "sereno.flow",
       "description": "Format identifier (FlowFormat.formatIdentifier)."
     },
     "format_version": {

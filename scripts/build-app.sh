@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Build the APP_NAME Mac Catalyst app.
+# Build the Sereno Mac Catalyst app.
 #
 #   scripts/build-app.sh [--no-sign] [--without-homekit] [--configuration Debug|Release] [--open]
 #
-# Regenerates App/APP_NAME.xcodeproj from App/project.yml when it is missing or
+# Regenerates App/Sereno.xcodeproj from App/project.yml when it is missing or
 # stale, then runs xcodebuild for the Mac Catalyst destination into
 # App/DerivedData and prints the path of the resulting .app.
 #
@@ -17,7 +17,7 @@ homekit=1
 open_app=0
 
 spec="$repo_root/App/project.yml"
-project="$repo_root/App/APP_NAME.xcodeproj"
+project="$repo_root/App/Sereno.xcodeproj"
 derived_data="$repo_root/App/DerivedData"
 
 usage() {
@@ -72,15 +72,15 @@ esac
 # The .xcodeproj is generated and gitignored; App/project.yml is the source of truth.
 if [ ! -d "$project" ] || [ "$spec" -nt "$project/project.pbxproj" ]; then
   command -v xcodegen >/dev/null 2>&1 \
-    || die "App/APP_NAME.xcodeproj is missing or stale and 'xcodegen' is not installed.
+    || die "App/Sereno.xcodeproj is missing or stale and 'xcodegen' is not installed.
        Run scripts/bootstrap.sh first, or: brew install xcodegen"
-  printf '==> Generating App/APP_NAME.xcodeproj from App/project.yml\n'
+  printf '==> Generating App/Sereno.xcodeproj from App/project.yml\n'
   xcodegen generate --spec "$spec"
 fi
 
 args=(
   -project "$project"
-  -scheme APP_NAME
+  -scheme Sereno
   -destination 'platform=macOS,variant=Mac Catalyst'
   -configuration "$configuration"
   -derivedDataPath "$derived_data"
@@ -92,7 +92,7 @@ if [ "$sign" -eq 1 ]; then
   # development profile that carries the HomeKit entitlement (PRD 3 C2).
   args+=(-allowProvisioningUpdates)
   if [ "$homekit" -eq 0 ]; then
-    args+=(CODE_SIGN_ENTITLEMENTS=APP_NAME/APP_NAME.NoHomeKit.entitlements)
+    args+=(CODE_SIGN_ENTITLEMENTS=Sereno/Sereno.NoHomeKit.entitlements)
     printf '==> Building %s (development-signed, WITHOUT the HomeKit entitlement)\n' "$configuration"
   else
     printf '==> Building %s (development-signed)\n' "$configuration"
@@ -104,7 +104,7 @@ fi
 
 xcodebuild "${args[@]}" build
 
-app="$derived_data/Build/Products/${configuration}-maccatalyst/APP_NAME.app"
+app="$derived_data/Build/Products/${configuration}-maccatalyst/Sereno.app"
 [ -d "$app" ] || die "build reported success but ${app} is missing"
 
 printf '\n==> Built %s\n' "$app"
@@ -116,6 +116,6 @@ fi
 
 if [ "$open_app" -eq 1 ]; then
   [ "$sign" -eq 1 ] || die "--open needs a signed build; drop --no-sign"
-  printf '==> Opening APP_NAME\n'
+  printf '==> Opening Sereno\n'
   open "$app"
 fi

@@ -1,6 +1,6 @@
-# Contributing to APP_NAME
+# Contributing to Sereno
 
-APP_NAME is in Phase 1: a native Swift codebase (Catalyst + SwiftUI), built as
+Sereno is in Phase 1: a native Swift codebase (Catalyst + SwiftUI), built as
 five local Swift packages plus an Xcode app project. See `docs/PRD.md` §5 and
 `docs/PLAN.md` for the architecture and current slice.
 
@@ -41,8 +41,8 @@ bug. CI (`.github/workflows/ci.yml`, job `packages`) runs the same five
 The Xcode project is generated, not committed:
 
 ```sh
-xcodegen generate --spec App/project.yml   # produces App/APP_NAME.xcodeproj (gitignored)
-scripts/build-app.sh --no-sign             # unsigned Catalyst build, scheme APP_NAME
+xcodegen generate --spec App/project.yml   # produces App/Sereno.xcodeproj (gitignored)
+scripts/build-app.sh --no-sign             # unsigned Catalyst build, scheme Sereno
 ```
 
 Drop `--no-sign` once `App/Local.xcconfig` has your Team ID, to run the app

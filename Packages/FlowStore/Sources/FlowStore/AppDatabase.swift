@@ -1,8 +1,8 @@
-// AppDatabase — the single SQLite connection APP_NAME opens at launch (PRD §9, §9.4; ADR 0002, ADR 0014).
+// AppDatabase — the single SQLite connection Sereno opens at launch (PRD §9, §9.4; ADR 0002, ADR 0014).
 import Foundation
 import GRDB
 
-/// APP_NAME's SQLite database: one open GRDB connection whose schema has been migrated to head (PRD §9).
+/// Sereno's SQLite database: one open GRDB connection whose schema has been migrated to head (PRD §9).
 ///
 /// Why a `struct` and not a `final class`: GRDB declares `public protocol DatabaseReader: AnyObject, Sendable`
 /// (`GRDB/Core/DatabaseReader.swift`), so `any DatabaseWriter` is already a `Sendable` reference type.
@@ -14,7 +14,7 @@ public struct AppDatabase: Sendable {
     public let writer: any DatabaseWriter
 
     /// Directory under `Application Support` that holds the store (PRD §9.4).
-    public static let directoryName = "APP_NAME"
+    public static let directoryName = "Sereno"
 
     /// File name of the SQLite database (PRD §9.4).
     public static let fileName = "app.sqlite"
@@ -60,7 +60,7 @@ public struct AppDatabase: Sendable {
         return AppDatabase(writer: queue)
     }
 
-    /// `<Application Support>/APP_NAME/app.sqlite` — the store's canonical location (PRD §9.4).
+    /// `<Application Support>/Sereno/app.sqlite` — the store's canonical location (PRD §9.4).
     ///
     /// Resolved through `FileManager` rather than a hard-coded `~/Library/...` path so the same code works
     /// inside an App Sandbox container, where `Application Support` lives under the container (PRD §5.4).

@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-FORMAT_IDENTIFIER = "APP_NAME.flow"
+FORMAT_IDENTIFIER = "sereno.flow"
 FORMAT_VERSION = 1
 
 SLUG_RE = re.compile(r"^[a-z][a-z0-9_]*$")

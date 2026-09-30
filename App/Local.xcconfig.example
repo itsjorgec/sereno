@@ -27,8 +27,7 @@
 DEVELOPMENT_TEAM = ABCDE12345
 
 // Reverse-DNS prefix for every bundle identifier in the project.
-// The app becomes $(APP_BUNDLE_ID_PREFIX).appname and the AppKit bundle
-// becomes $(APP_BUNDLE_ID_PREFIX).appname.macosbridge.
-// Bundle identifiers may not contain underscores, hence "appname" rather than
-// the APP_NAME placeholder used everywhere else.
+// The app becomes $(APP_BUNDLE_ID_PREFIX).sereno and the AppKit bundle
+// becomes $(APP_BUNDLE_ID_PREFIX).sereno.macosbridge.
+// The bundle id stem is the lowercase app name, "sereno".
 APP_BUNDLE_ID_PREFIX = com.example

@@ -1,6 +1,6 @@
-# APP_NAME — Product Requirements Document
+# Sereno — Product Requirements Document
 
-**Working title:** `APP_NAME` (placeholder — find/replace before creating the repo)
+**Name:** Sereno (decided 2026-09-30; the working title was the `APP_NAME` placeholder)
 **Automation unit:** a **Flow**
 **Author:** Jorge · **Date:** 2026-09-19 · **Status:** v1 draft, decisions locked unless marked *open*
 
@@ -69,7 +69,7 @@ No iOS app, no cloud sync, no accounts, no MCP, no community library UI, no dash
 - Open-source users: build from source with their own Team ID (`Local.xcconfig`, gitignored). Document this prominently.
 - Non-developer public distribution: requires Mac App Store (sandboxed) — phase 3 decision. Design so sandboxing is not a rewrite (see §5.4).
 
-**C3 — Catalyst HomeKit lacks `addAndSetupAccessories`.** Users pair accessories in Apple Home; APP_NAME reads and controls only. Not a product problem. *Update 2026-09-19:* Apple's documentation lists `HMAccessorySetupManager` (the modern pairing API) as available on Mac Catalyst from 27.0 — unannounced and untested. MVP keeps "no device pairing" (§2.4); Phase 1 includes a time-boxed spike after checkpoint (b) to test it, and §2.4 is revisited only if the spike succeeds.
+**C3 — Catalyst HomeKit lacks `addAndSetupAccessories`.** Users pair accessories in Apple Home; Sereno reads and controls only. Not a product problem. *Update 2026-09-19:* Apple's documentation lists `HMAccessorySetupManager` (the modern pairing API) as available on Mac Catalyst from 27.0 — unannounced and untested. MVP keeps "no device pairing" (§2.4); Phase 1 includes a time-boxed spike after checkpoint (b) to test it, and §2.4 is revisited only if the spike succeeds.
 
 **C4 — Always-on requirement.** Flows run only while the app process is alive. The Mac must be awake/on (or a dedicated Mac mini "hub"). App supports launch-at-login, menu-bar-resident mode, and warns if System Settings allow sleep. The legacy Home architecture was retired by Apple in February 2026 across all platforms; assume the new architecture only (floor macOS 13.1; macOS 27 is current as of 2026-09-19). A HomeKit home hub (Apple TV/HomePod) is still recommended for remote and hub-dependent accessories.
 
@@ -106,7 +106,7 @@ Node-based automation editors (node layout, event references, test-run per actio
 Single Catalyst app process, three logical layers as separate Swift packages (local SPM packages in the repo, so each is independently testable and contributable):
 
 ```
-APP_NAME.app (Catalyst, SwiftUI UI)
+Sereno.app (Catalyst, SwiftUI UI)
 ├── FlowUI          — canvas, inspector, run viewer, settings (SwiftUI + UIKit/Core Animation for the canvas)
 ├── FlowEngine      — Flow model, template language, scheduler, runner, run logs (pure Swift, no UI, no HomeKit)
 ├── FlowStore       — SQLite access, migrations, Store action tables, event history (GRDB.swift or SQLite.swift; *open*: pick one)
@@ -178,7 +178,7 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 - Reliability: missed schedules while app was down are *not* replayed by default (`catch_up: false` option exists, max 1 replay).
 
 **T3. Webhook**
-- Config: `path` (auto-generated slug, editable), `secret` (auto-generated; checked as `X-APP_NAME-Secret` header or `?secret=`), `methods` (default `POST`), `respond_with` (`202 immediately` | `wait for flow result`, timeout 30s).
+- Config: `path` (auto-generated slug, editable), `secret` (auto-generated; checked as `X-Sereno-Secret` header or `?secret=`), `methods` (default `POST`), `respond_with` (`202 immediately` | `wait for flow result`, timeout 30s).
 - Server: loopback + LAN binding option (`127.0.0.1` default; `0.0.0.0` opt-in with warning); single `URLSession`-free lightweight server (`Network.framework` `NWListener`); port configurable (default 8642). No TLS in MVP.
 - Emits: `{ "method", "path", "headers", "query", "body" (parsed JSON if content-type JSON, else string), "received_at" }`.
 
@@ -264,7 +264,7 @@ Numbered SQL migrations in `FlowStore/Migrations`, applied at launch, tested in 
 `user_<table>` with `(id INTEGER PK, data JSON, created_at, updated_at)` plus generated virtual columns for top-level scalar keys present in the first row (indexed). A **Data** tab in the UI (spec: `docs/DESIGN.md` §10; D-33, 2026-09-28): an overview table of user tables (rows, size, last write, created, written-by), "New table…" and "Import…" (CSV/JSON with preview and inferred types); per table a grid with per-column filters, quick search, multi-column sort, show/hide/reorder/pin columns, density, resizable columns, row detail, multi-row copy and delete, CSV/JSON export of filtered or all rows, and a query mode running read-only `SELECT` against `user_*` tables with schema-aware autocomplete. Saved queries and dashboards over these tables are phase 2.
 
 ### 9.4 Location
-`~/Library/Application Support/APP_NAME/app.sqlite` (WAL mode). Backup = "Export everything" (Flows + user tables) to a folder.
+`~/Library/Application Support/Sereno/app.sqlite` (WAL mode). Backup = "Export everything" (Flows + user tables) to a folder.
 
 ---
 
@@ -274,7 +274,7 @@ Ships in MVP; is the contract for sharing (phase 2) and MCP (phase 2).
 
 ```json
 {
-  "format": "APP_NAME.flow",
+  "format": "sereno.flow",
   "format_version": 1,
   "flow": { "slug": "...", "name": "...", "description": "...", "tags": [] },
   "actions": [ { "slug": "...", "type": "device_event", "name": "...", "config": {}, "position": {"x":0,"y":0}, "notes": "" } ],
@@ -419,7 +419,7 @@ public protocol DeviceBackend: Sendable {
 ## 14. Open-source structure
 
 ```
-APP_NAME/
+Sereno/
 ├── README.md, LICENSE (Apache-2.0), CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md, CHANGELOG.md
 ├── docs/            — PRD (this), DESIGN.md, ARCHITECTURE.md, actions reference, template reference, ADRs/
 ├── mockups/         — Phase 0 HTML/JS
@@ -478,8 +478,8 @@ Open core. The app is free and local forever. Optional paid **cloud services**, 
 1. SQLite library: GRDB.swift vs SQLite.swift vs raw `sqlite3` — decide in first week (lean GRDB).
 2. Canvas rendering: `CALayer`-per-node vs single custom-drawn layer — prototype both in week 1 of Phase 1 against the perf fixture.
 3. Free vs paid developer account for MVP — paid recommended (no 7-day re-sign).
-4. App name (replace `APP_NAME`). "Flows" collides with the unit name.
-5. Should Webhook trigger ship in MVP if only loopback is bound? (Yes — useful for local scripts/Shortcuts → APP_NAME bridging; LAN binding opt-in.)
+4. ~~App name~~ Resolved 2026-09-30: **Sereno** (the Spanish night watchman who held the keys and kept the lamps lit). "Flow" stays the unit name.
+5. Should Webhook trigger ship in MVP if only loopback is bound? (Yes — useful for local scripts/Shortcuts → Sereno bridging; LAN binding opt-in.)
 6. Should the author's Lambda/Drive pipeline be migrated via a bundled sample Flow (doubles as a tutorial)?
 
 ---
