@@ -1,0 +1,312 @@
+// CanvasScene — the renderer-independent picture of a Flow both ADR 0015 prototypes draw (PRD §11.11).
+//
+// A scene is an immutable snapshot: node frames, port centres, edge endpoints and control points, all in
+// canvas points, plus a spatial index for hit-testing. Renderers keep their own mutable copies of whatever
+// they let the user drag; the scene is the input they were built from.
+
+import CoreGraphics
+import FlowEngine
+import FlowFormat
+import Foundation
+
+/// Last-run badge on a node (DESIGN §3). The perf fixture has no runs, so every node is `.never`; renderers
+/// still draw the badge so the per-node cost is realistic.
+public enum CanvasBadge: String, Sendable, Hashable, CaseIterable {
+    case never, ok, error, running
+}
+
+/// One node as laid out on the canvas.
+public struct CanvasNode: Sendable, Hashable, Identifiable {
+    public var id: Slug {
+        slug
+    }
+
+    public var slug: Slug
+    public var name: String
+    /// One-line summary under the name; derived from type and config (DESIGN §3).
+    public var subtitle: String
+    public var type: ActionType
+    public var category: ActionCategory
+    /// Footer line when present (a note, or "Flow return" — D-06).
+    public var footer: String?
+    public var badge: CanvasBadge
+    public var enabled: Bool
+    /// Frame in canvas points (DESIGN §3: 280 pt wide, content-driven height).
+    public var frame: CGRect
+    /// Top-centre input port; `nil` for triggers (D-02).
+    public var inputPort: CGPoint?
+    /// Output-port centres along the bottom edge, including `error` only when an edge leaves it.
+    public var outputPorts: [FlowEngine.Port: CGPoint]
+
+    public init(
+        slug: Slug,
+        name: String,
+        subtitle: String,
+        type: ActionType,
+        footer: String? = nil,
+        badge: CanvasBadge = .never,
+        enabled: Bool = true,
+        frame: CGRect,
+        inputPort: CGPoint?,
+        outputPorts: [FlowEngine.Port: CGPoint]
+    ) {
+        self.slug = slug
+        self.name = name
+        self.subtitle = subtitle
+        self.type = type
+        category = type.category
+        self.footer = footer
+        self.badge = badge
+        self.enabled = enabled
+        self.frame = frame
+        self.inputPort = inputPort
+        self.outputPorts = outputPorts
+    }
+}
+
+/// One edge with its bezier endpoints and control points (DESIGN §4). The path itself is built and cached
+/// by the renderer (`CGPath` is neither `Sendable` nor `Hashable`).
+public struct CanvasEdge: Sendable, Hashable, Identifiable {
+    public var id: Edge {
+        edge
+    }
+
+    public var edge: Edge
+    public var start: CGPoint
+    public var control1: CGPoint
+    public var control2: CGPoint
+    public var end: CGPoint
+
+    public init(edge: Edge, start: CGPoint, end: CGPoint) {
+        self.edge = edge
+        self.start = start
+        self.end = end
+        (control1, control2) = CanvasGeometry.edgeControlPoints(from: start, to: end)
+    }
+
+    /// Bounding box of the four bezier points, grown by half the 14 pt hit path — a conservative bound for
+    /// the curve and for hit-testing it (DESIGN §4).
+    public var bounds: CGRect {
+        let xs = [start.x, control1.x, control2.x, end.x]
+        let ys = [start.y, control1.y, control2.y, end.y]
+        guard let minX = xs.min(), let maxX = xs.max(), let minY = ys.min(), let maxY = ys.max() else {
+            return .null
+        }
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+            .insetBy(dx: -CanvasGeometry.edgeHitWidth / 2, dy: -CanvasGeometry.edgeHitWidth / 2)
+    }
+
+    /// Builds the cubic bezier path (DESIGN §4).
+    public func makePath() -> CGPath {
+        let path = CGMutablePath()
+        path.move(to: start)
+        path.addCurve(to: end, control1: control1, control2: control2)
+        return path
+    }
+}
+
+/// Everything a renderer needs to draw a Flow, built once from a `Flow` or a `.flow.json` document.
+public struct CanvasScene: Sendable, Hashable {
+    public var nodes: [CanvasNode]
+    public var edges: [CanvasEdge]
+    /// Union of every node frame and edge bound.
+    public var bounds: CGRect
+    /// Index of each node in `nodes`, by slug.
+    public var nodeIndex: [Slug: Int]
+    /// Grid index over node frames; ids are indexes into `nodes`.
+    public var nodeSpatialIndex: CanvasSpatialIndex
+    /// Grid index over edge bounds; ids are indexes into `edges`.
+    public var edgeSpatialIndex: CanvasSpatialIndex
+
+    public init(nodes: [CanvasNode], edges: [CanvasEdge]) {
+        self.nodes = nodes
+        self.edges = edges
+        nodeIndex = Dictionary(nodes.enumerated().map { ($1.slug, $0) }, uniquingKeysWith: { first, _ in first })
+        let nodeRects = nodes.enumerated().map { CanvasSpatialIndex.Item(id: $0, rect: $1.frame) }
+        let edgeRects = edges.enumerated().map { CanvasSpatialIndex.Item(id: $0, rect: $1.bounds) }
+        var union = CGRect.null
+        for rect in nodeRects.map(\.rect) + edgeRects.map(\.rect) {
+            union = union.union(rect)
+        }
+        bounds = union.isNull ? .zero : union
+        nodeSpatialIndex = CanvasSpatialIndex(items: nodeRects)
+        edgeSpatialIndex = CanvasSpatialIndex(items: edgeRects)
+    }
+
+    /// Lays out `flow` (DESIGN §3–§4). Edges whose endpoints are missing or whose port the source lacks are
+    /// dropped; `Flow.validate()` reports those, the canvas just does not draw them.
+    public init(flow: Flow) {
+        var errorPortUsers: Set<Slug> = []
+        for edge in flow.edges where edge.port == .error {
+            errorPortUsers.insert(edge.from)
+        }
+        let nodes = flow.actions.map { action -> CanvasNode in
+            let footer: String? = if flow.returnAction == action.slug {
+                "Flow return"
+            } else if !action.notes.isEmpty {
+                action.notes
+            } else {
+                nil
+            }
+            let frame = CanvasGeometry.nodeFrame(at: action.position, hasFooter: footer != nil)
+            var ports = action.type.outputPorts
+            if action.type.hasErrorPort, errorPortUsers.contains(action.slug) {
+                ports.append(.error)
+            }
+            return CanvasNode(
+                slug: action.slug,
+                name: action.name,
+                subtitle: CanvasScene.subtitle(for: action),
+                type: action.type,
+                footer: footer,
+                enabled: action.enabled,
+                frame: frame,
+                inputPort: action.type.hasInputPort ? CanvasGeometry.inputPortCenter(in: frame) : nil,
+                outputPorts: CanvasGeometry.outputPortCenters(for: ports, in: frame)
+            )
+        }
+        let bySlug = Dictionary(nodes.map { ($0.slug, $0) }, uniquingKeysWith: { first, _ in first })
+        let edges = flow.edges.compactMap { edge -> CanvasEdge? in
+            guard let start = bySlug[edge.from]?.outputPorts[edge.port], let end = bySlug[edge.to]?.inputPort else {
+                return nil
+            }
+            return CanvasEdge(edge: edge, start: start, end: end)
+        }
+        self.init(nodes: nodes, edges: edges)
+    }
+
+    /// Lays out a decoded `.flow.json` document without importing it (no device mapping needed).
+    public init(document: FlowDocument) {
+        let flow = Flow(
+            slug: document.flow.slug,
+            name: document.flow.name,
+            actions: document.actions.map { entry in
+                Action(
+                    slug: entry.slug,
+                    type: entry.type,
+                    name: entry.name,
+                    config: entry.config,
+                    position: entry.position,
+                    notes: entry.notes ?? "",
+                    enabled: entry.enabled ?? true
+                )
+            },
+            edges: document.edges,
+            returnAction: document.flow.returnAction
+        )
+        self.init(flow: flow)
+    }
+
+    /// Decodes and lays out a `.flow.json` file (`Fixtures/perf-500x800.flow.json` for PRD §11.11).
+    public static func load(from url: URL) throws -> CanvasScene {
+        let data = try Data(contentsOf: url)
+        return try CanvasScene(document: FlowFormat.decode(data))
+    }
+
+    /// The first `count` nodes and only the edges between them — the 100-node first-paint case of PRD §11.11
+    /// is the 500-node fixture cut to its first 100 nodes.
+    public func prefix(nodeCount count: Int) -> CanvasScene {
+        let kept = Array(nodes.prefix(count))
+        let slugs = Set(kept.map(\.slug))
+        let edges = edges.filter { slugs.contains($0.edge.from) && slugs.contains($0.edge.to) }
+        return CanvasScene(nodes: kept, edges: edges)
+    }
+
+    public func node(_ slug: Slug) -> CanvasNode? {
+        nodeIndex[slug].map { nodes[$0] }
+    }
+
+    /// Config keys that make up the one-line summary per type (DESIGN §3; the real summaries arrive with the
+    /// inspector, slice 6).
+    static let subtitleKeys: [ActionType: [String]] = [
+        .deviceEvent: ["device_id", "capability"],
+        .deviceAction: ["device_id", "capability"],
+        .schedule: ["cron", "at"],
+        .webhook: ["path"],
+        .httpRequest: ["method", "url"],
+        .condition: ["match"],
+        .transform: ["mode"],
+        .delay: ["duration"],
+        .store: ["table"],
+        .notify: ["title"],
+        .sendToFlow: ["target_flow"],
+    ]
+
+    static func subtitle(for action: Action) -> String {
+        let hint = (subtitleKeys[action.type] ?? [])
+            .compactMap { action.config[$0]?.stringValue }
+            .filter { !$0.isEmpty }
+            .joined(separator: " · ")
+        return hint.isEmpty ? action.type.label : "\(action.type.label) · \(hint)"
+    }
+}
+
+/// A uniform grid over rectangles for sub-millisecond hit-testing and visible-rect culling (PRD §11.11).
+/// Both prototypes share it so the comparison measures rendering, not indexing.
+public struct CanvasSpatialIndex: Sendable, Hashable {
+    public struct Item: Sendable, Hashable {
+        public var id: Int
+        public var rect: CGRect
+
+        public init(id: Int, rect: CGRect) {
+            self.id = id
+            self.rect = rect
+        }
+    }
+
+    public let cellSize: CGFloat
+    public let items: [Item]
+    private var cells: [Cell: [Int]]
+
+    private struct Cell: Hashable {
+        var x: Int
+        var y: Int
+    }
+
+    public init(items: [Item], cellSize: CGFloat = 256) {
+        self.items = items
+        self.cellSize = cellSize
+        var cells: [Cell: [Int]] = [:]
+        for (index, item) in items.enumerated() where !item.rect.isNull {
+            for cell in CanvasSpatialIndex.cells(covering: item.rect, cellSize: cellSize) {
+                cells[cell, default: []].append(index)
+            }
+        }
+        self.cells = cells
+    }
+
+    /// Ids of every item whose rect contains `point`, in insertion order.
+    public func ids(containing point: CGPoint) -> [Int] {
+        let cell = Cell(x: Int((point.x / cellSize).rounded(.down)), y: Int((point.y / cellSize).rounded(.down)))
+        guard let candidates = cells[cell] else { return [] }
+        return candidates.compactMap { items[$0].rect.contains(point) ? items[$0].id : nil }
+    }
+
+    /// Ids of every item whose rect intersects `rect`, each once, in insertion order.
+    public func ids(intersecting rect: CGRect) -> [Int] {
+        var seen: Set<Int> = []
+        var result: [Int] = []
+        for cell in CanvasSpatialIndex.cells(covering: rect, cellSize: cellSize) {
+            for index in cells[cell] ?? [] where items[index].rect.intersects(rect) && seen.insert(index).inserted {
+                result.append(items[index].id)
+            }
+        }
+        return result
+    }
+
+    private static func cells(covering rect: CGRect, cellSize: CGFloat) -> [Cell] {
+        guard !rect.isNull, !rect.isInfinite else { return [] }
+        let minX = Int((rect.minX / cellSize).rounded(.down))
+        let maxX = Int((rect.maxX / cellSize).rounded(.down))
+        let minY = Int((rect.minY / cellSize).rounded(.down))
+        let maxY = Int((rect.maxY / cellSize).rounded(.down))
+        var result: [Cell] = []
+        result.reserveCapacity((maxX - minX + 1) * (maxY - minY + 1))
+        for y in minY ... maxY {
+            for x in minX ... maxX {
+                result.append(Cell(x: x, y: y))
+            }
+        }
+        return result
+    }
+}

@@ -1,7 +1,7 @@
 # Sereno — Build plan
 
-> **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is in progress
-> (this file, "Phase 1 — slice 1"). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is merged and
+> checkpoint (b) passed 2026-09-30 ("go for slice 2"). Slice 2 is in progress (this file, "Phase 1 — slice 2"). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
@@ -93,11 +93,50 @@ Swift Testing for tests; Xcode project generated from `App/project.yml` by Xcode
 | 1.9 | FlowFormat: `FlowDocument` codec for the schema, import → model / export → document mapping with symbolic device refs, structural validation, fixture round-trip tests | Sonnet | `p1/flowformat` | `Packages/FlowFormat/**` (except `Schema/`) | ☑ merged 2026-09-28; 25 tests |
 | 1.10 | ADR 0014 decided from the 1.2 spike | Fable | main | `docs/adr/0014-sqlite-library.md`, ADR index | ☑ 2026-09-28: GRDB.swift 7.11.1 accepted |
 | 1.11 | Review every branch, merge `--no-ff`, run the CI steps locally, follow README "Build & run" end to end, wire `RootView` into the app, CHANGELOG | Fable | main | — | ☑ 2026-09-28: 177 tests green across five packages; every CI lint step passes locally; README followed from a fresh clone (bootstrap → unsigned build → `swift test`) |
-| 1.12 | Checkpoint (b): report (TL;DR · shipped · blocked · decisions) and wait for Jorge | Fable | — | — | ⏸ report delivered 2026-09-28; waiting for Jorge |
+| 1.12 | Checkpoint (b): report (TL;DR · shipped · blocked · decisions) and wait for Jorge | Fable | — | — | ☑ report delivered 2026-09-28; "go for slice 2" 2026-09-30 |
 
-### Slices after (b) (outline; detailed rows are written when each slice starts)
+## Phase 1 — slice 2: template language + canvas perf prototype (checkpoint (c))
 
-2. ADR 0015 canvas rendering after the perf prototype against `Fixtures/perf-500x800.flow.json` — checkpoint (c). Template parser (100% coverage) lands here.
+Started 2026-09-30. Toolchain: Xcode 26.4, Swift 6.3, XcodeGen 2.46, SwiftLint 0.65.1, SwiftFormat 0.63.0; macOS
+27.0.1 on an Apple M2 Pro (16 GB) with the built-in 120 Hz Liquid Retina XDR display — the machine every
+measurement below is taken on. Paid team `<team id>`; `scripts/build-app.sh --open` produces the signed app.
+
+Design fixed by the orchestrator before delegation:
+
+- **Template language** — ADR 0022 is the spec: grammar and precedence (filters bind tighter than operators),
+  Liquid truthiness (`null`/`false` only), D-17 comparisons, `null` passthrough in filters, `map:`/`filter:` scope
+  = the element (`item`), `TemplateError` with UTF-16 `SourceRange`, and the edit-time API (`references`,
+  `validate` with `TemplateScope`, `renaming`). Lives in `Packages/FlowEngine/Sources/FlowEngine/Template/`,
+  100% line coverage gated in CI.
+- **Canvas prototype** — both ADR 0015 candidates render the same `CanvasScene` (geometry from DESIGN §3/§4: 280 pt
+  nodes, min 56 pt, bezier edges with `clamp(|dy|/2, 40, 120)` tangents) behind one `CanvasRenderer` protocol
+  (`viewport`, `hitTest`, `setSelection`, `moveNode`) and are driven by one harness that records
+  `CanvasPerfReport` JSON (first paint at 100 and 500 nodes, pan/zoom frame times at 120 Hz, 10 000 hit-tests,
+  a node drag). `Packages/FlowUI/Sources/FlowUI/Canvas/` — scene and metrics are pure CoreGraphics (tested by
+  `swift test`); renderers and harness are `#if canImport(UIKit)` (Catalyst only). The app runs the harness
+  when launched with `--perf-canvas <renderer>`; `scripts/perf-canvas.sh` builds, runs both, and writes the JSON
+  under `docs/research/`.
+
+| # | Task | Model | Branch | Files | Status |
+|---|------|-------|--------|-------|--------|
+| 2.0 | Slice-2 plan; ADR 0022 (template grammar + semantics + edit-time API); canvas contract (`CanvasScene`, `CanvasGeometry`, `CanvasRenderer`, `CanvasPerfReport`, stub `LayerTreeRenderer`/`DrawnLayerRenderer`) + scene tests | Fable | main | `docs/PLAN.md`, `docs/adr/0022…`, `Packages/FlowUI/Sources/FlowUI/Canvas/**`, `Packages/FlowUI/Tests/FlowUITests/Canvas*` | ◐ |
+| 2.1 | FlowEngine/Template: lexer, parser, AST, evaluator, all 24 filters, `TemplateError`, `Template.parse/render/renderValue/references/validate/renaming`; Swift Testing suite at 100% line coverage of `Template/` | Opus | `p1/template-engine` | `Packages/FlowEngine/Sources/FlowEngine/Template/**`, `Packages/FlowEngine/Tests/FlowEngineTests/Template/**` | ☐ |
+| 2.2 | Coverage gate: `scripts/coverage-gate.sh` (`swift test --enable-code-coverage` + `llvm-cov export`, 100% lines for every file under a given directory, readable report), CI step in the `packages` job for FlowEngine, CONTRIBUTING note | Sonnet | `p1/coverage-gate` | `scripts/coverage-gate.sh`, `.github/workflows/ci.yml`, `CONTRIBUTING.md` | ☐ |
+| 2.3 | Integration (after 2.1): `Flow.validate()` template issues (`FlowIssue` codes `templateSyntax`/`unresolvedReference`/`offPathReference`, field path + range), `Flow.renamingAction` via `Template.renaming` (scanner deleted), `FlowImporter` rejects on errors only, fixture round-trip still clean; tests | Opus | `p1/template-validation` | `Packages/FlowEngine/Sources/FlowEngine/Model/Flow+Validation.swift`, `Flow+Editing.swift`, `FlowIssue.swift`, `Packages/FlowFormat/Sources/FlowFormat/FlowImporter.swift`, `FlowValidator.swift`, tests | ☐ |
+| 2.4 | `docs/TEMPLATE.md` user-facing language reference (grammar, filters with signatures and examples, semantics, error codes) written from ADR 0022 and the merged code; README pointer | Sonnet | `p1/template-docs` | `docs/TEMPLATE.md`, `README.md` | ☐ |
+| 2.5 | Canvas prototype A — `LayerTreeRenderer`: `CALayer` per node (stripe, icon tile, name, subtitle, badge, ports), edges as `CAShapeLayer`s, container-transform pan/zoom, contentsScale re-rasterisation on zoom end, hit-test via `CanvasSpatialIndex` (and `CALayer.hitTest` for comparison), dirty-node moves | Opus | `p1/canvas-layers` | `Packages/FlowUI/Sources/FlowUI/Canvas/Prototype/LayerTreeRenderer.swift` (+ helpers in `Prototype/LayerTree/`) | ☐ |
+| 2.6 | Canvas prototype B — `DrawnLayerRenderer`: one `CALayer` drawn with Core Graphics (culled to the visible rect, per-node image cache at the current scale, cached edge paths), hit-test via `CanvasSpatialIndex`, dirty-region redraw on node move | Opus | `p1/canvas-drawn` | `Packages/FlowUI/Sources/FlowUI/Canvas/Prototype/DrawnLayerRenderer.swift` (+ helpers in `Prototype/Drawn/`) | ☐ |
+| 2.7 | Perf harness: `CanvasHarnessView` (container with scroll/pinch/⌘-wheel gestures over any renderer), scripted driver (`CADisplayLink` at 120 Hz: 5 s pan, 5 s zoom, 10 000 hit-tests, node drag, first paint at 100 and 500 nodes) writing `CanvasPerfReport` JSON; app `--perf-canvas <renderer>` launch path and a "Canvas prototype" entry in `RootView`; `scripts/perf-canvas.sh` | Sonnet | `p1/canvas-harness` | `Packages/FlowUI/Sources/FlowUI/Canvas/Harness/**`, `App/Sereno/SerenoApp.swift`, `App/Sereno/ContentView.swift`, `Packages/FlowUI/Sources/FlowUI/RootView.swift`, `scripts/perf-canvas.sh` | ☐ |
+| 2.8 | Measure both renderers on this Mac (three runs each); `docs/research/2026-09-30-canvas-rendering-prototype.md` with the tables, the JSON reports, and the qualitative notes (live-run animation fit, VoiceOver fit, code size) | Fable runs; Sonnet writes | `p1/canvas-research` | `docs/research/2026-09-30-canvas-rendering-prototype.md`, `docs/research/canvas-perf/*.json` | ☐ |
+| 2.9 | ADR 0015 decided from 2.8; losing prototype deleted; winner stays as the seed of components 1–3 (slice 6); ADR index | Fable | main | `docs/adr/0015-canvas-rendering-strategy.md`, `docs/adr/README.md`, `Packages/FlowUI/Sources/FlowUI/Canvas/Prototype/**` | ☐ |
+| 2.10 | Security review of the template engine (recursion bounds, no I/O, error messages never echo context values, `parse_json`/`format_date` inputs); final review of every branch; merge `--no-ff`; `swiftformat` on main after each merge; CI steps run locally; CHANGELOG | Fable | main | — | ☐ |
+| 2.11 | Checkpoint (c): report (TL;DR · shipped · blocked · decisions) and wait for Jorge | Fable | — | — | ☐ |
+
+Dependencies: 2.3 and 2.4 start when 2.1 merges; 2.8 when 2.5–2.7 merge; 2.9 after 2.8. Everything else runs in
+parallel from the start. No two tasks own a file.
+
+### Slices after (c) (outline; detailed rows are written when each slice starts)
+
 3. FlowEngine runner + scheduler; typed per-action configs; FlowStore records + queries; FlowFormat template validation.
 4. HomeKitAdapter — checkpoint (d) before the first real write. Spike (1 day): `HMAccessorySetupManager` on Catalyst 26/27 (PRD §3 C3).
 5. Actions: Condition, Transform, Delay, Send to Flow, Store, HTTP, Webhook (ADR 0020), Notify.
