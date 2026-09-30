@@ -1,0 +1,233 @@
+// WebhookServer — the Webhook trigger's local HTTP listener: registration and lifecycle (PRD §7.1 T3, ADR 0020,
+// ADR 0026 §3). Request handling lives in WebhookServer+Connection.swift.
+
+import FlowEngine
+import Foundation
+import Network
+import os
+
+/// The Webhook trigger's HTTP/1.1 listener: one `NWListener` on `127.0.0.1:8642` by default, LAN opt-in, no TLS
+/// (PRD §7.1 T3, ADR 0020, ADR 0026 §3).
+///
+/// Requests to `/hooks/<path>` are routed to the registered trigger owning `path`; a method outside its `methods`
+/// is `405`, a missing or wrong secret `401`, an unknown path `404`. A request that passes becomes a
+/// ``WebhookFire`` for the handler, whose ``WebhookOutcome`` becomes the response: `202` at once, or with
+/// `wait for flow result` the Run's value as `200`, or `504` after ``WebhookServerConfiguration/waitTimeout``
+/// on the injected clock. The listener starts lazily on the first registration and stops on the last removal
+/// unless ``WebhookServerConfiguration/alwaysOn``. Each connection is served in its own task and carries exactly
+/// one request (`Connection: close`). Only method, path and status are logged.
+public actor WebhookServer {
+    static let logger = Logger(subsystem: "sereno.services", category: "webhook")
+
+    let secrets: any SecretStore
+    let clock: any SchedulerClock
+    let configuration: WebhookServerConfiguration
+    let handler: @Sendable (WebhookFire) async -> WebhookOutcome
+    let queue = DispatchQueue(label: "sereno.services.webhook")
+
+    /// The listener's state, for Settings (DESIGN §10).
+    public private(set) var state: WebhookServerState = .stopped
+    private var routes: [String: WebhookRegistration] = [:]
+    private var listener: NWListener?
+    /// Bumped on every start and stop so callbacks from an older listener are ignored.
+    private var generation = 0
+    private var startWaiters: [CheckedContinuation<Void, Never>] = []
+    private var connections: [Int: Task<Void, Never>] = [:]
+    private var nextConnectionID = 0
+
+    public init(
+        secrets: any SecretStore,
+        clock: any SchedulerClock,
+        configuration: WebhookServerConfiguration = .init(),
+        handler: @escaping @Sendable (WebhookFire) async -> WebhookOutcome
+    ) {
+        self.secrets = secrets
+        self.clock = clock
+        self.configuration = configuration
+        self.handler = handler
+    }
+
+    /// Every registered trigger, sorted by path (Settings › Webhook server, DESIGN §10).
+    public var registrations: [WebhookRegistration] {
+        routes.values.sorted { $0.path < $1.path }
+    }
+
+    // MARK: - Registration
+
+    /// Validates and registers (or replaces) the Webhook trigger `actionID`, starting the listener if it is the
+    /// first (ADR 0026 §3), and returns the credential name holding its secret.
+    ///
+    /// When `secret` is absent the trigger gets `webhook.<flowSlug>.<slug>` (ADR 0026 §5), generated as 32
+    /// random bytes, base64url, unless that credential already exists. A listener that cannot bind does not
+    /// fail the registration; it shows in ``state``.
+    @discardableResult
+    public func register(
+        flowID: FlowID,
+        actionID: ActionID,
+        slug: Slug,
+        flowSlug: Slug,
+        config: [String: JSONValue]
+    ) async throws(WebhookRegistrationError) -> String {
+        guard let decoded = WebhookConfig(config: config) else {
+            throw .invalidConfig(WebhookConfig.issues(in: config))
+        }
+        try checkPathIsFree(decoded.path, actionID: actionID, name: "\(flowSlug).\(slug)")
+        let credential = try await credentialName(for: decoded, flowSlug: flowSlug, slug: slug)
+        // Checked again: another registration may have taken the path while the secret store was awaited.
+        try checkPathIsFree(decoded.path, actionID: actionID, name: "\(flowSlug).\(slug)")
+        routes = routes.filter { $0.value.actionID != actionID }
+        routes[decoded.path] = WebhookRegistration(
+            flowID: flowID,
+            actionID: actionID,
+            flowSlug: flowSlug,
+            slug: slug,
+            path: decoded.path,
+            methods: decoded.methods,
+            credentialName: credential,
+            respondWith: decoded.respondWith
+        )
+        await start()
+        return credential
+    }
+
+    /// Removes the Webhook trigger `actionID`; the listener stops with the last one unless always on.
+    public func unregister(actionID: ActionID) {
+        routes = routes.filter { $0.value.actionID != actionID }
+        if routes.isEmpty, !configuration.alwaysOn {
+            stop()
+        }
+    }
+
+    private func checkPathIsFree(_ path: String, actionID: ActionID, name: String) throws(WebhookRegistrationError) {
+        if let owner = routes[path], owner.actionID != actionID {
+            throw .duplicatePath(path: path, existing: "\(owner.flowSlug).\(owner.slug)", new: name)
+        }
+    }
+
+    private func credentialName(
+        for config: WebhookConfig,
+        flowSlug: Slug,
+        slug: Slug
+    ) async throws(WebhookRegistrationError) -> String {
+        if let named = config.secret {
+            return named
+        }
+        let name = WebhookEvent.credentialName(flowSlug: flowSlug, slug: slug)
+        do {
+            if try await secrets.secret(named: name) == nil {
+                try await secrets.setSecret(WebhookEvent.generateSecret(), named: name)
+            }
+        } catch {
+            throw .secretStoreFailed(credential: name)
+        }
+        return name
+    }
+
+    /// The trigger owning `path`, if any.
+    func route(path: String) -> WebhookRegistration? {
+        routes[path]
+    }
+
+    // MARK: - Lifecycle
+
+    /// Starts the listener and returns once it is listening or has failed; does nothing when already up
+    /// (ADR 0026 §3). A failed listener is retried.
+    public func start() async {
+        if listener == nil {
+            startListener()
+        }
+        guard listener != nil, !isListening else { return }
+        await withCheckedContinuation { startWaiters.append($0) }
+    }
+
+    /// Stops the listener and closes every open connection; handlers still running are cancelled.
+    public func stop() {
+        generation += 1
+        listener?.cancel()
+        listener = nil
+        for task in connections.values {
+            task.cancel()
+        }
+        connections = [:]
+        state = .stopped
+        resumeStartWaiters()
+    }
+
+    private var isListening: Bool {
+        if case .listening = state {
+            return true
+        }
+        return false
+    }
+
+    private func startListener() {
+        generation += 1
+        let generation = generation
+        let parameters = NWParameters.tcp
+        parameters.allowLocalEndpointReuse = true
+        let host: NWEndpoint.Host = configuration.bindLAN ? .ipv4(.any) : .ipv4(.loopback)
+        let port = NWEndpoint.Port(rawValue: configuration.port) ?? .any
+        parameters.requiredLocalEndpoint = .hostPort(host: host, port: port)
+        let listener: NWListener
+        do {
+            listener = try NWListener(using: parameters)
+        } catch {
+            state = .failed(error.localizedDescription)
+            return
+        }
+        listener.stateUpdateHandler = { [weak self] state in
+            let event = ListenerEvent(state)
+            Task { await self?.listenerChanged(event, generation: generation) }
+        }
+        listener.newConnectionHandler = { [weak self] connection in
+            Task { await self?.accept(connection, generation: generation) }
+        }
+        self.listener = listener
+        listener.start(queue: queue)
+    }
+
+    private func listenerChanged(_ event: ListenerEvent, generation: Int) {
+        guard generation == self.generation, let listener else { return }
+        switch event {
+        case .ready:
+            state = .listening(port: listener.port?.rawValue ?? configuration.port)
+            Self.logger.info("listening on port \(listener.port?.rawValue ?? 0, privacy: .public)")
+        case let .failed(message):
+            listener.cancel()
+            self.listener = nil
+            self.generation += 1
+            state = .failed(message)
+            Self.logger.error("listener failed: \(message, privacy: .public)")
+        case .cancelled, .other:
+            return
+        }
+        resumeStartWaiters()
+    }
+
+    private func resumeStartWaiters() {
+        let waiters = startWaiters
+        startWaiters = []
+        for waiter in waiters {
+            waiter.resume()
+        }
+    }
+
+    // MARK: - Connections
+
+    private func accept(_ connection: NWConnection, generation: Int) {
+        guard generation == self.generation else {
+            connection.cancel()
+            return
+        }
+        let id = nextConnectionID
+        nextConnectionID += 1
+        connections[id] = Task {
+            await self.serve(connection)
+            self.connectionFinished(id)
+        }
+    }
+
+    private func connectionFinished(_ id: Int) {
+        connections[id] = nil
+    }
+}
