@@ -35,3 +35,9 @@ enum Fixtures {
         """)
     }
 }
+
+/// Fixed instants for record tests: `2026-09-30T00:00:00Z` plus `seconds`, already at the store's millisecond
+/// precision, so a round trip through a column returns the identical `Date` (``StoreTimestamp``).
+func instant(_ seconds: Double = 0) -> Date {
+    StoreTimestamp.normalized(Date(timeIntervalSince1970: 1_790_726_400 + seconds))
+}
