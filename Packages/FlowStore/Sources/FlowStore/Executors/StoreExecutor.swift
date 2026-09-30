@@ -35,7 +35,11 @@ public struct StoreExecutor: ActionExecutor {
     }
 
     public func execute(_ input: ExecutionInput) async throws -> ExecutionResult {
-        let request = try StoreRequest(config: input.action.config)
+        let issues = StoreConfig.issues(in: input.action.config)
+        guard issues.isEmpty, let request = StoreConfig(config: input.action.config) else {
+            let detail = issues.map { "\($0.field): \($0.message)" }.joined(separator: " ")
+            throw ActionError(code: ActionError.RunnerCode.invalidConfig, message: detail)
+        }
         let rendered = try Template.renderValue(request.row, context: input.context)
         guard let members = rendered.objectValue else {
             throw ActionError(
@@ -60,7 +64,7 @@ public struct StoreExecutor: ActionExecutor {
 
     /// Creates the table on first write, writes the row and reads back its `updated_at`, in one transaction.
     private func write(
-        _ request: StoreRequest,
+        _ request: StoreConfig,
         row: JSONValue,
         members: [String: JSONValue]
     ) async throws -> (rowID: Int64, timestamp: String) {
@@ -106,64 +110,6 @@ public struct StoreExecutor: ActionExecutor {
         default:
             ActionError(code: ActionError.RunnerCode.invalidConfig, message: error.description)
         }
-    }
-}
-
-// MARK: - Config
-
-/// The Store action's config, validated (PRD §7.2 A6).
-///
-/// Task 3.1's typed `StoreConfig` replaces this at merge; until then the executor validates the raw keys
-/// itself, reporting each problem as `invalid_config` naming the field.
-struct StoreRequest: Sendable, Hashable {
-    enum Mode: String, Sendable {
-        case insert
-        case upsert
-    }
-
-    var table: String
-    var row: JSONValue
-    var mode: Mode
-    var keyFields: [String]
-
-    init(config: [String: JSONValue]) throws(ActionError) {
-        guard let table = config["table"]?.stringValue, SQLIdentifier.isValid(table) else {
-            throw Self
-                .invalid("table must be a name of lower-case letters, digits and underscores, starting with a letter.")
-        }
-        guard let row = config["row"], !row.isNull else {
-            throw Self.invalid("row is required.")
-        }
-        let modeText = config["mode"]?.stringValue ?? Mode.insert.rawValue
-        guard let mode = Mode(rawValue: modeText) else {
-            throw Self.invalid("mode must be \"insert\" or \"upsert\".")
-        }
-        self.table = table
-        self.row = row
-        self.mode = mode
-        keyFields = mode == .upsert ? try Self.keyFields(config["key_fields"]) : []
-    }
-
-    private static func keyFields(_ value: JSONValue?) throws(ActionError) -> [String] {
-        guard let elements = value?.arrayValue, !elements.isEmpty else {
-            throw invalid("key_fields must list at least one field when mode is \"upsert\".")
-        }
-        var fields: [String] = []
-        for (index, element) in elements.enumerated() {
-            guard let field = element.stringValue, SQLIdentifier.isValid(field),
-                  !UserTables.reservedColumnNames.contains(field)
-            else {
-                throw invalid("key_fields[\(index)] must be the name of a column of the table.")
-            }
-            if !fields.contains(field) {
-                fields.append(field)
-            }
-        }
-        return fields
-    }
-
-    private static func invalid(_ message: String) -> ActionError {
-        ActionError(code: ActionError.RunnerCode.invalidConfig, message: message)
     }
 }
 

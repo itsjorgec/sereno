@@ -85,8 +85,14 @@ public struct ScheduleConfig: ActionConfig {
         expression = nil
         switch mode {
         case .cron:
-            // TODO(3.6): cron syntax via CronExpression
             expression = reader.string("expression", required: true)
+            if let expression {
+                do {
+                    _ = try CronExpression(parsing: expression)
+                } catch {
+                    reader.report("expression", error.message)
+                }
+            }
         case .interval:
             expression = reader.string("expression", required: true)
             interval = expression.flatMap { Self.interval($0, &reader) }

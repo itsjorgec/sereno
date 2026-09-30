@@ -93,21 +93,6 @@ struct ScheduleSpecTests {
         #expect(spec.daysOfWeek == [0, 1, 2, 3])
     }
 
-    @Test("The Delay duration grammar")
-    func durations() {
-        #expect(IntervalDuration.seconds("30s") == 30)
-        #expect(IntervalDuration.seconds("5m") == 300)
-        #expect(IntervalDuration.seconds("2h") == 7200)
-        #expect(IntervalDuration.seconds("45") == 45)
-        #expect(IntervalDuration.seconds(.number(12.5)) == 12.5)
-        #expect(IntervalDuration.seconds(.number(-1)) == nil)
-        #expect(IntervalDuration.seconds(.number(.infinity)) == nil)
-        #expect(IntervalDuration.seconds(nil) == nil)
-        #expect(IntervalDuration.seconds("") == nil)
-        #expect(IntervalDuration.seconds("s") == nil)
-        #expect(IntervalDuration.seconds("1.5m") == nil)
-    }
-
     @Test("latestOccurrence finds the most recent occurrence in (start, end], dense or sparse")
     func latest() throws {
         let yearly = try ScheduleSpec.parse(

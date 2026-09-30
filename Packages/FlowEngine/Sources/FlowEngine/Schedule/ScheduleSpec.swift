@@ -1,7 +1,7 @@
 // ScheduleSpec — the Scheduler's own reading of a Schedule trigger's raw config (PRD §7.1 T2, ADR 0024).
 //
 // Task 3.1's `ScheduleConfig` is the typed config the inspector and `Flow.validate()` use; the scheduler keeps
-// this internal reading so the two can land independently. `IntervalDuration` stands in for 3.1's shared
+// this internal reading so the two can land independently.
 // `DurationLiteral` until the two are merged.
 
 import Foundation
@@ -31,6 +31,8 @@ struct ScheduleSpec: Sendable, Hashable {
 
     /// The shortest `interval` accepted (ADR 0024).
     static let minimumInterval: TimeInterval = 5
+    /// The longest `interval` accepted: 366 days, the same horizon the cron search uses.
+    static let maximumInterval: TimeInterval = 366 * 86400
     /// The largest `offset_minutes` magnitude accepted: a day either side of the event.
     static let maximumOffsetMinutes = 1440
 
@@ -101,7 +103,7 @@ struct ScheduleSpec: Sendable, Hashable {
     }
 
     private static func parseInterval(_ value: JSONValue?, issues: inout [ConfigIssue]) -> Rule? {
-        guard let seconds = IntervalDuration.seconds(value) else {
+        guard let value, let seconds = (try? DurationLiteral(value))?.seconds else {
             issues.append(ConfigIssue(
                 field: "expression",
                 message: "expression needs a duration like 30s, 5m, 2h, or a number of seconds."
@@ -110,6 +112,10 @@ struct ScheduleSpec: Sendable, Hashable {
         }
         guard seconds >= minimumInterval else {
             issues.append(ConfigIssue(field: "expression", message: "The interval must be at least 5 seconds."))
+            return nil
+        }
+        guard seconds <= maximumInterval else {
+            issues.append(ConfigIssue(field: "expression", message: "The interval must be at most 366 days."))
             return nil
         }
         return .interval(seconds)
@@ -207,37 +213,5 @@ struct ScheduleSpec: Sendable, Hashable {
         default:
             return nil
         }
-    }
-}
-
-/// The Delay duration grammar (PRD §7.2 A5): `30s`, `5m`, `2h`, or a whole number of seconds as a string or
-/// a JSON number. Placeholder for task 3.1's shared `DurationLiteral`.
-enum IntervalDuration {
-    static func seconds(_ value: JSONValue?) -> TimeInterval? {
-        switch value {
-        case let .number(number) where number.isFinite && number >= 0:
-            number
-        case let .string(text):
-            seconds(text)
-        default:
-            nil
-        }
-    }
-
-    static func seconds(_ text: String) -> TimeInterval? {
-        var digits = Substring(text)
-        var multiplier: TimeInterval = 1
-        switch text.last {
-        case "s": digits = digits.dropLast()
-        case "m": digits = digits.dropLast()
-            multiplier = 60
-        case "h": digits = digits.dropLast()
-            multiplier = 3600
-        default: break
-        }
-        guard !digits.isEmpty, digits.count <= 9, digits.allSatisfy({ $0.isASCII && $0.isNumber }),
-              let count = Int(digits)
-        else { return nil }
-        return TimeInterval(count) * multiplier
     }
 }
