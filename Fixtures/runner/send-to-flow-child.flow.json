@@ -1,0 +1,88 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "runner_send_to_flow_child",
+    "name": "Runner: send to flow (child)",
+    "description": "Child Flow whose Return action is summarize.",
+    "tags": [
+      "runner-fixture"
+    ],
+    "return_action": "summarize"
+  },
+  "actions": [
+    {
+      "slug": "start",
+      "type": "webhook",
+      "name": "Start",
+      "config": {
+        "path": "runner-send-to-flow-child",
+        "methods": [
+          "POST"
+        ],
+        "respond_with": "202 immediately"
+      },
+      "notes": "Started by the parent's send_to_flow. Assumes the payload becomes the child trigger's event (trigger.reading); see report decision.",
+      "position": {
+        "x": 40,
+        "y": 60
+      }
+    },
+    {
+      "slug": "prepare",
+      "type": "transform",
+      "name": "Prepare",
+      "config": {
+        "mode": "build",
+        "template": {
+          "reading": "{{ trigger.reading }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Not the return action; its output is not returned to the parent.",
+      "position": {
+        "x": 380,
+        "y": 60
+      }
+    },
+    {
+      "slug": "summarize",
+      "type": "transform",
+      "name": "Summarize",
+      "config": {
+        "mode": "build",
+        "template": {
+          "reading": "{{ prepare.reading }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "return_action: this output is what the waiting parent receives.",
+      "position": {
+        "x": 720,
+        "y": 60
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "port": "default",
+      "to": "prepare"
+    },
+    {
+      "from": "prepare",
+      "port": "default",
+      "to": "summarize"
+    }
+  ],
+  "device_refs": {},
+  "credential_refs": [],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

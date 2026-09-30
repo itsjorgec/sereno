@@ -1,0 +1,122 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "runner_fan_out",
+    "name": "Runner: fan-out",
+    "description": "One trigger feeds three Transforms on the same port (ADR 0023 §1).",
+    "tags": [
+      "runner-fixture"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "sensor_reading",
+      "type": "device_event",
+      "name": "Sensor reading",
+      "config": {
+        "device_id": "$device.living_room_sensor",
+        "capability": "temperature",
+        "condition": "changed",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "notes": "Test injects one event. Expect exactly three sibling executions, one per edge.",
+      "position": {
+        "x": 40,
+        "y": 60
+      }
+    },
+    {
+      "slug": "branch_a",
+      "type": "transform",
+      "name": "Branch A",
+      "config": {
+        "mode": "build",
+        "template": {
+          "label": "a",
+          "value": "{{ trigger.value }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Expect one execution; output {label: a, value: 75}.",
+      "position": {
+        "x": 380,
+        "y": 60
+      }
+    },
+    {
+      "slug": "branch_b",
+      "type": "transform",
+      "name": "Branch B",
+      "config": {
+        "mode": "build",
+        "template": {
+          "label": "b",
+          "value": "{{ trigger.value }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Expect one execution, independent of A and C.",
+      "position": {
+        "x": 720,
+        "y": 60
+      }
+    },
+    {
+      "slug": "branch_c",
+      "type": "transform",
+      "name": "Branch C",
+      "config": {
+        "mode": "build",
+        "template": {
+          "label": "c",
+          "value": "{{ trigger.value }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Expect one execution. Total Run: 4 action executions (trigger + 3).",
+      "position": {
+        "x": 40,
+        "y": 200
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "branch_a"
+    },
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "branch_b"
+    },
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "branch_c"
+    }
+  ],
+  "device_refs": {
+    "living_room_sensor": {
+      "type": "sensor",
+      "capabilities": [
+        "temperature",
+        "motion"
+      ],
+      "hint": "Living Room Sensor"
+    }
+  },
+  "credential_refs": [],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}
