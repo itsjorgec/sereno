@@ -53,3 +53,25 @@ action counts by type, edge counts by port, and the number of topological layers
 validation was skipped and continues (it never installs anything).
 
 Both fixtures above pass `check` clean.
+
+## Runner fixtures
+
+`Fixtures/runner/` holds small, hand-written Flows (3-4 actions each, symbolic `$device.` refs only) that
+the FlowEngine runner tests load. Each one exercises one rule from ADR 0023, and the relevant action's
+`notes` field states what the test expects. All pass `scripts/flow-fixtures.py check`.
+
+| File | Rule exercised |
+|------|----------------|
+| `fan-out.flow.json` | One trigger, three Transforms on the same `default` port: three sibling executions (ADR 0023 §1). |
+| `fan-in.flow.json` | Two Transforms into one Notify: the Notify runs twice, once per arriving event (§1). |
+| `condition-branches.flow.json` | Condition `{{ trigger.value }} >= 70`: only the `true` or only the `false` successor runs. |
+| `error-port.flow.json` | HTTP Request fails with `on_error: stop`: the `error` successor runs, the `default` successor does not (§3). |
+| `error-continue.flow.json` | Same shape with `on_error: continue`: both the `error` and `default` successors run (§3). |
+| `retry.flow.json` | Device Action with `on_error: retry`, `retry: {count: 2, backoff: fixed}`: up to three attempts, then the successor (§3). |
+| `send-to-flow.flow.json` + `send-to-flow-child.flow.json` | Parent `send_to_flow` in `wait` mode; the child marks `summarize` as its `return_action`. Load both. |
+| `delay.flow.json` | Delay `duration: "2s"`: the successor waits for the duration. |
+| `template-context.flow.json` | Context roots `trigger`, `flow`, `now`, `env`, an upstream slug, and an off-path slug that resolves to `null` (PRD §8). |
+
+```
+python3 scripts/flow-fixtures.py check Fixtures/runner/*.flow.json
+```

@@ -1,0 +1,126 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "runner_fan_in",
+    "name": "Runner: fan-in",
+    "description": "Two Transforms converge on one Notify; it runs once per arriving event (ADR 0023 §1).",
+    "tags": [
+      "runner-fixture"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "sensor_reading",
+      "type": "device_event",
+      "name": "Sensor reading",
+      "config": {
+        "device_id": "$device.living_room_sensor",
+        "capability": "temperature",
+        "condition": "changed",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "notes": "Test injects a trigger event with value 75.",
+      "position": {
+        "x": 40,
+        "y": 60
+      }
+    },
+    {
+      "slug": "left",
+      "type": "transform",
+      "name": "Left",
+      "config": {
+        "mode": "build",
+        "template": {
+          "side": "left",
+          "value": "{{ trigger.value }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "",
+      "position": {
+        "x": 380,
+        "y": 60
+      }
+    },
+    {
+      "slug": "right",
+      "type": "transform",
+      "name": "Right",
+      "config": {
+        "mode": "build",
+        "template": {
+          "side": "right",
+          "value": "{{ trigger.value }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "",
+      "position": {
+        "x": 720,
+        "y": 60
+      }
+    },
+    {
+      "slug": "alert",
+      "type": "notify",
+      "name": "Alert",
+      "config": {
+        "channel": "macos",
+        "title": "Alert",
+        "body": "{{ left.side }}{{ right.side }}",
+        "sound": "default",
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Expect exactly TWO executions, one per incoming event (no join, no dedupe). Each sees only its own branch upstream: one has left.side set and right.side null, the other the reverse.",
+      "position": {
+        "x": 40,
+        "y": 200
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "left"
+    },
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "right"
+    },
+    {
+      "from": "left",
+      "port": "default",
+      "to": "alert"
+    },
+    {
+      "from": "right",
+      "port": "default",
+      "to": "alert"
+    }
+  ],
+  "device_refs": {
+    "living_room_sensor": {
+      "type": "sensor",
+      "capabilities": [
+        "temperature",
+        "motion"
+      ],
+      "hint": "Living Room Sensor"
+    }
+  },
+  "credential_refs": [],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}
