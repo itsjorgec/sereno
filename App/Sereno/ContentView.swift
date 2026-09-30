@@ -1,10 +1,9 @@
-// ContentView.swift — temporary Phase 1 skeleton window.
+// ContentView.swift — the window's root: FlowUI's `AppShellView` over the running `AppRuntime` (ADR 0027 §1).
 //
-// This view is scaffolding: a launch-diagnostics strip that proves the platform
-// constraints hold (PRD §3 C1: `.mac` idiom; the AppKit bridge loads), the
-// AppRuntime's facts (RuntimeFactsView, ADR 0026 §6), above
-// `FlowUI.RootView`, which at checkpoint (b) is the design-token gallery and
-// later becomes the real app shell (PRD §11, DESIGN.md §12).
+// Launch flags keep the older surfaces reachable: `--perf-canvas` runs the scripted canvas benchmark,
+// `--homekit-probe` the HomeKit probe, `--diagnostics` the launch-diagnostics strip that proves the platform
+// constraints (PRD §3 C1: `.mac` idiom; the AppKit bridge loads) with the runtime's facts (ADR 0026 §6), and
+// `--token-gallery` the DESIGN §2 token gallery.
 
 import DeviceKit
 import FlowUI
@@ -24,10 +23,20 @@ struct ContentView: View {
                 .frame(minWidth: 1200, maxWidth: .infinity, minHeight: 800, maxHeight: .infinity)
         } else if HomeKitProbe.isRequested {
             HomeKitProbeView(probe: probe)
+        } else if Self.arguments.contains("--diagnostics") {
+            diagnosticsBody
+        } else if Self.arguments.contains("--token-gallery") {
+            TokenGalleryView()
+                .onAppear { applyMinimumWindowSize() }
+        } else if let host = RuntimeHost.shared {
+            AppShellView(runtime: host.runtime, observer: host.observer)
+                .onAppear { applyMinimumWindowSize() }
         } else {
             diagnosticsBody
         }
     }
+
+    private static let arguments = CommandLine.arguments
 
     /// `--perf-canvas <id>` (and not `--perf-interactive`): run the scripted canvas benchmark instead of the UI.
     private static let scriptedPerfLaunch: PerfCanvasLaunch? = {
@@ -48,8 +57,7 @@ struct ContentView: View {
                 RuntimeFactsView(observer: observer)
                     .padding(20)
             }
-            Divider()
-            RootView()
+            Spacer(minLength: 0)
         }
         .frame(
             minWidth: Self.minimumWindowSize.width,

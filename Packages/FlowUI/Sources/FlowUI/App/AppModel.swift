@@ -1,0 +1,394 @@
+// AppModel — the root of FlowUI's state (ADR 0027 §2): the Flow list, the open EditorDocument, the selected
+// section, run-status dots, pane layout and theme. Flow CRUD is in AppModel+Flows.swift.
+
+import FlowEngine
+import FlowServices
+import Foundation
+import Observation
+import os
+
+/// The sidebar sections that switch the main area (DESIGN §10, D-30, D-34, D-35). Runs is not a section: it
+/// opens the drawer in all-Flows mode (D-26).
+public enum AppSection: String, CaseIterable, Sendable, Hashable {
+    case flows
+    case devices
+    case data
+    case credentials
+    case settings
+
+    public var label: String {
+        switch self {
+        case .flows: "Flows"
+        case .devices: "Devices"
+        case .data: "Data"
+        case .credentials: "Credentials"
+        case .settings: "Settings"
+        }
+    }
+
+    /// SF Symbol for the sidebar row.
+    public var symbol: String {
+        switch self {
+        case .flows: "point.3.connected.trianglepath.dotted"
+        case .devices: "lightbulb"
+        case .data: "tablecells"
+        case .credentials: "key"
+        case .settings: "gearshape"
+        }
+    }
+}
+
+/// Which runs the drawer lists (D-26).
+public enum DrawerScope: Sendable, Hashable {
+    case openFlow
+    case allFlows
+}
+
+/// An exported `.flow.json` waiting to be saved.
+public struct FlowExport: Sendable, Hashable {
+    public var data: Data
+    public var filename: String
+}
+
+/// Where loading the Flow list stands.
+public enum LoadState: Sendable, Hashable {
+    case idle
+    case waitingForRuntime
+    case loaded
+    case failed(String)
+}
+
+/// The app's root model (ADR 0027 §2).
+@MainActor
+@Observable
+public final class AppModel {
+    static let logger = Logger(subsystem: "sereno.ui", category: "app")
+
+    public let runtime: AppRuntime
+    /// The 1 s status poll (health pill, first-launch sheet).
+    public let observer: RuntimeObserver
+
+    /// Every stored Flow, as last loaded or saved.
+    public internal(set) var flows: [Flow] = []
+    public var selectedSection: AppSection = .flows
+    public private(set) var openFlowID: FlowID?
+    /// The open Flow's editor; `nil` when no Flow is open.
+    public private(set) var document: EditorDocument?
+    /// The sidebar dots: each Flow's last run.
+    public internal(set) var runSummaries: [FlowID: FlowRunSummary] = [:]
+    public internal(set) var loadState: LoadState = .idle
+    public var searchText = ""
+    /// A tag chip clicked in the list filters by it; `nil` shows every Flow.
+    public var tagFilter: String?
+    public var drawerScope: DrawerScope = .openFlow
+    /// The Flow whose sidebar row is in inline rename.
+    public var renamingFlowID: FlowID?
+    /// A shell text field has focus: the editing shortcuts (⌫, ⌘A, ⌘C/⌘X/⌘V, ⌘Z) stand down.
+    public var isEditingText = false
+    /// The sidebar has focus (⌘F searches the Flows list, DESIGN §10).
+    public var sidebarActive = false
+    /// A one-line message for the toast (errors, "Copied").
+    public var message: String?
+    public var homeKitSheetDismissed = false
+    /// The Settings pane to show (the health pill opens `"homekit"`); Settings (task 6.10) reads and clears it.
+    public var settingsPane: String?
+    /// A finished export waiting for the save panel (`.fileExporter` in the shell).
+    public var pendingExport: FlowExport?
+
+    public var sort: FlowSort {
+        didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
+    }
+
+    public var layout: PaneLayout {
+        didSet {
+            guard layout != oldValue else { return }
+            layout.save(to: defaults)
+        }
+    }
+
+    public var theme: ThemePreference {
+        didSet { defaults.set(theme.rawValue, forKey: Keys.theme) }
+    }
+
+    /// "Don't show again" on the sleep banner (#33).
+    public var sleepBannerDismissed: Bool {
+        didSet { defaults.set(sleepBannerDismissed, forKey: Keys.sleepBannerDismissed) }
+    }
+
+    @ObservationIgnored let defaults: UserDefaults
+    @ObservationIgnored let now: @MainActor () -> Date
+    @ObservationIgnored let clipboard: (any FlowClipboard)?
+    @ObservationIgnored let autosaveDelay: Duration?
+    @ObservationIgnored let pollInterval: Duration
+    @ObservationIgnored weak var undoManager: UndoManager?
+    @ObservationIgnored private var startTask: Task<Void, Never>?
+    @ObservationIgnored private var eventTask: Task<Void, Never>?
+
+    enum Keys {
+        static let sort = "ui.flows.sort"
+        static let theme = "ui.theme"
+        static let sleepBannerDismissed = "ui.sleepBannerDismissed"
+        static let openFlowID = "ui.openFlowID"
+    }
+
+    public init(
+        runtime: AppRuntime,
+        observer: RuntimeObserver? = nil,
+        defaults: UserDefaults = .standard,
+        clipboard: (any FlowClipboard)? = nil,
+        autosaveDelay: Duration? = EditorDocument.defaultAutosaveDelay,
+        pollInterval: Duration = .milliseconds(100),
+        now: @escaping @MainActor () -> Date = { Date() }
+    ) {
+        self.runtime = runtime
+        self.observer = observer ?? RuntimeObserver(runtime: runtime)
+        self.defaults = defaults
+        self.clipboard = clipboard
+        self.autosaveDelay = autosaveDelay
+        self.pollInterval = pollInterval
+        self.now = now
+        sort = defaults.string(forKey: Keys.sort).flatMap(FlowSort.init(rawValue:)) ?? .name
+        theme = defaults.string(forKey: Keys.theme).flatMap(ThemePreference.init(rawValue:)) ?? .system
+        sleepBannerDismissed = defaults.bool(forKey: Keys.sleepBannerDismissed)
+        layout = PaneLayout.load(from: defaults)
+    }
+
+    // MARK: - Lifecycle
+
+    /// Starts the status poll and loads the Flows once the runtime is running (retrying until it is).
+    public func start() {
+        guard startTask == nil else { return }
+        observer.start()
+        startTask = Task { [weak self] in
+            await self?.load()
+        }
+    }
+
+    /// Waits for `load` to finish (tests).
+    public func waitUntilLoaded() async {
+        await startTask?.value
+    }
+
+    /// Stops the poll and the event subscription; saves the open Flow.
+    public func stop() async {
+        startTask?.cancel()
+        eventTask?.cancel()
+        eventTask = nil
+        await document?.flush()
+    }
+
+    private func load() async {
+        loadState = .waitingForRuntime
+        while !Task.isCancelled {
+            let state = await runtime.status.state
+            if state == .running {
+                break
+            }
+            if case let .failed(message) = state {
+                loadState = .failed(message)
+                return
+            }
+            try? await Task.sleep(for: pollInterval)
+        }
+        guard !Task.isCancelled else { return }
+        subscribeToEvents()
+        await reload()
+        loadState = .loaded
+        if openFlowID == nil {
+            let remembered = defaults.string(forKey: Keys.openFlowID)
+            let restored = flows.first { $0.id.description == remembered }
+            open((restored ?? visibleFlows.first)?.id)
+        }
+    }
+
+    /// Reloads every Flow and its last run from the stores.
+    public func reload() async {
+        guard let repository = await runtime.flowRepository else { return }
+        do {
+            flows = try await repository.allFlows()
+        } catch {
+            report(error, doing: "load Flows")
+            return
+        }
+        if let open = document?.flow, let index = flows.firstIndex(where: { $0.id == open.id }) {
+            flows[index] = open
+        }
+        guard let runs = await runtime.runRepository else { return }
+        for flow in flows {
+            let last = try? await runs.runs(flowID: flow.id, limit: 1).first
+            if let last {
+                runSummaries[flow.id] = FlowRunSummary(run: last)
+            } else if runSummaries[flow.id] == nil {
+                runSummaries[flow.id] = .never
+            }
+        }
+    }
+
+    private func subscribeToEvents() {
+        eventTask?.cancel()
+        let stream = runtime.events()
+        eventTask = Task { [weak self] in
+            for await event in stream {
+                self?.handle(event)
+            }
+        }
+    }
+
+    /// Updates the dots from a runtime event (runs start and finish).
+    func handle(_ event: RuntimeEvent) {
+        switch event {
+        case let .runStarted(run, _), let .runFinished(run, _):
+            runSummaries[run.flowID] = FlowRunSummary(run: run)
+        case .executionFinished, .storeWriteFailed:
+            break
+        }
+    }
+
+    // MARK: - Derived state
+
+    /// The Flows with the open one as currently edited (its unsaved name shows in the list).
+    public var currentFlows: [Flow] {
+        guard let open = document?.flow else { return flows }
+        return flows.map { $0.id == open.id ? open : $0 }
+    }
+
+    /// The sidebar list: searched, tag-filtered, sorted.
+    public var visibleFlows: [Flow] {
+        FlowListing.visible(currentFlows, search: searchText, tag: tagFilter, sort: sort, runs: runSummaries)
+    }
+
+    public var allTags: [String] {
+        FlowListing.tags(of: currentFlows)
+    }
+
+    public var status: RuntimeStatus {
+        observer.status
+    }
+
+    public var healthPill: HealthPill {
+        HealthPill(status: observer.status)
+    }
+
+    /// The first-launch HomeKit sheet shows (#33).
+    public var showsHomeKitPermission: Bool {
+        get { HealthPill.needsHomeKitPermission(observer.status) && !homeKitSheetDismissed }
+        set {
+            if !newValue {
+                homeKitSheetDismissed = true
+            }
+        }
+    }
+
+    public func flow(_ id: FlowID) -> Flow? {
+        currentFlows.first { $0.id == id }
+    }
+
+    // MARK: - Opening
+
+    /// Opens a Flow in the editor (flushing the previous one's pending edits); `nil` closes the editor.
+    public func open(_ id: FlowID?) {
+        guard id != openFlowID || (id != nil && document == nil) else { return }
+        if let previous = document {
+            previous.detachUndoManager()
+            Task { await previous.flush() }
+        }
+        openFlowID = id
+        defaults.set(id?.description, forKey: Keys.openFlowID)
+        guard let id, let flow = flows.first(where: { $0.id == id }) else {
+            document = nil
+            return
+        }
+        let document = EditorDocument(
+            flow: flow,
+            runtime: runtime,
+            defaults: defaults,
+            clipboard: clipboard,
+            autosaveDelay: autosaveDelay,
+            now: now
+        )
+        document.onSaved = { [weak self] saved in
+            self?.replace(saved)
+        }
+        document.commands = self
+        document.attach(undoManager: undoManager)
+        self.document = document
+        selectedSection = .flows
+    }
+
+    /// Attaches the window's undo manager to the model and the open document.
+    public func attach(undoManager manager: UndoManager?) {
+        undoManager = manager
+        document?.attach(undoManager: manager)
+    }
+
+    func replace(_ saved: Flow) {
+        if let index = flows.firstIndex(where: { $0.id == saved.id }) {
+            flows[index] = saved
+        } else {
+            flows.append(saved)
+        }
+    }
+
+    // MARK: - Panes
+
+    public func toggleSidebar() {
+        layout.sidebarCollapsed.toggle()
+    }
+
+    public func toggleInspector() {
+        layout.inspectorCollapsed.toggle()
+    }
+
+    /// ⌘J: toggles the drawer, scoped to the open Flow.
+    public func toggleDrawer() {
+        if !layout.drawerOpen {
+            drawerScope = .openFlow
+        }
+        layout.drawerOpen.toggle()
+    }
+
+    /// The Runs sidebar row: the drawer in all-Flows mode (D-26).
+    public func openRunsDrawer() {
+        drawerScope = .allFlows
+        layout.drawerOpen = true
+    }
+
+    /// ⌘, and the pinned Settings row (D-34); the health pill passes `"homekit"` (DESIGN §10).
+    public func showSettings(pane: String? = nil) {
+        settingsPane = pane
+        selectedSection = .settings
+    }
+
+    func report(_ error: any Error, doing what: String) {
+        Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
+        message = "Could not \(what)."
+    }
+}
+
+// MARK: - Editor commands
+
+extension AppModel: EditorCommandHandling {
+    public func runFlow(_ flowID: FlowID, from slug: Slug?) {
+        // TODO(6.6): AppRuntime.runFlow(flowID:) / runFlow(flowID:from:) once the runtime API lands.
+        Self.logger.notice(
+            "run requested flow=\(flowID.description, privacy: .public) from=\(slug?.rawValue ?? "-", privacy: .public)"
+        )
+        message = "Run now arrives with the runtime API (task 6.6)."
+    }
+
+    public func testAction(_ flowID: FlowID, slug: Slug) {
+        // TODO(6.6): AppRuntime.testAction(flowID:actionID:input:) once the runtime API lands (D-20).
+        Self.logger.notice(
+            "test requested flow=\(flowID.description, privacy: .public) action=\(slug.rawValue, privacy: .public)"
+        )
+        message = "Test this action arrives with the runtime API (task 6.6)."
+    }
+
+    public func openDevice(_: FlowID, slug _: Slug) {
+        selectedSection = .devices
+    }
+
+    public func focusInspector() {
+        layout.inspectorCollapsed = false
+    }
+}

@@ -1,4 +1,4 @@
-// RootView — Phase 1 checkpoint (b) token gallery placeholder (DESIGN.md §12 component 26; PRD §11.10).
+// TokenGalleryView — the DESIGN §2 token gallery (was `RootView`, checkpoint (b)); `--token-gallery` shows it.
 
 import DeviceKit
 import FlowFormat
@@ -6,17 +6,11 @@ import FlowStore
 import SimulatedBackend
 import SwiftUI
 
-/// A placeholder root view shown at Phase 1 checkpoint (b): a gallery that exercises every `DesignTokens`
-/// value (typography, spacing, color, shadows) plus a `ThemePreference` picker and a footer confirming the
-/// five local packages link.
-///
-/// This is **temporary**. Phase 1 step 6 (DESIGN.md §12 components 12–13, `Toolbar`/`Sidebar`/`Inspector`)
-/// replaces this view with the real app shell.
-public struct RootView: View {
+/// A gallery that exercises every `DesignTokens` value (typography, spacing, color, shadows) plus a
+/// `ThemePreference` picker and a footer confirming the local packages link. The app shows it when launched with
+/// `--token-gallery`.
+public struct TokenGalleryView: View {
     @State private var preference: ThemePreference = .system
-    #if canImport(UIKit)
-        @State private var canvasRendererID = LayerTreeRenderer.identifier
-    #endif
 
     public init() {}
 
@@ -29,9 +23,6 @@ public struct RootView: View {
                 spacingSection
                 colorSection
                 categoryNodeSection
-                #if canImport(UIKit)
-                    canvasPrototypeSection
-                #endif
                 footer
             }
             .padding(DesignTokens.Spacing.sp6)
@@ -48,7 +39,7 @@ public struct RootView: View {
             Text("Sereno")
                 .font(DesignTokens.Typography.flowTitle)
                 .foregroundStyle(DesignTokens.Colors.textPrimary)
-            Text("Phase 1 skeleton — checkpoint (b)")
+            Text("Design tokens — DESIGN §2")
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
         }
@@ -296,35 +287,6 @@ public struct RootView: View {
         .tokenShadow(.node)
     }
 
-    // MARK: Canvas prototype (ADR 0015)
-
-    #if canImport(UIKit)
-        private var canvasPrototypeSection: some View {
-            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
-                sectionTitle("Canvas prototype")
-                if let fixture = Self.canvasFixture {
-                    Picker("Renderer", selection: $canvasRendererID) {
-                        ForEach(CanvasRenderers.all.map { ($0.identifier, $0.displayName) }, id: \.0) { entry in
-                            Text(entry.1).tag(entry.0)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(maxWidth: 420)
-                    CanvasHarnessRepresentable(.interactive(rendererID: canvasRendererID, fixture: fixture))
-                        .frame(height: 600)
-                } else {
-                    Text("Launch with scripts/perf-canvas.sh --interactive to try the canvas prototypes.")
-                        .font(DesignTokens.Typography.subtitle)
-                        .foregroundStyle(DesignTokens.Colors.textSecondary)
-                }
-            }
-        }
-
-        private static var canvasFixture: URL? {
-            PerfCanvasLaunch.parse(CommandLine.arguments, environment: ProcessInfo.processInfo.environment).fixture
-        }
-    #endif
-
     // MARK: Footer — linked modules
 
     private var footer: some View {
@@ -353,6 +315,6 @@ public struct RootView: View {
     }
 }
 
-#Preview {
-    RootView()
+#Preview("Token gallery") {
+    TokenGalleryView()
 }

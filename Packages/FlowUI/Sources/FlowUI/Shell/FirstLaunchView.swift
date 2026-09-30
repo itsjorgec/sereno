@@ -1,0 +1,131 @@
+// FirstLaunchView — first-launch guidance (DESIGN §10 "First launch", #33; PRD §3 C4, C5): the HomeKit permission
+// sheet with its recovery path when access was denied, and the "Your Mac is allowed to sleep" banner.
+
+import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
+
+/// Deep links into System Settings.
+enum SystemSettingsLink {
+    /// System Settings › Privacy & Security › HomeKit.
+    static let homeKitPrivacy = "x-apple.systempreferences:com.apple.preference.security?Privacy_HomeKit"
+    /// System Settings › Energy (the legacy Energy Saver pane id, which current macOS maps to Energy / Battery;
+    /// unverified on every hardware model).
+    static let energy = "x-apple.systempreferences:com.apple.preference.energysaver"
+
+    /// Opens `link` with `UIApplication.shared.open` in the app, SwiftUI's `openURL` elsewhere.
+    @MainActor
+    static func open(_ link: String, fallback: OpenURLAction) {
+        guard let url = URL(string: link) else { return }
+        #if canImport(UIKit)
+            UIApplication.shared.open(url)
+        #else
+            fallback(url)
+        #endif
+    }
+}
+
+/// The HomeKit permission sheet (#33), shown while `RuntimeStatus.backendStates["homekit"] == .notAuthorized`.
+public struct FirstLaunchView: View {
+    let onDismiss: () -> Void
+    @Environment(\.openURL) private var openURL
+
+    public init(onDismiss: @escaping () -> Void) {
+        self.onDismiss = onDismiss
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp4) {
+            HStack(spacing: DesignTokens.Spacing.sp3) {
+                Image(systemName: "house.fill")
+                    .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXL * 1.5))
+                    .foregroundStyle(DesignTokens.Colors.warning)
+                    .accessibilityHidden(true)
+                Text("Sereno can’t reach your Home")
+                    .font(DesignTokens.Typography.panelTitle)
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+            }
+            Text(
+                """
+                Sereno needs HomeKit access to read your devices and run Flows that control them. Access was \
+                denied, so device triggers and Device Actions will not work until you allow it.
+                """
+            )
+            .font(DesignTokens.Typography.body)
+            .foregroundStyle(DesignTokens.Colors.textPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                Text("To allow access")
+                    .font(DesignTokens.Typography.ui(
+                        DesignTokens.Typography.fsSM, weight: DesignTokens.Typography.weightSemibold
+                    ))
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                Text("Open System Settings › Privacy & Security › HomeKit, turn on Sereno, then return here.")
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                Spacer()
+                Button("Not now", action: onDismiss)
+                    .buttonStyle(.shell(.secondary))
+                    .keyboardShortcut(.cancelAction)
+                Button("Open System Settings") {
+                    SystemSettingsLink.open(SystemSettingsLink.homeKitPrivacy, fallback: openURL)
+                }
+                .buttonStyle(.shell(.primary))
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(DesignTokens.Spacing.sp6)
+        .frame(width: DesignTokens.Metrics.sheetWidth)
+        .background(DesignTokens.Colors.surface)
+    }
+}
+
+/// "Your Mac is allowed to sleep" (#33; PRD §3 C5). Catalyst has no reliable API to read the sleep settings, so
+/// the banner shows until "Don't show again" (`ui.sleepBannerDismissed`); the macOSBridge can refine it later.
+struct SleepBanner: View {
+    let onDismissForever: () -> Void
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        HStack(spacing: DesignTokens.Spacing.sp3) {
+            Image(systemName: "moon.zzz.fill")
+                .foregroundStyle(DesignTokens.Colors.warning)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Your Mac is allowed to sleep")
+                    .font(DesignTokens.Typography.ui(
+                        DesignTokens.Typography.fsMD, weight: DesignTokens.Typography.weightSemibold
+                    ))
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+                Text("Flows only run while the Mac is awake. Prevent automatic sleep in Energy settings.")
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+            }
+            Spacer(minLength: DesignTokens.Spacing.sp2)
+            Button("Open Energy settings") {
+                SystemSettingsLink.open(SystemSettingsLink.energy, fallback: openURL)
+            }
+            .buttonStyle(.shell(.secondary, dense: true))
+            Button("Don’t show again", action: onDismissForever)
+                .buttonStyle(.shell(.text, dense: true))
+        }
+        .padding(.horizontal, DesignTokens.Spacing.sp4)
+        .padding(.vertical, DesignTokens.Spacing.sp2)
+        .background(DesignTokens.Colors.warningSoft)
+        .overlay(alignment: .bottom) { ShellHairline() }
+        .accessibilityElement(children: .contain)
+    }
+}
+
+#Preview("HomeKit permission") {
+    FirstLaunchView {}
+}
+
+#Preview("Sleep banner") {
+    SleepBanner {}
+        .frame(width: ShellMetrics.minimumWindow.width)
+}
