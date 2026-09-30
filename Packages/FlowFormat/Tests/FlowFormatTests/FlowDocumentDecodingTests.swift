@@ -18,7 +18,13 @@ struct FlowDocumentDecodingTests {
         #expect(Set(deviceRefs.keys) == ["living_room_motion", "living_room_lamp"])
         #expect(document.credentialRefs == ["openweather_key"])
 
-        #expect(FlowValidator.validate(document).isEmpty)
+        // One warning, deliberate in the fixture (see notify_arrival's notes): its body reads
+        // fetch_weather, which sits on the sibling branch (DESIGN §8 grey pill, ADR 0022 §6).
+        let issues = FlowValidator.validate(document)
+        #expect(issues.map(\.code) == [.offPathReference])
+        #expect(issues.first?.action == "notify_arrival")
+        #expect(issues.first?.field == "body")
+        #expect(issues.allSatisfy { $0.severity == .warning })
     }
 
     @Test func decodesPerfFixtureWithinABudget() throws {

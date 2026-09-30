@@ -2,14 +2,15 @@
 
 public extension Flow {
     /// Every problem found in the Flow, deterministic in order: Flow-level findings first, then one
-    /// pass over the actions in declaration order, then one over the edges, then reachability and
-    /// cycles (PRD §7.2 A8, DESIGN §5, §8).
+    /// pass over the actions in declaration order, then their templates (ADR 0022 §6), then one over
+    /// the edges, then reachability and cycles (PRD §7.2 A8, DESIGN §5, §8).
     ///
     /// An empty result means the Flow is well formed. Errors block; warnings are advisory —
     /// notably a cycle, which PRD §7.2 A8 makes a save-time warning and a run-time hard stop.
     func validate() -> [FlowIssue] {
         let flowGraph = graph
-        return flowIssues() + actionIssues() + edgeIssues(flowGraph) + graphIssues(flowGraph)
+        return flowIssues() + actionIssues() + templateIssues(flowGraph) + edgeIssues(flowGraph)
+            + graphIssues(flowGraph)
     }
 
     // MARK: - Flow level
@@ -59,6 +60,14 @@ public extension Flow {
                     action: action.slug
                 ))
             }
+            if Slug.reserved.contains(action.slug.rawValue) {
+                issues.append(FlowIssue(
+                    severity: .error,
+                    code: .reservedSlug,
+                    message: "Action \"\(action.slug)\" uses a reserved slug that no template can reference.",
+                    action: action.slug
+                ))
+            }
             if action.isTrigger, !action.enabled {
                 issues.append(FlowIssue(
                     severity: .warning,
@@ -69,6 +78,70 @@ public extension Flow {
             }
         }
         return issues
+    }
+
+    // MARK: - Templates
+
+    /// Validates every `{{ … }}` string anywhere in every action's config against the action's scope:
+    /// its upstream slugs from ``FlowGraph/ancestors(of:)``, every slug in the Flow, and the default
+    /// built-ins (ADR 0022 §6, DESIGN §8 pills). Config keys are visited in sorted order so the result
+    /// is deterministic.
+    private func templateIssues(_ graph: FlowGraph) -> [FlowIssue] {
+        let allSlugs = Set(actions.map(\.slug.rawValue))
+        var issues: [FlowIssue] = []
+        for action in actions {
+            let templates = Flow.templateStrings(in: .object(action.config), at: "")
+            guard !templates.isEmpty else { continue }
+            let scope = TemplateScope(
+                upstream: Set(graph.ancestors(of: action.slug).map(\.rawValue)),
+                otherSlugs: allSlugs
+            )
+            for (field, source) in templates {
+                issues += Template.validate(source, scope: scope).map { issue in
+                    FlowIssue(
+                        severity: issue.severity == .error ? .error : .warning,
+                        code: Flow.code(for: issue.kind),
+                        message: "Action \"\(action.slug)\", field \(field): \(issue.message)",
+                        action: action.slug,
+                        field: field,
+                        range: issue.range
+                    )
+                }
+            }
+        }
+        return issues
+    }
+
+    /// Every string containing `{{` under `value`, paired with its field path: `.key` for
+    /// identifier-shaped keys (no dot at the start), `["key"]` otherwise, `[n]` for array indexes.
+    private static func templateStrings(in value: JSONValue, at path: String) -> [(String, String)] {
+        switch value {
+        case let .string(text):
+            Template.containsExpression(text) ? [(path, text)] : []
+        case let .array(elements):
+            elements.indices.flatMap { templateStrings(in: elements[$0], at: path + "[\($0)]") }
+        case let .object(members):
+            members.keys.sorted().flatMap { key in
+                let step = if ASCII.isIdentifier(key) {
+                    path.isEmpty ? key : "." + key
+                } else {
+                    "[" + JSONValue.quote(key) + "]"
+                }
+                return templateStrings(in: members[key] ?? .null, at: path + step)
+            }
+        case .null, .bool, .number:
+            []
+        }
+    }
+
+    /// The ``FlowIssue/Code`` for a template finding (ADR 0022 §6). `unknownPath` cannot occur here —
+    /// `Flow.validate()` passes no shapes — but maps to `unresolvedReference` for completeness.
+    private static func code(for kind: TemplateIssue.Kind) -> FlowIssue.Code {
+        switch kind {
+        case .syntax: .templateSyntax
+        case .offPathReference: .offPathReference
+        case .unresolvedRoot, .unknownPath: .unresolvedReference
+        }
     }
 
     // MARK: - Edges

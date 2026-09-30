@@ -10,9 +10,13 @@ struct FlowValidationTests {
         flow.validate().map(\.code)
     }
 
-    @Test("The sample Flow is clean")
+    @Test("The sample Flow has only its deliberate off-path warning (DESIGN §8)")
     func sampleIsValid() {
-        #expect(flow.validate().isEmpty)
+        let issues = flow.validate()
+        #expect(issues.map(\.code) == SampleFlow.expectedIssueCodes)
+        #expect(issues.allSatisfy { $0.severity == .warning })
+        #expect(issues.first?.action == "notify_arrival")
+        #expect(issues.first?.field == "body")
     }
 
     @Test("duplicateSlug: two actions share one slug (PRD §9.1)")
@@ -98,7 +102,7 @@ struct FlowValidationTests {
         let issue = broken.validate().first { $0.code == .duplicateEdge }
         #expect(issue?.severity == .warning)
         #expect(issue?.edge == Edge(from: "lamp_on", port: .default, to: "wait_10m"))
-        #expect(broken.normalized().validate().isEmpty)
+        #expect(broken.normalized().validate() == flow.validate())
     }
 
     @Test("noTrigger: nothing can start a Run (PRD §7.1)")
@@ -140,7 +144,9 @@ struct FlowValidationTests {
 
     @Test("Every code has a message and a stable raw value")
     func codesAreComplete() {
-        #expect(FlowIssue.Code.allCases.count == 13)
+        #expect(FlowIssue.Code.allCases.count == 17)
+        #expect(FlowIssue.Code.templateSyntax.rawValue == "template_syntax")
+        #expect(FlowIssue.Code.reservedSlug.rawValue == "reserved_slug")
         #expect(FlowIssue.Code.cycle.rawValue == "cycle")
         #expect(FlowIssue.Code.duplicateSlug.rawValue == "duplicate_slug")
         #expect(FlowIssue.Severity.allCases.map(\.rawValue) == ["error", "warning"])

@@ -24,6 +24,12 @@ public struct Slug: Sendable, Hashable, RawRepresentable, CustomStringConvertibl
         self.rawValue = rawValue
     }
 
+    /// Slugs no template could reference: the keywords `true`, `false` and `null`, and `item`, the
+    /// element root inside `map:`/`filter:` (ADR 0022 §5, §6 "Reserved slugs"). `init?(rawValue:)`
+    /// still accepts them so older documents decode; ``derive(from:)`` never produces them and
+    /// ``Flow/validate()`` reports them as `reservedSlug` errors.
+    public static let reserved: Set<String> = ["true", "false", "null", "item"]
+
     /// The slug used when a name derives to nothing at all (DESIGN §8, mockup `slugify`).
     public static let fallback = Slug(unchecked: "action")
 
@@ -48,9 +54,9 @@ public struct Slug: Sendable, Hashable, RawRepresentable, CustomStringConvertibl
 
     /// Derives a slug from a display name: lowercase, every run of characters outside `[a-z0-9]`
     /// becomes a single `_`, leading and trailing `_` are trimmed, a leading non-letter is prefixed
-    /// with `a_`, and an empty result falls back to `action` (DESIGN §8; mirrors the mockup's
-    /// `slugify` in `mockups/01-canvas.html`, which the `a_` prefix extends so the result is always
-    /// a legal slug).
+    /// with `a_`, a ``reserved`` result gets `_action` appended (`True` → `true_action`, ADR 0022 §6),
+    /// and an empty result falls back to `action` (DESIGN §8; mirrors the mockup's `slugify` in
+    /// `mockups/01-canvas.html`, which the `a_` prefix extends so the result is always a legal slug).
     public static func derive(from name: String) -> Slug {
         var text = ""
         var separatorPending = false
@@ -69,6 +75,9 @@ public struct Slug: Sendable, Hashable, RawRepresentable, CustomStringConvertibl
         guard let first = text.unicodeScalars.first else { return .fallback }
         if !("a" ... "z").contains(first) {
             text = "a_" + text
+        }
+        if reserved.contains(text) {
+            text += "_action"
         }
         return Slug(rawValue: text) ?? .fallback
     }

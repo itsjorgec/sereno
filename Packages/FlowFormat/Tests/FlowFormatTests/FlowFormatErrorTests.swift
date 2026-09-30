@@ -114,4 +114,64 @@ struct FlowFormatErrorTests {
             #expect(thrownIssues.contains { $0.code == .edgeToUnknownAction })
         }
     }
+
+    /// `minimalDocument()` plus a Notify action with `config`, optionally wired from the trigger.
+    private static func documentWithNotify(
+        slug: String = "tell_me",
+        config: [String: Any],
+        wired: Bool
+    ) -> [String: Any] {
+        var dict = minimalDocument()
+        var actions = dict["actions"] as? [[String: Any]] ?? []
+        actions.append([
+            "slug": slug,
+            "type": "notify",
+            "name": "Tell me",
+            "config": config,
+            "position": ["x": 0, "y": 100],
+        ])
+        dict["actions"] = actions
+        dict["edges"] = wired ? [["from": "trigger_one", "port": "default", "to": slug]] : []
+        return dict
+    }
+
+    @Test func templateSyntaxErrorFailsValidationAndImport() throws {
+        let dict = Self.documentWithNotify(config: ["body": ["text": "{{ trigger.value"]], wired: true)
+        let document = try FlowFormat.decode(Self.encode(dict))
+
+        let issue = try #require(FlowValidator.validate(document).first { $0.code == .templateSyntax })
+        #expect(issue.severity == .error)
+        #expect(issue.field == "body.text")
+
+        do {
+            _ = try FlowImporter.flow(from: document)
+            Issue.record("expected FlowFormatError.invalidDocument to be thrown")
+        } catch let FlowFormatError.invalidDocument(thrownIssues) {
+            #expect(thrownIssues.contains { $0.code == .templateSyntax })
+        }
+    }
+
+    @Test func reservedSlugFailsImport() throws {
+        let dict = Self.documentWithNotify(slug: "null", config: [:], wired: true)
+        let document = try FlowFormat.decode(Self.encode(dict))
+        do {
+            _ = try FlowImporter.flow(from: document)
+            Issue.record("expected FlowFormatError.invalidDocument to be thrown")
+        } catch let FlowFormatError.invalidDocument(thrownIssues) {
+            #expect(thrownIssues.map(\.code) == [.reservedSlug])
+        }
+    }
+
+    @Test func warningsOnlyDocumentImportsDisabled() throws {
+        let dict = Self.documentWithNotify(config: ["body": "{{ ghost.x }}"], wired: false)
+        let document = try FlowFormat.decode(Self.encode(dict))
+
+        let issues = FlowValidator.validate(document)
+        #expect(Set(issues.map(\.code)) == [.unresolvedReference, .unreachableAction])
+        #expect(issues.allSatisfy { $0.severity == .warning })
+
+        let flow = try FlowImporter.flow(from: document)
+        #expect(flow.enabled == false, "an imported Flow must start disabled until reviewed")
+        #expect(flow.validate() == issues)
+    }
 }
