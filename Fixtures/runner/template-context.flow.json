@@ -1,0 +1,124 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "runner_template_context",
+    "name": "Runner: template context",
+    "description": "Every context root the runner must supply (PRD §8).",
+    "tags": [
+      "runner-fixture"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "sensor_reading",
+      "type": "device_event",
+      "name": "Sensor reading",
+      "config": {
+        "device_id": "$device.living_room_sensor",
+        "capability": "temperature",
+        "condition": "changed",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "notes": "Test injects value 75.",
+      "position": {
+        "x": 40,
+        "y": 60
+      }
+    },
+    {
+      "slug": "a",
+      "type": "transform",
+      "name": "A",
+      "config": {
+        "mode": "build",
+        "template": {
+          "x": "from_a"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Output {x: from_a}.",
+      "position": {
+        "x": 380,
+        "y": 60
+      }
+    },
+    {
+      "slug": "b",
+      "type": "transform",
+      "name": "B",
+      "config": {
+        "mode": "build",
+        "template": {
+          "from_a": "{{ a.x }}",
+          "trigger_value": "{{ trigger.value }}",
+          "flow_slug": "{{ flow.slug }}",
+          "now": "{{ now }}",
+          "timezone": "{{ env.timezone }}",
+          "off_path": "{{ other_branch.x }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Expect from_a == from_a; trigger_value == 75; flow_slug == runner_template_context; now == injected clock time (ISO 8601); timezone == the env timezone; off_path == null because other_branch is not an upstream slug of this action (off-path references resolve to null, PRD §8).",
+      "position": {
+        "x": 720,
+        "y": 60
+      }
+    },
+    {
+      "slug": "other_branch",
+      "type": "transform",
+      "name": "Other branch",
+      "config": {
+        "mode": "build",
+        "template": {
+          "x": "off_path_value"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Sibling of A, not upstream of B.",
+      "position": {
+        "x": 380,
+        "y": 200
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "a"
+    },
+    {
+      "from": "a",
+      "port": "default",
+      "to": "b"
+    },
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "other_branch"
+    }
+  ],
+  "device_refs": {
+    "living_room_sensor": {
+      "type": "sensor",
+      "capabilities": [
+        "temperature",
+        "motion"
+      ],
+      "hint": "Living Room Sensor"
+    }
+  },
+  "credential_refs": [],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

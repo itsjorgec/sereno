@@ -153,6 +153,16 @@ public extension JSONValue {
 // MARK: - Codable
 
 extension JSONValue: Codable {
+    /// Deepest array/object nesting the decoder accepts; 64 nested levels decode, 65 throw
+    /// `DecodingError.dataCorrupted`.
+    ///
+    /// `parse_json` and (slice 5) HTTP response parsing hand untrusted text to `JSONDecoder`, and a
+    /// pathological `[[[[…]]]]` would otherwise overflow the stack in this recursive initializer. This is
+    /// the slice-2 security follow-up in docs/PLAN.md ("Open items surfaced in slice 2") and the nesting
+    /// cap called for in ADR 0022 §7. Encoding is not capped; `JSONValue` trees built in memory are
+    /// bounded by their producers.
+    public static let maxDecodingDepth = 64
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.singleValueContainer()
         if container.decodeNil() {
@@ -163,12 +173,26 @@ extension JSONValue: Codable {
             self = .number(value)
         } else if let value = try? container.decode(String.self) {
             self = .string(value)
-        } else if let value = try? container.decode([JSONValue].self) {
-            self = .array(value)
-        } else if let value = try? container.decode([String: JSONValue].self) {
-            self = .object(value)
         } else {
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Not a JSON value")
+            // Containers are the only recursive case. `codingPath.count` is the number of containers
+            // already open above this value, so a container at count `maxDecodingDepth` would be nesting
+            // level `maxDecodingDepth + 1`. The check sits here, not at the top, so scalars never trip it,
+            // and type mismatches are caught narrowly so the depth error is not swallowed.
+            guard decoder.codingPath.count < Self.maxDecodingDepth else {
+                throw DecodingError.dataCorruptedError(
+                    in: container,
+                    debugDescription: "JSON nesting exceeds the maximum depth of \(Self.maxDecodingDepth)"
+                )
+            }
+            do {
+                self = try .array(container.decode([JSONValue].self))
+            } catch DecodingError.typeMismatch {
+                do {
+                    self = try .object(container.decode([String: JSONValue].self))
+                } catch DecodingError.typeMismatch {
+                    throw DecodingError.dataCorruptedError(in: container, debugDescription: "Not a JSON value")
+                }
+            }
         }
     }
 

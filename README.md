@@ -22,6 +22,10 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 > status, [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec the Swift build
 > ports, and [`docs/PRD.md`](docs/PRD.md) for the full product spec. The template language is
 > documented in [`docs/TEMPLATE.md`](docs/TEMPLATE.md).
+>
+> Since then, slice 2 shipped the template language (parser, renderer and edit-time validation in
+> `FlowEngine`) and settled how the canvas is drawn (one `CALayer` per node, ADR 0015). Slice 3 is in
+> progress: the Flow runner, the scheduler and run history. Still nothing you can use end to end.
 
 ## Build & run in 5 minutes
 

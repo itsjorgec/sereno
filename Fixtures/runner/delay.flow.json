@@ -1,0 +1,93 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "runner_delay",
+    "name": "Runner: delay",
+    "description": "Delay pauses the branch; the successor runs after the duration.",
+    "tags": [
+      "runner-fixture"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "sensor_reading",
+      "type": "device_event",
+      "name": "Sensor reading",
+      "config": {
+        "device_id": "$device.living_room_sensor",
+        "capability": "temperature",
+        "condition": "changed",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "notes": "Test injects a trigger event with value 75.",
+      "position": {
+        "x": 40,
+        "y": 60
+      }
+    },
+    {
+      "slug": "wait_2s",
+      "type": "delay",
+      "name": "Wait 2 seconds",
+      "config": {
+        "duration": "2s",
+        "on_error": "stop",
+        "timeout_seconds": 10
+      },
+      "notes": "Test uses an injected clock: expect the Transform NOT to run until 2000 ms of virtual time pass. Emits {delayed_ms: 2000, resumed_at}.",
+      "position": {
+        "x": 380,
+        "y": 60
+      }
+    },
+    {
+      "slug": "after_wait",
+      "type": "transform",
+      "name": "After wait",
+      "config": {
+        "mode": "build",
+        "template": {
+          "waited": "{{ wait_2s.delayed_ms }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Runs once after the delay; waited == 2000.",
+      "position": {
+        "x": 720,
+        "y": 60
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "wait_2s"
+    },
+    {
+      "from": "wait_2s",
+      "port": "default",
+      "to": "after_wait"
+    }
+  ],
+  "device_refs": {
+    "living_room_sensor": {
+      "type": "sensor",
+      "capabilities": [
+        "temperature",
+        "motion"
+      ],
+      "hint": "Living Room Sensor"
+    }
+  },
+  "credential_refs": [],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "runner_error_port",
+    "name": "Runner: error port (stop)",
+    "description": "on_error stop: the error port fires, the default port does not (ADR 0023 §3).",
+    "tags": [
+      "runner-fixture"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "sensor_reading",
+      "type": "device_event",
+      "name": "Sensor reading",
+      "config": {
+        "device_id": "$device.living_room_sensor",
+        "capability": "temperature",
+        "condition": "changed",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "notes": "Test registers NO executor for http_request, so fetch_weather fails.",
+      "position": {
+        "x": 40,
+        "y": 60
+      }
+    },
+    {
+      "slug": "fetch_weather",
+      "type": "http_request",
+      "name": "Fetch weather",
+      "config": {
+        "method": "GET",
+        "url": "https://api.example.invalid/weather",
+        "headers": {
+          "Accept": "application/json"
+        },
+        "content_type": "json",
+        "follow_redirects": true,
+        "fail_on_status": "5xx",
+        "insecure_tls": false,
+        "on_error": "stop",
+        "timeout_seconds": 10
+      },
+      "notes": "Fails (no executor registered). Policy stop (ADR 0023 §3): the error event {error:{code,message,action}} is delivered on the error port; nothing on default runs; the Run ends failed.",
+      "position": {
+        "x": 380,
+        "y": 60
+      }
+    },
+    {
+      "slug": "on_failure",
+      "type": "notify",
+      "name": "On failure",
+      "config": {
+        "channel": "macos",
+        "title": "On failure",
+        "body": "Weather fetch failed: {{ fetch_weather.error.message }}",
+        "sound": "default",
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Expect one execution, receiving the error event.",
+      "position": {
+        "x": 720,
+        "y": 60
+      }
+    },
+    {
+      "slug": "on_success",
+      "type": "transform",
+      "name": "On success",
+      "config": {
+        "mode": "build",
+        "template": {
+          "ok": true
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "MUST NOT run: stop does not deliver anything down the default port.",
+      "position": {
+        "x": 40,
+        "y": 200
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "fetch_weather"
+    },
+    {
+      "from": "fetch_weather",
+      "port": "error",
+      "to": "on_failure"
+    },
+    {
+      "from": "fetch_weather",
+      "port": "default",
+      "to": "on_success"
+    }
+  ],
+  "device_refs": {
+    "living_room_sensor": {
+      "type": "sensor",
+      "capabilities": [
+        "temperature",
+        "motion"
+      ],
+      "hint": "Living Room Sensor"
+    }
+  },
+  "credential_refs": [],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

@@ -56,7 +56,12 @@ one at a time in arrival order. `RunLimiter` caps runs executing concurrently ac
 (settings key `runner.max_concurrent_runs`). A parent run waiting on a Send to Flow `wait` call releases its
 slot while it waits and re-acquires it after, so nested waits cannot deadlock the limiter; recursion is bounded
 by ADR 0006 (depth 8, self-wait forbidden, run-time cycle stop → `flow_cycle`). `fire_and_forget` enqueues
-the child run and emits `{ "run_id" }`. Cancellation is structured: cancelling a run cancels its task tree;
+the child run and emits `{ "run_id" }`. **Payload delivery:** the rendered `payload` becomes the child run's
+trigger event — the child run starts with one synthetic, already-succeeded execution per enabled trigger
+action of the child whose output is the payload, so inside the child `trigger` is the payload and every
+subtree hanging off a trigger runs. A child with no enabled trigger fails the call with `flow_no_trigger`.
+`wait` returns the output of the child's `return_action` execution (the last completed execution when none
+is marked, PRD §7.2 A8); if the marked action ran more than once (fan-in), the last completion wins. Cancellation is structured: cancelling a run cancels its task tree;
 Delay is `Task.sleep`; on launch every run still `running` in the store is marked `aborted` with error code
 `app_restart` (PRD §7.2 A5).
 

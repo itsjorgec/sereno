@@ -1,0 +1,108 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "runner_retry",
+    "name": "Runner: retry",
+    "description": "Device Action retries twice with fixed backoff, then the Transform runs.",
+    "tags": [
+      "runner-fixture"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "sensor_reading",
+      "type": "device_event",
+      "name": "Sensor reading",
+      "config": {
+        "device_id": "$device.living_room_sensor",
+        "capability": "temperature",
+        "condition": "changed",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "notes": "Test injects a trigger event with value 75.",
+      "position": {
+        "x": 40,
+        "y": 60
+      }
+    },
+    {
+      "slug": "lamp_on",
+      "type": "device_action",
+      "name": "Lamp on",
+      "config": {
+        "device_id": "$device.living_room_lamp",
+        "capability": "brightness",
+        "value": 60,
+        "verify": true,
+        "on_error": "retry",
+        "retry": {
+          "count": 2,
+          "backoff": "fixed"
+        },
+        "timeout_seconds": 10
+      },
+      "notes": "Test executor fails the first 2 attempts and succeeds on the 3rd (count 2 = two retries after the first attempt). Expect 3 ActionExecution rows (attempt 1..3; the first two failed), fixed backoff of 1 s between attempts, then the successor runs once. If all 3 attempts fail, expect the error event on the (unwired here) error port and the Run failed.",
+      "position": {
+        "x": 380,
+        "y": 60
+      }
+    },
+    {
+      "slug": "after_lamp",
+      "type": "transform",
+      "name": "After lamp",
+      "config": {
+        "mode": "build",
+        "template": {
+          "confirmed": "{{ lamp_on.confirmed_value }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "notes": "Runs once, after the successful attempt only.",
+      "position": {
+        "x": 720,
+        "y": 60
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": "sensor_reading",
+      "port": "default",
+      "to": "lamp_on"
+    },
+    {
+      "from": "lamp_on",
+      "port": "default",
+      "to": "after_lamp"
+    }
+  ],
+  "device_refs": {
+    "living_room_sensor": {
+      "type": "sensor",
+      "capabilities": [
+        "temperature",
+        "motion"
+      ],
+      "hint": "Living Room Sensor"
+    },
+    "living_room_lamp": {
+      "type": "light",
+      "capabilities": [
+        "on_off",
+        "brightness"
+      ],
+      "hint": "Living Room Lamp"
+    }
+  },
+  "credential_refs": [],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}
