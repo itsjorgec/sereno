@@ -1,25 +1,24 @@
 // FlowValidator — structural validation of a decoded `.flow.json` document (PRD §10, DESIGN §8).
 //
-// Template-syntax validation ("Import validates schema, unknown action types, template syntax, and
-// cycles", PRD §10) is not implemented here: it needs the template parser, which lands with the
-// runner in a later slice. Everything else that sentence promises is already covered — "schema" by
-// `FlowFormat.decode(_:)` (envelope + `additionalProperties: false`), "unknown action types" by
+// PRD §10: "Import validates schema, unknown action types, template syntax, and cycles". "Schema" is
+// `FlowFormat.decode(_:)` (envelope + `additionalProperties: false`), "unknown action types" is
 // `ActionType` being a closed, `Decodable` enum (an unrecognised `type` string fails to decode, which
-// surfaces as `FlowFormatError.malformedJSON`), and "cycles" (plus everything else `Flow.validate()`
-// checks) by this file.
+// surfaces as `FlowFormatError.malformedJSON`), and "template syntax" and "cycles" (plus everything
+// else `Flow.validate()` checks, ADR 0022 §6) are this file.
 import FlowEngine
 import Foundation
 
 /// Validates a `.flow.json` document against the same rules `Flow.validate()` enforces (PRD §10,
 /// schema description: the uniqueness and graph-reachability invariants JSON Schema itself cannot
 /// express — duplicate slugs, dangling/invalid-port/duplicate edges, edges into triggers, self-edges,
-/// an unknown `return_action`, and cycles).
+/// an unknown `return_action`, and cycles) plus template syntax, template references and reserved
+/// slugs (ADR 0022 §6).
 public enum FlowValidator {
     /// Every problem found in `document`.
     ///
-    /// Converts it to a `Flow` first, without a device mapping — `Flow.validate()` never looks at
-    /// config contents, so a document's `$device.<ref>` strings (mapped or not) cannot change the
-    /// result.
+    /// Converts it to a `Flow` first, without a device mapping — `Flow.validate()` only reads config
+    /// strings containing `{{`, so a document's `$device.<ref>` strings (mapped or not) cannot change
+    /// the result.
     public static func validate(_ document: FlowDocument) -> [FlowIssue] {
         flow(from: document).validate()
     }

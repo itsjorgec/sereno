@@ -19,7 +19,7 @@ struct FlowImporterTests {
         #expect(flow.version == 1)
         #expect(flow.slug == document.flow.slug)
         #expect(flow.returnAction == document.flow.returnAction)
-        #expect(flow.validate().isEmpty)
+        #expect(flow.validate().map(\.code) == [.offPathReference], "only the fixture's deliberate warning")
 
         let motion = try #require(flow.action("motion_detected"))
         #expect(motion.config["device_id"] == .string("homekit:AAAA-AAAA:1111"))
@@ -37,7 +37,7 @@ struct FlowImporterTests {
 
         let motion = try #require(flow.action("motion_detected"))
         #expect(motion.config["device_id"] == .string("$device.living_room_motion"))
-        #expect(flow.validate().isEmpty)
+        #expect(flow.validate().map(\.code) == [.offPathReference], "only the fixture's deliberate warning")
     }
 
     @Test func importAssignsFreshActionIdentities() throws {

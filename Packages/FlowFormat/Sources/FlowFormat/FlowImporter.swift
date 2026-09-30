@@ -25,15 +25,17 @@ public enum FlowImporter {
     /// imported Flow's triggers can fire before the user has reviewed it on the canvas.
     ///
     /// Validates `document` first (`FlowValidator.validate(_:)` — the same checks `Flow.validate()`
-    /// runs) and throws `FlowFormatError.invalidDocument` with the findings when it is not clean,
-    /// before building anything.
+    /// runs, template syntax included) and throws `FlowFormatError.invalidDocument` with every finding
+    /// when any of them is an **error**, before building anything. Warnings — off-path or unresolved
+    /// template references, unreachable actions, cycles — do not block: the Flow imports disabled and
+    /// the mapping sheet shows them (PRD §10, ADR 0022 §6).
     public static func flow(
         from document: FlowDocument,
         mapping: DeviceMapping = .init(devices: [:]),
         flowID: FlowID = FlowID()
     ) throws -> Flow {
         let issues = FlowValidator.validate(document)
-        guard issues.isEmpty else {
+        guard !issues.contains(where: { $0.severity == .error }) else {
             throw FlowFormatError.invalidDocument(issues)
         }
 
