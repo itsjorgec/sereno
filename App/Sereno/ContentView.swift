@@ -15,6 +15,7 @@ struct ContentView: View {
     private static let minimumWindowSize = CGSize(width: 900, height: 600)
 
     private let diagnostics = LaunchDiagnostics.shared
+    @State private var probe = HomeKitProbe()
 
     var body: some View {
         if let launch = Self.scriptedPerfLaunch {
@@ -49,7 +50,12 @@ struct ContentView: View {
             maxHeight: .infinity,
             alignment: .topLeading
         )
-        .onAppear(perform: applyMinimumWindowSize)
+        .onAppear {
+            applyMinimumWindowSize()
+            if HomeKitProbe.isRequested {
+                probe.start()
+            }
+        }
     }
 
     private var header: some View {
@@ -68,6 +74,10 @@ struct ContentView: View {
             fact("Device backend", "\(HomeKitAdapter.self) (\(DeviceKit.homeKitBackendID))")
             fact("Bundle identifier", Bundle.main.bundleIdentifier ?? "—")
             fact("Version", Self.versionString)
+            if HomeKitProbe.isRequested {
+                fact("HomeKit authorization", probe.authorization, healthy: probe.authorization.contains("authorized"))
+                fact("HomeKit homes", probe.homeSummary)
+            }
         }
     }
 
