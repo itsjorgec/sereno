@@ -1,0 +1,248 @@
+// DeviceEventSource — the trigger source that fires Device Event triggers (PRD §7.1 T1; ADR 0023 §5,
+// ADR 0025 §2–§3).
+//
+// One source per `DeviceHub`. A loop task consumes `hub.events()` in order; each `stateChanged` updates the
+// source's own last-seen map and is checked against every registered trigger on that device and capability.
+// Debounced triggers collect changes in a window that closes on the injected clock. The source never talks to
+// the runner: its handler is what the app wires to `RunCoordinator.start`.
+
+import FlowEngine
+import Foundation
+
+/// Fires Device Event triggers through a handler closure (PRD §7.1 T1, ADR 0025 §3).
+///
+/// **Previous value**: the source's own last-seen value for the device and capability, falling back to the
+/// event's `previous`; it is seeded from the hub's cached state when a trigger registers and when the source
+/// starts. **Debounce** (`debounce_ms` > 0): the first matching change opens a window of that length on the
+/// clock; later changes in the window replace its value; when it closes, the condition is checked once from
+/// the value before the window to the last value in it, and at most one fire is emitted.
+/// **Reconcile** (ADR 0025 §2): after a reconnect or wake the app calls ``reconcile()``, which compares the
+/// hub's current state with the last-seen map and processes a synthetic change for every difference.
+public actor DeviceEventSource {
+    private struct Key: Hashable {
+        let device: DeviceID
+        let capability: Capability
+    }
+
+    /// One observed change of a capability value.
+    private struct Change {
+        let key: Key
+        let value: JSONValue
+        let at: Date
+    }
+
+    private struct Window {
+        let token: UUID
+        let previous: JSONValue?
+        var latest: Change
+        let task: Task<Void, Never>
+    }
+
+    private let hub: DeviceHub
+    private let clock: any SchedulerClock
+    private let handler: @Sendable (DeviceTriggerFire) async -> Void
+
+    private var registrations: [ActionID: DeviceTriggerRegistration] = [:]
+    private var lastSeen: [Key: JSONValue] = [:]
+    private var windows: [ActionID: Window] = [:]
+    private var loopTask: Task<Void, Never>?
+    private var starting = false
+
+    public init(
+        hub: DeviceHub,
+        clock: any SchedulerClock,
+        handler: @escaping @Sendable (DeviceTriggerFire) async -> Void
+    ) {
+        self.hub = hub
+        self.clock = clock
+        self.handler = handler
+    }
+
+    // MARK: - Registration
+
+    /// Validates and registers (or replaces) the Device Event trigger `actionID` (PRD §7.1 T1). Throws a
+    /// ``DeviceTriggerError`` for a config `DeviceEventConfig` rejects, a device id that is not a `DeviceID`,
+    /// an unknown capability, or a capability the device lacks. A device the hub does not know yet (its
+    /// backend still connecting) is accepted; its capability is not checked.
+    public func register(
+        flowID: FlowID,
+        actionID: ActionID,
+        slug: Slug,
+        config: [String: JSONValue]
+    ) async throws(DeviceTriggerError) {
+        let devices = await hub.devices()
+        let byID = Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
+        let registration = try DeviceTriggerRegistration.parse(flowID: flowID, slug: slug, config: config) { byID[$0] }
+        closeWindow(actionID)
+        registrations[actionID] = registration
+        seed(Key(device: registration.deviceID, capability: registration.capability), from: byID)
+    }
+
+    /// Removes the trigger `actionID` and drops any open debounce window; nothing further fires for it.
+    public func unregister(actionID: ActionID) {
+        closeWindow(actionID)
+        registrations[actionID] = nil
+    }
+
+    /// The registered trigger ids, for the app and tests.
+    public var registeredActionIDs: Set<ActionID> {
+        Set(registrations.keys)
+    }
+
+    // MARK: - Lifecycle
+
+    /// Subscribes to `hub.events()` and starts consuming it; seeds unknown last-seen values from the hub.
+    /// The subscription is live when this returns.
+    public func start() async {
+        guard loopTask == nil, !starting else { return }
+        starting = true
+        let stream = await hub.events()
+        let devices = await hub.devices()
+        let byID = Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
+        for registration in registrations.values {
+            seed(Key(device: registration.deviceID, capability: registration.capability), from: byID)
+        }
+        starting = false
+        loopTask = Task { [weak self] in
+            for await event in stream {
+                guard !Task.isCancelled else { return }
+                await self?.handle(event)
+            }
+        }
+    }
+
+    /// Cancels the event loop and every open debounce window; registrations and the last-seen map are kept for
+    /// a later `start()` and ``reconcile()``.
+    public func stop() {
+        loopTask?.cancel()
+        loopTask = nil
+        for id in Array(windows.keys) {
+            closeWindow(id)
+        }
+    }
+
+    /// Compares, for every registered device and capability, the hub's current value with the last-seen one
+    /// and processes a change for each difference, stamped with the clock's time (ADR 0025 §2, PRD §7.1 T1
+    /// "missed transitions during reconnect are reconciled by state diff"). A value never seen before is
+    /// recorded without firing.
+    public func reconcile() async {
+        let now = await clock.now
+        let devices = await hub.devices()
+        let byID = Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
+        let keys = Set(registrations.values.map { Key(device: $0.deviceID, capability: $0.capability) })
+        let ordered = keys.sorted {
+            ($0.device.rawValue, $0.capability.stringValue) < ($1.device.rawValue, $1.capability.stringValue)
+        }
+        for key in ordered {
+            guard let current = byID[key.device]?.value(of: key.capability) else { continue }
+            guard let last = lastSeen[key] else {
+                lastSeen[key] = current
+                continue
+            }
+            if !LooseValue.equal(last, current) {
+                await process(Change(key: key, value: current, at: now), eventPrevious: nil)
+            }
+        }
+    }
+
+    // MARK: - Events
+
+    private func handle(_ event: DeviceEvent) async {
+        switch event {
+        case let .stateChanged(device, capability, value, previous, at):
+            let change = Change(key: Key(device: device, capability: capability), value: value, at: at)
+            await process(change, eventPrevious: previous)
+        case let .deviceAdded(device):
+            let byID = [device.id: device]
+            for registration in registrations.values where registration.deviceID == device.id {
+                seed(Key(device: device.id, capability: registration.capability), from: byID)
+            }
+        case .reachabilityChanged, .deviceRemoved, .backendStateChanged:
+            break
+        }
+    }
+
+    /// Records `change` as last seen and offers it to every trigger on its device and capability.
+    private func process(_ change: Change, eventPrevious: JSONValue?) async {
+        let previous = lastSeen[change.key] ?? eventPrevious
+        lastSeen[change.key] = change.value
+        let matching = registrations
+            .filter { $0.value.deviceID == change.key.device && $0.value.capability == change.key.capability }
+            .sorted { $0.key.uuid.uuidString < $1.key.uuid.uuidString }
+        for (id, registration) in matching {
+            if registration.debounceMs > 0 {
+                await collect(change, previous: previous, into: id, debounceMs: registration.debounceMs)
+            } else if registration.fires(previous: previous, value: change.value) {
+                await fire(id, registration, previous: previous, change: change)
+            }
+        }
+    }
+
+    // MARK: - Debounce
+
+    /// Adds `change` to `id`'s open window, or opens one that closes `debounceMs` later on the clock.
+    private func collect(_ change: Change, previous: JSONValue?, into id: ActionID, debounceMs: Int) async {
+        if windows[id] != nil {
+            windows[id]?.latest = change
+            return
+        }
+        let deadline = await clock.now.addingTimeInterval(Double(debounceMs) / 1000)
+        if windows[id] != nil {
+            windows[id]?.latest = change
+            return
+        }
+        let token = UUID()
+        let clock = clock
+        let task = Task { [weak self] in
+            do {
+                try await clock.sleep(until: deadline)
+            } catch {
+                return
+            }
+            await self?.windowElapsed(id, token: token)
+        }
+        windows[id] = Window(token: token, previous: previous, latest: change, task: task)
+    }
+
+    private func windowElapsed(_ id: ActionID, token: UUID) async {
+        guard let window = windows[id], window.token == token else { return }
+        windows[id] = nil
+        guard let registration = registrations[id],
+              registration.fires(previous: window.previous, value: window.latest.value)
+        else { return }
+        await fire(id, registration, previous: window.previous, change: window.latest)
+    }
+
+    private func closeWindow(_ id: ActionID) {
+        windows.removeValue(forKey: id)?.task.cancel()
+    }
+
+    // MARK: - Firing
+
+    private func fire(
+        _ id: ActionID,
+        _ registration: DeviceTriggerRegistration,
+        previous: JSONValue?,
+        change: Change
+    ) async {
+        let device = await hub.device(change.key.device)
+        let event: JSONValue = [
+            "device": DeviceJSON.summary(change.key.device, device),
+            "capability": .string(change.key.capability.stringValue),
+            "value": change.value,
+            "previous_value": previous ?? .null,
+            "changed_at": .string(DeviceJSON.iso(change.at)),
+        ]
+        await handler(DeviceTriggerFire(
+            flowID: registration.flowID,
+            actionID: id,
+            slug: registration.slug,
+            event: event
+        ))
+    }
+
+    private func seed(_ key: Key, from devices: [DeviceID: Device]) {
+        guard lastSeen[key] == nil, let value = devices[key.device]?.value(of: key.capability) else { return }
+        lastSeen[key] = value
+    }
+}
