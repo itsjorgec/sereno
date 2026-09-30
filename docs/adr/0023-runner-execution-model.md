@@ -45,9 +45,13 @@ An executor either returns `(output, port)` or throws `ActionError(code, message
 `count` more times (`fixed`: 1 s between attempts; `exponential`: 1, 2, 4 … s, capped at 60 s), each attempt a
 new `ActionExecution` row with `attempt` incremented. When attempts are exhausted the execution is recorded
 `failed` with the error event `{ "error": { "code", "message", "action" } }`; that event is delivered to every
-edge on the action's `error` port regardless of policy. Then `stop` ends the run as `failed` (nothing else in
-that subtree runs; sibling subtrees already started finish); `continue` also delivers the error event down
-the `default` port and the run status is unaffected. A run whose trigger execution fails is `failed`.
+edge on the action's `error` port regardless of policy. Then `stop` ends the run as `failed`: after the `error`-port
+delivery no new execution starts anywhere in the run (PRD §7 "abort the Run"); `continue` also delivers the
+error event down the `default` port and the run status is unaffected. A run whose trigger execution fails is
+`failed`. A failed action's error event is its output in the context, so `{{ fetch.error.message }}` works in
+`error`-port handlers. **Delay is exempt from `timeout_seconds`** (its `duration`/`until` is its own bound,
+PRD §7.2 A5); every other type times out. A disabled action (`enabled: false`) records no execution: its
+incoming event passes straight through to its successors on every non-error port (decided 2026-09-30).
 
 ### 4. Actors and the cap
 
@@ -56,7 +60,11 @@ one at a time in arrival order. `RunLimiter` caps runs executing concurrently ac
 (settings key `runner.max_concurrent_runs`). A parent run waiting on a Send to Flow `wait` call releases its
 slot while it waits and re-acquires it after, so nested waits cannot deadlock the limiter; recursion is bounded
 by ADR 0006 (depth 8, self-wait forbidden, run-time cycle stop → `flow_cycle`). `fire_and_forget` enqueues
-the child run and emits `{ "run_id" }`. **Payload delivery:** the rendered `payload` becomes the child run's
+the child run and emits `{ "run_id" }`; it is bounded only by the depth cap. A `wait` child that ends `failed`
+or `aborted` fails the calling action with `flow_failed` (so the `error` port can handle it) rather than
+returning `null`; a `wait` that times out or whose parent is cancelled cancels the child run. Known
+limitation: two unrelated runs that `wait` on each other's Flow (A→B while a separate B→A) block until
+`timeout_seconds` breaks one, because the ancestor-chain cycle check cannot see across runs. **Payload delivery:** the rendered `payload` becomes the child run's
 trigger event — the child run starts with one synthetic, already-succeeded execution per enabled trigger
 action of the child whose output is the payload, so inside the child `trigger` is the payload and every
 subtree hanging off a trigger runs. A child with no enabled trigger fails the call with `flow_no_trigger`.
@@ -90,6 +98,8 @@ retention (30 days / 500 MB) is the store's job.
 - Secrets cannot reach run records by construction.
 
 ### Negative / risks
+- `RunCoordinator` keeps the last 512 completed outcomes in memory for `outcome(of:)`; history beyond that is
+  the store's.
 - No joins: fan-in patterns ("wait for both branches") need a Store table plus a second Flow in MVP.
 - Retry re-runs a whole executor, so a Send to Flow `wait` retry starts a fresh child run.
 
