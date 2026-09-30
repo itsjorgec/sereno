@@ -8,6 +8,28 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — Phase 1 slice 3 (2026-09-30)
+
+- Runner (ADR 0023): `RunCoordinator`, one `FlowRunner` actor per Flow, a global limiter of 8 concurrent
+  runs, event-tree execution (an action with two incoming edges runs once per event; no joins), PRD §6.1
+  context assembly with opaque `$credential:` placeholders, `on_error` stop/continue/retry with bounded
+  backoff, per-action timeouts (Delay exempt), cancellation, and run records through the `RunStore`
+  protocol. Pure executors for Condition (13 operators, D-17 semantics), Transform (build/extract/pick),
+  Delay and Send to Flow (wait/fire-and-forget, depth 8, cycle detection).
+- Scheduler (ADR 0024): `Scheduler` actor with a hand-written five-field cron parser (100% line coverage,
+  gated in CI), interval, daily_at, NOAA sunrise/sunset from the location in settings, time zone and DST
+  rules, `days_of_week`, catch-up of at most one missed occurrence, and an injectable clock (`ManualClock`
+  for tests).
+- Typed configs for all 11 action types under `FlowEngine/Config` with `invalid_config` findings in
+  `Flow.validate()`, declared output shapes for the autocomplete, and a shared duration grammar
+  (`30s`, `5m`, `2h`, `1h30m`, seconds).
+- FlowStore: migration v002 (run tree columns and runs-drawer indexes), `FlowRepository` (save/load,
+  `flow_versions` kept to 50), `RunRepository` (records, queries, launch recovery to `aborted`/`app_restart`,
+  retention by age and size, 256 KB payload truncation), the Store action executor (insert/upsert with
+  `key_fields`), and typed settings keys (concurrency, retention, location).
+- `JSONValue` decoding is capped at 64 nested levels (security follow-up from slice 2). Ten runner fixtures
+  under `Fixtures/runner/`.
+
 ### Added — Phase 1 slice 2 (2026-09-30; checkpoint (c) passed the same day)
 
 - `FlowEngine/Template`: the PRD §8 template language as a hand-written lexer, parser and
