@@ -100,6 +100,9 @@ extension RunExecution {
     /// Runs the executor under the action's `timeout_seconds` (default 30 s), racing it against a sleep on
     /// the injected clock; the loser is cancelled (ADR 0023 §3). An executor that returns a result keeps it
     /// even when the run was cancelled meanwhile; the walk notices the cancellation before the next execution.
+    ///
+    /// Delay is exempt: its `duration` / `until` is its own bound (PRD §7.2 A5), so it runs with no timeout
+    /// race; run cancellation still reaches its sleep.
     private func attempt(_ action: Action, _ input: ExecutionInput, started: Date) async -> AttemptResult {
         guard let executor = job.executors[action.type] else {
             return .failed(RunError(
@@ -109,23 +112,9 @@ extension RunExecution {
             ))
         }
         let seconds = action.timeoutSeconds > 0 ? action.timeoutSeconds : Action.defaultTimeoutSeconds
-        let deadline = started.addingTimeInterval(seconds)
-        let clock = services.clock
+        let deadline = action.type == .delay ? nil : started.addingTimeInterval(seconds)
         do {
-            let result = try await withThrowingTaskGroup(
-                of: ExecutionResult?.self,
-                returning: ExecutionResult?.self
-            ) { group in
-                group.addTask { try await executor.execute(input) }
-                group.addTask {
-                    try await clock.sleep(until: deadline)
-                    return nil
-                }
-                defer { group.cancelAll() }
-                guard let first = try await group.next() else { return nil }
-                return first
-            }
-            guard let result else {
+            guard let result = try await Self.race(executor, input, deadline: deadline, clock: services.clock) else {
                 return .failed(RunError(
                     code: ActionError.RunnerCode.timeout,
                     message: "The action did not finish within \(RunTime.seconds(seconds)).",
@@ -135,6 +124,29 @@ extension RunExecution {
             return .succeeded(result)
         } catch {
             return Task.isCancelled ? .cancelled : .failed(Self.runError(error, action: action.slug))
+        }
+    }
+
+    /// The executor's result, or `nil` when `deadline` passes first; with no deadline the executor simply
+    /// runs in the caller's task (ADR 0023 §3).
+    private static func race(
+        _ executor: any ActionExecutor,
+        _ input: ExecutionInput,
+        deadline: Date?,
+        clock: any SchedulerClock
+    ) async throws -> ExecutionResult? {
+        guard let deadline else {
+            return try await executor.execute(input)
+        }
+        return try await withThrowingTaskGroup(of: ExecutionResult?.self, returning: ExecutionResult?.self) { group in
+            group.addTask { try await executor.execute(input) }
+            group.addTask {
+                try await clock.sleep(until: deadline)
+                return nil
+            }
+            defer { group.cancelAll() }
+            guard let first = try await group.next() else { return nil }
+            return first
         }
     }
 
