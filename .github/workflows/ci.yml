@@ -68,9 +68,9 @@ jobs:
         working-directory: Packages/${{ matrix.package }}
         run: swift test --parallel
 
-      - name: Template parser coverage gate (ADR 0022)
+      - name: Template and cron parser coverage gate (ADR 0022, ADR 0024)
         if: matrix.package == 'FlowEngine'
-        run: scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEngine/Template
+        run: scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEngine/Template Sources/FlowEngine/Schedule/CronExpression.swift Sources/FlowEngine/Schedule/CronField.swift Sources/FlowEngine/Schedule/CronError.swift
 
   app:
     name: app (Catalyst, unsigned)
