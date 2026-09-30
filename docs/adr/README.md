@@ -53,4 +53,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0019 | Keychain-only secrets | Accepted | 2026-09-28 |
 | 0020 | Webhook trigger ships in MVP, loopback by default | Accepted | 2026-09-28 |
 | 0021 | Build tooling: XcodeGen-generated project, toolchain baseline, deployment floors, Swift Testing | Accepted | 2026-09-28 |
-| 0022 | Template language: grammar, evaluation semantics, and the edit-time validation API | Proposed | 2026-09-30 |
+| 0022 | Template language: grammar, evaluation semantics, and the edit-time validation API | Accepted | 2026-09-30 |

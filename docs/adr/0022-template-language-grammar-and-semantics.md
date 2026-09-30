@@ -1,6 +1,6 @@
 # 0022. Template language: grammar, evaluation semantics, and the edit-time validation API
 
-- Status: Proposed (becomes Accepted when `FlowEngine/Template` merges; the merged code is the reference)
+- Status: Accepted (2026-09-30; `FlowEngine/Template` merged, 100% line coverage)
 - Date: 2026-09-30
 - Deciders: orchestrator (Claude Fable 5.1); Jorge on the open points listed at the end
 - PRD: §6.1, §7.2 A3/A4, §8, §10, §11.6–11.7; DESIGN §8; D-17; ADR 0003, 0004
@@ -45,8 +45,10 @@ string         := "'" ( char | escape )* "'" | '"' ( char | escape )* '"'      e
   argument is a `postfix` (path, literal, parenthesised expression) or a negative number literal, never a
   filtered or binary expression, so `x | default: a | upper` applies `upper` to the result of `default`.
 - Bracket keys take any expression: `slug["content-type"]`, `list[0]`, `list[i]`, `obj[key | lower]`.
-- Nesting of `(`, `[` deeper than 32 is a syntax error (`nestingTooDeep`). Source length is unbounded; the lexer
-  and parser are linear.
+- Nesting of `(`, `[` and `map:`/`filter:` inner expressions deeper than 32 is a syntax error
+  (`nestingTooDeep`); so is any expression tree deeper than 128 levels (long `a + a + …`, `a | f | f | …` or
+  `a.b.c…` chains), which bounds recursion in evaluation, hashing and deallocation of imported documents.
+  Prefix operators are gathered iteratively. Source length is unbounded; the lexer and parser are linear.
 - Filter names and arities are checked at parse time (`unknownFilter`, `filterArity`). The string argument of
   `map:` and `filter:` must be a string literal and is parsed at parse time as an `expression`, so its syntax
   errors are edit-time errors positioned on the outer literal.
@@ -96,7 +98,7 @@ Arity is exact. Every filter given `null` returns `null`, except `default`, `jso
 |---|---|---|
 | `default: x` | 1 | `x` when the input is `null`, `""`, `[]` or `{}`; otherwise the input |
 | `round: n` | 0–1 | number → rounded half-away-from-zero to `n` decimals (`n` an integer ≥ 0, default 0) |
-| `format_date: fmt` | 1 | ISO-8601 string (fractional seconds and offset optional) or number (Unix seconds) → text in Unicode date pattern `fmt`, in the zone `env.timezone` names (IANA id) when the context has it, else the current zone; unparseable → `invalidDate` |
+| `format_date: fmt` | 1 | ISO-8601 string (fractional seconds and `Z`/offset optional, parsed with `Date.ISO8601FormatStyle`) or number (Unix seconds) → text in Unicode date pattern `fmt` (`DateFormatter`, `en_US_POSIX`), in the zone `env.timezone` names (IANA id) when the outer context has it — also inside `map:`/`filter:` — else the current zone; unparseable → `invalidDate` |
 | `to_number` | 0 | number → itself; numeric string → number; `true`/`false` → 1/0 |
 | `to_string` | 0 | scalar → its rendered text (§2); array/object → compact JSON |
 | `upper`, `lower`, `trim` | 0 | string → string |
@@ -146,6 +148,9 @@ Template.renaming(_:root:to:)   String → String                       rewrites
   source range. `FlowValidator` (FlowFormat) inherits this, which gives PRD §10's "import validates template
   syntax"; `FlowImporter` rejects a document on errors only, so a Flow with off-path warnings still imports and
   the mapping sheet shows the warnings.
+- **Reserved slugs.** `true`, `false` and `null` are keywords, so an action with one of those slugs could never
+  be referenced; `Slug` treats them (and `item`, the element root of §5) as reserved: `Slug.derive` appends
+  `_action` to them and `Flow.validate()` reports `reservedSlug` as an error.
 - `Flow.renamingAction` rewrites references through `Template.renaming`, which replaces only identifier tokens
   in root position whose text equals the old slug, preserving all other bytes of the source. Strings without
   `{{` are never parsed; a string that fails to parse is left unchanged. The pre-parser scanner in
