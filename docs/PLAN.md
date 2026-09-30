@@ -2,7 +2,8 @@
 
 > **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is merged and
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
-> day ("go"). Slice 3 merged 2026-09-30 (this file, "Phase 1 — slice 3"); slice 4 (HomeKitAdapter, checkpoint (d)) is next. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> day ("go"). Slice 3 merged 2026-09-30; slice 4 (HomeKitAdapter → checkpoint (d)) is in progress (this file,
+> "Phase 1 — slice 4"). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
@@ -161,6 +162,24 @@ ActionExecutor}.swift`, `FlowEngine/Config/ActionConfig.swift`.
 | 3.6 | Security review (timeouts, retry bounds, depth, truncation, placeholders never resolved outside sending executors), final review of every branch, merges `--no-ff`, CI steps locally, CHANGELOG, slice report | Fable | main | — | ☑ 2026-09-30: security review of the execution core (timeout race, bounded retries, path-only context, placeholders); 478 tests green across five packages; gate 100% (13 files); every CI step passes locally; unsigned Catalyst build green |
 
 Dependencies: 3.2 starts when 3.1 merges; everything else runs in parallel from the start.
+
+## Phase 1 — slice 4: HomeKitAdapter → checkpoint (d)
+
+Started 2026-09-30 after the slice-3 report ("Go"). Jorge's Home is fully HomeKit-driven; he granted the
+HomeKit permission prompt to the `--homekit-probe` seed the same day. Design: ADR 0025 (pure core in DeviceKit,
+thin wrapper in HomeKitAdapter, `verified: false` on read-back mismatch, probe + C3 spike, first real write at
+checkpoint (d) with Jorge present).
+
+| # | Task | Model | Branch | Files | Status |
+|---|------|-------|--------|-------|--------|
+| 4.0 | ADR 0025; `--homekit-probe` seed (authorization + home count) in the HomeKitAdapter target; this table | Fable | main | `docs/adr/0025…`, `Packages/DeviceKit/Sources/HomeKitAdapter/HomeKitProbe.swift`, `App/Sereno/ContentView.swift` | ☑ 2026-09-30 |
+| 4.1 | DeviceKit pure core: `HomeKitMapping` (complete HAP tables, value normalisation both ways, `custom(UUID)` fallback), `HomeKitSession` state machine (authorization, reload diff, backoff, subscription counts), `HomeKitHealth` snapshot; tests | Opus | `p1/homekit-core` | `Packages/DeviceKit/Sources/DeviceKit/HomeKit/**`, `HAPTypes.swift`, tests | ☐ |
+| 4.2 | `HomeKitAdapter` (Catalyst, after 4.1): `HMHomeManager` enumeration over all homes, notifications → `DeviceEvent`, reachability, re-subscribe on reload/wake, raw read/write, privacy-redacted logging, `healthSnapshot()`; `HomeKitProbe` grows into the full read-only console model | Opus | `p1/homekit-adapter` | `Packages/DeviceKit/Sources/HomeKitAdapter/**` | ☐ |
+| 4.3 | DeviceKit pure: `DeviceEventSource` (T1 conditions, debounce, only_if_changed, reconcile-by-diff → `RunCoordinator.start`) and `DeviceActionExecutor` (A2 write + verify within 5 s, `verified` flag, `latency_ms`, error codes); tests on `SimulatedBackend` + `ManualClock` | Opus | `p1/device-trigger-action` | `Packages/DeviceKit/Sources/DeviceKit/{Triggers,Executors}/**`, tests | ☐ |
+| 4.4 | App probe console (after 4.2): `--homekit-probe` view listing authorization, homes, accessories, services, live values and events through `DeviceHub` + the real adapter; "Write test" button gated behind a confirmation (checkpoint (d)); the C3 `HMAccessorySetupManager` spike button; `scripts/homekit-probe.sh`; research note for the spike | Sonnet | `p1/homekit-probe` | `App/Sereno/**`, `scripts/homekit-probe.sh`, `docs/research/2026-09-30-hmaccessorysetupmanager-catalyst-spike.md` | ☐ |
+| 4.5 | Security review (no names/values in logs, denied-permission paths, write gating), final review, merges, run the read-only probe on Jorge's Home, CHANGELOG, checkpoint (d) report | Fable | main | — | ☐ |
+
+Dependencies: 4.2 after 4.1; 4.4 after 4.2; 4.1 and 4.3 run in parallel from the start.
 
 ### Open items surfaced in slice 3
 
