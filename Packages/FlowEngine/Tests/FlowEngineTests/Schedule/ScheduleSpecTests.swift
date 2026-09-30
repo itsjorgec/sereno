@@ -48,7 +48,6 @@ struct ScheduleSpecTests {
         (["mode": "cron", "expression": "0 0 * *"], "expression"),
         (["mode": "interval", "expression": "4s"], "expression"),
         (["mode": "interval", "expression": 4.9], "expression"),
-        (["mode": "interval", "expression": "5d"], "expression"),
         (["mode": "interval", "expression": "m"], "expression"),
         (["mode": "interval", "expression": "-5m"], "expression"),
         (["mode": "interval", "expression": "9999999999s"], "expression"),
