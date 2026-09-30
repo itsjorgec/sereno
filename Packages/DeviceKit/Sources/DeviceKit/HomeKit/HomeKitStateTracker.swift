@@ -53,8 +53,15 @@ public struct HomeKitStateTracker: Sendable {
         lastKnown[id]?[capability]
     }
 
-    /// Replaces every snapshot (home reload).
-    public mutating func load(_ snapshots: [HAPAccessorySnapshot]) {
+    /// Every accessory snapshot with the values recorded since `load`, sorted by UUID.
+    public var snapshots: [HAPAccessorySnapshot] {
+        accessories.values.sorted { $0.uuid < $1.uuid }
+    }
+
+    /// Replaces every snapshot (home reload). Returns the devices not seen before, sorted: their last-known
+    /// values are seeded from the snapshot (HomeKit's cached values, often empty until read — see `seed`).
+    @discardableResult
+    public mutating func load(_ snapshots: [HAPAccessorySnapshot]) -> [DeviceID] {
         accessories = Dictionary(snapshots.map { ($0.uuid, $0) }) { first, _ in first }
         var devices: [DeviceID: HomeKitMappedDevice] = [:]
         for accessory in snapshots {
@@ -66,7 +73,16 @@ public struct HomeKitStateTracker: Sendable {
         }
         mapped = devices
         lastKnown = lastKnown.filter { devices[$0.key] != nil }
-        for (id, device) in devices where lastKnown[id] == nil {
+        let added = devices.keys.filter { lastKnown[$0] == nil }.sorted { $0.rawValue < $1.rawValue }
+        seed(added)
+        return added
+    }
+
+    /// Makes the current values of these devices their last-known values without publishing (a device's
+    /// first read is its baseline, not a transition).
+    public mutating func seed(_ ids: [DeviceID]) {
+        for id in ids {
+            guard let device = mapped[id] else { continue }
             lastKnown[id] = currentValues(of: device)
         }
     }
@@ -165,7 +181,8 @@ private extension HomeKitStateTracker {
     }
 
     func reads(_ binding: HAPBinding, _ ref: HAPCharacteristicRef) -> Bool {
-        binding.serviceUUID == ref.service && binding.readCharacteristics.contains { $0.uppercased() == ref.characteristic }
+        binding.serviceUUID == ref.service && binding.readCharacteristics
+            .contains { $0.uppercased() == ref.characteristic }
     }
 
     func devices(reading ref: HAPCharacteristicRef) -> [HomeKitMappedDevice] {

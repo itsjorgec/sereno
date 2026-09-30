@@ -42,7 +42,13 @@ struct HomeKitStateTrackerTests {
     @Test func notificationPublishesOnlyChanges() {
         var tracker = Self.loaded()
         let events = tracker.characteristicUpdated(80, for: Self.ref(Char.brightness), at: Self.t0)
-        #expect(events == [.stateChanged(device: Self.lamp, capability: .brightness, value: 80, previous: 60, at: Self.t0)])
+        #expect(events == [.stateChanged(
+            device: Self.lamp,
+            capability: .brightness,
+            value: 80,
+            previous: 60,
+            at: Self.t0
+        )])
         #expect(tracker.characteristicUpdated(80, for: Self.ref(Char.brightness), at: Self.t0).isEmpty)
         #expect(tracker.characteristicUpdated(.null, for: Self.ref(Char.brightness), at: Self.t0).isEmpty)
     }
@@ -50,7 +56,13 @@ struct HomeKitStateTrackerTests {
     @Test func notificationNormalisesThroughTheBinding() {
         var tracker = Self.loaded()
         let events = tracker.characteristicUpdated(0, for: Self.ref(Char.on.lowercased()), at: Self.t0)
-        #expect(events == [.stateChanged(device: Self.lamp, capability: .onOff, value: false, previous: true, at: Self.t0)])
+        #expect(events == [.stateChanged(
+            device: Self.lamp,
+            capability: .onOff,
+            value: false,
+            previous: true,
+            at: Self.t0
+        )])
     }
 
     @Test func unknownCharacteristicIsIgnored() {
@@ -65,8 +77,20 @@ struct HomeKitStateTrackerTests {
         let first = tracker.characteristicUpdated(0, for: ref, at: Self.t0)
         let second = tracker.characteristicUpdated(0, for: ref, at: Self.t0)
         let press: JSONValue = ["press": "single"]
-        #expect(first == [.stateChanged(device: Self.button, capability: .button, value: press, previous: nil, at: Self.t0)])
-        #expect(second == [.stateChanged(device: Self.button, capability: .button, value: press, previous: press, at: Self.t0)])
+        #expect(first == [.stateChanged(
+            device: Self.button,
+            capability: .button,
+            value: press,
+            previous: nil,
+            at: Self.t0
+        )])
+        #expect(second == [.stateChanged(
+            device: Self.button,
+            capability: .button,
+            value: press,
+            previous: press,
+            at: Self.t0
+        )])
     }
 
     @Test func reloadKeepsLastKnownSoReconcileFindsMissedTransitions() {
@@ -74,7 +98,13 @@ struct HomeKitStateTrackerTests {
         tracker.load([HAP.lamp(brightness: 25)])
         #expect(tracker.lastKnownValue(Self.lamp, .brightness) == 60)
         let events = tracker.reconcile([Self.lamp], at: Self.t0)
-        #expect(events == [.stateChanged(device: Self.lamp, capability: .brightness, value: 25, previous: 60, at: Self.t0)])
+        #expect(events == [.stateChanged(
+            device: Self.lamp,
+            capability: .brightness,
+            value: 25,
+            previous: 60,
+            at: Self.t0
+        )])
         #expect(tracker.reconcile([Self.lamp], at: Self.t0).isEmpty)
     }
 
@@ -82,8 +112,29 @@ struct HomeKitStateTrackerTests {
         var tracker = Self.loaded()
         #expect(tracker.record(10, for: Self.ref(Char.brightness)) == [Self.lamp])
         #expect(tracker.record(10, for: Self.ref("FFFF")) == [])
-        let events = tracker.reconcile([Self.lamp, DeviceID(backend: "homekit", accessory: "X", service: "Y")], at: Self.t0)
-        #expect(events == [.stateChanged(device: Self.lamp, capability: .brightness, value: 10, previous: 60, at: Self.t0)])
+        let events = tracker.reconcile(
+            [Self.lamp, DeviceID(backend: "homekit", accessory: "X", service: "Y")],
+            at: Self.t0
+        )
+        #expect(events == [.stateChanged(
+            device: Self.lamp,
+            capability: .brightness,
+            value: 10,
+            previous: 60,
+            at: Self.t0
+        )])
+    }
+
+    @Test func loadReportsNewDevicesAndSeedIsSilent() {
+        var tracker = HomeKitStateTracker()
+        #expect(tracker.load([HAP.lamp(brightness: .null)]) == [Self.lamp])
+        #expect(tracker.lastKnownValue(Self.lamp, .brightness) == nil)
+        tracker.record(40, for: Self.ref(Char.brightness))
+        tracker.seed([Self.lamp, Self.button])
+        #expect(tracker.lastKnownValue(Self.lamp, .brightness) == 40)
+        #expect(tracker.reconcile([Self.lamp], at: Self.t0).isEmpty)
+        #expect(tracker.snapshots.map(\.uuid) == ["LAMP"])
+        #expect(tracker.load([HAP.lamp(), Self.switchAccessory]) == [Self.button])
     }
 
     @Test func reloadDropsVanishedDevices() {
