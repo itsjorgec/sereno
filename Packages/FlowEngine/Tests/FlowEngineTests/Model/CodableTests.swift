@@ -76,7 +76,9 @@ struct CodableTests {
         #expect(trigger.notes.isEmpty)
         #expect(trigger.enabled)
         #expect(try #require(flow.action("tell_me")).position == Point(x: 10, y: 20))
-        #expect(flow.validate().isEmpty)
+        // The empty Device Event config decodes; validation then asks for its two required keys (PRD §7.1 T1).
+        #expect(flow.validate().map(\.field) == ["device_id", "capability"])
+        #expect(flow.validate().allSatisfy { $0.code == .invalidConfig })
     }
 
     @Test("return_action, created_at and updated_at use snake_case keys (PRD §9.1)")

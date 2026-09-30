@@ -12,10 +12,11 @@ struct FlowTemplateValidationTests {
         Self.set(key, value, on: slug, in: flow)
     }
 
-    /// The template issues only — everything the sample Flow does not already report.
+    /// The template issues only — everything the sample Flow does not already report, minus the typed-config
+    /// findings the partial configs below also raise (`invalid_config`, tested in `Config/`).
     private func templateIssues(_ flow: Flow) -> [FlowIssue] {
         let baseline = SampleFlow.eveningMotionLights.validate()
-        return flow.validate().filter { !baseline.contains($0) }
+        return flow.validate().filter { !baseline.contains($0) && $0.code != .invalidConfig }
     }
 
     @Test("templateSyntax: an unterminated expression is an error with field and range")
