@@ -53,7 +53,8 @@ public struct DeviceActionConfig: ActionConfig {
             reader.report("device_ids", "use device_id or device_ids, not both.")
             return []
         case (.some, nil):
-            return reader.string("device_id", required: true).map { [$0] } ?? []
+            guard let deviceID = reader.string("device_id", required: true) else { return [] }
+            return [deviceID]
         case (nil, .some):
             reader.rejectEmptyList("device_ids", noun: "device")
             return reader.stringList("device_ids") ?? []
