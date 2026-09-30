@@ -362,13 +362,10 @@ private extension AppRuntime {
         }
     }
 
-    /// The executors a run uses (mirrors `AppRuntime.executors(database:hub:secrets:)`, ADR 0023 §5).
+    /// The executors a run uses (the runtime's own table, ADR 0023 §5) plus Send to Flow, which the coordinator
+    /// normally attaches.
     func testExecutors(_ system: RuntimeSystem) -> ActionExecutors {
-        var executors = ActionExecutors.pure(clock: clock)
-        executors.register(StoreExecutor(database: system.database), for: .store)
-        executors.register(DeviceActionExecutor(hub: system.hub, clock: clock), for: .deviceAction)
-        executors.register(HTTPRequestExecutor(transport: transport, secrets: system.secrets), for: .httpRequest)
-        executors.register(NotifyExecutor(channels: notificationChannels), for: .notify)
+        var executors = executors(database: system.database, hub: system.hub, secrets: system.secrets)
         executors.register(SendToFlowExecutor(coordinator: system.coordinator), for: .sendToFlow)
         return executors
     }

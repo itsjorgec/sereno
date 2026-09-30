@@ -126,8 +126,16 @@ public extension AppRuntime {
     /// `reconfigureWebhook(loadWebhookConfiguration())`
     /// after `start()`.
     func loadWebhookConfiguration() async -> WebhookServerConfiguration {
-        var result = configuration.webhook
-        guard let database = system?.database else { return result }
+        guard let database = system?.database else { return configuration.webhook }
+        return await Self.webhookConfiguration(from: database, defaults: configuration.webhook)
+    }
+
+    /// `defaults` overridden by the stored `webhook.*` settings; `start()` builds the listener from this.
+    static func webhookConfiguration(
+        from database: AppDatabase,
+        defaults: WebhookServerConfiguration
+    ) async -> WebhookServerConfiguration {
+        var result = defaults
         if let port = await (try? database.setting(WebhookSettingsKey.port))?.intValue,
            let valid = UInt16(exactly: port)
         {

@@ -324,7 +324,7 @@ public actor AppRuntime {
             clock: clock,
             maxConcurrentRuns: (try? database.maxConcurrentRuns()) ?? SettingsDefault.maxConcurrentRuns
         )
-        return RuntimeSystem(
+        return await RuntimeSystem(
             database: database,
             flows: FlowRepository(database: database),
             runs: runs,
@@ -334,13 +334,16 @@ public actor AppRuntime {
             coordinator: coordinator,
             scheduler: makeScheduler(database: database),
             deviceSource: makeDeviceSource(hub: hub),
-            webhook: makeWebhookServer(secrets: secrets)
+            webhook: makeWebhookServer(
+                secrets: secrets,
+                configuration: Self.webhookConfiguration(from: database, defaults: configuration.webhook)
+            )
         )
     }
 
     /// Pure + Store + Device Action + HTTP Request + Notify (ADR 0023 §5, ADR 0026 §6); Send to Flow is attached
     /// by the coordinator.
-    private func executors(database: AppDatabase, hub: DeviceHub, secrets: any SecretStore) -> ActionExecutors {
+    func executors(database: AppDatabase, hub: DeviceHub, secrets: any SecretStore) -> ActionExecutors {
         var executors = ActionExecutors.pure(clock: clock)
         executors.register(StoreExecutor(database: database), for: .store)
         executors.register(DeviceActionExecutor(hub: hub, clock: clock), for: .deviceAction)
@@ -361,8 +364,13 @@ public actor AppRuntime {
         }
     }
 
-    private func makeWebhookServer(secrets: any SecretStore) -> WebhookServer {
-        WebhookServer(secrets: secrets, clock: clock, configuration: configuration.webhook) { [weak self] fire in
+    /// The listener over the stored Settings › Webhook server values (`webhook.*`), falling back to the
+    /// runtime configuration.
+    private func makeWebhookServer(
+        secrets: any SecretStore,
+        configuration: WebhookServerConfiguration
+    ) -> WebhookServer {
+        WebhookServer(secrets: secrets, clock: clock, configuration: configuration) { [weak self] fire in
             await self?.handleWebhook(fire) ?? .failed("Sereno is shutting down.")
         }
     }

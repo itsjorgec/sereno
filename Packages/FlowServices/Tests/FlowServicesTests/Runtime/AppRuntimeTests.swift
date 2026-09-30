@@ -199,6 +199,11 @@ struct AppRuntimeTests {
         await harness.setTemperature(25, from: 21.3)
         try await harness.waitUntil("a running run") { await harness.runtime.status.runningRuns == 1 }
         let repository = try #require(await harness.runtime.runRepository)
+        // The run is recorded before its Delay step is; stop only once the step is running too.
+        try await harness.waitUntil("the delay step running") {
+            guard let run = try? await repository.runs(flowID: flow.id).first else { return false }
+            return await (try? repository.executions(of: run.id).count) == 2
+        }
 
         await harness.runtime.stop()
         let status = await harness.runtime.status
