@@ -9,7 +9,7 @@ import GRDB
 /// destroy the sensor history that is the whole point of the store (PRD §2.3 goal 3).
 public enum SchemaMigrator {
     /// The version of the newest migration in this build. Equal to ``FlowStore/schemaVersion``.
-    public static let latestVersion = 1
+    public static let latestVersion = 2
 
     /// The migrator applied by ``AppDatabase/open(at:)`` and ``AppDatabase/inMemory()``.
     public static let migrator: DatabaseMigrator = {
@@ -17,6 +17,11 @@ public enum SchemaMigrator {
         migrator.eraseDatabaseOnSchemaChange = false
         migrator.registerMigration("v001_engine_tables") { db in
             for statement in V001EngineTables.statements {
+                try db.execute(sql: statement)
+            }
+        }
+        migrator.registerMigration("v002_run_tree") { db in
+            for statement in V002RunTree.statements {
                 try db.execute(sql: statement)
             }
         }
@@ -42,7 +47,7 @@ public enum SchemaMigrator {
 // MARK: - Schema regression testing
 
 public extension SchemaMigrator {
-    /// The canonical schema dump used by the `schema-v1.sql` regression fixture (PRD §9.2).
+    /// The canonical schema dump used by the `schema-v<N>.sql` regression fixtures (PRD §9.2).
     ///
     /// Every `CREATE` statement SQLite has stored for this database, ordered deterministically, one per line
     /// group, each terminated by `;`. Implicit indexes created by `PRIMARY KEY`/`UNIQUE` have no SQL text and
@@ -50,19 +55,16 @@ public extension SchemaMigrator {
     ///
     /// ## Fixture policy
     ///
-    /// `Tests/FlowStoreTests/Fixtures/schema-v1.sql` holds this dump for a freshly migrated database, and
-    /// `SchemaFixtureTests` re-derives and compares it. Any edit to `v001` therefore shows up as a reviewed
-    /// diff in the fixture rather than as a silent schema drift.
+    /// `Tests/FlowStoreTests/Fixtures/schema-v<N>.sql` holds this dump for a database migrated up to and
+    /// including migration N, and `SchemaFixtureTests` re-derives and compares each one. Any edit to a
+    /// numbered migration therefore shows up as a reviewed diff in a fixture rather than as silent drift;
+    /// older dumps stay, frozen, as the record of each schema.
     ///
-    /// When a release adds `v002`, two things happen:
-    /// 1. a new `schema-v2.sql` dump is committed alongside (the v1 dump stays, frozen, as the record of what
-    ///    shipped); and
-    /// 2. a binary fixture database `Fixtures/app-v1.sqlite` — an *actual* database file as written by the
-    ///    v1 release, with a few rows in it — is committed, and a test opens it through
-    ///    ``AppDatabase/open(at:)`` (on a temporary copy), asserts the migration succeeds, asserts the
-    ///    resulting dump equals `schema-v2.sql`, and asserts the pre-existing rows survived.
-    ///
-    /// No binary fixture exists yet because no release has shipped; `v001` is still the first schema.
+    /// `SchemaFixtureTests` also migrates a database only up to `v001`, writes rows into it, migrates it to
+    /// head, and asserts the dump equals the newest fixture and the rows survived. Once a release has
+    /// shipped, a binary fixture database (`Fixtures/app-v<N>.sqlite`, an *actual* file written by that
+    /// release) joins it, opened through ``AppDatabase/open(at:)`` on a temporary copy. None exists yet
+    /// because no release has shipped.
     static func canonicalSchemaDump(_ db: Database) throws -> String {
         let statements = try String.fetchAll(
             db,
