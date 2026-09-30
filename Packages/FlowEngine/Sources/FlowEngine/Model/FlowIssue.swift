@@ -55,6 +55,15 @@ public struct FlowIssue: Sendable, Hashable {
         /// An action's config is missing a required key, has a value of the wrong type, an unknown option or a
         /// malformed value (PRD §7, §8 "validated at edit time"; ``ActionConfigs``).
         case invalidConfig = "invalid_config"
+        /// A `schedule` action in `sunrise` or `sunset` mode while no location is set (ADR 0024); only with a
+        /// ``FlowValidationContext`` that knows the location.
+        case locationRequired = "location_required"
+        /// A credential reference (`{{ credentials.x }}`, `$credential:x`, a webhook `secret`) names a
+        /// credential that does not exist; only with a context that knows the credential names.
+        case unknownCredential = "unknown_credential"
+        /// A `send_to_flow` targets a slug that is neither another Flow nor this one; only with a context
+        /// that knows the Flow slugs.
+        case unknownFlow = "unknown_flow"
     }
 
     /// Whether the finding blocks a correct run.
