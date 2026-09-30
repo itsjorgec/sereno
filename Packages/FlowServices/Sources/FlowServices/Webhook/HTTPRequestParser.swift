@@ -1,0 +1,183 @@
+// HTTPRequestParser — the incremental HTTP/1.1 request parser behind the Webhook listener (PRD §7.1 T3,
+// ADR 0020, ADR 0026 §3).
+
+import Foundation
+
+/// One header field, its name lower-cased (field names are case-insensitive, RFC 9110 §5.1).
+struct HTTPHeaderField: Sendable, Hashable {
+    var name: String
+    var value: String
+}
+
+/// One parsed HTTP/1.1 request: the request line, the header fields and the `Content-Length` body
+/// (ADR 0026 §3).
+struct HTTPRequest: Sendable, Hashable {
+    /// The method token exactly as sent (`POST`); methods are case-sensitive (RFC 9110 §9.1).
+    var method: String
+    /// The request target as sent (`/hooks/deploy?x=1`).
+    var target: String
+    /// The header fields in arrival order, names lower-cased.
+    var headers: [HTTPHeaderField]
+    /// The body: exactly `Content-Length` bytes, or empty when the header is absent.
+    var body: Data
+
+    /// The target up to the first `?`.
+    var path: String {
+        String(target.prefix { $0 != "?" })
+    }
+
+    /// The raw text after the first `?`, or `nil` when the target has no query.
+    var rawQuery: String? {
+        guard let mark = target.firstIndex(of: "?") else { return nil }
+        return String(target[target.index(after: mark)...])
+    }
+
+    /// The value of the header `name` (case-insensitive); repeated fields are joined with `", "`
+    /// (RFC 9110 §5.3).
+    func header(_ name: String) -> String? {
+        let lowered = name.lowercased()
+        let values = headers.filter { $0.name == lowered }.map(\.value)
+        return values.isEmpty ? nil : values.joined(separator: ", ")
+    }
+}
+
+/// An incremental HTTP/1.1 request parser over raw bytes (ADR 0026 §3).
+///
+/// Feed it whatever the socket delivers with ``append(_:)``; it answers ``Progress/needMore`` until one whole
+/// request has arrived. Only `Content-Length` bodies are understood: any `Transfer-Encoding` is `501`, a header
+/// block over `maxHeaderBytes` is `431`, a declared body over `maxBodyBytes` is `413` (answered before the body
+/// is read), anything malformed is `400`. The server handles one request per connection, so bytes after the
+/// first request (a pipelined second request) are ignored.
+struct HTTPRequestParser: Sendable {
+    /// What the parser knows after the bytes so far.
+    enum Progress: Sendable, Hashable {
+        case needMore
+        case complete(HTTPRequest)
+        case failed(HTTPStatus)
+    }
+
+    private struct Head {
+        var method: String
+        var target: String
+        var headers: [HTTPHeaderField]
+        var contentLength: Int
+    }
+
+    let maxHeaderBytes: Int
+    let maxBodyBytes: Int
+    private var buffer = Data()
+    private var head: Head?
+    private var bodyStart = 0
+    private var result: Progress = .needMore
+
+    init(maxHeaderBytes: Int, maxBodyBytes: Int) {
+        self.maxHeaderBytes = maxHeaderBytes
+        self.maxBodyBytes = maxBodyBytes
+    }
+
+    /// Whether any byte has been received yet.
+    var hasReceivedBytes: Bool {
+        !buffer.isEmpty || head != nil
+    }
+
+    /// Appends `bytes` and reports the progress; once complete or failed, further bytes change nothing.
+    mutating func append(_ bytes: Data) -> Progress {
+        guard case .needMore = result else { return result }
+        buffer.append(bytes)
+        result = advance()
+        return result
+    }
+
+    private mutating func advance() -> Progress {
+        if head == nil {
+            guard let end = Self.headerEnd(in: buffer) else {
+                return buffer.count > maxHeaderBytes ? .failed(.headerFieldsTooLarge) : .needMore
+            }
+            guard end.lowerBound <= maxHeaderBytes else { return .failed(.headerFieldsTooLarge) }
+            do {
+                let parsed = try Self.parseHead(buffer[buffer.startIndex ..< buffer.startIndex + end.lowerBound])
+                guard parsed.contentLength <= maxBodyBytes else { return .failed(.contentTooLarge) }
+                head = parsed
+                bodyStart = end.upperBound
+            } catch {
+                return .failed(error.status)
+            }
+        }
+        guard let head, buffer.count - bodyStart >= head.contentLength else { return .needMore }
+        let bodyRange = (buffer.startIndex + bodyStart) ..< (buffer.startIndex + bodyStart + head.contentLength)
+        let request = HTTPRequest(
+            method: head.method,
+            target: head.target,
+            headers: head.headers,
+            body: Data(buffer[bodyRange])
+        )
+        buffer = Data()
+        return .complete(request)
+    }
+
+    /// The range of the first `CRLF CRLF`, as offsets from the buffer's start.
+    private static func headerEnd(in data: Data) -> Range<Int>? {
+        let terminator = Data("\r\n\r\n".utf8)
+        guard let range = data.firstRange(of: terminator) else { return nil }
+        let start = range.lowerBound - data.startIndex
+        return start ..< (start + terminator.count)
+    }
+
+    private struct HeadError: Error {
+        var status: HTTPStatus
+    }
+
+    private static func parseHead(_ bytes: Data) throws(HeadError) -> Head {
+        guard let text = String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .isoLatin1) else {
+            throw HeadError(status: .badRequest)
+        }
+        var lines = text.components(separatedBy: "\r\n")
+        let requestLine = lines.removeFirst()
+        let parts = requestLine.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, isToken(parts[0]), parts[1].hasPrefix("/"), !parts[1].contains(where: \.isWhitespace),
+              parts[2] == "HTTP/1.1" || parts[2] == "HTTP/1.0"
+        else { throw HeadError(status: .badRequest) }
+        var headers: [HTTPHeaderField] = []
+        for line in lines {
+            try headers.append(parseField(line))
+        }
+        return try Head(method: parts[0], target: parts[1], headers: headers, contentLength: contentLength(headers))
+    }
+
+    private static func parseField(_ line: String) throws(HeadError) -> HTTPHeaderField {
+        guard let colon = line.firstIndex(of: ":") else { throw HeadError(status: .badRequest) }
+        let name = String(line[..<colon])
+        guard isToken(name) else { throw HeadError(status: .badRequest) }
+        let value = line[line.index(after: colon)...].trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+        return HTTPHeaderField(name: name.lowercased(), value: value)
+    }
+
+    /// The declared body length: `0` when absent; `501` for any `Transfer-Encoding`; `400` for a malformed or
+    /// conflicting `Content-Length` (RFC 9112 §6.3).
+    private static func contentLength(_ headers: [HTTPHeaderField]) throws(HeadError) -> Int {
+        if headers.contains(where: { $0.name == "transfer-encoding" }) {
+            throw HeadError(status: .notImplemented)
+        }
+        let values = Set(
+            headers.filter { $0.name == "content-length" }
+                .flatMap { $0.value.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } }
+        )
+        guard let only = values.first else { return 0 }
+        guard values.count == 1, !only.isEmpty, only.utf8.allSatisfy({ (0x30 ... 0x39).contains($0) }) else {
+            throw HeadError(status: .badRequest)
+        }
+        // More digits than an Int holds is certainly over any cap.
+        return Int(only) ?? Int.max
+    }
+
+    /// Whether `text` is a non-empty RFC 9110 §5.6.2 token.
+    private static func isToken(_ text: String) -> Bool {
+        !text.isEmpty && text.unicodeScalars.allSatisfy { scalar in
+            switch scalar {
+            case "a" ... "z", "A" ... "Z", "0" ... "9": true
+            case "!", "#", "$", "%", "&", "'", "*", "+", "-", ".", "^", "_", "`", "|", "~": true
+            default: false
+            }
+        }
+    }
+}
