@@ -140,8 +140,7 @@ public extension UserTables {
     /// Appends one row and returns its `id` (PRD §9.3).
     ///
     /// - Parameter row: must be a JSON object; its keys become the row's top-level fields.
-    /// - Note: this slice implements the Store action's `insert` mode only. `upsert` with `key_fields` needs a
-    ///   `UNIQUE` index over the matching generated columns and arrives with the Store action itself.
+    /// - Note: the Store action's `upsert` mode is ``upsert(_:into:keyFields:)`` (`UserTables+Upsert.swift`).
     @discardableResult
     func insert(_ row: JSONValue, into table: String) async throws -> Int64 {
         try await database.write { db in

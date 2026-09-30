@@ -2,11 +2,14 @@
 import GRDB
 import Testing
 
-@Suite("Migration v001_engine_tables")
+@Suite("Migrations v001_engine_tables + v002_run_tree")
 struct MigrationTests {
-    /// Every PRD §9.1 table with its columns, in declaration order.
+    /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them.
     static let expectedTables: [(name: String, columns: [String])] = [
-        ("flows", ["id", "slug", "name", "description", "enabled", "version", "created_at", "updated_at", "tags"]),
+        ("flows", [
+            "id", "slug", "name", "description", "enabled", "version", "created_at", "updated_at", "tags",
+            "return_action",
+        ]),
         ("actions", [
             "id", "flow_id", "slug", "type", "name", "config", "position_x", "position_y", "notes", "enabled",
         ]),
@@ -14,10 +17,11 @@ struct MigrationTests {
         ("flow_versions", ["id", "flow_id", "version", "snapshot", "saved_at"]),
         ("runs", [
             "id", "flow_id", "flow_version", "trigger_action_id", "status", "started_at", "finished_at", "error",
+            "parent_run_id", "depth",
         ]),
         ("action_executions", [
             "id", "run_id", "action_id", "status", "input", "output", "error", "started_at", "finished_at",
-            "attempt",
+            "attempt", "parent_execution_id", "port", "action_slug", "action_type",
         ]),
         ("devices_cache", [
             "id", "backend", "name", "room", "type", "capabilities", "last_seen", "reachable",
@@ -59,12 +63,14 @@ struct MigrationTests {
             """)
         }
         #expect(names == [
-            "idx_action_executions_run_id",
+            "idx_action_executions_run_id_started_at",
             "idx_device_state_log_device_id_observed_at",
             "idx_edges_flow_id",
             "idx_edges_from_action_id",
             "idx_edges_to_action_id",
             "idx_runs_flow_id_started_at",
+            "idx_runs_started_at",
+            "idx_runs_status_started_at",
         ])
     }
 
@@ -123,6 +129,6 @@ struct MigrationTests {
     @Test("the migrator never erases a user's database on schema change (PRD §9.2)")
     func neverErases() {
         #expect(SchemaMigrator.migrator.eraseDatabaseOnSchemaChange == false)
-        #expect(SchemaMigrator.migrator.migrations == ["v001_engine_tables"])
+        #expect(SchemaMigrator.migrator.migrations == ["v001_engine_tables", "v002_run_tree"])
     }
 }

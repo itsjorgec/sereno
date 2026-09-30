@@ -53,6 +53,8 @@ public struct ActionExecution: Sendable, Hashable, Codable, Identifiable {
     public var actionID: ActionID
     /// The action's slug at the time of the run (slugs are renamable; ids are not, PRD §9.1).
     public var actionSlug: Slug
+    /// The action's type at the time of the run, so history survives deleting the action (PRD §9.1).
+    public var actionType: ActionType
     /// The execution whose output this one received; `nil` for the trigger execution (ADR 0023 §1).
     public var parentExecutionID: ExecutionID?
     /// The parent's output port this execution was reached through; `nil` for the trigger execution.
@@ -73,6 +75,7 @@ public struct ActionExecution: Sendable, Hashable, Codable, Identifiable {
         runID: RunID,
         actionID: ActionID,
         actionSlug: Slug,
+        actionType: ActionType,
         parentExecutionID: ExecutionID? = nil,
         port: Port? = nil,
         status: ExecutionStatus = .running,
@@ -87,6 +90,7 @@ public struct ActionExecution: Sendable, Hashable, Codable, Identifiable {
         self.runID = runID
         self.actionID = actionID
         self.actionSlug = actionSlug
+        self.actionType = actionType
         self.parentExecutionID = parentExecutionID
         self.port = port
         self.status = status

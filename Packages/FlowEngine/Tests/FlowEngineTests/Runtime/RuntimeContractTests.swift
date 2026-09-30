@@ -14,6 +14,7 @@ struct RuntimeContractTests {
             runID: run.id,
             actionID: ActionID(),
             actionSlug: "lamp_on",
+            actionType: .deviceAction,
             port: .true,
             status: .failed,
             input: ["value": 72],
@@ -26,6 +27,7 @@ struct RuntimeContractTests {
         let decoder = JSONDecoder()
         #expect(try decoder.decode(Run.self, from: encoder.encode(run)) == run)
         #expect(try decoder.decode(ActionExecution.self, from: encoder.encode(execution)) == execution)
+        #expect(try decoder.decode(ActionExecution.self, from: encoder.encode(execution)).actionType == .deviceAction)
         #expect(try String(bytes: encoder.encode(run.id), encoding: .utf8) == "\"\(run.id.uuid.uuidString)\"")
         #expect(execution.durationMilliseconds.map { abs($0 - 212) < 0.001 } == true)
         #expect(throws: DecodingError.self) { try decoder.decode(RunID.self, from: Data("\"nope\"".utf8)) }
@@ -52,6 +54,7 @@ struct RuntimeContractTests {
             runID: run.id,
             actionID: ActionID(),
             actionSlug: "a",
+            actionType: .transform,
             input: .null,
             startedAt: Date()
         )
@@ -67,6 +70,7 @@ struct RuntimeContractTests {
             runID: other.id,
             actionID: ActionID(),
             actionSlug: "b",
+            actionType: .notify,
             input: .null,
             startedAt: Date()
         )
