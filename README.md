@@ -31,18 +31,14 @@ reliably, and keep your own sensor data on your own Mac. It is open source
   first-run setup, and make sure the command line agrees with you about which
   Xcode is in charge: `xcode-select -p` should print a path inside
   `Xcode.app`, not `/Library/Developer/CommandLineTools`.
-- **An Apple developer account** signed in under *Xcode › Settings… ›
-  Accounts*, and in practice a **paid** membership ($99/year). HomeKit is a
-  paid-membership capability: a free Personal Team is refused the entitlement
-  outright — Xcode answers `Entitlement com.apple.developer.homekit not found
-  and could not be included in profile` and the build stops. A free account can
-  still compile and link everything with `scripts/build-app.sh --no-sign`; it
-  just cannot produce an app you can run. Paid membership also removes the
-  7-day expiry that free development signing carries. See
-  [Why you must build from source](#why-you-must-build-from-source) for why
-  there is no download that skips all this.
-- **Homebrew**, used to install the three build tools (`xcodegen`,
-  `swiftlint`, `swiftformat`). `scripts/bootstrap.sh` offers to do it for you.
+- **An Apple ID signed in under *Xcode › Settings… › Accounts***. A free account
+  (Xcode calls its team "Personal Team") is enough to build and run the app with
+  `scripts/build-app.sh --without-homekit --open`; every HomeKit call then fails
+  with a typed error, which is fine until the HomeKit adapter lands. **HomeKit
+  itself needs a paid membership** ($99/year): a free Personal Team is refused
+  the `com.apple.developer.homekit` entitlement for a Mac Catalyst app (Xcode
+  26.4, verified 2026-09-28), and free development signing also expires every
+  7 days.
 
 ### Steps
 
@@ -50,7 +46,8 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 git clone <this repository>
 cd APP_NAME
 scripts/bootstrap.sh          # check the toolchain, write App/Local.xcconfig, generate the Xcode project
-scripts/build-app.sh --open   # build the Catalyst app and launch it
+scripts/build-app.sh --open                    # build the Catalyst app and launch it (paid team)
+scripts/build-app.sh --without-homekit --open  # same, free Personal Team: no HomeKit entitlement
 ```
 
 `bootstrap.sh` is idempotent — re-run it whenever you like; it never overwrites
@@ -121,7 +118,7 @@ capability. Join the Apple Developer Program, or use
 `App/Local.xcconfig` belongs to a team none of the Apple IDs in *Xcode ›
 Settings… › Accounts* can see. Sign in with the right Apple ID, or set
 `DEVELOPMENT_TEAM` to a team ID that account actually has. Xcode shows the team
-IDs it knows under each account; `security find-identity -v -p codesigning`
+IDs it knows under each account; `security find-certificate -p -c "Apple Development" | openssl x509 -noout -subject` (the `OU=` value)
 shows the one in your keychain, and the two have to agree.
 
 **`xcodegen: command not found`** — `brew install xcodegen`, or re-run
@@ -170,11 +167,12 @@ practice that means:
   [`App/Local.xcconfig.example`](App/Local.xcconfig.example) shows the expected
   shape and where to find the Team ID, and `scripts/bootstrap.sh` writes the
   file for you as part of the one-time setup.
-- A paid Apple Developer account ($99/year) is what you need in practice:
-  HomeKit is a paid-membership capability and a free Personal Team is refused
-  the entitlement (verified 2026-09-28 against Xcode 26.4). Free development
-  signing also expires every 7 days, so a paid account is doubly the answer if
-  you plan to run APP_NAME continuously.
+- A free Apple ID builds and runs the app without HomeKit
+  (`scripts/build-app.sh --without-homekit`). HomeKit needs a paid Apple
+  Developer membership ($99/year): a free Personal Team is refused the
+  entitlement for a Mac Catalyst app (verified 2026-09-28 against Xcode 26.4),
+  and free development signing expires every 7 days, so a paid account is what
+  you want once Flows talk to real devices.
 - A Mac App Store build (sandboxed, no re-signing) is a phase 3 decision and
   is not available today.
 

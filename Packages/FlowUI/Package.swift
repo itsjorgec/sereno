@@ -7,7 +7,7 @@ import PackageDescription
 
 let package = Package(
     name: "FlowUI",
-    platforms: [.macOS(.v15), .iOS(.v18), .macCatalyst(.v18)],
+    platforms: [.macOS("26.0"), .iOS("26.0"), .macCatalyst("26.0")],
     products: [
         .library(name: "FlowUI", targets: ["FlowUI"]),
     ],

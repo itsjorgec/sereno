@@ -126,7 +126,7 @@ Rules: `FlowEngine` and `FlowFormat` must compile and test on macOS without Cata
 Swift 6 strict concurrency. `FlowEngine` is actor-based: `FlowRunner` actor per Flow; `Scheduler` actor; `DeviceHub` actor in DeviceKit. Cancellation propagated via structured concurrency; a Delay is a cancellable `Task.sleep`.
 
 ### 5.4 Sandbox readiness
-Don't require sandbox in MVP, but: no writes outside the app container except user-chosen export paths (security-scoped bookmarks); no shelling out; network via `URLSession` only; local listeners (future MCP/webhook) bound to loopback with a random port by default. This keeps a future App Store build feasible.
+Don't require sandbox in MVP, but: no writes outside the app container except user-chosen export paths (security-scoped bookmarks); no shelling out; network via `URLSession` only; local listeners bound to loopback by default on fixed, documented ports — 8642 for the Webhook trigger (§7.1 T3), 8643 reserved for a future MCP socket transport (ADR 0008 keeps MCP on stdio) — LAN binding opt-in (edited 2026-09-30, ADR 0020). This keeps a future App Store build feasible.
 
 ### 5.5 Secrets
 Credentials for HTTP actions (API keys, bearer tokens) live in a **Credentials** store backed by Keychain, referenced from actions as `{{ credentials.name }}`. Never written to SQLite, run logs, or exports.

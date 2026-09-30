@@ -107,14 +107,15 @@ Swift Testing for tests; Xcode project generated from `App/project.yml` by Xcode
 
 ### Open items surfaced in slice 1 (for the checkpoint (b) report)
 
-- PRD §5.4 says local listeners default to "a random port"; §7.1 T3 says the Webhook port defaults to 8642. ADR 0020 reads 8642 as the Webhook default and "random port" as applying to the future MCP listener. Confirm.
+- ~~Ports~~ Resolved 2026-09-30 (Jorge): fixed defaults — 8642 Webhook, 8643 reserved for MCP; PRD §5.4 and ADRs 0018/0020 edited.
 - PRD §10 has no field for the Flow-return marker (D-06) or per-action `enabled`; the schema adds optional `flow.return_action` and `actions[].enabled` (default true). Confirm.
 - Imported Flows start **disabled** (`FlowImporter`), so nothing fires before the user reviews the mapping and the canvas. PRD §10 is silent; confirm.
 - Mockup Flow slugs use hyphens (`evening-motion-lights`); the action-slug grammar is `[a-z][a-z0-9_]*`. The fixtures use one grammar for both (`evening_motion_lights`). Confirm (proposed D-37).
 - `on_error` defaults chosen by the orchestrator (PRD §7 is silent): absent/unknown → `stop`; `retry` without a count → 3 attempts, `exponential` backoff. Confirm.
-- Deployment floors macOS 15 / Catalyst 18 (ADR 0021). PRD §3 C4's "13.1" is the HomeKit new-architecture floor, not an app target.
+- ~~Deployment floors~~ Resolved 2026-09-30 (Jorge): macOS 26 / iOS 26 / Catalyst 26; manifests, project.yml and ADR 0021 updated.
+- ADR orchestrator choices (0019 keychain class + metadata, 0020 body cap, 0014, 0016–0018, 0021): accepted by Jorge 2026-09-30 ("only surface the ones you're not sure about").
 - FlowStore follow-ups (not blockers): `datetime` and `text` columns both declare `TEXT`, so a promoted timestamp reads back as text — a `user_table_columns` metadata table lands with the Data tab (slice 6); `credentials` metadata (kind, created, last used) lands as migration v002 with the Credentials view (ADR 0019); Store `upsert` with `key_fields` needs a UNIQUE index over generated columns and arrives with the Store action.
-- **Dev-signed build is blocked on this Mac.** `scripts/build-app.sh` with `DEVELOPMENT_TEAM = <old team id>` fails: `No Account for Team "<old team id>"` — the only Apple ID signed into Xcode owns the free Personal Team `<team id>`, which Xcode refuses the HomeKit entitlement (`Entitlement com.apple.developer.homekit not found and could not be included in profile`). Jorge: sign into Xcode › Settings › Accounts with the Apple ID that owns team `<old team id>` (paid), then `scripts/build-app.sh --open`. The unsigned CI build (`--no-sign`) and the app launch (ad-hoc, no HomeKit) were verified.
+- **Signing, corrected 2026-09-30.** `<old team id>` is the certificate's own id, not a team; the certificate's OU (the real Team ID) is `<team id>`, the free Personal Team of the one Apple ID in Xcode. There is no paid team on this Mac. A free team cannot carry the HomeKit entitlement on Catalyst, so: `scripts/build-app.sh --without-homekit --open` runs the app today (no HomeKit); the HomeKit-entitled build needs a paid membership on that Apple ID before slice 4 (checkpoint (d)). `scripts/bootstrap.sh` now reads the Team ID from the certificate OU.
 - PRD §3 C2 and ADR 0011 say a free account works with 7-day re-signing; on Xcode 26.4 a free Personal Team is refused the HomeKit entitlement for the Catalyst target. README states the observed behaviour; PRD/ADR 0011 need a one-line correction if Jorge confirms.
 - No GitHub remote: CI, label sync and component issues are verified locally only. Need the repo (org/name, visibility) to go green for real.
 

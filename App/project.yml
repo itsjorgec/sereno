@@ -9,10 +9,10 @@
 name: APP_NAME
 
 options:
-  # Catalyst runs on macOS 15+; the iOS floor is what the local SPM packages declare.
+  # Floors: macOS 26 (Tahoe) / iOS 26 SDK — decided by Jorge 2026-09-30 (ADR 0021).
   deploymentTarget:
-    iOS: "18.0"
-    macOS: "15.0"
+    iOS: "26.0"
+    macOS: "26.0"
   xcodeVersion: "26.0"
   createIntermediateGroups: true
   generateEmptyDirectories: true

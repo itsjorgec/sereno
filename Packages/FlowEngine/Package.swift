@@ -5,7 +5,7 @@ import PackageDescription
 
 let package = Package(
     name: "FlowEngine",
-    platforms: [.macOS(.v15), .iOS(.v18), .macCatalyst(.v18)],
+    platforms: [.macOS("26.0"), .iOS("26.0"), .macCatalyst("26.0")],
     products: [
         .library(name: "FlowEngine", targets: ["FlowEngine"]),
     ],

@@ -124,10 +124,12 @@ local_xcconfig="$repo_root/App/Local.xcconfig"
 if [ -f "$local_xcconfig" ]; then
   info "App/Local.xcconfig already exists — leaving it untouched."
 else
-  # "Apple Development: you@example.com (ABCDE12345)" -> ABCDE12345
+  # The Team ID is the certificate's OU. The 10-character suffix in the certificate NAME
+  # ("Apple Development: you@example.com (ABCDE12345)") is a per-certificate id, NOT the team.
   team_id="$(
-    security find-identity -v -p codesigning 2>/dev/null \
-      | sed -nE 's/.*"Apple Development: .*\(([A-Z0-9]{10})\)".*/\1/p' \
+    security find-certificate -p -c "Apple Development" 2>/dev/null \
+      | openssl x509 -noout -subject 2>/dev/null \
+      | sed -nE 's/.*OU ?= ?([A-Z0-9]{10}).*/\1/p' \
       | head -1
   )"
   if [ -n "$team_id" ]; then

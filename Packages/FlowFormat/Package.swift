@@ -5,7 +5,7 @@ import PackageDescription
 
 let package = Package(
     name: "FlowFormat",
-    platforms: [.macOS(.v15), .iOS(.v18), .macCatalyst(.v18)],
+    platforms: [.macOS("26.0"), .iOS("26.0"), .macCatalyst("26.0")],
     products: [
         .library(name: "FlowFormat", targets: ["FlowFormat"]),
     ],

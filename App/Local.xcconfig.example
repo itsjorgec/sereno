@@ -21,9 +21,9 @@
 //
 // Find it with either of:
 //   * Xcode › Settings… › Accounts › (your Apple ID) › the Team's "Team ID" column
-//   * security find-identity -v -p codesigning
-//     -> "Apple Development: you@example.com (ABCDE12345)"
-//                                              ^^^^^^^^^^ that is the Team ID
+//   * security find-certificate -p -c "Apple Development" | openssl x509 -noout -subject
+//     -> "... OU=ABCDE12345, O=Your Name ..."   the OU is the Team ID
+//     (the 10-character suffix in the certificate NAME is a certificate id, not the team)
 DEVELOPMENT_TEAM = ABCDE12345
 
 // Reverse-DNS prefix for every bundle identifier in the project.

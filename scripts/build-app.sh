@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the APP_NAME Mac Catalyst app.
 #
-#   scripts/build-app.sh [--no-sign] [--configuration Debug|Release] [--open]
+#   scripts/build-app.sh [--no-sign] [--without-homekit] [--configuration Debug|Release] [--open]
 #
 # Regenerates App/APP_NAME.xcodeproj from App/project.yml when it is missing or
 # stale, then runs xcodebuild for the Mac Catalyst destination into
@@ -13,6 +13,7 @@ set -euo pipefail
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 configuration="Debug"
 sign=1
+homekit=1
 open_app=0
 
 spec="$repo_root/App/project.yml"
@@ -27,6 +28,10 @@ Usage: scripts/build-app.sh [--no-sign] [--configuration Debug|Release] [--open]
                           and no App/Local.xcconfig needed. The result cannot be
                           launched and has no HomeKit access - it only proves the
                           code compiles and links. This is what CI runs.
+  --without-homekit       Sign with an empty entitlements file so a free Personal
+                          Team can build and RUN the app. Every HomeKit call then
+                          fails with a typed error; use it until you have a paid
+                          Apple Developer membership.
   --configuration <name>  Debug (default) or Release.
   --open                  Open the built app when the build succeeds.
   --help, -h              Show this message.
@@ -38,6 +43,7 @@ die() { printf '\nerror: %s\n' "$*" >&2; exit 1; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-sign) sign=0 ;;
+    --without-homekit) homekit=0 ;;
     --open) open_app=1 ;;
     --configuration)
       [ $# -ge 2 ] || die "--configuration needs a value (Debug or Release)"
@@ -85,7 +91,12 @@ if [ "$sign" -eq 1 ]; then
   # -allowProvisioningUpdates lets Xcode register the App ID and create the
   # development profile that carries the HomeKit entitlement (PRD 3 C2).
   args+=(-allowProvisioningUpdates)
-  printf '==> Building %s (development-signed)\n' "$configuration"
+  if [ "$homekit" -eq 0 ]; then
+    args+=(CODE_SIGN_ENTITLEMENTS=APP_NAME/APP_NAME.NoHomeKit.entitlements)
+    printf '==> Building %s (development-signed, WITHOUT the HomeKit entitlement)\n' "$configuration"
+  else
+    printf '==> Building %s (development-signed)\n' "$configuration"
+  fi
 else
   args+=(CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= DEVELOPMENT_TEAM=)
   printf '==> Building %s (unsigned)\n' "$configuration"

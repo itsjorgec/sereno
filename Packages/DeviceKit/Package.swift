@@ -9,7 +9,7 @@ import PackageDescription
 
 let package = Package(
     name: "DeviceKit",
-    platforms: [.macOS(.v15), .iOS(.v18), .macCatalyst(.v18)],
+    platforms: [.macOS("26.0"), .iOS("26.0"), .macCatalyst("26.0")],
     products: [
         .library(name: "DeviceKit", targets: ["DeviceKit"]),
         .library(name: "HomeKitAdapter", targets: ["HomeKitAdapter"]),

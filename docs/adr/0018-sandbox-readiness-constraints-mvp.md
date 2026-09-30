@@ -22,7 +22,7 @@ so Phase 3 is an entitlement change, not a rewrite: (1) file writes only inside 
 persisted as security-scoped bookmarks (exports, "Export everything", diagnostics); (2) no shelling out —
 `Process`/`NSTask` are forbidden and CI greps for them; (3) network only through `URLSession` (HTTP Request action)
 and `Network.framework` (`NWListener` for the Webhook trigger, ADR 0020) — no raw sockets, no third-party HTTP
-stacks; (4) local listeners bind loopback by default, LAN binding is an explicit opt-in with a warning; (5)
+stacks; (4) local listeners bind loopback by default on fixed ports (8642 webhook, 8643 reserved for MCP; ADR 0020), LAN binding is an explicit opt-in with a warning; (5)
 secrets live in the data-protection keychain (ADR 0019), which survives the move into a sandbox container; (6)
 `macOSBridge` ships inside the app bundle, signed with the same team, which is sandbox-compatible; (7)
 launch-at-login uses `SMAppService`; (8) HomeKit adds no extra sandbox requirement.
