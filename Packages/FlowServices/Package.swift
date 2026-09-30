@@ -13,6 +13,7 @@ let package = Package(
         .package(path: "../FlowEngine"),
         .package(path: "../FlowStore"),
         .package(path: "../DeviceKit"),
+        .package(path: "../FlowFormat"),
     ],
     targets: [
         .target(
@@ -21,6 +22,7 @@ let package = Package(
                 "FlowEngine",
                 "FlowStore",
                 .product(name: "DeviceKit", package: "DeviceKit"),
+                "FlowFormat",
             ],
             swiftSettings: [.enableUpcomingFeature("ExistentialAny")]
         ),

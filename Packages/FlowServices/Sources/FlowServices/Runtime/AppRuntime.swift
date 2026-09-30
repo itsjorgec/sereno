@@ -1,0 +1,284 @@
+// AppRuntime — the composition root's engine: stores, device hub, executors, runner and trigger sources
+// assembled into one running system (PRD §5.2; ADR 0026 §6). Trigger bookkeeping is in AppRuntime+Triggers.
+
+import DeviceKit
+import FlowEngine
+import FlowStore
+import Foundation
+import os
+
+/// Where the runtime keeps its data and how the Webhook listener is set up (ADR 0026 §6).
+public struct AppRuntimeConfiguration: Sendable {
+    /// The SQLite file; `nil` opens an in-memory database (tests, previews).
+    public var databaseURL: URL?
+    public var webhook: WebhookServerConfiguration
+
+    public init(databaseURL: URL? = nil, webhook: WebhookServerConfiguration = .init()) {
+        self.databaseURL = databaseURL
+        self.webhook = webhook
+    }
+}
+
+/// Why a runtime call could not proceed.
+public enum AppRuntimeError: Error, Sendable, Hashable {
+    /// The call needs a started runtime.
+    case notRunning
+    /// `setEnabled` named a Flow the store does not have.
+    case flowNotFound(FlowID)
+}
+
+/// Everything `start()` builds, kept together so a stopped runtime holds none of it.
+struct RuntimeSystem: Sendable {
+    let database: AppDatabase
+    let flows: FlowRepository
+    let runs: RunRepository
+    let secrets: any SecretStore
+    let hub: DeviceHub
+    let store: ObservedRunStore
+    let coordinator: RunCoordinator
+    let scheduler: Scheduler
+    let deviceSource: DeviceEventSource
+    let webhook: WebhookServer
+}
+
+/// The running system (PRD §5.2, ADR 0026 §6). The App constructs it with the HomeKit adapter as a backend
+/// (FlowServices never imports HomeKit, ADR 0016) and FlowUI observes it through ``RuntimeObserver``.
+///
+/// `start()` runs the launch sequence: open and migrate the database, end runs a previous launch left
+/// `running` (`app_restart`, ADR 0023 §4), apply retention, build the secret store, register and connect every
+/// backend, build the executors (pure + Store + Device Action + HTTP Request + Notify, ADR 0023 §5), the
+/// `RunCoordinator`, `Scheduler`, `DeviceEventSource` and `WebhookServer`, register the triggers of every enabled
+/// Flow, then start the scheduler and the device source. A trigger that cannot register is reported in
+/// ``RuntimeStatus/triggerIssues``, never thrown, and never blocks the others.
+public actor AppRuntime {
+    static let logger = Logger(subsystem: "sereno.services", category: "runtime")
+
+    let configuration: AppRuntimeConfiguration
+    let backends: [any DeviceBackend]
+    let clock: any SchedulerClock
+    let notificationChannels: [any NotificationChannel]
+    let transport: any HTTPTransport
+    let makeSecrets: @Sendable (AppDatabase) -> any SecretStore
+    let makeRunStore: (@Sendable (AppDatabase) -> any RunStore)?
+    let onEvent: (@Sendable (RuntimeEvent) -> Void)?
+
+    var system: RuntimeSystem?
+    var state: RuntimeStatus.State = .stopped
+    /// Every stored Flow's slug and enabled flag, for counts and event lines.
+    var known: [FlowID: KnownFlow] = [:]
+    /// The Flows whose triggers are registered, as registered; handlers start runs of exactly these.
+    var registeredFlows: [FlowID: Flow] = [:]
+    /// The registered trigger actions of each Flow, with their type, for unregistering and counting.
+    var registered: [FlowID: [ActionID: ActionType]] = [:]
+    var issues: [TriggerIssue] = []
+
+    /// - Parameters:
+    ///   - backends: registered with the `DeviceHub` in order (the App passes `HomeKitAdapter()`).
+    ///   - clock: the time source of the runner, scheduler, device source, listener and Device Action verify.
+    ///   - notificationChannels: Notify's channels (`MacNotificationChannel` in the app).
+    ///   - transport: HTTP Request's transport.
+    ///   - secrets: builds the credential store over the opened database (`KeychainSecretStore` in the app).
+    ///   - runStore: replaces `RunRepository` as the store the observing wrapper forwards to — a test hook.
+    ///   - onEvent: every run start/finish, execution finish and store write failure (`--run-fixture` console).
+    public init(
+        configuration: AppRuntimeConfiguration,
+        backends: [any DeviceBackend],
+        clock: any SchedulerClock = SystemClock(),
+        notificationChannels: [any NotificationChannel],
+        transport: any HTTPTransport = URLSessionTransport(),
+        secrets: @escaping @Sendable (AppDatabase) -> any SecretStore,
+        runStore: (@Sendable (AppDatabase) -> any RunStore)? = nil,
+        onEvent: (@Sendable (RuntimeEvent) -> Void)? = nil
+    ) {
+        self.configuration = configuration
+        self.backends = backends
+        self.clock = clock
+        self.notificationChannels = notificationChannels
+        self.transport = transport
+        makeSecrets = secrets
+        makeRunStore = runStore
+        self.onEvent = onEvent
+    }
+
+    // MARK: - Lifecycle
+
+    /// Runs the launch sequence (ADR 0026 §6); a no-op unless stopped. A failure to open the database or to
+    /// end interrupted runs leaves the runtime `.failed` with the message.
+    public func start() async {
+        guard system == nil, state != .starting else { return }
+        state = .starting
+        do {
+            let system = try await build()
+            self.system = system
+            await reloadFlows()
+            await system.scheduler.start()
+            await system.deviceSource.start()
+            state = .running
+            Self.logger.notice("runtime running flows=\(known.count, privacy: .public)")
+        } catch {
+            state = .failed(String(describing: error))
+            Self.logger.error("runtime failed to start: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Stops in order: the Webhook listener, the scheduler, the device source, every running run (awaited to its
+    /// `aborted` record), then the hub (ADR 0026 §6). The database stays on disk; `start()` builds anew.
+    public func stop() async {
+        guard let system else { return }
+        self.system = nil
+        await system.webhook.stop()
+        await system.scheduler.stop()
+        await system.deviceSource.stop()
+        let running = await system.store.runningRunIDs
+        for id in running {
+            await system.coordinator.cancel(id)
+        }
+        for id in running {
+            _ = await system.coordinator.completion(of: id)
+        }
+        await system.hub.shutdown()
+        registered = [:]
+        registeredFlows = [:]
+        issues = []
+        state = .stopped
+    }
+
+    /// The Mac woke or its clock changed: the scheduler recomputes, the device source reconciles by state diff,
+    /// and every ``ResubscribingBackend`` re-subscribes (ADR 0024, ADR 0025 §2, ADR 0026 §6).
+    public func wake() async {
+        guard let system else { return }
+        await system.scheduler.wake()
+        await system.deviceSource.reconcile()
+        for case let backend as any ResubscribingBackend in backends {
+            await backend.resubscribeAll()
+        }
+    }
+
+    // MARK: - Status
+
+    /// A snapshot for the diagnostics strip (ADR 0026 §6).
+    public var status: RuntimeStatus {
+        get async {
+            var status = RuntimeStatus()
+            status.state = state
+            status.flowCount = known.count
+            status.enabledFlowCount = known.values.count(where: \.enabled)
+            for types in registered.values {
+                for type in types.values {
+                    status.registeredTriggers[type.rawValue, default: 0] += 1
+                }
+            }
+            status.triggerIssues = issues
+            guard let system else { return status }
+            for backend in backends {
+                status.backendStates[backend.id] = await system.hub.backendState(backend.id)
+            }
+            status.deviceCount = await system.hub.devices().count
+            for case let backend as any HealthReporting in backends {
+                status.homeKitHealth = await backend.healthSnapshot()
+                break
+            }
+            status.runningRuns = await system.store.runningRunIDs.count
+            status.lastRun = await system.store.lastRun
+            status.storeWriteFailures = await system.store.writeFailures
+            status.webhook = await system.webhook.state
+            return status
+        }
+    }
+
+    /// The hub the runtime drives, for views that list devices; `nil` while stopped.
+    public var deviceHub: DeviceHub? {
+        system?.hub
+    }
+
+    /// The run history store, for the runs drawer and tests; `nil` while stopped.
+    public var runRepository: RunRepository? {
+        system?.runs
+    }
+
+    /// The Flow store, for the editor and tests; `nil` while stopped.
+    public var flowRepository: FlowRepository? {
+        system?.flows
+    }
+
+    // MARK: - Building
+
+    private func build() async throws -> RuntimeSystem {
+        let database = try configuration.databaseURL.map { try AppDatabase.open(at: $0) } ?? AppDatabase.inMemory()
+        let runs = RunRepository(database: database)
+        let now = await clock.now
+        let interrupted = try await runs.markInterruptedRuns(at: now)
+        if interrupted > 0 {
+            Self.logger.notice("marked \(interrupted, privacy: .public) interrupted runs app_restart")
+        }
+        do {
+            try await runs.applyRetention(now: now)
+        } catch {
+            Self.logger.error("retention failed: \(String(describing: error), privacy: .public)")
+        }
+        let secrets = makeSecrets(database)
+        let hub = DeviceHub()
+        for backend in backends {
+            await hub.register(backend)
+        }
+        await hub.connectAll()
+        let store = ObservedRunStore(
+            base: makeRunStore?(database) ?? runs,
+            flowSlug: { [weak self] id in await self?.slug(of: id) ?? id.description },
+            onEvent: onEvent
+        )
+        let coordinator = await RunCoordinator(
+            flows: RepositoryFlowProvider(repository: FlowRepository(database: database)),
+            executors: executors(database: database, hub: hub, secrets: secrets),
+            store: store,
+            environment: RuntimeEnvironment(location: SettingsLocationProvider(database: database), secrets: secrets),
+            clock: clock,
+            maxConcurrentRuns: (try? database.maxConcurrentRuns()) ?? SettingsDefault.maxConcurrentRuns
+        )
+        return RuntimeSystem(
+            database: database,
+            flows: FlowRepository(database: database),
+            runs: runs,
+            secrets: secrets,
+            hub: hub,
+            store: store,
+            coordinator: coordinator,
+            scheduler: makeScheduler(database: database),
+            deviceSource: makeDeviceSource(hub: hub),
+            webhook: makeWebhookServer(secrets: secrets)
+        )
+    }
+
+    /// Pure + Store + Device Action + HTTP Request + Notify (ADR 0023 §5, ADR 0026 §6); Send to Flow is attached
+    /// by the coordinator.
+    private func executors(database: AppDatabase, hub: DeviceHub, secrets: any SecretStore) -> ActionExecutors {
+        var executors = ActionExecutors.pure(clock: clock)
+        executors.register(StoreExecutor(database: database), for: .store)
+        executors.register(DeviceActionExecutor(hub: hub, clock: clock), for: .deviceAction)
+        executors.register(HTTPRequestExecutor(transport: transport, secrets: secrets), for: .httpRequest)
+        executors.register(NotifyExecutor(channels: notificationChannels), for: .notify)
+        return executors
+    }
+
+    private func makeScheduler(database: AppDatabase) -> Scheduler {
+        Scheduler(clock: clock, location: SettingsLocationProvider(database: database)) { [weak self] fire in
+            _ = await self?.startRun(flowID: fire.flowID, actionID: fire.actionID, event: fire.event)
+        }
+    }
+
+    private func makeDeviceSource(hub: DeviceHub) -> DeviceEventSource {
+        DeviceEventSource(hub: hub, clock: clock) { [weak self] fire in
+            _ = await self?.startRun(flowID: fire.flowID, actionID: fire.actionID, event: fire.event)
+        }
+    }
+
+    private func makeWebhookServer(secrets: any SecretStore) -> WebhookServer {
+        WebhookServer(secrets: secrets, clock: clock, configuration: configuration.webhook) { [weak self] fire in
+            await self?.handleWebhook(fire) ?? .failed("Sereno is shutting down.")
+        }
+    }
+
+    func slug(of id: FlowID) -> String {
+        known[id]?.slug ?? id.description
+    }
+}
