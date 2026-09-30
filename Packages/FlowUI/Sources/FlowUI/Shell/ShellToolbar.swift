@@ -1,0 +1,231 @@
+// ShellToolbar — the window toolbar (DESIGN §12 #12, mockup 01 `.toolbar`): Flows popover, inline-editable Flow
+// name, enabled switch, Run ▶ / Test / Share, zoom percentage menu, theme menu. 44 pt tall.
+
+import FlowEngine
+import SwiftUI
+
+struct ShellToolbar: View {
+    @Bindable var model: AppModel
+    @State private var showsFlows = false
+    @State private var nameDraft = ""
+    @FocusState private var nameFocused: Bool
+
+    var body: some View {
+        HStack(spacing: DesignTokens.Spacing.sp2) {
+            flowsButton
+            separator
+            if let document = model.document, model.selectedSection == .flows {
+                nameField(document)
+                saveStateLabel(document.saveState)
+                Toggle(isOn: enabledBinding(document)) { EmptyView() }
+                    .toggleStyle(ShellSwitchStyle())
+                    .help(document.flow.enabled ? "Disable this Flow" : "Enable this Flow")
+                    .accessibilityLabel("Flow enabled")
+            } else {
+                Text(model.selectedSection.label)
+                    .font(DesignTokens.Typography.flowTitle)
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+            }
+            Spacer(minLength: DesignTokens.Spacing.sp2)
+            if let document = model.document, model.selectedSection == .flows {
+                actionButtons(document)
+                separator
+                zoomMenu(document)
+            }
+            themeMenu
+        }
+        .padding(.horizontal, DesignTokens.Spacing.sp3)
+        .frame(height: DesignTokens.Metrics.toolbarHeight)
+        .background(DesignTokens.Colors.surface)
+        .overlay(alignment: .bottom) { ShellHairline() }
+        .onChange(of: nameFocused) { _, focused in
+            model.isEditingText = focused
+            if !focused {
+                model.document?.endCoalescing()
+            }
+        }
+    }
+
+    private var separator: some View {
+        ShellHairline(axis: .vertical)
+            .frame(height: DesignTokens.Spacing.sp5)
+    }
+
+    // MARK: Flows popover
+
+    private var flowsButton: some View {
+        Button {
+            showsFlows.toggle()
+        } label: {
+            HStack(spacing: DesignTokens.Spacing.sp1) {
+                Text("Flows")
+                Image(systemName: "chevron.down")
+                    .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXS))
+            }
+        }
+        .buttonStyle(.shell(.text))
+        .foregroundStyle(DesignTokens.Colors.textPrimary)
+        .accessibilityLabel("Choose Flow")
+        .popover(isPresented: $showsFlows, arrowEdge: .bottom) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(model.visibleFlows) { flow in
+                        Button {
+                            model.open(flow.id)
+                            showsFlows = false
+                        } label: {
+                            HStack(spacing: DesignTokens.Spacing.sp2) {
+                                StatusDot(dot: model.runSummaries[flow.id]?.dot ?? .never)
+                                Text(flow.name)
+                                    .font(DesignTokens.Typography.body)
+                                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+                                    .opacity(flow.enabled ? 1 : 0.5)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, DesignTokens.Spacing.sp3)
+                            .frame(height: DesignTokens.Metrics.rowHeight)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if model.flows.isEmpty {
+                        Text("No Flows yet.")
+                            .font(DesignTokens.Typography.subtitle)
+                            .foregroundStyle(DesignTokens.Colors.textTertiary)
+                            .padding(DesignTokens.Spacing.sp3)
+                    }
+                }
+                .padding(.vertical, DesignTokens.Spacing.sp1)
+            }
+            .frame(width: PaneLayout.sidebarDefault, height: DesignTokens.Metrics.rowHeight * 12)
+            .background(DesignTokens.Colors.surfaceRaised)
+        }
+    }
+
+    // MARK: Name, save state, enabled
+
+    private func nameField(_ document: EditorDocument) -> some View {
+        TextField("Flow name", text: $nameDraft)
+            .textFieldStyle(.plain)
+            .font(DesignTokens.Typography.flowTitle)
+            .foregroundStyle(DesignTokens.Colors.textPrimary)
+            .fixedSize()
+            .focused($nameFocused)
+            .onAppear { nameDraft = document.flow.name }
+            .onChange(of: document.flow.name) { _, name in
+                if !nameFocused {
+                    nameDraft = name
+                }
+            }
+            .onChange(of: document.flow.id) { nameDraft = document.flow.name }
+            .onChange(of: nameDraft) { _, draft in
+                if nameFocused, draft != document.flow.name {
+                    document.setFlowName(draft)
+                }
+            }
+            .onSubmit { nameFocused = false }
+            .accessibilityLabel("Flow name")
+    }
+
+    @ViewBuilder
+    private func saveStateLabel(_ state: SaveState) -> some View {
+        let text: String? = switch state {
+        case .saved: nil
+        case .dirty: "Edited"
+        case .saving: "Saving…"
+        case .failed: "Not saved"
+        }
+        if let text {
+            Text(text)
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(state == .dirty || state == .saving
+                    ? DesignTokens.Colors.textTertiary : DesignTokens.Colors.danger)
+        }
+    }
+
+    private func enabledBinding(_ document: EditorDocument) -> Binding<Bool> {
+        Binding(
+            get: { document.flow.enabled },
+            set: { enabled in Task { await model.setEnabled(enabled, for: document.flow.id) } }
+        )
+    }
+
+    // MARK: Run / Test / Share
+
+    private func actionButtons(_ document: EditorDocument) -> some View {
+        HStack(spacing: DesignTokens.Spacing.sp2) {
+            Button {
+                document.runFlow(from: nil)
+            } label: {
+                Label("Run", systemImage: "play.fill")
+            }
+            .buttonStyle(.shell(.primary))
+            .help("Run Flow now (⌘R)")
+            Button("Test") {
+                if let slug = document.selection.first, document.selection.count == 1 {
+                    document.testAction(slug)
+                }
+            }
+            .buttonStyle(.shell(.secondary))
+            .disabled(document.selection.count != 1)
+            .help("Test the selected action (⌘⇧R)")
+            Button("Share") {
+                Task { await model.requestExport(document.flow.id) }
+            }
+            .buttonStyle(.shell(.secondary))
+            .help("Export as .flow.json (⌘⇧E)")
+        }
+    }
+
+    // MARK: Zoom and theme
+
+    private func zoomMenu(_ document: EditorDocument) -> some View {
+        Menu {
+            Button("Fit to Screen") { document.requestZoom(.fit) }
+            Button("100%") { document.requestZoom(.actualSize) }
+            Button("50%") { document.requestZoom(.scale(0.5)) }
+            Button("200%") { document.requestZoom(.scale(2)) }
+            Divider()
+            Button("Zoom In") { document.requestZoom(.zoomIn) }
+            Button("Zoom Out") { document.requestZoom(.zoomOut) }
+        } label: {
+            Text("\(Int((document.viewport.scale * 100).rounded()))%")
+                .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .frame(minWidth: DesignTokens.Spacing.sp8, minHeight: DesignTokens.Metrics.rowHeight)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("Zoom level")
+    }
+
+    private var themeMenu: some View {
+        Menu {
+            Picker("Appearance", selection: $model.theme) {
+                Text("System").tag(ThemePreference.system)
+                Text("Light").tag(ThemePreference.light)
+                Text("Dark").tag(ThemePreference.dark)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: "circle.lefthalf.filled")
+                .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsMD))
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .frame(width: DesignTokens.Metrics.rowHeight, height: DesignTokens.Metrics.rowHeight)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("Appearance")
+    }
+}
+
+#Preview("Toolbar") {
+    let model = ShellPreview.model()
+    ShellToolbar(model: model)
+        .frame(width: ShellMetrics.minimumWindow.width)
+        .task { model.start() }
+}

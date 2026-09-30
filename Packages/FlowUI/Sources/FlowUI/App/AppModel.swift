@@ -44,6 +44,12 @@ public enum DrawerScope: Sendable, Hashable {
     case allFlows
 }
 
+/// An exported `.flow.json` waiting to be saved.
+public struct FlowExport: Sendable, Hashable {
+    public var data: Data
+    public var filename: String
+}
+
 /// Where loading the Flow list stands.
 public enum LoadState: Sendable, Hashable {
     case idle
@@ -84,6 +90,10 @@ public final class AppModel {
     /// A one-line message for the toast (errors, "Copied").
     public var message: String?
     public var homeKitSheetDismissed = false
+    /// The Settings pane to show (the health pill opens `"homekit"`); Settings (task 6.10) reads and clears it.
+    public var settingsPane: String?
+    /// A finished export waiting for the save panel (`.fileExporter` in the shell).
+    public var pendingExport: FlowExport?
 
     public var sort: FlowSort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
@@ -343,8 +353,9 @@ public final class AppModel {
         layout.drawerOpen = true
     }
 
-    /// ⌘, and the pinned Settings row (D-34).
-    public func showSettings() {
+    /// ⌘, and the pinned Settings row (D-34); the health pill passes `"homekit"` (DESIGN §10).
+    public func showSettings(pane: String? = nil) {
+        settingsPane = pane
         selectedSection = .settings
     }
 

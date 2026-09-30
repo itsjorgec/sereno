@@ -126,6 +126,20 @@ public extension AppModel {
         return try (FlowFormat.encode(document), "\(flow.slug.rawValue).flow.json")
     }
 
+    /// "Export…" (⌘⇧E) and Share: builds the document and hands it to the shell's save panel; a Flow that cannot
+    /// be exported (an unknown device) shows a message instead.
+    func requestExport(_ id: FlowID) async {
+        if id == openFlowID {
+            await document?.flush()
+        }
+        do {
+            let (data, filename) = try await exportDocument(for: id)
+            pendingExport = FlowExport(data: data, filename: filename)
+        } catch {
+            report(error, doing: "export the Flow")
+        }
+    }
+
     /// Symbolic refs by raw device id: the slug of the device name (unique), its type, capabilities and a hint.
     internal static func deviceRefs(for devices: [Device]) -> [String: (ref: Slug, device: FlowDocument.DeviceRef)] {
         var taken: Set<Slug> = []
