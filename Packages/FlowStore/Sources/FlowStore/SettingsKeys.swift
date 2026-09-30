@@ -1,0 +1,88 @@
+// SettingsKeys — the `settings` keys the runtime reads, their defaults and typed accessors
+// (PRD §9.1 `settings`; ADR 0023 §4, ADR 0024).
+import FlowEngine
+import Foundation
+import GRDB
+
+/// Keys of `settings(key, value JSON)` that the engine reads (PRD §9.1).
+public enum SettingsKey {
+    /// Runs executing at once across all Flows (ADR 0017, ADR 0023 §4). Default ``SettingsDefault/maxConcurrentRuns``.
+    public static let maxConcurrentRuns = "runner.max_concurrent_runs"
+    /// Run history older than this many days is pruned (PRD §9.1). Default ``SettingsDefault/retentionDays``.
+    public static let retentionDays = "retention.days"
+    /// Run payloads are pruned oldest-first above this many bytes (PRD §9.1).
+    /// Default ``SettingsDefault/retentionMaxBytes``.
+    public static let retentionMaxBytes = "retention.max_bytes"
+    /// Home latitude in degrees, for sunrise/sunset schedules (ADR 0024). No default.
+    public static let latitude = "location.latitude"
+    /// Home longitude in degrees, for sunrise/sunset schedules (ADR 0024). No default.
+    public static let longitude = "location.longitude"
+}
+
+/// Values used when a key is absent or unusable (PRD §9.1, ADR 0023 §4).
+public enum SettingsDefault {
+    /// ADR 0017 / ADR 0023 §4: 8 concurrent runs.
+    public static let maxConcurrentRuns = 8
+    /// PRD §9.1: 30 days.
+    public static let retentionDays = 30
+    /// PRD §9.1: 500 MB, read as 500 MiB (524 288 000 bytes).
+    public static let retentionMaxBytes = 500 * 1024 * 1024
+}
+
+public extension AppDatabase {
+    /// The stored value for `key`, or `nil`.
+    func setting(_ key: String) async throws -> JSONValue? {
+        try await read { db in
+            try Setting.fetchOne(db, key: key)?.value
+        }
+    }
+
+    /// Writes (inserting or replacing) the value for `key`.
+    func setSetting(_ key: String, to value: JSONValue) async throws {
+        try await write { db in
+            try Setting(key: key, value: value).save(db)
+        }
+    }
+
+    /// ``SettingsKey/maxConcurrentRuns``: a whole number ≥ 1, else the default.
+    func maxConcurrentRuns() async throws -> Int {
+        try await positiveInt(SettingsKey.maxConcurrentRuns) ?? SettingsDefault.maxConcurrentRuns
+    }
+
+    /// ``SettingsKey/retentionDays``: a whole number ≥ 1, else the default.
+    func retentionDays() async throws -> Int {
+        try await positiveInt(SettingsKey.retentionDays) ?? SettingsDefault.retentionDays
+    }
+
+    /// ``SettingsKey/retentionMaxBytes``: a whole number ≥ 1, else the default.
+    func retentionMaxBytes() async throws -> Int {
+        try await positiveInt(SettingsKey.retentionMaxBytes) ?? SettingsDefault.retentionMaxBytes
+    }
+
+    /// The home coordinates for solar schedules (ADR 0024), or `nil` unless both keys hold numbers in range
+    /// (latitude −90…90, longitude −180…180).
+    func location() async throws -> (latitude: Double, longitude: Double)? {
+        let values = try await read { db in
+            try (
+                Setting.fetchOne(db, key: SettingsKey.latitude)?.value.doubleValue,
+                Setting.fetchOne(db, key: SettingsKey.longitude)?.value.doubleValue
+            )
+        }
+        guard let latitude = values.0, let longitude = values.1,
+              (-90 ... 90).contains(latitude), (-180 ... 180).contains(longitude) else { return nil }
+        return (latitude, longitude)
+    }
+
+    /// Stores the home coordinates (ADR 0024).
+    func setLocation(latitude: Double, longitude: Double) async throws {
+        try await write { db in
+            try Setting(key: SettingsKey.latitude, value: .number(latitude)).save(db)
+            try Setting(key: SettingsKey.longitude, value: .number(longitude)).save(db)
+        }
+    }
+
+    private func positiveInt(_ key: String) async throws -> Int? {
+        guard let value = try await setting(key)?.intValue, value >= 1 else { return nil }
+        return value
+    }
+}
