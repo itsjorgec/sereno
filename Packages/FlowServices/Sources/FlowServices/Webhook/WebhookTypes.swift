@@ -24,6 +24,8 @@ public struct WebhookServerConfiguration: Sendable, Hashable {
     public var readTimeout: TimeInterval
     /// Seconds a `wait for flow result` trigger waits for the Run before answering `504` (PRD §7.1 T3).
     public var waitTimeout: TimeInterval
+    /// Connections accepted at once; extra ones queue in the kernel. Bounds LAN-mode resource use (ADR 0020).
+    public var maxConnections: Int
 
     public init(
         port: UInt16 = WebhookServerConfiguration.defaultPort,
@@ -32,7 +34,8 @@ public struct WebhookServerConfiguration: Sendable, Hashable {
         maxBodyBytes: Int = 1 << 20,
         maxHeaderBytes: Int = 16 << 10,
         readTimeout: TimeInterval = 10,
-        waitTimeout: TimeInterval = 30
+        waitTimeout: TimeInterval = 30,
+        maxConnections: Int = 32
     ) {
         self.port = port
         self.bindLAN = bindLAN
@@ -41,6 +44,7 @@ public struct WebhookServerConfiguration: Sendable, Hashable {
         self.maxHeaderBytes = maxHeaderBytes
         self.readTimeout = readTimeout
         self.waitTimeout = waitTimeout
+        self.maxConnections = maxConnections
     }
 }
 

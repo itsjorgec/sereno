@@ -175,6 +175,7 @@ public actor WebhookServer {
             state = .failed(error.localizedDescription)
             return
         }
+        listener.newConnectionLimit = configuration.maxConnections
         listener.stateUpdateHandler = { [weak self] state in
             let event = ListenerEvent(state)
             Task { await self?.listenerChanged(event, generation: generation) }
