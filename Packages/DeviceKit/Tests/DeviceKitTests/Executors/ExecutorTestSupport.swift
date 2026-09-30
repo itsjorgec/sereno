@@ -55,6 +55,11 @@ actor ScriptedBackend: DeviceBackend {
             throw error
         }
     }
+
+    /// Emits `event` as if the accessory had reported it (a late notification).
+    func emit(_ event: DeviceEvent) {
+        continuation.yield(event)
+    }
 }
 
 enum ExecutorFixture {
@@ -84,6 +89,11 @@ enum ExecutorFixture {
 
     /// A connected hub over one `ScriptedBackend` dimmer at brightness 10.
     static func scriptedHub(_ mode: ScriptedBackend.Mode) async -> DeviceHub {
+        await scripted(mode).hub
+    }
+
+    /// A connected hub over one `ScriptedBackend` dimmer at brightness 10, and that backend.
+    static func scripted(_ mode: ScriptedBackend.Mode) async -> (hub: DeviceHub, backend: ScriptedBackend) {
         let dimmer = makeDevice(
             id: quietID,
             name: "Dimmer",
@@ -91,10 +101,11 @@ enum ExecutorFixture {
             capabilities: [.onOff, .brightness],
             state: ["on_off": true, "brightness": 10]
         )
+        let backend = ScriptedBackend(device: dimmer, mode: mode)
         let hub = DeviceHub()
-        await hub.register(ScriptedBackend(device: dimmer, mode: mode))
+        await hub.register(backend)
         await hub.connectAll()
-        return hub
+        return (hub, backend)
     }
 
     static func input(_ config: [String: JSONValue], context: [String: JSONValue] = [:]) -> ExecutionInput {

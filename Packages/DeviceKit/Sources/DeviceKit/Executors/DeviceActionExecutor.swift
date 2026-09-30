@@ -11,14 +11,19 @@ import Foundation
 /// device has (`unsupported_capability`), and the device reachable (`device_unreachable`). The executor
 /// subscribes to `hub.events()` before writing so the confirmation cannot be missed, writes, and — when
 /// `verify` (default true) — waits up to `verifyTimeout` on the injected clock for a `stateChanged` on that
-/// device and capability, falling back to one read. **A mismatch is not an error** (ADR 0025 §4): `verified`
+/// device and capability. While it waits, after `readBackAfter` it reads the value back once (ADR 0026 §7):
+/// a read that already equals the requested value confirms the write, so a bridge whose notification lags
+/// (Hue: ~5 s) confirms in ~1 s; a read that does not match keeps the wait going. Whichever confirms first
+/// wins; at the deadline one final read decides. **A mismatch is not an error** (ADR 0025 §4): `verified`
 /// is `false` and a Flow can branch on it. `verified` compares loosely (numbers vs numeric strings,
-/// ``LooseValue``). With `verify: false` nothing is awaited: `confirmed_value` is `null` and `verified` is
-/// `false`. `transition_ms` is accepted and ignored — no backend supports transitions yet (ADR 0025 §4).
+/// ``LooseValue``). With `verify: false` nothing is awaited: `confirmed_value` and `confirmed_by` are `null`
+/// and `verified` is `false`. `transition_ms` is accepted and ignored — no backend supports transitions yet
+/// (ADR 0025 §4).
 ///
-/// Emits `{ device: { id, name, room, type }, capability, requested_value, confirmed_value, verified,
-/// latency_ms }`; with `device_ids[]`, `{ "results": [ … ] }` in order, stopping at the first error. A
-/// backend's `DeviceError` becomes an `ActionError` with its `code` and `message`.
+/// Emits `{ device: { id, name, room, type }, capability, requested_value, confirmed_value, confirmed_by,
+/// verified, latency_ms }` with `confirmed_by` `"notification"`, `"read"` or `null` (ADR 0026 §7); with
+/// `device_ids[]`, `{ "results": [ … ] }` in order, stopping at the first error. A backend's `DeviceError`
+/// becomes an `ActionError` with its `code` and `message`.
 public struct DeviceActionExecutor: ActionExecutor {
     /// Error codes this executor throws besides a backend `DeviceError`'s own (PRD §7.2 A2).
     public enum Code {
@@ -28,14 +33,49 @@ public struct DeviceActionExecutor: ActionExecutor {
         public static let deviceUnreachable = "device_unreachable"
     }
 
+    /// Which path confirmed a verified write (ADR 0026 §7).
+    private enum ConfirmedBy: String {
+        case notification
+        case read
+    }
+
+    /// A value and the path that produced it.
+    private struct Confirmation {
+        let value: JSONValue
+        let by: ConfirmedBy
+    }
+
+    /// What one of the verify wait's child tasks ended with.
+    private enum WaitStep: Sendable {
+        /// A `stateChanged` for the target arrived.
+        case notified(JSONValue)
+        /// The early read-back returned a value equal to the requested one.
+        case readMatched(JSONValue)
+        /// The early read-back did not confirm (another value, or it failed): keep waiting.
+        case readInconclusive
+        /// The deadline passed, or the event stream ended.
+        case expired
+    }
+
     private let hub: DeviceHub
     private let clock: any SchedulerClock
     private let verifyTimeout: TimeInterval
+    private let readBackAfter: TimeInterval
 
-    public init(hub: DeviceHub, clock: any SchedulerClock, verifyTimeout: TimeInterval = 5) {
+    /// - Parameters:
+    ///   - verifyTimeout: how long to wait for a confirming notification before the final read (ADR 0025 §4).
+    ///   - readBackAfter: when, after the write, to read the value back once while still listening (ADR 0026
+    ///     §7); a value at or beyond `verifyTimeout` disables the early read.
+    public init(
+        hub: DeviceHub,
+        clock: any SchedulerClock,
+        verifyTimeout: TimeInterval = 5,
+        readBackAfter: TimeInterval = 1
+    ) {
         self.hub = hub
         self.clock = clock
         self.verifyTimeout = verifyTimeout
+        self.readBackAfter = readBackAfter
     }
 
     public func execute(_ input: ExecutionInput) async throws -> ExecutionResult {
@@ -81,18 +121,18 @@ public struct DeviceActionExecutor: ActionExecutor {
         } catch let error as DeviceError {
             throw ActionError(code: error.code, message: error.message)
         }
-        var confirmed: JSONValue?
+        var confirmed: Confirmation?
         if let events {
-            let deadline = start.addingTimeInterval(verifyTimeout)
-            confirmed = try await confirmation(events, id, capability, deadline: deadline)
+            confirmed = try await confirmation(events, id, capability, requested: value, start: start)
         }
         let end = await clock.now
         return [
             "device": DeviceJSON.summary(id, device),
             "capability": .string(capability.stringValue),
             "requested_value": value,
-            "confirmed_value": confirmed ?? .null,
-            "verified": .bool(confirmed.map { LooseValue.equal($0, value) } ?? false),
+            "confirmed_value": confirmed?.value ?? .null,
+            "confirmed_by": confirmed.map { .string($0.by.rawValue) } ?? .null,
+            "verified": .bool(confirmed.map { LooseValue.equal($0.value, value) } ?? false),
             "latency_ms": .number(max(0, end.timeIntervalSince(start) * 1000).rounded()),
         ]
     }
@@ -124,41 +164,89 @@ public struct DeviceActionExecutor: ActionExecutor {
         return device
     }
 
-    /// The value confirmed by a `stateChanged` for `id`/`capability` before `deadline`, else by one read.
-    /// Throws `CancellationError` when the run is cancelled during the wait.
+    /// The value confirmed by a `stateChanged` for `id`/`capability`, by the early read-back when it already
+    /// matches `requested`, or — at the deadline — by one final read (ADR 0025 §4, ADR 0026 §7). Throws
+    /// `CancellationError` when the run is cancelled during the wait.
     private func confirmation(
         _ events: AsyncStream<DeviceEvent>,
         _ id: DeviceID,
         _ capability: Capability,
-        deadline: Date
-    ) async throws -> JSONValue {
-        let clock = clock
-        let notified = await withTaskGroup(of: JSONValue?.self) { group in
-            group.addTask {
-                for await event in events {
-                    guard case let .stateChanged(device, changed, value, _, _) = event else { continue }
-                    if device == id, changed == capability {
-                        return value
-                    }
-                }
-                return nil
-            }
-            group.addTask {
-                try? await clock.sleep(until: deadline)
-                return nil
-            }
-            let first = await group.next()
-            group.cancelAll()
-            return first.flatMap(\.self)
-        }
+        requested: JSONValue,
+        start: Date
+    ) async throws -> Confirmation {
+        let early = await waitForConfirmation(events, id, capability, requested: requested, start: start)
         try Task.checkCancellation()
-        if let notified {
-            return notified
+        if let early {
+            return early
         }
         do {
-            return try await hub.read(id, capability)
+            return try await Confirmation(value: hub.read(id, capability), by: .read)
         } catch let error as DeviceError {
             throw ActionError(code: error.code, message: error.message)
+        }
+    }
+
+    /// Races the notification, the early read-back and the deadline; `nil` when neither confirmed in time.
+    private func waitForConfirmation(
+        _ events: AsyncStream<DeviceEvent>,
+        _ id: DeviceID,
+        _ capability: Capability,
+        requested: JSONValue,
+        start: Date
+    ) async -> Confirmation? {
+        let clock = clock
+        let deadline = start.addingTimeInterval(verifyTimeout)
+        let readAt = readBackAfter < verifyTimeout ? start.addingTimeInterval(readBackAfter) : nil
+        return await withTaskGroup(of: WaitStep.self) { group in
+            group.addTask { await Self.notification(events, id, capability) }
+            group.addTask {
+                try? await clock.sleep(until: deadline)
+                return .expired
+            }
+            if let readAt {
+                group.addTask { await earlyRead(id, capability, requested: requested, at: readAt) }
+            }
+            defer { group.cancelAll() }
+            while let step = await group.next() {
+                switch step {
+                case let .notified(value): return Confirmation(value: value, by: .notification)
+                case let .readMatched(value): return Confirmation(value: value, by: .read)
+                case .readInconclusive: continue
+                case .expired: return nil
+                }
+            }
+            return nil
+        }
+    }
+
+    /// The first `stateChanged` for `id`/`capability`; `.expired` when the stream ends or the task is cancelled.
+    private static func notification(
+        _ events: AsyncStream<DeviceEvent>,
+        _ id: DeviceID,
+        _ capability: Capability
+    ) async -> WaitStep {
+        for await event in events {
+            guard case let .stateChanged(device, changed, value, _, _) = event else { continue }
+            if device == id, changed == capability {
+                return .notified(value)
+            }
+        }
+        return .expired
+    }
+
+    /// Sleeps until `instant`, then reads once: `.readMatched` when the value equals `requested` (loosely).
+    private func earlyRead(
+        _ id: DeviceID,
+        _ capability: Capability,
+        requested: JSONValue,
+        at instant: Date
+    ) async -> WaitStep {
+        do {
+            try await clock.sleep(until: instant)
+            let value = try await hub.read(id, capability)
+            return LooseValue.equal(value, requested) ? .readMatched(value) : .readInconclusive
+        } catch {
+            return .readInconclusive
         }
     }
 
