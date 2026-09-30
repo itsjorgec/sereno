@@ -1,0 +1,223 @@
+// AppRuntime+UIData — Settings, retention, Webhook reconfiguration and Flow list CRUD for FlowUI (slice 6, task
+// 6.6; DESIGN §10). The run and Test APIs are in AppRuntime+UI.swift.
+
+import FlowEngine
+import FlowStore
+import Foundation
+
+// MARK: - Settings
+
+public extension AppRuntime {
+    /// The stored value for a `settings` key, or `nil` (passthrough to `AppDatabase.setting`).
+    func setting(_ key: String) async throws -> JSONValue? {
+        try await requireDatabase().setting(key)
+    }
+
+    /// Writes a `settings` key (passthrough to `AppDatabase.setSetting`).
+    func setSetting(_ key: String, to value: JSONValue) async throws {
+        try await requireDatabase().setSetting(key, to: value)
+    }
+
+    /// The stored home coordinates (Settings › General), or `nil`.
+    func location() async throws -> (latitude: Double, longitude: Double)? {
+        try await requireDatabase().location()
+    }
+
+    /// Stores the home coordinates and re-registers the Flows that have a solar schedule, so a trigger that
+    /// was refused for want of a location starts working and the scheduler recomputes (ADR 0024).
+    /// - Throws: ``AppRuntimeUIError/invalidValue(_:)`` outside latitude −90…90, longitude −180…180.
+    func setLocation(latitude: Double, longitude: Double) async throws {
+        guard latitude.isFinite, (-90 ... 90).contains(latitude) else {
+            throw AppRuntimeUIError.invalidValue("Latitude must be between -90 and 90.")
+        }
+        guard longitude.isFinite, (-180 ... 180).contains(longitude) else {
+            throw AppRuntimeUIError.invalidValue("Longitude must be between -180 and 180.")
+        }
+        try await requireDatabase().setLocation(latitude: latitude, longitude: longitude)
+        await locationChanged()
+    }
+
+    /// Forgets the home coordinates (both keys become `null`, which `location()` reads as "not set").
+    func clearLocation() async throws {
+        let database = try requireDatabase()
+        try await database.setSetting(SettingsKey.latitude, to: .null)
+        try await database.setSetting(SettingsKey.longitude, to: .null)
+        await locationChanged()
+    }
+
+    /// Runs executing at once (Settings › Advanced). Setting it takes effect at the next launch: the coordinator's
+    /// limiter is sized when the runtime starts.
+    func maxConcurrentRuns() async throws -> Int {
+        try await requireDatabase().maxConcurrentRuns()
+    }
+
+    func setMaxConcurrentRuns(_ value: Int) async throws {
+        try await setPositive(SettingsKey.maxConcurrentRuns, value, "Concurrent runs")
+    }
+
+    /// Run history older than this many days is pruned (Settings › Advanced).
+    func retentionDays() async throws -> Int {
+        try await requireDatabase().retentionDays()
+    }
+
+    func setRetentionDays(_ value: Int) async throws {
+        try await setPositive(SettingsKey.retentionDays, value, "Retention days")
+    }
+
+    /// Stored payload bytes above which the oldest runs are pruned (Settings › Advanced).
+    func retentionMaxBytes() async throws -> Int {
+        try await requireDatabase().retentionMaxBytes()
+    }
+
+    func setRetentionMaxBytes(_ value: Int) async throws {
+        try await setPositive(SettingsKey.retentionMaxBytes, value, "Retention size")
+    }
+
+    /// "Prune now": applies retention with the stored limits as of the runtime clock.
+    @discardableResult
+    func pruneNow() async throws -> PruneResult {
+        guard let system else { throw AppRuntimeError.notRunning }
+        return try await system.runs.applyRetention(now: clock.now)
+    }
+
+    /// Bytes of stored run payloads, for the size readout (Settings › Advanced).
+    func payloadBytes() async throws -> Int {
+        guard let system else { throw AppRuntimeError.notRunning }
+        return try await system.runs.payloadBytes()
+    }
+
+    private func requireDatabase() throws -> AppDatabase {
+        guard let system else { throw AppRuntimeError.notRunning }
+        return system.database
+    }
+
+    private func setPositive(_ key: String, _ value: Int, _ label: String) async throws {
+        guard value >= 1 else { throw AppRuntimeUIError.invalidValue("\(label) must be at least 1.") }
+        try await requireDatabase().setSetting(key, to: .number(Double(value)))
+    }
+
+    private func locationChanged() async {
+        guard let system else { return }
+        for flow in await (try? system.flows.allFlows()) ?? [] where flow.actions.contains(where: Self.isSolar) {
+            await apply(flow: flow)
+        }
+        await system.scheduler.wake()
+    }
+
+    private static func isSolar(_ action: Action) -> Bool {
+        guard action.type == .schedule, let mode = action.config["mode"]?.stringValue else { return false }
+        return mode == "sunrise" || mode == "sunset"
+    }
+}
+
+// MARK: - Webhook server
+
+/// The raw `settings` keys of the Webhook server (DESIGN §10); `SettingsKey` in FlowStore should gain them.
+enum WebhookSettingsKey {
+    static let port = "webhook.port"
+    static let bindLAN = "webhook.bind_lan"
+    static let alwaysOn = "webhook.always_on"
+}
+
+public extension AppRuntime {
+    /// The configuration Settings last stored (`webhook.port`, `webhook.bind_lan`, `webhook.always_on`) over the
+    /// launch configuration's values and limits; the launch configuration itself when nothing is stored or the
+    /// runtime is stopped. Until `start()` folds this in, the App calls
+    /// `reconfigureWebhook(loadWebhookConfiguration())`
+    /// after `start()`.
+    func loadWebhookConfiguration() async -> WebhookServerConfiguration {
+        var result = configuration.webhook
+        guard let database = system?.database else { return result }
+        if let port = await (try? database.setting(WebhookSettingsKey.port))?.intValue,
+           let valid = UInt16(exactly: port)
+        {
+            result.port = valid
+        }
+        if let bind = await (try? database.setting(WebhookSettingsKey.bindLAN))?.boolValue {
+            result.bindLAN = bind
+        }
+        if let always = await (try? database.setting(WebhookSettingsKey.alwaysOn))?.boolValue {
+            result.alwaysOn = always
+        }
+        return result
+    }
+
+    /// Settings › Webhook server: stores port, LAN and always-on, then restarts the listener on the new
+    /// configuration with every registration kept (see `WebhookServer.reconfigure(_:)`). A stopped runtime
+    /// ignores the call. A store failure is logged; the listener is reconfigured regardless.
+    func reconfigureWebhook(_ configuration: WebhookServerConfiguration) async {
+        guard let system else { return }
+        do {
+            try await system.database.setSetting(WebhookSettingsKey.port, to: .number(Double(configuration.port)))
+            try await system.database.setSetting(WebhookSettingsKey.bindLAN, to: .bool(configuration.bindLAN))
+            try await system.database.setSetting(WebhookSettingsKey.alwaysOn, to: .bool(configuration.alwaysOn))
+        } catch {
+            Self.logger.error("webhook settings not stored: \(String(describing: error), privacy: .public)")
+        }
+        await system.webhook.reconfigure(configuration)
+    }
+}
+
+// MARK: - Flow list
+
+public extension AppRuntime {
+    /// A new, empty, disabled Flow named `name` (blank becomes "Untitled Flow") with a slug derived from it and
+    /// made unique among the stored Flows; saved and known to the runtime.
+    @discardableResult
+    func createFlow(name: String) async throws -> Flow {
+        guard let system else { throw AppRuntimeError.notRunning }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = trimmed.isEmpty ? "Untitled Flow" : trimmed
+        let taken = try await system.flows.allFlows().map(\.slug)
+        let flow = Flow(slug: Slug.derive(from: title).uniqued(against: taken), name: title, enabled: false)
+        let saved = try await system.flows.save(flow, at: clock.now)
+        await apply(flow: saved)
+        return saved
+    }
+
+    /// Deletes the Flow with its actions, edges, versions and runs, and unregisters its triggers.
+    func deleteFlow(id: FlowID) async throws {
+        guard let system else { throw AppRuntimeError.notRunning }
+        guard try await system.flows.delete(id: id) else { throw AppRuntimeError.flowNotFound(id) }
+        await forget(flowID: id)
+    }
+
+    /// A disabled copy named "Copy of …" with a fresh Flow id, fresh action ids, a unique slug and version 1.
+    /// A copied Webhook trigger keeps its `path`, so enabling the copy reports `duplicate_path` until one of
+    /// them is changed.
+    @discardableResult
+    func duplicateFlow(id: FlowID) async throws -> Flow {
+        guard let system else { throw AppRuntimeError.notRunning }
+        guard var copy = try await system.flows.flow(id: id) else { throw AppRuntimeError.flowNotFound(id) }
+        let taken = try await system.flows.allFlows().map(\.slug)
+        copy.id = FlowID()
+        copy.name = "Copy of " + copy.name
+        copy.slug = Slug.derive(from: copy.name).uniqued(against: taken)
+        copy.enabled = false
+        copy.version = 1
+        copy.createdAt = nil
+        copy.updatedAt = nil
+        copy.actions = copy.actions.map { action in
+            var fresh = action
+            fresh.id = ActionID()
+            return fresh
+        }
+        let saved = try await system.flows.save(copy, at: clock.now)
+        await apply(flow: saved)
+        return saved
+    }
+
+    /// Changes the display name only; the slug stays, so `send_to_flow` targets and webhook credential names keep
+    /// working. A blank name is refused.
+    @discardableResult
+    func renameFlow(id: FlowID, name: String) async throws -> Flow {
+        guard let system else { throw AppRuntimeError.notRunning }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw AppRuntimeUIError.invalidValue("A Flow needs a name.") }
+        guard var flow = try await system.flows.flow(id: id) else { throw AppRuntimeError.flowNotFound(id) }
+        flow.name = trimmed
+        let saved = try await system.flows.save(flow, at: clock.now)
+        await apply(flow: saved)
+        return saved
+    }
+}

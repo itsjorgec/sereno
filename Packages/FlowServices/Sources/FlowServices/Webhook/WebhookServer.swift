@@ -21,7 +21,13 @@ public actor WebhookServer {
 
     let secrets: any SecretStore
     let clock: any SchedulerClock
-    let configuration: WebhookServerConfiguration
+    /// The listener's settings; replaced by ``reconfigure(_:)``. Behind a lock so the nonisolated connection
+    /// code reads it without hopping onto the actor (same precedent as the adapter's `EventFanOut`).
+    public nonisolated var configuration: WebhookServerConfiguration {
+        configurationLock.withLock { $0 }
+    }
+
+    private nonisolated let configurationLock: OSAllocatedUnfairLock<WebhookServerConfiguration>
     let handler: @Sendable (WebhookFire) async -> WebhookOutcome
     let queue = DispatchQueue(label: "sereno.services.webhook")
 
@@ -43,7 +49,7 @@ public actor WebhookServer {
     ) {
         self.secrets = secrets
         self.clock = clock
-        self.configuration = configuration
+        configurationLock = OSAllocatedUnfairLock(initialState: configuration)
         self.handler = handler
     }
 
@@ -151,6 +157,19 @@ public actor WebhookServer {
         connections = [:]
         state = .stopped
         resumeStartWaiters()
+    }
+
+    /// Applies new settings (Settings › Webhook server, DESIGN §10): stops the listener and closes its
+    /// connections, swaps the configuration, keeps every registration, and starts again when the listener was
+    /// up or starting, is now `alwaysOn`, or has registrations to serve. A port that cannot be bound shows in
+    /// ``state`` as `.failed`; a later `reconfigure` retries.
+    public func reconfigure(_ new: WebhookServerConfiguration) async {
+        let wasUp = listener != nil
+        stop()
+        configurationLock.withLock { $0 = new }
+        if wasUp || new.alwaysOn || !routes.isEmpty {
+            await start()
+        }
     }
 
     private var isListening: Bool {
