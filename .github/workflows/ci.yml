@@ -68,6 +68,10 @@ jobs:
         working-directory: Packages/${{ matrix.package }}
         run: swift test --parallel
 
+      - name: Template parser coverage gate (ADR 0022)
+        if: matrix.package == 'FlowEngine'
+        run: scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEngine/Template
+
   app:
     name: app (Catalyst, unsigned)
     runs-on: macos-26
