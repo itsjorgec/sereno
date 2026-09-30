@@ -1,0 +1,75 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "lamp_notify",
+    "name": "Lamp changed \u2192 notify",
+    "description": "Slice 5 end-to-end check: a HomeKit lamp toggling sends a local notification.",
+    "tags": [
+      "e2e"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "lamp_changed",
+      "type": "device_event",
+      "name": "Lamp changed",
+      "config": {
+        "device_id": "$device.lamp",
+        "capability": "on_off",
+        "condition": "changed",
+        "debounce_ms": 0,
+        "only_if_changed": true,
+        "on_error": "stop",
+        "timeout_seconds": 30
+      },
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "notes": "Fires on every on/off change of the mapped lamp."
+    },
+    {
+      "slug": "say_it",
+      "type": "notify",
+      "name": "Say it",
+      "config": {
+        "channel": "macos",
+        "title": "{{ trigger.device.name }} is now {{ trigger.value }}",
+        "body": "Was {{ trigger.previous_value }} \u00b7 {{ trigger.changed_at }}",
+        "sound": "default",
+        "on_error": "stop",
+        "timeout_seconds": 30
+      },
+      "position": {
+        "x": 0,
+        "y": 140
+      },
+      "notes": "Local macOS notification (PRD \u00a77.2 A7)."
+    }
+  ],
+  "edges": [
+    {
+      "from": "lamp_changed",
+      "port": "default",
+      "to": "say_it"
+    }
+  ],
+  "device_refs": {
+    "lamp": {
+      "type": "light",
+      "capabilities": [
+        "on_off",
+        "brightness"
+      ],
+      "hint": "Living Room Lamp"
+    }
+  },
+  "credential_refs": [],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

@@ -75,3 +75,10 @@ the FlowEngine runner tests load. Each one exercises one rule from ADR 0023, and
 ```
 python3 scripts/flow-fixtures.py check Fixtures/runner/*.flow.json
 ```
+
+## End-to-end fixtures
+
+- **`e2e/lamp-notify.flow.json`** — the slice-5 acceptance Flow: a Device Event on a mapped lamp
+  (`$device.lamp`, `on_off` changed) → Notify. Run it against a real Home with
+  `open -n <Sereno.app> --args --runtime-console --run-fixture Fixtures/e2e/lamp-notify.flow.json --map-device lamp=<device id>`
+  (launch through `open`; a shell-exec'd Catalyst app is blocked by TCC, see PLAN "Open items surfaced in slice 4").
