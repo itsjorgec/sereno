@@ -244,9 +244,52 @@ struct RunnerEdgeCaseTests {
         await box.set(harness.coordinator)
         let flow = Build.chain("halt", [Build.action("stopper", .notify), Build.transform("after", [:])])
         let outcome = try await harness.run(flow)
-        #expect(await harness.executions(outcome.run.id, "stopper").first?.status == .succeeded)
+        // The executor's result and the cancelled timeout sleeper race; either way nothing further runs.
+        let status = try #require(await harness.executions(outcome.run.id, "stopper").first?.status)
+        #expect([.succeeded, .cancelled].contains(status))
         #expect(await harness.executions(outcome.run.id, "after").isEmpty)
         #expect(outcome.run.status == .aborted)
+    }
+
+    @Test("Delay is exempt from timeout_seconds: a 5m delay with the default 30 s completes (PRD §7.2 A5)")
+    func delayIgnoresTimeout() async throws {
+        let harness = RunnerHarness { $0.register(HangingExecutor(), for: .httpRequest) }
+        let flow = Build.chain(
+            "long",
+            [Build.action("wait", .delay, ["duration": "5m"]), Build.transform("after", [:])]
+        )
+        let id = try await harness.start(flow)
+        await harness.clock.waitForSleeper(deadline: harness.at(300))
+        #expect(await harness.clock.sleeperDeadlines == [harness.at(300)])
+        await harness.clock.advance(by: 31)
+        #expect(await harness.coordinator.outcome(of: id) == nil)
+        await harness.clock.advance(to: harness.at(300))
+        let outcome = try #require(await harness.coordinator.completion(of: id))
+        #expect(outcome.run.status == .succeeded)
+        #expect(await harness.output(id, "wait")?["delayed_ms"] == 300_000)
+
+        let hangs = Build.chain("hangs", [Build.action("fetch", .httpRequest)])
+        let other = try await harness.start(hangs)
+        await harness.clock.waitForSleeper(deadline: harness.at(330))
+        await harness.clock.advance(by: 30)
+        #expect(try #require(await harness.coordinator.completion(of: other)).run.error?.code == "timeout")
+    }
+
+    @Test("The coordinator keeps the latest 512 completed outcomes and forgets the oldest")
+    func outcomeCache() async throws {
+        let harness = RunnerHarness()
+        let flow = Flow(slug: "tiny", name: "Tiny", actions: [Build.trigger()])
+        var ids: [RunID] = []
+        for _ in 0 ... RunCoordinator.maxRetainedOutcomes {
+            try await ids.append(harness.run(flow).run.id)
+        }
+        #expect(ids.count == 513)
+        #expect(await harness.coordinator.outcome(of: ids[0]) == nil)
+        #expect(await harness.coordinator.completion(of: ids[0]) == nil)
+        for id in ids.dropFirst() {
+            #expect(await harness.coordinator.outcome(of: id) != nil)
+        }
+        #expect(await harness.store.run(ids[0])?.status == .succeeded)
     }
 
     @Test("Execution ids wrap a UUID and describe themselves as it; the flow provider looks up and removes")
