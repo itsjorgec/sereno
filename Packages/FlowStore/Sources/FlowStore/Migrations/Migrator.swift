@@ -9,7 +9,7 @@ import GRDB
 /// destroy the sensor history that is the whole point of the store (PRD §2.3 goal 3).
 public enum SchemaMigrator {
     /// The version of the newest migration in this build. Equal to ``FlowStore/schemaVersion``.
-    public static let latestVersion = 2
+    public static let latestVersion = 3
 
     /// The migrator applied by ``AppDatabase/open(at:)`` and ``AppDatabase/inMemory()``.
     public static let migrator: DatabaseMigrator = {
@@ -22,6 +22,11 @@ public enum SchemaMigrator {
         }
         migrator.registerMigration("v002_run_tree") { db in
             for statement in V002RunTree.statements {
+                try db.execute(sql: statement)
+            }
+        }
+        migrator.registerMigration("v003_credential_metadata") { db in
+            for statement in V003CredentialMetadata.statements {
                 try db.execute(sql: statement)
             }
         }
