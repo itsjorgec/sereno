@@ -30,7 +30,7 @@
     /// - `nodeFrame` reports the renderer's current frame for a node (after moves).
     @MainActor
     public protocol CanvasRenderer: AnyObject {
-        /// Stable id used by `--perf-canvas <id>` and the report: `layers` or `drawn`.
+        /// Stable id used by `--perf-canvas <id>` and the report (`layers`).
         static var identifier: String { get }
         static var displayName: String { get }
 
@@ -46,10 +46,11 @@
         func nodeFrame(_ slug: Slug) -> CGRect?
     }
 
-    /// The renderers under test, by id.
+    /// The renderers the harness can drive, by id. ADR 0015 (decided 2026-09-30) kept the layer tree; the
+    /// single-drawn-layer prototype was deleted after measurement.
     @MainActor
     public enum CanvasRenderers {
-        public static let all: [any CanvasRenderer.Type] = [LayerTreeRenderer.self, DrawnLayerRenderer.self]
+        public static let all: [any CanvasRenderer.Type] = [LayerTreeRenderer.self]
 
         public static func make(identifier: String, scene: CanvasScene) -> (any CanvasRenderer)? {
             all.first { $0.identifier == identifier }.map { $0.init(scene: scene) }

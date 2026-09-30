@@ -1,38 +1,99 @@
 # 0015. Canvas rendering strategy
 
-- Status: Proposed
-- Date: 2026-09-19
-- Deciders: Jorge (author)
+- Status: Accepted
+- Date: 2026-09-19 (proposed); decided 2026-09-30
+- Deciders: Jorge (author); orchestrator (Claude Fable 5.1) from the slice-2 prototypes
 - PRD: §18 Q2, §11.11
 
 ## Context
 
-§11.11 sets hard performance targets: 120 Hz-smooth pan/zoom with 500 nodes and 800 edges on an M-series Mac, hit-testing under 1 ms, and first paint of a 100-node Flow under 100 ms. It states the canvas is a `UIView` embedded via `UIViewRepresentable` (SwiftUI is used for inspector/sidebar/overlays only) and explicitly warns: "Do not render 500 nodes as SwiftUI views." Two rendering approaches are named: `CALayer`-per-node, or a Metal/Core Graphics-drawn layer for edges. §18 Q2 restates this as open, to be prototyped both ways in week 1 of Phase 1 against the perf fixture.
+§11.11 sets hard performance targets: 120 Hz-smooth pan/zoom with 500 nodes and 800 edges on an M-series Mac,
+hit-testing under 1 ms, and first paint of a 100-node Flow under 100 ms. It states the canvas is a `UIView`
+embedded via `UIViewRepresentable` (SwiftUI is used for inspector/sidebar/overlays only) and explicitly warns:
+"Do not render 500 nodes as SwiftUI views." Two rendering approaches were named: `CALayer`-per-node, or a
+single custom-drawn layer. §18 Q2 asked for both to be prototyped in week 1 of Phase 1 against the perf
+fixture.
+
+Both were built in Phase 1 slice 2 behind one `CanvasRenderer` protocol over one `CanvasScene`
+(`Packages/FlowUI/Sources/FlowUI/Canvas/`) and measured by the same scripted harness
+(`CanvasPerfDriver`, `scripts/perf-canvas.sh`) against `Fixtures/perf-500x800.flow.json`, three Release runs
+each on an Apple M2 Pro with the built-in 120 Hz display. The numbers and the qualitative comparison are in
+`docs/research/2026-09-30-canvas-rendering-prototype.md`; the raw reports in `docs/research/canvas-perf/`.
 
 ## Decision
 
-Not yet decided. This ADR is a placeholder to be resolved by prototyping both approaches in week 1 of Phase 1 against the perf fixture Flow committed to the repo (§11.11), before the canvas is ported from the Phase 0 mockups (ADR 0013).
+**One `CALayer` per node, one `CAShapeLayer` per edge, pan/zoom by transforming a container layer** — the
+`LayerTreeRenderer` prototype, which stays in the tree as the seed of DESIGN §12 components 1–3
+(`CanvasView`, `NodeLayer`, `EdgeLayer`). The single custom-drawn-layer prototype is deleted.
 
-**Options under consideration** (from §18 Q2 and §11.11):
-- **`CALayer`-per-node** — one Core Animation layer per node; likely simpler hit-testing and per-node animation (status badges, disabled states, live run animation per §11.8).
-- **Single custom-drawn layer** (Metal or Core Graphics) — one layer drawing all nodes/edges directly; likely better raw throughput at high node counts but more custom hit-testing and invalidation logic.
+Measured (median of three runs, 5 s phases at fit zoom, 1200×800 window):
 
-**Criteria that will decide it** (measured against §11.11's targets):
-- Sustained 120 Hz pan/zoom at 500 nodes / 800 edges.
-- Hit-testing latency under 1 ms.
-- First paint of a 100-node Flow under 100 ms.
-- Cost/complexity of redrawing only dirty nodes and caching edge paths, as §11.11 requires.
-- Fit with live run animation (edge flow, node spinners, §11.8) and accessibility requirements (VoiceOver labels on nodes/ports, §11.12).
+| Target (PRD §11.11) | `CALayer` per node | Single drawn layer |
+|---|---|---|
+| Pan, 120 Hz-smooth (≤ 1% frames past 12.5 ms) | 113–115 fps, 1.0–2.3% dropped, p99 12.5–16.7 ms | 112–115 fps, 4.2–6.2% dropped |
+| Zoom, 120 Hz-smooth | 116–117 fps, 0.7–1.2% dropped, p99 12.5 ms | **≈ 72 fps, 53–55% dropped**, p99 26–33 ms |
+| Node drag | 120 fps, 0 dropped | 120 fps, 0 dropped |
+| Hit-test p99 < 1 ms (10 000 points) | 0.054 ms | 0.049 ms |
+| First paint, 100 nodes < 100 ms | 45–57 ms | 56–89 ms |
+| First paint, 500 nodes | 74–87 ms | 41 ms |
+| Resident memory, 500 nodes | +64 MB | +73–76 MB |
+
+Why A over B:
+
+- **Zoom is the discriminating case.** A per-frame Core Graphics redraw of ~380 visible nodes and ~800 edges
+  cannot hold 120 Hz on this fixture: synchronously it costs 25–140 ms a frame (on macOS 27 Catalyst `draw(_:)`
+  only records a display list; rasterisation lands in the main-thread commit), and even with
+  `drawsAsynchronously` the display steps down to ~72 fps for the whole zoom. The layer tree hands zoom to the
+  compositor and re-rasterises text after the gesture settles.
+- **Pan is close on both** and A's residual 1–2% (single missed vsyncs, p99 16.7 ms) is addressable in the
+  real component with level-of-detail below ~35% zoom; B needed greeking just to reach 4–6%.
+- **Live-run animation** (DESIGN §4: a dashed edge moving at 20 pt/s, node spinners) is a `CABasicAnimation`
+  on one layer under A — zero per-frame CPU. Under B it means redrawing the animated edge's bounds every frame,
+  which the implementer could only make affordable by adding overlay layers, i.e. becoming A.
+- **Invalidation** under A is "set one layer's frame, re-path its incident edges"; under B every dirty rect
+  must account for shadows, port labels and cache invalidation, and the performance depends on knowledge
+  (display-list recording vs rasterisation, batched vs per-edge strokes) invisible in the code's shape.
+- **VoiceOver** needs custom `UIAccessibilityElement`s either way; A already ships them.
+- B's advantages — sharper text during the zoom gesture, 41 ms first paint at 500 nodes, ~5 000 fewer layers —
+  do not outweigh failing the zoom target.
+
+Rules the real component inherits from the prototype:
+
+- Implicit `CATransaction` actions stay disabled on every mutation; the only animations are the explicit
+  DESIGN §2.3 ones.
+- Edges are one `CAShapeLayer` each, framed to their bounds (compositor culling), paths cached and rebuilt only
+  when an endpoint moves; hit paths (14 pt stroke) built lazily and cached.
+- Hit-testing uses `CanvasSpatialIndex` over current geometry (ports, then nodes, then edges), never
+  `CALayer.hitTest` (15× slower and ambiguous on port labels).
+- Text `contentsScale` = screen scale × zoom, re-applied ≥ 150 ms after the last zoom change, visible nodes
+  first, in chunks of ~24 per frame.
 
 ## Consequences
 
-None yet — the Phase 0 mockups (§4) are HTML/JS and don't constrain this choice; the SwiftUI canvas port (ADR 0013) depends on it.
+### Positive
+- Every §11.11 target is met or within 1–2% on the fixture, with the simplest invalidation model.
+- Compositor-driven animation, selection and hover cost nothing per frame.
+
+### Negative / risks
+- ~5 100 layers for the perf fixture and +64 MB resident (text backing stores at 2×). Level-of-detail (no text
+  layers below ~35% zoom) and dropping port labels for unconnected ports are the mitigations if real Flows
+  approach the fixture's size; a typical Flow is 10–40 nodes.
+- Text is briefly soft during a zoom gesture until the re-rasterise pass runs.
+- The pan verdict is marginal (1.0–2.3% vs ≤ 1%); the component's implementation must re-run
+  `scripts/perf-canvas.sh` and land level-of-detail if it does not improve.
 
 ## Alternatives considered
 
-See Options above; this ADR exists to record the eventual choice, not to make it.
+- **Single custom-drawn layer (Core Graphics), redrawn per frame** — rejected on the zoom measurement above;
+  prototype deleted, its findings recorded in the research note.
+- **Hybrid: drawn layer translated during pan, redrawn on pan end** — measured by the B implementer, worse than
+  per-frame redraw (17.5% dropped at fit) because the overscanned layer is 2.3× the pixels.
+- **Metal** — not prototyped: the fixture is far below the point where a compositor-driven layer tree runs out,
+  and Metal would forfeit `CATextLayer`, `CAShapeLayer` animation and accessibility for free.
+- **SwiftUI views per node** — excluded by PRD §11.11.
 
 ## Related
 
-- 0013 (Phase 0 mockups this canvas is ported from)
-- §11.11
+- 0013 (Phase 0 mockups the canvas is ported from), 0016 (FlowUI is the only package that may import UIKit)
+- `docs/research/2026-09-30-canvas-rendering-prototype.md`, `docs/research/canvas-perf/*.json`
+- DESIGN §3–§5, §12 components 1–3

@@ -23,11 +23,13 @@ once it has a first release.
   `Flow.renamingAction` rewrites references through the parser. `FlowImporter` rejects a
   document on errors only; warnings import with the Flow disabled.
 - `docs/TEMPLATE.md`: the user-facing language reference (every example run through the engine).
-- Canvas performance work for ADR 0015 (PRD §11.11): a renderer-independent
-  `CanvasScene`/`CanvasViewport`/`CanvasRenderer` contract in FlowUI, the `CALayer`-per-node
-  prototype (`LayerTreeRenderer`), the scripted perf harness (`--perf-canvas <renderer>` launch
-  path, `scripts/perf-canvas.sh`, `CanvasPerfReport` JSON) and an interactive "Canvas prototype"
-  section in the placeholder root view.
+- Canvas rendering decided (ADR 0015, PRD §11.11): both candidates were built behind one
+  `CanvasScene`/`CanvasViewport`/`CanvasRenderer` contract and measured by a scripted harness
+  (`--perf-canvas <renderer>` launch path, `scripts/perf-canvas.sh`, `CanvasPerfReport` JSON,
+  reports under `docs/research/canvas-perf/`). The `CALayer`-per-node `LayerTreeRenderer` stays as
+  the seed of the canvas components; the single custom-drawn-layer prototype was deleted after
+  measurement (`docs/research/2026-09-30-canvas-rendering-prototype.md`). The placeholder root
+  view has an interactive "Canvas prototype" section.
 
 ### Changed
 

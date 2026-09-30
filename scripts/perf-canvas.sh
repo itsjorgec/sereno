@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the PRD 11.11 canvas performance harness (ADR 0015) against the rendering prototypes.
+# Run the PRD 11.11 canvas performance harness (ADR 0015) against the canvas renderer(s).
 #
 #   scripts/perf-canvas.sh [--renderer layers|drawn|both] [--runs N] [--configuration Debug|Release]
 #                          [--seconds N] [--out-dir DIR] [--interactive [--renderer id]] [--no-build]
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-renderer="both"
+renderer="layers"
 runs=3
 configuration="Release"
 seconds=5
@@ -22,7 +22,8 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/perf-canvas.sh [options]
 
-  --renderer <id>         layers, drawn or both (default both). With --interactive, a single id.
+  --renderer <id>         Renderer id from CanvasRenderers (default layers). "both" is kept for
+                          re-running an ADR 0015-style comparison when a second renderer exists.
   --runs <N>              Runs per renderer (default 3).
   --configuration <cfg>   Debug or Release (default Release).
   --seconds <N>           Seconds per pan/zoom phase (default 5).
@@ -55,7 +56,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-case "$renderer" in layers | drawn | both) ;; *) die "--renderer must be layers, drawn or both" ;; esac
+case "$renderer" in layers | drawn | both) ;; *) die "--renderer must be a renderer id (layers) or both" ;; esac
 case "$configuration" in Debug | Release) ;; *) die "--configuration must be Debug or Release" ;; esac
 case "$runs" in '' | *[!0-9]* | 0) die "--runs must be a positive integer" ;; esac
 case "$seconds" in '' | *[!0-9.]*) die "--seconds must be a positive number" ;; esac
