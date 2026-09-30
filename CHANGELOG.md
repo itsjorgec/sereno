@@ -8,6 +8,28 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — Phase 1 slice 4 (2026-09-30)
+
+- `HomeKitAdapter` (ADR 0025): a `@MainActor` bridge owns `HMHomeManager` and every HomeKit delegate; the
+  actor drives a pure `HomeKitSession` state machine and `HomeKitStateTracker`, enumerates every home,
+  subscribes to characteristic notifications, tracks reachability, re-subscribes on reload and wake,
+  reconciles missed transitions by diff, and maps HomeKit errors to `DeviceError`. Verified read-only on a
+  real Home (2 homes, 63 accessories → 90 devices, 214 subscriptions).
+- `HomeKitMapping`: complete HAP service and characteristic tables, value normalisation both ways
+  (mireds/kelvin, HAP enums, `{h, s, b}` colour), `custom(UUID)` for every unmapped readable characteristic,
+  informational services hidden. `HomeKitHealth` snapshot for the health pill and Settings › HomeKit.
+- Device Event trigger (`DeviceEventSource`: seven conditions, debounce, `only_if_changed`, reconcile) and
+  Device Action executor (write, verify by notification or read-back within 5 s, `verified` flag,
+  `latency_ms`), both tested on the simulated backend with a manual clock.
+- `--homekit-probe` diagnostics mode (read-only by default; a confirmed write path behind
+  `--homekit-probe-allow-write` for checkpoint (d)), `scripts/homekit-probe.sh`, and the PRD §3 C3
+  `HMAccessorySetupManager` spike button.
+
+### Fixed
+
+- A Catalyst app exec'd directly from a shell is attributed by TCC to the terminal and aborts on its first
+  HomeKit access; every script now launches the app through LaunchServices.
+
 ### Added — Phase 1 slice 3 (2026-09-30)
 
 - Runner (ADR 0023): `RunCoordinator`, one `FlowRunner` actor per Flow, a global limiter of 8 concurrent
