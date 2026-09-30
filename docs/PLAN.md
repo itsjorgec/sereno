@@ -157,14 +157,14 @@ ActionExecutor}.swift`, `FlowEngine/Config/ActionConfig.swift`.
 | 3.2 | Runner (after 3.1): `RunCoordinator`, `FlowRunner` actor per Flow, `RunLimiter` (8), context assembly, error/retry/timeout/cancellation per ADR 0023, executors for Condition, Transform, Delay, Send to Flow; tests over the sample Flow with fake executors and `InMemoryRunStore` | Opus | `p1/runner` | `Packages/FlowEngine/Sources/FlowEngine/Runtime/**` (new files), `Executors/**`, tests | ☐ |
 | 3.3 | `Scheduler` actor: `CronExpression` parser (100% gate), interval, daily_at, `SolarCalculator` (NOAA), time zone and DST rules, `days_of_week`, catch-up, `SchedulerClock` with `ManualClock` tests | Opus | `p1/scheduler` | `Packages/FlowEngine/Sources/FlowEngine/Schedule/**`, tests, `.github/workflows/ci.yml` (gate path) | ◐ spawned 2026-09-30 |
 | 3.4 | FlowStore: `FlowRepository` (save/load Flows, `flow_versions` keep 50), `RunRepository: RunStore` (records, runs-drawer queries, `markInterruptedRuns`, retention 30 d / 500 MB, 256 KB truncation marker), `StoreExecutor` (insert/upsert with `key_fields` unique index), migration v002 if needed, schema fixture updated | Opus | `p1/flowstore-records` | `Packages/FlowStore/**` | ◐ spawned 2026-09-30 |
-| 3.5 | `JSONValue` decoder depth cap (64) with tests; `Fixtures/runner/*.flow.json` (fan-out, fan-in, condition branches, error port, retry) with `scripts/flow-fixtures.py check`; README status | Sonnet | `p1/runtime-fixtures` | `Packages/FlowEngine/Sources/FlowEngine/JSON/JSONValue.swift`, `Packages/FlowEngine/Tests/FlowEngineTests/JSONValueTests.swift`, `Fixtures/runner/**`, `Fixtures/README.md`, `README.md` | ◐ spawned 2026-09-30 |
+| 3.5 | `JSONValue` decoder depth cap (64) with tests; `Fixtures/runner/*.flow.json` (fan-out, fan-in, condition branches, error port, retry) with `scripts/flow-fixtures.py check`; README status | Sonnet | `p1/runtime-fixtures` | `Packages/FlowEngine/Sources/FlowEngine/JSON/JSONValue.swift`, `Packages/FlowEngine/Tests/FlowEngineTests/JSONValueTests.swift`, `Fixtures/runner/**`, `Fixtures/README.md`, `README.md` | ☑ merged 2026-09-30; depth cap 64 (10 tests); 10 runner fixtures |
 | 3.6 | Security review (timeouts, retry bounds, depth, truncation, placeholders never resolved outside sending executors), final review of every branch, merges `--no-ff`, CI steps locally, CHANGELOG, slice report | Fable | main | — | ☐ |
 
 Dependencies: 3.2 starts when 3.1 merges; everything else runs in parallel from the start.
 
 ### Open items surfaced in slice 2 (for the checkpoint (c) report)
 
-- Security follow-up (orchestrator review of 2.1): `JSONValue.init(from:)` decodes recursively with no depth
+- ~~Security follow-up~~ Resolved 2026-09-30 (task 3.5, `JSONValue.maxDecodingDepth = 64`): `JSONValue.init(from:)` decoded recursively with no depth
   cap. The template engine's own recursion is bounded (ADR 0022 §1), but `parse_json` and, in slice 5, the HTTP
   action's response parsing hand untrusted text to `JSONDecoder`; a pathological `[[[[…]]]]` could overflow the
   stack. Fix in slice 3 alongside the runner: a depth cap (e.g. 64) in the `JSONValue` decoder, with a test.

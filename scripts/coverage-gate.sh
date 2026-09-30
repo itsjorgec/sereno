@@ -59,7 +59,10 @@ cd "$package"
 package_dir="$(pwd -P)"
 
 if [[ $skip_test -eq 0 ]]; then
-  swift test --enable-code-coverage
+  # --no-parallel: LLVM profile counters are not atomic, and Swift Testing runs suites concurrently; a hot
+  # loop racing another test skews the derived branch counters and lines flicker between covered and
+  # missed. Serial runs give exact counts (observed 2026-09-30 on the template lexer).
+  swift test --enable-code-coverage --no-parallel
 fi
 
 bin_dir="$(swift build --show-bin-path)"

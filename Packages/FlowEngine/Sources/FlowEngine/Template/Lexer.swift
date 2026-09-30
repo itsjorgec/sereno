@@ -33,16 +33,15 @@ struct Lexer {
     /// Every token of the expression, the last one always `.end` (ADR 0022 §1).
     mutating func tokenize() throws(TemplateError) -> [Token] {
         var tokens: [Token] = []
-        while true {
-            skipWhitespace()
-            guard position < units.count else { return try tokens + [endOfSource()] }
-            if isAtClose {
-                tokens.append(Token(kind: .end, range: range(position, position + 2)))
-                position += 2
-                return tokens
-            }
+        skipWhitespace()
+        while position < units.count, !isAtClose {
             try tokens.append(nextToken())
+            skipWhitespace()
         }
+        guard position < units.count else { return try tokens + [endOfSource()] }
+        tokens.append(Token(kind: .end, range: range(position, position + 2)))
+        position += 2
+        return tokens
     }
 
     // MARK: - Tokens
