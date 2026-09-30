@@ -1,0 +1,270 @@
+// Buttons — primary, secondary, text and icon buttons (DESIGN §2.5, D-29). Never the platform's push-button
+// chrome: each is a `ButtonStyle` over a plain button.
+
+import SwiftUI
+
+/// Height class of a shared control: 28 pt in toolbars and footers, 22 pt inside dense panels (DESIGN §2.5).
+public enum ControlDensity: Sendable, Hashable {
+    case regular
+    case dense
+
+    public var height: CGFloat {
+        switch self {
+        case .regular: DesignTokens.Metrics.rowHeight
+        case .dense: 22
+        }
+    }
+}
+
+/// `accentSoft` as a view, so it can follow the environment's colour scheme.
+struct AccentSoftFill: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        DesignTokens.Colors.accentSoft(for: colorScheme)
+    }
+}
+
+/// Shared chrome of the text-bearing button styles: hover and pressed overlays, disabled dimming.
+private struct ButtonChrome<Background: View>: View {
+    let configuration: ButtonStyleConfiguration
+    let density: ControlDensity
+    let foreground: Color
+    let background: Background
+    let hoverFill: Color
+    let border: Color?
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    var body: some View {
+        configuration.label
+            .font(DesignTokens.Typography.ui(
+                DesignTokens.Typography.fsMD,
+                weight: DesignTokens.Typography.weightMedium
+            ))
+            .foregroundStyle(foreground)
+            .padding(.horizontal, DesignTokens.Spacing.sp3)
+            .frame(minHeight: density.height)
+            .background(background)
+            .background(hovering && isEnabled ? hoverFill : .clear)
+            .overlay {
+                if let border {
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.control).strokeBorder(border, lineWidth: 1)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+            .contentShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
+            .onHover { hovering = $0 }
+            .tokenAnimation(DesignTokens.Motion.fast, value: hovering)
+    }
+}
+
+/// `accent` fill, `textOnAccent` label.
+public struct PrimaryButtonStyle: ButtonStyle {
+    public var density: ControlDensity
+    public init(density: ControlDensity = .regular) {
+        self.density = density
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        ButtonChrome(
+            configuration: configuration, density: density, foreground: DesignTokens.Colors.textOnAccent,
+            background: DesignTokens.Colors.accent, hoverFill: DesignTokens.Colors.textPrimary.opacity(0.12),
+            border: nil
+        )
+    }
+}
+
+/// `surfaceRaised` with a `border` hairline.
+public struct SecondaryButtonStyle: ButtonStyle {
+    public var density: ControlDensity
+    public init(density: ControlDensity = .regular) {
+        self.density = density
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        ButtonChrome(
+            configuration: configuration, density: density, foreground: DesignTokens.Colors.textPrimary,
+            background: DesignTokens.Colors.surfaceRaised, hoverFill: DesignTokens.Colors.surfaceHover,
+            border: DesignTokens.Colors.border
+        )
+    }
+}
+
+/// Accent text, no border, `surfaceHover` on hover (Copy JSON, Raw JSON, + Add key).
+public struct TextButtonStyle: ButtonStyle {
+    public var density: ControlDensity
+    public init(density: ControlDensity = .dense) {
+        self.density = density
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        ButtonChrome(
+            configuration: configuration, density: density, foreground: DesignTokens.Colors.accent,
+            background: Color.clear, hoverFill: DesignTokens.Colors.surfaceHover, border: nil
+        )
+    }
+}
+
+/// A 22–28 pt square, borderless.
+public struct IconButtonStyle: ButtonStyle {
+    public var density: ControlDensity
+    public init(density: ControlDensity = .regular) {
+        self.density = density
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        IconChrome(configuration: configuration, density: density)
+    }
+
+    private struct IconChrome: View {
+        let configuration: ButtonStyleConfiguration
+        let density: ControlDensity
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(DesignTokens.Typography.ui(
+                    DesignTokens.Typography.fsMD,
+                    weight: DesignTokens.Typography.weightMedium
+                ))
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .frame(width: density.height, height: density.height)
+                .background(configuration.isPressed ? DesignTokens.Colors.surfaceActive : hovering && isEnabled
+                    ? DesignTokens.Colors.surfaceHover : .clear)
+                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+                .contentShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+                .opacity(isEnabled ? 1 : 0.45)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// Builds a button label from a title and an optional SF Symbol.
+private struct ButtonLabel: View {
+    let title: String
+    let systemImage: String?
+
+    var body: some View {
+        HStack(spacing: DesignTokens.Spacing.sp1) {
+            if let systemImage {
+                Image(systemName: systemImage)
+            }
+            Text(title).lineLimit(1)
+        }
+    }
+}
+
+public struct PrimaryButton: View {
+    private let title: String
+    private let systemImage: String?
+    private let density: ControlDensity
+    private let action: () -> Void
+
+    public init(
+        _ title: String, systemImage: String? = nil, density: ControlDensity = .regular,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.density = density
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) { ButtonLabel(title: title, systemImage: systemImage) }
+            .buttonStyle(PrimaryButtonStyle(density: density))
+            .accessibilityLabel(title)
+    }
+}
+
+public struct SecondaryButton: View {
+    private let title: String
+    private let systemImage: String?
+    private let density: ControlDensity
+    private let action: () -> Void
+
+    public init(
+        _ title: String, systemImage: String? = nil, density: ControlDensity = .regular,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.density = density
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) { ButtonLabel(title: title, systemImage: systemImage) }
+            .buttonStyle(SecondaryButtonStyle(density: density))
+            .accessibilityLabel(title)
+    }
+}
+
+public struct TextButton: View {
+    private let title: String
+    private let systemImage: String?
+    private let density: ControlDensity
+    private let action: () -> Void
+
+    public init(
+        _ title: String, systemImage: String? = nil, density: ControlDensity = .dense,
+        action: @escaping () -> Void
+    ) {
+        self.title = title
+        self.systemImage = systemImage
+        self.density = density
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) { ButtonLabel(title: title, systemImage: systemImage) }
+            .buttonStyle(TextButtonStyle(density: density))
+            .accessibilityLabel(title)
+    }
+}
+
+public struct IconButton: View {
+    private let systemImage: String
+    private let label: String
+    private let density: ControlDensity
+    private let action: () -> Void
+
+    /// `label` is the accessibility label (and help text); an icon has no visible title.
+    public init(
+        systemImage: String, label: String, density: ControlDensity = .regular, action: @escaping () -> Void
+    ) {
+        self.systemImage = systemImage
+        self.label = label
+        self.density = density
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) { Image(systemName: systemImage) }
+            .buttonStyle(IconButtonStyle(density: density))
+            .accessibilityLabel(label)
+            .help(label)
+    }
+}
+
+#Preview("Buttons") {
+    ControlPreviewPair {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+            HStack {
+                PrimaryButton("Save", systemImage: "checkmark") {}
+                SecondaryButton("Cancel") {}
+                TextButton("Copy JSON") {}
+                IconButton(systemImage: "plus", label: "Add") {}
+                IconButton(systemImage: "xmark", label: "Close", density: .dense) {}
+            }
+            HStack {
+                PrimaryButton("Disabled") {}.disabled(true)
+                PrimaryButton("Dense", density: .dense) {}
+                SecondaryButton("Dense", density: .dense) {}
+            }
+        }
+    }
+}
