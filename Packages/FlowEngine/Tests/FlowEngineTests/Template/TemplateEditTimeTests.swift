@@ -155,6 +155,37 @@ struct TemplateEditTimeTests {
         #expect(indexMessage == "'weather.body.list[5]' is not in the last known output of 'weather'")
     }
 
+    @Test("validate: declared shapes — an \"any\" leaf admits any sub-path; a one-element array is every element")
+    func validateDeclaredShapes() {
+        let declared = TemplateScope(upstream: ["check", "fetch", "shaped"], shapes: [
+            "check": ConditionConfig.declaredOutputShape,
+            "fetch": HTTPRequestConfig.declaredOutputShape,
+            "shaped": ["pair": [["a": 1], ["b": 2]], "label": "text"],
+        ])
+        func kinds(_ source: String) -> [TemplateIssue.Kind] {
+            Template.validate(source, scope: declared).map(\.kind)
+        }
+        let resolved = [
+            "{{ check.result }}",
+            "{{ check.rules[0].passed }}",
+            "{{ check.rules[3].left_value.deep[2].x }}",
+            "{{ fetch.body.main.temp }}",
+            "{{ fetch.headers[\"content-type\"] }}",
+            "{{ fetch.status }}",
+            "{{ shaped.pair[1].b }}",
+        ]
+        for source in resolved {
+            #expect(kinds(source).isEmpty, "\(source)")
+        }
+        #expect(kinds("{{ check.rules[3].nope }}") == [
+            .unknownPath(root: "check", path: [.key("rules"), .index(3), .key("nope")]),
+        ])
+        #expect(kinds("{{ fetch.status.x }}").count == 1, "a type-name leaf other than any is a leaf")
+        #expect(kinds("{{ shaped.pair[2] }}").count == 1, "arrays of two or more keep index checking")
+        #expect(kinds("{{ shaped.pair[1].a }}").count == 1)
+        #expect(kinds("{{ shaped.label.x }}").count == 1, "only the exact string any is a wildcard")
+    }
+
     @Test("validate: an off-path root with a shape gets both warnings; syntax errors are one error issue")
     func validateCombinations() throws {
         var shaped = scope
