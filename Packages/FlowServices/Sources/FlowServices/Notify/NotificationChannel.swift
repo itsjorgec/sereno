@@ -34,6 +34,29 @@ public enum NotificationChannelError: Error, Sendable, Hashable {
     case denied
 }
 
+/// Whether the user has allowed a channel to show notifications (Settings › Notifications, DESIGN §10;
+/// PLAN slice-5 open item: ask at runtime start, not inside the first Notify run).
+public enum NotificationAuthorization: String, Sendable, Hashable, Comparable {
+    /// Recover in System Settings › Notifications › Sereno.
+    case denied
+    /// The system has not asked yet; `requestAuthorization()` shows the prompt.
+    case notDetermined = "not_determined"
+    case authorized
+
+    /// `denied` < `notDetermined` < `authorized`, so `min` over channels is the most restrictive.
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.rank < rhs.rank
+    }
+
+    private var rank: Int {
+        switch self {
+        case .denied: 0
+        case .notDetermined: 1
+        case .authorized: 2
+        }
+    }
+}
+
 /// A delivery channel (PRD §13): `macos` in MVP; `push` and `ios_companion` later.
 public protocol NotificationChannel: Sendable {
     /// The channel id as it appears in the Notify config and the emitted event (`macos`).
@@ -41,6 +64,21 @@ public protocol NotificationChannel: Sendable {
     /// Delivers one notification. Throws when the channel cannot deliver at all (e.g. `notifications_denied`);
     /// returns `delivered: false` when the system accepted the request but did not show it.
     func send(_ content: NotificationContent) async throws -> NotificationReceipt
+    /// The current permission, without prompting. Channels that need no permission return `.authorized`.
+    func authorization() async -> NotificationAuthorization
+    /// Shows the system prompt when the permission is undetermined and returns the outcome; never blocks a
+    /// run — the runtime calls it at start and Settings › Notifications calls it on demand.
+    func requestAuthorization() async -> NotificationAuthorization
+}
+
+public extension NotificationChannel {
+    func authorization() async -> NotificationAuthorization {
+        .authorized
+    }
+
+    func requestAuthorization() async -> NotificationAuthorization {
+        .authorized
+    }
 }
 
 /// A channel that records what it was asked to send — for tests and "Test this action" (D-20: the test

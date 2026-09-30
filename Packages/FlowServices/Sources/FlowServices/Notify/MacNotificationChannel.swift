@@ -22,6 +22,30 @@ import Foundation
 
         public init() {}
 
+        public func authorization() async -> NotificationAuthorization {
+            let settings = await UNUserNotificationCenter.current().notificationSettings()
+            return Self.authorization(from: settings.authorizationStatus)
+        }
+
+        /// Prompts when undetermined (the runtime does this at start when a Flow has a Notify action, so no run
+        /// waits on the dialog; PLAN slice-5 open item), otherwise reports the stored answer.
+        public func requestAuthorization() async -> NotificationAuthorization {
+            let center = UNUserNotificationCenter.current()
+            let current = await center.notificationSettings().authorizationStatus
+            guard current == .notDetermined else { return Self.authorization(from: current) }
+            let granted = await (try? center.requestAuthorization(options: [.alert, .sound])) ?? false
+            return granted ? .authorized : .denied
+        }
+
+        static func authorization(from status: UNAuthorizationStatus) -> NotificationAuthorization {
+            switch status {
+            case .notDetermined: .notDetermined
+            case .denied: .denied
+            case .authorized, .provisional, .ephemeral: .authorized
+            @unknown default: .denied
+            }
+        }
+
         public func send(_ content: NotificationContent) async throws -> NotificationReceipt {
             let center = UNUserNotificationCenter.current()
             let granted = try await center.requestAuthorization(options: [.alert, .sound])

@@ -44,6 +44,21 @@ struct TemplateFilterTests {
         ])
     }
 
+    @Test("filterSignatures mirrors the table: same names, same arity, insertion adds a colon for arguments")
+    func signatures() {
+        let signatures = Template.filterSignatures
+        #expect(Set(signatures.map(\.name)) == Set(Filters.table.keys))
+        #expect(signatures.count == Filters.table.count)
+        for signature in signatures {
+            #expect(signature.arity == Filters.table[signature.name]?.arity, Comment(rawValue: signature.name))
+            #expect(!signature.summary.isEmpty, Comment(rawValue: signature.name))
+            #expect(signature.insertion == (signature.arity.lowerBound == 0 ? signature.name : "\(signature.name): "))
+        }
+        #expect(signatures.first?.name == "default")
+        #expect(signatures.first?.insertion == "default: ")
+        #expect(signatures.first(where: { $0.name == "round" })?.insertion == "round")
+    }
+
     @Test("Every filter except default, json and to_string passes null through")
     func nullInput() {
         let nullPassing = Filters.table.keys.filter { !["default", "json", "to_string"].contains($0) }

@@ -9,6 +9,13 @@ public struct TemplateReference: Sendable, Hashable {
     public var path: [PathKey]
     /// The UTF-16 range of the whole path; it starts at the root identifier.
     public var range: SourceRange
+
+    /// Creates a reference (the parser builds them; FlowUI tests and pill fixtures need this too).
+    public init(root: String, path: [PathKey], range: SourceRange) {
+        self.root = root
+        self.path = path
+        self.range = range
+    }
 }
 
 /// What a template may refer to at one action (ADR 0022 §6): upstream slugs, the Flow's other slugs, the
@@ -65,6 +72,14 @@ public struct TemplateIssue: Sendable, Hashable {
     public var range: SourceRange
     /// A human-readable explanation (identifiers only, never values; ADR 0022 §7).
     public var message: String
+
+    /// Creates an issue (validation builds them; FlowUI tests and banner fixtures need this too).
+    public init(kind: Kind, severity: Severity, range: SourceRange, message: String) {
+        self.kind = kind
+        self.severity = severity
+        self.range = range
+        self.message = message
+    }
 }
 
 public extension Template {

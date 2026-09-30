@@ -3,7 +3,8 @@
 > **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is merged and
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
 > day ("go"). Slices 3 and 4 merged and checkpoint (d) passed 2026-09-30 (first real write verified). Slice 5
-> merged the same day with an end-to-end run on Jorge's Home (this file, "Phase 1 — slice 5"). Slice 6 (the UI) is next. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> merged the same day with an end-to-end run on Jorge's Home. Slice 6 (the UI) started 2026-09-30 (this file,
+> "Phase 1 — slice 6"; ADR 0027). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
@@ -198,6 +199,41 @@ protocol seams (`SecretStore`, `NotificationChannel`, `HTTPTransport`), the Webh
 | 5.5 | Security review (send-time-only secrets, redaction, TLS, listener caps, loopback default), final review, merges, CI steps locally, CHANGELOG, README layout; end-to-end run on Jorge's Home (Lamp changed → Notify) | Fable | main | — | ☑ 2026-09-30: security sweep clean; 651 tests green across six packages; gate 100%; **end-to-end passed on Jorge's Home** — Living Room lamp toggled → Device Event → Notify shown, run `succeeded` in 9 ms (the first run timed out at 39 s waiting on the notification-permission dialog, see open items) |
 
 Dependencies: 5.4 after 5.1–5.3; the rest in parallel from the start.
+
+## Phase 1 — slice 6: the UI (DESIGN §12, 33 components)
+
+Started 2026-09-30 after slice 5 (Jorge: keep the plan order). Design: ADR 0027 — `AppShellView(runtime:)`,
+`EditorDocument` as the single writer of a `Flow` value (snapshot undo, autosave 1 s → `FlowRepository.save`
+→ `AppRuntime.apply`), the runtime as the one seam, and `CanvasHost` (`Canvas/CanvasContract.swift`) between
+the UIKit canvas and the document. Three waves; the orchestrator integrates and reviews between waves.
+Location settings per Jorge (2026-09-30): time-zone prefill + manual fields + "Use my location" (CoreLocation).
+Binding from ADR 0015: level-of-detail below 35% zoom and a `scripts/perf-canvas.sh --runs 3` re-measure
+recorded in `docs/research/`.
+
+Shared rules for every row: files listed are exclusive to that task; `Packages/FlowUI/Package.swift`,
+`App/project.yml` and the lint configs are orchestrator-only unless a row names them; UIKit code under
+`#if canImport(UIKit)`; logic that can be UIKit-free is, and is tested by `swift test` on macOS; every view
+gets a `#Preview`; DESIGN tokens only (`DesignTokens`, `CanvasPalette`), never literal colours or sizes.
+
+**Wave 1** (parallel from the start):
+
+| # | Task | Model | Branch | Files | Status |
+|---|------|-------|--------|-------|--------|
+| 6.0 | ADR 0027; `CanvasContract.swift` (`CanvasHost`, `CanvasRunOverlay`, `CanvasOptions`, `CanvasPortRef`); `Template.filterSignatures` + public `TemplateReference`/`TemplateIssue` inits; `AppRuntime.events()` over `RuntimeEventBus`, `database`/`credentialRepository`/`secretStore`/`userTables` exposures, `NotificationChannel` authorization API + request at `start()`; this table | Fable | main | `docs/adr/0027…`, `Packages/FlowUI/Sources/FlowUI/Canvas/CanvasContract.swift`, `Packages/FlowEngine/Sources/FlowEngine/Template/{FilterSignatures,TemplateValidation}.swift`, `Packages/FlowServices/Sources/FlowServices/{Runtime/AppRuntime,Runtime/RuntimeEventBus,Notify/NotificationChannel,Notify/MacNotificationChannel}.swift` | ☑ 2026-09-30 |
+| 6.1 | App shell + models: `AppModel`, `EditorDocument` (undo stack with 500 ms coalescing, `UndoManager` bridge, validation, autosave, clipboard D-09, `CanvasHost` conformance, palette/insert handling with D-10 cascade), `FlowsModel`; `AppShellView` (toolbar #12, sidebar #13 incl. Flows list/search/sort/tags/status dots/context menu, main-area switch, inspector slot, drawer slot, D-28 `ResizeHandle`, `ui.*` persistence, ⌘1/⌘2/⌘J/⌘N/⌘S/⌘R key commands), `CanvasPlaceholder` until 6.2 lands, `FirstLaunch` (#33) permission sheet + sleep banner; App `ContentView` hosts `AppShellView(runtime:)` | Opus | `p1/ui-shell` | `Packages/FlowUI/Sources/FlowUI/App/**`, `Packages/FlowUI/Sources/FlowUI/Shell/**`, `Packages/FlowUI/Sources/FlowUI/RootView.swift` (delete; move the token gallery behind `--token-gallery` if kept), `App/Sereno/ContentView.swift`, `Packages/FlowUI/Tests/FlowUITests/{App,Shell}/**` | ☐ |
+| 6.2 | Canvas (#1–#5, #8, #10, #11 rail, #23 rendering side): promote `Canvas/Prototype/LayerTree` → `Canvas/LayerTree`; `CanvasController` + `CanvasView` against `CanvasHost`; scene diffing (`apply(flow:)` touches only changed layers); pan/zoom/fit/100% (D-03), select/⇧/marquee/⌘A, drag with 8 pt snap/⌥ bypass/alignment guides, nudge, connect drag with valid-target scaling, splice, ⌫/⇧⌫, ⌘D, ⌘L inline rename, hover/selected/disabled/drop-target/on-path/dimmed states, run overlay (`apply(runOverlay:)`, D-23 styles, live dash animation, node badge/duration/footer), context menus (DESIGN §6 node/edge/canvas/port), key commands (⇥/⇧⇥/⌘↑/⌘↓/arrows/⎋/↩), minimap, action tray rail, **level-of-detail below 35%**, VoiceOver elements (DESIGN §11); harness and `--perf-canvas` keep working; re-measure `scripts/perf-canvas.sh --runs 3` and write `docs/research/2026-MM-DD-canvas-lod-remeasure.md` | Opus | `p1/ui-canvas` | `Packages/FlowUI/Sources/FlowUI/Canvas/**` (not `CanvasContract.swift`), `Packages/FlowUI/Tests/FlowUITests/Canvas*`, `scripts/perf-canvas.sh`, `docs/research/…canvas-lod…`, `docs/research/canvas-perf/lod-*.json` | ☐ |
+| 6.3 | Shared controls (#26 side of §2.5) + `FieldControls` (#15): primary/secondary/text/icon buttons, segmented, underline tabs, accent switch, popup, chips, toast ("Copied JSON"), `SectionHeader`, `LabeledRow` (96 pt label column, 28 pt), stacked row (D-15); field controls: text, number+unit, switch, popup, chips/list, duration (`DurationLiteral`, inline validation), device picker (grouped by room, reachability dot; takes `[Device]`), capability popup (filtered by device), flow picker, credential popup + "New credential…" hook; `FieldKind` enum | Sonnet | `p1/ui-controls` | `Packages/FlowUI/Sources/FlowUI/Controls/**`, `Packages/FlowUI/Tests/FlowUITests/Controls/**` | ☐ |
+| 6.4 | JSON views: `JSONViewer` (#22: tree/raw, `json.*` colours, per-node collapse, expand/collapse all, search filter+highlight, click value copies, click key copies `{{ slug.path }}`, Copy JSON (D-27), 256 KB truncation marker), `SampleEventTree` (#20: viewer + search + insert-path callback, D-13 collapse memory), `JSONEditor` (#18: key/value rows, typed values, nested objects/arrays, Raw JSON toggle with parse error inline; string values rendered through an injected `valueEditor` view builder so 6.5's `TemplateEditor` plugs in) | Sonnet | `p1/ui-json` | `Packages/FlowUI/Sources/FlowUI/JSON/**`, `Packages/FlowUI/Tests/FlowUITests/JSON/**` | ☐ |
+| 6.5 | `TemplateEditor` (#16) + `ReferenceAutocomplete` (#17): UIKit text view with atomic pills (D-14; resolved/off-path/unknown styles; hover popover with sample value + type), states, `Binding<String>`; autocomplete opens on `{{`, roots in DESIGN §8 order, tree drill-in (↑↓ → ← ↩ ⇥ ⎋), filters after `|` via `Template.filterSignatures`, declared-shape fallback labelled "declared shape"; a UIKit-free `AutocompleteModel` + `PillSegmenter` (uses `Template.parse`/`references`/`validate`) tested on macOS | Opus | `p1/ui-template` | `Packages/FlowUI/Sources/FlowUI/Template/**`, `Packages/FlowUI/Tests/FlowUITests/Template/**` | ☐ |
+| 6.6 | Engine + runtime API for the UI: `FlowValidationContext` (location known, credential names, Flow slugs) + `Flow.validate(context:)` with new warnings `location_required` (solar schedule without coordinates), `unknown_credential`, `unknown_flow`; `AppRuntime.validationContext()`, `runFlow(flowID:)` (synthetic trigger event from the declared shape), `runFlow(flowID:from:)` if the coordinator allows it without engine changes (else record), `rerun(runID:)`, `testAction(flowID:actionID:input:) -> TestResult` (D-20: single executor, not recorded as a run), `reconfigureWebhook(_:)` (stop → new configuration → restart with registrations kept), `pruneNow()`, `payloadBytes()`, settings read/write helpers, Flow list CRUD (`createFlow`, `deleteFlow`, `duplicateFlow`); tests on `SimulatedBackend` | Sonnet | `p1/ui-runtime-api` | `Packages/FlowEngine/Sources/FlowEngine/Model/{Flow+Validation,FlowIssue,FlowValidationContext}.swift`, `Packages/FlowEngine/Tests/FlowEngineTests/Model/**`, `Packages/FlowServices/Sources/FlowServices/Runtime/AppRuntime+UI.swift`, `Packages/FlowServices/Sources/FlowServices/Webhook/WebhookServer.swift`, `Packages/FlowServices/Tests/FlowServicesTests/Runtime/AppRuntimeUITests.swift` | ☐ |
+
+**Wave 2** (after wave 1 merges; rows detailed then): 6.7 Inspector (#14, #19 RulesEditor, #24 Test sheet, slug rename D-12, banner, `ActionSchemas`, multi-select) — Opus · 6.8 Runs drawer (#21) + `RunPathHighlighter` (#23) + live updates via `events()` — Opus · 6.9 Devices (#27, #28 write + verify, #31 health) — Sonnet · 6.10 Settings (#30, five panes, location per Jorge's decision, Notifications with authorization, Webhook reconfigure) — Sonnet · 6.11 Data tab (#29 incl. query mode; FlowStore read-only query API) — Opus · 6.12 Credentials (#32) — Sonnet · 6.13 Command palette (#9), HelpOverlay (#25), AutoLayout (#7), menu bar (`UIMenuBuilder` in App) — Sonnet.
+
+**Wave 3**: 6.14 integration, LOD re-measure sign-off (ADR 0015), accessibility pass, security review (secrets never rendered, clipboard/export redaction), CHANGELOG, README, DECISIONS rows, slice report — Fable.
+
+### Open items surfaced in slice 6
+
+- (none yet)
 
 ### Open items surfaced in slice 5
 

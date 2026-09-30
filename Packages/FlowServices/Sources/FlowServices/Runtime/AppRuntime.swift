@@ -65,6 +65,8 @@ public actor AppRuntime {
     let makeSecrets: @Sendable (AppDatabase) -> any SecretStore
     let makeRunStore: (@Sendable (AppDatabase) -> any RunStore)?
     let onEvent: (@Sendable (RuntimeEvent) -> Void)?
+    /// Every run event, for FlowUI's observers (ADR 0027 §3); `events()` subscribes.
+    nonisolated let bus = RuntimeEventBus()
 
     var system: RuntimeSystem?
     /// `hub.connectAll()` then `deviceSource.reconcile()`, running from `start()`; `nil` once it finished.
@@ -131,6 +133,7 @@ public actor AppRuntime {
             state = .running
             let flowCount = known.count
             Self.logger.notice("runtime running flows=\(flowCount, privacy: .public)")
+            requestNotificationAuthorizationIfNeeded()
         } catch {
             state = .failed(String(describing: error))
             Self.logger.error("runtime failed to start: \(String(describing: error), privacy: .public)")
@@ -168,6 +171,49 @@ public actor AppRuntime {
         await system.deviceSource.reconcile()
         for case let backend as any ResubscribingBackend in backends {
             await backend.resubscribeAll()
+        }
+    }
+
+    // MARK: - Events
+
+    /// Every run start/finish, execution finish and store write failure from now on, in order (ADR 0027 §3).
+    /// Independent of `onEvent`; any number of subscribers.
+    public nonisolated func events() -> AsyncStream<RuntimeEvent> {
+        bus.events()
+    }
+
+    // MARK: - Notifications
+
+    /// The most restrictive permission across the channels (`denied` < `notDetermined` < `authorized`).
+    public func notificationAuthorization() async -> NotificationAuthorization {
+        var result = NotificationAuthorization.authorized
+        for channel in notificationChannels {
+            result = await min(result, channel.authorization())
+        }
+        return result
+    }
+
+    /// Shows the system prompt if it has not been shown (Settings › Notifications "Allow"; DESIGN §10).
+    public func requestNotificationAuthorization() async -> NotificationAuthorization {
+        var result = NotificationAuthorization.authorized
+        for channel in notificationChannels {
+            result = await min(result, channel.requestAuthorization())
+        }
+        return result
+    }
+
+    /// Asks once, off the run path, when an enabled Flow has an enabled Notify action, so the first Notify run
+    /// never waits on the dialog (PLAN slice-5 open item: a 39 s timeout).
+    private func requestNotificationAuthorizationIfNeeded() {
+        let needsNotifications = registeredFlows.values.contains { flow in
+            flow.actions.contains { $0.type == .notify && $0.enabled }
+        }
+        guard needsNotifications else { return }
+        let channels = notificationChannels
+        Task.detached {
+            for channel in channels {
+                _ = await channel.requestAuthorization()
+            }
         }
     }
 
@@ -219,6 +265,27 @@ public actor AppRuntime {
         system?.flows
     }
 
+    /// The open database, for Settings and the Data tab (ADR 0027 §3); `nil` while stopped.
+    public var database: AppDatabase? {
+        system?.database
+    }
+
+    /// Credential metadata (name, kind, created, last used), for the Credentials view; `nil` while stopped.
+    public var credentialRepository: CredentialRepository? {
+        system.map { CredentialRepository(database: $0.database) }
+    }
+
+    /// The secret values' store (Keychain in the app), for the Credentials view's new/edit sheet; `nil` while
+    /// stopped. Values never leave it except into an HTTP request or a Webhook check (ADR 0019).
+    public var secretStore: (any SecretStore)? {
+        system?.secrets
+    }
+
+    /// The `user_*` tables, for the Data tab; `nil` while stopped.
+    public var userTables: UserTables? {
+        system.map { UserTables(database: $0.database) }
+    }
+
     // MARK: - Building
 
     private func build() async throws -> RuntimeSystem {
@@ -239,10 +306,15 @@ public actor AppRuntime {
         for backend in backends {
             await hub.register(backend)
         }
+        let bus = bus
+        let onEvent = onEvent
         let store = ObservedRunStore(
             base: makeRunStore?(database) ?? runs,
             flowSlug: { [weak self] id in await self?.slug(of: id) ?? id.description },
-            onEvent: onEvent
+            onEvent: { event in
+                bus.publish(event)
+                onEvent?(event)
+            }
         )
         let coordinator = await RunCoordinator(
             flows: RepositoryFlowProvider(repository: FlowRepository(database: database)),
