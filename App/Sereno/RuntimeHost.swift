@@ -129,17 +129,17 @@ final class RuntimeHost {
         observer.start()
         let runtime = runtime
         let launch = launch
-        Task {
+        let started = Task {
             await runtime.start()
-            if launch.console {
-                await Self.printStatus(of: runtime)
-            }
             if let fixture = launch.fixture {
                 await Self.runFixture(fixture, mapping: launch.mapping, on: runtime)
             }
         }
         if launch.console {
-            consoleTask = Task { await Self.followStatus(of: runtime) }
+            consoleTask = Task {
+                await started.value
+                await Self.followStatus(of: runtime)
+            }
         }
     }
 
@@ -174,23 +174,16 @@ final class RuntimeHost {
         RuntimeConsole.write(event.consoleLine)
     }
 
-    private static func printStatus(of runtime: AppRuntime) async {
-        for line in await runtime.status.consoleLines {
-            RuntimeConsole.write(line)
-        }
-    }
-
-    /// Prints the status lines again whenever they change (HomeKit finishes enumerating after `start()`).
+    /// Prints the status once after `start()` (and the fixture load), then only the lines that changed
+    /// (HomeKit finishes connecting after `start()` returns).
     private static func followStatus(of runtime: AppRuntime) async {
         var last: [String] = []
         while !Task.isCancelled {
             let lines = await runtime.status.consoleLines
-            if lines != last {
-                for line in lines where !last.contains(line) {
-                    RuntimeConsole.write(line)
-                }
-                last = lines
+            for line in lines where !last.contains(line) {
+                RuntimeConsole.write(line)
             }
+            last = lines
             try? await Task.sleep(for: .seconds(2))
         }
     }
@@ -205,7 +198,6 @@ final class RuntimeHost {
         do {
             let flow = try await runtime.runFixture(url: url, mapping: DeviceMapping(devices: devices))
             RuntimeConsole.write("fixture loaded flow=\(flow.slug) version=\(flow.version) enabled=\(flow.enabled)")
-            await printStatus(of: runtime)
         } catch {
             RuntimeConsole.write("error: fixture \(url.lastPathComponent) did not load: \(error)")
         }
