@@ -38,11 +38,15 @@ bug. CI (`.github/workflows/ci.yml`, job `packages`) runs the same five
 
 ### Coverage
 
-The template parser (`Packages/FlowEngine/Sources/FlowEngine/Template/`) is gated at 100% line
-coverage per file (ADR 0022 §7); CI runs the gate in the `packages (FlowEngine)` job. Run it locally:
+The template parser (`Packages/FlowEngine/Sources/FlowEngine/Template/`) and the cron parser
+(`Packages/FlowEngine/Sources/FlowEngine/Schedule/CronExpression.swift`, `CronField.swift`, `CronError.swift`)
+are gated at 100% line coverage per file (ADR 0022 §7, ADR 0024); CI runs the gate in the
+`packages (FlowEngine)` job. Run it locally:
 
 ```sh
-scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEngine/Template
+scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEngine/Template \
+  Sources/FlowEngine/Schedule/CronExpression.swift Sources/FlowEngine/Schedule/CronField.swift \
+  Sources/FlowEngine/Schedule/CronError.swift
 # add --skip-test to reuse the coverage data from a previous run
 ```
 
