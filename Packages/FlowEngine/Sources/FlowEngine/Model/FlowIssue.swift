@@ -52,6 +52,9 @@ public struct FlowIssue: Sendable, Hashable {
         /// An action's slug is a template keyword or the `item` element root, so no template could
         /// ever reference it (ADR 0022 §6 "Reserved slugs").
         case reservedSlug = "reserved_slug"
+        /// An action's config is missing a required key, has a value of the wrong type, an unknown option or a
+        /// malformed value (PRD §7, §8 "validated at edit time"; ``ActionConfigs``).
+        case invalidConfig = "invalid_config"
     }
 
     /// Whether the finding blocks a correct run.

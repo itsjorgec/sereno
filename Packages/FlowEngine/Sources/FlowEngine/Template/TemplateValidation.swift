@@ -146,8 +146,10 @@ public extension Template {
         TemplateIssue(kind: kind, severity: .warning, range: reference.range, message: message)
     }
 
-    /// Whether the static path exists in a last-known shape. An index into an empty array, or anything
-    /// below a `null`, cannot be judged and counts as resolved.
+    /// Whether the static path exists in a last-known or declared shape. An index into an empty array, or
+    /// anything below a `null` or a `"any"` leaf (the declared-shape wildcard, ``ActionConfig/declaredOutputShape``),
+    /// cannot be judged and counts as resolved. A one-element array describes every element, so any index
+    /// resolves against that element (declared shapes such as Condition's `rules`).
     private static func resolves(_ path: [PathKey], in shape: JSONValue) -> Bool {
         var current = shape
         for key in path {
@@ -157,9 +159,9 @@ public extension Template {
                 current = member
             case let (.index(index), .array(elements)):
                 guard !elements.isEmpty else { return true }
-                guard elements.indices.contains(index) else { return false }
-                current = elements[index]
-            case (_, .null):
+                guard elements.count == 1 || elements.indices.contains(index) else { return false }
+                current = elements.count == 1 ? elements[0] : elements[index]
+            case (_, .null), (_, .string(anyShapeLeaf)):
                 return true
             default:
                 return false
@@ -167,6 +169,9 @@ public extension Template {
         }
         return true
     }
+
+    /// The declared-shape leaf that admits any sub-path (``ActionConfig/declaredOutputShape``).
+    private static let anyShapeLeaf = "any"
 
     private static func display(_ reference: TemplateReference) -> String {
         reference.path.reduce(reference.root) { text, key in

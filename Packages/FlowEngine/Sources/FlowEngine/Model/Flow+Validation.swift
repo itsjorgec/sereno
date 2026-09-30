@@ -2,15 +2,16 @@
 
 public extension Flow {
     /// Every problem found in the Flow, deterministic in order: Flow-level findings first, then one
-    /// pass over the actions in declaration order, then their templates (ADR 0022 §6), then one over
-    /// the edges, then reachability and cycles (PRD §7.2 A8, DESIGN §5, §8).
+    /// pass over the actions in declaration order, then their templates (ADR 0022 §6), then their typed
+    /// configs (PRD §7, ``ActionConfigs``), then one over the edges, then reachability and cycles
+    /// (PRD §7.2 A8, DESIGN §5, §8).
     ///
     /// An empty result means the Flow is well formed. Errors block; warnings are advisory —
     /// notably a cycle, which PRD §7.2 A8 makes a save-time warning and a run-time hard stop.
     func validate() -> [FlowIssue] {
         let flowGraph = graph
-        return flowIssues() + actionIssues() + templateIssues(flowGraph) + edgeIssues(flowGraph)
-            + graphIssues(flowGraph)
+        return flowIssues() + actionIssues() + templateIssues(flowGraph) + configIssues()
+            + edgeIssues(flowGraph) + graphIssues(flowGraph)
     }
 
     // MARK: - Flow level
@@ -141,6 +142,23 @@ public extension Flow {
         case .syntax: .templateSyntax
         case .offPathReference: .offPathReference
         case .unresolvedRoot, .unknownPath: .unresolvedReference
+        }
+    }
+
+    // MARK: - Configs
+
+    /// Every structural config problem, as `invalid_config` errors in action order (PRD §7, §8).
+    private func configIssues() -> [FlowIssue] {
+        actions.flatMap { action in
+            ActionConfigs.issues(for: action).map { issue in
+                FlowIssue(
+                    severity: .error,
+                    code: .invalidConfig,
+                    message: "Action \"\(action.slug)\", field \(issue.field): \(issue.message)",
+                    action: action.slug,
+                    field: issue.field
+                )
+            }
         }
     }
 

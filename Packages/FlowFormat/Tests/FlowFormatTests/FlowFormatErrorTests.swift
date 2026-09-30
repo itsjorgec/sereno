@@ -17,7 +17,7 @@ struct FlowFormatErrorTests {
                     "slug": "trigger_one",
                     "type": "schedule",
                     "name": "Trigger",
-                    "config": [:],
+                    "config": ["mode": "daily_at", "expression": "07:30"],
                     "position": ["x": 0, "y": 0],
                 ],
             ],
@@ -152,7 +152,7 @@ struct FlowFormatErrorTests {
     }
 
     @Test func reservedSlugFailsImport() throws {
-        let dict = Self.documentWithNotify(slug: "null", config: [:], wired: true)
+        let dict = Self.documentWithNotify(slug: "null", config: ["title": "Hi"], wired: true)
         let document = try FlowFormat.decode(Self.encode(dict))
         do {
             _ = try FlowImporter.flow(from: document)
