@@ -42,10 +42,16 @@ public enum HAPService {
     public static let wiFiTransport = "0000022A-0000-1000-8000-0026BB765291" // 0x22A
     public static let accessoryRuntimeInformation = "00000239-0000-1000-8000-0026BB765291" // 0x239
     public static let threadTransport = "00000701-0000-1000-8000-0026BB765291" // 0x701
+    /// Lock Management, Firmware Update and TV Input Source carry no user-facing state (verified on a real
+    /// Home 2026-09-30: they surfaced as 23 "unknown" devices), so they are informational too.
+    public static let lockManagement = "00000044-0000-1000-8000-0026BB765291" // 0x44
+    public static let firmwareUpdate = "00000236-0000-1000-8000-0026BB765291" // 0x236
+    public static let inputSource = "000000D9-0000-1000-8000-0026BB765291" // 0xD9
 
     public static let informational: Set<String> = [
         accessoryInformation, protocolInformation, serviceLabel, pairing,
         dataStreamTransport, wiFiTransport, accessoryRuntimeInformation, threadTransport,
+        lockManagement, firmwareUpdate, inputSource,
     ]
 
     /// Whether a service type never becomes a `Device` (the documented informational list above).

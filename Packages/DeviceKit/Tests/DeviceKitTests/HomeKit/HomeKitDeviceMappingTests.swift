@@ -69,8 +69,12 @@ struct HomeKitDeviceMappingTests {
                 HAPService.windowCovering,
                 [HAP.char(Char.holdPosition, .null, readable: false, notifies: false)]
             ),
+            HAP.service("SVC-LM", HAPService.lockManagement, [HAP.char("00000037-0000-1000-8000-0026BB765291", "1.0")]),
+            HAP.service("SVC-FW", HAPService.firmwareUpdate, [HAP.char("00000234-0000-1000-8000-0026BB765291", 0)]),
+            HAP.service("SVC-IN", HAPService.inputSource, [HAP.char("000000E6-0000-1000-8000-0026BB765291", 3)]),
         ])
         #expect(HomeKitMapping.devices(from: accessory).isEmpty)
+        #expect(HAPService.isInformational(HAPService.lockManagement))
     }
 
     @Test func batteryOnlyAccessoryIsItsOwnSensor() {

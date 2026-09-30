@@ -2,25 +2,25 @@
   "edgeCount" : 800,
   "firstPaint100" : {
     "edgeCount" : 146,
-    "milliseconds" : 45.172125,
+    "milliseconds" : 63.192333,
     "nodeCount" : 100
   },
   "firstPaint500" : {
     "edgeCount" : 800,
-    "milliseconds" : 87.414083,
+    "milliseconds" : 140.656916,
     "nodeCount" : 500
   },
   "fixture" : "perf-500x800.flow.json",
   "hitTest" : {
-    "edgeHits" : 2178,
-    "maxMs" : 4.074208,
-    "meanMs" : 0.007451417199999983,
-    "misses" : 5787,
-    "nodeHits" : 1883,
-    "p50Ms" : 0.000333,
-    "p95Ms" : 0.034125,
-    "p99Ms" : 0.054417,
-    "portHits" : 152,
+    "edgeHits" : 1756,
+    "maxMs" : 1.890041,
+    "meanMs" : 0.005415887099999982,
+    "misses" : 6547,
+    "nodeHits" : 1550,
+    "p50Ms" : 0.000291,
+    "p95Ms" : 0.029,
+    "p99Ms" : 0.04825,
+    "portHits" : 147,
     "samples" : 10000
   },
   "machine" : {
@@ -34,45 +34,45 @@
   },
   "nodeCount" : 500,
   "nodeDrag" : {
-    "achievedFPS" : 119.7505147712903,
-    "durationSeconds" : 2.0041667499999676,
+    "achievedFPS" : 120,
+    "durationSeconds" : 2,
     "frames" : 240,
     "framesOver60Budget" : 0,
-    "framesOverBudget" : 1,
-    "maxMs" : 12.50008333408914,
-    "meanMs" : 8.350694791666532,
+    "framesOverBudget" : 0,
+    "maxMs" : 8.333333335031057,
+    "meanMs" : 8.333333333333334,
     "p50Ms" : 8.333333333212067,
-    "p95Ms" : 8.333333334121562,
-    "p99Ms" : 8.333333334121562
+    "p95Ms" : 8.333333335031057,
+    "p99Ms" : 8.333333335031057
   },
   "notes" : [
     "First paint excludes window warm-up (two display-link frames with the empty container)."
   ],
   "pan" : {
-    "achievedFPS" : 113.9154278696334,
-    "durationSeconds" : 5.01249050000024,
-    "frames" : 571,
-    "framesOver60Budget" : 1,
+    "achievedFPS" : 112.30661891815694,
+    "durationSeconds" : 5.004157416666203,
+    "frames" : 562,
+    "framesOver60Budget" : 2,
     "framesOverBudget" : 13,
-    "maxMs" : 25.576916666977922,
-    "meanMs" : 8.778442206655411,
+    "maxMs" : 30.740083333512302,
+    "meanMs" : 8.904194691576874,
+    "p50Ms" : 8.333333333212067,
+    "p95Ms" : 12.499916665547062,
+    "p99Ms" : 12.50087500011432
+  },
+  "recordedAt" : "2026-09-30T19:58:41Z",
+  "renderer" : "layers",
+  "residentMemoryDeltaMB" : 64.578125,
+  "zoom" : {
+    "achievedFPS" : 114.31447198019885,
+    "durationSeconds" : 5.012488708334786,
+    "frames" : 573,
+    "framesOver60Budget" : 0,
+    "framesOverBudget" : 8,
+    "maxMs" : 12.500208333221963,
+    "meanMs" : 8.747798792905385,
     "p50Ms" : 8.333333333212067,
     "p95Ms" : 12.499874999775784,
-    "p99Ms" : 16.66658333306259
-  },
-  "recordedAt" : "2026-09-30T17:56:25Z",
-  "renderer" : "layers",
-  "residentMemoryDeltaMB" : 64.234375,
-  "zoom" : {
-    "achievedFPS" : 116.40620404134756,
-    "durationSeconds" : 5.008324125000399,
-    "frames" : 583,
-    "framesOver60Budget" : 0,
-    "framesOverBudget" : 7,
-    "maxMs" : 12.500208333221963,
-    "meanMs" : 8.590607418525556,
-    "p50Ms" : 8.333333333212067,
-    "p95Ms" : 12.499708333052695,
     "p99Ms" : 12.500041666498873
   }
 }
