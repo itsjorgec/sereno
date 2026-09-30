@@ -147,10 +147,9 @@ public actor AppRuntime {
         await system.webhook.stop()
         await system.scheduler.stop()
         await system.deviceSource.stop()
+        // Queued runs are unknown to the store wrapper; cancelAll covers them as well as the running ones.
         let running = await system.store.runningRunIDs
-        for id in running {
-            await system.coordinator.cancel(id)
-        }
+        await system.coordinator.cancelAll()
         for id in running {
             _ = await system.coordinator.completion(of: id)
         }
