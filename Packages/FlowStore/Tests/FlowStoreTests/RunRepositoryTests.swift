@@ -53,6 +53,24 @@ private struct RunFixture {
 
 @Suite("RunRepository records")
 struct RunRepositoryRecordTests {
+    @Test("record writes survive the caller's cancellation (ADR 0023 §6: the aborted row always lands)")
+    func writesSurviveCancellation() async throws {
+        let database = try AppDatabase.inMemory()
+        let flow = try await FlowRepository(database: database).save(Flow(slug: "c", name: "C"))
+        let runs = RunRepository(database: database)
+        let run = Run(
+            flowID: flow.id,
+            flowVersion: flow.version,
+            status: .aborted,
+            startedAt: Date(),
+            finishedAt: Date()
+        )
+        let task = Task { try await runs.recordRunFinished(run) }
+        task.cancel()
+        try await task.value
+        #expect(try await runs.run(id: run.id)?.status == .aborted)
+    }
+
     @Test("a run tree round-trips with parent links, ports, retries and errors (ADR 0023 §6)")
     func runTreeRoundTrip() async throws {
         let fixture = try await RunFixture.make()

@@ -28,13 +28,13 @@ public struct RunRepository: RunStore, Sendable {
 
 public extension RunRepository {
     func recordRunStarted(_ run: Run) async throws {
-        try await database.write { db in
+        try await uncancellableWrite { db in
             try RunRecord(run).save(db)
         }
     }
 
     func recordRunFinished(_ run: Run) async throws {
-        try await database.write { db in
+        try await uncancellableWrite { db in
             try RunRecord(run).save(db)
         }
     }
@@ -50,9 +50,17 @@ public extension RunRepository {
     /// Inserts or replaces the execution row; payloads over ``payloadLimit`` are truncated (PRD §9.1).
     private func record(_ execution: ActionExecution) async throws {
         let limit = payloadLimit
-        try await database.write { db in
+        try await uncancellableWrite { db in
             try ActionExecutionRecord(execution, payloadLimit: limit).save(db)
         }
+    }
+
+    /// A write that survives the caller's cancellation. The runner records a cancelled run's final
+    /// `aborted` row from the cancelled task itself, and GRDB refuses to write from a cancelled task; an
+    /// unstructured task does not inherit cancellation, so the history row always lands (ADR 0023 §6).
+    private func uncancellableWrite<T: Sendable>(_ body: @escaping @Sendable (Database) throws -> T) async throws -> T {
+        let database = database
+        return try await Task { try await database.write(body) }.value
     }
 }
 

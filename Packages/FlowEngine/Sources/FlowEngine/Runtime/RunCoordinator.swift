@@ -163,6 +163,13 @@ public actor RunCoordinator {
         await runner.cancel(id)
     }
 
+    /// Cancels every queued and running run — the app's shutdown path (ADR 0023 §4).
+    public func cancelAll() async {
+        for id in Array(runnerOfRun.keys) {
+            await cancel(id)
+        }
+    }
+
     /// Slots of the global limiter currently held, for diagnostics and tests.
     var runningCount: Int {
         get async { await services.limiter.inUse }

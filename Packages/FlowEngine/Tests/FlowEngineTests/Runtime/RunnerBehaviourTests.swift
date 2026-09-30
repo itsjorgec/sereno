@@ -48,6 +48,21 @@ struct RunnerBehaviourTests {
         #expect(try #require(await harness.coordinator.completion(of: other)).run.error?.code == "timeout")
     }
 
+    @Test("cancelAll aborts a running run and a queued one (§4, app shutdown)")
+    func cancelAll() async throws {
+        let harness = RunnerHarness()
+        let flow = try RunnerFixture.load("delay")
+        let running = try await harness.start(flow)
+        let queued = try await harness.start(flow)
+        await harness.clock.waitForSleeper(deadline: harness.at(2))
+        await harness.coordinator.cancelAll()
+        let first = try #require(await harness.coordinator.completion(of: running))
+        let second = try #require(await harness.coordinator.completion(of: queued))
+        #expect(first.run.status == .aborted)
+        #expect(second.run.status == .aborted)
+        #expect(await harness.store.run(queued)?.status == .aborted)
+    }
+
     @Test("Cancelling mid-delay marks the execution cancelled and the run aborted (§4)")
     func cancelMidDelay() async throws {
         let harness = RunnerHarness()
