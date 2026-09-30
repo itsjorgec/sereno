@@ -17,21 +17,6 @@ public struct RunOutcome: Sendable, Hashable {
     }
 }
 
-/// Error codes the runner and the Send to Flow executor produce beyond ``ActionError/RunnerCode``'s
-/// (ADR 0006, ADR 0023 §3–§4, PRD §7.2 A3).
-public extension ActionError.RunnerCode {
-    /// Send to Flow names a slug no Flow has.
-    static let flowNotFound = "flow_not_found"
-    /// Send to Flow targets a Flow with no enabled trigger (ADR 0023 §4 "Payload delivery").
-    static let flowNoTrigger = "flow_no_trigger"
-    /// A Send to Flow `wait` child ended `failed` or `aborted`.
-    static let flowFailed = "flow_failed"
-    /// A Condition `matches_regex` pattern (rendered at run time) does not compile.
-    static let invalidRegex = "invalid_regex"
-    /// An executor threw something other than `ActionError`, `TemplateError` or `CancellationError`.
-    static let executorFailed = "executor_failed"
-}
-
 /// Owns one ``FlowRunner`` per Flow and the global ``RunLimiter``, starts runs, and tracks their outcomes
 /// (PRD §5.2, ADR 0023 §4).
 ///
@@ -47,6 +32,10 @@ public actor RunCoordinator {
         let awaitedByParent: Bool
     }
 
+    /// How many completed outcomes ``outcome(of:)`` / ``completion(of:)`` remember; the oldest completed run is
+    /// forgotten first. Queued and running runs are never evicted. Run history lives in the `RunStore`.
+    public static let maxRetainedOutcomes = 512
+
     private let flows: any FlowProvider
     private let executors: ActionExecutors
     private let services: RunServices
@@ -54,6 +43,8 @@ public actor RunCoordinator {
     private var runnerOfRun: [RunID: FlowID] = [:]
     private var lineage: [RunID: Lineage] = [:]
     private var outcomes: [RunID: RunOutcome] = [:]
+    /// Completed run ids, oldest first, for evicting ``outcomes`` beyond ``maxRetainedOutcomes``.
+    private var completedOrder: [RunID] = []
     private var waiters: [RunID: [CheckedContinuation<RunOutcome?, Never>]] = [:]
 
     public init(
@@ -148,13 +139,14 @@ public actor RunCoordinator {
 
     // MARK: - Observing and cancelling
 
-    /// The outcome of a finished run; `nil` while it is queued or running, or when the id is unknown.
+    /// The outcome of a finished run; `nil` while it is queued or running, when the id is unknown, or once the
+    /// outcome has been evicted (``maxRetainedOutcomes``).
     public func outcome(of id: RunID) -> RunOutcome? {
         outcomes[id]
     }
 
     /// Waits until the run ends and returns its outcome; `nil` at once for an id this coordinator never
-    /// started.
+    /// started or whose outcome was evicted (``maxRetainedOutcomes``).
     public func completion(of id: RunID) async -> RunOutcome? {
         if let outcome = outcomes[id] {
             return outcome
@@ -213,6 +205,10 @@ public actor RunCoordinator {
     private func didFinish(_ outcome: RunOutcome) {
         let id = outcome.run.id
         outcomes[id] = outcome
+        completedOrder.append(id)
+        if completedOrder.count > Self.maxRetainedOutcomes {
+            outcomes[completedOrder.removeFirst()] = nil
+        }
         runnerOfRun[id] = nil
         lineage[id] = nil
         for waiter in waiters.removeValue(forKey: id) ?? [] {

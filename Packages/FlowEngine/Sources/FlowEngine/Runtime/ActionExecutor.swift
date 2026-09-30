@@ -61,6 +61,16 @@ public struct ActionError: Error, Sendable, Hashable {
         public static let flowDepthExceeded = "flow_depth_exceeded"
         public static let executorUnavailable = "executor_unavailable"
         public static let invalidConfig = "invalid_config"
+        /// Send to Flow names a slug no Flow has (ADR 0006).
+        public static let flowNotFound = "flow_not_found"
+        /// Send to Flow targets a Flow with no enabled trigger (ADR 0023 §4 "Payload delivery").
+        public static let flowNoTrigger = "flow_no_trigger"
+        /// A Send to Flow `wait` child ended `failed` or `aborted` (ADR 0023 §4).
+        public static let flowFailed = "flow_failed"
+        /// A Condition `matches_regex` pattern rendered at run time does not compile (PRD §7.2 A3).
+        public static let invalidRegex = "invalid_regex"
+        /// An executor threw something other than `ActionError`, `TemplateError` or `CancellationError`.
+        public static let executorFailed = "executor_failed"
     }
 }
 
