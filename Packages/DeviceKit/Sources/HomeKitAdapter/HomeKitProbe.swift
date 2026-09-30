@@ -6,6 +6,7 @@
 // once, and report the authorization state and home count.
 
 #if canImport(HomeKit)
+    import Foundation
     import HomeKit
     import Observation
     import os
@@ -39,6 +40,7 @@
             Task { @MainActor in
                 homeSummary = "\(homes) home(s), \(accessories) accessor\(accessories == 1 ? "y" : "ies")"
                 Self.logger.notice("homes=\(homes, privacy: .public) accessories=\(accessories, privacy: .public)")
+                Self.emit("homes=\(homes) accessories=\(accessories)")
             }
         }
 
@@ -50,7 +52,13 @@
             Task { @MainActor in
                 authorization = text
                 Self.logger.notice("authorization=\(text, privacy: .public)")
+                Self.emit("authorization=\(text)")
             }
+        }
+
+        /// Unbuffered console line for `scripts/homekit-probe.sh` (stdout to a file is block-buffered).
+        private nonisolated static func emit(_ line: String) {
+            FileHandle.standardError.write(Data("homekit-probe: \(line)\n".utf8))
         }
 
         private nonisolated static func describe(_ status: HMHomeManagerAuthorizationStatus) -> String {
