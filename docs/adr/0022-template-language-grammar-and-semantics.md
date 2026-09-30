@@ -98,7 +98,7 @@ Arity is exact. Every filter given `null` returns `null`, except `default`, `jso
 |---|---|---|
 | `default: x` | 1 | `x` when the input is `null`, `""`, `[]` or `{}`; otherwise the input |
 | `round: n` | 0–1 | number → rounded half-away-from-zero to `n` decimals (`n` an integer ≥ 0, default 0) |
-| `format_date: fmt` | 1 | ISO-8601 string (fractional seconds and `Z`/offset optional, parsed with `Date.ISO8601FormatStyle`) or number (Unix seconds) → text in Unicode date pattern `fmt` (`DateFormatter`, `en_US_POSIX`), in the zone `env.timezone` names (IANA id) when the outer context has it — also inside `map:`/`filter:` — else the current zone; unparseable → `invalidDate` |
+| `format_date: fmt` | 1 | ISO-8601 date-time string with a `Z` or `±hh:mm` zone (fractional seconds optional; date-only or zone-less text is `invalidDate`; parsed with `Date.ISO8601FormatStyle`) or number (Unix seconds) → text in Unicode date pattern `fmt` (`DateFormatter`, `en_US_POSIX`), in the zone `env.timezone` names (IANA id) when the outer context has it — also inside `map:`/`filter:` — else the current zone; unparseable → `invalidDate` |
 | `to_number` | 0 | number → itself; numeric string → number; `true`/`false` → 1/0 |
 | `to_string` | 0 | scalar → its rendered text (§2); array/object → compact JSON |
 | `upper`, `lower`, `trim` | 0 | string → string |
