@@ -1,0 +1,119 @@
+// HTTPRequestExecutor — A1 HTTP Request (PRD §7.2 A1, ADR 0026 §2, ADR 0019, ADR 0023 §2–§3).
+
+import FlowEngine
+import Foundation
+import os
+
+/// Calls an HTTP endpoint and emits `{ status, headers, body, duration_ms }` (PRD §7.2 A1).
+///
+/// Per execution: decode `HTTPRequestConfig` (`invalid_config`), render `url`, `headers`, `query` and `body`
+/// with the run context, refuse a `$credential:` placeholder anywhere but a header value, a query value or a
+/// body string (`credential_misuse`), resolve the allowed ones through `SecretStore` at send time only
+/// (`credential_unknown`), perform the request on the injected `HTTPTransport` and map its failures.
+/// Non-2xx is not an error unless `fail_on_status` matches (`http_status`). No header value, query value or
+/// body — request or response — ever reaches a log line or an error message (ADR 0019, ADR 0022 §7).
+public struct HTTPRequestExecutor: ActionExecutor {
+    /// The error codes this executor throws besides the runner's (ADR 0026 §2).
+    public enum ErrorCode {
+        public static let invalidURL = "invalid_url"
+        public static let invalidHeader = "invalid_header"
+        public static let credentialMisuse = "credential_misuse"
+        public static let credentialUnknown = "credential_unknown"
+        public static let timeout = "timeout"
+        public static let responseTooLarge = "response_too_large"
+        public static let tlsError = "tls_error"
+        public static let connectionFailed = "connection_failed"
+        public static let httpStatus = "http_status"
+    }
+
+    private static let logger = Logger(subsystem: "sereno.flowservices", category: "http-request")
+
+    private let transport: any HTTPTransport
+    private let secrets: any SecretStore
+
+    public init(transport: any HTTPTransport, secrets: any SecretStore) {
+        self.transport = transport
+        self.secrets = secrets
+    }
+
+    public func execute(_ input: ExecutionInput) async throws -> ExecutionResult {
+        let config = try Self.decode(input.action.config)
+        let rendered = try RenderedHTTPRequest(config, context: input.context)
+        let request = try await rendered.urlRequest(resolvingWith: secrets)
+        let options = HTTPTransportOptions(
+            timeout: input.action.timeoutSeconds,
+            followRedirects: config.followRedirects,
+            insecureTLS: config.insecureTLS
+        )
+        if config.insecureTLS {
+            // ADR 0026 §2: logged at .notice. Slug and host only; never the path, query or headers.
+            let slug = input.action.slug.rawValue
+            let host = rendered.url.host ?? ""
+            Self.logger.notice(
+                "\(slug, privacy: .public) skips TLS certificate validation for \(host, privacy: .private)"
+            )
+        }
+        let response: HTTPTransportResponse
+        do {
+            response = try await transport.perform(request, options: options)
+        } catch let error as HTTPTransportError {
+            throw Self.actionError(for: error, request: request)
+        }
+        if config.failOnStatus.contains(where: { $0.matches(response.status) }) {
+            // The body is never quoted: it may echo request values (ADR 0019).
+            throw ActionError(code: ErrorCode.httpStatus, message: "HTTP \(response.status)")
+        }
+        return ExecutionResult(output: HTTPResponseEvent.event(for: response))
+    }
+
+    // MARK: - Helpers
+
+    private static func decode(_ config: [String: JSONValue]) throws(ActionError) -> HTTPRequestConfig {
+        if let decoded = HTTPRequestConfig(config: config) {
+            return decoded
+        }
+        let issues = HTTPRequestConfig.issues(in: config).map { "\($0.field) \($0.message)" }
+        throw ActionError(
+            code: ActionError.RunnerCode.invalidConfig,
+            message: "The HTTP Request config is invalid: " + issues.joined(separator: "; ")
+        )
+    }
+
+    /// Maps a transport failure to its action error code (ADR 0026 §2). Transport details are kept for
+    /// diagnosis, with the request URL cut back to scheme, host and path so a resolved query value can never
+    /// ride along in the message.
+    static func actionError(for error: HTTPTransportError, request: URLRequest) -> ActionError {
+        switch error {
+        case .timeout:
+            ActionError(code: ErrorCode.timeout, message: "The request timed out.")
+        case let .responseTooLarge(bytes):
+            ActionError(
+                code: ErrorCode.responseTooLarge,
+                message: "The response body exceeded the cap (\(bytes) bytes or more; the limit is "
+                    + "\(HTTPTransportOptions.defaultMaxResponseBytes / 1_048_576) MB)."
+            )
+        case let .tls(detail):
+            ActionError(code: ErrorCode.tlsError, message: "TLS failed: " + redacted(detail, request: request))
+        case let .connection(detail):
+            ActionError(
+                code: ErrorCode.connectionFailed,
+                message: "The connection failed: " + redacted(detail, request: request)
+            )
+        }
+    }
+
+    private static func redacted(_ detail: String, request: URLRequest) -> String {
+        guard let url = request.url, var bare = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return detail
+        }
+        bare.query = nil
+        bare.fragment = nil
+        bare.user = nil
+        bare.password = nil
+        var output = detail.replacingOccurrences(of: url.absoluteString, with: bare.string ?? "")
+        if let query = url.query(percentEncoded: true), !query.isEmpty {
+            output = output.replacingOccurrences(of: query, with: "…")
+        }
+        return output
+    }
+}
