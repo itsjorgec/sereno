@@ -204,8 +204,10 @@ struct HomeKitSessionTests {
 
     @Test func restrictedFromColdStart() {
         var session = HomeKitSession(backend: "hk")
-        #expect(session.handle(.authorizationChanged(.denied(restricted: true))) == [])
-        #expect(session.backendState == .disconnected)
+        #expect(session.handle(.authorizationChanged(.denied(restricted: true))) == [
+            .emit([.backendStateChanged(backend: "hk", state: .notAuthorized)]),
+        ])
+        #expect(session.backendState == .notAuthorized)
         #expect(session.health.lastError == "HomeKit access is restricted on this Mac")
         #expect(session.connectionError == .backendUnavailable(backend: "hk", reason: "not_authorized"))
         #expect(session.handle(.authorizationChanged(.authorized)) == [
