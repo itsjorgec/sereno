@@ -2,7 +2,7 @@
 
 > **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is merged and
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
-> day ("go"). Slice 3 is in progress (this file, "Phase 1 — slice 3"). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> day ("go"). Slice 3 merged 2026-09-30 (this file, "Phase 1 — slice 3"); slice 4 (HomeKitAdapter, checkpoint (d)) is next. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
@@ -154,15 +154,20 @@ ActionExecutor}.swift`, `FlowEngine/Config/ActionConfig.swift`.
 |---|------|-------|--------|-------|--------|
 | 3.0 | ADR 0023, ADR 0024, PRD §7.1 T2 location line, runtime + config contracts with tests, this table | Fable | main | `docs/adr/0023…`, `0024…`, `Packages/FlowEngine/Sources/FlowEngine/{Runtime,Config}/**` | ☑ 2026-09-30 |
 | 3.1 | Typed configs for all 11 types under `Config/` (Condition rules with D-17 literal typing and the 13 operators; Transform build/extract/pick; Delay `30s/5m/2h`/seconds and `until`; Store; Send to Flow; HTTP; Notify; Device Event; Device Action; Webhook; Schedule reading ADR 0024's grammar), declared output shapes, `invalid_config` issues in `Flow.validate()`, `Duration` grammar shared with the scheduler | Opus | `p1/typed-configs` | `Packages/FlowEngine/Sources/FlowEngine/Config/**` (except `ActionConfig.swift`), `Model/Flow+Validation.swift`, `Model/FlowIssue.swift`, tests | ☑ merged 2026-09-30; 52 tests; Config/ at 100%; cron syntax, DurationLiteral and StoreConfig wired into the scheduler and Store executor by the orchestrator |
-| 3.2 | Runner (after 3.1): `RunCoordinator`, `FlowRunner` actor per Flow, `RunLimiter` (8), context assembly, error/retry/timeout/cancellation per ADR 0023, executors for Condition, Transform, Delay, Send to Flow; tests over the sample Flow with fake executors and `InMemoryRunStore` | Opus | `p1/runner` | `Packages/FlowEngine/Sources/FlowEngine/Runtime/**` (new files), `Executors/**`, tests | ◐ spawned 2026-09-30 |
+| 3.2 | Runner (after 3.1): `RunCoordinator`, `FlowRunner` actor per Flow, `RunLimiter` (8), context assembly, error/retry/timeout/cancellation per ADR 0023, executors for Condition, Transform, Delay, Send to Flow; tests over the sample Flow with fake executors and `InMemoryRunStore` | Opus | `p1/runner` | `Packages/FlowEngine/Sources/FlowEngine/Runtime/**` (new files), `Executors/**`, tests | ☑ merged 2026-09-30; 67 tests on ManualClock; Delay exempt from timeout; 512-outcome cache |
 | 3.3 | `Scheduler` actor: `CronExpression` parser (100% gate), interval, daily_at, `SolarCalculator` (NOAA), time zone and DST rules, `days_of_week`, catch-up, `SchedulerClock` with `ManualClock` tests | Opus | `p1/scheduler` | `Packages/FlowEngine/Sources/FlowEngine/Schedule/**`, tests, `.github/workflows/ci.yml` (gate path) | ☑ merged 2026-09-30; 50 tests (+65 cases); cron files gated at 100%; async clock/register, lastFiredAt, 60 s tolerance accepted |
 | 3.4 | FlowStore: `FlowRepository` (save/load Flows, `flow_versions` keep 50), `RunRepository: RunStore` (records, runs-drawer queries, `markInterruptedRuns`, retention 30 d / 500 MB, 256 KB truncation marker), `StoreExecutor` (insert/upsert with `key_fields` unique index), migration v002 if needed, schema fixture updated | Opus | `p1/flowstore-records` | `Packages/FlowStore/**` | ☑ merged 2026-09-30; 38 tests; v002 run tree; ActionExecution carries actionType |
 | 3.5 | `JSONValue` decoder depth cap (64) with tests; `Fixtures/runner/*.flow.json` (fan-out, fan-in, condition branches, error port, retry) with `scripts/flow-fixtures.py check`; README status | Sonnet | `p1/runtime-fixtures` | `Packages/FlowEngine/Sources/FlowEngine/JSON/JSONValue.swift`, `Packages/FlowEngine/Tests/FlowEngineTests/JSONValueTests.swift`, `Fixtures/runner/**`, `Fixtures/README.md`, `README.md` | ☑ merged 2026-09-30; depth cap 64 (10 tests); 10 runner fixtures |
-| 3.6 | Security review (timeouts, retry bounds, depth, truncation, placeholders never resolved outside sending executors), final review of every branch, merges `--no-ff`, CI steps locally, CHANGELOG, slice report | Fable | main | — | ☐ |
+| 3.6 | Security review (timeouts, retry bounds, depth, truncation, placeholders never resolved outside sending executors), final review of every branch, merges `--no-ff`, CI steps locally, CHANGELOG, slice report | Fable | main | — | ☑ 2026-09-30: security review of the execution core (timeout race, bounded retries, path-only context, placeholders); 478 tests green across five packages; gate 100% (13 files); every CI step passes locally; unsigned Catalyst build green |
 
 Dependencies: 3.2 starts when 3.1 merges; everything else runs in parallel from the start.
 
 ### Open items surfaced in slice 3
+
+- Two unrelated runs that `wait` on each other's Flow block until `timeout_seconds` breaks one (ADR 0023 §4
+  known limitation); a cross-run wait graph would fix it if dogfooding hits it.
+- The runner's `RunStore` write failures are swallowed (`try?`) so a store fault never stops automation; the
+  app wiring (slice 5) should surface them in the HomeKit-health-style diagnostics.
 
 - Solar schedules with no coordinates: the Scheduler refuses registration (`invalid_config`), but `Flow.validate()`
   cannot see settings, so the inspector banner will not show it until slice 6 adds a validation context
