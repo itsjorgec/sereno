@@ -323,7 +323,8 @@
             guard sysctlbyname(name, nil, &size, nil, 0) == 0, size > 0 else { return "unknown" }
             var buffer = [CChar](repeating: 0, count: size)
             guard sysctlbyname(name, &buffer, &size, nil, 0) == 0 else { return "unknown" }
-            return String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            let bytes = buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }
+            return String(bytes: bytes, encoding: .utf8) ?? "unknown"
         }
 
         /// Resident set size of this process in MB (`mach_task_basic_info`).
