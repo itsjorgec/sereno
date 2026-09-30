@@ -173,7 +173,7 @@ checkpoint (d) with Jorge present).
 | # | Task | Model | Branch | Files | Status |
 |---|------|-------|--------|-------|--------|
 | 4.0 | ADR 0025; `--homekit-probe` seed (authorization + home count) in the HomeKitAdapter target; this table | Fable | main | `docs/adr/0025…`, `Packages/DeviceKit/Sources/HomeKitAdapter/HomeKitProbe.swift`, `App/Sereno/ContentView.swift` | ☑ 2026-09-30 |
-| 4.1 | DeviceKit pure core: `HomeKitMapping` (complete HAP tables, value normalisation both ways, `custom(UUID)` fallback), `HomeKitSession` state machine (authorization, reload diff, backoff, subscription counts), `HomeKitHealth` snapshot; tests | Opus | `p1/homekit-core` | `Packages/DeviceKit/Sources/DeviceKit/HomeKit/**`, `HAPTypes.swift`, tests | ◐ spawned 2026-09-30 |
+| 4.1 | DeviceKit pure core: `HomeKitMapping` (complete HAP tables, value normalisation both ways, `custom(UUID)` fallback), `HomeKitSession` state machine (authorization, reload diff, backoff, subscription counts), `HomeKitHealth` snapshot; tests | Opus | `p1/homekit-core` | `Packages/DeviceKit/Sources/DeviceKit/HomeKit/**`, `HAPTypes.swift`, tests | ☑ merged 2026-09-30; 45 tests (+98 cases); HomeKit/ at 100%; `{h,s,b}` colour keys; denied → `notAuthorized` |
 | 4.2 | `HomeKitAdapter` (Catalyst, after 4.1): `HMHomeManager` enumeration over all homes, notifications → `DeviceEvent`, reachability, re-subscribe on reload/wake, raw read/write, privacy-redacted logging, `healthSnapshot()`; `HomeKitProbe` grows into the full read-only console model | Opus | `p1/homekit-adapter` | `Packages/DeviceKit/Sources/HomeKitAdapter/**` | ☐ |
 | 4.3 | DeviceKit pure: `DeviceEventSource` (T1 conditions, debounce, only_if_changed, reconcile-by-diff → `RunCoordinator.start`) and `DeviceActionExecutor` (A2 write + verify within 5 s, `verified` flag, `latency_ms`, error codes); tests on `SimulatedBackend` + `ManualClock` | Opus | `p1/device-trigger-action` | `Packages/DeviceKit/Sources/DeviceKit/{Triggers,Executors}/**`, tests | ☑ merged 2026-09-30; 27 tests; fixed debounce window; unknown devices accepted at registration |
 | 4.4 | App probe console (after 4.2): `--homekit-probe` view listing authorization, homes, accessories, services, live values and events through `DeviceHub` + the real adapter; "Write test" button gated behind a confirmation (checkpoint (d)); the C3 `HMAccessorySetupManager` spike button; `scripts/homekit-probe.sh`; research note for the spike | Sonnet | `p1/homekit-probe` | `App/Sereno/**`, `scripts/homekit-probe.sh`, `docs/research/2026-09-30-hmaccessorysetupmanager-catalyst-spike.md` | ☐ |
@@ -182,6 +182,9 @@ checkpoint (d) with Jorge present).
 Dependencies: 4.2 after 4.1; 4.4 after 4.2; 4.1 and 4.3 run in parallel from the start.
 
 ### Open items surfaced in slice 4
+
+- `Capability` needs a 0–100 % position case so window coverings, doors and windows stop surfacing as `custom` (HomeKitMapping maps garage doors only).
+- `HAPService.capabilities(forService:)` (the slice-1 fixture table) is superseded by `HomeKitMapping`; delete it once `SimulatedBackend` stops using it.
 
 - DeviceKit carries a local copy of FlowEngine's loose-equality rule (`LooseValue.swift`); make `Operators.looselyEqual`/`numeric` public in FlowEngine and drop the copy when convenient.
 - Device Event triggers registered for a device the hub does not know yet never fire and raise no error; the inspector's device picker (slice 6) is the edit-time guard.

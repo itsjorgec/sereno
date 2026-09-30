@@ -5,7 +5,8 @@ import Foundation
 /// `HMAccessoryDelegate` callbacks and performs the returned `SessionEffect`s.
 ///
 /// - Authorization: `notDetermined` → `connecting`; `authorized` → `connecting` + `enumerate`; denied or
-///   restricted → `disconnected`, `connectionError` set (the adapter throws it from `connect()`).
+///   restricted → `notAuthorized` (DESIGN §10's red "Not authorized" pill), `connectionError` set (the
+///   adapter throws it from `connect()`).
 /// - Home reload (`homesUpdated`, first or later): re-map every accessory, emit `deviceAdded` /
 ///   `deviceRemoved` / `reachabilityChanged` for the diff against the previous set (a device whose name, room,
 ///   type or capabilities changed is re-emitted as `deviceAdded`, an upsert in `DeviceHub`), `subscribeAll`,
@@ -149,7 +150,7 @@ private extension HomeKitSession {
             lastError = restricted ? "HomeKit access is restricted on this Mac" : "HomeKit access was denied"
             subscriptionCount = 0
             failures = [:]
-            return emitting(transition(to: .disconnected))
+            return emitting(transition(to: .notAuthorized))
         }
     }
 

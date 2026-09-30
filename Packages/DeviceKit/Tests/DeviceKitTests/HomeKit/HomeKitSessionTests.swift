@@ -189,9 +189,9 @@ struct HomeKitSessionTests {
         _ = session.handle(.subscribed(count: 3))
         _ = session.handle(.subscribeFailed(accessory: "A"))
         #expect(session.handle(.authorizationChanged(.denied(restricted: false))) == [
-            .emit([Self.stateChanged(.disconnected)]),
+            .emit([Self.stateChanged(.notAuthorized)]),
         ])
-        #expect(session.backendState == .disconnected)
+        #expect(session.backendState == .notAuthorized)
         #expect(session.connectionError == .backendUnavailable(backend: "homekit", reason: "not_authorized"))
         #expect(session.connectionError?.code == "backend_unavailable")
         #expect(session.health.authorization == .denied(restricted: false))
