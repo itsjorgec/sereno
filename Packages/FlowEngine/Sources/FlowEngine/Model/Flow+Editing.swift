@@ -75,10 +75,11 @@ public extension Flow {
     /// The Flow with the action `old` renamed to `new`, rewriting every edge, the Flow-return marker
     /// and every `{{ … }}` reference inside string config values (D-12, DESIGN §8).
     ///
-    /// Reference rewriting is a conservative scan, not the template parser (which lands in the next
-    /// slice): a reference is rewritten only where `old` appears immediately after `{{` plus optional
-    /// whitespace and is followed by `.`, `[`, `|`, whitespace, or `}}`. Known limitation: references
-    /// inside filter arguments — `{{ list | filter: "old.x == 1" }}` — are **not** rewritten.
+    /// References are rewritten by ``Template/renaming(_:root:to:)``: only identifier tokens in root
+    /// position whose text is `old` change, every other byte is preserved, strings without `{{` are
+    /// never parsed and a string that fails to parse is left unchanged (ADR 0022 §6). Inner
+    /// `map:`/`filter:` expressions are not references — their roots are elements — so they are left
+    /// alone (ADR 0022 §5).
     ///
     /// Uniqueness is not checked here; call ``Slug/uniqued(against:)`` first, or let
     /// ``Flow/validate()`` report the collision. Returns `self` when no action has slug `old`.
@@ -90,7 +91,9 @@ public extension Flow {
             if copy.slug == old {
                 copy.slug = new
             }
-            copy.config = copy.config.mapValues { $0.mappingStrings { Flow.rewriting($0, from: old, to: new) } }
+            copy.config = copy.config.mapValues { value in
+                value.mappingStrings { Template.renaming($0, root: old.rawValue, to: new.rawValue) }
+            }
             return copy
         }
         result.edges = edges.map { edge in
@@ -104,46 +107,5 @@ public extension Flow {
             result.returnAction = new
         }
         return result
-    }
-
-    /// Rewrites `{{ old… }}` references in one template string (D-12). See ``renamingAction(_:to:)``
-    /// for the exact rule and its limitation.
-    static func rewriting(_ text: String, from old: Slug, to new: Slug) -> String {
-        let characters = Array(text)
-        let needle = Array(old.rawValue)
-        var output = ""
-        var cursor = 0
-        while cursor < characters.count {
-            guard characters[cursor] == "{", cursor + 1 < characters.count, characters[cursor + 1] == "{" else {
-                output.append(characters[cursor])
-                cursor += 1
-                continue
-            }
-            output += "{{"
-            cursor += 2
-            var scan = cursor
-            var spacing = ""
-            while scan < characters.count, characters[scan].isWhitespace {
-                spacing.append(characters[scan])
-                scan += 1
-            }
-            let end = scan + needle.count
-            guard end <= characters.count, Array(characters[scan ..< end]) == needle,
-                  isReferenceBoundary(characters, at: end)
-            else { continue }
-            output += spacing + new.rawValue
-            cursor = end
-        }
-        return output
-    }
-
-    /// Whether the character after a slug ends the reference or starts a path / filter (D-12).
-    private static func isReferenceBoundary(_ characters: [Character], at index: Int) -> Bool {
-        guard index < characters.count else { return false }
-        let character = characters[index]
-        if character == "." || character == "[" || character == "|" || character.isWhitespace {
-            return true
-        }
-        return character == "}" && index + 1 < characters.count && characters[index + 1] == "}"
     }
 }
