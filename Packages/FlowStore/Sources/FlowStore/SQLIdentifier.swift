@@ -62,6 +62,16 @@ public enum UserTableError: Error, Equatable, Sendable, CustomStringConvertible 
     /// The named user table does not exist.
     case tableNotFound(String)
 
+    /// An upsert key field is not a generated column of the table, so no `UNIQUE` index can cover it.
+    case keyFieldNotAColumn(table: String, field: String)
+
+    /// An upsert row has no value (or `null`) for a key field; SQLite treats `NULL`s as distinct, so the row
+    /// could never match an existing one.
+    case missingKeyValue(String)
+
+    /// The table already holds rows sharing a value of the key fields, so the `UNIQUE` index cannot be built.
+    case duplicateKeyValues(table: String, fields: [String])
+
     public var description: String {
         switch self {
         case let .invalidIdentifier(name):
@@ -76,6 +86,12 @@ public enum UserTableError: Error, Equatable, Sendable, CustomStringConvertible 
             "A stored row must be a JSON object; got \(type)."
         case let .tableNotFound(name):
             "There is no table named “\(name)”."
+        case let .keyFieldNotAColumn(table, field):
+            "“\(field)” is not a column of table “\(table)”; only columns can be upsert keys."
+        case let .missingKeyValue(field):
+            "The row has no value for the key field “\(field)”."
+        case let .duplicateKeyValues(table, fields):
+            "Table “\(table)” already has rows sharing the same \(fields.joined(separator: ", ")); remove them first."
         }
     }
 }
