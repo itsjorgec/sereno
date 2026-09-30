@@ -95,7 +95,9 @@ public actor ScriptedTransport: HTTPTransport {
         case let .failure(error):
             throw error
         case nil:
-            throw HTTPTransportError.connection("no scripted answer for \(key.method) \(key.url)")
+            // Never echo the query: a resolved credential may be in it (ADR 0019).
+            let redacted = key.url.split(separator: "?", maxSplits: 1).first.map(String.init) ?? key.url
+            throw HTTPTransportError.connection("no scripted answer for \(key.method) \(redacted)")
         }
     }
 }
