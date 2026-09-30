@@ -21,6 +21,8 @@ struct ContentView: View {
         if let launch = Self.scriptedPerfLaunch {
             CanvasHarnessRepresentable(.scripted(launch))
                 .frame(minWidth: 1200, maxWidth: .infinity, minHeight: 800, maxHeight: .infinity)
+        } else if HomeKitProbe.isRequested {
+            HomeKitProbeView(probe: probe)
         } else {
             diagnosticsBody
         }
@@ -52,9 +54,6 @@ struct ContentView: View {
         )
         .onAppear {
             applyMinimumWindowSize()
-            if HomeKitProbe.isRequested {
-                probe.start()
-            }
         }
     }
 
@@ -74,12 +73,6 @@ struct ContentView: View {
             fact("Device backend", "\(HomeKitAdapter.self) (\(DeviceKit.homeKitBackendID))")
             fact("Bundle identifier", Bundle.main.bundleIdentifier ?? "—")
             fact("Version", Self.versionString)
-            if HomeKitProbe.isRequested {
-                fact("HomeKit authorization", probe.authorization, healthy: probe.authorization.contains("authorized"))
-                fact("HomeKit homes", probe.homeSummary)
-                fact("HomeKit devices", probe.deviceSummary)
-                fact("HomeKit health", probe.healthSummary)
-            }
         }
     }
 
