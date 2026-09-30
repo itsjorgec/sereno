@@ -1,0 +1,78 @@
+{
+  "edgeCount" : 800,
+  "firstPaint100" : {
+    "edgeCount" : 146,
+    "milliseconds" : 88.657792,
+    "nodeCount" : 100
+  },
+  "firstPaint500" : {
+    "edgeCount" : 800,
+    "milliseconds" : 41.275167,
+    "nodeCount" : 500
+  },
+  "fixture" : "perf-500x800.flow.json",
+  "hitTest" : {
+    "edgeHits" : 2178,
+    "maxMs" : 0.633834,
+    "meanMs" : 0.006838826599999983,
+    "misses" : 5787,
+    "nodeHits" : 1883,
+    "p50Ms" : 0.00075,
+    "p95Ms" : 0.030959,
+    "p99Ms" : 0.048833,
+    "portHits" : 152,
+    "samples" : 10000
+  },
+  "machine" : {
+    "buildConfiguration" : "Release",
+    "chip" : "Apple M2 Pro",
+    "displayMaxFPS" : 120,
+    "displayScale" : 2,
+    "memoryGB" : 16,
+    "model" : "Mac14,10",
+    "osVersion" : "Version 27.0.1 (Build 26A434)"
+  },
+  "nodeCount" : 500,
+  "nodeDrag" : {
+    "achievedFPS" : 120,
+    "durationSeconds" : 2,
+    "frames" : 240,
+    "framesOver60Budget" : 0,
+    "framesOverBudget" : 0,
+    "maxMs" : 8.333333334121562,
+    "meanMs" : 8.333333333333334,
+    "p50Ms" : 8.333333333212067,
+    "p95Ms" : 8.333333334121562,
+    "p99Ms" : 8.333333334121562
+  },
+  "notes" : [
+    "First paint excludes window warm-up (two display-link frames with the empty container)."
+  ],
+  "pan" : {
+    "achievedFPS" : 112.2,
+    "durationSeconds" : 5,
+    "frames" : 561,
+    "framesOver60Budget" : 2,
+    "framesOverBudget" : 35,
+    "maxMs" : 38.25537499960774,
+    "meanMs" : 8.9126559714795,
+    "p50Ms" : 8.333333333212067,
+    "p95Ms" : 16.666666666424135,
+    "p99Ms" : 16.66666666733363
+  },
+  "recordedAt" : "2026-09-30T17:57:03Z",
+  "renderer" : "drawn",
+  "residentMemoryDeltaMB" : 76.015625,
+  "zoom" : {
+    "achievedFPS" : 70.14928323736697,
+    "durationSeconds" : 5.003614916667175,
+    "frames" : 351,
+    "framesOver60Budget" : 20,
+    "framesOverBudget" : 196,
+    "maxMs" : 45.00083333277871,
+    "meanMs" : 14.255313152897934,
+    "p50Ms" : 16.622958332845883,
+    "p95Ms" : 25.011458333210612,
+    "p99Ms" : 32.71762499934994
+  }
+}

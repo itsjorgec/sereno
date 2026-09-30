@@ -1,0 +1,78 @@
+{
+  "edgeCount" : 800,
+  "firstPaint100" : {
+    "edgeCount" : 146,
+    "milliseconds" : 56.647875,
+    "nodeCount" : 100
+  },
+  "firstPaint500" : {
+    "edgeCount" : 800,
+    "milliseconds" : 74.383417,
+    "nodeCount" : 500
+  },
+  "fixture" : "perf-500x800.flow.json",
+  "hitTest" : {
+    "edgeHits" : 2178,
+    "maxMs" : 3.857334,
+    "meanMs" : 0.007340459699999964,
+    "misses" : 5787,
+    "nodeHits" : 1883,
+    "p50Ms" : 0.000333,
+    "p95Ms" : 0.033917,
+    "p99Ms" : 0.053208,
+    "portHits" : 152,
+    "samples" : 10000
+  },
+  "machine" : {
+    "buildConfiguration" : "Release",
+    "chip" : "Apple M2 Pro",
+    "displayMaxFPS" : 120,
+    "displayScale" : 2,
+    "memoryGB" : 16,
+    "model" : "Mac14,10",
+    "osVersion" : "Version 27.0.1 (Build 26A434)"
+  },
+  "nodeCount" : 500,
+  "nodeDrag" : {
+    "achievedFPS" : 119.75050481282541,
+    "durationSeconds" : 2.0041669166666907,
+    "frames" : 240,
+    "framesOver60Budget" : 0,
+    "framesOverBudget" : 1,
+    "maxMs" : 12.50025000081223,
+    "meanMs" : 8.350695486111212,
+    "p50Ms" : 8.333333333212067,
+    "p95Ms" : 8.333333334121562,
+    "p99Ms" : 8.333333334121562
+  },
+  "notes" : [
+    "First paint excludes window warm-up (two display-link frames with the empty container)."
+  ],
+  "pan" : {
+    "achievedFPS" : 115.104316659167,
+    "durationSeconds" : 5.004156375000093,
+    "frames" : 576,
+    "framesOver60Budget" : 1,
+    "framesOverBudget" : 6,
+    "maxMs" : 33.87404166733177,
+    "meanMs" : 8.687771484375162,
+    "p50Ms" : 8.333333333212067,
+    "p95Ms" : 12.49979166641424,
+    "p99Ms" : 12.500041667408368
+  },
+  "recordedAt" : "2026-09-30T17:56:38Z",
+  "renderer" : "layers",
+  "residentMemoryDeltaMB" : 65.34375,
+  "zoom" : {
+    "achievedFPS" : 117.20487732022892,
+    "durationSeconds" : 5.008324000000357,
+    "frames" : 587,
+    "framesOver60Budget" : 0,
+    "framesOverBudget" : 5,
+    "maxMs" : 16.666666666424135,
+    "meanMs" : 8.53206814310112,
+    "p50Ms" : 8.333333333212067,
+    "p95Ms" : 8.333333334121562,
+    "p99Ms" : 12.499999999818101
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "edgeCount" : 800,
+  "firstPaint100" : {
+    "edgeCount" : 146,
+    "milliseconds" : 56.393625,
+    "nodeCount" : 100
+  },
+  "firstPaint500" : {
+    "edgeCount" : 800,
+    "milliseconds" : 41.304667,
+    "nodeCount" : 500
+  },
+  "fixture" : "perf-500x800.flow.json",
+  "hitTest" : {
+    "edgeHits" : 2178,
+    "maxMs" : 0.634,
+    "meanMs" : 0.006781338499999997,
+    "misses" : 5787,
+    "nodeHits" : 1883,
+    "p50Ms" : 0.000709,
+    "p95Ms" : 0.03075,
+    "p99Ms" : 0.0485,
+    "portHits" : 152,
+    "samples" : 10000
+  },
+  "machine" : {
+    "buildConfiguration" : "Release",
+    "chip" : "Apple M2 Pro",
+    "displayMaxFPS" : 120,
+    "displayScale" : 2,
+    "memoryGB" : 16,
+    "model" : "Mac14,10",
+    "osVersion" : "Version 27.0.1 (Build 26A434)"
+  },
+  "nodeCount" : 500,
+  "nodeDrag" : {
+    "achievedFPS" : 120,
+    "durationSeconds" : 2,
+    "frames" : 240,
+    "framesOver60Budget" : 0,
+    "framesOverBudget" : 0,
+    "maxMs" : 8.333333334121562,
+    "meanMs" : 8.333333333333334,
+    "p50Ms" : 8.333333333212067,
+    "p95Ms" : 8.333333334121562,
+    "p99Ms" : 8.333333334121562
+  },
+  "notes" : [
+    "First paint excludes window warm-up (two display-link frames with the empty container)."
+  ],
+  "pan" : {
+    "achievedFPS" : 115,
+    "durationSeconds" : 5,
+    "frames" : 575,
+    "framesOver60Budget" : 0,
+    "framesOverBudget" : 25,
+    "maxMs" : 16.66666666733363,
+    "meanMs" : 8.695652173913043,
+    "p50Ms" : 8.333333333212067,
+    "p95Ms" : 8.333333334121562,
+    "p99Ms" : 16.666666666424135
+  },
+  "recordedAt" : "2026-09-30T17:57:16Z",
+  "renderer" : "drawn",
+  "residentMemoryDeltaMB" : 74.015625,
+  "zoom" : {
+    "achievedFPS" : 72.0798668885078,
+    "durationSeconds" : 5.008333333334122,
+    "frames" : 361,
+    "framesOver60Budget" : 14,
+    "framesOverBudget" : 192,
+    "maxMs" : 31.17770833250688,
+    "meanMs" : 13.873499538321667,
+    "p50Ms" : 16.236749999734457,
+    "p95Ms" : 24.999999999636202,
+    "p99Ms" : 26.40054166658956
+  }
+}

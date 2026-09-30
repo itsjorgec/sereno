@@ -1,0 +1,78 @@
+{
+  "edgeCount" : 800,
+  "firstPaint100" : {
+    "edgeCount" : 146,
+    "milliseconds" : 76.028792,
+    "nodeCount" : 100
+  },
+  "firstPaint500" : {
+    "edgeCount" : 800,
+    "milliseconds" : 41.262958,
+    "nodeCount" : 500
+  },
+  "fixture" : "perf-500x800.flow.json",
+  "hitTest" : {
+    "edgeHits" : 2178,
+    "maxMs" : 0.628041,
+    "meanMs" : 0.0067903313999999925,
+    "misses" : 5787,
+    "nodeHits" : 1883,
+    "p50Ms" : 0.00075,
+    "p95Ms" : 0.030959,
+    "p99Ms" : 0.048291,
+    "portHits" : 152,
+    "samples" : 10000
+  },
+  "machine" : {
+    "buildConfiguration" : "Release",
+    "chip" : "Apple M2 Pro",
+    "displayMaxFPS" : 120,
+    "displayScale" : 2,
+    "memoryGB" : 16,
+    "model" : "Mac14,10",
+    "osVersion" : "Version 27.0.1 (Build 26A434)"
+  },
+  "nodeCount" : 500,
+  "nodeDrag" : {
+    "achievedFPS" : 120,
+    "durationSeconds" : 2,
+    "frames" : 240,
+    "framesOver60Budget" : 0,
+    "framesOverBudget" : 0,
+    "maxMs" : 8.333333334121562,
+    "meanMs" : 8.333333333333334,
+    "p50Ms" : 8.333333333212067,
+    "p95Ms" : 8.333333334121562,
+    "p99Ms" : 8.333333334121562
+  },
+  "notes" : [
+    "First paint excludes window warm-up (two display-link frames with the empty container)."
+  ],
+  "pan" : {
+    "achievedFPS" : 114.8,
+    "durationSeconds" : 5,
+    "frames" : 574,
+    "framesOver60Budget" : 1,
+    "framesOverBudget" : 24,
+    "maxMs" : 25.000000000545697,
+    "meanMs" : 8.710801393728223,
+    "p50Ms" : 8.333333333212067,
+    "p95Ms" : 8.333333334121562,
+    "p99Ms" : 16.66666666733363
+  },
+  "recordedAt" : "2026-09-30T17:57:29Z",
+  "renderer" : "drawn",
+  "residentMemoryDeltaMB" : 72.59375,
+  "zoom" : {
+    "achievedFPS" : 72,
+    "durationSeconds" : 5,
+    "frames" : 360,
+    "framesOver60Budget" : 16,
+    "framesOverBudget" : 193,
+    "maxMs" : 29.3162083326024,
+    "meanMs" : 13.88888888888889,
+    "p50Ms" : 15.875125000093249,
+    "p95Ms" : 24.90641666645388,
+    "p99Ms" : 26.324333333832328
+  }
+}
