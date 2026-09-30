@@ -162,6 +162,17 @@ ActionExecutor}.swift`, `FlowEngine/Config/ActionConfig.swift`.
 
 Dependencies: 3.2 starts when 3.1 merges; everything else runs in parallel from the start.
 
+### Open items surfaced in slice 3
+
+- Solar schedules with no coordinates: the Scheduler refuses registration (`invalid_config`), but `Flow.validate()`
+  cannot see settings, so the inspector banner will not show it until slice 6 adds a validation context
+  (location, credential names, known Flow slugs) to `Flow.validate()`.
+- FlowStore migration numbering: v002 is the run tree (task 3.4); the credentials metadata table planned in
+  slice 1 as v002 becomes v003 with the Credentials view (ADR 0019).
+- `RunRepository.runs(before:)` pages by `started_at` alone; two runs in the same millisecond can be skipped.
+  Switch to an `(started_at, id)` cursor if the runs drawer ever shows it.
+- `StoreExecutor` validates its own config (`StoreRequest`); replace with `StoreConfig` from 3.1 (3.6).
+
 ### Open items surfaced in slice 2 (for the checkpoint (c) report)
 
 - ~~Security follow-up~~ Resolved 2026-09-30 (task 3.5, `JSONValue.maxDecodingDepth = 64`): `JSONValue.init(from:)` decoded recursively with no depth
