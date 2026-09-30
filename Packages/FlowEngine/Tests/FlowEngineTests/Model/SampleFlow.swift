@@ -23,6 +23,11 @@ enum SampleFlow {
     Kept on purpose to demo the warning.
     """
 
+    /// The only issue the sample Flow validates with: `notify_arrival.body` reads `fetch_weather`, which
+    /// sits on the sibling branch — the mockup's deliberate grey-pill demo (see ``notifyNotes``,
+    /// DESIGN §8, ADR 0022 §6). Codes only, so it also holds after a rename.
+    static let expectedIssueCodes: [FlowIssue.Code] = [.offPathReference]
+
     /// The 10-step sample Flow with its nine edges (mockup `FLOW`).
     static var eveningMotionLights: Flow {
         Flow(

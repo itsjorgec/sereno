@@ -40,6 +40,18 @@ public struct FlowIssue: Sendable, Hashable {
         case cycle
         /// A trigger is disabled, so it will not start Runs (PRD §6).
         case disabledTrigger = "disabled_trigger"
+        /// A `{{ … }}` string in an action's config does not parse — an error, because the runner could
+        /// not render it (ADR 0022 §6, PRD §10 "import validates template syntax").
+        case templateSyntax = "template_syntax"
+        /// A template reference's root is neither a built-in nor an action in this Flow; it resolves to
+        /// `null` (ADR 0022 §6, PRD §8).
+        case unresolvedReference = "unresolved_reference"
+        /// A template references an action that is not on this action's upstream path; it resolves to
+        /// `null` when that branch did not run (ADR 0022 §6, DESIGN §8 grey pill).
+        case offPathReference = "off_path_reference"
+        /// An action's slug is a template keyword or the `item` element root, so no template could
+        /// ever reference it (ADR 0022 §6 "Reserved slugs").
+        case reservedSlug = "reserved_slug"
     }
 
     /// Whether the finding blocks a correct run.
@@ -52,13 +64,29 @@ public struct FlowIssue: Sendable, Hashable {
     public var action: Slug?
     /// The edge the finding is about, when there is one.
     public var edge: Edge?
+    /// For template findings, the path of the config field holding the template — `payload.row`,
+    /// `rules[0].left`, `headers["X-Api-Key"]` — so the inspector can put the pill on the right
+    /// field (DESIGN §8, ADR 0022 §6).
+    public var field: String?
+    /// For template findings, the UTF-16 range inside that field's string (ADR 0022 §3, §6).
+    public var range: SourceRange?
 
     /// Creates an issue.
-    public init(severity: Severity, code: Code, message: String, action: Slug? = nil, edge: Edge? = nil) {
+    public init(
+        severity: Severity,
+        code: Code,
+        message: String,
+        action: Slug? = nil,
+        edge: Edge? = nil,
+        field: String? = nil,
+        range: SourceRange? = nil
+    ) {
         self.severity = severity
         self.code = code
         self.message = message
         self.action = action
         self.edge = edge
+        self.field = field
+        self.range = range
     }
 }

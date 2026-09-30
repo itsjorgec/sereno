@@ -26,6 +26,7 @@ struct SlugTests {
         #expect(Slug.derive(from: "Send to Flow") == "send_to_flow")
         #expect(Slug.derive(from: "123 go") == "a_123_go")
         #expect(Slug.derive(from: "_9") == "a_9")
+        #expect(Slug.derive(from: "Truest") == "truest")
         #expect(Slug.derive(from: "") == Slug.fallback)
         #expect(Slug.derive(from: "—·—") == Slug.fallback)
         #expect(Slug.fallback.rawValue == "action")
@@ -71,5 +72,16 @@ struct SlugTests {
                 try decoder.decode([String: Slug].self, from: Data(bad.utf8))
             }
         }
+    }
+
+    @Test("Reserved slugs: derive avoids them, the grammar still accepts them (ADR 0022 §6)")
+    func reservedSlugs() {
+        #expect(Slug.reserved == ["true", "false", "null", "item"])
+        #expect(Slug.derive(from: "True") == "true_action")
+        #expect(Slug.derive(from: "Item") == "item_action")
+        #expect(Slug.derive(from: "  null ") == "null_action")
+        #expect(Slug.derive(from: "False!") == "false_action")
+        #expect(Slug(rawValue: "null") != nil, "old documents with a reserved slug must still decode")
+        #expect(Slug("item").uniqued(against: ["item"]) == "item_2")
     }
 }

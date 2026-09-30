@@ -13,7 +13,7 @@ struct FlowEditingTests {
         #expect(result.edges.contains(Edge(from: "lamp_on", port: .default, to: "lamp_off")))
         #expect(!result.edges.contains { $0.from == "wait_10m" || $0.to == "wait_10m" })
         #expect(result.edges.count == 8)
-        #expect(result.validate().isEmpty)
+        #expect(result.validate().map(\.code) == SampleFlow.expectedIssueCodes)
     }
 
     @Test("⇧⌫ leaves the gap (D-04)")
@@ -75,7 +75,9 @@ struct FlowEditingTests {
         let expectedBody =
             "Living room at {{ lamp_on.confirmed_value }}% · {{ weather.body.main.temp | round: 0 }}°C outside"
         #expect(body == expectedBody)
-        #expect(result.validate().isEmpty)
+        let issues = result.validate()
+        #expect(issues.map(\.code) == SampleFlow.expectedIssueCodes)
+        #expect(issues.first?.message.contains("'weather'") == true)
     }
 
     @Test("Renaming rewrites the Flow return marker")
@@ -116,7 +118,8 @@ struct FlowEditingTests {
         #expect(config?["prefix"]?.stringValue == "{{ weather_2.x }}")
         #expect(config?["midword"]?.stringValue == "{{ my_weather.x }}")
         #expect(config?["plain"]?.stringValue == "weather is nice")
-        // Documented limitation: filter arguments are left alone until the template parser lands.
+        // Intended (ADR 0022 §5): `filter:`'s argument is an inner expression whose roots are elements,
+        // not a reference to the action, so rename leaves it alone.
         #expect(config?["filterArgument"]?.stringValue == "{{ items | filter: \"weather.x == 1\" }}")
         #expect(config?["number"] == 42)
     }
