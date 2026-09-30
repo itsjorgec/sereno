@@ -76,7 +76,8 @@ public struct ActionExecutionRecord: Codable, Sendable, Hashable, FetchableRecor
     public var actionID: String
     /// The slug at run time; `NULL` only for pre-v002 rows whose action no longer exists.
     public var actionSlug: String?
-    /// The ``ActionType`` raw value at run time (PRD §11.8 "action type" filter).
+    /// The ``ActionType`` raw value at run time (PRD §11.8 "action type" filter); `NULL` only for pre-v002
+    /// rows whose action no longer exists.
     public var actionType: String?
     public var parentExecutionID: String?
     public var port: String?
@@ -102,19 +103,12 @@ public struct ActionExecutionRecord: Codable, Sendable, Hashable, FetchableRecor
     }
 
     /// The row for `execution`, truncating each payload over `payloadLimit` bytes (PRD §9.1).
-    ///
-    /// - Parameter actionType: the executed action's type; ``ActionExecution`` does not carry it, so
-    ///   ``RunRepository`` looks it up in `actions` when the execution is recorded.
-    public init(
-        _ execution: ActionExecution,
-        actionType: ActionType?,
-        payloadLimit: Int = PayloadTruncation.limitBytes
-    ) {
+    public init(_ execution: ActionExecution, payloadLimit: Int = PayloadTruncation.limitBytes) {
         id = execution.id.description
         runID = execution.runID.description
         actionID = execution.actionID.description
         actionSlug = execution.actionSlug.rawValue
-        self.actionType = actionType?.rawValue
+        actionType = execution.actionType.rawValue
         parentExecutionID = execution.parentExecutionID?.description
         port = execution.port?.rawValue
         status = execution.status.rawValue
@@ -126,7 +120,8 @@ public struct ActionExecutionRecord: Codable, Sendable, Hashable, FetchableRecor
         attempt = execution.attempt
     }
 
-    /// The model value. A missing slug (pre-v002 row, action deleted) reads as ``Slug/fallback``.
+    /// The model value. Pre-v002 rows whose action was deleted have no slug or type: the slug reads as
+    /// ``Slug/fallback`` and the type as ``ActionType/transform``, a neutral non-trigger type.
     public func toExecution() throws -> ActionExecution {
         let table = Self.databaseTableName
         return try ActionExecution(
@@ -134,6 +129,8 @@ public struct ActionExecutionRecord: Codable, Sendable, Hashable, FetchableRecor
             runID: RunID(uuid: StoredValue.uuid(runID, table, "run_id")),
             actionID: ActionID(uuid: StoredValue.uuid(actionID, table, "action_id")),
             actionSlug: actionSlug.map { try StoredValue.slug($0, table, "action_slug") } ?? .fallback,
+            actionType: actionType.map { try StoredValue.value(ActionType.self, $0, table, "action_type") }
+                ?? .transform,
             parentExecutionID: parentExecutionID.map {
                 try ExecutionID(uuid: StoredValue.uuid($0, table, "parent_execution_id"))
             },

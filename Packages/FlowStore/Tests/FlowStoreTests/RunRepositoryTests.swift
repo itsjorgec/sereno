@@ -40,6 +40,7 @@ private struct RunFixture {
             runID: run.id,
             actionID: action("motion_detected").id,
             actionSlug: "motion_detected",
+            actionType: .deviceEvent,
             status: status == .running ? .running : .succeeded,
             input: payload,
             output: status == .running ? nil : payload,
@@ -68,20 +69,22 @@ struct RunRepositoryRecordTests {
 
         let trigger = try ActionExecution(
             runID: run.id, actionID: fixture.action("motion_detected").id, actionSlug: "motion_detected",
+            actionType: .deviceEvent,
             status: .succeeded, input: ["value": true], output: ["value": true],
             startedAt: instant(0.001), finishedAt: instant(0.002)
         )
         let condition = try ActionExecution(
             runID: run.id, actionID: fixture.action("after_sunset").id, actionSlug: "after_sunset",
+            actionType: .condition,
             parentExecutionID: trigger.id, port: .default, status: .succeeded, input: ["value": true],
             output: ["result": true], startedAt: instant(0.003), finishedAt: instant(0.004)
         )
         var lamp = try ActionExecution(
-            runID: run.id, actionID: fixture.action("lamp_on").id, actionSlug: "lamp_on",
+            runID: run.id, actionID: fixture.action("lamp_on").id, actionSlug: "lamp_on", actionType: .deviceAction,
             parentExecutionID: condition.id, port: .true, input: ["result": true], startedAt: instant(0.005)
         )
         let retry = try ActionExecution(
-            runID: run.id, actionID: fixture.action("lamp_on").id, actionSlug: "lamp_on",
+            runID: run.id, actionID: fixture.action("lamp_on").id, actionSlug: "lamp_on", actionType: .deviceAction,
             parentExecutionID: condition.id, port: .true, status: .succeeded, input: ["result": true],
             output: ["verified": true], startedAt: instant(1.005), finishedAt: instant(1.5), attempt: 2
         )
@@ -103,7 +106,7 @@ struct RunRepositoryRecordTests {
         #expect(try await fixture.runs.run(id: RunID()) == nil)
     }
 
-    @Test("an execution keeps its action type after the action is deleted from the Flow")
+    @Test("an execution keeps its action type after the action is deleted from the Flow (PRD §9.1)")
     func typeSurvivesActionDeletion() async throws {
         let fixture = try await RunFixture.make()
         let run = try await fixture.finishedRun(at: 0)

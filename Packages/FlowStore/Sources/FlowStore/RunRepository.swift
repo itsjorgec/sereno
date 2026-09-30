@@ -47,25 +47,11 @@ public extension RunRepository {
         try await record(execution)
     }
 
-    /// Inserts or replaces the execution row, stamping the action's type.
-    ///
-    /// ``ActionExecution`` carries no ``ActionType``, so it is read from `actions` by id; if the action has
-    /// since been deleted the type already on the row (from the start record) is kept.
+    /// Inserts or replaces the execution row; payloads over ``payloadLimit`` are truncated (PRD §9.1).
     private func record(_ execution: ActionExecution) async throws {
         let limit = payloadLimit
         try await database.write { db in
-            let current = try String.fetchOne(
-                db,
-                sql: "SELECT type FROM actions WHERE id = ?",
-                arguments: [execution.actionID.description]
-            )
-            let previous = try String.fetchOne(
-                db,
-                sql: "SELECT action_type FROM action_executions WHERE id = ?",
-                arguments: [execution.id.description]
-            )
-            let type = (current ?? previous).flatMap(ActionType.init(rawValue:))
-            try ActionExecutionRecord(execution, actionType: type, payloadLimit: limit).save(db)
+            try ActionExecutionRecord(execution, payloadLimit: limit).save(db)
         }
     }
 }
