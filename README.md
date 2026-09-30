@@ -20,7 +20,8 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 > reports on itself — there is no canvas, no engine, and no HomeKit reading yet.
 > Nothing here is usable. See [`docs/PLAN.md`](docs/PLAN.md) for task-by-task
 > status, [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec the Swift build
-> ports, and [`docs/PRD.md`](docs/PRD.md) for the full product spec.
+> ports, and [`docs/PRD.md`](docs/PRD.md) for the full product spec. The template language is
+> documented in [`docs/TEMPLATE.md`](docs/TEMPLATE.md).
 
 ## Build & run in 5 minutes
 
