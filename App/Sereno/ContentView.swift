@@ -17,6 +17,21 @@ struct ContentView: View {
     private let diagnostics = LaunchDiagnostics.shared
 
     var body: some View {
+        if let launch = Self.scriptedPerfLaunch {
+            CanvasHarnessRepresentable(.scripted(launch))
+                .frame(minWidth: 1200, maxWidth: .infinity, minHeight: 800, maxHeight: .infinity)
+        } else {
+            diagnosticsBody
+        }
+    }
+
+    /// `--perf-canvas <id>` (and not `--perf-interactive`): run the scripted canvas benchmark instead of the UI.
+    private static let scriptedPerfLaunch: PerfCanvasLaunch? = {
+        let launch = PerfCanvasLaunch.parse(CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
+        return launch.isScripted ? launch : nil
+    }()
+
+    private var diagnosticsBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
                 header
