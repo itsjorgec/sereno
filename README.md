@@ -14,18 +14,16 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 
 ## Status
 
-> **Phase 1 — in progress.** Phase 0 (the mockups and the design spec) is done.
-> What is landing now is scaffolding: the local Swift package skeleton, the Mac
-> Catalyst app shell, and CI. The app builds and opens a window, and that window
-> reports on itself — there is no canvas, no engine, and no HomeKit reading yet.
-> Nothing here is usable. See [`docs/PLAN.md`](docs/PLAN.md) for task-by-task
-> status, [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec the Swift build
-> ports, and [`docs/PRD.md`](docs/PRD.md) for the full product spec. The template language is
-> documented in [`docs/TEMPLATE.md`](docs/TEMPLATE.md).
->
-> Since then, slice 2 shipped the template language (parser, renderer and edit-time validation in
-> `FlowEngine`) and settled how the canvas is drawn (one `CALayer` per node, ADR 0015). Slice 3 is in
-> progress: the Flow runner, the scheduler and run history. Still nothing you can use end to end.
+> **Phase 1, slice 6 (the UI) is complete.** Phase 0 and slices 1 to 5 are done: the mockups and design
+> spec, the template language, the runner and scheduler, the HomeKit adapter, and the HTTP, webhook and notify
+> services. Slice 6 put a native Mac interface on top. Today the app opens a Flow canvas with the 11 action
+> types, an inspector with generated forms and `{{ }}` autocomplete, a runs drawer that highlights the path
+> of a run on the canvas, a devices view with verified writes to real HomeKit accessories, a Data tab with a
+> read-only query mode, credentials, settings (including location for sunrise and sunset schedules), a
+> command palette and a menu bar. Slice 7 (export, import, diagnostics) has not started, and the app is
+> being dogfooded by its author, so expect rough edges. See [`docs/PLAN.md`](docs/PLAN.md) for task-by-task
+> status, [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec, and [`docs/PRD.md`](docs/PRD.md) for the full
+> product spec. The template language is documented in [`docs/TEMPLATE.md`](docs/TEMPLATE.md).
 
 ## Build & run in 5 minutes
 
@@ -64,30 +62,47 @@ identifiers can't contain one, which is why it isn't spelled `Sereno`).
 
 ### What you should see
 
-A window titled **Sereno — Phase 1 skeleton** listing what the app found out
-about itself at launch. In a correct build:
+The Sereno window: a toolbar, a sidebar (Flows, Devices, Data, Credentials, Settings), and the canvas for the
+selected Flow. The first launch shows a HomeKit permission sheet. The skeleton diagnostics window from slice 1
+is still available behind a launch flag for checking the platform constraints (PRD §3 C1): the interface idiom
+must be `mac`, not `pad`, or `TARGETED_DEVICE_FAMILY` lost its `6` and the app is a scaled iPad app.
 
-| Row | Expected |
-|-----|----------|
-| Interface idiom | `mac` — Catalyst is running with the Mac idiom, not scaling an iPad layout |
-| Catalyst interface | `Optimize for Mac (UIDeviceFamily 6)` |
-| macOSBridge | `loaded`, with a version — the AppKit bundle in `Contents/PlugIns` opened inside the Catalyst process |
-| FlowUI module | `FlowUI` — the local SPM packages are linked |
-| Device backend | `homekit` — `DeviceKit/HomeKitAdapter` is linked |
-| Bundle identifier | `<your prefix>.sereno` |
+## Using the app
 
-The first two rows are the ones worth checking: they are the runtime proof of
-the platform constraint the whole app is built around (PRD §3 C1). If the idiom
-says `pad`, `TARGETED_DEVICE_FAMILY` lost its `6` and the app is a scaled iPad
-app, not a Mac app.
+```bash
+scripts/build-app.sh --open     # build the Catalyst app and launch it through LaunchServices
+```
 
-That window is the entire app today.
+- **Sidebar.** Flows (search, sort, tags, status dots), Devices (every HomeKit accessory with live state; select
+  one to read or write its capabilities), Data (the tables your Flows write, plus a read-only SQL query mode),
+  Credentials (names, kinds and which actions reference them; secret values are never shown) and Settings
+  (theme, location, HomeKit, notifications, webhook server, retention).
+- **Canvas.** Add actions from the tray or the palette, drag from a port to connect, click an edge to select it
+  and press ⌫ to delete it. Space or the middle button pans, scroll zooms, and below 35% zoom the canvas
+  drops text to stay smooth. Auto-layout is ⇧⌥L. Press `?` for the full keyboard map.
+- **⌘K** opens the command palette (actions, Flows, devices, commands). ⌘F finds a node in this Flow and ⌘⇧F
+  searches across Flows.
+- **Inspector.** Select a node to edit its configuration. Type `{{` in a template field for reference
+  autocomplete, and use "Test this action" to run one action against a sample event without recording a run.
+- **Runs drawer.** ⌘J opens it. Pick a run to see its steps and events, and to highlight the path it took on the
+  canvas. "Re-run with this event" replays it, and "Copy run JSON" copies every step.
+- **Where data lives.** Flows, run history, your tables and settings are in one SQLite file,
+  `~/Library/Application Support/Sereno/app.sqlite`. Secrets are in the macOS Keychain, not in that file.
+
+To try the canvas on the 500-node performance fixture without touching your own Flows, run
+`scripts/perf-canvas.sh --interactive`.
+
+Two things to know when building:
+
+- Run `xcodegen generate --spec App/project.yml` after pulling or merging anything that adds a file under `App/`.
+  The `.xcodeproj` is gitignored and `build-app.sh` does not regenerate it.
+- Launch the app with `open`, not by exec'ing the binary from a shell. `scripts/build-app.sh --open` and
+  `scripts/homekit-probe.sh` do this (`open -n`) because macOS attributes a directly exec'd Catalyst app to the
+  terminal for privacy permissions, and the app aborts on its first HomeKit access.
 
 ### First launch and HomeKit permission
 
-Nothing asks for HomeKit yet — the skeleton never touches a device. Once
-device reading lands, the first attempt triggers a one-time macOS prompt for
-Home access (PRD §3 C5). If you deny it, Sereno cannot ask again: re-enable
+The first launch triggers a one-time macOS prompt for Home access (PRD §3 C5). If you deny it, Sereno cannot ask again: re-enable
 it under **System Settings › Privacy & Security › HomeKit** and relaunch.
 
 ### Other commands
@@ -215,8 +230,8 @@ Sereno/
 ├── App/             — project.yml (XcodeGen spec), Catalyst    — exists (app shell; the
 │                       app sources, macOSBridge AppKit bundle,      .xcodeproj is generated,
 │                       Config/*.xcconfig, Local.xcconfig.example    never committed)
-├── Packages/        — FlowEngine, FlowStore, DeviceKit,        — exists (five local SPM
-│                       FlowFormat, FlowUI (local SPM)               packages, near-empty)
+├── Packages/        — FlowEngine, FlowStore, DeviceKit,        — exists (six local SPM
+│                       FlowFormat, FlowServices, FlowUI             packages)
 ├── Fixtures/        — sample Flows, perf fixture,              — not yet (Phase 1)
 │                       HomeKit simulator snapshots
 ├── scripts/         — bootstrap.sh, build-app.sh, lint          — exists (setup + build +

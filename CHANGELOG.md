@@ -8,6 +8,67 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — Phase 1 slice 6 (2026-09-30 → 2026-10-01)
+
+- The UI (ADR 0027), in `FlowUI`: `AppShellView(runtime:)` with toolbar, sidebar (Flows list with search, sort,
+  tags and status dots; Devices; Data; Credentials; Settings), inspector and runs drawer, resizable panes with
+  persisted sizes, and `EditorDocument` as the single writer of a `Flow` (snapshot undo with coalescing,
+  autosave after 1 s through `FlowRepository.save` and `AppRuntime.apply`). First-launch permission sheet and
+  sleep banner.
+- Canvas: one `CALayer` per node (ADR 0015) with scene diffing, pan, zoom, fit and 100%, select, marquee,
+  drag with snap and alignment guides, connect drag, splice, inline rename, context menus, minimap, action tray,
+  run overlay (live dashed edges, node badges and durations), VoiceOver elements, and level-of-detail below 35%
+  zoom (no text, port labels or shadows; text layers attached lazily). Click an edge to select it, ⌫ deletes it
+  (D-38). Auto-layout (⇧⌥L), layered top-down, undoable.
+- Inspector: a CONFIGURATION form generated from one `ActionSchemas` entry per action type, `TemplateEditor`
+  with atomic `{{ }}` pills (resolved, off-path and unknown styles) and `ReferenceAutocomplete` (roots, tree
+  drill-in, filters after `|`, "declared shape" fallback), JSON editor, rules editor with live verdicts against
+  the sample event, slug rename with reference updates, validation banner, sample event tree, "Test this
+  action" with a resizable result section, bulk actions on multi-select, and Flow settings when nothing is
+  selected.
+- Runs drawer: Runs, Steps and Event panes, filters (status, date, action type), scope (open Flow or all
+  Flows), paging, live updates, "Re-run with this event", "Run from <action>" labels, "Copy run JSON" and a
+  per-step Copy JSON. `RunPathHighlighter` turns the selected run into a canvas overlay.
+- Devices: table with search, Room and Type filters and live updates; detail panel with per-capability
+  controls and verified writes ("Verifying…" until a notification or a 1 s read-back confirms) for the
+  writable capabilities; "Create Flow from this device"; an Add device sheet that opens Home.app.
+- Settings: General (theme, location by time-zone prefill, manual coordinates or "Use my location" with a 20 s
+  timeout, sunrise and sunset preview), HomeKit, Notifications (authorization, test notification), Webhook
+  server (bind, port, base URL, "Applying…" state) and Advanced (retention, size cap, "Prune now", maximum
+  concurrent runs).
+- Data tab: tables overview, grid with filters, multi-sort, resizable and reorderable columns, row detail,
+  CSV/JSON import and export, and a read-only Query mode with schema-aware SQL autocomplete.
+- Credentials: table with the Flows that reference each credential, new, edit, replace and delete sheets. The
+  secret is write-only and never rendered.
+- Command palette (⌘K; ⌘F finds in this Flow, ⌘⇧F across Flows), a menu bar built with `UIMenuBuilder`, and a
+  keyboard help overlay (`?`).
+- Engine and runtime: `FlowValidationContext` and `Flow.validate(context:)` with three new warnings
+  (`location_required`, `unknown_credential`, `unknown_flow`); `AppRuntime.runFlow`, `rerun` and `testAction`
+  (single executor, not recorded as a run, per D-20); `runFlow(flowID:from:)` runs a re-rooted copy and stamps
+  the synthetic event with `run_from`; `reconfigureWebhook`, `pruneNow` and `payloadBytes`; Flow create,
+  delete and duplicate; `AppRuntime.events()` over `RuntimeEventBus`; notification authorization requested at
+  `start()` and one `threadIdentifier` per Notify action so parallel notifications do not stack as one.
+- FlowStore read-only query and transfer API: `UserTables.query(sql:limit:)` on a read-only connection with a
+  `SELECT`-only guard limited to `user_*` tables, schema, filtered, sorted and paged rows, row deletion, table
+  rename, `promoteColumn`, and CSV/JSON import and export with type inference.
+- `scripts/perf-canvas.sh --interactive` opens the 500-node fixture for trying the canvas by hand.
+- Docs: ADR 0027 (shell state, runtime seam and canvas contract), the ADR 0015 follow-up outcome (level-of-detail
+  landed; nine re-measure runs in `docs/research/2026-09-30-canvas-lod-remeasure.md`; "120 Hz-smooth" is
+  measured as frames over 16.67 ms at 1% or less, option (a)), and D-38.
+- Tests at the close of slice 6: FlowEngine 309, FlowFormat 30, FlowStore 118, DeviceKit 119, FlowServices 122,
+  FlowUI 653.
+
+### Fixed — Phase 1 slice 6
+
+- Hands-on round 1 and following: wheel zoom was far too fast (wheel sensitivity retuned to 0.0011 with a
+  ±10% per-event clamp, pinch damped), a port drag turned into a marquee three times out of four (the intent is
+  now decided from the exact press point and the port target is at least 24 view points), space and
+  middle-button pan did not work (the canvas takes focus on hover and draws its own hand cursor, since Catalyst
+  has no hand pointer style), the autocomplete popover was too small and its rows froze after a `→` drill-in,
+  "Use my location" stayed disabled after a request that never completed, Webhook Apply looked hung, and
+  trigger tests used the synthetic "Run now" event instead of the newest real run.
+- Selecting an edge no longer opens an empty inspector panel (D-38).
+
 ### Added — Phase 1 slice 5 (2026-09-30)
 
 - `FlowServices`, a sixth package (ADR 0026) for the executors that need system frameworks, behind
