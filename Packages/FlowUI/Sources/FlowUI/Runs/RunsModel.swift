@@ -413,6 +413,20 @@ public final class RunsModel {
         }
     }
 
+    /// "Copy run JSON" (Steps pane header): the run and every step, pretty-printed.
+    public func copySelectedRunJSON() {
+        guard let row = selectedRow else { return }
+        let value = RunJSON.run(row.run, flow: flow(of: row.run), steps: steps)
+        CopyJSON.copyToPasteboard(CopyJSON.prettyString(value))
+        app.message = RunJSON.toastMessage
+    }
+
+    /// A step row's "Copy JSON": that step's `{input, output, error}`.
+    public func copyStepJSON(_ step: RunStep) {
+        CopyJSON.copyToPasteboard(CopyJSON.prettyString(RunJSON.stepIO(step.execution)))
+        app.message = CopyJSON.toastMessage
+    }
+
     func awaitSelection(of id: RunID) {
         if rows.contains(where: { $0.id == id }) {
             select(id)

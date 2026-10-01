@@ -5,12 +5,62 @@
 import FlowEngine
 import SwiftUI
 
-/// The autocomplete popover content: group header, optional "declared shape" label, 28 pt rows, key hints.
+/// The popover's sizing and placement math (pure, so it is tested without a window).
+public enum AutocompleteLayout {
+    public static let defaultWidth: CGFloat = 420
+    public static let widthRange: ClosedRange<CGFloat> = 320 ... 520
+    public static let maxVisibleRows = 10
+    /// Gap between the caret and the popover, and the minimum gap to the window edge.
+    public static let caretGap: CGFloat = 4
+    public static let edgeMargin: CGFloat = 8
+
+    /// Rows shown before the list scrolls.
+    public static func visibleRows(itemCount: Int) -> Int {
+        min(max(itemCount, 0), maxVisibleRows)
+    }
+
+    /// The list's height: the visible rows at `rowHeight` plus the list padding.
+    public static func listHeight(itemCount: Int, rowHeight: CGFloat, padding: CGFloat) -> CGFloat {
+        CGFloat(visibleRows(itemCount: itemCount)) * rowHeight + 2 * padding
+    }
+
+    /// The popover width: the default, or what the window leaves, never past the maximum.
+    public static func width(windowWidth: CGFloat) -> CGFloat {
+        min(defaultWidth, widthRange.upperBound, windowWidth - 2 * edgeMargin)
+    }
+
+    /// True when the popover goes above the caret: it does not fit below, and fits above or has more room there.
+    public static func placesAbove(
+        caretMinY: CGFloat, caretMaxY: CGFloat, height: CGFloat, windowHeight: CGFloat
+    ) -> Bool {
+        let below = windowHeight - edgeMargin - (caretMaxY + caretGap)
+        let above = (caretMinY - caretGap) - edgeMargin
+        if height <= below {
+            return false
+        }
+        return height <= above || above > below
+    }
+
+    /// The popover's top edge, kept inside the window.
+    public static func originY(
+        caretMinY: CGFloat, caretMaxY: CGFloat, height: CGFloat, windowHeight: CGFloat
+    ) -> CGFloat {
+        let above = placesAbove(caretMinY: caretMinY, caretMaxY: caretMaxY, height: height, windowHeight: windowHeight)
+        let y = above ? caretMinY - caretGap - height : caretMaxY + caretGap
+        return min(max(edgeMargin, y), max(edgeMargin, windowHeight - edgeMargin - height))
+    }
+}
+
+/// The autocomplete popover content: group header, optional "declared shape" label, 28 pt rows (10 before it
+/// scrolls), key hints.
 public struct ReferenceAutocompleteView: View {
-    /// Popover width limits (320–420 pt).
-    public static let widthRange: ClosedRange<CGFloat> = 320 ... 420
-    /// The list's maximum height before it scrolls (mockup 02 `.pop-list`).
-    public static let maxListHeight: CGFloat = 264
+    /// Popover width limits (320–520 pt, 420 by default).
+    public static let widthRange = AutocompleteLayout.widthRange
+    /// The list's maximum height before it scrolls (10 rows plus padding).
+    public static let maxListHeight: CGFloat = AutocompleteLayout.listHeight(
+        itemCount: AutocompleteLayout.maxVisibleRows, rowHeight: DesignTokens.Metrics.rowHeight,
+        padding: DesignTokens.Spacing.sp1
+    )
 
     let model: AutocompleteModel
     let width: CGFloat
@@ -22,7 +72,11 @@ public struct ReferenceAutocompleteView: View {
     ///   - model: the state machine; the view only reads it and selects rows on hover.
     ///   - width: clamped to ``widthRange``.
     ///   - onAccept: called with the clicked row's index; the editor applies `model.accept(at:)`.
-    public init(model: AutocompleteModel, width: CGFloat = 420, onAccept: @escaping (Int) -> Void) {
+    public init(
+        model: AutocompleteModel,
+        width: CGFloat = AutocompleteLayout.defaultWidth,
+        onAccept: @escaping (Int) -> Void
+    ) {
         self.model = model
         self.width = min(max(width, Self.widthRange.lowerBound), Self.widthRange.upperBound)
         self.onAccept = onAccept
@@ -110,9 +164,9 @@ public struct ReferenceAutocompleteView: View {
                 }
                 .padding(DesignTokens.Spacing.sp1)
             }
-            .frame(maxHeight: min(
-                Self.maxListHeight,
-                CGFloat(model.items.count) * DesignTokens.Metrics.rowHeight + 2 * DesignTokens.Spacing.sp1
+            .frame(height: AutocompleteLayout.listHeight(
+                itemCount: model.items.count, rowHeight: DesignTokens.Metrics.rowHeight,
+                padding: DesignTokens.Spacing.sp1
             ))
             .onChange(of: model.selectedIndex) { _, index in
                 proxy.scrollTo(index)
@@ -163,6 +217,7 @@ struct ReferenceAutocompleteRow: View {
                         .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM))
                         .foregroundStyle(secondary)
                         .lineLimit(1)
+                        .layoutPriority(-0.5)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -172,7 +227,7 @@ struct ReferenceAutocompleteRow: View {
                     .foregroundStyle(secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: 150, alignment: .trailing)
+                    .frame(maxWidth: 140, alignment: .trailing)
                     .layoutPriority(-1)
             }
             if let badge = item.typeBadge {

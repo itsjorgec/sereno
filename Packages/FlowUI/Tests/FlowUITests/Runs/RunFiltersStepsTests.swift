@@ -162,3 +162,41 @@ struct RunStepsTests {
         #expect(RunSteps.emptyText(of: first, tab: .error) == "No error for this execution.")
     }
 }
+
+@Suite("Run JSON")
+struct RunJSONTests {
+    @Test("run document: run header and steps in order, ISO dates, nulls for the missing")
+    func document() throws {
+        let flow = try RunsFixture.load("retry")
+        var builder = RunBuilder(flow: flow, status: .failed)
+        builder.run.error = RunError(code: "boom", message: "It broke.", action: "lamp_on")
+        let root = builder.add("sensor_reading", output: ["v": 1])
+        builder.add("lamp_on", after: root, status: .failed)
+        let steps = RunSteps.steps(builder.executions, flow: flow)
+        let json = RunJSON.run(builder.run, flow: flow, steps: steps)
+        let run = try #require(json["run"]?.objectValue)
+        #expect(run["flow"] == .string(flow.name))
+        #expect(run["status"] == "failed")
+        #expect(run["started_at"] == .string(builder.run.startedAt.formatted(.iso8601)))
+        #expect(run["error"] == ["code": "boom", "message": "It broke.", "action": "lamp_on"])
+        let list = try #require(json["steps"]?.arrayValue)
+        #expect(list.count == 2)
+        #expect(list[0]["slug"] == "sensor_reading")
+        #expect(list[0]["output"] == ["v": 1])
+        #expect(list[0]["error"] == .null)
+        #expect(list[0]["attempt"] == 1)
+        #expect(list[1]["status"] == "failed")
+        #expect(list[1]["output"] == .null)
+        #expect(list[1]["duration_ms"] == 5)
+        #expect(CopyJSON.prettyString(json).contains("\"steps\""))
+    }
+
+    @Test("step JSON is just input, output and error")
+    func stepIO() throws {
+        let flow = try RunsFixture.load("retry")
+        var builder = RunBuilder(flow: flow)
+        builder.add("sensor_reading", input: ["a": 1], output: ["b": 2])
+        let value = try RunJSON.stepIO(#require(builder.executions.first))
+        #expect(value == ["input": ["a": 1], "output": ["b": 2], "error": .null])
+    }
+}

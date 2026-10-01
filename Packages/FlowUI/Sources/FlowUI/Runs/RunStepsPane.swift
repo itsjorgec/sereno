@@ -9,7 +9,12 @@ struct RunStepsPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            RunsPaneHead(title: "Steps")
+            RunsPaneHead(title: "Steps") {
+                if runs.selectedRow != nil {
+                    TextButton("Copy run JSON") { runs.copySelectedRunJSON() }
+                        .accessibilityLabel("Copy run JSON")
+                }
+            }
             if let row = runs.selectedRow {
                 summary(row)
                 RunsHairline()
@@ -72,6 +77,9 @@ struct RunStepsPane: View {
                     ForEach(steps) { step in
                         RunStepRow(step: step, isSelected: step.id == runs.selectedStepID) {
                             runs.selectStep(step.id)
+                        }
+                        .contextMenu {
+                            Button("Copy JSON") { runs.copyStepJSON(step) }
                         }
                     }
                 }
