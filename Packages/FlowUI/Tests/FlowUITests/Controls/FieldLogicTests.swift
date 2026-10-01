@@ -42,6 +42,19 @@ struct DurationInputTests {
         #expect(result.error == nil)
     }
 
+    @Test(arguments: ["{{ trigger.delay }}", " {{ vars.wait }}s "])
+    func acceptsATemplate(input: String) {
+        let result = DurationInput.evaluate(input)
+        #expect(result.isTemplate)
+        #expect(result.error == nil)
+        #expect(result.normalized == nil)
+        #expect(FieldValueCoding.json(fromDurationText: input) == .string(input.trimmingCharacters(in: .whitespaces)))
+    }
+
+    @Test func aLiteralIsNotATemplate() {
+        #expect(!DurationInput.evaluate("30s").isTemplate)
+    }
+
     @Test func secondsAreReported() {
         #expect(DurationInput.evaluate("2m").seconds == 120)
     }

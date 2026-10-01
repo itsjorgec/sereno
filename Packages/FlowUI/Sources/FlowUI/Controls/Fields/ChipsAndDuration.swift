@@ -47,7 +47,8 @@ public struct ChipsControl: View {
     }
 }
 
-/// duration → accepts `30s`, `5m`, `2h`, `1d` or bare seconds; shows the normalised form and an inline error.
+/// duration → accepts `30s`, `5m`, `2h`, `1d`, bare seconds or a `{{ … }}` template; shows the normalised form and an
+/// inline error.
 public struct DurationControl: View {
     @Binding private var text: String
     private let label: String
@@ -70,8 +71,15 @@ public struct DurationControl: View {
                     text: $text, prompt: placeholder, accessibilityName: label, monospaced: true,
                     severity: evaluation.error == nil ? nil : .error
                 )
-                .frame(width: 96)
-                if let normalized = evaluation.normalized, normalized != text.trimmingCharacters(in: .whitespaces) {
+                .frame(width: evaluation.isTemplate ? nil : 96)
+                if evaluation.isTemplate {
+                    Text("template")
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.textTertiary)
+                        .accessibilityLabel("Template, resolved when the Flow runs")
+                } else if let normalized = evaluation.normalized,
+                          normalized != text.trimmingCharacters(in: .whitespaces)
+                {
                     Text("= \(normalized)")
                         .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
                         .foregroundStyle(DesignTokens.Colors.textTertiary)
