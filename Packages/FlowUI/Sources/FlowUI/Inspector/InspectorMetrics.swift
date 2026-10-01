@@ -1,4 +1,4 @@
-// InspectorMetrics — DESIGN §8 values the shared `DesignTokens` do not carry (the precedent is `ShellMetrics`).
+// InspectorMetrics — DESIGN §8 values the shared `DesignTokens` do not carry (the precedent is `DesignTokens.Metrics`).
 
 import SwiftUI
 

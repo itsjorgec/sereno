@@ -22,11 +22,11 @@ struct CommandPalette: View {
             ShellHairline()
             results
         }
-        .frame(width: ShellMetrics.paletteWidth)
+        .frame(width: DesignTokens.Metrics.paletteWidth)
         .background(DesignTokens.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.panel)
-                .strokeBorder(DesignTokens.Colors.border, lineWidth: ShellMetrics.hairline)
+                .strokeBorder(DesignTokens.Colors.border, lineWidth: DesignTokens.Metrics.hairline)
         )
         .tokenShadow(.popover)
         .onAppear { searchFocused = true }
@@ -187,7 +187,7 @@ struct ActionPaletteOverlay: View {
                     onChoose: { PaletteActions.perform($0.choice, document: document, model: appModel) },
                     onDismiss: { document.paletteRequest = nil }
                 )
-                .padding(.top, proxy.size.height * ShellMetrics.paletteTopFraction)
+                .padding(.top, proxy.size.height * DesignTokens.Metrics.paletteTopFraction)
             }
         }
         .onAppear(perform: apply)

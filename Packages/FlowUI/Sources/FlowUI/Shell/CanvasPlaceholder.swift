@@ -62,7 +62,7 @@ struct CanvasPlaceholder: View {
             .foregroundStyle(DesignTokens.Colors.textSecondary)
             HStack(spacing: DesignTokens.Spacing.sp2) {
                 Button("Add action…") { document.presentPalette() }
-                    .buttonStyle(.shell(.secondary, dense: true))
+                    .buttonStyle(SecondaryButtonStyle(density: .dense))
                 Text("zoom \(Int((document.viewport.scale * 100).rounded()))%")
                     .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
@@ -99,7 +99,7 @@ struct CanvasPlaceholder: View {
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
             if document.flow.returnAction == action.slug {
-                ShellChip(text: "Flow return")
+                Chip("Flow return")
             }
             Spacer(minLength: 0)
             Text("(\(Int(action.position.x)), \(Int(action.position.y)))")
@@ -132,5 +132,5 @@ struct CanvasPlaceholder: View {
 
 #Preview("Canvas placeholder") {
     CanvasPlaceholder(document: ShellPreview.document(selecting: ["check"]))
-        .frame(width: ShellMetrics.minimumWindow.width, height: ShellMetrics.minimumWindow.height)
+        .frame(width: DesignTokens.Metrics.minimumWindow.width, height: DesignTokens.Metrics.minimumWindow.height)
 }

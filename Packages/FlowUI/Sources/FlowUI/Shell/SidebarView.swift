@@ -102,7 +102,7 @@ struct SidebarView: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                        .strokeBorder(DesignTokens.Colors.border, lineWidth: ShellMetrics.hairline)
+                        .strokeBorder(DesignTokens.Colors.border, lineWidth: DesignTokens.Metrics.hairline)
                 )
                 sortMenu
                 Button {
@@ -110,7 +110,7 @@ struct SidebarView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-                .buttonStyle(.shell(.icon, dense: true))
+                .buttonStyle(IconButtonStyle(density: .dense))
                 .help("New Flow (⌘N)")
                 .accessibilityLabel("New Flow")
             }
@@ -119,7 +119,7 @@ struct SidebarView: View {
                     model.tagFilter = nil
                 } label: {
                     HStack(spacing: DesignTokens.Spacing.sp1) {
-                        ShellChip(text: tag, selected: true)
+                        Chip(tag, style: .accent)
                         Image(systemName: "xmark.circle.fill")
                             .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXS))
                             .foregroundStyle(DesignTokens.Colors.textTertiary)
@@ -157,7 +157,7 @@ struct SidebarView: View {
     private var flowList: some View {
         TimelineView(.periodic(from: .now, by: 30)) { context in
             ScrollView {
-                LazyVStack(spacing: ShellMetrics.hairline) {
+                LazyVStack(spacing: DesignTokens.Metrics.hairline) {
                     let flows = model.visibleFlows
                     ForEach(flows) { flow in
                         row(flow, now: context.date)
@@ -298,7 +298,7 @@ struct HealthPillView: View {
             HStack(spacing: DesignTokens.Spacing.sp2) {
                 Circle()
                     .fill(color)
-                    .frame(width: ShellMetrics.dotSize, height: ShellMetrics.dotSize)
+                    .frame(width: DesignTokens.Metrics.dotSize, height: DesignTokens.Metrics.dotSize)
                 Text(pill.label)
                     .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM))
                     .foregroundStyle(color)
@@ -306,9 +306,9 @@ struct HealthPillView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, DesignTokens.Spacing.sp2)
-            .frame(height: DesignTokens.Spacing.sp6 + ShellMetrics.hairline * 2)
+            .frame(height: DesignTokens.Spacing.sp6 + DesignTokens.Metrics.hairline * 2)
             .background(DesignTokens.Colors.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(DesignTokens.Colors.border, lineWidth: ShellMetrics.hairline))
+            .overlay(Capsule().strokeBorder(DesignTokens.Colors.border, lineWidth: DesignTokens.Metrics.hairline))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -328,7 +328,7 @@ struct HealthPillView: View {
 #Preview("Sidebar") {
     let model = ShellPreview.model()
     SidebarView(model: model)
-        .frame(width: PaneLayout.sidebarDefault, height: ShellMetrics.minimumWindow.height)
+        .frame(width: PaneLayout.sidebarDefault, height: DesignTokens.Metrics.minimumWindow.height)
         .task { model.start() }
 }
 

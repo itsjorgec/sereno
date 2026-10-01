@@ -133,5 +133,5 @@ private extension View {
             .zIndex(1)
         DesignTokens.Colors.surface
     }
-    .frame(width: ShellMetrics.minimumWindow.width, height: ShellMetrics.minimumWindow.height / 2)
+    .frame(width: DesignTokens.Metrics.minimumWindow.width, height: DesignTokens.Metrics.minimumWindow.height / 2)
 }

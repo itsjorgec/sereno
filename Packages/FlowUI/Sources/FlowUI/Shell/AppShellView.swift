@@ -64,7 +64,7 @@ public struct AppShellView: View {
                 model.message = "Could not save the export."
             }
         }
-        .frame(minWidth: ShellMetrics.minimumWindow.width, minHeight: ShellMetrics.minimumWindow.height)
+        .frame(minWidth: DesignTokens.Metrics.minimumWindow.width, minHeight: DesignTokens.Metrics.minimumWindow.height)
         .preferredColorScheme(model.theme.colorScheme)
         .task { model.start() }
         .onAppear { model.attach(undoManager: undoManager) }
@@ -176,7 +176,7 @@ public struct AppShellView: View {
             )
             .frame(maxHeight: DesignTokens.Metrics.rowHeight * 6)
             Button("New Flow") { Task { await model.createFlow() } }
-                .buttonStyle(.shell(.primary))
+                .buttonStyle(PrimaryButtonStyle())
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DesignTokens.Colors.surface)
@@ -194,14 +194,7 @@ public struct AppShellView: View {
     @ViewBuilder
     private var toast: some View {
         if let message = model.message {
-            Text(message)
-                .font(DesignTokens.Typography.body)
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-                .padding(.horizontal, DesignTokens.Spacing.sp4)
-                .padding(.vertical, DesignTokens.Spacing.sp2)
-                .background(DesignTokens.Colors.surfaceRaised, in: Capsule())
-                .overlay(Capsule().strokeBorder(DesignTokens.Colors.border, lineWidth: ShellMetrics.hairline))
-                .tokenShadow(.popover)
+            Toast(message)
                 .padding(.bottom, DesignTokens.Spacing.sp6)
                 .task(id: message) {
                     try? await Task.sleep(for: .seconds(3))
@@ -216,5 +209,8 @@ public struct AppShellView: View {
 
 #Preview("App shell") {
     AppShellView(runtime: ShellPreview.runtime())
-        .frame(width: ShellMetrics.minimumWindow.width * 1.4, height: ShellMetrics.minimumWindow.height * 1.3)
+        .frame(
+            width: DesignTokens.Metrics.minimumWindow.width * 1.4,
+            height: DesignTokens.Metrics.minimumWindow.height * 1.3
+        )
 }

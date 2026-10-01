@@ -16,10 +16,10 @@ struct InspectorSlot: View {
 
 #Preview("Inspector — one action") {
     InspectorSlot(document: ShellPreview.document(selecting: ["check"]))
-        .frame(width: PaneLayout.inspectorDefault, height: ShellMetrics.minimumWindow.height)
+        .frame(width: PaneLayout.inspectorDefault, height: DesignTokens.Metrics.minimumWindow.height)
 }
 
 #Preview("Inspector — multi-select") {
     InspectorSlot(document: ShellPreview.document(selecting: ["lamp", "notify"]))
-        .frame(width: PaneLayout.inspectorDefault, height: ShellMetrics.minimumWindow.height)
+        .frame(width: PaneLayout.inspectorDefault, height: DesignTokens.Metrics.minimumWindow.height)
 }
