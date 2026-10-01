@@ -248,6 +248,10 @@
             if action == #selector(performCanvasCommand(_:)) || action == #selector(performMenuCommand(_:)) {
                 return true
             }
+            // Edit › Delete is enabled while nodes or an edge are selected (task 6.14e).
+            if action == #selector(delete(_:)) {
+                return controller?.canDeleteSelection ?? false
+            }
             return super.canPerformAction(action, withSender: sender)
         }
     }

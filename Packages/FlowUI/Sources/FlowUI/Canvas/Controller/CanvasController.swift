@@ -1,6 +1,7 @@
 // CanvasController — the canvas component (ADR 0027 §4, DESIGN §12 #1–#5, #8, #10, #11): owns the
 // renderer inside a `CanvasContainerView`, turns gestures, keys and menus into `CanvasHost` calls, and takes
-// the document's changes back through `apply(flow:)`, `apply(selection:)` and `apply(runOverlay:)`.
+// the document's changes back through `apply(flow:)`, `apply(selection:)`, `apply(selectedEdge:)` and
+// `apply(runOverlay:)`.
 //
 // Split by concern: gestures (`+Gestures`), drags (`+Drags`), keys (`+Keyboard`), menus, tooltips and
 // accessibility (`+Menus`), inline rename (`+Editing`).
@@ -16,6 +17,8 @@
         public private(set) var renderer: LayerTreeRenderer
         public private(set) var flow: Flow
         public private(set) var selection: Set<Slug>
+        /// The selected edge (task 6.14e); one selection at a time, so it is `nil` while nodes are selected.
+        public private(set) var selectedEdge: Edge?
         public private(set) var runOverlay: CanvasRunOverlay?
 
         /// Canvas toggles (DESIGN §6); the canvas menu's ✓ items change them and report through
@@ -62,6 +65,7 @@
             self.options = options
             flow = host.flow
             selection = host.selection
+            selectedEdge = host.selectedEdge
             containerView = CanvasContainerView()
             var tuning = LayerTreeRenderer.defaultOptions
             tuning.levelOfDetailZoom = options.levelOfDetailZoom
@@ -72,12 +76,14 @@
             containerView.install(rendererView: renderer.view)
             renderer.showsGrid = options.showGrid
             renderer.setSelection(selection)
+            renderer.setSelectedEdge(selectedEdge)
             installInteractions()
             containerView.tray.onAdd = { [weak self] type in self?.addFromTray(type) }
             containerView.minimap.onJump = { [weak self] point in self?.center(on: point, animated: false) }
             containerView.minimap.setNodes(renderer.currentNodes)
             if let canvasView = renderer.view as? LayerTreeCanvasView {
                 canvasView.decorate = { [weak self] element in self?.decorateAccessibility(element) }
+                canvasView.edgeLabel = { [weak self] edge in self?.edgeAccessibilityLabel(edge) ?? "" }
             }
             updateMinimapVisibility()
         }
@@ -95,6 +101,10 @@
             pendingFlow = nil
             flow = newFlow
             renderer.apply(scene: CanvasScene(flow: newFlow, overlay: runOverlay))
+            if let selectedEdge, !newFlow.edges.contains(selectedEdge) {
+                self.selectedEdge = nil
+            }
+            renderer.setSelectedEdge(selectedEdge)
             containerView.minimap.setNodes(renderer.currentNodes)
             updateMinimapViewport()
             inlineEditor?.reposition()
@@ -108,6 +118,14 @@
             (renderer.view as? LayerTreeCanvasView)?.invalidateAccessibilityElements()
         }
 
+        /// The document's edge selection (the canvas reports its own through `host.setSelectedEdge` first).
+        public func apply(selectedEdge edge: Edge?) {
+            guard edge != selectedEdge else { return }
+            selectedEdge = edge
+            renderer.setSelectedEdge(edge)
+            (renderer.view as? LayerTreeCanvasView)?.invalidateAccessibilityElements()
+        }
+
         /// A selected run's styles (DESIGN §9, D-23); `nil` restores the normal look.
         public func apply(runOverlay overlay: CanvasRunOverlay?) {
             guard overlay != runOverlay else { return }
@@ -116,12 +134,64 @@
             renderer.apply(runOverlay: overlay)
         }
 
-        /// Selection made on the canvas: shown at once, then reported to the host.
+        /// Selection made on the canvas: shown at once, then reported to the host. Selecting nodes drops the
+        /// edge selection (the host's `setSelection` clears its own).
         func select(_ newSelection: Set<Slug>) {
+            if selectedEdge != nil, !newSelection.isEmpty {
+                selectedEdge = nil
+                renderer.setSelectedEdge(nil)
+                (renderer.view as? LayerTreeCanvasView)?.invalidateAccessibilityElements()
+            }
             guard newSelection != selection else { return }
             selection = newSelection
             renderer.setSelection(newSelection)
+            // The elements carry the `.selected` trait; rebuild them lazily (DESIGN §11).
+            (renderer.view as? LayerTreeCanvasView)?.invalidateAccessibilityElements()
             host.setSelection(newSelection)
+        }
+
+        /// An edge selected on the canvas (click, context menu) or `nil`: the node selection clears, the edge is
+        /// drawn selected and announced (DESIGN §11), then reported to the host.
+        func selectEdge(_ edge: Edge?) {
+            if edge != nil, !selection.isEmpty {
+                selection = []
+                renderer.setSelection([])
+            }
+            guard edge != selectedEdge else { return }
+            selectedEdge = edge
+            renderer.setSelectedEdge(edge)
+            host.setSelectedEdge(edge)
+            (renderer.view as? LayerTreeCanvasView)?.invalidateAccessibilityElements()
+            if let edge, UIAccessibility.isVoiceOverRunning {
+                UIAccessibility.post(notification: .announcement, argument: edgeAccessibilityLabel(edge))
+            }
+        }
+
+        /// Deselects nodes and the edge (a plain click on empty canvas, ⎋).
+        func deselectAll() {
+            select([])
+            selectEdge(nil)
+        }
+
+        /// "edge from Lamp to Notify, selected" (DESIGN §11).
+        func edgeAccessibilityLabel(_ edge: Edge) -> String {
+            CanvasSelectionRules.accessibilityLabel(of: edge, in: flow, selected: edge == selectedEdge)
+        }
+
+        /// ⌫ / ⇧⌫ and Edit › Delete: the selected edge, else the selected nodes (D-04).
+        func deleteSelection(reconnecting: Bool) {
+            switch CanvasSelectionRules.deletion(
+                selection: selection, selectedEdge: selectedEdge, reconnecting: reconnecting
+            ) {
+            case let .edge(edge): host.deleteEdge(edge)
+            case let .actions(slugs, reconnecting): host.deleteActions(slugs, reconnecting: reconnecting)
+            case .nothing: break
+            }
+        }
+
+        /// Whether Edit › Delete has anything to remove.
+        var canDeleteSelection: Bool {
+            CanvasSelectionRules.canDelete(selection: selection, selectedEdge: selectedEdge)
         }
 
         private func applyOptions(previous: CanvasOptions) {

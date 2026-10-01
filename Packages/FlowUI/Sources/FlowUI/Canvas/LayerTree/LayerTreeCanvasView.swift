@@ -12,6 +12,8 @@
     final class LayerTreeCanvasView: UIView {
         weak var renderer: LayerTreeRenderer?
         var decorate: ((CanvasAccessibilityElement) -> Void)?
+        /// The selected edge's label ("edge from Lamp to Notify, selected"); the controller knows the names.
+        var edgeLabel: ((Edge) -> String)?
         private var elements: [Any]?
 
         override func layoutSubviews() {
@@ -26,7 +28,14 @@
                     for element in built {
                         decorate?(element)
                     }
-                    elements = built
+                    var all: [Any] = built
+                    if let edge = renderer.selectedEdge {
+                        let element = CanvasEdgeAccessibilityElement(container: self, renderer: renderer, edge: edge)
+                        element.accessibilityLabel = edgeLabel?(edge) ?? "edge, selected"
+                        element.accessibilityTraits = [.button, .selected]
+                        all.append(element)
+                    }
+                    elements = all
                 }
                 return elements
             }
@@ -64,6 +73,26 @@
 
         override var accessibilityFrameInContainerSpace: CGRect {
             get { renderer?.accessibilityFrame(slug: slug, port: port) ?? .zero }
+            set { _ = newValue }
+        }
+    }
+
+    /// The selected edge for VoiceOver (task 6.14e): framed to the edge's bounds under the current viewport.
+    final class CanvasEdgeAccessibilityElement: UIAccessibilityElement {
+        private weak var renderer: LayerTreeRenderer?
+        let edge: Edge
+
+        init(container: UIView, renderer: LayerTreeRenderer, edge: Edge) {
+            self.renderer = renderer
+            self.edge = edge
+            super.init(accessibilityContainer: container)
+        }
+
+        override var accessibilityFrameInContainerSpace: CGRect {
+            get {
+                guard let renderer, let bounds = renderer.edgeSet.bounds(of: edge) else { return .zero }
+                return bounds.applying(renderer.viewport.transform)
+            }
             set { _ = newValue }
         }
     }

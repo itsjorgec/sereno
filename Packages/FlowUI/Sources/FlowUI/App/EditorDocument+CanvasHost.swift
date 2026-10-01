@@ -8,10 +8,27 @@ import Foundation
 extension EditorDocument: CanvasHost {
     // MARK: Selection and viewport
 
+    /// Replaces the node selection; the edge selection clears (one selection at a time).
     public func setSelection(_ selection: Set<Slug>) {
+        if selectedEdge != nil {
+            selectedEdge = nil
+        }
         let valid = selection.intersection(flow.usedSlugs)
         guard valid != self.selection else { return }
         self.selection = valid
+    }
+
+    /// Selects one edge of the Flow (clearing the node selection) or, with `nil`, deselects it. An edge the
+    /// Flow lacks is ignored.
+    public func setSelectedEdge(_ edge: Edge?) {
+        if let edge {
+            guard flow.edges.contains(edge) else { return }
+            if !selection.isEmpty {
+                selection = []
+            }
+        }
+        guard edge != selectedEdge else { return }
+        selectedEdge = edge
     }
 
     public func viewportChanged(_ viewport: CanvasViewport) {

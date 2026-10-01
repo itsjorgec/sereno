@@ -1,6 +1,7 @@
-// InspectorView (#14) — the right column (DESIGN §8): the selected action's config, bulk actions for several, or
-// the Flow's settings when nothing is selected. Loads samples, credential names and devices from the runtime,
-// reports text editing to the shell (`AppModel.isEditingText`) and ends coalescing when a field loses focus.
+// InspectorView (#14) — the right column (DESIGN §8): the selected action's config, bulk actions for several, the
+// selected edge (task 6.14e), or the Flow's settings when nothing is selected. Loads samples, credential names and
+// devices from the runtime, reports text editing to the shell (`AppModel.isEditingText`) and ends coalescing when a
+// field loses focus.
 
 import FlowEngine
 import SwiftUI
@@ -25,7 +26,12 @@ public struct InspectorView: View {
         Group {
             switch selected.count {
             case 0:
-                FlowSettingsView(document: document, model: model)
+                if let edge = document.selectedEdge {
+                    EdgeInspector(document: document, edge: edge)
+                    Spacer(minLength: 0)
+                } else {
+                    FlowSettingsView(document: document, model: model)
+                }
             case 1:
                 ActionInspector(document: document, model: model, action: selected[0], data: data)
                     .id(selected[0].id)

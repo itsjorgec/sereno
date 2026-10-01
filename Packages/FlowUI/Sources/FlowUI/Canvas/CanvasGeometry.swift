@@ -30,6 +30,8 @@ public enum CanvasGeometry {
     /// `edge.w` and the 14 pt hit path (DESIGN §4).
     public static let edgeWidth: CGFloat = 2
     public static let edgeHitWidth: CGFloat = 14
+    /// The selected edge: `accent` like hover, one point heavier so the two read apart (task 6.14e).
+    public static let selectedEdgeWidth: CGFloat = 3
     /// `grid.dot` — background dot pitch.
     public static let gridDotPitch: CGFloat = 24
     /// `zoom.min` / `zoom.max` (DESIGN §5).

@@ -90,6 +90,9 @@ public final class EditorDocument {
     public private(set) var flow: Flow
     /// The selected action slugs (always a subset of the Flow's slugs).
     public internal(set) var selection: Set<Slug> = []
+    /// The selected edge (task 6.14e). One selection at a time: setting it clears `selection`, and any
+    /// ``setSelection(_:)`` clears it; it clears when an edit removes the edge.
+    public internal(set) var selectedEdge: Edge?
     /// `validator(flow)` after the latest edit (ADR 0022 §6); the banner and pills read it.
     public private(set) var issues: [FlowIssue] = []
     /// The canvas viewport, persisted per Flow under `ui.viewport.<flowID>`.
@@ -219,6 +222,9 @@ public final class EditorDocument {
         if !selection.isSubset(of: valid) {
             selection = selection.intersection(valid)
         }
+        if let selectedEdge, !flow.edges.contains(selectedEdge) {
+            self.selectedEdge = nil
+        }
         issues = validator(flow)
         saveState = .dirty
         scheduleAutosave()
@@ -295,6 +301,23 @@ public final class EditorDocument {
     }
 
     // MARK: - Selection and viewport
+
+    /// Whether Edit › Delete / ⌫ has something to remove (the selected edge or nodes).
+    public var canDeleteSelection: Bool {
+        CanvasSelectionRules.canDelete(selection: selection, selectedEdge: selectedEdge)
+    }
+
+    /// ⌫ (`reconnecting`, D-04) / ⇧⌫: deletes the selected edge when one is selected, else the selected nodes.
+    /// One undo entry either way.
+    public func deleteSelection(reconnecting: Bool) {
+        switch CanvasSelectionRules.deletion(
+            selection: selection, selectedEdge: selectedEdge, reconnecting: reconnecting
+        ) {
+        case let .edge(edge): deleteEdge(edge)
+        case let .actions(slugs, reconnecting): deleteActions(slugs, reconnecting: reconnecting)
+        case .nothing: break
+        }
+    }
 
     /// Selects every action (⌘A).
     public func selectAll() {

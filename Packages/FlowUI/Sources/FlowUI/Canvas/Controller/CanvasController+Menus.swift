@@ -31,6 +31,7 @@
                 }
                 return CanvasMenuModel.node(action, isReturn: flow.returnAction == slug)
             case let .edge(edge):
+                selectEdge(edge)
                 return CanvasMenuModel.edge(edge)
             case let .outputPort(slug, port):
                 return CanvasMenuModel.outputPort(CanvasPortRef(slug: slug, port: port), in: flow)

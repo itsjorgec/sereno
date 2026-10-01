@@ -12,6 +12,7 @@ import Observation
 public final class CanvasPreviewHost: CanvasHost {
     public private(set) var flow: Flow
     public private(set) var selection: Set<Slug> = []
+    public private(set) var selectedEdge: Edge?
     /// A fake run overlay: "Run from here" marks everything downstream as succeeded (for trying D-23 styles).
     public private(set) var runOverlay: CanvasRunOverlay?
     public private(set) var viewport: CanvasViewport = .identity
@@ -55,7 +56,16 @@ public final class CanvasPreviewHost: CanvasHost {
 
     // MARK: Selection and viewport
 
+    public func setSelectedEdge(_ edge: Edge?) {
+        if edge != nil {
+            selection = []
+        }
+        selectedEdge = edge
+        changed("select edge \(edge.map { "\($0.from)→\($0.to)" } ?? "none")")
+    }
+
     public func setSelection(_ selection: Set<Slug>) {
+        selectedEdge = nil
         self.selection = selection
         changed("select \(selection.map(\.rawValue).sorted())")
     }
@@ -87,6 +97,9 @@ public final class CanvasPreviewHost: CanvasHost {
 
     public func deleteEdge(_ edge: Edge) {
         flow.edges.removeAll { $0 == edge }
+        if selectedEdge == edge {
+            selectedEdge = nil
+        }
         changed("delete edge \(edge.from)->\(edge.to)")
     }
 
