@@ -176,6 +176,7 @@ struct SidebarView: View {
             }
         }
         .frame(maxHeight: .infinity)
+        .dropDestination(for: URL.self) { urls, _ in model.importDropped(urls) }
     }
 
     private func row(_ flow: Flow, now: Date) -> some View {
