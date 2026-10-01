@@ -52,7 +52,7 @@ struct SettingsView: View {
         case .homekit: HomeKitPane(model: model)
         case .notifications: NotificationsPane(settings: settings)
         case .webhook: WebhookPane(model: model, settings: settings)
-        case .advanced: AdvancedPane(settings: settings)
+        case .advanced: AdvancedPane(model: model, settings: settings)
         }
     }
 }
