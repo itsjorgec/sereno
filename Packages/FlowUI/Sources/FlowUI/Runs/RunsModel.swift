@@ -175,7 +175,6 @@ public final class RunsModel {
         let scope = scope
         let filters = filters
         let last = rows.last?.run
-        let known = Set(rows.map(\.id))
         let cutoff = filters.date.cutoff(now: clock(), calendar: calendar)
         let runtime = app.runtime
         isLoading = true
@@ -185,7 +184,7 @@ public final class RunsModel {
                 return
             }
             do {
-                let request = PageRequest(scope: scope, filters: filters, after: last, known: known, cutoff: cutoff)
+                let request = PageRequest(scope: scope, filters: filters, after: last, cutoff: cutoff)
                 let page = try await Self.fetch(repository, request)
                 guard !Task.isCancelled else { return }
                 self?.finishLoading(page.rows, hasMore: page.hasMore, generation: generation)
@@ -203,38 +202,26 @@ public final class RunsModel {
         _ request: PageRequest
     ) async throws -> (rows: [RunRow], hasMore: Bool) {
         let limit = RunPaging.pageSize
-        let (scope, filters, last, known) = (request.scope, request.filters, request.after, request.known)
-        func page(strict: Bool) async throws -> [Run] {
-            try await repository.runs(
-                flowID: scope.flowID,
-                status: filters.storeStatus,
-                actionType: filters.actionType,
-                before: RunPaging.cursor(after: last, strict: strict),
-                limit: limit
-            )
-        }
-        var runs = try await page(strict: false)
-        var fresh = RunPaging.newRuns(runs, excluding: known)
-        if fresh.isEmpty, runs.count >= limit {
-            runs = try await page(strict: true)
-            fresh = RunPaging.newRuns(runs, excluding: known)
-        }
+        let runs = try await repository.runs(
+            flowID: request.scope.flowID,
+            statuses: request.filters.storeStatuses,
+            actionType: request.filters.actionType,
+            after: request.cutoff,
+            cursor: request.after.map(RunCursor.init(run:)),
+            limit: limit
+        )
         var rows: [RunRow] = []
-        for run in fresh {
+        for run in runs {
             let executions = try await repository.executions(of: run.id)
             rows.append(RunRow(run: run, executions: executions))
         }
-        return (rows, RunPaging.hasMore(page: runs, limit: limit, cutoff: request.cutoff))
+        return (rows, RunPaging.hasMore(page: runs, limit: limit))
     }
 
-    /// What one page load asks for.
     struct PageRequest: Sendable {
         var scope: RunsScope
         var filters: RunFilters
-        /// The last row listed (`nil` for the first page).
         var after: Run?
-        var known: Set<RunID>
-        /// The date filter's earliest start, which ends paging.
         var cutoff: Date?
     }
 
@@ -449,10 +436,10 @@ public final class RunsModel {
     func handle(_ event: RuntimeEvent) {
         switch event {
         case let .runStarted(run, _): runStarted(run)
-        case let .executionFinished(execution, _): executionFinished(execution)
+        case let .executionFinished(execution, _): executionChanged(execution)
         case let .runFinished(run, _): runFinished(run)
-        // 7.7 adopts `executionStarted` for live rows; until then the 1 s re-read covers it.
-        case .executionStarted, .storeWriteFailed: break
+        case let .executionStarted(execution, _): executionChanged(execution)
+        case .storeWriteFailed: break
         }
     }
 
@@ -470,19 +457,24 @@ public final class RunsModel {
         }
     }
 
-    private func executionFinished(_ execution: ActionExecution) {
+    /// An execution started or finished: fold it into its row and, when that run is selected, into the Steps
+    /// pane. The event carries the whole execution, so nothing is re-read from the store.
+    private func executionChanged(_ execution: ActionExecution) {
         guard let index = rows.firstIndex(where: { $0.id == execution.runID }) else { return }
         rows[index].fold(execution)
         knownActionTypes.formUnion(rows[index].actionTypes)
         guard selectedRunID == execution.runID else { return }
         if let existing = selectedExecutions.firstIndex(where: { $0.id == execution.id }) {
+            // A late `executionStarted` never rolls a finished step back to running.
+            if execution.status == .running, selectedExecutions[existing].status != .running {
+                return
+            }
             selectedExecutions[existing] = execution
         } else {
             selectedExecutions.append(execution)
         }
         autoSelectStep()
         updateOverlay()
-        refreshExecutions()
     }
 
     private func runFinished(_ run: Run) {
