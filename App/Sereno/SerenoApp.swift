@@ -64,7 +64,7 @@ final class LaunchDiagnostics {
 // MARK: - App delegate
 
 @MainActor
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: UIResponder, UIApplicationDelegate {
     private static let logger = Logger(subsystem: "sereno.app", category: "launch")
 
     /// Held for the process lifetime: Phase 1 step 7 gives the bridge an
@@ -86,6 +86,23 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         Self.logger.notice("launch \(summary, privacy: .public)")
         runtimeHost = RuntimeHost.launch()
         return true
+    }
+
+    // MARK: Menu bar (MenuBar.swift)
+
+    /// The app delegate is the end of the responder chain, so menu commands reach it when no responder takes them.
+    override func buildMenu(with builder: any UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        MenuBar.build(with: builder)
+    }
+
+    @objc func performShellCommand(_ sender: UICommand) {
+        MenuBar.perform(sender)
+    }
+
+    override func validate(_ command: UICommand) {
+        super.validate(command)
+        MenuBar.validate(command)
     }
 
     /// Stops the runtime (listener, scheduler, device source, running runs, hub; ADR 0026 §6). The process may
