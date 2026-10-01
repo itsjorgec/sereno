@@ -239,7 +239,7 @@ struct SidebarView: View {
             ) {
                 model.showSettings()
             }
-            HealthPillView(pill: model.healthPill) {
+            HealthPillView(pill: model.healthSummary) {
                 model.showSettings(pane: "homekit")
             }
         }
@@ -290,7 +290,7 @@ struct SidebarNavRow: View {
 
 /// The HomeKit health pill (DESIGN §10, #31 side).
 struct HealthPillView: View {
-    let pill: HealthPill
+    let pill: HomeKitHealthSummary
     let action: () -> Void
 
     var body: some View {
@@ -334,9 +334,9 @@ struct HealthPillView: View {
 
 #Preview("Health pills") {
     VStack {
-        HealthPillView(pill: HealthPill(tone: .good, label: "Connected · 14 devices")) {}
-        HealthPillView(pill: HealthPill(tone: .pending, label: "Reconnecting…")) {}
-        HealthPillView(pill: HealthPill(tone: .bad, label: "Not authorized")) {}
+        HealthPillView(pill: HomeKitHealthSummary(tone: .good, label: "Connected · 14 devices")) {}
+        HealthPillView(pill: HomeKitHealthSummary(tone: .pending, label: "Reconnecting…")) {}
+        HealthPillView(pill: HomeKitHealthSummary(tone: .bad, label: "Not authorized")) {}
     }
     .padding(DesignTokens.Spacing.sp4)
     .frame(width: PaneLayout.sidebarDefault)

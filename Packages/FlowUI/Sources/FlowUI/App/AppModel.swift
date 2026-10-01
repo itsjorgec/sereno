@@ -269,13 +269,13 @@ public final class AppModel {
         observer.status
     }
 
-    public var healthPill: HealthPill {
-        HealthPill(status: observer.status)
+    public var healthSummary: HomeKitHealthSummary {
+        HomeKitHealthSummary(status: observer.status)
     }
 
     /// The first-launch HomeKit sheet shows (#33).
     public var showsHomeKitPermission: Bool {
-        get { HealthPill.needsHomeKitPermission(observer.status) && !homeKitSheetDismissed }
+        get { HomeKitHealthSummary.needsHomeKitPermission(observer.status) && !homeKitSheetDismissed }
         set {
             if !newValue {
                 homeKitSheetDismissed = true
