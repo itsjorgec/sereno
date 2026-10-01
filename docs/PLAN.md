@@ -4,8 +4,10 @@
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
 > day ("go"). Slices 3 and 4 merged and checkpoint (d) passed 2026-09-30 (first real write verified). Slice 5
 > merged the same day with an end-to-end run on Jorge's Home. Slice 6 (the UI) merged 2026-10-01 after three hands-on
-> rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). Slice 7 (export/import, launch at login,
-> menu-bar mode, diagnostics export) is next and waits for Jorge's go. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). Slice 7 (export/import + mapping sheet, launch at login,
+> menu-bar mode + real wake hook, diagnostics export) has Jorge's go (2026-10-01); its design notes and table are
+> written when it starts. Slice 8 (dogfood) planning may start in parallel once Jorge describes his sensor → Lambda →
+> Drive pipeline. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
@@ -52,6 +54,9 @@ Gate: Jorge reviews `docs/DESIGN.md` and says "go" before any Swift.
 Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt) rather than `mockups/DESIGN.md`.
 
 ## Decisions needed from Jorge
+
+- 2026-10-01 (slice 6 close): **go for slice 7**; **GitHub remote deferred to the end of Phase 1** ("not sure where I want it to live yet" — CI stays local until then; ask again before the marketing page); zoom tuning (wheel 0.0011, pinch damping 0.35) and edge ⌫/⌘Z accepted ("good enough for now"); slice-8 dogfood planning may begin now (needs the pipeline description).
+
 
 Resolved 2026-09-19: PRD §3 C3 note and C4 wording (approved by Jorge, applied).
 
