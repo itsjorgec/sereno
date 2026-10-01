@@ -164,6 +164,8 @@ struct AppRuntimeUITests {
         let first = try #require(try await finished(harness, flow, count: 1).first)
         let gateInput = try #require(try await executions(harness, first).first { $0.actionSlug == "gate" }).input
 
+        // A later `started_at` keeps the two runs ordered (the repository tie-breaks same-millisecond runs by id).
+        await harness.clock.advance(by: 1)
         let runID = try await harness.runtime.runFlow(flowID: flow.id, from: "gate")
         let runs = try await finished(harness, flow, count: 2)
         let second = try #require(runs.last)
@@ -218,6 +220,7 @@ struct AppRuntimeUITests {
         let flow = try await harness.save(labFlow())
         await harness.setTemperature(75, from: 21.3)
         let original = try await harness.finishedRun(of: flow.id)
+        await harness.clock.advance(by: 1)
         let newID = try await harness.runtime.rerun(runID: original.id)
         let runs = try await finished(harness, flow, count: 2)
         let copy = try #require(runs.last)
@@ -239,6 +242,7 @@ struct AppRuntimeUITests {
         _ = try await harness.runtime.runFlow(flowID: flow.id)
         let original = try #require(try await finished(harness, flow, count: 1).first)
         try await harness.save(flow)
+        await harness.clock.advance(by: 1)
         _ = try await harness.runtime.rerun(runID: original.id)
         let runs = try await finished(harness, flow, count: 2)
         #expect(runs[0].flowVersion == 1)

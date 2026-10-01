@@ -451,7 +451,8 @@ public final class RunsModel {
         case let .runStarted(run, _): runStarted(run)
         case let .executionFinished(execution, _): executionFinished(execution)
         case let .runFinished(run, _): runFinished(run)
-        case .storeWriteFailed: break
+        // 7.7 adopts `executionStarted` for live rows; until then the 1 s re-read covers it.
+        case .executionStarted, .storeWriteFailed: break
         }
     }
 
