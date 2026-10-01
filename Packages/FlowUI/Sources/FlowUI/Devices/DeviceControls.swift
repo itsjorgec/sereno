@@ -25,10 +25,7 @@ struct CapabilityRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             HStack(alignment: .center, spacing: DesignTokens.Spacing.sp2) {
-                Text(DeviceLabels.name(of: capability))
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    .frame(width: 118, alignment: .leading)
+                label
                 control
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -42,6 +39,27 @@ struct CapabilityRow: View {
         }
         .padding(.vertical, DesignTokens.Spacing.sp1)
         .frame(minHeight: DesignTokens.Metrics.rowHeight + 2)
+    }
+
+    /// Unmapped characteristics read "Unmapped" with their id underneath in monospace.
+    private var label: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if case let .custom(id) = capability {
+                Text("Unmapped")
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.warning)
+                Text(id)
+                    .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXS).monospaced())
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            } else {
+                Text(DeviceLabels.name(of: capability))
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+            }
+        }
+        .frame(width: 118, alignment: .leading)
     }
 
     // MARK: Control by valueKind

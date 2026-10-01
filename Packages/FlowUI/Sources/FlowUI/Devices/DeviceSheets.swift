@@ -8,8 +8,9 @@ import SwiftUI
     import UIKit
 #endif
 
-/// Opens the Home app. `com.apple.home://` is tried first; if the scheme is refused, `/System/Applications/Home.app`
-/// is opened by file URL.
+/// Opens the Home app. Verified on the Catalyst build against the real Home (2026-09-30): `com.apple.home://` is
+/// refused (`NSCocoaErrorDomain 256`, `kLSApplicationNotFoundErr`), while opening `/System/Applications/Home.app`
+/// by file URL launches it. The file URL is therefore tried first and the scheme second.
 enum HomeApp {
     static let schemeURL = URL(string: "com.apple.home://")
     static let appURL = URL(fileURLWithPath: "/System/Applications/Home.app")
@@ -17,10 +18,13 @@ enum HomeApp {
     @MainActor
     static func open() async -> Bool {
         #if canImport(UIKit)
-            if let schemeURL, await UIApplication.shared.open(schemeURL) {
+            if await UIApplication.shared.open(appURL) {
                 return true
             }
-            return await UIApplication.shared.open(appURL)
+            if let schemeURL {
+                return await UIApplication.shared.open(schemeURL)
+            }
+            return false
         #else
             return false
         #endif
