@@ -1,0 +1,87 @@
+// RunEventPane — the Event pane (DESIGN §9 "Event pane", D-27): the selected step's name and slug with "Test this
+// action", Input / Output / Error underline tabs, and the JSON viewer (tree/raw, search, collapse, click-to-copy,
+// `{{ slug.path }}` key copies, Copy JSON, the 256 KB truncation marker).
+
+import FlowEngine
+import SwiftUI
+
+struct RunEventPane: View {
+    @Bindable var runs: RunsModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            RunsPaneHead(title: "Event")
+            if let step = runs.selectedStep {
+                detailHead(step)
+                UnderlineTabs(selection: $runs.eventTab, tabs: RunEventTab.allCases, accessibilityLabel: "Event data") {
+                    $0 == .error && step.execution.error != nil ? "Error •" : $0.title
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, DesignTokens.Spacing.sp3)
+                content(step)
+            } else {
+                RunsEmptyText(
+                    runs.selectedRow == nil
+                        ? "Select a run to inspect its steps."
+                        : "Select a node on the canvas or a step in the list to inspect its input, output, and error."
+                )
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func detailHead(_ step: RunStep) -> some View {
+        HStack(spacing: DesignTokens.Spacing.sp2) {
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.pill)
+                .fill(DesignTokens.Colors.category(step.execution.actionType.category))
+                .frame(width: RunsMetrics.typeTileSize, height: RunsMetrics.typeTileSize)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(step.title)
+                    .font(DesignTokens.Typography.ui(
+                        DesignTokens.Typography.fsMD, weight: DesignTokens.Typography.weightSemibold
+                    ))
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    .lineLimit(1)
+                Text("\(step.slug.rawValue) · \(step.execution.actionType.label)")
+                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .lineLimit(1)
+                    .textSelection(.enabled)
+            }
+            Spacer(minLength: DesignTokens.Spacing.sp2)
+            if canTest(step) {
+                SecondaryButton("Test this action", systemImage: "play", density: .dense) {
+                    runs.testSelectedStep()
+                }
+            }
+        }
+        .padding(.horizontal, DesignTokens.Spacing.sp3)
+        .padding(.vertical, DesignTokens.Spacing.sp2)
+    }
+
+    /// Triggers are not executors (ADR 0023 §5) and a deleted action cannot be tested.
+    private func canTest(_ step: RunStep) -> Bool {
+        guard let row = runs.selectedRow, let action = runs.flow(of: row.run)?.action(step.slug) else { return false }
+        return !action.isTrigger
+    }
+
+    @ViewBuilder
+    private func content(_ step: RunStep) -> some View {
+        let tab = runs.eventTab
+        if let value = RunSteps.value(of: step.execution, tab: tab) {
+            JSONViewer(
+                value: value,
+                rootSlug: tab == .input ? step.inputSlug : step.slug.rawValue,
+                onCopyJSON: { runs.app.message = CopyJSON.toastMessage },
+                onToast: { runs.app.message = $0 }
+            )
+            .id("\(step.id)-\(tab.rawValue)")
+            .padding(DesignTokens.Spacing.sp2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        } else {
+            RunsEmptyText(RunSteps.emptyText(of: step.execution, tab: tab))
+            Spacer(minLength: 0)
+        }
+    }
+}
