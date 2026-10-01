@@ -132,4 +132,39 @@ struct SecretRedactorTests {
         let value: JSONValue = ["count": 3, "on": true, "nothing": nil]
         #expect(SecretRedactor.redact(value) == value)
     }
+
+    // MARK: - Documents
+
+    @Test func flowDocumentConfigsAndNotesAreRedactedStructureKept() {
+        let document = FlowDocument(
+            flow: .init(slug: "call", name: "Call", description: "uses Bearer abc"),
+            actions: [.init(
+                slug: "http", type: .httpRequest, name: "HTTP",
+                config: ["url": "https://example.com", "headers": ["Authorization": "Basic Zm9v"]],
+                notes: "token=xyz"
+            )],
+            deviceRefs: ["token_reader": .init(type: "sensor", capabilities: [], hint: "Hall")]
+        )
+        let redacted = SecretRedactor().redact(document)
+        #expect(redacted.flow.description == "uses Bearer \(mask)")
+        #expect(redacted.actions[0].notes == "token=\(mask)")
+        #expect(redacted.actions[0].config["headers"] == ["Authorization": .string(mask)])
+        #expect(redacted.actions[0].config["url"] == "https://example.com")
+        #expect(redacted.deviceRefs?["token_reader"] != nil, "device_refs keys are structural")
+        #expect(redacted.actions[0].slug == "http")
+    }
+
+    @Test func backupSettingsNotesAndRowsAreRedacted() {
+        let backup = BackupDocument(
+            exportedAt: .distantPast, appVersion: "1",
+            settings: ["retention.days": 30, "api_token": "abc"],
+            credentials: [.init(name: "pushover_token", kind: "api_key", note: "password=hunter2")],
+            tables: [.init(name: "tokens", rows: [["data": ["password": "x", "temp": 1]]])]
+        )
+        let redacted = SecretRedactor().redact(backup)
+        #expect(redacted.settings == ["retention.days": 30, "api_token": .string(mask)])
+        #expect(redacted.credentials == [.init(name: "pushover_token", kind: "api_key", note: "password=\(mask)")])
+        #expect(redacted.tables[0].name == "tokens")
+        #expect(redacted.tables[0].rows == [["data": ["password": .string(mask), "temp": 1]]])
+    }
 }

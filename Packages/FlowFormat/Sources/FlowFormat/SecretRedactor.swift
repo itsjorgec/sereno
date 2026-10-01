@@ -237,3 +237,47 @@ enum TokenRuns {
         return pieces.allSatisfy { $0.allSatisfy(\.isHexDigit) }
     }
 }
+
+// MARK: - Documents
+
+public extension SecretRedactor {
+    /// `document` with every config redacted (sensitive keys masked) and its free text passed through
+    /// ``redact(_:)-(String)``. Slugs, types, positions, edges and `device_refs` keys are structural and kept.
+    func redact(_ document: FlowDocument) -> FlowDocument {
+        var result = document
+        result.flow.name = redact(document.flow.name)
+        result.flow.description = document.flow.description.map(redact)
+        result.flow.tags = document.flow.tags?.map(redact)
+        result.actions = document.actions.map { action in
+            var copy = action
+            copy.name = redact(action.name)
+            copy.notes = action.notes.map(redact)
+            copy.config = redact(.object(action.config)).objectValue ?? [:]
+            return copy
+        }
+        result.deviceRefs = document.deviceRefs?.mapValues { ref in
+            var copy = ref
+            copy.hint = redact(ref.hint)
+            return copy
+        }
+        return result
+    }
+
+    /// `backup` with its Flows, settings values, credential notes and table rows redacted.
+    func redact(_ backup: BackupDocument) -> BackupDocument {
+        var result = backup
+        result.flows = backup.flows.map(redact)
+        result.settings = redact(.object(backup.settings)).objectValue ?? [:]
+        result.credentials = backup.credentials.map { entry in
+            var copy = entry
+            copy.note = entry.note.map(redact)
+            return copy
+        }
+        result.tables = backup.tables.map { table in
+            var copy = table
+            copy.rows = table.rows.map(redact)
+            return copy
+        }
+        return result
+    }
+}
