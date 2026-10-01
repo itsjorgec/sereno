@@ -354,6 +354,8 @@ struct UserTablesQueryTests {
         let tables = try await makeReadings().userTables
         let refused: [(String, String)] = [
             ("SELECT * FROM flows", "flows"),
+            ("SELECT * FROM meta_user_tables", "meta_user_tables"),
+            ("SELECT * FROM meta_user_table_columns", "meta_user_table_columns"),
             ("SELECT COUNT(*) FROM runs", "runs"),
             ("SELECT name FROM sqlite_master", "sqlite_master"),
             ("SELECT * FROM pragma_table_info('flows')", "pragma_table_info"),

@@ -229,8 +229,8 @@ struct SQLIdentifierTests {
         #expect(info.declaredColumns.first?.type == .datetime)
         let counts = try await database.read { db in
             try [
-                Int.fetchOne(db, sql: "SELECT COUNT(*) FROM user_table_columns WHERE \"table\" = 'log'"),
-                Int.fetchOne(db, sql: "SELECT COUNT(*) FROM user_table_columns WHERE \"table\" = 'events'"),
+                Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meta_user_table_columns WHERE \"table\" = 'log'"),
+                Int.fetchOne(db, sql: "SELECT COUNT(*) FROM meta_user_table_columns WHERE \"table\" = 'events'"),
             ]
         }
         #expect(counts == [3, 0])
@@ -238,7 +238,7 @@ struct SQLIdentifierTests {
         try await tables.dropTable("log")
         let left = try await database.read { db in
             try Int.fetchOne(db, sql: """
-            SELECT (SELECT COUNT(*) FROM user_table_meta) + (SELECT COUNT(*) FROM user_table_columns)
+            SELECT (SELECT COUNT(*) FROM meta_user_tables) + (SELECT COUNT(*) FROM meta_user_table_columns)
             """)
         }
         #expect(left == 0)
@@ -249,7 +249,7 @@ struct SQLIdentifierTests {
         let database = try AppDatabase.inMemory()
         try await database.userTables.createTable("t", columns: [DeclaredColumn(name: "when_at", type: .datetime)])
         try await database.write { db in
-            try db.execute(sql: "DELETE FROM user_table_columns")
+            try db.execute(sql: "DELETE FROM meta_user_table_columns")
         }
         let info = try #require(await database.userTables.listTables().first)
         #expect(info.declaredColumns == [DeclaredColumn(name: "when_at", type: .text)])

@@ -12,13 +12,13 @@ enum V004UserTableMetadata {
     /// prefix); `type` is ``ColumnType/rawValue``.
     static let statements: [String] = [
         """
-        CREATE TABLE user_table_meta (
+        CREATE TABLE meta_user_tables (
             "table" TEXT PRIMARY KEY,
             created_at TEXT NOT NULL
         )
         """,
         """
-        CREATE TABLE user_table_columns (
+        CREATE TABLE meta_user_table_columns (
             "table" TEXT NOT NULL,
             name TEXT NOT NULL,
             type TEXT NOT NULL,
@@ -35,18 +35,17 @@ enum V004UserTableMetadata {
         let physicalNames = try String.fetchAll(db, sql: """
         SELECT name FROM sqlite_master
         WHERE type = 'table' AND name LIKE 'user\\_%' ESCAPE '\\'
-        AND name NOT IN ('user_table_meta', 'user_table_columns')
         ORDER BY name
         """)
         for physicalName in physicalNames {
             let name = String(physicalName.dropFirst(UserTables.tableNamePrefix.count))
             try db.execute(
-                sql: "INSERT INTO user_table_meta (\"table\", created_at) VALUES (?, ?)",
+                sql: "INSERT INTO meta_user_tables (\"table\", created_at) VALUES (?, ?)",
                 arguments: [name, now]
             )
             for column in try UserTables.generatedColumns(of: SQLIdentifier(physicalName), db: db) {
                 try db.execute(
-                    sql: "INSERT INTO user_table_columns (\"table\", name, type, created_at) VALUES (?, ?, ?, ?)",
+                    sql: "INSERT INTO meta_user_table_columns (\"table\", name, type, created_at) VALUES (?, ?, ?, ?)",
                     arguments: [name, column.name, column.type.rawValue, now]
                 )
             }

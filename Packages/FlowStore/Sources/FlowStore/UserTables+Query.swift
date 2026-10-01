@@ -389,8 +389,7 @@ public extension UserTables {
 
 extension UserTables {
     /// The logical type of a column: the four built-ins are fixed; a `TEXT` generated column whose stored values
-    /// all parse as ISO-8601 reads as `datetime` (the v001 schema keeps no column metadata — see the
-    /// `datetime`/`text` open item in PLAN slice 1).
+    /// all parse as ISO-8601 reads as `datetime` (columns without a `meta_user_table_columns` row).
     static func logicalType(
         name: String, declared: String, generated: Bool, table: SQLIdentifier, db: Database
     ) throws -> ColumnType {
@@ -403,6 +402,14 @@ extension UserTables {
             }
         }
         let base = ColumnType.fromSQLiteType(declared)
+        let recorded = try String.fetchOne(
+            db,
+            sql: "SELECT type FROM meta_user_table_columns WHERE \"table\" = ? AND name = ?",
+            arguments: [String(table.rawValue.dropFirst(tableNamePrefix.count)), name]
+        )
+        if let recorded, let type = ColumnType(rawValue: recorded) {
+            return type
+        }
         guard base == .text else { return base }
         let column = try SQLIdentifier(name)
         let samples = try String.fetchAll(db, sql: """

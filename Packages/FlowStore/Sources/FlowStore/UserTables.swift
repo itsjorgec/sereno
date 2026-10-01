@@ -75,7 +75,7 @@ public struct UserTableInfo: Sendable, Hashable {
     /// linked SQLite build does not provide `dbstat`.
     public let sizeBytes: Int64?
 
-    /// When the table was created, from `user_table_meta`; `nil` for a table with no metadata row.
+    /// When the table was created, from `meta_user_tables`; `nil` for a table with no metadata row.
     public let createdAt: Date?
 
     /// Creates an overview row.
@@ -193,7 +193,7 @@ public extension UserTables {
         """)
         let now = StoreTimestamp.string(from: Date())
         try db.execute(
-            sql: "INSERT INTO user_table_meta (\"table\", created_at) VALUES (?, ?)",
+            sql: "INSERT INTO meta_user_tables (\"table\", created_at) VALUES (?, ?)",
             arguments: [name, now]
         )
         for column in declared {
@@ -236,7 +236,6 @@ public extension UserTables {
         let physicalNames = try String.fetchAll(db, sql: """
         SELECT name FROM sqlite_master
         WHERE type = 'table' AND name LIKE 'user\\_%' ESCAPE '\\'
-        AND name NOT IN ('user_table_meta', 'user_table_columns')
         ORDER BY name
         """)
         return try physicalNames.map { physicalName in
@@ -244,7 +243,7 @@ public extension UserTables {
             let rowCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(physical.quoted)") ?? 0
             let name = String(physicalName.dropFirst(tableNamePrefix.count))
             let created = try String.fetchOne(
-                db, sql: "SELECT created_at FROM user_table_meta WHERE \"table\" = ?", arguments: [name]
+                db, sql: "SELECT created_at FROM meta_user_tables WHERE \"table\" = ?", arguments: [name]
             )
             return try UserTableInfo(
                 name: name,
@@ -261,8 +260,8 @@ public extension UserTables {
         let physical = try physicalName(of: name)
         guard try db.tableExists(physical.rawValue) else { throw UserTableError.tableNotFound(name) }
         try db.execute(sql: "DROP TABLE \(physical.quoted)")
-        try db.execute(sql: "DELETE FROM user_table_columns WHERE \"table\" = ?", arguments: [name])
-        try db.execute(sql: "DELETE FROM user_table_meta WHERE \"table\" = ?", arguments: [name])
+        try db.execute(sql: "DELETE FROM meta_user_table_columns WHERE \"table\" = ?", arguments: [name])
+        try db.execute(sql: "DELETE FROM meta_user_tables WHERE \"table\" = ?", arguments: [name])
     }
 }
 
@@ -327,13 +326,13 @@ extension UserTables {
 
     /// The generated columns of `table` with their declared types, in `PRAGMA table_xinfo` order.
     ///
-    /// The type is read from `user_table_columns` first, which is what keeps `datetime` apart from `text`
+    /// The type is read from `meta_user_table_columns` first, which is what keeps `datetime` apart from `text`
     /// (both are `TEXT` in SQLite); a column with no row falls back to its SQLite affinity.
     static func declaredColumns(of table: SQLIdentifier, db: Database) throws -> [DeclaredColumn] {
         let stored = try Dictionary(
             Row.fetchAll(
                 db,
-                sql: "SELECT name, type FROM user_table_columns WHERE \"table\" = ?",
+                sql: "SELECT name, type FROM meta_user_table_columns WHERE \"table\" = ?",
                 arguments: [String(table.rawValue.dropFirst(tableNamePrefix.count))]
             ).compactMap { row -> (String, ColumnType)? in
                 guard let name = row["name"] as String?, let raw = row["type"] as String?,
@@ -361,20 +360,20 @@ extension UserTables {
         }
     }
 
-    /// Records a declared column's logical type in `user_table_columns` (v004).
+    /// Records a declared column's logical type in `meta_user_table_columns` (v004).
     static func recordColumn(_ name: String, type: ColumnType, table: String, now: String, db: Database) throws {
         guard type != .json else { return }
         try db.execute(
-            sql: "INSERT INTO user_table_columns (\"table\", name, type, created_at) VALUES (?, ?, ?, ?)",
+            sql: "INSERT INTO meta_user_table_columns (\"table\", name, type, created_at) VALUES (?, ?, ?, ?)",
             arguments: [table, name, type.rawValue, now]
         )
     }
 
     /// Moves a table's metadata rows from `old` to `new` (user-facing names); called by `renameTable`.
     static func renameMetadata(from old: String, to new: String, db: Database) throws {
-        try db.execute(sql: "UPDATE user_table_meta SET \"table\" = ? WHERE \"table\" = ?", arguments: [new, old])
+        try db.execute(sql: "UPDATE meta_user_tables SET \"table\" = ? WHERE \"table\" = ?", arguments: [new, old])
         try db.execute(
-            sql: "UPDATE user_table_columns SET \"table\" = ? WHERE \"table\" = ?", arguments: [new, old]
+            sql: "UPDATE meta_user_table_columns SET \"table\" = ? WHERE \"table\" = ?", arguments: [new, old]
         )
     }
 

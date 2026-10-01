@@ -130,7 +130,7 @@ struct SchemaFixtureTests {
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
         let rows = try await database.read { db in
-            try Row.fetchAll(db, sql: "SELECT \"table\", name, type FROM user_table_columns ORDER BY rowid")
+            try Row.fetchAll(db, sql: "SELECT \"table\", name, type FROM meta_user_table_columns ORDER BY rowid")
                 .map { [$0["table"] as String, $0["name"] as String, $0["type"] as String] }
         }
         #expect(rows == [

@@ -52,7 +52,7 @@ struct MigrationTests {
             ORDER BY name
             """)
         }
-        #expect(names == (Self.expectedTables.map(\.name) + ["user_table_meta", "user_table_columns"]).sorted())
+        #expect(names == (Self.expectedTables.map(\.name) + ["meta_user_tables", "meta_user_table_columns"]).sorted())
     }
 
     @Test("creates the indexes the run and device queries depend on")

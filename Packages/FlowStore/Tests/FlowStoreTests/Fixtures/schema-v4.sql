@@ -96,6 +96,19 @@ CREATE TABLE flows (
 
 CREATE TABLE grdb_migrations (identifier TEXT NOT NULL PRIMARY KEY);
 
+CREATE TABLE meta_user_table_columns (
+    "table" TEXT NOT NULL,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY ("table", name)
+);
+
+CREATE TABLE meta_user_tables (
+    "table" TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL
+);
+
 CREATE TABLE runs (
     id TEXT PRIMARY KEY NOT NULL,
     flow_id TEXT NOT NULL REFERENCES flows(id) ON DELETE CASCADE,
@@ -113,16 +126,3 @@ CREATE TABLE settings (
 );
 
 CREATE TABLE sqlite_sequence(name,seq);
-
-CREATE TABLE user_table_columns (
-    "table" TEXT NOT NULL,
-    name TEXT NOT NULL,
-    type TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    PRIMARY KEY ("table", name)
-);
-
-CREATE TABLE user_table_meta (
-    "table" TEXT PRIMARY KEY,
-    created_at TEXT NOT NULL
-);
