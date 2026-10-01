@@ -204,4 +204,54 @@ struct SQLIdentifierTests {
             try await database.userTables.promoteColumn("temp", type: .number, in: "readings")
         }
     }
+
+    @Test("metadata keeps datetime apart from text and follows promote, rename and drop (v004)")
+    func metadataStaysInSync() async throws {
+        let database = try AppDatabase.inMemory()
+        let tables = database.userTables
+        try await tables.createTable("events", columns: [
+            DeclaredColumn(name: "seen_at", type: .datetime),
+            DeclaredColumn(name: "label", type: .text),
+            DeclaredColumn(name: "extra", type: .json),
+        ])
+        try await tables.promoteColumn("score", type: .number, in: "events")
+        var info = try #require(await tables.listTables().first)
+        #expect(info.declaredColumns == [
+            DeclaredColumn(name: "seen_at", type: .datetime),
+            DeclaredColumn(name: "label", type: .text),
+            DeclaredColumn(name: "score", type: .number),
+        ])
+        #expect(info.createdAt != nil)
+
+        try await tables.renameTable("events", to: "log")
+        info = try #require(await tables.listTables().first)
+        #expect(info.name == "log")
+        #expect(info.declaredColumns.first?.type == .datetime)
+        let counts = try await database.read { db in
+            try [
+                Int.fetchOne(db, sql: "SELECT COUNT(*) FROM user_table_columns WHERE \"table\" = 'log'"),
+                Int.fetchOne(db, sql: "SELECT COUNT(*) FROM user_table_columns WHERE \"table\" = 'events'"),
+            ]
+        }
+        #expect(counts == [3, 0])
+
+        try await tables.dropTable("log")
+        let left = try await database.read { db in
+            try Int.fetchOne(db, sql: """
+            SELECT (SELECT COUNT(*) FROM user_table_meta) + (SELECT COUNT(*) FROM user_table_columns)
+            """)
+        }
+        #expect(left == 0)
+    }
+
+    @Test("a column with no metadata row falls back to its SQLite affinity")
+    func affinityFallback() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.userTables.createTable("t", columns: [DeclaredColumn(name: "when_at", type: .datetime)])
+        try await database.write { db in
+            try db.execute(sql: "DELETE FROM user_table_columns")
+        }
+        let info = try #require(await database.userTables.listTables().first)
+        #expect(info.declaredColumns == [DeclaredColumn(name: "when_at", type: .text)])
+    }
 }

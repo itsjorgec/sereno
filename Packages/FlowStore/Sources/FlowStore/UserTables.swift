@@ -1,5 +1,6 @@
 // UserTables — the Store action's `user_<name>` tables and their generated columns (PRD §9.3, DESIGN §10, D-33).
 import FlowEngine
+import Foundation
 import GRDB
 
 /// The type a user declares for a column of a Store-action table (PRD §9.3, DESIGN §10).
@@ -74,8 +75,18 @@ public struct UserTableInfo: Sendable, Hashable {
     /// linked SQLite build does not provide `dbstat`.
     public let sizeBytes: Int64?
 
+    /// When the table was created, from `user_table_meta`; `nil` for a table with no metadata row.
+    public let createdAt: Date?
+
     /// Creates an overview row.
-    public init(name: String, rowCount: Int, declaredColumns: [DeclaredColumn], sizeBytes: Int64?) {
+    public init(
+        name: String,
+        rowCount: Int,
+        declaredColumns: [DeclaredColumn],
+        sizeBytes: Int64?,
+        createdAt: Date? = nil
+    ) {
+        self.createdAt = createdAt
         self.name = name
         self.rowCount = rowCount
         self.declaredColumns = declaredColumns
@@ -180,8 +191,14 @@ public extension UserTables {
             updated_at TEXT NOT NULL DEFAULT \(timestampDefault)
         )
         """)
+        let now = StoreTimestamp.string(from: Date())
+        try db.execute(
+            sql: "INSERT INTO user_table_meta (\"table\", created_at) VALUES (?, ?)",
+            arguments: [name, now]
+        )
         for column in declared {
             try addGeneratedColumn(column.name, type: column.type, to: table, db: db)
+            try recordColumn(column.name.rawValue, type: column.type, table: name, now: now, db: db)
         }
     }
 
@@ -198,6 +215,9 @@ public extension UserTables {
             throw UserTableError.columnAlreadyExists(table: table, column: name)
         }
         try addGeneratedColumn(column, type: type, to: physical, db: db)
+        try recordColumn(
+            column.rawValue, type: type, table: table, now: StoreTimestamp.string(from: Date()), db: db
+        )
     }
 
     /// ``insert(_:into:)`` inside a caller-owned transaction.
@@ -216,16 +236,22 @@ public extension UserTables {
         let physicalNames = try String.fetchAll(db, sql: """
         SELECT name FROM sqlite_master
         WHERE type = 'table' AND name LIKE 'user\\_%' ESCAPE '\\'
+        AND name NOT IN ('user_table_meta', 'user_table_columns')
         ORDER BY name
         """)
         return try physicalNames.map { physicalName in
             let physical = try SQLIdentifier(physicalName)
             let rowCount = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \(physical.quoted)") ?? 0
+            let name = String(physicalName.dropFirst(tableNamePrefix.count))
+            let created = try String.fetchOne(
+                db, sql: "SELECT created_at FROM user_table_meta WHERE \"table\" = ?", arguments: [name]
+            )
             return try UserTableInfo(
-                name: String(physicalName.dropFirst(tableNamePrefix.count)),
+                name: name,
                 rowCount: rowCount,
                 declaredColumns: declaredColumns(of: physical, db: db),
-                sizeBytes: sizeBytes(of: physical, db: db)
+                sizeBytes: sizeBytes(of: physical, db: db),
+                createdAt: created.flatMap(StoreTimestamp.date(from:))
             )
         }
     }
@@ -235,6 +261,8 @@ public extension UserTables {
         let physical = try physicalName(of: name)
         guard try db.tableExists(physical.rawValue) else { throw UserTableError.tableNotFound(name) }
         try db.execute(sql: "DROP TABLE \(physical.quoted)")
+        try db.execute(sql: "DELETE FROM user_table_columns WHERE \"table\" = ?", arguments: [name])
+        try db.execute(sql: "DELETE FROM user_table_meta WHERE \"table\" = ?", arguments: [name])
     }
 }
 
@@ -297,11 +325,33 @@ extension UserTables {
         return Set(rows.compactMap { $0["name"] as String? })
     }
 
-    /// The generated columns of `table`, which are exactly its declared columns.
+    /// The generated columns of `table` with their declared types, in `PRAGMA table_xinfo` order.
     ///
-    /// `PRAGMA table_xinfo` marks a column with `hidden = 2` for `VIRTUAL` and `hidden = 3` for `STORED`
-    /// generated columns; ordinary columns are `0` and `hidden` columns of virtual tables are `1`.
+    /// The type is read from `user_table_columns` first, which is what keeps `datetime` apart from `text`
+    /// (both are `TEXT` in SQLite); a column with no row falls back to its SQLite affinity.
     static func declaredColumns(of table: SQLIdentifier, db: Database) throws -> [DeclaredColumn] {
+        let stored = try Dictionary(
+            Row.fetchAll(
+                db,
+                sql: "SELECT name, type FROM user_table_columns WHERE \"table\" = ?",
+                arguments: [String(table.rawValue.dropFirst(tableNamePrefix.count))]
+            ).compactMap { row -> (String, ColumnType)? in
+                guard let name = row["name"] as String?, let raw = row["type"] as String?,
+                      let type = ColumnType(rawValue: raw) else { return nil }
+                return (name, type)
+            },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return try generatedColumns(of: table, db: db).map { column in
+            DeclaredColumn(name: column.name, type: stored[column.name] ?? column.type)
+        }
+    }
+
+    /// The generated columns of `table`, typed by SQLite affinity alone (`PRAGMA table_xinfo`).
+    ///
+    /// `hidden = 2` marks a `VIRTUAL` and `hidden = 3` a `STORED` generated column; ordinary columns are `0`
+    /// and `hidden` columns of virtual tables are `1`.
+    static func generatedColumns(of table: SQLIdentifier, db: Database) throws -> [DeclaredColumn] {
         let rows = try Row.fetchAll(db, sql: "PRAGMA table_xinfo(\(table.quoted))")
         return rows.compactMap { row in
             guard let hidden = row["hidden"] as Int?, hidden == 2 || hidden == 3,
@@ -309,6 +359,23 @@ extension UserTables {
             let declaredType = (row["type"] as String?) ?? ""
             return DeclaredColumn(name: name, type: ColumnType.fromSQLiteType(declaredType))
         }
+    }
+
+    /// Records a declared column's logical type in `user_table_columns` (v004).
+    static func recordColumn(_ name: String, type: ColumnType, table: String, now: String, db: Database) throws {
+        guard type != .json else { return }
+        try db.execute(
+            sql: "INSERT INTO user_table_columns (\"table\", name, type, created_at) VALUES (?, ?, ?, ?)",
+            arguments: [table, name, type.rawValue, now]
+        )
+    }
+
+    /// Moves a table's metadata rows from `old` to `new` (user-facing names); called by `renameTable`.
+    static func renameMetadata(from old: String, to new: String, db: Database) throws {
+        try db.execute(sql: "UPDATE user_table_meta SET \"table\" = ? WHERE \"table\" = ?", arguments: [new, old])
+        try db.execute(
+            sql: "UPDATE user_table_columns SET \"table\" = ? WHERE \"table\" = ?", arguments: [new, old]
+        )
     }
 
     /// Bytes used by `table` and its indexes, via the `dbstat` virtual table; `nil` when it is unavailable.

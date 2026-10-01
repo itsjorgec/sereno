@@ -42,7 +42,7 @@ struct MigrationTests {
         #expect(columns == table.columns)
     }
 
-    @Test("creates exactly the ten engine tables, no more")
+    @Test("creates exactly the ten engine tables and the two user-table metadata tables, no more")
     func tableSet() async throws {
         let database = try AppDatabase.inMemory()
         let names = try await database.read { db in
@@ -52,7 +52,7 @@ struct MigrationTests {
             ORDER BY name
             """)
         }
-        #expect(names == Self.expectedTables.map(\.name).sorted())
+        #expect(names == (Self.expectedTables.map(\.name) + ["user_table_meta", "user_table_columns"]).sorted())
     }
 
     @Test("creates the indexes the run and device queries depend on")
@@ -134,6 +134,7 @@ struct MigrationTests {
             "v001_engine_tables",
             "v002_run_tree",
             "v003_credential_metadata",
+            "v004_user_table_metadata",
         ])
     }
 }

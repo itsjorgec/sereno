@@ -364,6 +364,7 @@ public extension UserTables {
         guard old != new else { return }
         guard try !db.tableExists(new.rawValue) else { throw RowQueryError.tableAlreadyExists(newName) }
         try db.execute(sql: "ALTER TABLE \(old.quoted) RENAME TO \(new.quoted)")
+        try renameMetadata(from: old.rawValue.dropFirst(tableNamePrefix.count).description, to: newName, db: db)
         for index in try db.indexes(on: new.rawValue) {
             let renamed: String
             if index.name.hasPrefix("idx_\(old.rawValue)_") {

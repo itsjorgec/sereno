@@ -22,13 +22,13 @@ struct SchemaFixtureTests {
         return queue
     }
 
-    @Test("a freshly migrated database matches the committed schema-v3.sql dump")
+    @Test("a freshly migrated database matches the committed schema-v4.sql dump")
     func schemaMatchesFixture() async throws {
         let database = try AppDatabase.inMemory()
         let dump = try await database.read { db in
             try SchemaMigrator.canonicalSchemaDump(db)
         }
-        #expect(try dump == (Self.fixture("schema-v3")), "Schema drifted from the fixture. If intended, update it.")
+        #expect(try dump == (Self.fixture("schema-v4")), "Schema drifted from the fixture. If intended, update it.")
     }
 
     @Test("a database migrated up to v001 still matches the frozen schema-v1.sql dump")
@@ -55,11 +55,11 @@ struct SchemaFixtureTests {
 
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 3)
+        #expect(try await database.schemaVersion() == 4)
         let dump = try await database.read { db in
             try SchemaMigrator.canonicalSchemaDump(db)
         }
-        #expect(try dump == (Self.fixture("schema-v3")))
+        #expect(try dump == (Self.fixture("schema-v4")))
 
         #expect(try await CredentialRepository(database: database).all().map(\.name) == ["legacy"])
         let execution = try await database.read { db -> [String?] in
@@ -90,14 +90,58 @@ struct SchemaFixtureTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 3)
-        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v3")))
+        #expect(try await database.schemaVersion() == 4)
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v4")))
         let record = try #require(await CredentialRepository(database: database).credential(named: "owm_key"))
         #expect(record.keychainRef == Data([1, 2]))
         #expect(record.kind == .custom)
         #expect(record.createdAt == nil)
         #expect(record.lastUsedAt == nil)
         #expect(record.note == nil)
+    }
+
+    @Test("a database migrated up to v003 still matches the frozen schema-v3.sql dump")
+    func v3MatchesFrozenFixture() throws {
+        let queue = try Self.database(upTo: "v003_credential_metadata")
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v3")))
+    }
+
+    @Test("v003 → v004 backfills metadata for existing user tables (PRD §9.3)")
+    func upgradeFromV3() async throws {
+        let queue = try Self.database(upTo: "v003_credential_metadata")
+        try await queue.write { db in
+            try db.execute(sql: """
+            CREATE TABLE user_readings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                data TEXT NOT NULL CHECK (json_valid(data)),
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                temp REAL GENERATED ALWAYS AS (json_extract(data, '$.temp')) VIRTUAL,
+                seen_at TEXT GENERATED ALWAYS AS (json_extract(data, '$.seen_at')) VIRTUAL,
+                ok INTEGER GENERATED ALWAYS AS (json_extract(data, '$.ok')) VIRTUAL
+            )
+            """)
+            try db.execute(sql: """
+            CREATE TABLE user_plain (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                data TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+            )
+            """)
+        }
+        try SchemaMigrator.migrator.migrate(queue)
+        let database = AppDatabase(writer: queue)
+        let rows = try await database.read { db in
+            try Row.fetchAll(db, sql: "SELECT \"table\", name, type FROM user_table_columns ORDER BY rowid")
+                .map { [$0["table"] as String, $0["name"] as String, $0["type"] as String] }
+        }
+        #expect(rows == [
+            ["readings", "temp", "number"],
+            ["readings", "seen_at", "text"],
+            ["readings", "ok", "boolean"],
+        ])
+        let tables = try await database.userTables.listTables()
+        #expect(tables.map(\.name) == ["plain", "readings"])
+        #expect(tables.allSatisfy { $0.createdAt != nil })
+        #expect(tables[1].declaredColumns.map(\.name) == ["temp", "seen_at", "ok"])
     }
 
     private static func fixtureDump(of queue: DatabaseQueue) throws -> String {
