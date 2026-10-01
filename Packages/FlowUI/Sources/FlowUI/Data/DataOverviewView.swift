@@ -113,7 +113,7 @@ struct DataOverviewView: View {
             cell(.rows) { secondary(DataFormat.count(summary.info.rowCount)).monospacedDigit() }
             cell(.size) { secondary(DataFormat.bytes(summary.info.sizeBytes)).monospacedDigit() }
             cell(.lastWrite) { secondary(DataFormat.relative(summary.lastWriteAt, now: now)) }
-            cell(.created) { secondary(DataFormat.relative(summary.createdAt, now: now)) }
+            cell(.created) { secondary(DataFormat.relative(summary.tableCreatedAt, now: now)) }
             cell(.writtenBy) {
                 if writers.isEmpty {
                     secondary("—")

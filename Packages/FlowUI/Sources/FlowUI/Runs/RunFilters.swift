@@ -52,8 +52,9 @@ public struct RunFilters: Sendable, Hashable {
 
     /// The status to push down to `RunRepository.runs(status:)`: only when exactly one chip is on (the store
     /// filters one status; several are filtered here).
-    public var storeStatus: RunStatus? {
-        statuses.count == 1 ? statuses.first : nil
+    /// The statuses to ask the store for; `nil` when every chip is on (no filter).
+    public var storeStatuses: Set<RunStatus>? {
+        statuses.count == RunStatus.allCases.count ? nil : statuses
     }
 
     public mutating func toggle(_ status: RunStatus) {
@@ -83,27 +84,9 @@ public struct RunFilters: Sendable, Hashable {
 /// when a full page is nothing but repeats, the strict cursor moves past that millisecond.
 public enum RunPaging {
     public static let pageSize = 50
-    /// The store keeps millisecond precision (`StoreTimestamp`).
-    static let tieWindow: TimeInterval = 0.001
 
-    /// The `before:` for the page after `last` (`nil` for the first page).
-    public static func cursor(after last: Run?, strict: Bool) -> Date? {
-        guard let last else { return nil }
-        return strict ? last.startedAt : last.startedAt.addingTimeInterval(tieWindow)
-    }
-
-    /// `page` without the runs already listed.
-    public static func newRuns(_ page: [Run], excluding known: Set<RunID>) -> [Run] {
-        var seen = known
-        return page.filter { seen.insert($0.id).inserted }
-    }
-
-    /// Whether another page may hold more rows: the page was full and it has not crossed the date cutoff.
-    public static func hasMore(page: [Run], limit: Int, cutoff: Date?) -> Bool {
-        guard page.count >= limit, let last = page.last else { return false }
-        if let cutoff, last.startedAt < cutoff {
-            return false
-        }
-        return true
+    /// A page that filled `limit` may have a next one; the store applies the date bound and the cursor itself.
+    public static func hasMore(page: [Run], limit: Int) -> Bool {
+        page.count == limit
     }
 }

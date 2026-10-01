@@ -23,14 +23,14 @@ struct RunFiltersTests {
     func statuses() {
         var filters = RunFilters()
         #expect(filters.isDefault)
-        #expect(filters.storeStatus == nil)
+        #expect(filters.storeStatuses == nil)
         filters.toggle(.succeeded)
         filters.toggle(.running)
         #expect(filters.statuses == [.failed, .aborted])
         #expect(filters.matches(row(.failed, hoursAgo: 1), now: UITest.t0, calendar: Self.calendar))
         #expect(!filters.matches(row(.succeeded, hoursAgo: 1), now: UITest.t0, calendar: Self.calendar))
         filters.toggle(.aborted)
-        #expect(filters.storeStatus == .failed)
+        #expect(filters.storeStatuses == [.failed])
         filters.toggle(.failed)
         #expect(!filters.matches(row(.failed, hoursAgo: 1), now: UITest.t0, calendar: Self.calendar))
     }
@@ -62,27 +62,26 @@ struct RunFiltersTests {
         #expect(!filters.isDefault)
     }
 
-    @Test("paging: the cursor reaches 1 ms past the last row unless strict; repeats are dropped")
-    func paging() {
-        let last = Run(flowID: FlowID(), flowVersion: 1, startedAt: UITest.t0)
-        #expect(RunPaging.cursor(after: nil, strict: false) == nil)
-        #expect(RunPaging.cursor(after: last, strict: false) == UITest.t0.addingTimeInterval(0.001))
-        #expect(RunPaging.cursor(after: last, strict: true) == UITest.t0)
-        let tie = Run(flowID: last.flowID, flowVersion: 1, startedAt: UITest.t0)
-        #expect(RunPaging.newRuns([last, tie], excluding: [last.id]) == [tie])
+    @Test("the store hears the selected statuses; every chip on means no status filter")
+    func storeStatuses() {
+        var filters = RunFilters()
+        #expect(filters.storeStatuses == nil)
+        filters.toggle(.running)
+        #expect(filters.storeStatuses == [.succeeded, .failed, .aborted])
+        filters.statuses = [.failed, .aborted]
+        #expect(filters.storeStatuses == [.failed, .aborted])
     }
 
-    @Test("paging: more only after a full page that has not crossed the date cutoff")
+    @Test("paging: more exactly when the page filled the limit")
     func hasMore() {
         let runs = (0 ..< 3).map { Run(
             flowID: FlowID(),
             flowVersion: 1,
             startedAt: UITest.t0.addingTimeInterval(-Double($0))
         ) }
-        #expect(RunPaging.hasMore(page: runs, limit: 3, cutoff: nil))
-        #expect(!RunPaging.hasMore(page: runs, limit: 4, cutoff: nil))
-        #expect(!RunPaging.hasMore(page: runs, limit: 3, cutoff: UITest.t0.addingTimeInterval(-1)))
-        #expect(RunPaging.hasMore(page: runs, limit: 3, cutoff: UITest.t0.addingTimeInterval(-2)))
+        #expect(RunPaging.hasMore(page: runs, limit: 3))
+        #expect(!RunPaging.hasMore(page: runs, limit: 4))
+        #expect(!RunPaging.hasMore(page: [], limit: 3))
     }
 }
 
