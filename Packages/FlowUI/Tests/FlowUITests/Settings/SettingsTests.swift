@@ -1,0 +1,267 @@
+import FlowServices
+import FlowStore
+@testable import FlowUI
+import Foundation
+import Testing
+
+struct LocationFormTests {
+    @Test func validCoordinates() {
+        let form = LocationForm(latitudeText: "41.8781", longitudeText: "-87.6298")
+        #expect(form.outcome == .valid(latitude: 41.8781, longitude: -87.6298))
+        #expect(form.latitudeMessage == nil)
+    }
+
+    @Test func boundariesAreInclusive() {
+        #expect(LocationForm(latitudeText: "90", longitudeText: "180").outcome == .valid(latitude: 90, longitude: 180))
+        #expect(LocationForm(latitudeText: "-90", longitudeText: "-180").outcome
+            == .valid(latitude: -90, longitude: -180))
+    }
+
+    @Test func latitudeOutOfRange() {
+        let form = LocationForm(latitudeText: "90.5", longitudeText: "0")
+        #expect(form.outcome == .invalid)
+        #expect(form.latitudeMessage == "Latitude must be between -90 and 90.")
+        #expect(form.longitudeMessage == nil)
+    }
+
+    @Test func longitudeOutOfRange() {
+        let form = LocationForm(latitudeText: "0", longitudeText: "-181")
+        #expect(form.outcome == .invalid)
+        #expect(form.longitudeMessage == "Longitude must be between -180 and 180.")
+    }
+
+    @Test func nonNumericIsInvalid() {
+        let form = LocationForm(latitudeText: "abc", longitudeText: "nan")
+        #expect(form.outcome == .invalid)
+        #expect(form.latitudeMessage == "Latitude must be a number.")
+        #expect(form.longitudeMessage == "Longitude must be a number.")
+    }
+
+    @Test func blankIsEmptyAndHalfBlankIsIncomplete() {
+        #expect(LocationForm().outcome == .empty)
+        #expect(LocationForm(latitudeText: "1", longitudeText: " ").outcome == .incomplete)
+    }
+
+    @Test func decimalCommaAccepted() {
+        #expect(LocationForm(latitudeText: "41,5", longitudeText: "2,25").outcome == .valid(
+            latitude: 41.5,
+            longitude: 2.25
+        ))
+    }
+
+    @Test func roundTripsToFourDecimals() {
+        let form = LocationForm(latitude: 41.87811, longitude: -87.62979)
+        #expect(form.latitudeText == "41.8781")
+        #expect(form.longitudeText == "-87.6298")
+    }
+}
+
+struct TimeZoneCentroidTests {
+    @Test func knownZone() throws {
+        let centroid = try #require(TimeZoneCentroids.centroid(for: "America/Chicago"))
+        #expect(centroid.city == "Chicago")
+        #expect(abs(centroid.latitude - 41.88) < 0.1)
+    }
+
+    @Test func unknownZone() {
+        #expect(TimeZoneCentroids.centroid(for: "Mars/Olympus_Mons") == nil)
+    }
+
+    @Test func timeZoneOverload() throws {
+        #expect(try TimeZoneCentroids.centroid(for: #require(TimeZone(identifier: "Asia/Tokyo")))?.city == "Tokyo")
+    }
+
+    @Test func tableIsSaneAndCoversCommonZones() {
+        #expect(TimeZoneCentroids.table.count >= 60)
+        for (identifier, centroid) in TimeZoneCentroids.table {
+            #expect(TimeZone(identifier: identifier) != nil, "\(identifier) is not a real zone")
+            #expect(CoordinateAxis.latitude.range.contains(centroid.latitude))
+            #expect(CoordinateAxis.longitude.range.contains(centroid.longitude))
+        }
+    }
+}
+
+struct SolarPreviewTests {
+    private func date(_ iso: String) -> Date {
+        ISO8601DateFormatter().date(from: iso) ?? .distantPast
+    }
+
+    @Test func unsetLocation() {
+        #expect(SolarPreview
+            .line(latitude: nil, longitude: nil) == "Set a location to enable sunrise/sunset schedules.")
+        #expect(SolarPreview.line(latitude: 41, longitude: nil) == SolarPreview.unset)
+    }
+
+    @Test func chicagoSolstice() throws {
+        let line = try SolarPreview.line(
+            latitude: 41.8781, longitude: -87.6298, now: date("2026-06-21T18:00:00Z"),
+            timeZone: #require(TimeZone(identifier: "America/Chicago"))
+        )
+        #expect(line.hasPrefix("Today: sunrise 05:"))
+        #expect(line.contains(" · sunset 20:"))
+    }
+
+    @Test func formatIsInInjectedZone() throws {
+        let utc = try SolarPreview.line(
+            latitude: 51.5, longitude: 0, now: date("2026-03-20T12:00:00Z"),
+            timeZone: #require(TimeZone(identifier: "UTC"))
+        )
+        #expect(utc.hasPrefix("Today: sunrise 06:"))
+    }
+
+    @Test func polarNight() throws {
+        let line = try SolarPreview.line(
+            latitude: 78, longitude: 15, now: date("2026-12-21T12:00:00Z"),
+            timeZone: #require(TimeZone(identifier: "UTC"))
+        )
+        #expect(line == "Today: the sun does not rise or set at this latitude.")
+    }
+}
+
+struct WebhookFormTests {
+    @Test func defaults() {
+        let form = WebhookForm()
+        #expect(form.port == 8642)
+        #expect(form.bindLAN == false)
+        #expect(form.baseURL() == "http://127.0.0.1:8642/hooks/")
+        #expect(form.lanWarning == nil)
+    }
+
+    @Test(arguments: ["1", "80", "8642", "65535"])
+    func validPorts(text: String) {
+        var form = WebhookForm()
+        form.portText = text
+        #expect(form.isValid)
+        #expect(form.portMessage == nil)
+    }
+
+    @Test(arguments: ["0", "65536", "-1", "", "abc", "80.5", "99999"])
+    func invalidPorts(text: String) {
+        var form = WebhookForm()
+        form.portText = text
+        #expect(!form.isValid)
+        #expect(form.portMessage != nil)
+        #expect(form.configuration(over: WebhookServerConfiguration()) == nil)
+    }
+
+    @Test func lanWarningAndHost() {
+        var form = WebhookForm()
+        form.bindLAN = true
+        form.portText = "9000"
+        #expect(form.lanWarning == "Reachable by every device on your network. Keep the secret private.")
+        #expect(form.baseURL(lanHost: "studio.local") == "http://studio.local:9000/hooks/")
+    }
+
+    @Test func configurationKeepsLimits() throws {
+        var base = WebhookServerConfiguration()
+        base.maxBodyBytes = 123
+        var form = WebhookForm(base)
+        form.alwaysOn = true
+        form.bindLAN = true
+        form.portText = "9001"
+        let applied = try #require(form.configuration(over: base))
+        #expect(applied.port == 9001 && applied.bindLAN && applied.alwaysOn && applied.maxBodyBytes == 123)
+    }
+}
+
+struct RetentionFormTests {
+    @Test func conversions() {
+        let form = RetentionForm(days: 30, maxBytes: 500 * 1_048_576, concurrent: 4)
+        #expect(form.daysText == "30")
+        #expect(form.megabytesText == "500")
+        #expect(form.maxBytes == 500 * 1_048_576)
+        #expect(form.concurrent == 4)
+    }
+
+    @Test func rejectsNonPositive() {
+        var form = RetentionForm()
+        form.daysText = "0"
+        form.megabytesText = "-5"
+        form.concurrentText = "65"
+        #expect(form.days == nil && form.maxBytes == nil && form.concurrent == nil)
+        #expect(form.daysMessage != nil && form.megabytesMessage != nil && form.concurrentMessage != nil)
+    }
+
+    @Test func tinyCapRoundsUpToOneMegabyte() {
+        #expect(RetentionForm(maxBytes: 10).megabytesText == "1")
+    }
+
+    @Test func hugeMegabytesDoNotOverflow() {
+        var form = RetentionForm()
+        form.megabytesText = String(Int.max)
+        #expect(form.maxBytes == nil)
+    }
+}
+
+struct SettingsPaneTests {
+    @Test func deepLinks() {
+        #expect(SettingsPane(deepLink: "homekit") == .homekit)
+        #expect(SettingsPane(deepLink: "HomeKit") == .homekit)
+        #expect(SettingsPane(deepLink: "webhooks") == .webhook)
+        #expect(SettingsPane(deepLink: "nope") == nil)
+    }
+
+    @Test func resolveIgnoresUnknownAndNil() {
+        #expect(SettingsPane.resolve(link: "homekit", current: .general) == .homekit)
+        #expect(SettingsPane.resolve(link: "nope", current: .advanced) == .advanced)
+        #expect(SettingsPane.resolve(link: nil, current: .webhook) == .webhook)
+    }
+
+    @Test func fivePanesInOrder() {
+        #expect(SettingsPane.allCases.map(\.title) == [
+            "General",
+            "HomeKit",
+            "Notifications",
+            "Webhook server",
+            "Advanced",
+        ])
+    }
+}
+
+@MainActor
+struct SettingsModelTests {
+    private func make(_ result: Result<(latitude: Double, longitude: Double), LocationProviderError>? = nil)
+        -> (SettingsModel, StubLocationProvider)
+    {
+        let stub = result.map(StubLocationProvider.init(result:)) ?? StubLocationProvider()
+        let model = SettingsModel(
+            runtime: ShellPreview.runtime(), locationProvider: stub,
+            timeZone: TimeZone(identifier: "America/Chicago") ?? .current,
+            now: { Date(timeIntervalSince1970: 1_782_000_000) }
+        )
+        return (model, stub)
+    }
+
+    @Test func useMyLocationDeniedShowsRecoveryPath() async {
+        let (model, stub) = make(.failure(.denied))
+        await model.useMyLocation()
+        #expect(stub.calls == 1)
+        #expect(model.locationNote?.contains("Privacy & Security › Location Services") == true)
+    }
+
+    @Test func centroidKnownForTimeZone() {
+        let (model, _) = make()
+        #expect(model.timeZoneCentroid?.city == "Chicago")
+        #expect(model.solarLine == SolarPreview.unset)
+    }
+
+    @Test func pruneText() {
+        let text = SettingsModel.pruneText(PruneResult(runsDeleted: 1, executionsDeleted: 4, remainingPayloadBytes: 0))
+        #expect(text.hasPrefix("Deleted 1 run (4 executions)."))
+    }
+
+    @Test func incompleteSaveExplains() async {
+        let (model, _) = make()
+        model.location = LocationForm(latitudeText: "10", longitudeText: "")
+        await model.saveLocation()
+        #expect(model.locationNote == "Enter both latitude and longitude.")
+    }
+}
+
+struct HomeKitPaneTextTests {
+    @Test func stateText() {
+        #expect(HomeKitPaneText.stateText(.notAuthorized) == "Not authorized")
+        #expect(HomeKitPaneText.stateText(.connected) == "Connected")
+        #expect(HomeKitPaneText.lastEvent(nil) == "No events yet")
+    }
+}
