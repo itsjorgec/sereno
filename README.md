@@ -14,14 +14,15 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 
 ## Status
 
-> **Phase 1, slice 6 (the UI) is complete.** Phase 0 and slices 1 to 5 are done: the mockups and design
+> **Phase 1, slice 7 is merged.** Phase 0 and slices 1 to 5 are done: the mockups and design
 > spec, the template language, the runner and scheduler, the HomeKit adapter, and the HTTP, webhook and notify
 > services. Slice 6 put a native Mac interface on top. Today the app opens a Flow canvas with the 11 action
 > types, an inspector with generated forms and `{{ }}` autocomplete, a runs drawer that highlights the path
 > of a run on the canvas, a devices view with verified writes to real HomeKit accessories, a Data tab with a
 > read-only query mode, credentials, settings (including location for sunrise and sunset schedules), a
-> command palette and a menu bar. Slice 7 (export, import, diagnostics) has not started, and the app is
-> being dogfooded by its author, so expect rough edges. See [`docs/PLAN.md`](docs/PLAN.md) for task-by-task
+> command palette and a menu bar. Slice 7 added import with a mapping sheet, export of a Flow or of everything,
+> a diagnostics export, launch at login and a menu-bar mode. What remains in Phase 1 is two weeks of dogfooding and
+> the marketing page. The app is being dogfooded by its author, so expect rough edges. See [`docs/PLAN.md`](docs/PLAN.md) for task-by-task
 > status, [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec, and [`docs/PRD.md`](docs/PRD.md) for the full
 > product spec. The template language is documented in [`docs/TEMPLATE.md`](docs/TEMPLATE.md).
 
@@ -86,6 +87,19 @@ scripts/build-app.sh --open     # build the Catalyst app and launch it through L
   autocomplete, and use "Test this action" to run one action against a sample event without recording a run.
 - **Runs drawer.** ⌘J opens it. Pick a run to see its steps and events, and to highlight the path it took on the
   canvas. "Re-run with this event" replays it, and "Copy run JSON" copies every step.
+- **Import.** File › Import Flow… (⌘⇧I), or drop a `.flow.json` on the Flows list or the canvas. The mapping sheet
+  matches the devices in the file to yours, shows which credentials are missing, and offers Replace or Import as
+  copy when a Flow with the same slug exists. Imported Flows start disabled. Files over 10 MB are refused.
+- **Export.** File › Export Flow… (⌘⇧E) writes one `.flow.json`. Settings › Advanced has "Export everything…" (a
+  backup: all Flows, non-secret settings, credential names and kinds, and your table rows) and "Export
+  diagnostics…" (app and system info, status, Flows, devices, recent run summaries and this launch's log). Neither
+  contains a credential value, and the two files are redacted before they are written. Restoring a backup is
+  not built yet; importing one only tells you what it contains.
+- **Always-on.** Settings › General has Launch at login, Menu-bar mode, Show in Dock and Keep awake. With
+  menu-bar mode on, a status item lists the state and offers Open Sereno, Run Flow ▸ (enabled Flows), Settings…
+  and Quit Sereno, and closing the window leaves Flows running. Show in Dock can be turned off only while
+  menu-bar mode is on. Keep awake stops idle sleep while Sereno runs; if the Mac sleeps anyway, a banner shows
+  when it slept and woke.
 - **Where data lives.** Flows, run history, your tables and settings are in one SQLite file,
   `~/Library/Application Support/Sereno/app.sqlite`. Secrets are in the macOS Keychain, not in that file.
 
@@ -162,6 +176,14 @@ Settings… › Accounts* can see. Sign in with the right Apple ID, or set
 `DEVELOPMENT_TEAM` to a team ID that account actually has. Xcode shows the team
 IDs it knows under each account; `security find-certificate -p -c "Apple Development" | openssl x509 -noout -subject` (the `OU=` value)
 shows the one in your keychain, and the two have to agree.
+
+- **Launch at login does nothing, or Sereno asks for approval.** Check System Settings › General › Login Items.
+  A development build registers the path it was launched from, under `App/DerivedData`, so the login item points
+  at your last build. If you move or rebuild the app elsewhere, turn Launch at login off and on again.
+- **Diagnostics has no log for a crash.** The log in the diagnostics file covers only the current launch. Use
+  Console.app, filtered on `sereno`, for earlier launches.
+- **The Dock icon will not go away.** Show in Dock can be turned off only while Menu-bar mode is on, so Sereno
+  stays reachable. Turn Menu-bar mode on first.
 
 **`xcodegen: command not found`** — `brew install xcodegen`, or re-run
 `scripts/bootstrap.sh`, which installs `xcodegen`, `swiftlint` and
