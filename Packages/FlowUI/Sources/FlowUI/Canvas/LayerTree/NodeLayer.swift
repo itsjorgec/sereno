@@ -31,7 +31,13 @@
         var nodeIndex = -1
         private(set) var node: CanvasNode?
         var state = NodeVisualState()
-        private(set) var isDetailed = true
+        /// Text is attached lazily, the first time the node is shown above the level-of-detail zoom, so a
+        /// Flow opened zoomed out never rasterises any text (ADR 0015).
+        private(set) var isDetailed = false
+        private var textAttached = false
+        /// `shadow.node` / `shadow.drag` opacity for the current state; dropped below the level-of-detail
+        /// zoom, where a 1–3 pt shadow is invisible but still costs the compositor a pass per node.
+        var styledShadowOpacity: Float = 0
 
         let stripe = CAShapeLayer()
         let icon = CALayer()
@@ -76,7 +82,7 @@
                 buildFooter(footer)
             }
             buildPorts(node: node)
-            for layer in [stripe, icon, nameText, subtitleText, badge] {
+            for layer in [stripe, icon, badge] {
                 addSublayer(layer)
             }
             apply(style: style)
@@ -170,7 +176,6 @@
             )
             configure(text, text: footer, font: NodeFonts.subtitle, truncation: .end)
             addSublayer(divider)
-            addSublayer(text)
             footerDivider = divider
             footerText = text
         }
@@ -320,13 +325,39 @@
         func setDetailed(_ detailed: Bool) {
             guard detailed != isDetailed else { return }
             isDetailed = detailed
-            if detailed, wantedTextScale > 0, wantedTextScale != textScale {
-                applyTextScale(wantedTextScale)
+            if detailed {
+                attachText()
+                if wantedTextScale > 0, wantedTextScale != textScale {
+                    applyTextScale(wantedTextScale)
+                }
             }
             for layer in textLayers {
                 layer.isHidden = !detailed
+                if detailed {
+                    if layer.contents == nil {
+                        layer.setNeedsDisplay()
+                    }
+                } else {
+                    // Free the bitmap; it is redrawn when the node shows text again.
+                    layer.contents = nil
+                }
             }
             durationLabel?.isHidden = !detailed || state.durationText == nil
+            shadowOpacity = detailed ? styledShadowOpacity : 0
+        }
+
+        private func attachText() {
+            if !textAttached {
+                textAttached = true
+                addSublayer(nameText)
+                addSublayer(subtitleText)
+                if let footerText {
+                    addSublayer(footerText)
+                }
+            }
+            for port in ports + [ghostErrorPort].compactMap(\.self) {
+                port.attachLabel()
+            }
         }
 
         /// Sets the backing scale of every text sublayer (screen scale × zoom, once a zoom settles). While the
@@ -394,7 +425,6 @@
                 label.font = NodeFonts.portLabel
                 label.fontSize = NodeMetrics.portLabelSize
                 label.alignmentMode = .center
-                addSublayer(label)
                 self.label = label
             }
         }
@@ -408,6 +438,13 @@
 
         required init?(coder _: NSCoder) {
             nil
+        }
+
+        /// Port labels are attached with the node's text (level-of-detail, ADR 0015).
+        func attachLabel() {
+            if let label, label.superlayer == nil {
+                addSublayer(label)
+            }
         }
 
         var key: CanvasPortKey {

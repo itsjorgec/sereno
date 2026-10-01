@@ -14,6 +14,11 @@
         var decorate: ((CanvasAccessibilityElement) -> Void)?
         private var elements: [Any]?
 
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            renderer?.initializeDetailIfNeeded()
+        }
+
         override var accessibilityElements: [Any]? {
             get {
                 if elements == nil, let renderer {

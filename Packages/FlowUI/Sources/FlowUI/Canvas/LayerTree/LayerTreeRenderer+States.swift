@@ -130,15 +130,13 @@
             canvasLayer.setAffineTransform(viewport.transform)
             CATransaction.commit()
             let wanted = CanvasLevelOfDetail.isDetailed(scale: viewport.scale, threshold: options.levelOfDetailZoom)
-            if wanted != detailTarget {
+            if !detailInitialized {
                 detailTarget = wanted
-                if hasAppliedViewport {
-                    scheduleDetailPass()
-                } else {
-                    applyDetailNow()
-                }
+                initializeDetailIfNeeded()
+            } else if wanted != detailTarget {
+                detailTarget = wanted
+                scheduleDetailPass()
             }
-            hasAppliedViewport = true
             if viewport.scale != previous.scale {
                 scheduleRescale()
             }
@@ -151,7 +149,9 @@
                 guard newValue != options.levelOfDetailZoom else { return }
                 options.levelOfDetailZoom = newValue
                 let wanted = CanvasLevelOfDetail.isDetailed(scale: viewport.scale, threshold: newValue)
-                if wanted != detailTarget {
+                if !detailInitialized {
+                    detailTarget = wanted
+                } else if wanted != detailTarget {
                     detailTarget = wanted
                     scheduleDetailPass()
                 }
@@ -163,8 +163,12 @@
             detailTarget
         }
 
-        /// First viewport (first paint): switch every node synchronously so hidden text is never rasterised.
-        private func applyDetailNow() {
+        /// First viewport or first layout, whichever comes first (first paint): every node gets its detail
+        /// state synchronously, so a Flow opened below the threshold never creates text bitmaps.
+        func initializeDetailIfNeeded() {
+            guard !detailInitialized else { return }
+            detailInitialized = true
+            detailTarget = CanvasLevelOfDetail.isDetailed(scale: viewport.scale, threshold: options.levelOfDetailZoom)
             detailTask?.cancel()
             CATransaction.begin()
             CATransaction.setDisableActions(true)

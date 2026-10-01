@@ -58,12 +58,13 @@
             if state.dragging {
                 shadowOffset = CGSize(width: 0, height: 8)
                 shadowRadius = 12
-                shadowOpacity = shadowPath == nil ? 0 : style.dragShadowOpacity
+                styledShadowOpacity = shadowPath == nil ? 0 : style.dragShadowOpacity
             } else {
                 shadowOffset = CGSize(width: 0, height: 1.5)
                 shadowRadius = 3
-                shadowOpacity = shadowPath == nil ? 0 : style.shadowOpacity
+                styledShadowOpacity = shadowPath == nil ? 0 : style.shadowOpacity
             }
+            shadowOpacity = isDetailed ? styledShadowOpacity : 0
         }
 
         func ensureRing() -> CALayer {
@@ -104,9 +105,11 @@
                 let center = CGPoint(x: bounds.width - CanvasGeometry.errorPortInset, y: bounds.height)
                 let port = PortLayer(port: .error, center: center, label: FlowEngine.Port.error.rawValue)
                 port.apply(style: style)
-                port.label?.isHidden = !isDetailed
-                if isDetailed, textScale > 0 {
-                    port.label?.contentsScale = textScale
+                if isDetailed {
+                    port.attachLabel()
+                    if textScale > 0 {
+                        port.label?.contentsScale = textScale
+                    }
                 }
                 addSublayer(port)
                 ghostErrorPort = port

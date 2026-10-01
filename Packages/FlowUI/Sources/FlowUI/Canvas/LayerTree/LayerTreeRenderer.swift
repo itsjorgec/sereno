@@ -55,7 +55,8 @@
         /// The level-of-detail state the nodes are moving to (ADR 0015).
         var detailTarget = true
         var detailTask: Task<Void, Never>?
-        var hasAppliedViewport = false
+        /// Whether nodes got their first level-of-detail state (at the first viewport or layout).
+        var detailInitialized = false
 
         public convenience init(scene: CanvasScene) {
             self.init(scene: scene, options: Self.defaultOptions)
@@ -104,7 +105,9 @@
             if textScale > 0 {
                 layer.setTextScale(textScale)
             }
-            layer.setDetailed(detailTarget)
+            if detailInitialized {
+                layer.setDetailed(detailTarget)
+            }
             if interaction[node.slug] != nil || selection.contains(node.slug) || runOverlay != nil {
                 layer.setState(visualState(for: node.slug), style: style)
             }
