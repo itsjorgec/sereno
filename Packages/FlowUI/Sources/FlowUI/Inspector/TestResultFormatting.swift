@@ -1,0 +1,89 @@
+// TestResultFormatting — the TEST RESULT section's text (DESIGN §8 "Test result", D-20) and the Test sheet's
+// "which input" sentence (#24). UIKit-free.
+
+import FlowEngine
+import FlowServices
+import Foundation
+
+/// What the TEST RESULT section shows for one ``ActionTestResult``.
+public struct TestResultPresentation: Sendable, Hashable {
+    /// The action produced an output.
+    public var succeeded: Bool
+    /// "Succeeded · 212 ms" or "Failed · http_status".
+    public var headline: String
+    /// The output, or the error event `{ "error": { code, message, action } }` (PRD §7).
+    public var payload: JSONValue
+
+    public init(_ result: ActionTestResult) {
+        self.init(output: result.output, error: result.error, durationMilliseconds: result.durationMilliseconds)
+    }
+
+    /// From the parts of an ``ActionTestResult`` (its memberwise init is internal to FlowServices).
+    public init(output: JSONValue?, error: RunError?, durationMilliseconds: Double) {
+        if let output, error == nil {
+            succeeded = true
+            headline = "Succeeded · " + Self.duration(durationMilliseconds)
+            payload = output
+        } else {
+            let error = error ?? RunError(code: "unknown", message: "The test produced no output.")
+            succeeded = false
+            headline = "Failed · " + error.code
+            payload = error.event
+        }
+    }
+
+    /// `212 ms`; under 1 ms reads `<1 ms`; 10 s and more read in seconds with one decimal (`12.4 s`).
+    public static func duration(_ milliseconds: Double) -> String {
+        if milliseconds < 1 {
+            return "<1 ms"
+        }
+        if milliseconds >= 10000 {
+            return String(format: "%.1f s", milliseconds / 1000)
+        }
+        return "\(Int(milliseconds.rounded())) ms"
+    }
+}
+
+/// The run whose recorded data the inspector shows as samples, as the Test sheet names it.
+public struct SampleRunInfo: Sendable, Hashable {
+    public var runID: RunID
+    public var startedAt: Date
+    /// The trigger's display name, `nil` when the run has no trigger execution (Send to Flow, re-run).
+    public var triggerName: String?
+
+    public init(runID: RunID, startedAt: Date, triggerName: String?) {
+        self.runID = runID
+        self.startedAt = startedAt
+        self.triggerName = triggerName
+    }
+}
+
+/// The Test sheet's sentence (#24).
+public enum TestInputDescription {
+    /// "Uses the input of run 18:51 · Motion" or "No run yet — uses the declared shape".
+    public static func text(for run: SampleRunInfo?, now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard let run else { return "No run yet \u{2014} uses the declared shape" }
+        var text = "Uses the input of run " + time(run.startedAt, now: now, calendar: calendar)
+        if let trigger = run.triggerName, !trigger.isEmpty {
+            text += " · " + trigger
+        }
+        return text
+    }
+
+    /// The time alone today, else the day and time.
+    static func time(_ date: Date, now: Date, calendar: Calendar) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened)
+        style.timeZone = calendar.timeZone
+        if !calendar.isDate(date, inSameDayAs: now) {
+            style = Date.FormatStyle(date: .abbreviated, time: .shortened)
+            style.timeZone = calendar.timeZone
+        }
+        return date.formatted(style)
+    }
+}
+
+/// An `Equatable` stand-in for `AppModel.lastTestResult` (a tuple), for `onChange`.
+struct TestResultKey: Hashable {
+    var slug: Slug
+    var result: ActionTestResult
+}
