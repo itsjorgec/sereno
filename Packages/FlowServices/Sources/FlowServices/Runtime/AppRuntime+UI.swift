@@ -56,6 +56,23 @@ public struct ActionTestResult: Sendable, Hashable {
     /// The event the action received.
     public var inputUsed: JSONValue
     public var inputSource: InputSource
+
+    /// Creates a result; every field is stated, so a test can build any outcome.
+    public init(
+        output: JSONValue?,
+        port: FlowEngine.Port?,
+        error: RunError?,
+        durationMilliseconds: Double,
+        inputUsed: JSONValue,
+        inputSource: InputSource
+    ) {
+        self.output = output
+        self.port = port
+        self.error = error
+        self.durationMilliseconds = durationMilliseconds
+        self.inputUsed = inputUsed
+        self.inputSource = inputSource
+    }
 }
 
 // MARK: - Validation

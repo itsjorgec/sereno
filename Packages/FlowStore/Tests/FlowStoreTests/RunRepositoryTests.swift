@@ -5,7 +5,7 @@ import GRDB
 import Testing
 
 /// A saved sample Flow plus a repository over the same database.
-private struct RunFixture {
+struct RunFixture {
     let runs: RunRepository
     let flow: Flow
 
@@ -323,5 +323,66 @@ struct StoreTimestampTests {
         #expect(StoreTimestamp.date(from: StoreTimestamp.string(from: date)) == StoreTimestamp.normalized(date))
         #expect(StoreTimestamp.date(from: "2026-09-30T00:00:00Z") == instant())
         #expect(StoreTimestamp.date(from: "yesterday") == nil)
+    }
+}
+
+@Suite("RunRepository paging")
+struct RunRepositoryPagingTests {
+    private func fixture() async throws -> RunFixture {
+        try await RunFixture.make()
+    }
+
+    @Test("a cursor never skips or repeats runs that share a millisecond")
+    func cursorPagesSameMillisecond() async throws {
+        let fixture = try await fixture()
+        var expected: [RunID] = []
+        for start in [10.0, 10, 10, 10, 10, 20, 5] {
+            try await expected.append(fixture.finishedRun(at: start).id)
+        }
+        var seen: [RunID] = []
+        var cursor: RunCursor?
+        while true {
+            let page = try await fixture.runs.runs(cursor: cursor, limit: 2)
+            guard let last = page.last else { break }
+            seen += page.map(\.id)
+            cursor = RunCursor(run: last)
+        }
+        #expect(seen.count == 7)
+        #expect(Set(seen) == Set(expected))
+        let all = try await fixture.runs.runs(limit: 50).map(\.id)
+        #expect(seen == all)
+    }
+
+    @Test("statuses is an IN filter; nil and empty mean every status")
+    func multiStatus() async throws {
+        let fixture = try await fixture()
+        try await fixture.finishedRun(at: 1, status: .succeeded)
+        try await fixture.finishedRun(at: 2, status: .failed)
+        try await fixture.finishedRun(at: 3, status: .aborted)
+        let two = try await fixture.runs.runs(statuses: [.succeeded, .failed])
+        #expect(Set(two.map(\.status)) == [.succeeded, .failed])
+        #expect(try await fixture.runs.runs(statuses: []).count == 3)
+        #expect(try await fixture.runs.runs(statuses: nil).count == 3)
+    }
+
+    @Test("after is inclusive, before is exclusive")
+    func bounds() async throws {
+        let fixture = try await fixture()
+        for start in [1.0, 2, 3, 4] {
+            try await fixture.finishedRun(at: start)
+        }
+        let window = try await fixture.runs.runs(after: instant(2), before: instant(4))
+        #expect(window.map(\.startedAt) == [instant(3), instant(2)])
+    }
+
+    @Test("the single-status wrapper behaves as before")
+    func wrapperUnchanged() async throws {
+        let fixture = try await fixture()
+        try await fixture.finishedRun(at: 1, status: .failed)
+        try await fixture.finishedRun(at: 2, status: .succeeded)
+        try await fixture.finishedRun(at: 3, status: .failed)
+        let failed = try await fixture.runs.runs(status: .failed, before: instant(3))
+        #expect(failed.map(\.startedAt) == [instant(1)])
+        #expect(try await fixture.runs.runs(actionType: .deviceEvent, limit: 2).count == 2)
     }
 }

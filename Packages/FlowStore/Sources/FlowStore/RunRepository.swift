@@ -64,18 +64,32 @@ public extension RunRepository {
     }
 }
 
+/// A position in the runs drawer's ordering (`started_at DESC, id DESC`): the key of the last row of a page.
+public struct RunCursor: Sendable, Hashable {
+    /// The run's start instant.
+    public let startedAt: Date
+    /// The run's id, which breaks ties between runs that started in the same millisecond.
+    public let id: RunID
+
+    public init(startedAt: Date, id: RunID) {
+        self.startedAt = startedAt
+        self.id = id
+    }
+
+    /// The cursor that resumes after `run`.
+    public init(run: Run) {
+        self.init(startedAt: run.startedAt, id: run.id)
+    }
+}
+
 // MARK: - Runs drawer queries (PRD §11.8, DESIGN §9)
 
 public extension RunRepository {
     /// Runs, newest first, filtered as the runs drawer's filters are set (PRD §11.8: status, date, action type).
     ///
-    /// - Parameters:
-    ///   - flowID: only this Flow's runs; `nil` for every Flow.
-    ///   - status: only runs in this state.
-    ///   - actionType: only runs in which an action of this type executed.
-    ///   - before: only runs started strictly before this instant — the date filter, and the paging cursor
-    ///     (pass the last row's `startedAt` to fetch the next page).
-    ///   - limit: the page size.
+    /// Equivalent to ``runs(flowID:statuses:actionType:after:before:cursor:limit:)`` with one status and no
+    /// cursor. `before` is strict, so it pages only when no two runs share a millisecond; use a ``RunCursor``
+    /// to page without that caveat.
     func runs(
         flowID: FlowID? = nil,
         status: RunStatus? = nil,
@@ -83,13 +97,39 @@ public extension RunRepository {
         before: Date? = nil,
         limit: Int = 50
     ) async throws -> [Run] {
+        try await runs(
+            flowID: flowID, statuses: status.map { [$0] }, actionType: actionType, before: before, limit: limit
+        )
+    }
+
+    /// Runs, newest first (`started_at DESC, id DESC`), filtered as the runs drawer's filters are set.
+    ///
+    /// - Parameters:
+    ///   - flowID: only this Flow's runs; `nil` for every Flow.
+    ///   - statuses: only runs in one of these states; `nil` or empty for every state.
+    ///   - actionType: only runs in which an action of this type executed.
+    ///   - after: only runs started at or after this instant — the date filter's lower bound.
+    ///   - before: only runs started strictly before this instant.
+    ///   - cursor: only runs strictly after this row in the ordering: `started_at` earlier, or equal with a
+    ///     smaller `id`. Pass ``RunCursor/init(run:)`` of the last row to fetch the next page without skipping
+    ///     or repeating runs that share a millisecond.
+    ///   - limit: the page size.
+    func runs(
+        flowID: FlowID? = nil,
+        statuses: Set<RunStatus>? = nil,
+        actionType: ActionType? = nil,
+        after: Date? = nil,
+        before: Date? = nil,
+        cursor: RunCursor? = nil,
+        limit: Int = 50
+    ) async throws -> [Run] {
         try await database.read { db in
             var request = RunRecord.all()
             if let flowID {
                 request = request.filter(Column("flow_id") == flowID.description)
             }
-            if let status {
-                request = request.filter(Column("status") == status.rawValue)
+            if let statuses, statuses.isEmpty == false {
+                request = request.filter(statuses.map(\.rawValue).contains(Column("status")))
             }
             if let actionType {
                 request = request.filter(
@@ -97,11 +137,21 @@ public extension RunRepository {
                     arguments: [actionType.rawValue]
                 )
             }
+            if let after {
+                request = request.filter(Column("started_at") >= StoreTimestamp.string(from: after))
+            }
             if let before {
                 request = request.filter(Column("started_at") < StoreTimestamp.string(from: before))
             }
-            return try request.order(Column("started_at").desc).limit(max(0, limit)).fetchAll(db)
-                .map { try $0.toRun() }
+            if let cursor {
+                let started = StoreTimestamp.string(from: cursor.startedAt)
+                request = request.filter(
+                    sql: "(started_at < ?) OR (started_at = ? AND id < ?)",
+                    arguments: [started, started, cursor.id.description]
+                )
+            }
+            return try request.order(Column("started_at").desc, Column("id").desc).limit(max(0, limit))
+                .fetchAll(db).map { try $0.toRun() }
         }
     }
 

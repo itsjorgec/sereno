@@ -1,4 +1,5 @@
 // Migrator — the numbered migrations that define Sereno's schema (PRD §9.2, ADR 0002).
+import Foundation
 import GRDB
 
 /// The ordered list of schema migrations, applied at launch (PRD §9.2).
@@ -9,7 +10,7 @@ import GRDB
 /// destroy the sensor history that is the whole point of the store (PRD §2.3 goal 3).
 public enum SchemaMigrator {
     /// The version of the newest migration in this build. Equal to ``FlowStore/schemaVersion``.
-    public static let latestVersion = 3
+    public static let latestVersion = 4
 
     /// The migrator applied by ``AppDatabase/open(at:)`` and ``AppDatabase/inMemory()``.
     public static let migrator: DatabaseMigrator = {
@@ -29,6 +30,12 @@ public enum SchemaMigrator {
             for statement in V003CredentialMetadata.statements {
                 try db.execute(sql: statement)
             }
+        }
+        migrator.registerMigration("v004_user_table_metadata") { db in
+            for statement in V004UserTableMetadata.statements {
+                try db.execute(sql: statement)
+            }
+            try V004UserTableMetadata.backfill(db, now: StoreTimestamp.string(from: Date()))
         }
         return migrator
     }()
