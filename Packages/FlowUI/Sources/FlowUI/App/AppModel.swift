@@ -96,8 +96,18 @@ public final class AppModel {
     public var homeKitSheetDismissed = false
     /// The Settings pane to show (the health pill opens `"homekit"`); Settings (task 6.10) reads and clears it.
     public var settingsPane: String?
-    /// A finished export waiting for the save panel (`.fileExporter` in the shell).
+    /// A finished export waiting for the save panel (`.fileExporter` in the shell). Backups and diagnostics
+    /// (ADR 0029) reuse it: every slice-7 export is one JSON file.
     public var pendingExport: FlowExport?
+    /// A `.flow.json` (or backup) chosen through File › Import…, a drop or the empty state, waiting for the import
+    /// sheet (ADR 0029 §1, D-39); the Import task's `ImportSlot` observes it and clears it.
+    public var pendingImport: URL?
+    /// What the host reports about login item, menu-bar mode, Dock icon, keep-awake and sleep/wake (ADR 0028).
+    public var hostStatus = HostStatus()
+    /// The host's services (ADR 0028); `NoHostServices` in previews and tests.
+    @ObservationIgnored public let hostServices: any HostServices
+    /// The palette's launcher (mode requests, the help sheet); one per model so ⌘K works without an open Flow.
+    public let palette = PaletteLauncher()
 
     public var sort: FlowSort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
@@ -138,6 +148,7 @@ public final class AppModel {
     public init(
         runtime: AppRuntime,
         observer: RuntimeObserver? = nil,
+        services: (any HostServices)? = nil,
         defaults: UserDefaults = .standard,
         clipboard: (any FlowClipboard)? = nil,
         autosaveDelay: Duration? = EditorDocument.defaultAutosaveDelay,
@@ -146,6 +157,7 @@ public final class AppModel {
     ) {
         self.runtime = runtime
         self.observer = observer ?? RuntimeObserver(runtime: runtime)
+        hostServices = services ?? NoHostServices()
         self.defaults = defaults
         self.clipboard = clipboard
         self.autosaveDelay = autosaveDelay
@@ -155,6 +167,8 @@ public final class AppModel {
         theme = defaults.string(forKey: Keys.theme).flatMap(ThemePreference.init(rawValue:)) ?? .system
         sleepBannerDismissed = defaults.bool(forKey: Keys.sleepBannerDismissed)
         layout = PaneLayout.load(from: defaults)
+        hostStatus = hostServices.status
+        hostServices.onStatusChange = { [weak self] status in self?.hostStatus = status }
     }
 
     // MARK: - Lifecycle

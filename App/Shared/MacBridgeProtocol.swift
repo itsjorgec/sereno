@@ -7,8 +7,29 @@
 // carry a type across a dynamically loaded bundle boundary (PRD §3 C1, ADR 0001).
 //
 // Everything here is main-actor isolated: the bridge exists to touch AppKit.
+//
+// Versioning (ADR 0028 §3): the slice-1 members (`init`, `install`, `bridgeVersion`) are required; everything
+// slice 7 added is `@objc optional`, so an older bundle still loads and the host calls `bridge.member?(…)`.
+// Values crossing the boundary are Foundation types only (String, Bool, [[String: String]]).
 
 import Foundation
+
+/// What the bridge tells the host (ADR 0028 §3–4). Implemented by the App's `RuntimeHost`/`HostServices`.
+@MainActor
+@objc(MacBridgeDelegate) public protocol MacBridgeDelegate: NSObjectProtocol {
+    /// `NSWorkspace.willSleepNotification`.
+    func bridgeSystemWillSleep()
+    /// `NSWorkspace.didWakeNotification` — the host calls `AppRuntime.wake()`.
+    func bridgeSystemDidWake()
+    /// Status-item menu "Open Sereno" (or a click on the item when the window is closed): the host activates a scene.
+    func bridgeOpenRequested()
+    /// Status-item menu "Settings…".
+    func bridgeSettingsRequested()
+    /// Status-item menu "Run Flow ▸ <name>"; `flowID` is the id string the host passed in `setRunnableFlows`.
+    func bridgeRunFlowRequested(_ flowID: String)
+    /// Status-item menu "Quit Sereno": the host stops the runtime and terminates.
+    func bridgeQuitRequested()
+}
 
 /// Implemented by `MacBridge`, the principal class of macOSBridge.bundle.
 ///
@@ -29,4 +50,30 @@ import Foundation
 
     /// Version of the loaded bundle, surfaced in the launch diagnostics panel.
     var bridgeVersion: String { get }
+
+    // MARK: Slice 7 (ADR 0028) — all optional
+
+    /// Receives sleep/wake and status-item events. Set by the host right after `install()`; weak in the bundle.
+    @objc optional var delegate: (any MacBridgeDelegate)? { get set }
+
+    /// Shows or hides the `NSStatusItem` (menu-bar mode, D-41).
+    @objc optional func setStatusItemVisible(_ visible: Bool)
+
+    /// `NSApplication.setActivationPolicy(.regular / .accessory)`; the host guarantees the status item is visible
+    /// whenever the Dock icon is hidden (D-40). Returns whether the policy change was accepted.
+    @objc optional func setDockIconVisible(_ visible: Bool) -> Bool
+
+    /// Holds or releases a `kIOPMAssertionTypePreventUserIdleSystemSleep` assertion (D-42). Returns whether the
+    /// assertion is held after the call.
+    @objc optional func setKeepAwake(_ on: Bool) -> Bool
+
+    /// The status-item menu's first line ("Running · 5 Flows enabled · last run 2 min ago") and its icon state:
+    /// `"ok"`, `"warning"` (reconnecting) or `"danger"` (not authorized / failed) (D-41).
+    @objc optional func setStatusSummary(_ text: String, state: String)
+
+    /// The "Run Flow ▸" submenu: one dictionary per enabled Flow with `"id"` and `"name"` (D-41).
+    @objc optional func setRunnableFlows(_ flows: [[String: String]])
+
+    /// Brings the app to the front (`NSApplication.activate`) after the host activated a scene.
+    @objc optional func activate()
 }

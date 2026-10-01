@@ -1,0 +1,96 @@
+// HostServices — the seam between FlowUI and the macOS-only services the App target owns (ADR 0028): the login
+// item (`SMAppService`), menu-bar mode and the Dock icon (the macOSBridge status item and activation policy), the
+// keep-awake power assertion, and the sleep/wake evidence the bridge reports. FlowUI never imports AppKit or
+// ServiceManagement (ADR 0016); Settings › General and the sleep banner read `AppModel.hostStatus` and call the
+// setters. `NoHostServices` is what previews and `swift test` get.
+
+import Foundation
+
+/// The login item's state, as `SMAppService.Status` reports it (ADR 0028 §2).
+public enum LoginItemStatus: String, Sendable, Hashable {
+    /// No host services (previews, tests) or an OS without `SMAppService`.
+    case unsupported
+    case notRegistered
+    case enabled
+    /// Registered, but the user must approve it in System Settings › General › Login Items.
+    case requiresApproval
+    /// The registration points at an app that no longer exists at that path (a rebuilt `DerivedData` app).
+    case notFound
+}
+
+/// What the host knows about itself; a value so the UI can diff it (ADR 0028 §1).
+public struct HostStatus: Sendable, Hashable {
+    /// `macOSBridge.bundle` loaded; without it menu-bar mode, the Dock toggle and keep-awake are unavailable.
+    public var bridgeLoaded = false
+    public var loginItem: LoginItemStatus = .unsupported
+    /// A status item is shown and the process keeps running with the window closed.
+    public var menuBarMode = false
+    public var showInDock = true
+    /// "Keep this Mac awake while Sereno runs" (D-42).
+    public var keepAwake = false
+    /// The bridge could create the power assertion the last time it was asked.
+    public var keepAwakeAvailable = false
+    /// The last `NSWorkspace.willSleepNotification` the bridge saw, for the banner's evidence line (D-42).
+    public var lastSleep: Date?
+    /// The last `NSWorkspace.didWakeNotification`; `AppRuntime.wake()` ran for it.
+    public var lastWake: Date?
+
+    public init(
+        bridgeLoaded: Bool = false,
+        loginItem: LoginItemStatus = .unsupported,
+        menuBarMode: Bool = false,
+        showInDock: Bool = true,
+        keepAwake: Bool = false,
+        keepAwakeAvailable: Bool = false,
+        lastSleep: Date? = nil,
+        lastWake: Date? = nil
+    ) {
+        self.bridgeLoaded = bridgeLoaded
+        self.loginItem = loginItem
+        self.menuBarMode = menuBarMode
+        self.showInDock = showInDock
+        self.keepAwake = keepAwake
+        self.keepAwakeAvailable = keepAwakeAvailable
+        self.lastSleep = lastSleep
+        self.lastWake = lastWake
+    }
+}
+
+/// The host's side of ADR 0028: the App target implements it over `SMAppService`, `UserDefaults` and the bridge.
+/// Every setter is best-effort and reports the outcome through `status` / `onStatusChange`, never by throwing,
+/// except the login item, whose `SMAppService` error message the row shows.
+@MainActor
+public protocol HostServices: AnyObject {
+    var status: HostStatus { get }
+    /// Called on the main actor after every change (a setter, a sleep, a wake, a login-item refresh).
+    var onStatusChange: (@MainActor (HostStatus) -> Void)? { get set }
+
+    /// Re-reads the login item's state (Settings › General appearing).
+    func refreshLoginItem()
+    /// Registers or unregisters the app as a login item (`SMAppService.mainApp`).
+    func setLoginItem(_ enabled: Bool) throws
+    /// System Settings › General › Login Items (`SMAppService.openSystemSettingsLoginItems()`).
+    func openLoginItemsSettings()
+    /// Shows or hides the status item; off also restores the Dock icon (D-40).
+    func setMenuBarMode(_ on: Bool)
+    /// Hides or shows the Dock icon; ignored while menu-bar mode is off (D-40).
+    func setShowInDock(_ visible: Bool)
+    /// Holds or releases the keep-awake power assertion (D-42).
+    func setKeepAwake(_ on: Bool)
+}
+
+/// Everything unsupported: previews, `swift test`, and a build without the App target.
+@MainActor
+public final class NoHostServices: HostServices {
+    public private(set) var status = HostStatus()
+    public var onStatusChange: (@MainActor (HostStatus) -> Void)?
+
+    public init() {}
+
+    public func refreshLoginItem() {}
+    public func setLoginItem(_: Bool) throws {}
+    public func openLoginItemsSettings() {}
+    public func setMenuBarMode(_: Bool) {}
+    public func setShowInDock(_: Bool) {}
+    public func setKeepAwake(_: Bool) {}
+}

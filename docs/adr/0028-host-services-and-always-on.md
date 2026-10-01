@@ -1,0 +1,62 @@
+# 0028. Host services: launch at login, menu-bar mode, wake and sleep through one seam
+
+- Status: Accepted
+- Date: 2026-10-01
+- Deciders: Jorge (author); orchestrator (Claude Fable 5.1)
+- PRD: §3 C1, C4, §5.2, §5.4; DESIGN §10 (Settings › General), §10 first launch; ADR 0001, 0018, 0026, 0027
+
+## Context
+
+PRD C4 makes the app always-on: Flows run only while the process is alive, so the app must launch at login,
+live in the menu bar with the window closed, and warn about sleep. ADR 0001 reserved the AppKit bundle
+(`macOSBridge`) for what Catalyst cannot do; today it only proves the load path. `RuntimeHost` fakes a wake with
+`didBecomeActive` (slice 5 note). FlowUI never imports AppKit or the bridge (ADR 0016), yet Settings › General
+owns the three rows (DESIGN §10) and the first-launch banner says the Mac may sleep. Verified against the
+macOS 26.4 SDK (2026-10-01): `SMAppService` is available on Mac Catalyst 16+; `NSStatusItem`,
+`setActivationPolicy`, `NSWorkspace` sleep/wake notifications and `IOPMAssertion` are AppKit/macOS only; there
+is no public API that reads the configured sleep timer.
+
+## Decision
+
+1. **One seam.** FlowUI declares `@MainActor protocol HostServices` (`App/HostServices.swift`) with a value
+   `HostStatus` (bridge loaded, login-item state, menu-bar mode, show in Dock, keep-awake, last sleep/wake) and
+   the setters; `AppShellView(runtime:observer:services:)` injects it, `AppModel.hostStatus` mirrors it, and
+   `NoHostServices` (everything unsupported) serves previews and `swift test`.
+2. **The App implements it.** `SerenoHostServices` uses `SMAppService.mainApp` for the login item directly from
+   Catalyst, persists `ui.menuBarMode`, `ui.showInDock`, `ui.keepAwake` in `UserDefaults` (applied at launch,
+   before any window), and forwards the rest to the bridge.
+3. **The bridge grows additively.** `MacBridgeProtocol` gains `@objc optional` members (status item, Dock icon
+   via activation policy, keep-awake power assertion, status summary text, runnable Flows, `activate()`) and a
+   `MacBridgeDelegate` the bridge calls on wake, sleep, "Open Sereno", "Settings…", "Run <Flow>" and "Quit". An
+   older bundle still loads; a missing bundle degrades to no menu-bar mode.
+4. **Real wake.** `NSWorkspace.didWakeNotification` → delegate → `AppRuntime.wake()`; `didBecomeActive` stays
+   only as the fallback when the bridge did not load.
+5. **Sleep.** No sleep-timer read: the banner stays until dismissed, gains evidence ("slept 02:14 → 07:03")
+   from the bridge's sleep/wake pair, and General offers "Keep this Mac awake while Sereno runs"
+   (`kIOPMAssertionTypePreventUserIdleSystemSleep`, default off). Window-closed survival relies on Catalyst's
+   default (the process stays resident without scenes); "Open Sereno" re-activates a scene through
+   `requestSceneSessionActivation`.
+
+## Consequences
+
+### Positive
+- FlowUI stays AppKit-free and testable; every macOS-only call lives in two files the App owns.
+- The bridge contract is versioned by optionality, not by a second protocol.
+
+### Negative / risks
+- A development-signed app in `DerivedData` registers a login item pointing at a path that moves on rebuild;
+  the row says so and `requiresApproval` links to System Settings.
+- Activation-policy flips inside a UIKit process are the least-trodden path; hands-on verification by Jorge is
+  the acceptance test.
+
+## Alternatives considered
+
+- **Login item through the bridge too** — rejected: `SMAppService` is Catalyst-native; fewer hops.
+- **Read the sleep timer** (`IOPMCopyActivePMPreferences`, `/Library/Preferences/com.apple.PowerManagement*`)
+  — rejected: private or file-layout dependent; evidence plus an assertion is honest and actionable.
+- **A separate `AlwaysOn` package** — rejected: nothing in it is testable without AppKit.
+
+## Related
+
+- 0001 (the bridge), 0016 (layering), 0018 (sandbox posture — the assertion and login item are sandbox-safe),
+  0026 §6 (`wake()`), 0027 §1 (`AppShellView` entry point), 0029 (slice-7 documents)

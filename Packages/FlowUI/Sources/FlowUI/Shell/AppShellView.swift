@@ -10,9 +10,10 @@ public struct AppShellView: View {
     @State private var model: AppModel
     @Environment(\.undoManager) private var undoManager
 
-    /// The window for `runtime`; pass the host's `observer` to share its status poll.
-    public init(runtime: AppRuntime, observer: RuntimeObserver? = nil) {
-        _model = State(initialValue: AppModel(runtime: runtime, observer: observer))
+    /// The window for `runtime`; pass the host's `observer` to share its status poll and its `services` (login
+    /// item, menu-bar mode, sleep/wake; ADR 0028) — `nil` means none of that is available.
+    public init(runtime: AppRuntime, observer: RuntimeObserver? = nil, services: (any HostServices)? = nil) {
+        _model = State(initialValue: AppModel(runtime: runtime, observer: observer, services: services))
     }
 
     init(model: AppModel) {
