@@ -21,7 +21,23 @@
         let previewLayer = CAShapeLayer()
         let minimap = CanvasMinimapView()
         /// Space is held (space+drag pans, DESIGN §5).
-        private(set) var isSpaceDown = false
+        private(set) var isSpaceDown = false {
+            didSet {
+                if isSpaceDown != oldValue {
+                    updateHandCursor()
+                }
+            }
+        }
+
+        /// Catalyst has no system open-hand pointer (`UIPointerStyle` offers only effects, beams, custom
+        /// shapes and `hidden()`), so while space is held over the canvas the pointer is hidden and this
+        /// hand glyph follows it instead (DESIGN §5 "Space+drag pans").
+        let handCursor = UIImageView()
+        private var pointerInteraction: UIPointerInteraction?
+        /// The pointer over the canvas area, in its coordinates; `nil` when outside.
+        private var pointerLocation: CGPoint?
+        /// A space+drag pan is in progress (closed hand).
+        private var isGrabbing = false
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -55,6 +71,16 @@
             canvasArea.layer.addSublayer(overlayLayer)
             CATransaction.commit()
             canvasArea.addSubview(minimap)
+            handCursor.isUserInteractionEnabled = false
+            handCursor.isHidden = true
+            handCursor.tintColor = CanvasPalette.textPrimary
+            handCursor.contentMode = .center
+            handCursor.frame = CGRect(x: 0, y: 0, width: Self.handSize, height: Self.handSize)
+            handCursor.layer.zPosition = 20
+            canvasArea.addSubview(handCursor)
+            let pointer = UIPointerInteraction(delegate: self)
+            canvasArea.addInteraction(pointer)
+            pointerInteraction = pointer
             applyOverlayColors()
             let restyle: (CanvasContainerView, UITraitCollection) -> Void = { view, _ in view.applyOverlayColors() }
             registerForTraitChanges([UITraitUserInterfaceStyle.self], handler: restyle)
@@ -110,6 +136,58 @@
             }
         }
 
+        // MARK: Space+drag hand
+
+        private static let handSize: CGFloat = 24
+
+        /// The pointer moved over the canvas area (hover or drag), or left it (`nil`).
+        func pointerMoved(to location: CGPoint?) {
+            pointerLocation = location
+            updateHandCursor()
+        }
+
+        /// A space+drag pan started or ended (open ↔ closed hand).
+        func setGrabbing(_ grabbing: Bool) {
+            guard grabbing != isGrabbing else { return }
+            isGrabbing = grabbing
+            updateHandCursor()
+        }
+
+        private func updateHandCursor() {
+            let show = (isSpaceDown || isGrabbing) && pointerLocation != nil
+            if show != !handCursor.isHidden {
+                handCursor.isHidden = !show
+                pointerInteraction?.invalidate()
+            }
+            guard show, let pointerLocation else { return }
+            let name = isGrabbing ? "hand.raised.fill" : "hand.raised"
+            if handCursor.accessibilityIdentifier != name {
+                let config = UIImage.SymbolConfiguration(pointSize: Self.handSize * 0.75, weight: .regular)
+                handCursor.image = UIImage(systemName: name, withConfiguration: config)
+                handCursor.accessibilityIdentifier = name
+            }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            handCursor.center = pointerLocation
+            CATransaction.commit()
+        }
+
+        /// Takes keyboard focus so the space bar reaches `pressesBegan`, unless a text input (the inline
+        /// editor, an inspector field) has it — hovering the canvas must not steal typing.
+        func claimKeyboardFocus() {
+            guard !isFirstResponder, window != nil else { return }
+            FirstResponderProbe.found = nil
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.sereno_reportFirstResponder(_:)), to: nil, from: nil, for: nil
+            )
+            let current = FirstResponderProbe.found
+            FirstResponderProbe.found = nil
+            if current is UITextInput {
+                return
+            }
+            becomeFirstResponder()
+        }
+
         // MARK: Responder
 
         override public var canBecomeFirstResponder: Bool {
@@ -128,7 +206,11 @@
         }
 
         override public func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-            if presses.contains(where: { $0.key?.keyCode == .keyboardSpacebar }) {
+            // Space with ⌘/⌥/⌃ is somebody else's shortcut; plain (or ⇧) space is the pan modifier.
+            if presses.contains(where: {
+                $0.key?.keyCode == .keyboardSpacebar
+                    && $0.key?.modifierFlags.isDisjoint(with: [.command, .alternate, .control]) == true
+            }) {
                 isSpaceDown = true
                 return
             }
@@ -167,6 +249,35 @@
                 return true
             }
             return super.canPerformAction(action, withSender: sender)
+        }
+    }
+
+    extension CanvasContainerView: UIPointerInteractionDelegate {
+        public func pointerInteraction(
+            _: UIPointerInteraction,
+            regionFor request: UIPointerRegionRequest,
+            defaultRegion: UIPointerRegion
+        ) -> UIPointerRegion? {
+            pointerLocation = request.location
+            return defaultRegion
+        }
+
+        /// Hidden while the hand glyph stands in for it; otherwise the system arrow.
+        public func pointerInteraction(_: UIPointerInteraction, styleFor _: UIPointerRegion) -> UIPointerStyle? {
+            handCursor.isHidden ? nil : .hidden()
+        }
+    }
+
+    /// Where `sereno_reportFirstResponder` leaves the responder that answered (`claimKeyboardFocus`).
+    @MainActor
+    private enum FirstResponderProbe {
+        weak static var found: UIResponder?
+    }
+
+    extension UIResponder {
+        /// Sent down the responder chain with a `nil` target: the first responder records itself.
+        @objc func sereno_reportFirstResponder(_: Any?) {
+            FirstResponderProbe.found = self
         }
     }
 #endif

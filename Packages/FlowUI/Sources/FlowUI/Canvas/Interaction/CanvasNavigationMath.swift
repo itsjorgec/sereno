@@ -38,6 +38,25 @@ public enum CanvasZoom {
         return clamp(scale * factor)
     }
 
+    /// ⌘+wheel: the zoom factor for one scroll event of vertical translation `deltaY` (view points;
+    /// positive — content dragged down, wheel rolled up — zooms in), `exp(deltaY × k)` clamped to
+    /// [0.9, 1.1] per event (DESIGN §5).
+    public static func wheelZoomFactor(deltaY: CGFloat) -> CGFloat {
+        limited(exp(deltaY * CanvasInteractionMetrics.wheelZoomSensitivity))
+    }
+
+    /// Pinch: the factor for one event from the recognizer's *incremental* scale (the caller resets
+    /// `scale` to 1 after each event), damped and clamped like the wheel.
+    public static func pinchZoomFactor(scale: CGFloat) -> CGFloat {
+        guard scale > 0, scale.isFinite else { return 1 }
+        return limited(pow(scale, CanvasInteractionMetrics.pinchZoomDamping))
+    }
+
+    private static func limited(_ factor: CGFloat) -> CGFloat {
+        let limit = CanvasInteractionMetrics.zoomEventLimit
+        return min(max(factor, 1 - limit), 1 + limit)
+    }
+
     public static func clamp(_ scale: CGFloat) -> CGFloat {
         min(max(scale, CanvasGeometry.zoomMin), CanvasGeometry.zoomMax)
     }

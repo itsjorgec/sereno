@@ -174,7 +174,7 @@
             gesture.setTranslation(.zero, in: self)
             if gesture.modifierFlags.contains(.command) {
                 // Scroll up zooms in, around the cursor.
-                let factor = CGFloat(exp(Double(translation.y) * 0.005))
+                let factor = CanvasZoom.wheelZoomFactor(deltaY: translation.y)
                 renderer.viewport = renderer.viewport.zoomed(by: factor, around: gesture.location(in: self))
             } else {
                 renderer.viewport = renderer.viewport.panned(by: translation)
@@ -186,7 +186,9 @@
             guard let renderer else { return }
             let scale = gesture.scale
             gesture.scale = 1
-            renderer.viewport = renderer.viewport.zoomed(by: scale, around: gesture.location(in: self))
+            renderer.viewport = renderer.viewport.zoomed(
+                by: CanvasZoom.pinchZoomFactor(scale: scale), around: gesture.location(in: self)
+            )
             updateOverlay()
         }
 
