@@ -47,6 +47,7 @@ Status: `Accepted` = approved by Jorge · `Proposed` = awaiting Jorge · `Supers
 | D-35 | 2026-09-28 | Credentials is a top-level sidebar section below Data, not a Settings pane | §10 | 04 | 13, 32 | Accepted 2026-09-28 |
 | D-36 | 2026-09-28 | Devices are never added in-app; "Add device…" opens a sheet explaining Apple Home pairing with Open Home / Re-sync (becomes the pairing entry if the C3 spike succeeds) | §10 | 04 | 27 | Accepted 2026-09-28 |
 | D-32 | 2026-09-19 | Send to Flow's own `timeout` is dropped in favor of the common `timeout_seconds` (PRD §7.2 A8) | §13 | 02 | FlowEngine | Accepted 2026-09-28 (PRD §7.2 A8 edited) |
+| D-38 | 2026-10-01 | Edge selection: clicking a connector selects it (3 pt `accent`), ⌫ deletes it, right-click keeps Insert action… / Delete edge; the inspector shows nothing for a selected edge (Jorge: "click to select it, that should be it") | §4, §5 | 01 (Phase 1) | 1, 3, 14 | Accepted 2026-10-01 |
 | D-37 | 2026-09-30 | App name is **Sereno**; "Flow" stays the unit name; bundle id stem `sereno`, export format `sereno.flow`, webhook header `X-Sereno-Secret` | PRD §18 Q4 | — | App, FlowFormat, all docs | Accepted 2026-09-30 |
 
 PRD text changes (approved edits to `docs/PRD.md`, not design decisions): §3 C3 note and C4 wording, 2026-09-19.

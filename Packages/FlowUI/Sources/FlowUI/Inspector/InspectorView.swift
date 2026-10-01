@@ -26,12 +26,8 @@ public struct InspectorView: View {
         Group {
             switch selected.count {
             case 0:
-                if let edge = document.selectedEdge {
-                    EdgeInspector(document: document, edge: edge)
-                    Spacer(minLength: 0)
-                } else {
-                    FlowSettingsView(document: document, model: model)
-                }
+                // A selected edge shows nothing extra (D-38): click selects, ⌫ deletes, the Flow settings stay.
+                FlowSettingsView(document: document, model: model)
             case 1:
                 ActionInspector(document: document, model: model, action: selected[0], data: data)
                     .id(selected[0].id)
