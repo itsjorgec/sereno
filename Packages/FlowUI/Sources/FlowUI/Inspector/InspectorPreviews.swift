@@ -94,7 +94,7 @@ private struct InspectorPreview: View {
                 InspectorView(document: document, model: nil)
             }
         }
-        .frame(width: DesignTokens.Metrics.inspectorWidth, height: ShellMetrics.minimumWindow.height)
+        .frame(width: DesignTokens.Metrics.inspectorWidth, height: DesignTokens.Metrics.minimumWindow.height)
         .background(DesignTokens.Colors.surface)
         .onAppear {
             data.apply(

@@ -24,6 +24,26 @@ public struct HomeKitHealthSummary: Sendable, Hashable {
     public var unreachableCount: Int
     public var lastError: String?
 
+    public init(
+        tone: Tone, label: String, state: BackendState? = nil, homeName: String? = nil, lastEventAt: Date? = nil,
+        subscriptionCount: Int = 0, reachableCount: Int = 0, unreachableCount: Int = 0, lastError: String? = nil
+    ) {
+        self.tone = tone
+        self.label = label
+        self.state = state
+        self.homeName = homeName
+        self.lastEventAt = lastEventAt
+        self.subscriptionCount = subscriptionCount
+        self.reachableCount = reachableCount
+        self.unreachableCount = unreachableCount
+        self.lastError = lastError
+    }
+
+    /// Whether the first-launch HomeKit permission sheet applies (#33).
+    public static func needsHomeKitPermission(_ status: RuntimeStatus) -> Bool {
+        status.backendStates[DeviceKit.homeKitBackendID] == .notAuthorized
+    }
+
     public init(status: RuntimeStatus) {
         let health = status.homeKitHealth
         let state = status.backendStates[DeviceKit.homeKitBackendID] ?? health?.state

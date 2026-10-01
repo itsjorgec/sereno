@@ -161,6 +161,18 @@ public extension DesignTokens {
         public static let settingsNavWidth: CGFloat = 190
         /// Resize-handle hit strip width (DESIGN.md §2.5 "a 6 pt transparent strip").
         public static let resizeHandleHitSize: CGFloat = 6
+        /// Command palette width, 560 pt (DESIGN.md §2.5, §5).
+        public static let paletteWidth: CGFloat = 560
+        /// Command palette top offset as a fraction of the window height, 16 % (DESIGN.md §2.5).
+        public static let paletteTopFraction: CGFloat = 0.16
+        /// Minimum window size, 900 × 600 pt (DESIGN.md §2.2).
+        public static let minimumWindow = CGSize(width: 900, height: 600)
+        /// Height of a dense control inside panels, 22 pt (DESIGN.md §2.5).
+        public static let denseControlHeight: CGFloat = 22
+        /// Status dot diameter, `sp2` (DESIGN.md §2.5).
+        public static let dotSize: CGFloat = Spacing.sp2
+        /// Hairline width, 1 pt (DESIGN.md §2.5).
+        public static let hairline: CGFloat = 1
         /// Arrow-key nudge step for a focused resize handle (DESIGN.md §2.5 "arrow keys nudge 10 pt").
         public static let resizeNudge: CGFloat = 10
 

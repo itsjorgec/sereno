@@ -80,18 +80,21 @@ struct FlowListingTests {
 
     @Test("health pill: connected with a device count, reconnecting, not authorized; the permission sheet trigger")
     func healthPill() {
+        func summary(_ status: RuntimeStatus) -> HomeKitHealthSummary {
+            HomeKitHealthSummary(status: status)
+        }
         var status = RuntimeStatus()
         status.state = .running
         status.deviceCount = 14
         status.backendStates = [DeviceKit.homeKitBackendID: .connected]
-        #expect(HealthPill(status: status) == HealthPill(tone: .good, label: "Connected · 14 devices"))
+        #expect(summary(status).tone == .good && summary(status).label == "Connected · 14 devices")
         status.backendStates = [DeviceKit.homeKitBackendID: .reconnecting]
-        #expect(HealthPill(status: status) == HealthPill(tone: .pending, label: "Reconnecting…"))
+        #expect(summary(status).tone == .pending && summary(status).label == "Reconnecting…")
         status.backendStates = [DeviceKit.homeKitBackendID: .notAuthorized]
-        #expect(HealthPill(status: status) == HealthPill(tone: .bad, label: "Not authorized"))
-        #expect(HealthPill.needsHomeKitPermission(status))
+        #expect(summary(status).tone == .bad && summary(status).label == "Not authorized")
+        #expect(HomeKitHealthSummary.needsHomeKitPermission(status))
         status.state = .failed("disk")
-        #expect(HealthPill(status: status).tone == .bad)
+        #expect(summary(status).tone == .bad)
     }
 
     @Test("placement: snapped node position from a centre point, cascade stops at a free spot")

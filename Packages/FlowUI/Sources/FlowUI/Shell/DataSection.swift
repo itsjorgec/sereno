@@ -25,5 +25,5 @@ struct DataSection: View {
 
 #Preview("Data section") {
     DataSection(model: ShellPreview.model())
-        .frame(width: ShellMetrics.minimumWindow.width, height: ShellMetrics.minimumWindow.height)
+        .frame(width: DesignTokens.Metrics.minimumWindow.width, height: DesignTokens.Metrics.minimumWindow.height)
 }

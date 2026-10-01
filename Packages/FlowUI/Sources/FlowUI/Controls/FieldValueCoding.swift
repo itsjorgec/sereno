@@ -95,12 +95,16 @@ public enum FieldValueCoding {
         string(from: value)
     }
 
-    /// The config value for duration text: blank → `null`, bare seconds → a number, `30s`/`5m`/… → the trimmed
+    /// The config value for duration text: blank → `null`, bare seconds → a number, a `{{ … }}` template → the
+    /// string as typed, `30s`/`5m`/… → the trimmed
     /// string (the engine normalises at run time).
     public static func json(fromDurationText text: String) -> JSONValue {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             return .null
+        }
+        if DurationInput.isTemplate(trimmed) {
+            return .string(trimmed)
         }
         if case let .value(number) = parseNumber(trimmed) {
             return .number(number)
@@ -124,12 +128,23 @@ public enum DurationInput {
         /// The inline error, `nil` when the text is blank or valid.
         public var error: String?
         public var seconds: Double?
+        /// `true` for a `{{ … }}` template, which resolves at run time and so is valid as typed.
+        public var isTemplate = false
+    }
+
+    /// Whether `text` is a template (`{{ … }}`) rather than a duration literal; the Delay action accepts either.
+    public static func isTemplate(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.contains("{{") && trimmed.contains("}}")
     }
 
     /// Evaluates `text` with the engine's `DurationLiteral` grammar.
     public static func evaluate(_ text: String) -> Result {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return Result(normalized: nil, error: nil, seconds: nil) }
+        if isTemplate(trimmed) {
+            return Result(normalized: nil, error: nil, seconds: nil, isTemplate: true)
+        }
         do {
             let literal = try DurationLiteral(trimmed)
             return Result(normalized: normalize(seconds: literal.seconds), error: nil, seconds: literal.seconds)

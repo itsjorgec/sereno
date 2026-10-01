@@ -17,10 +17,8 @@ struct ShellToolbar: View {
             if let document = model.document, model.selectedSection == .flows {
                 nameField(document)
                 saveStateLabel(document.saveState)
-                Toggle(isOn: enabledBinding(document)) { EmptyView() }
-                    .toggleStyle(ShellSwitchStyle())
+                AccentSwitch("Flow enabled", isOn: enabledBinding(document))
                     .help(document.flow.enabled ? "Disable this Flow" : "Enable this Flow")
-                    .accessibilityLabel("Flow enabled")
             } else {
                 Text(model.selectedSection.label)
                     .font(DesignTokens.Typography.flowTitle)
@@ -63,7 +61,7 @@ struct ShellToolbar: View {
                     .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXS))
             }
         }
-        .buttonStyle(.shell(.text))
+        .buttonStyle(TextButtonStyle(density: .regular))
         .foregroundStyle(DesignTokens.Colors.textPrimary)
         .accessibilityLabel("Choose Flow")
         .popover(isPresented: $showsFlows, arrowEdge: .bottom) {
@@ -159,20 +157,20 @@ struct ShellToolbar: View {
             } label: {
                 Label("Run", systemImage: "play.fill")
             }
-            .buttonStyle(.shell(.primary))
+            .buttonStyle(PrimaryButtonStyle())
             .help("Run Flow now (⌘R)")
             Button("Test") {
                 if let slug = document.selection.first, document.selection.count == 1 {
                     document.testAction(slug)
                 }
             }
-            .buttonStyle(.shell(.secondary))
+            .buttonStyle(SecondaryButtonStyle())
             .disabled(document.selection.count != 1)
             .help("Test the selected action (⌘⇧R)")
             Button("Share") {
                 Task { await model.requestExport(document.flow.id) }
             }
-            .buttonStyle(.shell(.secondary))
+            .buttonStyle(SecondaryButtonStyle())
             .help("Export as .flow.json (⌘⇧E)")
         }
     }
@@ -226,6 +224,6 @@ struct ShellToolbar: View {
 #Preview("Toolbar") {
     let model = ShellPreview.model()
     ShellToolbar(model: model)
-        .frame(width: ShellMetrics.minimumWindow.width)
+        .frame(width: DesignTokens.Metrics.minimumWindow.width)
         .task { model.start() }
 }

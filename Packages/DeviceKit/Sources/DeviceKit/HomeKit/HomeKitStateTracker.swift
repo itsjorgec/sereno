@@ -30,6 +30,7 @@ public struct HomeKitStateTracker: Sendable {
     private var accessories: [String: HAPAccessorySnapshot] = [:]
     private var mapped: [DeviceID: HomeKitMappedDevice] = [:]
     private var lastKnown: [DeviceID: [Capability: JSONValue]] = [:]
+    private var seen: [DeviceID: Date] = [:]
 
     public init(backend: String = DeviceKit.homeKitBackendID) {
         self.backend = backend
@@ -53,6 +54,11 @@ public struct HomeKitStateTracker: Sendable {
         lastKnown[id]?[capability]
     }
 
+    /// When a value was last read or notified for the device (`Device.lastSeen`); `nil` before the first one.
+    public func lastSeen(_ id: DeviceID) -> Date? {
+        seen[id]
+    }
+
     /// Every accessory snapshot with the values recorded since `load`, sorted by UUID.
     public var snapshots: [HAPAccessorySnapshot] {
         accessories.values.sorted { $0.uuid < $1.uuid }
@@ -73,6 +79,7 @@ public struct HomeKitStateTracker: Sendable {
         }
         mapped = devices
         lastKnown = lastKnown.filter { devices[$0.key] != nil }
+        seen = seen.filter { devices[$0.key] != nil }
         let added = devices.keys.filter { lastKnown[$0] == nil }.sorted { $0.rawValue < $1.rawValue }
         seed(added)
         return added
@@ -126,16 +133,23 @@ public struct HomeKitStateTracker: Sendable {
     }
 
     /// Stores a characteristic's raw HAP value without publishing (a read result before `reconcile`).
-    /// Returns the devices whose bindings read it.
+    /// Returns the devices whose bindings read it. When `at` is given and the value is known, those devices
+    /// count as seen at that time (`lastSeen`).
     @discardableResult
-    public mutating func record(_ value: JSONValue, for ref: HAPCharacteristicRef) -> [DeviceID] {
+    public mutating func record(_ value: JSONValue, for ref: HAPCharacteristicRef, at: Date? = nil) -> [DeviceID] {
         guard var accessory = accessories[ref.accessory],
               let serviceIndex = accessory.services.firstIndex(where: { $0.uuid == ref.service }),
               let charIndex = accessory.services[serviceIndex].characteristics
               .firstIndex(where: { $0.typeUUID.uppercased() == ref.characteristic }) else { return [] }
         accessory.services[serviceIndex].characteristics[charIndex].value = value
         accessories[ref.accessory] = accessory
-        return devices(reading: ref).map(\.device.id)
+        let ids = devices(reading: ref).map(\.device.id)
+        if let at, !value.isNull {
+            for id in ids {
+                seen[id] = max(seen[id] ?? at, at)
+            }
+        }
+        return ids
     }
 
     /// Updates an accessory's reachability in its snapshot.
@@ -147,7 +161,7 @@ public struct HomeKitStateTracker: Sendable {
     public mutating func characteristicUpdated(_ value: JSONValue, for ref: HAPCharacteristicRef, at: Date)
         -> [DeviceEvent]
     {
-        record(value, for: ref)
+        record(value, for: ref, at: at)
         var events: [DeviceEvent] = []
         for device in devices(reading: ref) {
             for binding in device.bindings where reads(binding, ref) {

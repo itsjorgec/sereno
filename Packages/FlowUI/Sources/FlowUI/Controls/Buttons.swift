@@ -11,7 +11,7 @@ public enum ControlDensity: Sendable, Hashable {
     public var height: CGFloat {
         switch self {
         case .regular: DesignTokens.Metrics.rowHeight
-        case .dense: 22
+        case .dense: DesignTokens.Metrics.denseControlHeight
         }
     }
 }

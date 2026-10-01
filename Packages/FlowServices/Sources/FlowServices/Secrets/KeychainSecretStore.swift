@@ -74,7 +74,6 @@ public struct CredentialMetadata: Sendable, Hashable {
                 data = try copyData(itemQuery(name))
             }
             guard let data else { return nil }
-            try await repository.touchLastUsed(named: name)
             return String(data: data, encoding: .utf8)
         }
 

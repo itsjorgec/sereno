@@ -147,12 +147,18 @@ public struct DevicesView: View {
 
 #Preview("Devices") {
     DevicesView(model: ShellPreview.model(), devices: DevicesPreview.model())
-        .frame(width: ShellMetrics.minimumWindow.width * 1.3, height: ShellMetrics.minimumWindow.height * 1.1)
+        .frame(
+            width: DesignTokens.Metrics.minimumWindow.width * 1.3,
+            height: DesignTokens.Metrics.minimumWindow.height * 1.1
+        )
 }
 
 #Preview("Devices — detail") {
     DevicesView(model: ShellPreview.model(), devices: DevicesPreview.model(selecting: "Living Room Lamp"))
-        .frame(width: ShellMetrics.minimumWindow.width * 1.3, height: ShellMetrics.minimumWindow.height * 1.1)
+        .frame(
+            width: DesignTokens.Metrics.minimumWindow.width * 1.3,
+            height: DesignTokens.Metrics.minimumWindow.height * 1.1
+        )
 }
 
 #Preview("Add device sheet") {

@@ -137,6 +137,12 @@ struct DesignTokensTests {
         #expect(DesignTokens.Metrics.detailPanelWidth == 380)
         #expect(DesignTokens.Metrics.sheetWidth == 440)
         #expect(DesignTokens.Metrics.settingsNavWidth == 190)
+        #expect(DesignTokens.Metrics.paletteWidth == 560)
+        #expect(DesignTokens.Metrics.paletteTopFraction == 0.16)
+        #expect(DesignTokens.Metrics.minimumWindow == CGSize(width: 900, height: 600))
+        #expect(DesignTokens.Metrics.denseControlHeight == 22)
+        #expect(DesignTokens.Metrics.dotSize == DesignTokens.Spacing.sp2)
+        #expect(DesignTokens.Metrics.hairline == 1)
     }
 
     @Test func paneLimitsMatchDesignSpec() {

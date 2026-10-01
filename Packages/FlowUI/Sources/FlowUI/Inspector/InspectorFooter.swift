@@ -168,7 +168,7 @@ struct OnErrorRow: View {
 
     var body: some View {
         LabeledRow("On error") {
-            onErrorControls.accessibilityElement(children: .contain)
+            onErrorControls
         }
     }
 

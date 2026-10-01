@@ -203,10 +203,13 @@ struct RunsEmptyText: View {
 #Preview("Runs drawer") {
     let preview = RunsPreview.make()
     RunsDrawerView(model: preview.app, runs: preview.runs)
-        .frame(width: ShellMetrics.minimumWindow.width + RunsMetrics.runsPaneDefault, height: PaneLayout.drawerDefault)
+        .frame(
+            width: DesignTokens.Metrics.minimumWindow.width + RunsMetrics.runsPaneDefault,
+            height: PaneLayout.drawerDefault
+        )
 }
 
 #Preview("Runs drawer — empty") {
     RunsDrawerView(model: ShellPreview.model())
-        .frame(width: ShellMetrics.minimumWindow.width, height: PaneLayout.drawerDefault)
+        .frame(width: DesignTokens.Metrics.minimumWindow.width, height: PaneLayout.drawerDefault)
 }

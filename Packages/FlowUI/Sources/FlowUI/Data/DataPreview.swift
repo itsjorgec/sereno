@@ -73,7 +73,7 @@ struct DataPreviewHost: View {
                 ProgressView()
             }
         }
-        .frame(width: ShellMetrics.minimumWindow.width, height: ShellMetrics.minimumWindow.height)
+        .frame(width: DesignTokens.Metrics.minimumWindow.width, height: DesignTokens.Metrics.minimumWindow.height)
         .task {
             guard model == nil, let database = try? AppDatabase.inMemory() else { return }
             try? await DataPreview.seed(database.userTables)

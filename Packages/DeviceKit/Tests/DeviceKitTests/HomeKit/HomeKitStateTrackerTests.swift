@@ -53,6 +53,40 @@ struct HomeKitStateTrackerTests {
         #expect(tracker.characteristicUpdated(.null, for: Self.ref(Char.brightness), at: Self.t0).isEmpty)
     }
 
+    @Test func lastSeenIsNilUntilAValueIsReadOrNotified() {
+        var tracker = Self.loaded()
+        #expect(tracker.lastSeen(Self.lamp) == nil)
+        tracker.record(75, for: Self.ref(Char.brightness))
+        #expect(tracker.lastSeen(Self.lamp) == nil)
+        tracker.record(.null, for: Self.ref(Char.brightness), at: Self.t0)
+        #expect(tracker.lastSeen(Self.lamp) == nil)
+    }
+
+    @Test func aBaselineReadStampsLastSeen() {
+        var tracker = Self.loaded()
+        tracker.record(75, for: Self.ref(Char.brightness), at: Self.t0)
+        #expect(tracker.lastSeen(Self.lamp) == Self.t0)
+    }
+
+    @Test func everyNotificationStampsLastSeenEvenWithoutAChange() {
+        var tracker = Self.loaded()
+        tracker.record(60, for: Self.ref(Char.brightness), at: Self.t0)
+        let later = Self.t0.addingTimeInterval(30)
+        #expect(tracker.characteristicUpdated(60, for: Self.ref(Char.brightness), at: later).isEmpty)
+        #expect(tracker.lastSeen(Self.lamp) == later)
+        // An older timestamp never moves it backwards.
+        tracker.record(60, for: Self.ref(Char.brightness), at: Self.t0)
+        #expect(tracker.lastSeen(Self.lamp) == later)
+    }
+
+    @Test func lastSeenSurvivesAReloadOnlyForDevicesThatRemain() {
+        var tracker = Self.loaded([HAP.lamp(), Self.switchAccessory])
+        tracker.record(75, for: Self.ref(Char.brightness), at: Self.t0)
+        tracker.load([HAP.lamp()])
+        #expect(tracker.lastSeen(Self.lamp) == Self.t0)
+        #expect(tracker.lastSeen(Self.button) == nil)
+    }
+
     @Test func notificationNormalisesThroughTheBinding() {
         var tracker = Self.loaded()
         let events = tracker.characteristicUpdated(0, for: Self.ref(Char.on.lowercased()), at: Self.t0)

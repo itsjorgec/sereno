@@ -15,7 +15,7 @@ struct HelpOverlay: View {
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
                 Spacer(minLength: 0)
                 Button("Done", action: onClose)
-                    .buttonStyle(.shell(.secondary))
+                    .buttonStyle(SecondaryButtonStyle())
                     .keyboardShortcut(.cancelAction)
             }
             HStack(alignment: .top, spacing: DesignTokens.Spacing.sp7) {
@@ -24,7 +24,7 @@ struct HelpOverlay: View {
             }
         }
         .padding(DesignTokens.Spacing.sp6)
-        .frame(width: ShellMetrics.paletteWidth * 1.5)
+        .frame(width: DesignTokens.Metrics.paletteWidth * 1.5)
         .background(DesignTokens.Colors.surfaceRaised)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Keyboard shortcuts")

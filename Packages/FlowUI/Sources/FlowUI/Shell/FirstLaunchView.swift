@@ -69,12 +69,12 @@ public struct FirstLaunchView: View {
             HStack(spacing: DesignTokens.Spacing.sp2) {
                 Spacer()
                 Button("Not now", action: onDismiss)
-                    .buttonStyle(.shell(.secondary))
+                    .buttonStyle(SecondaryButtonStyle())
                     .keyboardShortcut(.cancelAction)
                 Button("Open System Settings") {
                     SystemSettingsLink.open(SystemSettingsLink.homeKitPrivacy, fallback: openURL)
                 }
-                .buttonStyle(.shell(.primary))
+                .buttonStyle(PrimaryButtonStyle())
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -109,9 +109,9 @@ struct SleepBanner: View {
             Button("Open Energy settings") {
                 SystemSettingsLink.open(SystemSettingsLink.energy, fallback: openURL)
             }
-            .buttonStyle(.shell(.secondary, dense: true))
+            .buttonStyle(SecondaryButtonStyle(density: .dense))
             Button("Don’t show again", action: onDismissForever)
-                .buttonStyle(.shell(.text, dense: true))
+                .buttonStyle(TextButtonStyle(density: .dense))
         }
         .padding(.horizontal, DesignTokens.Spacing.sp4)
         .padding(.vertical, DesignTokens.Spacing.sp2)
@@ -127,5 +127,5 @@ struct SleepBanner: View {
 
 #Preview("Sleep banner") {
     SleepBanner {}
-        .frame(width: ShellMetrics.minimumWindow.width)
+        .frame(width: DesignTokens.Metrics.minimumWindow.width)
 }

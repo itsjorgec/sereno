@@ -30,16 +30,25 @@ public struct HTTPRequestExecutor: ActionExecutor {
 
     private let transport: any HTTPTransport
     private let secrets: any SecretStore
+    private let onCredentialUsed: (@Sendable (String) async -> Void)?
 
-    public init(transport: any HTTPTransport, secrets: any SecretStore) {
+    /// - Parameter onCredentialUsed: called with a credential's name (never its value) each time one resolves
+    ///   for a request, so the app can stamp its "last used" time.
+    public init(
+        transport: any HTTPTransport,
+        secrets: any SecretStore,
+        onCredentialUsed: (@Sendable (String) async -> Void)? = nil
+    ) {
         self.transport = transport
         self.secrets = secrets
+        self.onCredentialUsed = onCredentialUsed
     }
 
     public func execute(_ input: ExecutionInput) async throws -> ExecutionResult {
         let config = try Self.decode(input.action.config)
         let rendered = try RenderedHTTPRequest(config, context: input.context)
-        let request = try await rendered.urlRequest(resolvingWith: secrets)
+        let store: any SecretStore = onCredentialUsed.map { ReportingSecretStore(base: secrets, onRead: $0) } ?? secrets
+        let request = try await rendered.urlRequest(resolvingWith: store)
         let options = HTTPTransportOptions(
             timeout: input.action.timeoutSeconds,
             followRedirects: config.followRedirects,
@@ -115,5 +124,31 @@ public struct HTTPRequestExecutor: ActionExecutor {
             output = output.replacingOccurrences(of: query, with: "…")
         }
         return output
+    }
+}
+
+/// A `SecretStore` that reports the name of every secret it finds, after the lookup and never with the value.
+struct ReportingSecretStore: SecretStore {
+    let base: any SecretStore
+    let onRead: @Sendable (String) async -> Void
+
+    func secret(named name: String) async throws -> String? {
+        let value = try await base.secret(named: name)
+        if value != nil {
+            await onRead(name)
+        }
+        return value
+    }
+
+    func setSecret(_ value: String, named name: String) async throws {
+        try await base.setSecret(value, named: name)
+    }
+
+    func deleteSecret(named name: String) async throws {
+        try await base.deleteSecret(named: name)
+    }
+
+    func names() async throws -> [String] {
+        try await base.names()
     }
 }

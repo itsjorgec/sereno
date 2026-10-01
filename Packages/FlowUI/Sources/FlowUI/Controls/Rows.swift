@@ -72,6 +72,8 @@ public extension SectionHeader where Trailing == EmptyView {
 }
 
 /// Label left (11 pt secondary, right-aligned in a 96 pt column), control right, 28 pt tall (DESIGN §8 "Rows").
+/// The label names the row's container (`.contain`), never each child, so buttons inside a composite control
+/// keep their own names.
 public struct LabeledRow<Control: View>: View {
     public static var labelWidth: CGFloat {
         96
@@ -98,6 +100,7 @@ public struct LabeledRow<Control: View>: View {
                     .accessibilityHidden(true)
                 control
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .contain)
                     .accessibilityLabel(label)
             }
             .frame(minHeight: DesignTokens.Metrics.rowHeight)
@@ -130,6 +133,7 @@ public struct StackedRow<Control: View>: View {
                 .accessibilityHidden(true)
             control
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
                 .accessibilityLabel(label)
             if let message {
                 FieldMessageView(message: message)

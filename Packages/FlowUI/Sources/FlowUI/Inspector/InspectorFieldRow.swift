@@ -30,9 +30,9 @@ struct InspectorFieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             if field.isStacked {
-                StackedRow(field.label, message: message) { labelledControl }
+                StackedRow(field.label, message: message) { control }
             } else {
-                LabeledRow(field.label, message: message) { labelledControl }
+                LabeledRow(field.label, message: message) { control }
             }
             if let help {
                 Text(help)
@@ -41,18 +41,6 @@ struct InspectorFieldRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, field.isStacked ? 0 : InspectorMetrics.controlInset)
             }
-        }
-    }
-
-    /// The rows put their label on the control; a control made of several elements (JSON editor, rules, chips,
-    /// a switch with its warning tag) becomes a container first so its buttons keep their own names.
-    @ViewBuilder
-    private var labelledControl: some View {
-        switch field.kind {
-        case .json, .rules, .list, .boolean:
-            control.accessibilityElement(children: .contain)
-        default:
-            control
         }
     }
 

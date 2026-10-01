@@ -48,17 +48,17 @@ struct FlowRow: View {
                         Button {
                             onTag(tag)
                         } label: {
-                            ShellChip(text: tag)
+                            Chip(tag)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Filter by tag \(tag)")
                     }
                 }
-                .padding(.leading, ShellMetrics.dotSize + DesignTokens.Spacing.sp2)
+                .padding(.leading, DesignTokens.Metrics.dotSize + DesignTokens.Spacing.sp2)
             }
         }
         .padding(.horizontal, DesignTokens.Spacing.sp2)
-        .padding(.vertical, DesignTokens.Spacing.sp1 + ShellMetrics.hairline * 2)
+        .padding(.vertical, DesignTokens.Spacing.sp1 + DesignTokens.Metrics.hairline * 2)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(background, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
         .contentShape(Rectangle())
@@ -75,11 +75,11 @@ struct FlowRow: View {
                 DesignTokens.Typography.fsMD,
                 weight: DesignTokens.Typography.weightMedium
             ))
-            .padding(.horizontal, ShellMetrics.hairline * 2)
+            .padding(.horizontal, DesignTokens.Metrics.hairline * 2)
             .background(DesignTokens.Colors.surface, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.pill))
             .overlay(
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.pill)
-                    .strokeBorder(DesignTokens.Colors.accent, lineWidth: ShellMetrics.hairline * 2)
+                    .strokeBorder(DesignTokens.Colors.accent, lineWidth: DesignTokens.Metrics.hairline * 2)
             )
             .focused(focus, equals: .rename(flow.id))
             .onAppear { draft = flow.name }
@@ -116,8 +116,8 @@ struct FlowStatusDot: View {
     var body: some View {
         Circle()
             .fill(fill)
-            .overlay(Circle().strokeBorder(stroke, lineWidth: ShellMetrics.hairline * 1.5))
-            .frame(width: ShellMetrics.dotSize, height: ShellMetrics.dotSize)
+            .overlay(Circle().strokeBorder(stroke, lineWidth: DesignTokens.Metrics.hairline * 1.5))
+            .frame(width: DesignTokens.Metrics.dotSize, height: DesignTokens.Metrics.dotSize)
             .accessibilityHidden(true)
     }
 

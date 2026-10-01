@@ -155,21 +155,6 @@
         static let renderScale: CGFloat = 6
         private static var cache: [String: CGImage] = [:]
 
-        /// SF Symbols standing in for the mockup's stroke icons (`mockups/shared/sample-flow.js` `ICONS`).
-        static let symbolNames: [ActionType: String] = [
-            .deviceEvent: "bolt",
-            .schedule: "clock",
-            .webhook: "globe",
-            .httpRequest: "arrow.up.right",
-            .deviceAction: "lightbulb",
-            .condition: "arrow.triangle.branch",
-            .transform: "shuffle",
-            .delay: "hourglass",
-            .store: "cylinder",
-            .notify: "bell",
-            .sendToFlow: "arrow.right.square",
-        ]
-
         static func tile(for type: ActionType, style: LayerTreeStyle) -> CGImage? {
             let key = "\(type.rawValue)-\(style.isDark)"
             if let cached = cache[key] {
@@ -187,7 +172,7 @@
             format.opaque = false
             let tint = UIColor(cgColor: style.category(type.category))
             let config = UIImage.SymbolConfiguration(pointSize: NodeMetrics.glyphPointSize, weight: .semibold)
-            let glyph = UIImage(systemName: symbolNames[type] ?? "square", withConfiguration: config)?
+            let glyph = UIImage(systemName: ActionSymbols.name(for: type), withConfiguration: config)?
                 .withTintColor(tint, renderingMode: .alwaysOriginal)
             let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
                 let rect = CGRect(origin: .zero, size: size)

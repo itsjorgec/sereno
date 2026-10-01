@@ -13,5 +13,5 @@ struct DrawerSlot: View {
 
 #Preview("Drawer") {
     DrawerSlot(model: ShellPreview.model())
-        .frame(width: ShellMetrics.minimumWindow.width, height: PaneLayout.drawerDefault)
+        .frame(width: DesignTokens.Metrics.minimumWindow.width, height: PaneLayout.drawerDefault)
 }

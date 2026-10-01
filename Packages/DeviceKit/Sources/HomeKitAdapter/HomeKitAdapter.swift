@@ -57,6 +57,7 @@
                 .map { device in
                     var device = device
                     device.state = tracker.state(of: device.id)
+                    device.lastSeen = tracker.lastSeen(device.id) ?? device.lastSeen
                     return device
                 }
                 .sorted { $0.id.rawValue < $1.id.rawValue }
@@ -71,7 +72,7 @@
             for ref in refs {
                 switch results[ref] ?? .failure(.missing) {
                 case let .success(value):
-                    tracker.record(value, for: ref)
+                    tracker.record(value, for: ref, at: Date())
                 case let .failure(failure):
                     Self.logger.error("read failed code=\(failure.code, privacy: .public)")
                     throw deviceError(failure, device: device)
@@ -269,7 +270,7 @@
             for ref in refs {
                 switch results[ref] ?? .failure(.missing) {
                 case let .success(value):
-                    tracker.record(value, for: ref)
+                    tracker.record(value, for: ref, at: Date())
                 case let .failure(failure):
                     Self.logger.error("read failed code=\(failure.code, privacy: .public)")
                     failed.insert(ref.accessory)

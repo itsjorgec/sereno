@@ -45,5 +45,5 @@ struct SectionPlaceholder: View {
 
 #Preview("Section placeholder") {
     SectionPlaceholder(section: .devices)
-        .frame(width: ShellMetrics.minimumWindow.width, height: ShellMetrics.minimumWindow.height)
+        .frame(width: DesignTokens.Metrics.minimumWindow.width, height: DesignTokens.Metrics.minimumWindow.height)
 }

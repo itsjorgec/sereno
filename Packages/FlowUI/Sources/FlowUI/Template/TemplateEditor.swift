@@ -16,6 +16,7 @@
         @Binding var text: String
         let context: TemplateContext
         let isMultiline: Bool
+        let label: String?
         let placeholder: String?
         let isInvalid: Bool
         let controller: TemplateEditorController?
@@ -24,6 +25,7 @@
         ///   - text: the raw template (`Brightness {{ trigger.value }}%`).
         ///   - context: scope, samples and declared shapes of the action being edited.
         ///   - isMultiline: ↩ inserts a newline; otherwise newlines are refused and pasted ones become spaces.
+        ///   - label: the accessibility label, set on the text view itself (a SwiftUI label does not reach it).
         ///   - placeholder: muted text shown while the field is empty.
         ///   - isInvalid: forces the `danger` hairline (e.g. a config issue on the field); syntax errors in the
         ///     template set it on their own.
@@ -32,6 +34,7 @@
             text: Binding<String>,
             context: TemplateContext,
             isMultiline: Bool = false,
+            label: String? = nil,
             placeholder: String? = nil,
             isInvalid: Bool = false,
             controller: TemplateEditorController? = nil
@@ -39,6 +42,7 @@
             _text = text
             self.context = context
             self.isMultiline = isMultiline
+            self.label = label
             self.placeholder = placeholder
             self.isInvalid = isInvalid
             self.controller = controller
@@ -51,6 +55,7 @@
                     text = raw
                 }
             }
+            view.label = label
             attach(view)
             return view
         }
@@ -62,6 +67,7 @@
                 }
             }
             view.update(raw: text, context: context, isMultiline: isMultiline)
+            view.label = label
             view.placeholder = placeholder
             view.isInvalid = isInvalid
             attach(view)
@@ -96,6 +102,11 @@
         }
 
         var onFocusChange: ((Bool) -> Void)?
+
+        var label: String? {
+            get { textView.accessibilityLabel }
+            set { textView.accessibilityLabel = newValue }
+        }
 
         var placeholder: String? {
             didSet {
