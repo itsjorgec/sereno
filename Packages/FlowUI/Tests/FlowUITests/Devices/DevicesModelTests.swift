@@ -1,0 +1,140 @@
+import DeviceKit
+import FlowEngine
+import FlowServices
+@testable import FlowUI
+import Foundation
+import SimulatedBackend
+import Testing
+
+@MainActor
+struct DevicesModelTests {
+    private func defaults() -> UserDefaults {
+        UserDefaults(suiteName: "devices-tests-\(UUID().uuidString)") ?? UserDefaults()
+    }
+
+    private func model(
+        backend: any DeviceBackend, verifyDelay: Duration = .milliseconds(20)
+    ) async -> DevicesModel {
+        let hub = DeviceHub()
+        await hub.register(backend)
+        await hub.connectAll()
+        let model = DevicesModel(
+            hubProvider: { hub }, defaults: defaults(), pollInterval: .milliseconds(5), verifyDelay: verifyDelay
+        )
+        model.start()
+        await model.waitUntilLoaded()
+        return model
+    }
+
+    private func simulated() -> SimulatedBackend {
+        SimulatedBackend(id: "homekit", devices: DeviceFixtures.all)
+    }
+
+    @Test func loadsDevicesAndFilters() async {
+        let model = await model(backend: simulated())
+        #expect(model.devices.count == 4)
+        model.searchText = "motion"
+        #expect(model.visibleDevices.map(\.name) == ["Hall Motion"])
+        model.searchText = ""
+        model.roomFilter = "Bedroom"
+        #expect(model.visibleDevices.count == 1)
+        model.roomFilter = nil
+        model.toggleSort(.name)
+        #expect(model.sortAscending == false)
+        #expect(model.visibleDevices.first?.name == "Living Room Lamp")
+        model.toggleSort(.room)
+        #expect(model.sortColumn == .room && model.sortAscending)
+    }
+
+    @Test func liveEventsUpdateValuesAndReachability() async {
+        let model = await model(backend: simulated())
+        let id = DeviceFixtures.lamp.id
+        let when = Date(timeIntervalSince1970: 9999)
+        model.handle(.stateChanged(device: id, capability: .brightness, value: 10, previous: 60, at: when))
+        #expect(model.value(of: .brightness, on: id) == .number(10))
+        #expect(model.devices.first { $0.id == id }?.lastSeen == when)
+        model.handle(.reachabilityChanged(device: id, reachable: false, at: when))
+        #expect(model.devices.first { $0.id == id }?.reachable == false)
+        model.handle(.deviceRemoved(id))
+        #expect(model.devices.count == 3)
+    }
+
+    @Test func selectionClearsWhenTheDeviceIsRemoved() async {
+        let model = await model(backend: simulated())
+        model.selectedID = DeviceFixtures.motion.id
+        #expect(model.selectedDevice?.name == "Hall Motion")
+        model.handle(.deviceRemoved(DeviceFixtures.motion.id))
+        #expect(model.selectedID == nil)
+    }
+
+    @Test func writeIsVerifiedByTheNotificationOrTheReadBack() async {
+        let model = await model(backend: simulated())
+        let id = DeviceFixtures.lamp.id
+        await model.write(.brightness, 30, to: id)
+        if case .verified = model.state(of: .brightness, on: id) {} else {
+            Issue.record("expected verified, got \(model.state(of: .brightness, on: id))")
+        }
+        #expect(model.value(of: .brightness, on: id) == .number(30))
+    }
+
+    @Test func silentBackendIsConfirmedByTheReadBack() async {
+        let model = await model(backend: SilentBackend(devices: DeviceFixtures.all))
+        let id = DeviceFixtures.lamp.id
+        await model.write(.onOff, false, to: id)
+        #expect(model.state(of: .onOff, on: id) == .verified(value: .bool(false)))
+    }
+
+    @Test func readBackThatDiffersIsNotVerified() async {
+        let backend = SilentBackend(devices: DeviceFixtures.all)
+        await backend.configure(applyWrites: false)
+        let model = await model(backend: backend)
+        let id = DeviceFixtures.lamp.id
+        await model.write(.onOff, false, to: id)
+        #expect(model.state(of: .onOff, on: id) == .notVerified(readBack: .bool(true)))
+    }
+
+    @Test func failedWriteReportsAndNeverVerifies() async {
+        let backend = SilentBackend(devices: DeviceFixtures.all)
+        await backend.configure(failWrites: true)
+        let model = await model(backend: backend)
+        let id = DeviceFixtures.lamp.id
+        await model.write(.onOff, false, to: id)
+        #expect(model.state(of: .onOff, on: id) == .failed("Device is unreachable."))
+    }
+
+    @Test func validationRejectsBadValuesAndUnwritableCapabilities() async {
+        let model = await model(backend: simulated())
+        let id = DeviceFixtures.lamp.id
+        await model.write(.brightness, 500, to: id)
+        #expect(model.state(of: .brightness, on: id) == .failed("Invalid value."))
+        await model.write(.temperature, 20, to: DeviceFixtures.climate.id)
+        #expect(model.state(of: .temperature, on: DeviceFixtures.climate.id) == .failed("Not writable."))
+    }
+
+    @Test func unreachableDevicesAreNotWritten() async {
+        let model = await model(backend: simulated())
+        await model.write(.onOff, true, to: DeviceFixtures.climate.id)
+        #expect(model.state(of: .onOff, on: DeviceFixtures.climate.id) == .failed("Device is unreachable."))
+    }
+
+    @Test func detailWidthIsClampedAndPersisted() {
+        let store = defaults()
+        let model = DevicesModel(hubProvider: { nil }, defaults: store)
+        #expect(model.detailWidth == DesignTokens.Metrics.detailPanelWidth)
+        model.detailWidth = 900
+        #expect(model.detailWidth == 520)
+        model.detailWidth = 100
+        #expect(model.detailWidth == 320)
+        #expect(store.double(forKey: "ui.deviceDetail.width") == 320)
+        #expect(DevicesModel(hubProvider: { nil }, defaults: store).detailWidth == 320)
+    }
+
+    @Test func healthComesFromTheStatus() {
+        var status = RuntimeStatus()
+        status.backendStates[DeviceKit.homeKitBackendID] = .connected
+        status.deviceCount = 3
+        let model = DevicesModel(hubProvider: { nil }, status: { status }, defaults: defaults())
+        #expect(model.healthSummary.label == "Connected · 3 devices")
+        #expect(model.backendState == .connected)
+    }
+}
