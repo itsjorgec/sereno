@@ -260,6 +260,32 @@ struct TestResultTests {
         #expect(samples.run?.triggerName == "Start")
     }
 
+    @Test("sample selection takes the newest real run over newer synthetic ones, else the newest synthetic")
+    func preferredSampleRun() throws {
+        let flow = UITest.chain()
+        let start = try #require(flow.action("start"))
+        func recorded(_ event: JSONValue, at offset: TimeInterval) -> (run: Run, executions: [ActionExecution]) {
+            let run = Run(flowID: flow.id, flowVersion: 1, startedAt: UITest.t0.addingTimeInterval(offset))
+            let trigger = ActionExecution(
+                runID: run.id, actionID: start.id, actionSlug: "start", actionType: .schedule, status: .succeeded,
+                input: event, output: event, startedAt: run.startedAt
+            )
+            return (run, [trigger])
+        }
+        let synthetic2 = recorded(["synthetic": true], at: 30)
+        let synthetic1 = recorded(["synthetic": true], at: 20)
+        let real = recorded(["capability": "on_off"], at: 10)
+        let older = recorded(["capability": "off"], at: 0)
+        // Newest first, as RunRepository.runs(flowID:limit:) returns them.
+        let chosen = InspectorSamples.preferredRun(in: [synthetic2, synthetic1, real, older])
+        #expect(chosen?.run.id == real.run.id)
+        let made = InspectorSamples.make(run: real.run, executions: real.executions, flow: flow)
+        #expect(made.inputs["start"] == ["capability": "on_off"])
+        #expect(made.run?.isSynthetic == false)
+        #expect(InspectorSamples.preferredRun(in: [synthetic2, synthetic1])?.run.id == synthetic2.run.id)
+        #expect(InspectorSamples.preferredRun(in: []).map(\.run.id) == nil)
+    }
+
     @Test("the sample event lists the context roots that have samples, in autocomplete order")
     func sampleEvent() {
         let context = TemplateContext.make(
