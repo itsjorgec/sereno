@@ -1,9 +1,9 @@
-// CanvasHarnessView — hosts one `CanvasRenderer` and adds the DESIGN §5 gestures, so the same container is
-// used by the interactive prototype picker and by the scripted perf driver.
+// CanvasHarnessView — hosts either a bare `CanvasRenderer` (the scripted perf driver, with minimal gestures of
+// its own) or a full `CanvasController` over a `CanvasPreviewHost` (interactive mode,
+// `scripts/perf-canvas.sh --interactive`), with an fps / zoom overlay.
 //
-// Gestures: plain scroll pans; ⌘+scroll and pinch zoom around the cursor; click selects; click-drag on a
-// node moves it (on the background it pans); ⌘0 fits (a `UIKeyCommand` on this view, which takes first
-// responder when it is in a window — it works only while nothing else, e.g. a text field, holds focus).
+// Bare-renderer gestures: plain scroll pans; ⌘+scroll and pinch zoom around the cursor; click selects;
+// click-drag on a node moves it (on the background it pans); ⌘0 fits.
 
 #if canImport(UIKit)
     import FlowEngine
@@ -27,6 +27,9 @@
         private var fpsWindowStart: CFTimeInterval = 0
         private var fpsFrames = 0
         private var fps = 0
+        private var gestures: [UIGestureRecognizer] = []
+        /// The interactive harness: the real canvas component over an in-memory host.
+        public private(set) var controller: CanvasController?
 
         override public init(frame: CGRect) {
             super.init(frame: frame)
@@ -58,6 +61,28 @@
             renderer?.view.removeFromSuperview()
             renderer = nil
             dragging = nil
+            controller?.containerView.removeFromSuperview()
+            controller = nil
+            for gesture in gestures {
+                gesture.isEnabled = true
+            }
+        }
+
+        /// Hosts the real canvas component (interactive mode); the harness's own gestures step aside.
+        public func install(controller: CanvasController, title: String) {
+            uninstall()
+            self.controller = controller
+            overlayTitle = title
+            let container = controller.containerView
+            container.frame = bounds
+            container.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            insertSubview(container, belowSubview: overlay)
+            for gesture in gestures {
+                gesture.isEnabled = false
+            }
+            overlay.frame.origin.x = ActionTrayView.width + 8
+            container.becomeFirstResponder()
+            updateOverlay()
         }
 
         public func fit() {
@@ -69,6 +94,7 @@
         override public func layoutSubviews() {
             super.layoutSubviews()
             renderer?.view.frame = bounds
+            controller?.containerView.frame = bounds
             if needsFit, bounds.width > 0, bounds.height > 0 {
                 needsFit = false
                 fit()
@@ -94,21 +120,27 @@
             scroll.allowedScrollTypesMask = [.continuous, .discrete]
             scroll.allowedTouchTypes = []
             addGestureRecognizer(scroll)
+            gestures.append(scroll)
 
             let drag = UIPanGestureRecognizer(target: self, action: #selector(handleDrag(_:)))
             drag.allowedTouchTypes = [UITouch.TouchType.direct, .indirectPointer].map { NSNumber(value: $0.rawValue) }
             drag.maximumNumberOfTouches = 1
             addGestureRecognizer(drag)
+            gestures.append(drag)
 
-            addGestureRecognizer(UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:))))
+            let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+            addGestureRecognizer(pinch)
+            gestures.append(pinch)
 
             let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
             tap.allowedTouchTypes = [UITouch.TouchType.direct, .indirectPointer].map { NSNumber(value: $0.rawValue) }
             addGestureRecognizer(tap)
+            gestures.append(tap)
         }
 
         override public var keyCommands: [UIKeyCommand]? {
-            [UIKeyCommand(title: "Fit", action: #selector(fitCommand), input: "0", modifierFlags: .command)]
+            guard controller == nil else { return nil }
+            return [UIKeyCommand(title: "Fit", action: #selector(fitCommand), input: "0", modifierFlags: .command)]
         }
 
         override public var canBecomeFirstResponder: Bool {
@@ -121,7 +153,9 @@
                 displayLink?.invalidate()
                 displayLink = nil
             } else {
-                becomeFirstResponder()
+                if controller == nil {
+                    becomeFirstResponder()
+                }
                 if showsOverlay, displayLink == nil {
                     startDisplayLink()
                 }
@@ -225,7 +259,14 @@
 
         private func updateOverlay() {
             guard showsOverlay else { return }
-            let zoom = Int(((renderer?.viewport.scale ?? 1) * 100).rounded())
+            let scale = controller?.viewport.scale ?? renderer?.viewport.scale ?? 1
+            let zoom = Int((scale * 100).rounded())
+            if let controller {
+                let lod = controller.renderer.isDetailed ? "text" : "LOD"
+                let nodes = controller.flow.actions.count
+                overlay.text = " \(overlayTitle)\n zoom \(zoom)%  \(fps) fps  \(lod)\n \(nodes) nodes"
+                return
+            }
             overlay.text = " \(overlayTitle)\n zoom \(zoom)%  \(fps) fps\n hit \(lastHit)"
         }
 
