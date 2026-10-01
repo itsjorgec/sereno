@@ -1,4 +1,4 @@
-// CanvasScene — the renderer-independent picture of a Flow both ADR 0015 prototypes draw (PRD §11.11).
+// CanvasScene — the renderer-independent picture of a Flow the canvas draws (PRD §11.11, ADR 0015).
 //
 // A scene is an immutable snapshot: node frames, port centres, edge endpoints and control points, all in
 // canvas points, plus a spatial index for hit-testing. Renderers keep their own mutable copies of whatever
@@ -27,8 +27,14 @@ public struct CanvasNode: Sendable, Hashable, Identifiable {
     public var subtitle: String
     public var type: ActionType
     public var category: ActionCategory
-    /// Footer line when present (a note, or "Flow return" — D-06).
+    /// Footer line when present (a note and/or "Flow return" — D-06).
     public var footer: String?
+    /// The raw note and the Flow-return flag the footer was built from, so a run overlay can prefix the
+    /// error message without re-reading the Flow (DESIGN §9).
+    public var notes: String
+    public var isReturn: Bool
+    /// The selected run's error for this node; the footer then starts with it, in `danger` (DESIGN §9).
+    public var errorMessage: String?
     public var badge: CanvasBadge
     public var enabled: Bool
     /// Frame in canvas points (DESIGN §3: 280 pt wide, content-driven height).
@@ -44,6 +50,9 @@ public struct CanvasNode: Sendable, Hashable, Identifiable {
         subtitle: String,
         type: ActionType,
         footer: String? = nil,
+        notes: String = "",
+        isReturn: Bool = false,
+        errorMessage: String? = nil,
         badge: CanvasBadge = .never,
         enabled: Bool = true,
         frame: CGRect,
@@ -56,6 +65,9 @@ public struct CanvasNode: Sendable, Hashable, Identifiable {
         self.type = type
         category = type.category
         self.footer = footer
+        self.notes = notes
+        self.isReturn = isReturn
+        self.errorMessage = errorMessage
         self.badge = badge
         self.enabled = enabled
         self.frame = frame
@@ -136,19 +148,18 @@ public struct CanvasScene: Sendable, Hashable {
 
     /// Lays out `flow` (DESIGN §3–§4). Edges whose endpoints are missing or whose port the source lacks are
     /// dropped; `Flow.validate()` reports those, the canvas just does not draw them.
-    public init(flow: Flow) {
+    ///
+    /// With a run overlay, each node's badge shows its execution status and a failed node's footer starts
+    /// with the error message (DESIGN §9); dimming and edge styles are the renderer's (`CanvasRunStyle`).
+    public init(flow: Flow, overlay: CanvasRunOverlay? = nil) {
         var errorPortUsers: Set<Slug> = []
         for edge in flow.edges where edge.port == .error {
             errorPortUsers.insert(edge.from)
         }
         let nodes = flow.actions.map { action -> CanvasNode in
-            let footer: String? = if flow.returnAction == action.slug {
-                "Flow return"
-            } else if !action.notes.isEmpty {
-                action.notes
-            } else {
-                nil
-            }
+            let isReturn = flow.returnAction == action.slug
+            let run = CanvasRunStyle.node(action.slug, in: overlay)
+            let footer = CanvasSubtitles.footer(notes: action.notes, isReturn: isReturn, errorMessage: run.errorMessage)
             let frame = CanvasGeometry.nodeFrame(at: action.position, hasFooter: footer != nil)
             var ports = action.type.outputPorts
             if action.type.hasErrorPort, errorPortUsers.contains(action.slug) {
@@ -160,6 +171,10 @@ public struct CanvasScene: Sendable, Hashable {
                 subtitle: CanvasScene.subtitle(for: action),
                 type: action.type,
                 footer: footer,
+                notes: action.notes,
+                isReturn: isReturn,
+                errorMessage: run.errorMessage,
+                badge: run.badge,
                 enabled: action.enabled,
                 frame: frame,
                 inputPort: action.type.hasInputPort ? CanvasGeometry.inputPortCenter(in: frame) : nil,
@@ -217,33 +232,14 @@ public struct CanvasScene: Sendable, Hashable {
         nodeIndex[slug].map { nodes[$0] }
     }
 
-    /// Config keys that make up the one-line summary per type (DESIGN §3; the real summaries arrive with the
-    /// inspector, slice 6).
-    static let subtitleKeys: [ActionType: [String]] = [
-        .deviceEvent: ["device_id", "capability"],
-        .deviceAction: ["device_id", "capability"],
-        .schedule: ["cron", "at"],
-        .webhook: ["path"],
-        .httpRequest: ["method", "url"],
-        .condition: ["match"],
-        .transform: ["mode"],
-        .delay: ["duration"],
-        .store: ["table"],
-        .notify: ["title"],
-        .sendToFlow: ["target_flow"],
-    ]
-
+    /// The one-line summary under the name (DESIGN §3; `CanvasSubtitles`).
     static func subtitle(for action: Action) -> String {
-        let hint = (subtitleKeys[action.type] ?? [])
-            .compactMap { action.config[$0]?.stringValue }
-            .filter { !$0.isEmpty }
-            .joined(separator: " · ")
-        return hint.isEmpty ? action.type.label : "\(action.type.label) · \(hint)"
+        CanvasSubtitles.summary(for: action)
     }
 }
 
 /// A uniform grid over rectangles for sub-millisecond hit-testing and visible-rect culling (PRD §11.11).
-/// Both prototypes share it so the comparison measures rendering, not indexing.
+/// The renderer and the controller share it (ADR 0015: never `CALayer.hitTest`).
 public struct CanvasSpatialIndex: Sendable, Hashable {
     public struct Item: Sendable, Hashable {
         public var id: Int
