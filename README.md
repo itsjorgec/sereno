@@ -90,8 +90,8 @@ scripts/build-app.sh --open     # build the Catalyst app and launch it through L
 - **Import.** File › Import Flow… (⌘⇧I), or drop a `.flow.json` on the Flows list or the canvas. The mapping sheet
   matches the devices in the file to yours, shows which credentials are missing, and offers Replace or Import as
   copy when a Flow with the same slug exists. Imported Flows start disabled. Files over 10 MB are refused.
-- **Export.** File › Export Flow… (⌘⇧E) writes one `.flow.json`. Settings › Advanced has "Export everything…" (a
-  backup: all Flows, non-secret settings, credential names and kinds, and your table rows) and "Export
+- **Export.** File › Export Flow… (⌘⇧E) writes one `.flow.json`. Settings › Advanced has "Export
+  everything…" (a backup: all Flows, non-secret settings, credential names and kinds, and your table rows) and "Export
   diagnostics…" (app and system info, status, Flows, devices, recent run summaries and this launch's log). Neither
   contains a credential value, and the two files are redacted before they are written. Restoring a backup is
   not built yet; importing one only tells you what it contains.

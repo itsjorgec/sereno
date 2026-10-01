@@ -11,7 +11,7 @@ import Foundation
 public enum ImportPlan: Sendable, Hashable {
     /// A Flow document, ready for the mapping sheet.
     case flow(FlowImportPlan)
-    /// A Sereno backup (ADR 0029 §2); restoring one arrives in a later slice.
+    /// A Sereno backup (ADR 0029 §2); restoring one arrives in a later release.
     case backup(flowCount: Int)
 
     /// The `format` of a backup document (ADR 0029 §2). Matched on the raw JSON so this file does not depend on

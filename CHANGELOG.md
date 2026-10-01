@@ -38,6 +38,9 @@ once it has a first release.
   as `datetime` survive; `UserTableInfo.createdAt`), `RunRepository` pages with a `RunCursor` and filters by
   several statuses, and `RuntimeEvent.executionStarted` fires when an action starts.
 - Docs: ADR 0028, ADR 0029, D-39 to D-42 (proposed).
+- Runs drawer pages with the `(started_at, id)` cursor and folds `executionStarted` / `executionFinished` /
+  `runFinished` events into the loaded rows (no per-second store re-read); the Data overview's "Created" column
+  reads `meta_user_tables`.
 
 ### Changed
 

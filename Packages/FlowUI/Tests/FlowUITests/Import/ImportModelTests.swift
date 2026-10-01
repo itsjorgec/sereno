@@ -93,7 +93,7 @@ struct ImportModelTests {
         sheet.cancel()
         #expect(model.pendingImport == nil)
         #expect(ImportText.backupMessage(flowCount: 2)
-            == "This is a Sereno backup containing 2 Flows. Restoring a backup arrives in a later slice.")
+            == "This is a Sereno backup containing 2 Flows. Restoring a backup arrives in a later release.")
         await model.stop()
         await runtime.stop()
     }

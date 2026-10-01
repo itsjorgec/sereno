@@ -11,7 +11,7 @@ enum ImportText {
 
     static func backupMessage(flowCount: Int) -> String {
         let flows = flowCount == 1 ? "1 Flow" : "\(flowCount) Flows"
-        return "This is a Sereno backup containing \(flows). Restoring a backup arrives in a later slice."
+        return "This is a Sereno backup containing \(flows). Restoring a backup arrives in a later release."
     }
 
     static func conflictTitle(slug: Slug) -> String {
