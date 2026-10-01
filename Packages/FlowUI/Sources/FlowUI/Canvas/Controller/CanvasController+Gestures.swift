@@ -20,7 +20,9 @@
             drag.allowedTouchTypes = [UITouch.TouchType.direct, .indirectPointer].map { NSNumber(value: $0.rawValue) }
             drag.maximumNumberOfTouches = 1
             drag.delegate = self
+            drag.delaysTouchesBegan = false
             area.addGestureRecognizer(drag)
+            pointerDragRecognizer = drag
 
             let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
             pinch.delegate = self
@@ -50,6 +52,16 @@
             other is UIPinchGestureRecognizer
         }
 
+        /// The touch-down point of a pointer drag, before the recognizer's slop moves `location(in:)`; the
+        /// click also takes keyboard focus so space+drag works right away.
+        public func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if gesture === pointerDragRecognizer {
+                pointerDown = touch.location(in: containerView.canvasArea)
+                containerView.claimKeyboardFocus()
+            }
+            return true
+        }
+
         // MARK: Pan and zoom
 
         /// Plain wheel / two-finger scroll pans; ⌘+wheel zooms around the cursor (DESIGN §5).
@@ -58,7 +70,7 @@
             let translation = gesture.translation(in: area)
             gesture.setTranslation(.zero, in: area)
             if gesture.modifierFlags.contains(.command) {
-                let factor = CGFloat(exp(Double(translation.y * CanvasInteractionMetrics.wheelZoomSensitivity)))
+                let factor = CanvasZoom.wheelZoomFactor(deltaY: translation.y)
                 applyViewport(renderer.viewport.zoomed(by: factor, around: gesture.location(in: area)))
             } else {
                 applyViewport(renderer.viewport.panned(by: translation))
@@ -69,9 +81,10 @@
         }
 
         @objc func handlePinch(_ gesture: UIPinchGestureRecognizer) {
-            let scale = gesture.scale
+            // `scale` is reset after each event, so it is the increment since the last one (not cumulative).
+            let factor = CanvasZoom.pinchZoomFactor(scale: gesture.scale)
             gesture.scale = 1
-            applyViewport(renderer.viewport.zoomed(by: scale, around: gesture.location(in: containerView.canvasArea)))
+            applyViewport(renderer.viewport.zoomed(by: factor, around: gesture.location(in: containerView.canvasArea)))
             if gesture.state == .ended || gesture.state == .cancelled {
                 scheduleViewportNotification(immediately: true)
             }
@@ -90,48 +103,73 @@
                 }
             default:
                 panStart = nil
+                containerView.setGrabbing(false)
                 scheduleViewportNotification(immediately: true)
             }
         }
 
         // MARK: Primary-button drag
 
-        /// Decides at `.began` what a pointer drag is (DESIGN §5): middle button or space held → pan; output
+        /// Decides at `.began` what a pointer drag is, from the touch-down point (`pointerDown`) rather than
+        /// the post-slop location (DESIGN §5, `CanvasDragIntent`): middle button or space held → pan; output
         /// port → connect (⌥ → palette); node → move the selection; anything else → marquee.
         @objc func handlePointerDrag(_ gesture: UIPanGestureRecognizer) {
             let area = containerView.canvasArea
             if gesture.state == .began {
-                let location = gesture.location(in: area)
-                let translation = gesture.translation(in: area)
-                let start = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
-                commitInlineEditor()
-                if containerView.isSpaceDown || gesture.buttonMask.contains(.button(3)) {
-                    panStart = renderer.viewport
-                } else {
-                    switch renderer.hitTest(start) {
-                    case let .outputPort(slug, port):
-                        beginConnection(from: CanvasPortRef(slug: slug, port: port), at: start, gesture: gesture)
-                    case let .node(slug) where !gesture.modifierFlags.contains(.shift):
-                        beginNodeDrag(slug, at: start)
-                    case .inputPort:
-                        break
-                    default:
-                        beginMarquee(at: start, additive: gesture.modifierFlags.contains(.shift))
-                    }
-                }
+                beginPointerDrag(gesture)
             }
+            let location = gesture.location(in: area)
+            lastPointer = location
+            containerView.pointerMoved(to: location)
             if panStart != nil {
                 handlePan(gesture)
                 return
             }
-            let location = gesture.location(in: area)
-            lastPointer = location
             if nodeDrag != nil {
                 updateNodeDrag(gesture, at: location)
             } else if connectionDrag != nil {
                 updateConnection(gesture, at: location)
             } else if marquee != nil {
                 updateMarquee(gesture, at: location)
+            }
+        }
+
+        private func beginPointerDrag(_ gesture: UIPanGestureRecognizer) {
+            let area = containerView.canvasArea
+            let location = gesture.location(in: area)
+            let translation = gesture.translation(in: area)
+            let start = pointerDown ?? CGPoint(x: location.x - translation.x, y: location.y - translation.y)
+            pointerDown = nil
+            commitInlineEditor()
+            let shift = gesture.modifierFlags.contains(.shift)
+            let hit = renderer.hitTest(start)
+            let intent = CanvasDragIntent.decide(
+                start: Self.dragStart(hit),
+                spaceDown: containerView.isSpaceDown,
+                middleButton: gesture.buttonMask.contains(.button(3)),
+                shift: shift
+            )
+            switch (intent, hit) {
+            case (.pan, _):
+                panStart = renderer.viewport
+                containerView.setGrabbing(containerView.isSpaceDown)
+            case let (.connect, .outputPort(slug, port)):
+                beginConnection(from: CanvasPortRef(slug: slug, port: port), at: start, gesture: gesture)
+            case let (.moveNode, .node(slug)):
+                beginNodeDrag(slug, at: start)
+            case (.marquee, _):
+                beginMarquee(at: start, additive: shift)
+            default:
+                break
+            }
+        }
+
+        static func dragStart(_ hit: CanvasHit) -> CanvasDragIntent.Start {
+            switch hit {
+            case .outputPort: .outputPort
+            case .inputPort: .inputPort
+            case .node: .node
+            case .edge, .none: .empty
             }
         }
 
@@ -188,9 +226,14 @@
             case .began, .changed:
                 let point = gesture.location(in: containerView.canvasArea)
                 lastPointer = point
+                containerView.pointerMoved(to: point)
+                if gesture.state == .began {
+                    containerView.claimKeyboardFocus()
+                }
                 setHover(renderer.hitTest(point))
             default:
                 lastPointer = nil
+                containerView.pointerMoved(to: nil)
                 setHover(.none)
             }
         }

@@ -25,7 +25,14 @@ public enum CanvasInteractionMetrics {
     public static let connectCandidateRadius: CGFloat = 80
     public static let portHoverScale: CGFloat = 1.3
     /// ⌘+wheel sensitivity: `exp(delta × k)` (the mockup's 0.01 per wheel pixel, halved for trackpads).
-    public static let wheelZoomSensitivity: CGFloat = 0.005
+    /// ⌘+wheel: zoom factor per point of scroll translation, `exp(deltaY × k)`. A mouse-wheel notch
+    /// (≈ 10–30 pt of translation on Catalyst) moves zoom 1.5–4.6%; ≈ 120 pt of trackpad scroll is one
+    /// 1.2× step (DESIGN §5). Was 0.005 — 3.3× too fast in the first hands-on test.
+    public static let wheelZoomSensitivity: CGFloat = 0.0015
+    /// The most one scroll or pinch event may change zoom (±10%), so a burst of large deltas cannot jump.
+    public static let zoomEventLimit: CGFloat = 0.1
+    /// Pinch is damped: the applied factor is `scale^0.6` of the recognizer's incremental scale.
+    public static let pinchZoomDamping: CGFloat = 0.6
 }
 
 public enum CanvasSnap {

@@ -41,6 +41,10 @@
         var connectionDrag: ConnectionDragState?
         var marquee: MarqueeState?
         var panStart: CanvasViewport?
+        /// Where the primary button went down (view points), recorded before the pan recognizer's slop so a
+        /// drag is decided from the exact spot the user pressed (a port, DESIGN §5 "Connect").
+        var pointerDown: CGPoint?
+        weak var pointerDragRecognizer: UIPanGestureRecognizer?
         var pendingFlow: Flow?
         var hoverHit: CanvasHit = .none
         /// The last cursor position over the canvas, in view points (paste at the cursor, D-09).

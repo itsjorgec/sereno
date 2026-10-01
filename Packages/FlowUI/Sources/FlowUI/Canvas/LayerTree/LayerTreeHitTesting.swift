@@ -6,22 +6,22 @@
     import UIKit
 
     public extension LayerTreeRenderer {
-        /// What is under `pointInView`: a port (24 pt target), else a node, else an edge (14 pt hit path),
-        /// DESIGN §3–§4. Reads only model state; never causes layout or display.
+        /// What is under `pointInView`: a port (24 pt target, never under 24–28 view pt — `CanvasPortHit`),
+        /// else a node, else an edge (14 pt hit path), DESIGN §3–§4. Reads only model state; never causes
+        /// layout or display.
         func hitTest(_ pointInView: CGPoint) -> CanvasHit {
             hitTest(canvasPoint: viewport.canvasPoint(from: pointInView))
         }
 
-        /// `hitTest(_:)` for a point already in canvas coordinates.
+        /// `hitTest(_:)` for a point already in canvas coordinates, at the current zoom.
         func hitTest(canvasPoint point: CGPoint) -> CanvasHit {
-            let candidates = currentHitIndex().ids(containing: point)
-            for position in candidates.reversed() {
-                if let hit = portHit(nodes[position], at: point) {
-                    return hit
-                }
+            let index = currentHitIndex()
+            let card = index.ids(containing: point).last { nodes[$0].frame.contains(point) }
+            if let hit = portHit(at: point, index: index, card: card) {
+                return hit
             }
-            for position in candidates.reversed() where nodes[position].frame.contains(point) {
-                return .node(nodes[position].slug)
+            if let card {
+                return .node(nodes[card].slug)
             }
             if let edge = edgeSet.edge(at: point) {
                 return .edge(edgeSet.edges[edge].edge)
@@ -42,25 +42,32 @@
     }
 
     extension LayerTreeRenderer {
-        private func portHit(_ node: CanvasNode, at point: CGPoint) -> CanvasHit? {
-            let half = CanvasGeometry.portHitSize / 2
-            func within(_ center: CGPoint) -> Bool {
-                abs(center.x - point.x) <= half && abs(center.y - point.y) <= half
+        /// The nearest port whose target contains `point` (canvas); on a tie the topmost node wins. The
+        /// index grows node frames by only 12 pt, so candidates come from the target square, not the point.
+        /// Over a card (`card`, the topmost node containing `point`) only that node's ports count, so a
+        /// widened target never reaches into a neighbour's body.
+        private func portHit(at point: CGPoint, index: CanvasSpatialIndex, card: Int?) -> CanvasHit? {
+            let scale = viewport.scale
+            let half = CanvasPortHit.halfSize(scale: scale)
+            let square = CGRect(x: point.x - half, y: point.y - half, width: 2 * half, height: 2 * half)
+            var best: (hit: CanvasHit, distance: CGFloat)?
+            for position in index.ids(intersecting: square).reversed() where card == nil || card == position {
+                let node = nodes[position]
+                // The `error` port is live while revealed on hover or selection (DESIGN §3).
+                let revealed = node.type.hasErrorPort
+                    && (interaction[node.slug]?.hovered == true || selection.contains(node.slug))
+                let errorPort = revealed ? Self.errorPortCenter(node.frame) : nil
+                guard let found = CanvasPortHit.port(of: node, at: point, scale: scale, errorPort: errorPort),
+                      found.distance < best?.distance ?? .infinity
+                else { continue }
+                switch found.port {
+                case .input:
+                    best = (.inputPort(node.slug), found.distance)
+                case let .output(port):
+                    best = (.outputPort(node.slug, port), found.distance)
+                }
             }
-            if let input = node.inputPort, within(input) {
-                return .inputPort(node.slug)
-            }
-            for (port, center) in node.outputPorts where within(center) {
-                return .outputPort(node.slug, port)
-            }
-            // The `error` port is live while revealed on hover or selection (DESIGN §3).
-            if node.type.hasErrorPort, node.outputPorts[.error] == nil,
-               interaction[node.slug]?.hovered == true || selection.contains(node.slug),
-               within(Self.errorPortCenter(node.frame))
-            {
-                return .outputPort(node.slug, .error)
-            }
-            return nil
+            return best?.hit
         }
 
         static func errorPortCenter(_ frame: CGRect) -> CGPoint {
