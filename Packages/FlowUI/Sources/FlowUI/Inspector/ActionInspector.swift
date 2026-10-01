@@ -59,6 +59,11 @@ struct ActionInspector: View {
             }
         }
         .onAppear { slugDraft = action.slug.rawValue }
+        .onDisappear {
+            if focus == .slug {
+                commitSlug()
+            }
+        }
         .onChange(of: action.slug) { _, slug in
             if focus != .slug {
                 slugDraft = slug.rawValue
@@ -199,7 +204,7 @@ struct ActionInspector: View {
             }
             .buttonStyle(.plain)
             .disabled(banner.jumpKey == nil)
-            .accessibilityLabel(banner.lines.map(\.text).joined(separator: ". "))
+            .accessibilityLabel(banner.lines.map(\.text).joined(separator: " "))
             .accessibilityHint("Jumps to the first field with a problem")
         }
     }

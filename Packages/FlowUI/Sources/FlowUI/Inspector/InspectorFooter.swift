@@ -46,7 +46,11 @@ struct InspectorFooter: View {
             }
         }
         .padding(DesignTokens.Spacing.sp4)
-        .onChange(of: result) { testing = false }
+        .onChange(of: result) { _, new in
+            if new != nil {
+                testing = false
+            }
+        }
         .sheet(isPresented: $showsSheet) {
             TestActionSheet(actionName: action.name, run: lastRun) { run in
                 showsSheet = false
@@ -159,38 +163,42 @@ struct OnErrorRow: View {
 
     var body: some View {
         LabeledRow("On error") {
-            HStack(spacing: DesignTokens.Spacing.sp2) {
-                PopupButton(
-                    selection: Binding<String?>(
-                        get: { policy.configKeyword },
-                        set: { choose($0 ?? OnErrorPolicy.default.configKeyword) }
-                    ),
-                    items: Self.choices,
-                    accessibilityLabel: "On error"
+            onErrorControls.accessibilityElement(children: .contain)
+        }
+    }
+
+    private var onErrorControls: some View {
+        HStack(spacing: DesignTokens.Spacing.sp2) {
+            PopupButton(
+                selection: Binding<String?>(
+                    get: { policy.configKeyword },
+                    set: { choose($0 ?? OnErrorPolicy.default.configKeyword) }
+                ),
+                items: Self.choices,
+                accessibilityLabel: "On error"
+            )
+            if case let .retry(count, backoff) = policy {
+                Text("×")
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                NumberFieldControl(
+                    "Retry count",
+                    value: Binding(
+                        get: { Double(count) },
+                        set: { setRetry(
+                            count: $0.map { max(0, Int($0)) } ?? OnErrorPolicy.defaultRetryCount,
+                            backoff
+                        ) }
+                    )
                 )
-                if case let .retry(count, backoff) = policy {
-                    Text("×")
-                        .font(DesignTokens.Typography.subtitle)
-                        .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    NumberFieldControl(
-                        "Retry count",
-                        value: Binding(
-                            get: { Double(count) },
-                            set: { setRetry(
-                                count: $0.map { max(0, Int($0)) } ?? OnErrorPolicy.defaultRetryCount,
-                                backoff
-                            ) }
-                        )
-                    )
-                    PopupButton(
-                        selection: Binding<OnErrorPolicy.Backoff?>(
-                            get: { backoff },
-                            set: { setRetry(count: count, $0 ?? OnErrorPolicy.defaultRetryBackoff) }
-                        ),
-                        items: OnErrorPolicy.Backoff.allCases.map { PopupItem($0, title: $0.rawValue) },
-                        accessibilityLabel: "Retry backoff"
-                    )
-                }
+                PopupButton(
+                    selection: Binding<OnErrorPolicy.Backoff?>(
+                        get: { backoff },
+                        set: { setRetry(count: count, $0 ?? OnErrorPolicy.defaultRetryBackoff) }
+                    ),
+                    items: OnErrorPolicy.Backoff.allCases.map { PopupItem($0, title: $0.rawValue) },
+                    accessibilityLabel: "Retry backoff"
+                )
             }
         }
     }
@@ -224,6 +232,12 @@ struct TimeoutRow: View {
             DurationControl("Timeout", text: $text, placeholder: "30s")
         }
         .onAppear { text = Self.text(for: document.action(id: actionID)) }
+        .onChange(of: storedSeconds) { _, seconds in
+            // Undo / redo changed the stored value under the field: show it.
+            if DurationInput.evaluate(text).seconds != seconds {
+                text = Self.text(for: document.action(id: actionID))
+            }
+        }
         .onChange(of: text) { _, newText in
             let evaluation = DurationInput.evaluate(newText)
             if newText.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -232,6 +246,10 @@ struct TimeoutRow: View {
                 document.setConfig(actionID, key: "timeout_seconds", .number(seconds))
             }
         }
+    }
+
+    private var storedSeconds: Double? {
+        document.action(id: actionID)?.config["timeout_seconds"]?.doubleValue
     }
 
     /// The stored seconds as text, `""` when absent (the control's placeholder shows the 30 s default).
