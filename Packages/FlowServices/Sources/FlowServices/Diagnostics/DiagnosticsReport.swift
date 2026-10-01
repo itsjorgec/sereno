@@ -1,0 +1,181 @@
+// DiagnosticsReport — "Export diagnostics…" as one JSON file a user can read before sending it (PRD §5.2,
+// ADR 0029 §3): app, system, runtime status, settings (location reduced to set/unset), every Flow with symbolic
+// device refs, the device list, the last 50 run summaries without payloads, and this process's `sereno.*` log.
+
+import FlowEngine
+import FlowFormat
+import Foundation
+
+/// The `sereno.diagnostics` v1 document (ADR 0029 §3). Built by `AppRuntime.diagnosticsReport(app:)`, which
+/// passes every free-text field through `SecretRedactor` before returning it.
+public struct DiagnosticsReport: Sendable, Hashable, Codable {
+    public static let formatIdentifier = "sereno.diagnostics"
+    public static let formatVersion = 1
+
+    public var format: String = DiagnosticsReport.formatIdentifier
+    public var formatVersion: Int = DiagnosticsReport.formatVersion
+    public var generatedAt: Date
+    public var app: AppInfo
+    public var system: SystemInfo
+    public var runtime: RuntimeStatusReport
+    /// Every stored `settings` key the app knows, except `location.*`, which becomes `"location": "set"|"unset"`.
+    public var settings: [String: JSONValue]
+    public var flows: [FlowDocument]
+    public var devices: [DeviceSummary]
+    public var runs: [RunSummary]
+    public var log: [LogEntry]
+    /// Why the log is empty, when `OSLogStore` could not be read.
+    public var logCollectionError: String?
+    /// Sections that could not be built, one line each; those sections are empty.
+    public var errors: [String]
+
+    public init(
+        generatedAt: Date,
+        app: AppInfo,
+        system: SystemInfo,
+        runtime: RuntimeStatusReport,
+        settings: [String: JSONValue] = [:],
+        flows: [FlowDocument] = [],
+        devices: [DeviceSummary] = [],
+        runs: [RunSummary] = [],
+        log: [LogEntry] = [],
+        logCollectionError: String? = nil,
+        errors: [String] = []
+    ) {
+        self.generatedAt = generatedAt
+        self.app = app
+        self.system = system
+        self.runtime = runtime
+        self.settings = settings
+        self.flows = flows
+        self.devices = devices
+        self.runs = runs
+        self.log = log
+        self.logCollectionError = logCollectionError
+        self.errors = errors
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case format, app, system, runtime, settings, flows, devices, runs, log, errors
+        case formatVersion = "format_version"
+        case generatedAt = "generated_at"
+        case logCollectionError = "log_collection_error"
+    }
+
+    /// Pretty, sorted-key JSON with millisecond ISO-8601 dates (log lines need the fraction to keep their
+    /// order readable), trailing newline.
+    public func encoded() throws -> Data {
+        let encoder = JSONCoding.encoder
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(date.formatted(Self.dateStyle))
+        }
+        var data = try encoder.encode(self)
+        data.append(UInt8(ascii: "\n"))
+        return data
+    }
+
+    /// Reads a report back (tests, a future "open diagnostics" view); accepts dates with or without a fraction.
+    public static func decode(_ data: Data) throws -> DiagnosticsReport {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let text = try container.decode(String.self)
+            if let date = try? Date(text, strategy: dateStyle) ?? Date(text, strategy: .iso8601) {
+                return date
+            }
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Not an ISO-8601 date: \(text)")
+        }
+        return try decoder.decode(DiagnosticsReport.self, from: data)
+    }
+
+    static let dateStyle = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+}
+
+public extension DiagnosticsReport {
+    /// One hub device; never its state values.
+    struct DeviceSummary: Sendable, Hashable, Codable {
+        public var id: String
+        public var name: String
+        public var room: String?
+        public var type: String
+        public var capabilities: [String]
+        public var reachable: Bool
+        public var lastSeen: Date?
+
+        public init(
+            id: String, name: String, room: String?, type: String, capabilities: [String], reachable: Bool,
+            lastSeen: Date?
+        ) {
+            self.id = id
+            self.name = name
+            self.room = room
+            self.type = type
+            self.capabilities = capabilities
+            self.reachable = reachable
+            self.lastSeen = lastSeen
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case id, name, room, type, capabilities, reachable
+            case lastSeen = "last_seen"
+        }
+    }
+
+    /// One run without its payloads (ADR 0029 §3).
+    struct RunSummary: Sendable, Hashable, Codable {
+        public var id: String
+        public var flowSlug: String
+        public var status: String
+        public var startedAt: Date
+        public var finishedAt: Date?
+        public var durationMs: Int?
+        public var triggerActionSlug: String?
+        public var errorCode: String?
+        public var errorMessage: String?
+
+        public init(
+            id: String, flowSlug: String, status: String, startedAt: Date, finishedAt: Date?, durationMs: Int?,
+            triggerActionSlug: String?, errorCode: String?, errorMessage: String?
+        ) {
+            self.id = id
+            self.flowSlug = flowSlug
+            self.status = status
+            self.startedAt = startedAt
+            self.finishedAt = finishedAt
+            self.durationMs = durationMs
+            self.triggerActionSlug = triggerActionSlug
+            self.errorCode = errorCode
+            self.errorMessage = errorMessage
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case id, status
+            case flowSlug = "flow_slug"
+            case startedAt = "started_at"
+            case finishedAt = "finished_at"
+            case durationMs = "duration_ms"
+            case triggerActionSlug = "trigger_action_slug"
+            case errorCode = "error_code"
+            case errorMessage = "error_message"
+        }
+    }
+
+    /// One `os_log` line from this process (`OSLogStore(scope: .currentProcessIdentifier)`).
+    struct LogEntry: Sendable, Hashable, Codable {
+        public var date: Date
+        /// `debug`, `info`, `notice`, `error`, `fault` or `undefined`.
+        public var level: String
+        public var subsystem: String
+        public var category: String
+        public var message: String
+
+        public init(date: Date, level: String, subsystem: String, category: String, message: String) {
+            self.date = date
+            self.level = level
+            self.subsystem = subsystem
+            self.category = category
+            self.message = message
+        }
+    }
+}

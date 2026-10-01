@@ -3,7 +3,14 @@
 import SwiftUI
 
 struct AdvancedPane: View {
+    /// Drives the Export group; `nil` until `SettingsView` passes it (the export buttons are then disabled).
+    var model: AppModel?
     @Bindable var settings: SettingsModel
+
+    init(model: AppModel? = nil, settings: SettingsModel) {
+        self.model = model
+        self.settings = settings
+    }
 
     var body: some View {
         PaneScaffold(title: "Advanced") {
@@ -38,9 +45,10 @@ struct AdvancedPane: View {
                     SettingsNote(text: note)
                 }
             }
-            SettingsGroup(title: "Export") {
-                ComingSoonRow(label: "Diagnostics", detail: "Export diagnostics… arrives in slice 7")
-                ComingSoonRow(label: "Everything", detail: "Export everything… arrives in slice 7")
+            if let model {
+                ExportGroup(model: model)
+            } else {
+                ExportGroup.Unavailable()
             }
         }
         .task { await settings.loadAdvanced() }
@@ -54,8 +62,63 @@ struct AdvancedPane: View {
     }
 }
 
+/// Settings › Advanced › Export (ADR 0029 §2–4): both exports go through the shell's save panel.
+struct ExportGroup: View {
+    @State private var export: ExportModel
+
+    init(model: AppModel) {
+        _export = State(initialValue: ExportModel(app: model))
+    }
+
+    var body: some View {
+        SettingsGroup(title: "Export") {
+            LabeledRow("Everything") {
+                Button("Export everything…") { Task { await export.exportEverything() } }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(export.isBusy)
+            }
+            LabeledRow("Diagnostics") {
+                Button("Export diagnostics…") { Task { await export.exportDiagnostics() } }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(export.isBusy)
+            }
+            if export.isBusy {
+                SettingsNote(text: "Preparing the file…")
+            } else if let note = export.note {
+                SettingsNote(text: note, tone: export.noteIsError ? .danger : .plain)
+            }
+            SettingsNote(text: Self.explanation)
+        }
+    }
+
+    static let explanation = "Backups and diagnostics never contain credential values. Everything holds your Flows, "
+        + "settings, credential names and tables; diagnostics add this launch's log, your devices and recent run "
+        + "summaries. Read the file before you send it."
+
+    /// The group before `SettingsView` hands the pane its `AppModel`: the rows, disabled.
+    struct Unavailable: View {
+        var body: some View {
+            SettingsGroup(title: "Export") {
+                LabeledRow("Everything") {
+                    Button("Export everything…") {}.buttonStyle(SecondaryButtonStyle()).disabled(true)
+                }
+                LabeledRow("Diagnostics") {
+                    Button("Export diagnostics…") {}.buttonStyle(SecondaryButtonStyle()).disabled(true)
+                }
+                SettingsNote(text: ExportGroup.explanation)
+            }
+        }
+    }
+}
+
 #Preview("Advanced") {
     let model = ShellPreview.model()
-    AdvancedPane(settings: SettingsModel(runtime: model.runtime))
-        .frame(width: 600, height: 560)
+    AdvancedPane(model: model, settings: SettingsModel(runtime: model.runtime))
+        .frame(width: 600, height: 640)
+}
+
+#Preview("Export group") {
+    ExportGroup(model: ShellPreview.model())
+        .padding(DesignTokens.Spacing.sp6)
+        .frame(width: 600)
 }
