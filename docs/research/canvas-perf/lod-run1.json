@@ -1,0 +1,78 @@
+{
+  "edgeCount" : 800,
+  "firstPaint100" : {
+    "edgeCount" : 146,
+    "milliseconds" : 37.693958,
+    "nodeCount" : 100
+  },
+  "firstPaint500" : {
+    "edgeCount" : 800,
+    "milliseconds" : 33.246834,
+    "nodeCount" : 500
+  },
+  "fixture" : "perf-500x800.flow.json",
+  "hitTest" : {
+    "edgeHits" : 1756,
+    "maxMs" : 3.509625,
+    "meanMs" : 0.008002003299999982,
+    "misses" : 6547,
+    "nodeHits" : 1550,
+    "p50Ms" : 0.000375,
+    "p95Ms" : 0.038958,
+    "p99Ms" : 0.068291,
+    "portHits" : 147,
+    "samples" : 10000
+  },
+  "machine" : {
+    "buildConfiguration" : "Release",
+    "chip" : "Apple M2 Pro",
+    "displayMaxFPS" : 120,
+    "displayScale" : 2,
+    "memoryGB" : 16,
+    "model" : "Mac14,10",
+    "osVersion" : "Version 27.0.1 (Build 26A434)"
+  },
+  "nodeCount" : 500,
+  "nodeDrag" : {
+    "achievedFPS" : 120,
+    "durationSeconds" : 2,
+    "frames" : 240,
+    "framesOver60Budget" : 0,
+    "framesOverBudget" : 0,
+    "maxMs" : 8.333333335031057,
+    "meanMs" : 8.333333333333334,
+    "p50Ms" : 8.333333335031057,
+    "p95Ms" : 8.333333335031057,
+    "p99Ms" : 8.333333335031057
+  },
+  "notes" : [
+    "First paint excludes window warm-up (two display-link frames with the empty container)."
+  ],
+  "pan" : {
+    "achievedFPS" : 120,
+    "durationSeconds" : 5,
+    "frames" : 600,
+    "framesOver60Budget" : 0,
+    "framesOverBudget" : 0,
+    "maxMs" : 8.333333335031057,
+    "meanMs" : 8.333333333333334,
+    "p50Ms" : 8.333333335031057,
+    "p95Ms" : 8.333333335031057,
+    "p99Ms" : 8.333333335031057
+  },
+  "recordedAt" : "2026-10-01T00:07:30Z",
+  "renderer" : "layers",
+  "residentMemoryDeltaMB" : 12.140625,
+  "zoom" : {
+    "achievedFPS" : 119.90035381341677,
+    "durationSeconds" : 5.004155375001574,
+    "frames" : 600,
+    "framesOver60Budget" : 0,
+    "framesOverBudget" : 0,
+    "maxMs" : 12.48870833296678,
+    "meanMs" : 8.340258958335957,
+    "p50Ms" : 8.333333335031057,
+    "p95Ms" : 8.333333335031057,
+    "p99Ms" : 8.333333335031057
+  }
+}

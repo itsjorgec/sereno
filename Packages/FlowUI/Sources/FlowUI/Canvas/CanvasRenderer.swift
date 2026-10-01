@@ -1,5 +1,5 @@
-// CanvasRenderer — the one interface both ADR 0015 prototypes implement, so a single harness measures them
-// (PRD §11.11). Catalyst only: UIKit is unavailable to a plain macOS `swift build`, which compiles this file
+// CanvasRenderer — the interface the perf harness drives (PRD §11.11, ADR 0015); `LayerTreeRenderer` is the
+// one implementation. Catalyst only: UIKit is unavailable to a plain macOS `swift build`, which compiles this file
 // to nothing (ADR 0016).
 
 #if canImport(UIKit)
@@ -17,7 +17,7 @@
 
     /// A renderer owns one `UIView` that draws a `CanvasScene` under a `CanvasViewport`.
     ///
-    /// Contract for the prototypes:
+    /// Contract (what the harness measures):
     /// - `init(scene:)` may do all the up-front work it wants (layers, caches, rasterisation); the harness
     ///   measures first paint from the moment before this call to the first frame on screen.
     /// - Setting `viewport` is the pan/zoom path. It is called once per display-link tick during scripted pan
@@ -57,8 +57,7 @@
         }
     }
 
-    /// DESIGN §2.4 colours as `UIColor`, resolved from the same asset catalog `DesignTokens.Colors` uses, so
-    /// both prototypes draw identical pixels.
+    /// DESIGN §2.4 colours as `UIColor`, resolved from the same asset catalog `DesignTokens.Colors` uses.
     public enum CanvasPalette {
         public static let surfaceSunken = color("surfaceSunken", fallback: .systemGroupedBackground)
         public static let surfaceRaised = color("surfaceRaised", fallback: .secondarySystemGroupedBackground)
@@ -69,6 +68,9 @@
         public static let accent = color("accent", fallback: .systemBlue)
         public static let accentSoft = color("accentSoft", fallback: .systemBlue.withAlphaComponent(0.12))
         public static let danger = color("danger", fallback: .systemRed)
+        public static let warning = color("warning", fallback: .systemOrange)
+        public static let surface = color("surface", fallback: .systemBackground)
+        public static let textTertiary = color("textTertiary", fallback: .tertiaryLabel)
         public static let success = color("success", fallback: .systemGreen)
         public static let gridDot = color("gridDot", fallback: .separator)
         public static let edge = color("edge", fallback: .opaqueSeparator)
