@@ -83,6 +83,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Sereno
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
         INFOPLIST_KEY_NSHomeKitUsageDescription: Sereno reads your HomeKit devices to trigger Flows and controls them when a Flow asks it to.
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Sereno uses your location once to fill in the coordinates that sunrise and sunset schedules need.
         INFOPLIST_KEY_UILaunchScreen_Generation: true
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: true
 
