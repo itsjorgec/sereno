@@ -1,17 +1,17 @@
 // EditorDocument+Palette — the document's side of task 6.13: auto-layout as one undoable move, the canvas options
-// persisted under `ui.canvas.options`, and "select and centre" for find. The document has no stored property
-// for these, so the canvas hears about options and centre requests through notifications (`CanvasView` observes
-// them); the options themselves live in `UserDefaults`.
+// persisted under `ui.canvas.options`, and "select and centre" for find. The canvas hears about options and
+// centre requests through the document's observable `canvasOptionsVersion` and `centerRequest` (`CanvasView`
+// tracks them); the options themselves live in `UserDefaults`.
 
 import CoreGraphics
 import FlowEngine
 import Foundation
 
-public extension Notification.Name {
-    /// Posted (object: the `EditorDocument`) when the canvas options changed; `CanvasView` re-reads them.
-    static let canvasOptionsDidChange = Notification.Name("sereno.canvas.optionsDidChange")
-    /// Posted (object: the `EditorDocument`, userInfo `["slug": String]`) to centre the canvas on a node.
-    static let canvasCenterRequest = Notification.Name("sereno.canvas.centerRequest")
+/// A request to centre the canvas on a node; `token` increases with every request so the canvas can tell a new
+/// request from one it already applied, even for the same slug.
+public struct CenterRequest: Sendable, Hashable {
+    public let slug: Slug
+    public let token: Int
 }
 
 /// `CanvasOptions` as stored: the four fields, as JSON.
@@ -61,7 +61,7 @@ public extension EditorDocument {
         if let data = try? JSONEncoder().encode(StoredCanvasOptions(options)) {
             defaults.set(data, forKey: Self.canvasOptionsKey)
         }
-        NotificationCenter.default.post(name: .canvasOptionsDidChange, object: self)
+        canvasOptionsVersion += 1
     }
 
     /// View menu and palette toggles (Show Grid, Snap to Grid, Show Minimap).
@@ -87,6 +87,6 @@ public extension EditorDocument {
     /// Selects `slug` and asks the canvas to centre on it (find results).
     func select(andCenter slug: Slug) {
         setSelection([slug])
-        NotificationCenter.default.post(name: .canvasCenterRequest, object: self, userInfo: ["slug": slug.rawValue])
+        centerRequest = CenterRequest(slug: slug, token: (centerRequest?.token ?? 0) + 1)
     }
 }

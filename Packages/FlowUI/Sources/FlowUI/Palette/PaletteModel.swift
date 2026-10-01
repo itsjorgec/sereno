@@ -11,8 +11,9 @@ import Observation
 @MainActor
 @Observable
 public final class PaletteLauncher {
-    public static let shared = PaletteLauncher()
-
+    /// The palette request used when no Flow is open (⌘K / ⌘⇧F from the Flows list, Devices, Settings). With a
+    /// Flow open the request lives on `EditorDocument.paletteRequest`, which can carry a canvas anchor.
+    public var request: PaletteRequest?
     /// A mode asked for by ⌘F / ⌘⇧F / ⌘K; the overlay applies it when it appears or is already open.
     public var requestedMode: PaletteMode?
     /// The keyboard map sheet (`?`, Help menu).
@@ -53,6 +54,16 @@ public final class PaletteModel {
     public init(mode: PaletteMode, context: PaletteContext = PaletteContext()) {
         self.mode = mode
         self.context = context
+    }
+
+    /// The mode actually shown: Add and Find in Flow need an open Flow, so without one they show ⌘K's list.
+    public var effectiveMode: PaletteMode {
+        PaletteSearch.effectiveMode(mode, context: context)
+    }
+
+    /// "Open a Flow to add actions" when the requested mode needed a Flow and none is open.
+    public var hint: String? {
+        effectiveMode == mode ? nil : PaletteSearch.openFlowHint
     }
 
     public var sections: [PaletteSection] {

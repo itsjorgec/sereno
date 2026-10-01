@@ -18,11 +18,11 @@ import SwiftUI
 
 struct ShellKeyCommands: View {
     let model: AppModel
-    @State private var launcher = PaletteLauncher.shared
 
     var body: some View {
-        ZStack {
-            key("Keyboard Shortcuts", "?", [], enabled: !model.isEditingText) { launcher.isHelpPresented = true }
+        @Bindable var launcher = model.palette
+        return ZStack {
+            key("Keyboard Shortcuts", "?", [], enabled: !model.isEditingText) { model.palette.isHelpPresented = true }
             if let document = model.document, model.selectedSection == .flows {
                 documentKeys(document)
             }
@@ -33,7 +33,7 @@ struct ShellKeyCommands: View {
         .onAppear { MenuActionRelay.shared.install(ShellMenuBindings.make(model: model)) }
         .onDisappear { MenuActionRelay.shared.removeAll() }
         .sheet(isPresented: $launcher.isHelpPresented) {
-            HelpOverlay { launcher.isHelpPresented = false }
+            HelpOverlay { model.palette.isHelpPresented = false }
         }
     }
 

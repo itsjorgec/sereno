@@ -102,6 +102,10 @@ public final class EditorDocument {
     public var paletteRequest: PaletteRequest?
     /// The newest zoom request for the canvas (task 6.2) or the placeholder.
     public private(set) var zoomRequest: ZoomRequest?
+    /// Bumped whenever the canvas options change; the canvas re-reads `canvasOptions` (task 7.6).
+    public internal(set) var canvasOptionsVersion = 0
+    /// The newest "select and centre" request from find; the canvas applies it once it can (task 7.6).
+    public internal(set) var centerRequest: CenterRequest?
     /// Bumped by ↩ on the selection; the inspector (task 6.7) moves focus when it changes.
     public private(set) var inspectorFocusRequest = 0
     /// The canvas view's size in points, reported by whichever canvas is showing; implicit placement uses its
