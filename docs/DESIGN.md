@@ -368,15 +368,20 @@ stub in mockup 01.
   the columns of the tables in `FROM` with type badges, after a column in `WHERE` it offers operators, otherwise
   keywords and SQLite functions; ⌃Space opens it on demand. Schema comes from `PRAGMA table_info`. Saved queries
   and Grafana-style dashboards over these tables are Phase 2 and build on this grid and query surface.
-- **Settings (⌘,):** left tab list (190 pt) — General (launch at login, menu-bar mode, show in Dock, default
-  theme system/light/dark), HomeKit (connection state, home name, last event time, subscription count,
+- **Settings (⌘,):** left tab list (190 pt) — General (Startup: "Launch at login" with an approval note and "Open Login Items…",
+  "Menu-bar mode", "Show in Dock", enabled only while menu-bar mode is on (D-40); Power: "Keep awake", off by
+  default (D-42); default theme system/light/dark; location), HomeKit (connection state, home name, last event time, subscription count,
   reachable/unreachable counts, "Re-subscribe all", "Open System Settings › Privacy & Security › HomeKit"),
   Notifications (permission state, test notification), Webhook server (enabled, bind 127.0.0.1 or 0.0.0.0 with an
-  inline warning for LAN, port default 8642, base URL with copy), Advanced (retention days, size cap, prune now,
-  Export diagnostics…, Export everything…). Credentials moved out of Settings to their own section (see above). Connection state (HomeKit link) and per-device reachability are
-  independent signals.
+  inline warning for LAN, port default 8642, base URL with copy), Advanced (retention days, size cap, prune now; "Export diagnostics…" saves a redacted
+  `sereno.diagnostics` file, "Export everything…" saves a `sereno.backup` file without credential values).
+  Credentials moved out of Settings to their own section (see above). Connection state (HomeKit link) and per-device
+  reachability are independent signals.
+- **Status item (menu-bar mode, D-41):** the app symbol (warning while reconnecting, danger when not authorized or
+  failed) with a menu of a summary line, Open Sereno, Run Flow ▸ (enabled Flows), Settings… and Quit Sereno.
 - **First launch (PRD §3 C4, C5):** HomeKit permission sheet with a denied state that shows the recovery path;
-  "Your Mac is allowed to sleep" banner with "Open Energy settings" and "Don't show again".
+  "Your Mac is allowed to sleep" banner with "Open Energy settings" and "Don't show again"; after a real sleep
+  it adds an evidence line ("Your Mac slept 02:14 → 07:03", D-42), and it hides while Keep awake is on.
 - **Controls:** switches use the accent color (macOS), never green; popups, segmented controls, and sheets
   (440 pt, centered, `scrim` behind) follow macOS System Settings.
 

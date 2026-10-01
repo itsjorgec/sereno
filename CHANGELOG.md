@@ -8,6 +8,42 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — Phase 1 slice 7 (2026-10-01)
+
+- Import (ADR 0029 §1, D-39): File › Import Flow… (⌘⇧I), dropping a `.flow.json` on the Flows list or the
+  canvas, and "Import…" on the empty state open the mapping sheet: devices ranked by type and capabilities,
+  credentials present or missing, a diff and a Replace / Import as copy choice when the slug already exists, and
+  the validation issues (errors block the import). Imported Flows are saved disabled. Files over 10 MB are
+  refused. A `sereno.backup` file is recognised and reported with its Flow count; restoring it is not built yet.
+  Underneath: `FlowDiff` in FlowFormat and `AppRuntime.importFlow(_:replacing:)` (replace keeps the Flow id and
+  bumps the version; a copy gets a unique slug).
+- Export everything (ADR 0029 §2): Settings › Advanced › "Export everything…" writes a `sereno.backup` v1 file
+  with every Flow, the non-secret settings, credential names and kinds, and the rows of your tables. Credential
+  values are never read into it.
+- Export diagnostics (ADR 0029 §3–4): Settings › Advanced › "Export diagnostics…" writes a `sereno.diagnostics`
+  v1 file with app and system info, runtime status, settings (location reduced to set or unset), every Flow, the
+  device list, the last 50 run summaries without payloads, and this launch's `sereno.*` log (at most 10 000
+  entries or 5 MB; earlier launches are not included). Both files pass through `SecretRedactor`; tests assert no
+  credential value survives.
+- Always-on (ADR 0028, D-40–D-42): Settings › General › Startup has "Launch at login" (`SMAppService`, with an
+  approval note and an "Open Login Items…" button), "Menu-bar mode" and "Show in Dock" (needs menu-bar mode on).
+  Menu-bar mode adds a status item whose menu shows a summary line, Open Sereno, Run Flow ▸ (enabled Flows),
+  Settings… and Quit Sereno; the process keeps running with no windows. Settings › General › Power has "Keep
+  awake" (an idle-sleep assertion, off by default). Real sleep and wake notifications now drive the runtime's
+  wake, and the sleep banner shows the last "Your Mac slept 02:14 → 07:03" pair and hides while keep awake is
+  on. The App reaches the bridge through a `HostServices` seam; the bridge protocol grew optional members and a
+  delegate.
+- ⌘K and ⌘⇧F work with no Flow open (Flows, Devices and Commands groups; Actions and find-in-Flow need a Flow).
+- FlowStore: migration v004 adds `meta_user_tables` and `meta_user_table_columns` (declared column types such
+  as `datetime` survive; `UserTableInfo.createdAt`), `RunRepository` pages with a `RunCursor` and filters by
+  several statuses, and `RuntimeEvent.executionStarted` fires when an action starts.
+- Docs: ADR 0028, ADR 0029, D-39 to D-42 (proposed).
+
+### Changed
+
+- `PaletteLauncher.shared` is gone; the palette hangs off `AppModel.palette`. Canvas options and centre requests
+  are `EditorDocument` properties instead of notifications.
+
 ### Added — Phase 1 slice 6 (2026-09-30 → 2026-10-01)
 
 - The UI (ADR 0027), in `FlowUI`: `AppShellView(runtime:)` with toolbar, sidebar (Flows list with search, sort,

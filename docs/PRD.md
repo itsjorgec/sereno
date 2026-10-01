@@ -461,6 +461,7 @@ Sereno/
 - MCP server (local stdio, in-process or sidecar over Unix socket): tools `list_devices`, `list_flows`, `get_flow`, `create_or_update_flow` (takes export JSON, validates, returns diagnostics), `run_flow`, `get_run`, `query_table`. Plus a Claude Code skill/plugin describing the Flow format and action vocabulary.
 - Persisted timers (Delay survives restart), notification action buttons, frames/notes.
 - Exact "Run from here": an engine seam (`RunCoordinator.start(flow:startingAt:event:path:)`) that executes the chosen action first with the original trigger event and the last run's upstream outputs seeded, so history and `{{ }}` references match the real path. MVP re-roots a copy of the Flow at the action instead (decided 2026-09-30; see PLAN slice-6 open items).
+- Restore a backup (`sereno.backup`) through the import sheet with a multi-Flow mapping step; MVP writes backups and recognises them on import.
 - Community library: GitHub-hosted registry of `.flow.json` first; in-app browser later.
 - Saved queries and dashboards over Store tables (charts, simple panels), built on the Data tab's grid and query surface.
 - Home Assistant adapter.
