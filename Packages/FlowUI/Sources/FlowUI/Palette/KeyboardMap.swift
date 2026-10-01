@@ -46,6 +46,7 @@ public enum KeyboardMap {
             plain("Space+drag", "Pan"),
             plain("⌥+drag node", "Ignore snap"),
             plain("⌥+drag port", "New connected node via palette"),
+            entry(.importFlow, "Import Flow"),
             entry(.exportFlow, "Export Flow"),
             entry(.settings, "Settings"),
             Entry(keys: "? / ⌘?", action: "Show this keyboard map", command: .keyboardShortcuts),

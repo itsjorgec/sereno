@@ -49,6 +49,7 @@ public struct AppShellView: View {
         .overlay { palette }
         .overlay(alignment: .bottom) { toast }
         .background(ShellKeyCommands(model: model))
+        .importSlot(model: model)
         .sheet(isPresented: $model.showsHomeKitPermission) {
             FirstLaunchView { model.homeKitSheetDismissed = true }
         }
@@ -178,11 +179,16 @@ public struct AppShellView: View {
                 message: "Choose a Flow in the sidebar, or create one."
             )
             .frame(maxHeight: DesignTokens.Metrics.rowHeight * 6)
-            Button("New Flow") { Task { await model.createFlow() } }
-                .buttonStyle(PrimaryButtonStyle())
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                Button("New Flow") { Task { await model.createFlow() } }
+                    .buttonStyle(PrimaryButtonStyle())
+                Button("Import…") { model.requestImport() }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DesignTokens.Colors.surface)
+        .dropDestination(for: URL.self) { urls, _ in model.importDropped(urls) }
     }
 
     // MARK: Overlays

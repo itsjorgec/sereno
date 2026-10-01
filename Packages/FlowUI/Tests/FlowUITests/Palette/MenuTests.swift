@@ -13,7 +13,7 @@ struct MenuModelTests {
         (.toggleEnabled, "⌘E"), (.toggleDrawer, "⌘J"), (.toggleSidebar, "⌘1"), (.toggleInspector, "⌘2"),
         (.findInFlow, "⌘F"), (.findAcrossFlows, "⌘⇧F"), (.rename, "⌘L"), (.duplicate, "⌘D"),
         (.zoomIn, "⌘+"), (.zoomOut, "⌘−"), (.fit, "⌘0"), (.actualSize, "⌘⇧0"), (.autoLayout, "⇧⌥L"),
-        (.exportFlow, "⌘⇧E"), (.settings, "⌘,"),
+        (.importFlow, "⌘⇧I"), (.exportFlow, "⌘⇧E"), (.settings, "⌘,"),
     ]
 
     @Test("every DESIGN §7 menu shortcut is carried by exactly one menu item", arguments: expected.map(\.1))
@@ -52,7 +52,7 @@ struct MenuModelTests {
                 }
             }
         }
-        #expect(commands(MenuModel.file).starts(with: [.newFlow, .save, .exportFlow]))
+        #expect(commands(MenuModel.file).starts(with: [.newFlow, .save, .importFlow, .exportFlow]))
         #expect(commands(MenuModel.edit) == [.duplicate, .rename, .toggleEnabled])
         #expect(commands(MenuModel.flow).starts(with: [.runFlow, .testAction, .autoLayout, .setAsReturn]))
         #expect(commands(MenuModel.view).contains(.toggleMinimap))

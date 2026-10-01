@@ -52,7 +52,7 @@ public struct KeyShortcut: Sendable, Hashable {
 /// A command the menu bar offers. The shortcut is the DESIGN §7 binding; `routing` says who runs it.
 public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
     /// File
-    case newFlow, save, exportFlow, closeFlow
+    case newFlow, save, importFlow, exportFlow, closeFlow
     /// Edit
     case duplicate, rename, toggleEnabled
     /// Flow
@@ -83,6 +83,7 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         switch self {
         case .newFlow: "New Flow"
         case .save: "Save"
+        case .importFlow: "Import Flow…"
         case .exportFlow: "Export Flow…"
         case .closeFlow: "Close Flow"
         case .duplicate: "Duplicate"
@@ -118,6 +119,7 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         switch self {
         case .newFlow: KeyShortcut("n")
         case .save: KeyShortcut("s")
+        case .importFlow: KeyShortcut("i", [.command, .shift])
         case .exportFlow: KeyShortcut("e", [.command, .shift])
         case .duplicate: KeyShortcut("d")
         case .rename: KeyShortcut("l")
@@ -174,7 +176,8 @@ public enum MenuModel {
     }
 
     public static let file = Menu(title: "File", items: [
-        .command(.newFlow), .command(.save), .command(.exportFlow), .separator, .command(.closeFlow),
+        .command(.newFlow), .command(.save), .command(.importFlow), .command(.exportFlow), .separator,
+        .command(.closeFlow),
     ])
 
     public static let edit = Menu(title: "Edit", items: [

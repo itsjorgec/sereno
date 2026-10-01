@@ -37,6 +37,7 @@ enum ShellMenuBindings {
         always(.toggleDrawer) { model.toggleDrawer() }
         always(.keyboardShortcuts) { launcher.isHelpPresented = true }
         bindings[.closeFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: { model.open(nil) })
+        always(.importFlow) { model.requestImport() }
         bindings[.exportFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: {
             if let id = model.document?.flow.id {
                 Task { await model.requestExport(id) }
