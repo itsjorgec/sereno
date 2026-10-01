@@ -1,6 +1,6 @@
 // RuntimeHost.swift — the app's owner of AppRuntime (PRD §5.2, ADR 0026 §6): builds it with the HomeKit
-// adapter, starts it at launch, forwards wake and clock changes, and runs the `--run-fixture` and
-// `--runtime-console` launch modes.
+// adapter, starts it at launch, forwards clock changes (and a stand-in wake when the macOSBridge is missing),
+// feeds the status item (D-41), and runs the `--run-fixture` and `--runtime-console` launch modes.
 
 import DeviceKit
 import FlowEngine
@@ -82,19 +82,26 @@ final class RuntimeHost {
     private let notificationPresenter = ForegroundNotificationPresenter()
     private var observers: [any NSObjectProtocol] = []
     private var consoleTask: Task<Void, Never>?
+    private var statusItemTask: Task<Void, Never>?
+    /// The loaded macOSBridge: its did-wake replaces the `didBecomeActive` stand-in, and it shows the status item.
+    private let bridge: (any MacBridgeProtocol)?
 
     /// Builds the host for this launch, or returns `nil` in a probe/perf mode.
-    static func launch(arguments: [String] = CommandLine.arguments) -> RuntimeHost? {
+    static func launch(
+        arguments: [String] = CommandLine.arguments,
+        bridge: (any MacBridgeProtocol)? = nil
+    ) -> RuntimeHost? {
         let launch = RuntimeLaunch.parse(arguments)
         guard !launch.suppressed else { return nil }
-        let host = RuntimeHost(launch: launch)
+        let host = RuntimeHost(launch: launch, bridge: bridge)
         shared = host
         host.start()
         return host
     }
 
-    private init(launch: RuntimeLaunch) {
+    private init(launch: RuntimeLaunch, bridge: (any MacBridgeProtocol)?) {
         self.launch = launch
+        self.bridge = bridge
         let service = (Bundle.main.bundleIdentifier ?? "sereno") + ".credentials"
         let makeSecrets: @Sendable (AppDatabase) -> any SecretStore = { database in
             KeychainSecretStore(service: service, database: database)
@@ -127,6 +134,7 @@ final class RuntimeHost {
         UNUserNotificationCenter.current().delegate = notificationPresenter
         observeWakeAndClock()
         observer.start()
+        feedStatusItem()
         let runtime = runtime
         let launch = launch
         let started = Task {
@@ -146,6 +154,7 @@ final class RuntimeHost {
     /// Stops the runtime before the process exits (ADR 0026 §6 `stop()`).
     func stop() async {
         consoleTask?.cancel()
+        statusItemTask?.cancel()
         observer.stop()
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
@@ -154,17 +163,68 @@ final class RuntimeHost {
         await runtime.stop()
     }
 
-    /// Catalyst has no `NSWorkspace.didWakeNotification`: becoming active stands in for a wake until the
-    /// macOSBridge forwards the real one (slice 7). System clock and time zone changes are Foundation's.
+    /// A `runtime:` console line when the launch asked for the console (`--runtime-console`).
+    func console(_ line: String) {
+        if launch.console {
+            RuntimeConsole.write(line)
+        }
+    }
+
+    /// Catalyst has no `NSWorkspace.didWakeNotification`: the macOSBridge forwards the real one to
+    /// `SerenoHostServices` (ADR 0028 §4), and only without the bridge does becoming active stand in for a wake.
+    /// System clock and time zone changes are Foundation's.
     private func observeWakeAndClock() {
-        let names: [Notification.Name] = [
-            UIApplication.didBecomeActiveNotification, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange,
-        ]
+        var names: [Notification.Name] = [.NSSystemClockDidChange, .NSSystemTimeZoneDidChange]
+        if bridge == nil {
+            names.append(UIApplication.didBecomeActiveNotification)
+        }
+        console("host wake source=\(bridge == nil ? "didBecomeActive (no bridge)" : "macOSBridge didWake")")
         let runtime = runtime
         for name in names {
             observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
                 Task { await runtime.wake() }
             })
+        }
+    }
+
+    // MARK: - Status item (D-41)
+
+    /// Every 2 s: the summary line and icon state from the observer's snapshot, and the enabled Flows for
+    /// "Run Flow ▸"; the bridge is called only when either changed.
+    private func feedStatusItem() {
+        guard let bridge,
+              bridge.responds(to: #selector(MacBridgeProtocol.setStatusSummary(_:state:))) else { return }
+        let observer = observer
+        let runtime = runtime
+        statusItemTask = Task {
+            var lastSummary: StatusItemSummary?
+            var lastFlows: [[String: String]]?
+            while !Task.isCancelled {
+                let summary = StatusItemSummary(status: observer.status, now: Date())
+                if summary != lastSummary {
+                    bridge.setStatusSummary?(summary.text, state: summary.state)
+                    lastSummary = summary
+                }
+                if let flows = await Self.runnableFlows(of: runtime), flows != lastFlows {
+                    bridge.setRunnableFlows?(flows)
+                    lastFlows = flows
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    /// The enabled Flows by name, as the bridge's `[["id", "name"]]`; `nil` while the store is not open.
+    private static func runnableFlows(of runtime: AppRuntime) async -> [[String: String]]? {
+        guard let repository = await runtime.flowRepository else { return nil }
+        do {
+            return try await repository.allFlows()
+                .filter(\.enabled)
+                .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+                .map { ["id": $0.id.description, "name": $0.name] }
+        } catch {
+            logger.error("status item: could not read the Flows: \(error, privacy: .public)")
+            return nil
         }
     }
 
@@ -200,6 +260,58 @@ final class RuntimeHost {
             RuntimeConsole.write("fixture loaded flow=\(flow.slug) version=\(flow.version) enabled=\(flow.enabled)")
         } catch {
             RuntimeConsole.write("error: fixture \(url.lastPathComponent) did not load: \(error)")
+        }
+    }
+}
+
+/// The status-item menu's first line and icon state (D-41): "Running · 5 Flows enabled · last run 2 min ago".
+struct StatusItemSummary: Equatable {
+    var text: String
+    /// `"ok"`, `"warning"` (a backend connecting or reconnecting) or `"danger"` (failed, not authorized).
+    var state: String
+
+    init(status: RuntimeStatus, now: Date) {
+        let stateText = switch status.state {
+        case .starting: "Starting…"
+        case .running: "Running"
+        case .stopped: "Stopped"
+        case .failed: "Failed"
+        }
+        var parts = [stateText]
+        if status.state == .running {
+            let count = status.enabledFlowCount
+            parts.append("\(count) \(count == 1 ? "Flow" : "Flows") enabled")
+            parts.append(status.lastRun.map { "last run \(Self.ago($0.at, now: now))" } ?? "no runs yet")
+        }
+        text = parts.joined(separator: " · ")
+        state = Self.state(of: status)
+    }
+
+    private static func state(of status: RuntimeStatus) -> String {
+        if case .failed = status.state {
+            return "danger"
+        }
+        let backends = Array(status.backendStates.values) + (status.homeKitHealth.map { [$0.state] } ?? [])
+        if backends.contains(.notAuthorized) {
+            return "danger"
+        }
+        if case .denied = status.homeKitHealth?.authorization {
+            return "danger"
+        }
+        if backends.contains(where: { $0 == .connecting || $0 == .reconnecting }) {
+            return "warning"
+        }
+        return "ok"
+    }
+
+    /// "just now", "2 min ago", "3 h ago", "4 d ago".
+    static func ago(_ date: Date, now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(date)))
+        switch seconds {
+        case ..<60: return "just now"
+        case ..<3600: return "\(seconds / 60) min ago"
+        case ..<86400: return "\(seconds / 3600) h ago"
+        default: return "\(seconds / 86400) d ago"
         }
     }
 }

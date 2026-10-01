@@ -3,7 +3,8 @@
 // Phase 1 skeleton: bring up a window, load the AppKit bridge, and record enough
 // launch facts to prove the two platform constraints that matter — that we run
 // with the `.mac` idiom, and that macOSBridge.bundle loads inside this process.
-// The app delegate also starts the AppRuntime (RuntimeHost.swift, ADR 0026 §6).
+// The app delegate also applies the host preferences (HostServices.swift, ADR 0028) and starts the AppRuntime
+// (RuntimeHost.swift, ADR 0026 §6), both before the first scene appears.
 
 import FlowUI
 import HomeKitAdapter
@@ -67,9 +68,11 @@ final class LaunchDiagnostics {
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     private static let logger = Logger(subsystem: "sereno.app", category: "launch")
 
-    /// Held for the process lifetime: Phase 1 step 7 gives the bridge an
-    /// NSStatusItem, which must outlive this method.
+    /// Held for the process lifetime: the bridge owns the NSStatusItem and the power assertion.
     private var bridge: (any MacBridgeProtocol)?
+
+    /// Login item, menu-bar mode, Dock icon, keep-awake; the bridge's delegate (ADR 0028 §2).
+    private var hostServices: SerenoHostServices?
 
     /// The running system; `nil` in the `--homekit-probe` and `--perf-canvas` modes (ADR 0026 §6).
     private var runtimeHost: RuntimeHost?
@@ -84,7 +87,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         let summary = "idiom=\(diagnostics.idiom) interface=\(diagnostics.catalystInterface) "
             + "bridgeLoaded=\(diagnostics.bridgeLoaded)"
         Self.logger.notice("launch \(summary, privacy: .public)")
-        runtimeHost = RuntimeHost.launch()
+        let services = SerenoHostServices.launch(bridge: bridge)
+        hostServices = services
+        runtimeHost = RuntimeHost.launch(bridge: bridge)
+        services.runtimeHost = runtimeHost
+        runtimeHost?.console("host \(SerenoHostServices.describe(services.status))")
         return true
     }
 
