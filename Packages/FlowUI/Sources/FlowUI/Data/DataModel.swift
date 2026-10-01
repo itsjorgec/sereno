@@ -243,7 +243,7 @@ final class DataModel {
         case .rows: compare(lhs.info.rowCount, rhs.info.rowCount)
         case .size: compare(lhs.info.sizeBytes ?? 0, rhs.info.sizeBytes ?? 0)
         case .lastWrite: compare(lhs.lastWriteAt ?? distant, rhs.lastWriteAt ?? distant)
-        case .created: compare(lhs.createdAt ?? distant, rhs.createdAt ?? distant)
+        case .created: compare(lhs.tableCreatedAt ?? distant, rhs.tableCreatedAt ?? distant)
         case .writtenBy: compare(writers[lhs.name]?.first ?? "", writers[rhs.name]?.first ?? "")
         }
     }
@@ -542,5 +542,13 @@ final class DataModel {
     private func fail(_ error: any Error, doing what: String) {
         Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
         errorMessage = "Could not \(what): \(error)"
+    }
+}
+
+extension UserTableSummary {
+    /// The overview's "Created": the creation time kept in `meta_user_tables` (tables that predate v004 carry
+    /// the migration time), else the oldest row's `created_at`; `nil` (shown as "—") when neither exists.
+    var tableCreatedAt: Date? {
+        info.createdAt ?? createdAt
     }
 }
