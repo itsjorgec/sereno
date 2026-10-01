@@ -1,12 +1,29 @@
-// DataSection — the main-area slot for the Data sidebar section (DESIGN §10). Wave-2 task owns this file and
-// replaces the placeholder body with the real view; AppShellView never changes for it.
+// DataSection — the main-area slot for the Data sidebar section (DESIGN §10): hosts the Data tab (task 6.11);
+// the model reloads from the store each time the section appears.
 
 import SwiftUI
 
 struct DataSection: View {
     let model: AppModel
+    @State private var data: DataModel?
 
     var body: some View {
-        SectionPlaceholder(section: .data)
+        Group {
+            if let data {
+                DataView(model: data, flows: model.currentFlows)
+            } else {
+                Color.clear
+            }
+        }
+        .onAppear {
+            if data == nil {
+                data = DataModel(runtime: model.runtime)
+            }
+        }
     }
+}
+
+#Preview("Data section") {
+    DataSection(model: ShellPreview.model())
+        .frame(width: ShellMetrics.minimumWindow.width, height: ShellMetrics.minimumWindow.height)
 }

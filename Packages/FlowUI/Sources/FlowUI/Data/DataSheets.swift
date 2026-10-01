@@ -1,0 +1,413 @@
+// DataSheets — the Data tab's sheets (DESIGN §10, §2.2 `sheet.w` 440 pt): New table…, Import preview, Rename,
+// Delete table / Delete rows confirmations, and the row-detail sheet (JSONViewer with Copy JSON).
+
+import FlowEngine
+import FlowStore
+import SwiftUI
+
+struct DataSheetView: View {
+    @Bindable var model: DataModel
+    let sheet: DataSheet
+
+    var body: some View {
+        Group {
+            switch sheet {
+            case .newTable: DataNewTableSheet(model: model)
+            case .importPreview: DataImportSheet(model: model)
+            case let .rename(name): DataRenameSheet(model: model, name: name)
+            case let .deleteTable(name): DataDeleteTableSheet(model: model, name: name)
+            case .deleteRows: DataDeleteRowsSheet(model: model)
+            case let .rowDetail(id): DataRowDetailSheet(model: model, rowID: id)
+            }
+        }
+        .background(DesignTokens.Colors.surface)
+        .presentationSizing(.fitted)
+    }
+}
+
+/// Sheet chrome: title, body, Cancel + primary/destructive action (mockup 04 `.sheet`).
+struct DataSheetFrame<Content: View>: View {
+    let title: String
+    var confirmTitle: String
+    var isDestructive = false
+    var canConfirm = true
+    var width: CGFloat = DesignTokens.Metrics.sheetWidth
+    var onConfirm: () async -> Void
+    @ViewBuilder var content: () -> Content
+    @Environment(\.dismiss) private var dismiss
+    @State private var working = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
+            Text(title)
+                .font(DesignTokens.Typography.panelTitle)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+            content()
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                Spacer()
+                SecondaryButton("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button(confirmTitle, role: isDestructive ? .destructive : nil) {
+                    working = true
+                    Task {
+                        await onConfirm()
+                        working = false
+                    }
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .keyboardShortcut(.defaultAction)
+                .disabled(!canConfirm || working)
+            }
+        }
+        .padding(DesignTokens.Spacing.sp5)
+        .frame(width: width)
+    }
+}
+
+// MARK: - New table
+
+struct DataNewTableSheet: View {
+    let model: DataModel
+    @State private var name = ""
+    @State private var columns: [DraftColumn] = []
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    struct DraftColumn: Identifiable, Hashable {
+        let id = UUID()
+        var name = ""
+        var type: ColumnType = .text
+    }
+
+    private var nameProblem: String? {
+        if name.isEmpty {
+            return nil
+        }
+        if !SQLIdentifier.isValid(name) {
+            return "Use lower-case letters, digits and _; start with a letter."
+        }
+        if model.summaries.contains(where: { $0.name == name }) {
+            return "A table named “\(name)” already exists."
+        }
+        return nil
+    }
+
+    var body: some View {
+        DataSheetFrame(
+            title: "New table", confirmTitle: "Create",
+            canConfirm: !name.isEmpty && nameProblem == nil && columns.allSatisfy { SQLIdentifier.isValid($0.name) }
+        ) {
+            do {
+                try await model.createTable(name, columns: columns.map { DeclaredColumn(name: $0.name, type: $0.type) })
+                dismiss()
+            } catch {
+                self.error = String(describing: error)
+            }
+        } content: {
+            LabeledRow("Name") {
+                TextField("readings", text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+            }
+            if let nameProblem {
+                FieldMessageText(text: nameProblem)
+            }
+            DataPopoverTitle("Columns")
+            Text("Each column is computed from a key in data and indexed. json keeps a key nested; every key can be "
+                + "promoted later.")
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            ForEach($columns) { $column in
+                HStack(spacing: DesignTokens.Spacing.sp2) {
+                    TextField("column", text: $column.name)
+                        .textFieldStyle(.roundedBorder)
+                        .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+                    PopupButton(
+                        selection: Binding(get: { column.type }, set: {
+                            if let type = $0 {
+                                column.type = type
+                            }
+                        }),
+                        items: ColumnType.allCases.map { PopupItem($0, title: $0.rawValue) },
+                        accessibilityLabel: "Type of \(column.name)"
+                    )
+                    .frame(width: DesignTokens.Metrics.rowHeight * 4)
+                    IconButton(systemImage: "minus.circle", label: "Remove \(column.name)", density: .dense) {
+                        columns.removeAll { $0.id == column.id }
+                    }
+                }
+            }
+            TextButton("Add column", systemImage: "plus") { columns.append(DraftColumn()) }
+            if let error {
+                FieldMessageText(text: error)
+            }
+        }
+    }
+}
+
+// MARK: - Import
+
+struct DataImportSheet: View {
+    @Bindable var model: DataModel
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        DataSheetFrame(
+            title: "Import rows", confirmTitle: "Import",
+            canConfirm: SQLIdentifier.isValid(model.importTableName) && model.importPreview?.sourceRows
+                .isEmpty == false,
+            width: DesignTokens.Metrics.sheetWidth * 2
+        ) {
+            do {
+                if let result = try await model.commitImport() {
+                    model.errorMessage = nil
+                    dismiss()
+                    if !result.createdTable || model.openTable == nil {
+                        await model.open(model.importTableName)
+                    }
+                }
+            } catch {
+                self.error = String(describing: error)
+            }
+        } content: {
+            LabeledRow("Table") {
+                TextField("table", text: $model.importTableName)
+                    .textFieldStyle(.roundedBorder)
+                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+            }
+            Text(summary)
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let preview = model.importPreview {
+                previewGrid(preview)
+            }
+            if let error {
+                FieldMessageText(text: error)
+            }
+        }
+    }
+
+    private var summary: String {
+        guard let preview = model.importPreview else { return "" }
+        let rows = preview.sourceRows.count == 1 ? "1 row" : "\(DataFormat.count(preview.sourceRows.count)) rows"
+        var text = model.importAppends
+            ? "\(rows) will be appended to “\(model.importTableName)”; its columns stay as they are."
+            : "\(rows) will go into a new table with the columns below. Change a type if the guess is wrong."
+        if !preview.skippedColumns.isEmpty {
+            text += " Skipped: \(preview.skippedColumns.joined(separator: ", "))."
+        }
+        return text
+    }
+
+    private func previewGrid(_ preview: ImportPreview) -> some View {
+        let rows = Array(preview.typedRows.prefix(DataMetrics.importPreviewRows))
+        return ScrollView([.horizontal, .vertical]) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 0) {
+                    ForEach(preview.columns.indices, id: \.self) { index in
+                        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                            Text(preview.columns[index].name)
+                                .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM).weight(.semibold))
+                            PopupButton(
+                                selection: Binding(
+                                    get: { model.importPreview?.columns[index].type },
+                                    set: {
+                                        if let type = $0 {
+                                            model.importPreview?.columns[index].type = type
+                                        }
+                                    }
+                                ),
+                                items: ColumnType.allCases.map { PopupItem($0, title: $0.rawValue) },
+                                accessibilityLabel: "Type of \(preview.columns[index].name)"
+                            )
+                            .disabled(model.importAppends)
+                        }
+                        .padding(DesignTokens.Spacing.sp1)
+                        .frame(width: DataMetrics.defaultWidth(for: .text, name: ""), alignment: .leading)
+                    }
+                }
+                .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
+                ForEach(rows.indices, id: \.self) { row in
+                    HStack(spacing: 0) {
+                        ForEach(preview.columns) { column in
+                            Text(DataFormat.cellText(rows[row][column.name] ?? .null))
+                                .font(DesignTokens.Typography.mono(DataMetrics.monoSize))
+                                .foregroundStyle(rows[row][column.name] == nil
+                                    ? DesignTokens.Colors.textTertiary : DesignTokens.Colors.textPrimary)
+                                .lineLimit(1)
+                                .padding(.horizontal, DesignTokens.Spacing.sp1)
+                                .padding(.vertical, DataDensity.compact.verticalPadding)
+                                .frame(width: DataMetrics.defaultWidth(for: .text, name: ""), alignment: .leading)
+                        }
+                    }
+                    .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
+                }
+            }
+        }
+        .frame(maxHeight: DesignTokens.Metrics.sheetWidth * 0.8)
+        .background(DesignTokens.Colors.surfaceSunken, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
+    }
+}
+
+// MARK: - Rename, delete
+
+struct DataRenameSheet: View {
+    let model: DataModel
+    let name: String
+    @State private var newName: String
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    init(model: DataModel, name: String) {
+        self.model = model
+        self.name = name
+        _newName = State(initialValue: name)
+    }
+
+    var body: some View {
+        DataSheetFrame(
+            title: "Rename “\(name)”", confirmTitle: "Rename",
+            canConfirm: SQLIdentifier.isValid(newName) && newName != name
+        ) {
+            do {
+                try await model.renameTable(name, to: newName)
+                dismiss()
+            } catch {
+                self.error = String(describing: error)
+            }
+        } content: {
+            LabeledRow("Name") {
+                TextField("name", text: $newName)
+                    .textFieldStyle(.roundedBorder)
+                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+            }
+            DataWritersWarning(
+                writers: model.writers[name] ?? [],
+                verb: "write",
+                consequence:
+                "Their next write creates a new “\(name)” table unless you change their Store action too."
+            )
+            if let error {
+                FieldMessageText(text: error)
+            }
+        }
+    }
+}
+
+struct DataDeleteTableSheet: View {
+    let model: DataModel
+    let name: String
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let rows = model.summaries.first { $0.name == name }?.info.rowCount ?? 0
+        DataSheetFrame(title: "Delete “\(name)”?", confirmTitle: "Delete", isDestructive: true) {
+            do {
+                try await model.dropTable(name)
+                dismiss()
+            } catch {
+                self.error = String(describing: error)
+            }
+        } content: {
+            Text("The table and its \(DataFormat.count(rows)) rows are removed. This cannot be undone.")
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            DataWritersWarning(
+                writers: model.writers[name] ?? [],
+                verb: "write",
+                consequence:
+                "Their next write creates the table again, empty."
+            )
+            if let error {
+                FieldMessageText(text: error)
+            }
+        }
+    }
+}
+
+struct DataDeleteRowsSheet: View {
+    let model: DataModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let count = model.selection.count
+        DataSheetFrame(
+            title: count == 1 ? "Delete 1 row?" : "Delete \(count) rows?", confirmTitle: "Delete",
+            isDestructive: true, canConfirm: count > 0
+        ) {
+            await model.deleteSelectedRows()
+            dismiss()
+        } content: {
+            Text("The selected rows are removed from “\(model.openTable ?? "")”. This cannot be undone.")
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// "N Flows write to this table" (warning tint), listing the Store actions.
+struct DataWritersWarning: View {
+    let writers: [String]
+    let verb: String
+    let consequence: String
+
+    var body: some View {
+        if !writers.isEmpty {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                Text(writers
+                    .count == 1 ? "1 Store action \(verb)s to this table:" :
+                    "\(writers.count) Store actions \(verb) to this table:")
+                    .font(DesignTokens.Typography.subtitle.weight(.semibold))
+                Text(writers.joined(separator: ", "))
+                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                Text(consequence)
+                    .font(DesignTokens.Typography.subtitle)
+            }
+            .foregroundStyle(DesignTokens.Colors.textPrimary)
+            .padding(DesignTokens.Spacing.sp2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                DesignTokens.Colors.warningSoft,
+                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+            )
+        }
+    }
+}
+
+// MARK: - Row detail
+
+struct DataRowDetailSheet: View {
+    let model: DataModel
+    let rowID: Int64
+    @Environment(\.dismiss) private var dismiss
+    @Environment(ToastCenter.self) private var toasts: ToastCenter?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
+            HStack {
+                Text("Row \(rowID)")
+                    .font(DesignTokens.Typography.panelTitle)
+                Text(model.openTable ?? "")
+                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                Spacer()
+                IconButton(systemImage: "xmark", label: "Close") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            JSONViewer(
+                value: model.rowObject(id: rowID) ?? .null,
+                emptyText: "This row is no longer on the page.",
+                onCopyJSON: { toasts?.show(CopyJSON.toastMessage) }
+            )
+            .frame(minHeight: DesignTokens.Metrics.sheetWidth * 0.6, maxHeight: DesignTokens.Metrics.sheetWidth * 1.2)
+        }
+        .padding(DesignTokens.Spacing.sp5)
+        .frame(width: DesignTokens.Metrics.sheetWidth * 1.4)
+    }
+}

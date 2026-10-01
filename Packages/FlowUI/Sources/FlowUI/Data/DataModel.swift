@@ -1,0 +1,546 @@
+// DataModel — the Data tab's state (DESIGN §10, D-33): the overview, the open table's grid, selection, query mode
+// with history, and import. Every read and write goes through FlowStore's `UserTables`; FlowUI never sees SQL
+// beyond the user's own query text (ADR 0027 §3).
+
+import FlowEngine
+import FlowServices
+import FlowStore
+import Foundation
+import Observation
+import os
+
+/// The overview's sortable columns (DESIGN §10 "Name · Rows · Size · Last write · Created · Written by").
+enum OverviewColumn: String, CaseIterable, Sendable, Hashable {
+    case name, rows, size, lastWrite, created, writtenBy
+
+    var title: String {
+        switch self {
+        case .name: "Name"
+        case .rows: "Rows"
+        case .size: "Size"
+        case .lastWrite: "Last write"
+        case .created: "Created"
+        case .writtenBy: "Written by"
+        }
+    }
+}
+
+/// The sheet the Data tab presents (DESIGN §10: every destructive step behind a confirm sheet).
+enum DataSheet: Identifiable, Hashable {
+    case newTable
+    case importPreview
+    case rename(String)
+    case deleteTable(String)
+    case deleteRows
+    case rowDetail(Int64)
+
+    var id: String {
+        switch self {
+        case .newTable: "new"
+        case .importPreview: "import"
+        case let .rename(name): "rename:\(name)"
+        case let .deleteTable(name): "delete:\(name)"
+        case .deleteRows: "deleteRows"
+        case let .rowDetail(id): "row:\(id)"
+        }
+    }
+}
+
+/// An export waiting for the save panel.
+struct DataExport: Equatable {
+    var data: Data
+    var filename: String
+    var format: DataExportFormat
+}
+
+/// What the grid shows: a page of the open table, or a query result.
+struct GridContent: Equatable {
+    var columns: [GridColumn]
+    /// One per row; `rowIDs[i]` is the table `id` (`nil` for query rows).
+    var rowIDs: [Int64?]
+    var values: [[JSONValue]]
+
+    static let empty = GridContent(columns: [], rowIDs: [], values: [])
+}
+
+@MainActor
+@Observable
+final class DataModel {
+    static let logger = Logger(subsystem: "sereno.ui", category: "data")
+    static let historyLimit = 10
+
+    // MARK: Overview
+
+    private(set) var summaries: [UserTableSummary] = []
+    var overviewSearch = ""
+    var overviewSort = RowSort(column: OverviewColumn.name.rawValue)
+    /// Table → `flow/action` slugs of the Store actions writing it.
+    private(set) var writers: [String: [String]] = [:]
+    private(set) var isAvailable = false
+
+    // MARK: Table
+
+    private(set) var openTable: String?
+    private(set) var columns: [ColumnInfo] = []
+    private(set) var page: RowPage?
+    var grid = GridState()
+    var selection: Set<Int64> = []
+    /// Expanded JSON cells, as `rowKey:column`.
+    var expandedCells: Set<String> = []
+    /// The last failure, shown inline in the current view.
+    var errorMessage: String?
+
+    // MARK: Query mode
+
+    var isQueryMode = false
+    var queryText = ""
+    private(set) var queryResult: QueryResult?
+    private(set) var queryError: QueryError?
+    private(set) var isRunningQuery = false
+    private(set) var history: [String]
+    let autocomplete = SQLAutocompleteModel()
+
+    // MARK: Presentation
+
+    var sheet: DataSheet?
+    var pendingExport: DataExport?
+    var isImporting = false
+    /// A Data text field has focus: the grid's ⌘C, ↩ and ⌫ stand down.
+    var isEditingText = false
+
+    // MARK: Import
+
+    var importPreview: ImportPreview?
+    var importTableName = ""
+
+    @ObservationIgnored private var tables: UserTables?
+    @ObservationIgnored private let runtime: AppRuntime?
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored let now: @MainActor () -> Date
+    @ObservationIgnored private var eventTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+
+    enum Keys {
+        static let history = "ui.data.queryHistory"
+        static let density = "ui.data.density"
+        static let pageSize = "ui.data.pageSize"
+    }
+
+    init(
+        runtime: AppRuntime?,
+        tables: UserTables? = nil,
+        defaults: UserDefaults = .standard,
+        now: @escaping @MainActor () -> Date = { Date() }
+    ) {
+        self.runtime = runtime
+        self.tables = tables
+        self.defaults = defaults
+        self.now = now
+        history = defaults.stringArray(forKey: Keys.history) ?? []
+        grid.density = defaults.string(forKey: Keys.density).flatMap(DataDensity.init(rawValue:)) ?? .compact
+        let size = defaults.integer(forKey: Keys.pageSize)
+        grid.pageSize = GridState.pageSizes.contains(size) ? size : GridState.pageSizes[0]
+    }
+
+    // MARK: - Lifecycle
+
+    /// Resolves the tables (waiting for the runtime to run), loads the overview and follows Store writes.
+    func start() async {
+        while tables == nil, let runtime, !Task.isCancelled {
+            tables = await runtime.userTables
+            if tables == nil {
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        isAvailable = tables != nil
+        await reloadOverview()
+        if let runtime, eventTask == nil {
+            let stream = runtime.events()
+            eventTask = Task { [weak self] in
+                for await event in stream where Self.isStoreWrite(event) {
+                    self?.scheduleRefresh()
+                }
+            }
+        }
+    }
+
+    func stop() {
+        eventTask?.cancel()
+        eventTask = nil
+        refreshTask?.cancel()
+    }
+
+    /// A finished Store action wrote a row: the overview and the open page may be stale.
+    nonisolated static func isStoreWrite(_ event: RuntimeEvent) -> Bool {
+        if case let .executionFinished(execution, _) = event {
+            return execution.actionType == .store && execution.status == .succeeded
+        }
+        return false
+    }
+
+    /// Coalesces bursts of Store writes into one refresh 300 ms after the last.
+    func scheduleRefresh() {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            await self?.refresh()
+        }
+    }
+
+    /// Reloads the overview and, outside query mode, the open page.
+    func refresh() async {
+        await reloadOverview()
+        if openTable != nil, !isQueryMode {
+            await reloadPage()
+        }
+    }
+
+    // MARK: - Overview
+
+    func reloadOverview() async {
+        guard let tables else { return }
+        do {
+            summaries = try await tables.overview()
+            await rebuildSchema()
+        } catch {
+            fail(error, doing: "load the tables")
+        }
+    }
+
+    func updateWriters(flows: [Flow]) {
+        let next = DataWriters.tables(in: flows)
+        if next != writers {
+            writers = next
+        }
+    }
+
+    /// The overview rows, searched by name or writer and sorted.
+    var visibleSummaries: [UserTableSummary] {
+        let term = overviewSearch.trimmingCharacters(in: .whitespaces).lowercased()
+        let matching = term.isEmpty ? summaries : summaries.filter { summary in
+            summary.name.lowercased().contains(term)
+                || (writers[summary.name] ?? []).contains { $0.lowercased().contains(term) }
+        }
+        let column = OverviewColumn(rawValue: overviewSort.column) ?? .name
+        let sorted = matching.sorted { lhs, rhs in
+            let ordered = Self.overviewOrder(lhs, rhs, by: column, writers: writers)
+            return ordered ?? (lhs.name < rhs.name)
+        }
+        return overviewSort.ascending ? sorted : sorted.reversed()
+    }
+
+    /// `lhs < rhs` by `column`, or `nil` on a tie.
+    static func overviewOrder(
+        _ lhs: UserTableSummary, _ rhs: UserTableSummary, by column: OverviewColumn, writers: [String: [String]]
+    ) -> Bool? {
+        func compare<T: Comparable>(_ left: T, _ right: T) -> Bool? {
+            left == right ? nil : left < right
+        }
+        let distant = Date.distantPast
+        return switch column {
+        case .name: compare(lhs.name, rhs.name)
+        case .rows: compare(lhs.info.rowCount, rhs.info.rowCount)
+        case .size: compare(lhs.info.sizeBytes ?? 0, rhs.info.sizeBytes ?? 0)
+        case .lastWrite: compare(lhs.lastWriteAt ?? distant, rhs.lastWriteAt ?? distant)
+        case .created: compare(lhs.createdAt ?? distant, rhs.createdAt ?? distant)
+        case .writtenBy: compare(writers[lhs.name]?.first ?? "", writers[rhs.name]?.first ?? "")
+        }
+    }
+
+    func toggleOverviewSort(_ column: OverviewColumn) {
+        if overviewSort.column == column.rawValue {
+            overviewSort.ascending.toggle()
+        } else {
+            overviewSort = RowSort(column: column.rawValue, ascending: column == .name || column == .writtenBy)
+        }
+    }
+
+    var openSummary: UserTableSummary? {
+        summaries.first { $0.name == openTable }
+    }
+
+    // MARK: - Table
+
+    /// Opens a table in the grid (`nil` returns to the overview), resetting filters, sort, selection and paging.
+    func open(_ table: String?) async {
+        guard table != openTable else { return }
+        openTable = table
+        autocomplete.openTable = table
+        let density = grid.density
+        let pageSize = grid.pageSize
+        grid = GridState()
+        grid.density = density
+        grid.pageSize = pageSize
+        selection = []
+        expandedCells = []
+        page = nil
+        columns = []
+        errorMessage = nil
+        if table != nil {
+            await reloadPage()
+        }
+    }
+
+    func reloadPage() async {
+        guard let tables, let openTable else { return }
+        do {
+            let page = try await tables.rows(
+                in: openTable, query: grid.query, page: PageRequest(offset: grid.offset, limit: grid.pageSize),
+                now: now()
+            )
+            columns = page.columns
+            grid.adopt(page.columns.map(GridColumn.init))
+            if page.rows.isEmpty, page.matchingCount > 0, grid.pageIndex > 0 {
+                grid.clampPage(matching: page.matchingCount)
+                return await reloadPage()
+            }
+            self.page = page
+            selection = selection.intersection(page.rows.map(\.id))
+            errorMessage = nil
+        } catch {
+            errorMessage = String(describing: error)
+        }
+    }
+
+    /// What the grid draws in the current mode.
+    var content: GridContent {
+        if isQueryMode {
+            guard let result = queryResult else { return .empty }
+            return GridContent(
+                columns: result.columns.map { GridColumn(name: $0.name, type: $0.type) },
+                rowIDs: result.rows.map { _ in nil },
+                values: result.rows
+            )
+        }
+        guard let page else { return .empty }
+        return GridContent(
+            columns: grid.visibleColumns(page.columns.map(GridColumn.init)),
+            rowIDs: page.rows.map(\.id),
+            values: page.rows.map { row in
+                grid.visibleColumns(page.columns.map(GridColumn.init)).map { column in
+                    page.columns.firstIndex { $0.name == column.name }.map { row.values[$0] } ?? .null
+                }
+            }
+        )
+    }
+
+    func toggleSort(_ column: String, additive: Bool) async {
+        guard !isQueryMode else { return }
+        grid.toggleSort(column, additive: additive)
+        await reloadPage()
+    }
+
+    func setPage(_ index: Int) async {
+        grid.pageIndex = max(0, index)
+        await reloadPage()
+    }
+
+    func setPageSize(_ size: Int) async {
+        grid.setPageSize(size)
+        defaults.set(grid.pageSize, forKey: Keys.pageSize)
+        await reloadPage()
+    }
+
+    func setDensity(_ density: DataDensity) {
+        grid.density = density
+        defaults.set(density.rawValue, forKey: Keys.density)
+    }
+
+    func applyFilter(_ filter: RowFilter) async {
+        grid.upsertFilter(filter)
+        await reloadPage()
+    }
+
+    func removeFilter(_ id: UUID) async {
+        grid.removeFilter(id)
+        await reloadPage()
+    }
+
+    func setSearch(_ text: String) async {
+        grid.search = text
+        grid.pageIndex = 0
+        await reloadPage()
+    }
+
+    /// Plain click selects one row, ⌘-click toggles, ⇧-click extends from the last selected row.
+    func select(_ id: Int64, toggle: Bool = false, extend: Bool = false) {
+        let ids = page?.rows.map(\.id) ?? []
+        if extend, let anchor = selection.compactMap({ ids.firstIndex(of: $0) }).max(),
+           let target = ids.firstIndex(of: id)
+        {
+            selection.formUnion(ids[min(anchor, target) ... max(anchor, target)])
+        } else if toggle {
+            if selection.contains(id) {
+                selection.remove(id)
+            } else {
+                selection.insert(id)
+            }
+        } else {
+            selection = [id]
+        }
+    }
+
+    /// ⌘C: the selected rows as CSV with a header, in grid order (DESIGN §10).
+    func selectionCSV() -> String? {
+        let content = content
+        let rows = content.rowIDs.indices.filter { content.rowIDs[$0].map(selection.contains) ?? false }
+        guard !rows.isEmpty else { return nil }
+        return DataFormat.csv(columns: content.columns, rows: rows.map { content.values[$0] })
+    }
+
+    /// The whole stored row as one object, every column (hidden ones too), for the row-detail sheet.
+    func rowObject(id: Int64) -> JSONValue? {
+        guard let page, let row = page.rows.first(where: { $0.id == id }) else { return nil }
+        return DataFormat.rowObject(columns: page.columns.map(GridColumn.init), values: row.values)
+    }
+
+    /// The `data` values on this page, for "Promote to column" suggestions.
+    var pageDataValues: [JSONValue] {
+        guard let page, let index = page.columns.firstIndex(where: { $0.name == "data" }) else { return [] }
+        return page.rows.map { $0.values[index] }
+    }
+
+    var promotableKeys: [String] {
+        DataFormat.promotableKeys(in: pageDataValues, existing: Set(columns.map(\.name)))
+    }
+
+    // MARK: - Writes
+
+    func deleteSelectedRows() async {
+        guard let tables, let openTable, !selection.isEmpty else { return }
+        do {
+            try await tables.deleteRows(ids: Array(selection), in: openTable)
+            selection = []
+            await reloadPage()
+            await reloadOverview()
+        } catch {
+            fail(error, doing: "delete the rows")
+        }
+    }
+
+    func createTable(_ name: String, columns: [DeclaredColumn]) async throws {
+        guard let tables else { return }
+        try await tables.createTable(name, columns: columns)
+        await reloadOverview()
+    }
+
+    func renameTable(_ name: String, to newName: String) async throws {
+        guard let tables else { return }
+        try await tables.renameTable(name, to: newName)
+        if openTable == name {
+            openTable = newName
+            autocomplete.openTable = newName
+        }
+        await reloadOverview()
+    }
+
+    func dropTable(_ name: String) async throws {
+        guard let tables else { return }
+        try await tables.dropTable(name)
+        if openTable == name {
+            await open(nil)
+        }
+        await reloadOverview()
+    }
+
+    func promote(_ key: String, type: ColumnType) async throws {
+        guard let tables, let openTable else { return }
+        try await tables.promoteColumn(key, type: type, in: openTable)
+        await reloadPage()
+        await reloadOverview()
+    }
+
+    /// The exported bytes and a file name; `filtered` uses the grid's filters, search and sort.
+    func export(table: String, format: DataExportFormat, filtered: Bool) async throws -> (Data, String) {
+        guard let tables else { throw CocoaError(.fileWriteUnknown) }
+        let query = filtered && table == openTable ? grid.query : nil
+        let text = switch format {
+        case .csv: try await tables.exportCSV(table: table, query: query, now: now())
+        case .json: try await tables.exportJSON(table: table, query: query, now: now())
+        }
+        let name = DataFormat.exportFilename(table: table, format: format, filtered: query != nil, now: now())
+        return (Data(text.utf8), name)
+    }
+
+    // MARK: - Import
+
+    /// Reads a picked file into a preview; `.json` by extension or a leading `[`/`{`, else CSV.
+    func prepareImport(data: Data, filename: String) throws {
+        let text = String(bytes: data, encoding: .utf8) ?? ""
+        let trimmed = text.drop { $0.isWhitespace || $0 == "\u{FEFF}" }
+        let isJSON = filename.lowercased().hasSuffix(".json") || trimmed.first == "[" || trimmed.first == "{"
+        importPreview = try isJSON ? ImportPreview.json(text) : ImportPreview.csv(text)
+        importTableName = DataFormat.tableName(fromFilename: filename)
+    }
+
+    /// The import target already exists: rows are appended and no columns are added.
+    var importAppends: Bool {
+        summaries.contains { $0.name == importTableName }
+    }
+
+    func commitImport() async throws -> ImportResult? {
+        guard let tables, let preview = importPreview else { return nil }
+        let result = try await tables.importRows(into: importTableName, preview: preview)
+        importPreview = nil
+        await reloadOverview()
+        if openTable == importTableName {
+            await reloadPage()
+        }
+        return result
+    }
+
+    // MARK: - Query mode
+
+    func setQueryMode(_ on: Bool) {
+        isQueryMode = on
+        selection = []
+        if on, queryText.isEmpty, let openTable {
+            queryText = "SELECT * FROM \(UserTables.tableNamePrefix)\(openTable) LIMIT 100"
+        }
+    }
+
+    func runQuery() async {
+        guard let tables, !isRunningQuery else { return }
+        let sql = queryText
+        isRunningQuery = true
+        defer { isRunningQuery = false }
+        do {
+            queryResult = try await tables.query(sql: sql)
+            queryError = nil
+            remember(sql)
+        } catch let error as QueryError {
+            queryError = error
+        } catch {
+            queryError = QueryError(kind: .sqlite, message: String(describing: error))
+        }
+    }
+
+    /// Keeps the last ten distinct queries, newest first.
+    func remember(_ sql: String) {
+        let trimmed = sql.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        history.removeAll { $0 == trimmed }
+        history.insert(trimmed, at: 0)
+        history = Array(history.prefix(Self.historyLimit))
+        defaults.set(history, forKey: Keys.history)
+    }
+
+    /// Reloads every table's columns for the autocomplete.
+    func rebuildSchema() async {
+        guard let tables else { return }
+        var schema: [SQLSchemaTable] = []
+        for summary in summaries {
+            let columns = await (try? tables.schema(of: summary.name)) ?? []
+            schema.append(SQLSchemaTable(
+                name: summary.name, rowCount: summary.info.rowCount, columns: columns.map(GridColumn.init)
+            ))
+        }
+        autocomplete.schema = schema
+    }
+
+    private func fail(_ error: any Error, doing what: String) {
+        Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
+        errorMessage = "Could not \(what): \(error)"
+    }
+}
