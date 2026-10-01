@@ -6,6 +6,7 @@ import SwiftUI
 #if canImport(UIKit)
     struct ShellCanvas: View {
         let document: EditorDocument
+        let model: AppModel
         @State private var commands = CanvasCommands()
         @State private var options = CanvasOptions()
 
@@ -14,7 +15,7 @@ import SwiftUI
                 host: document,
                 flow: document.flow,
                 selection: document.selection,
-                runOverlay: nil,
+                runOverlay: model.runOverlay,
                 options: $options,
                 commands: commands
             )
@@ -35,6 +36,7 @@ import SwiftUI
     /// `swift build` on plain macOS has no UIKit canvas; the text placeholder keeps the shell compiling.
     struct ShellCanvas: View {
         let document: EditorDocument
+        let model: AppModel
 
         var body: some View {
             CanvasPlaceholder(document: document)

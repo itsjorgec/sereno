@@ -135,8 +135,14 @@ public struct AppShellView: View {
         switch model.selectedSection {
         case .flows:
             canvasContent
-        case .devices, .data, .credentials, .settings:
-            SectionPlaceholder(section: model.selectedSection)
+        case .devices:
+            DevicesSection(model: model)
+        case .data:
+            DataSection(model: model)
+        case .credentials:
+            CredentialsSection(model: model)
+        case .settings:
+            SettingsSection(model: model)
         }
     }
 
@@ -144,7 +150,7 @@ public struct AppShellView: View {
     @ViewBuilder
     private var canvasContent: some View {
         if let document = model.document {
-            ShellCanvas(document: document)
+            ShellCanvas(document: document, model: model)
                 .id(document.flow.id)
                 .simultaneousGesture(TapGesture().onEnded { model.sidebarActive = false })
         } else {

@@ -91,6 +91,8 @@ public final class AppModel {
     public var message: String?
     /// The most recent "Test this action" outcome, by action slug (D-20, D-24: cleared when a run is selected).
     public var lastTestResult: (slug: Slug, result: ActionTestResult)?
+    /// The selected run mapped onto the canvas (DESIGN §9, D-23); the runs drawer (6.8) sets it, `nil` clears.
+    public var runOverlay: CanvasRunOverlay?
     public var homeKitSheetDismissed = false
     /// The Settings pane to show (the health pill opens `"homekit"`); Settings (task 6.10) reads and clears it.
     public var settingsPane: String?
