@@ -49,7 +49,9 @@
             /// The binding's value as last pushed into the controller, so an unchanged binding never overwrites an
             /// options change the canvas or the View menu made.
             var syncedOptions = CanvasOptions()
-            var observations: [NotificationObservation] = []
+            var tracking: Task<Void, Never>?
+            /// The last centre request applied, so a request is applied once.
+            var appliedCenterToken = 0
         }
 
         public func makeCoordinator() -> Coordinator {
@@ -104,46 +106,52 @@
             }
         }
 
-        /// The View menu's option toggles and find's "centre on node" reach the canvas as notifications posted by
-        /// the document (`EditorDocument+Palette`).
+        /// The View menu's option toggles and find's "centre on node" reach the canvas as the document's
+        /// `canvasOptionsVersion` and `centerRequest` (`EditorDocument+Palette`). A centre request that arrives
+        /// before the canvas has laid out (a Flow opened by cross-Flow find) stays pending and is retried briefly.
         private func observe(_ controller: CanvasController, coordinator: Coordinator) {
-            let host = host
-            let optionsChanged: @MainActor (Notification) -> Void = { [weak controller, weak coordinator] _ in
-                guard let controller, let stored = host.storedCanvasOptions,
-                      stored != controller.options else { return }
-                controller.options = stored
-                coordinator?.setOptions?(stored)
-            }
-            let centerRequested: @MainActor (Notification) -> Void = { [weak controller] note in
-                guard let controller, let raw = note.userInfo?["slug"] as? String, let slug = Slug(rawValue: raw)
-                else { return }
-                controller.center(on: slug, animated: true)
-            }
-            coordinator.observations = [
-                NotificationObservation(.canvasOptionsDidChange, object: host, handler: optionsChanged),
-                NotificationObservation(.canvasCenterRequest, object: host, handler: centerRequested),
-            ]
-        }
-    }
-
-    /// A `NotificationCenter` observation that ends with its owner. The handler runs on the main actor.
-    final class NotificationObservation {
-        private let token: any NSObjectProtocol
-
-        @MainActor
-        init(
-            _ name: Notification.Name,
-            object: AnyObject,
-            handler: @escaping @MainActor (_ note: Notification) -> Void
-        ) {
-            token = NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { note in
-                nonisolated(unsafe) let note = note
-                MainActor.assumeIsolated { handler(note) }
+            guard let document = host as? EditorDocument else { return }
+            coordinator.tracking = Task { @MainActor [weak controller, weak coordinator] in
+                while !Task.isCancelled {
+                    guard let controller, let coordinator else { return }
+                    let changed = AsyncStream<Void> { continuation in
+                        withObservationTracking {
+                            _ = document.canvasOptionsVersion
+                            _ = document.centerRequest
+                        } onChange: {
+                            continuation.yield()
+                            continuation.finish()
+                        }
+                    }
+                    if let stored = document.storedCanvasOptions, stored != controller.options {
+                        controller.options = stored
+                        coordinator.setOptions?(stored)
+                    }
+                    if let request = document.centerRequest, request.token != coordinator.appliedCenterToken {
+                        await Self.center(controller, on: request.slug)
+                        coordinator.appliedCenterToken = request.token
+                    }
+                    for await _ in changed {
+                        break
+                    }
+                }
             }
         }
 
-        deinit {
-            NotificationCenter.default.removeObserver(token)
+        /// Centres once the canvas has a size and the node is drawn (up to about two seconds).
+        private static func center(_ controller: CanvasController, on slug: Slug) async {
+            for _ in 0 ..< 40 {
+                let size = controller.canvasSize
+                if size.width > 0, size.height > 0, controller.renderer.nodeFrame(slug) != nil {
+                    controller.center(on: slug, animated: true)
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+        }
+
+        public static func dismantleUIView(_: CanvasContainerView, coordinator: Coordinator) {
+            coordinator.tracking?.cancel()
         }
     }
 
