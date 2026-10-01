@@ -87,8 +87,19 @@ public struct FirstLaunchView: View {
 /// "Your Mac is allowed to sleep" (#33; PRD §3 C5). Catalyst has no reliable API to read the sleep settings, so
 /// the banner shows until "Don't show again" (`ui.sleepBannerDismissed`); the macOSBridge can refine it later.
 struct SleepBanner: View {
+    let evidence: String?
     let onDismissForever: () -> Void
     @Environment(\.openURL) private var openURL
+
+    init(evidence: String? = nil, onDismissForever: @escaping () -> Void) {
+        self.evidence = evidence
+        self.onDismissForever = onDismissForever
+    }
+
+    /// Hidden once dismissed, and while keep-awake already holds the Mac awake (D-42).
+    static func shouldShow(dismissed: Bool, status: HostStatus) -> Bool {
+        !dismissed && !status.keepAwake
+    }
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp3) {
@@ -101,7 +112,7 @@ struct SleepBanner: View {
                         DesignTokens.Typography.fsMD, weight: DesignTokens.Typography.weightSemibold
                     ))
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
-                Text("Flows only run while the Mac is awake. Prevent automatic sleep in Energy settings.")
+                Text(evidence ?? "Flows only run while the Mac is awake. Prevent automatic sleep in Energy settings.")
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
             }
@@ -119,6 +130,11 @@ struct SleepBanner: View {
         .overlay(alignment: .bottom) { ShellHairline() }
         .accessibilityElement(children: .contain)
     }
+}
+
+#Preview("Sleep banner evidence") {
+    SleepBanner(evidence: "Your Mac slept 02:14 → 07:03") {}
+        .frame(width: 720)
 }
 
 #Preview("HomeKit permission") {

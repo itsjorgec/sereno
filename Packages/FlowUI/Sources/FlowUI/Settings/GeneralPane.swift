@@ -5,14 +5,18 @@ import SwiftUI
 struct GeneralPane: View {
     let model: AppModel
     @Bindable var settings: SettingsModel
+    @State private var startup: StartupModel
+
+    init(model: AppModel, settings: SettingsModel) {
+        self.model = model
+        self.settings = settings
+        _startup = State(initialValue: StartupModel(app: model))
+    }
 
     var body: some View {
         PaneScaffold(title: "General") {
-            SettingsGroup(title: "Startup") {
-                ComingSoonRow(label: "Launch at login", detail: "Arrives in slice 7")
-                ComingSoonRow(label: "Menu-bar mode", detail: "Arrives in slice 7")
-                ComingSoonRow(label: "Show in Dock", detail: "Arrives in slice 7")
-            }
+            startupGroup
+            powerGroup
             SettingsGroup(title: "Appearance") {
                 LabeledRow("Default theme") {
                     SegmentedControl(
@@ -23,7 +27,74 @@ struct GeneralPane: View {
             }
             locationGroup
         }
-        .task { await settings.loadLocation() }
+        .task {
+            startup.refresh()
+            await settings.loadLocation()
+        }
+    }
+
+    private func binding(_ get: @escaping () -> Bool, _ set: @escaping (Bool) -> Void) -> Binding<Bool> {
+        Binding(get: get, set: set)
+    }
+
+    private var startupGroup: some View {
+        SettingsGroup(title: "Startup") {
+            LabeledRow("Launch at login") {
+                AccentSwitch(
+                    "Launch at login",
+                    isOn: binding({ startup.status.loginItem == .enabled }, { startup.setLoginItem($0) })
+                )
+                .disabled(!startup.loginItemAvailable)
+            }
+            if let note = startup.loginItemNote {
+                SettingsNote(text: note)
+            }
+            if startup.status.loginItem == .requiresApproval {
+                LabeledRow("") {
+                    Button("Open Login Items…") { startup.openLoginItems() }
+                        .buttonStyle(TextButtonStyle())
+                }
+            }
+            if let message = startup.loginItemMessage {
+                SettingsNote(text: message, tone: .danger)
+            }
+            LabeledRow("Menu-bar mode") {
+                AccentSwitch(
+                    "Menu-bar mode",
+                    isOn: binding({ startup.status.menuBarMode }, { startup.setMenuBarMode($0) })
+                )
+                .disabled(!startup.menuBarAvailable)
+            }
+            SettingsNote(
+                text: startup.menuBarAvailable
+                    ? "Keeps Sereno running in the menu bar when the window is closed."
+                    : "Needs the macOSBridge bundle, which did not load."
+            )
+            LabeledRow("Show in Dock") {
+                AccentSwitch(
+                    "Show in Dock",
+                    isOn: binding({ startup.status.showInDock }, { startup.setShowInDock($0) })
+                )
+                .disabled(!startup.showInDockEnabled)
+            }
+            if !startup.showInDockEnabled {
+                SettingsNote(text: "Turn on menu-bar mode first so Sereno stays reachable.")
+            }
+        }
+    }
+
+    private var powerGroup: some View {
+        SettingsGroup(title: "Power") {
+            LabeledRow("Keep awake") {
+                AccentSwitch(
+                    "Keep this Mac awake while Sereno runs",
+                    isOn: binding({ startup.status.keepAwake }, { startup.setKeepAwake($0) }),
+                    showsLabel: true
+                )
+                .disabled(!startup.keepAwakeAvailable)
+            }
+            SettingsNote(text: "Prevents idle sleep while Sereno runs. On battery this costs charge.")
+        }
     }
 
     private var locationGroup: some View {
