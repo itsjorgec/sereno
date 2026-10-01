@@ -5,8 +5,9 @@
 // Catalyst cannot reach AppKit directly; this bundle can, because it is a real
 // macOS binary running inside the same process (PRD §3 C1, ADR 0001).
 //
-// Phase 1 step 7 adds the NSStatusItem menu-bar mode here. Today the class only
-// proves the load path works end to end.
+// Slice 7 (ADR 0028) implements the optional members: the status item (StatusItemController.swift), the Dock
+// icon through the activation policy, the keep-awake assertion and the sleep/wake observers
+// (PowerObserver.swift). The host owns every decision; this class only executes it and reports back.
 
 import AppKit
 import Foundation
@@ -24,6 +25,17 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
     /// is AppKit code executing inside a Catalyst process.
     public private(set) var mainMenuItemCount = 0
 
+    private let statusItem = StatusItemController()
+    private let power = PowerObserver()
+
+    /// Weak, as the protocol documents: the host owns the bridge, not the other way round.
+    public weak var delegate: (any MacBridgeDelegate)? {
+        didSet {
+            statusItem.delegate = delegate
+            power.delegate = delegate
+        }
+    }
+
     public var bridgeVersion: String {
         let bundle = Bundle(for: MacBridge.self)
         let short = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
@@ -37,7 +49,42 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
 
     public func install() {
         mainMenuItemCount = NSApplication.shared.mainMenu?.items.count ?? 0
+        power.start()
         let summary = "version=\(bridgeVersion) mainMenuItems=\(mainMenuItemCount)"
         Self.logger.notice("macOSBridge installed \(summary, privacy: .public)")
+    }
+
+    // MARK: Slice 7 (ADR 0028)
+
+    public func setStatusItemVisible(_ visible: Bool) {
+        statusItem.setVisible(visible)
+    }
+
+    public func setDockIconVisible(_ visible: Bool) -> Bool {
+        let policy: NSApplication.ActivationPolicy = visible ? .regular : .accessory
+        let accepted = NSApplication.shared.setActivationPolicy(policy)
+        let current = NSApplication.shared.activationPolicy().rawValue
+        let line = "\(visible ? "regular" : "accessory") accepted=\(accepted) now=\(current)"
+        Self.logger.notice("activation policy \(line, privacy: .public)")
+        if visible, accepted {
+            NSApplication.shared.activate()
+        }
+        return accepted
+    }
+
+    public func setKeepAwake(_ on: Bool) -> Bool {
+        power.setKeepAwake(on)
+    }
+
+    public func setStatusSummary(_ text: String, state: String) {
+        statusItem.setSummary(text, state: state)
+    }
+
+    public func setRunnableFlows(_ flows: [[String: String]]) {
+        statusItem.setFlows(flows)
+    }
+
+    public func activate() {
+        NSApplication.shared.activate()
     }
 }
