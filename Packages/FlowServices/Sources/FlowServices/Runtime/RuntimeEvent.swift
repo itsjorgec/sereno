@@ -7,6 +7,7 @@ import Foundation
 public enum RuntimeEvent: Sendable, Hashable {
     case runStarted(Run, flowSlug: String)
     case runFinished(Run, flowSlug: String)
+    case executionStarted(ActionExecution, flowSlug: String)
     case executionFinished(ActionExecution, flowSlug: String)
     /// A `RunStore` write threw; `operation` names the call, `message` the error.
     case storeWriteFailed(operation: String, message: String)
@@ -20,6 +21,9 @@ public enum RuntimeEvent: Sendable, Hashable {
             let error = run.error.map { " error=\($0.code)" + ($0.action.map { "@\($0)" } ?? "") } ?? ""
             let millis = run.finishedAt.map { " duration_ms=\(Int($0.timeIntervalSince(run.startedAt) * 1000))" } ?? ""
             return "run finished flow=\(flow) run=\(run.id) status=\(run.status.rawValue)\(error)\(millis)"
+        case let .executionStarted(execution, flow):
+            return "execution started flow=\(flow) action=\(execution.actionSlug) "
+                + "type=\(execution.actionType.rawValue) attempt=\(execution.attempt)"
         case let .executionFinished(execution, flow):
             let error = execution.error.map { " error=\($0.code)" } ?? ""
             let millis = execution.durationMilliseconds.map { " duration_ms=\(Int($0))" } ?? ""

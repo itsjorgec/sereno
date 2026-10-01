@@ -61,6 +61,7 @@ public actor ObservedRunStore: RunStore {
     }
 
     public func recordExecutionStarted(_ execution: ActionExecution) async throws {
+        onEvent?(.executionStarted(execution, flowSlug: slugs[execution.runID] ?? "?"))
         try await forward("recordExecutionStarted") { try await $0.recordExecutionStarted(execution) }
     }
 
