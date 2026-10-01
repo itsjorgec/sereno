@@ -20,11 +20,14 @@ public struct NotificationContent: Sendable, Hashable {
     public var body: String
     /// `default`, `none`, or a sound name.
     public var sound: String
+    /// Groups notifications in Notification Center (`"<flow slug>.<action slug>"`); `nil` leaves them ungrouped.
+    public var threadIdentifier: String?
 
-    public init(title: String, body: String, sound: String = "default") {
+    public init(title: String, body: String, sound: String = "default", threadIdentifier: String? = nil) {
         self.title = title
         self.body = body
         self.sound = sound
+        self.threadIdentifier = threadIdentifier
     }
 }
 

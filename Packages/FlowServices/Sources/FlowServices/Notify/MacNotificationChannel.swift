@@ -74,6 +74,9 @@ import Foundation
             result.title = content.title
             result.body = content.body
             result.categoryIdentifier = categoryIdentifier
+            if let thread = content.threadIdentifier {
+                result.threadIdentifier = thread
+            }
             switch content.sound {
             case "default": result.sound = .default
             case "none": result.sound = nil

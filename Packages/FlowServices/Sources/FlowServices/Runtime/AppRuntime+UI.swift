@@ -29,9 +29,20 @@ public struct ActionTestResult: Sendable, Hashable {
         case provided
         /// The action's last recorded input, from this run.
         case lastRun(RunID)
+        /// The action's last recorded input, from a "Run now" run whose trigger event was synthetic (the declared
+        /// shape marked `"synthetic": true`); used only when no run with a real trigger event recorded the action.
+        case lastRunSynthetic(RunID)
         /// No run recorded the action: the declared output shape of its predecessor, `"any"` leaves `null`,
         /// with `"declared_shape": true`.
         case declaredShape
+
+        /// True when the input came from a recorded run (real or synthetic).
+        var isRecorded: Bool {
+            switch self {
+            case .lastRun, .lastRunSynthetic: true
+            case .provided, .declaredShape: false
+            }
+        }
     }
 
     /// The emitted event; `nil` when the action failed.
@@ -178,20 +189,15 @@ public extension AppRuntime {
         } else {
             await lastRun(of: flow, containing: nil, in: system)
         }
-        let (event, source): (JSONValue, ActionTestResult.InputSource)
-        if let input {
-            (event, source) = (input, .provided)
-        } else if let recorded, let last = recorded.executions.last(where: { $0.actionID == actionID }) {
-            (event, source) = (last.input, .lastRun(recorded.run.id))
-        } else {
-            (event, source) = (declaredInput(for: action, in: flow, marker: "declared_shape"), .declaredShape)
-        }
+        let (event, source) = testInput(
+            provided: input, recorded: recorded, action: action, in: flow
+        )
         let started = await clock.now
         let run = Run(flowID: flow.id, flowVersion: flow.version, startedAt: started)
         var context = await testContext(
             flow: flow, action: action, run: run, history: history, system: system
         )
-        if case .lastRun = source {} else {
+        if !source.isRecorded {
             // The event did not come from a recorded run, so it stands for what reaches the action: the
             // predecessor's output, and the trigger's when the predecessor is the trigger.
             for edge in flow.graph.incomingEdges(to: action.slug) {
@@ -220,6 +226,24 @@ private extension AppRuntime {
     struct RecordedRun {
         var run: Run
         var executions: [ActionExecution]
+
+        var isSynthetic: Bool {
+            SyntheticRun.isSynthetic(executions)
+        }
+    }
+
+    /// The event a test uses: the provided one, else the action's last recorded input (a real trigger event
+    /// preferred over a "Run now" one, which `lastRun` already orders), else the declared shape.
+    func testInput(
+        provided: JSONValue?, recorded: RecordedRun?, action: Action, in flow: Flow
+    ) -> (JSONValue, ActionTestResult.InputSource) {
+        if let provided {
+            return (provided, .provided)
+        }
+        if let recorded, let last = recorded.executions.last(where: { $0.actionID == action.id }) {
+            return (last.input, recorded.isSynthetic ? .lastRunSynthetic(recorded.run.id) : .lastRun(recorded.run.id))
+        }
+        return (declaredInput(for: action, in: flow, marker: "declared_shape"), .declaredShape)
     }
 
     static func failed(_ code: String, _ message: String) -> ActionTestResult {
@@ -233,16 +257,23 @@ private extension AppRuntime {
         )
     }
 
-    /// The newest of the Flow's last 20 runs that executed `actionID` (any execution when `nil`).
+    /// The newest of the Flow's last 20 runs that executed `actionID` (any execution when `nil`), preferring runs
+    /// whose trigger event was real over "Run now" runs (synthetic trigger event); a synthetic one is the fallback.
     func lastRun(of flow: Flow, containing actionID: ActionID?, in system: RuntimeSystem) async -> RecordedRun? {
         let runs = await (try? system.runs.runs(flowID: flow.id, limit: 20)) ?? []
+        var synthetic: RecordedRun?
         for run in runs {
             let executions = await (try? system.runs.executions(of: run.id)) ?? []
-            if actionID.map({ id in executions.contains { $0.actionID == id } }) ?? !executions.isEmpty {
-                return RecordedRun(run: run, executions: executions)
+            guard actionID.map({ id in executions.contains { $0.actionID == id } }) ?? !executions.isEmpty else {
+                continue
             }
+            let recorded = RecordedRun(run: run, executions: executions)
+            if !recorded.isSynthetic {
+                return recorded
+            }
+            synthetic = synthetic ?? recorded
         }
-        return nil
+        return synthetic
     }
 
     /// The declared output shape of `type` as a sample event: `"any"` leaves are `null`, other leaves keep
@@ -415,5 +446,14 @@ private extension AppRuntime {
                 action: action
             )
         }
+    }
+}
+
+/// Which recorded runs started from a synthetic event ("Run now": the declared shape with `"synthetic": true`).
+public enum SyntheticRun {
+    /// True when the run's trigger execution (the one with no parent) carries `"synthetic": true`.
+    public static func isSynthetic(_ executions: [ActionExecution]) -> Bool {
+        guard let trigger = executions.first(where: { $0.parentExecutionID == nil }) else { return false }
+        return (trigger.output ?? trigger.input)["synthetic"]?.boolValue == true
     }
 }
