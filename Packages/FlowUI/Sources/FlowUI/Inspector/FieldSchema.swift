@@ -1,0 +1,117 @@
+// FieldSchema — one row of the inspector's generated CONFIGURATION form (DESIGN §8, ADR 0027 §5). UIKit-free and
+// SwiftUI-free so `swift test` covers the schemas on macOS.
+
+import FlowEngine
+
+/// One config field of one action type: the key it writes, how it is labelled and which control edits it
+/// (DESIGN §8 "Field kinds → controls"; `mockups/shared/sample-flow.js` `ACTION_TYPES[*].fields`).
+public struct FieldSchema: Sendable, Hashable, Identifiable {
+    /// When the row shows (PRD §7: schedule `expression` only outside solar modes, Store `key_fields` only for
+    /// `upsert`, …).
+    public enum Visibility: Sendable, Hashable {
+        /// Always shown.
+        case always
+        /// Shown while the select field `key` (or its default when absent) is one of `values`.
+        case when(key: String, isOneOf: Set<String>)
+    }
+
+    /// How the stored JSON maps to the control's text (see ``InspectorFieldCoding``).
+    public enum Coding: Sendable, Hashable {
+        /// The value is stored as the control produces it (string, number, bool, array, object).
+        case plain
+        /// Text that is not a template is stored as a D-17 typed literal (`72` → number, `true` → bool,
+        /// `[10, 20]` → array, `"x"` → string); used where the engine compares typed values.
+        case typedLiteral
+    }
+
+    /// The config key written (`url`, `rules`, …).
+    public var key: String
+    /// The label in the 96 pt column or above a stacked control.
+    public var label: String
+    /// The control kind (DESIGN §8).
+    public var kind: FieldKind
+    /// One muted line under the row.
+    public var help: String?
+    /// The value the engine assumes when the key is absent; shown by the control, never written on its own.
+    public var defaultValue: JSONValue?
+    /// The engine reports the field as missing when it is absent.
+    public var isRequired: Bool
+    /// Strings may contain `{{ … }}` references (rendered at run time, ADR 0022 §2).
+    public var isTemplateCapable: Bool
+    /// A multi-line template (D-15 stacks the label).
+    public var isMultiline: Bool
+    /// When the row shows.
+    public var visibility: Visibility
+    /// Toggle chips offered by a `.list` field (`days_of_week`, `methods`); empty for free-form chips.
+    public var listOptions: [FieldKind.Option]
+    /// How text maps to the stored value.
+    public var coding: Coding
+    /// A boolean that shows a "not recommended" tag when on (`insecure_tls`).
+    public var warnsWhenOn: Bool
+    /// A capability field that offers writable capabilities only (Device Action, D-31).
+    public var writableOnly: Bool
+    /// A device field that accepts several devices (`device_id` or `device_ids[]`, PRD §7.2 A2).
+    public var allowsMultiple: Bool
+    /// Other keys the control writes besides `key` (`device_ids` for a multi-device field).
+    public var relatedKeys: [String]
+    /// Muted text shown while the field is empty.
+    public var placeholder: String?
+    /// Distinguishes two rows for one key shown in different modes (`body` as JSON or raw text).
+    public var variant: String
+
+    public var id: String {
+        variant.isEmpty ? key : key + ":" + variant
+    }
+
+    public init(
+        _ key: String,
+        _ label: String,
+        _ kind: FieldKind,
+        help: String? = nil,
+        default defaultValue: JSONValue? = nil,
+        required isRequired: Bool = false,
+        template isTemplateCapable: Bool = false,
+        multiline isMultiline: Bool = false,
+        visible visibility: Visibility = .always,
+        listOptions: [FieldKind.Option] = [],
+        coding: Coding = .plain,
+        warnsWhenOn: Bool = false,
+        writableOnly: Bool = false,
+        allowsMultiple: Bool = false,
+        relatedKeys: [String] = [],
+        placeholder: String? = nil,
+        variant: String = ""
+    ) {
+        self.key = key
+        self.label = label
+        self.kind = kind
+        self.help = help
+        self.defaultValue = defaultValue
+        self.isRequired = isRequired
+        self.isTemplateCapable = isTemplateCapable || kind == .template
+        self.isMultiline = isMultiline
+        self.visibility = visibility
+        self.listOptions = listOptions
+        self.coding = coding
+        self.warnsWhenOn = warnsWhenOn
+        self.writableOnly = writableOnly
+        self.allowsMultiple = allowsMultiple
+        self.relatedKeys = relatedKeys
+        self.placeholder = placeholder
+        self.variant = variant
+    }
+
+    /// Whether the label stacks above the control (D-15): JSON, rules and multi-line templates.
+    public var isStacked: Bool {
+        switch kind {
+        case .json, .rules: true
+        case .template: isMultiline
+        default: false
+        }
+    }
+
+    /// Every key this row writes.
+    public var writtenKeys: [String] {
+        [key] + relatedKeys
+    }
+}
