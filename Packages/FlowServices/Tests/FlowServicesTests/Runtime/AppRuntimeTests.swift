@@ -249,7 +249,11 @@ struct AppRuntimeTests {
         try await harness.waitUntil("the run to finish") {
             await harness.runtime.status.lastRun?.status == .succeeded
         }
-        // run started + 2 executions started/finished + run finished.
+        // run started + 2 executions started/finished + run finished. `lastRun` is updated before the final write
+        // fails, so wait for the counter rather than read it at once.
+        try await harness.waitUntil("the write failures to be counted") {
+            await harness.runtime.status.storeWriteFailures == 6
+        }
         #expect(await harness.runtime.status.storeWriteFailures == 6)
         let failures = await harness.events.events.filter {
             if case .storeWriteFailed = $0 {

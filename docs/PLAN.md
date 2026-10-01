@@ -55,6 +55,7 @@ Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt)
 
 ## Decisions needed from Jorge
 
+- 2026-10-01 (slice 7, wave 1 + 2 merged): **hands-on pass needed** (list in "Phase 1 — slice 7"); D-39–D-42 are Proposed — say if any of the four UI rules is wrong; dogfood pipeline description still needed for slice 8.
 - 2026-10-01 (slice 6 close): **go for slice 7**; **GitHub remote deferred to the end of Phase 1** ("not sure where I want it to live yet" — CI stays local until then; ask again before the marketing page); zoom tuning (wheel 0.0011, pinch damping 0.35) and edge ⌫/⌘Z accepted ("good enough for now"); slice-8 dogfood planning may begin now (needs the pipeline description).
 
 
@@ -373,7 +374,7 @@ create and delete their own scratch Flows and never write to devices except the 
 |---|------|-------|--------|-------|--------|
 | 7.7 | Adopt 7.5 in the UI: runs drawer multi-status + `RunCursor` paging (drop the same-millisecond workaround) + live rows from `executionStarted` (no 1 s re-read of the live run); Data overview "Created" column from `UserTableInfo.createdAt`; tests | Sonnet | `p1/adopt-store-leftovers` | `Packages/FlowUI/Sources/FlowUI/Runs/**`, `Packages/FlowUI/Sources/FlowUI/Data/**`, matching tests | ☑ merged 2026-10-01; 13 tests (FlowUI 725); the 1 s tick no longer reads the store; `UserTableSummary.createdAt` (FlowStore) still means "oldest row" — the UI prefers `info.createdAt` (open item) |
 | 7.8 | Docs: README "Using the app" (import, menu-bar mode, login item, keep-awake, exports), CHANGELOG slice-7 entries, DESIGN §10 (rows are real; status-item menu; banner evidence), PRD §16 Phase 2 bullet "Restore a backup" | Sonnet | `p1/docs-slice7` | `README.md`, `CHANGELOG.md`, `docs/DESIGN.md` (§10 only), `docs/PRD.md` (§16 only) | ☑ merged 2026-10-01; docs match the code ("Startup" + "Power" groups, "Keep awake" row); the import sheet's backup notice now says "a later release" |
-| 7.9 | Integration (menu `.importFlow` ⌘⇧I + binding, `AppShellView` import/palette slots, empty-state "Import…", `xcodegen`, signed build), hands-on pass with Jorge (click list below), security review (no secrets in backup/diagnostics; redactor; drop/import of hostile files; status item cannot run disabled Flows), DECISIONS D-39–D-42 to Accepted, slice report | Fable | main | — | ☐ |
+| 7.9 | Integration (menu `.importFlow` ⌘⇧I + binding, `AppShellView` import/palette slots, empty-state "Import…", `xcodegen`, signed build), hands-on pass with Jorge (click list below), security review (no secrets in backup/diagnostics; redactor; drop/import of hostile files; status item cannot run disabled Flows), DECISIONS D-39–D-42 to Accepted, slice report | Fable | main | — | ◐ 2026-10-01: all eight branches merged and integrated; full local CI green — **FlowEngine 309 · FlowFormat 65 · FlowStore 126 · DeviceKit 123 · FlowServices 154 · FlowUI 736 = 1 513 tests**, coverage gate 100 %, swiftlint/check-imports/shellcheck clean, unsigned and signed builds; security sweep clean (notes below); **waiting on Jorge's hands-on pass** (list below), then D-39–D-42 → Accepted and the slice report |
 
 **Hands-on pass to request from Jorge after wave 1** (agents cannot see the screen): (1) Settings › General › Menu-bar
 mode on → status item appears; close the window → process stays, status item "Open Sereno" reopens it; "Run Flow ▸"
@@ -383,6 +384,42 @@ Import… it back, map the Lamp in the sheet, confirm it opens disabled; drop th
 (5) Export everything… and Export diagnostics… → save panel, open the JSON, confirm no secret values; (6) Keep awake
 on → `pmset -g assertions` lists Sereno; (7) close the lid for a minute → banner shows the sleep → wake pair and the
 log shows `wake`.
+
+### Open items surfaced in slice 7
+
+- Security sweep (2026-10-01, Fable): `SecretRedactor` masks `Bearer`/`Basic` tokens, ≥ 32-char hex and mixed-case
+  base64 runs, values under secret-named keys and `key=value` pairs in text, keeping `{{ }}` regions, `$device.`
+  refs and credential names; a long lowercase passphrase typed into a config would survive unless its key is
+  secret-named (documented limit). Diagnostics carry the webhook state as a label, run summaries without payloads,
+  settings without coordinates, device ids and names (user-chosen export). Import refuses > 10 MB before reading,
+  reads inside the security scope, decodes through `FlowFormat.decode` (depth-capped). The status item lists only
+  enabled Flows; `runFlow(flowID:)` itself does not check `enabled` (manual runs of disabled Flows are allowed by
+  design). Clean.
+- `AppRuntime.exportedSettingKeys` enumerates the 8 settings keys; FlowStore should gain `allSettings()` so a new
+  key cannot be forgotten by the backup and diagnostics.
+- `SymbolicFlowExport` (FlowServices) duplicates `AppModel.deviceRefs(for:)`; `AppModel` should delegate to it.
+- `UserTableSummary.createdAt` (FlowStore `UserTables+Query.swift`) still means "oldest row"; the Data overview
+  prefers `UserTableInfo.createdAt` from `meta_user_tables`. Make the store summary use the metadata.
+- Backfilled `meta_user_table_columns` rows carry the SQLite affinity type, so a pre-v004 `datetime` column reads
+  back as `text` (the information was never stored); "Promote to column" again or edit the row to fix it.
+- A user table literally named `table_meta`/`table_columns` no longer collides (metadata tables moved outside
+  `user_*`).
+- Import: replacing a Flow gives every action a fresh `ActionID`, so the old runs' steps no longer map onto the new
+  nodes by id (slugs still match). Backup restore is Phase 2 (PRD §16). A Finder drop on Catalyst arriving as a
+  file `URL` through `dropDestination(for: URL.self)` is unverified until the hands-on pass.
+- Host services: `.accessory` hides the Dock icon but the UIKit window stays on screen (fine). Login item
+  registration points at the current `App/DerivedData` build. "Settings…" from the status item opens a new window
+  when none exists; the open-Flow restore no longer steals the section. `exit(0)` after `stop()` on Quit (UIKit has
+  no public terminate). `RuntimeStatus.lastRun` covers only the current session, so the status item says "no runs
+  yet" after a relaunch.
+- Sleep banner: no API reads the sleep timer (ADR 0028 §5); evidence comes only from a sleep observed while the app
+  ran. A real sleep/wake has not been exercised (observer registration verified).
+- Palette: `CanvasView` retries a pending centre request every 50 ms for ≤ 2 s instead of a first-layout hook;
+  `CanvasPreviewHost` gets no live option/centre updates (observation needs an `EditorDocument`).
+- Flaky tests fixed at integration: three `AppRuntimeUITests` needed the `ManualClock` advanced between
+  same-millisecond runs (the cursor tie-breaks by id); `storeWriteFailuresAreCounted` now waits for the counter
+  (`lastRun` is updated before the final write fails). One unidentified FlowUI failure appeared once in a 672-test
+  run and never again (3 reruns) — watch for it.
 
 ### Slices after (c) (outline; detailed rows are written when each slice starts)
 
