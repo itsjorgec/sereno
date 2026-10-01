@@ -9,57 +9,85 @@
     extension TemplateTextView {
         // MARK: - Autocomplete keys
 
-        @objc func escapeKey() {
-            if autocomplete.isOpen {
-                autocomplete.close()
-                hideAutocomplete()
-            } else if state.expandedStart != nil {
+        // Every popover key goes through `TemplateKeyRouter`. `pressesBegan` is the primary path: a press the
+        // router consumes never reaches the text system (which would move the caret) nor the key-command dispatch,
+        // which on Catalyst runs inside `super.pressesBegan`. A press it passes on reaches the priority key
+        // commands below, whose handler routes again (a no-op for a pass-through) and then moves the caret.
+
+        override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            guard presses.count == 1, let press = presses.first, let key = Self.templateKey(press),
+                  routeKey(key)
+            else {
+                super.pressesBegan(presses, with: event)
+                return
+            }
+            consumedPresses.insert(ObjectIdentifier(press))
+        }
+
+        override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            let unclaimed = presses.filter { consumedPresses.remove(ObjectIdentifier($0)) == nil }
+            if !unclaimed.isEmpty {
+                super.pressesEnded(unclaimed, with: event)
+            }
+        }
+
+        override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+            let unclaimed = presses.filter { consumedPresses.remove(ObjectIdentifier($0)) == nil }
+            if !unclaimed.isEmpty {
+                super.pressesCancelled(unclaimed, with: event)
+            }
+        }
+
+        @objc func routeKeyCommand(_ command: UIKeyCommand) {
+            guard let key = Self.keyInputs.first(where: { $0.1 == command.input })?.0, !routeKey(key) else { return }
+            // Passed through (→ on a leaf, ← at the root): the caret moves as the text system would move it.
+            switch key {
+            case .up: moveCaret(.up)
+            case .down: moveCaret(.down)
+            case .left: moveCaret(.left)
+            case .right: moveCaret(.right)
+            case .enter, .tab, .escape: break
+            }
+        }
+
+        /// Routes `key` and applies the outcome; `false` when the key is not the editor's in this state.
+        private func routeKey(_ key: TemplateKey) -> Bool {
+            let editingPill = state.expandedStart != nil
+            guard TemplateKeyRouter.claims(key, autocomplete: autocomplete, isEditingPill: editingPill) else {
+                return false
+            }
+            let outcome = TemplateKeyRouter.route(key, autocomplete: autocomplete, isEditingPill: editingPill)
+            switch outcome {
+            case .handled:
+                // ↑↓ only moved the selection (the popover re-renders from the model); ⎋ closed it.
+                if !autocomplete.isOpen {
+                    hideAutocomplete()
+                }
+            case let .edit(edit):
+                apply(edit)
+            case .collapsePill:
                 state.collapse()
                 render(force: false)
+            case .passThrough:
+                break
             }
+            return outcome.consumesKey
         }
 
-        // UIKit caches `keyCommands` between key events, so a command registered while the list was open can
-        // outlive it (or be registered for a row that is no longer drillable). Every handler therefore falls
-        // back to the key's normal text-view behaviour when it has nothing to do, so arrows never go dead.
-
-        @objc func upKey() {
-            if autocomplete.isOpen {
-                autocomplete.moveSelection(by: -1)
-            } else {
-                moveCaret(.up)
-            }
-        }
-
-        @objc func downKey() {
-            if autocomplete.isOpen {
-                autocomplete.moveSelection(by: 1)
-            } else {
-                moveCaret(.down)
-            }
-        }
-
-        @objc func acceptKey() {
-            if autocomplete.isOpen, !autocomplete.items.isEmpty {
-                acceptAutocomplete(at: autocomplete.selectedIndex)
-            } else if isMultiline {
-                insertText("\n")
-            }
-        }
-
-        @objc func rightKey() {
-            if let edit = autocomplete.drillIn() {
-                apply(edit)
-            } else {
-                moveCaret(.right)
-            }
-        }
-
-        @objc func leftKey() {
-            if let edit = autocomplete.back() {
-                apply(edit)
-            } else {
-                moveCaret(.left)
+        /// The routed key a press stands for: the bare key, no ⌘ ⌥ ⌃ ⇧ (arrows carry the numeric-pad flag).
+        private static func templateKey(_ press: UIPress) -> TemplateKey? {
+            guard let key = press.key,
+                  key.modifierFlags.isDisjoint(with: [.command, .alternate, .control, .shift])
+            else { return nil }
+            switch key.keyCode {
+            case .keyboardUpArrow: return .up
+            case .keyboardDownArrow: return .down
+            case .keyboardLeftArrow: return .left
+            case .keyboardRightArrow: return .right
+            case .keyboardReturnOrEnter, .keypadEnter: return .enter
+            case .keyboardTab: return .tab
+            case .keyboardEscape: return .escape
+            default: return nil
             }
         }
 

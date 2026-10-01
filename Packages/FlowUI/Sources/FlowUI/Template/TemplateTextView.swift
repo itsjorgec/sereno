@@ -29,6 +29,8 @@
         private var renderedWidth: CGFloat = 0
         let hoverView = PillHoverView()
         var autocompleteHost: UIHostingController<ReferenceAutocompleteView>?
+        /// Presses the key router consumed in `pressesBegan`; their end and cancel are swallowed too.
+        var consumedPresses: Set<ObjectIdentifier> = []
 
         init(raw: String, context: TemplateContext, isMultiline: Bool) {
             state = TemplateEditorState(raw: raw, context: context)
@@ -350,38 +352,36 @@
             }
         }
 
+        /// Priority key commands for the popover keys, the fallback for presses `pressesBegan` passes on; both go
+        /// through ``TemplateKeyRouter``. Only the keys the router claims are registered, so ⎋ reaches the
+        /// inspector when nothing is open ("⎋ returns to the canvas", DESIGN §8).
         override var keyCommands: [UIKeyCommand]? {
             var commands = super.keyCommands ?? []
-            // ⎋ belongs to the text view only while there is something to close; otherwise it reaches the
-            // inspector ("⎋ returns to the canvas", DESIGN §8).
-            if autocomplete.isOpen || state.expandedStart != nil {
-                let escape = UIKeyCommand(
-                    input: UIKeyCommand.inputEscape,
+            let keys = TemplateKeyRouter.commandKeys(
+                autocomplete: autocomplete,
+                isEditingPill: state.expandedStart != nil
+            )
+            for (key, input) in Self.keyInputs where keys.contains(key) {
+                let command = UIKeyCommand(
+                    input: input,
                     modifierFlags: [],
-                    action: #selector(escapeKey)
+                    action: #selector(routeKeyCommand(_:))
                 )
-                escape.wantsPriorityOverSystemBehavior = true
-                commands.append(escape)
-            }
-            guard autocomplete.isOpen else { return commands }
-            // The arrow set is constant while open (not tied to the selected row) so the registered commands
-            // never go stale after → / ← change the list; the handlers fall back to caret movement.
-            var keys: [(String, Selector)] = [
-                (UIKeyCommand.inputUpArrow, #selector(upKey)),
-                (UIKeyCommand.inputDownArrow, #selector(downKey)),
-                (UIKeyCommand.inputRightArrow, #selector(rightKey)),
-                (UIKeyCommand.inputLeftArrow, #selector(leftKey)),
-            ]
-            if !autocomplete.items.isEmpty {
-                keys += [("\r", #selector(acceptKey)), ("\t", #selector(acceptKey))]
-            }
-            for (input, action) in keys {
-                let command = UIKeyCommand(input: input, modifierFlags: [], action: action)
                 command.wantsPriorityOverSystemBehavior = true
                 commands.append(command)
             }
             return commands
         }
+
+        static let keyInputs: [(TemplateKey, String)] = [
+            (.up, UIKeyCommand.inputUpArrow),
+            (.down, UIKeyCommand.inputDownArrow),
+            (.left, UIKeyCommand.inputLeftArrow),
+            (.right, UIKeyCommand.inputRightArrow),
+            (.enter, "\r"),
+            (.tab, "\t"),
+            (.escape, UIKeyCommand.inputEscape),
+        ]
     }
 
 #endif

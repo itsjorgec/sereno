@@ -144,6 +144,9 @@ public struct ReferenceAutocompleteView: View {
     private var list: some View {
         ScrollViewReader { proxy in
             ScrollView {
+                // One identity per row, the item's: the ForEach id is also the scroll target. A second, positional
+                // `.id(index)` here made the lazy stack keep the previous level's rows on screen after → / typing
+                // changed the list, while ↑↓ moved an invisible selection (task 6.14d).
                 LazyVStack(spacing: 0) {
                     ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                         ReferenceAutocompleteRow(
@@ -152,7 +155,6 @@ public struct ReferenceAutocompleteView: View {
                             isSelected: index == model.selectedIndex,
                             accentSoft: DesignTokens.Colors.accentSoft(for: colorScheme)
                         )
-                        .id(index)
                         .contentShape(Rectangle())
                         .onHover { inside in
                             if inside {
@@ -168,8 +170,10 @@ public struct ReferenceAutocompleteView: View {
                 itemCount: model.items.count, rowHeight: DesignTokens.Metrics.rowHeight,
                 padding: DesignTokens.Spacing.sp1
             ))
-            .onChange(of: model.selectedIndex) { _, index in
-                proxy.scrollTo(index)
+            .onChange(of: model.selectedItem?.id) { _, id in
+                if let id {
+                    proxy.scrollTo(id)
+                }
             }
         }
     }
