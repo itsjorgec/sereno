@@ -61,7 +61,7 @@
             let tint = CanvasPalette.category(type.category)
             let button = UIButton(type: .custom)
             let glyph = UIImage(
-                systemName: NodeIconTiles.symbolNames[type] ?? "square",
+                systemName: ActionSymbols.name(for: type),
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)
             )?.withTintColor(tint, renderingMode: .alwaysOriginal)
             button.setImage(glyph, for: .normal)

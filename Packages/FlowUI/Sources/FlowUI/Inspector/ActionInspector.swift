@@ -90,7 +90,7 @@ struct ActionInspector: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: DesignTokens.Spacing.sp2) {
-            Image(systemName: InspectorSymbols.symbol(for: action.type))
+            Image(systemName: ActionSymbols.name(for: action.type))
                 .font(DesignTokens.Typography.ui(
                     DesignTokens.Typography.fsMD,
                     weight: DesignTokens.Typography.weightSemibold
@@ -266,18 +266,4 @@ struct ActionInspector: View {
             onToast: { model?.message = $0 }
         )
     }
-}
-
-/// SF Symbols for the type icon tile, matching the canvas nodes and tray (`NodeIconTiles.symbolNames`, which is
-/// UIKit-only).
-enum InspectorSymbols {
-    static func symbol(for type: ActionType) -> String {
-        names[type] ?? "square"
-    }
-
-    static let names: [ActionType: String] = [
-        .deviceEvent: "bolt", .schedule: "clock", .webhook: "globe", .httpRequest: "arrow.up.right",
-        .deviceAction: "lightbulb", .condition: "arrow.triangle.branch", .transform: "shuffle", .delay: "hourglass",
-        .store: "cylinder", .notify: "bell", .sendToFlow: "arrow.right.square",
-    ]
 }
