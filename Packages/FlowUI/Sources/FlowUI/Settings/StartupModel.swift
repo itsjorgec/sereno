@@ -89,18 +89,25 @@ final class StartupModel {
 
     /// "Your Mac slept 02:14 → 07:03" or "Your Mac went to sleep at 02:14"; nil without a recorded sleep.
     var sleepEvidence: String? {
+        Self.sleepEvidence(for: status, locale: locale, timeZone: timeZone)
+    }
+
+    /// The banner's evidence line (D-42) for `status`; `nil` without a recorded sleep. The shell calls this directly.
+    static func sleepEvidence(
+        for status: HostStatus, locale: Locale = .autoupdatingCurrent, timeZone: TimeZone = .autoupdatingCurrent
+    ) -> String? {
         guard let sleep = status.lastSleep else { return nil }
-        let start = format(sleep, withDate: false)
+        let start = format(sleep, withDate: false, locale: locale, timeZone: timeZone)
         guard let wake = status.lastWake else { return "Your Mac went to sleep at \(start)" }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
         let sameDay = calendar.isDate(sleep, inSameDayAs: wake)
-        let from = format(sleep, withDate: !sameDay)
-        let to = format(wake, withDate: !sameDay)
+        let from = format(sleep, withDate: !sameDay, locale: locale, timeZone: timeZone)
+        let to = format(wake, withDate: !sameDay, locale: locale, timeZone: timeZone)
         return "Your Mac slept \(from) → \(to)"
     }
 
-    private func format(_ date: Date, withDate: Bool) -> String {
+    private static func format(_ date: Date, withDate: Bool, locale: Locale, timeZone: TimeZone) -> String {
         var style = Date.FormatStyle(
             date: withDate ? .abbreviated : .omitted, time: .shortened, locale: locale, timeZone: timeZone
         )

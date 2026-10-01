@@ -24,8 +24,10 @@ public struct AppShellView: View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
                 ShellToolbar(model: model)
-                if !model.sleepBannerDismissed {
-                    SleepBanner { model.sleepBannerDismissed = true }
+                if SleepBanner.shouldShow(dismissed: model.sleepBannerDismissed, status: model.hostStatus) {
+                    SleepBanner(evidence: StartupModel.sleepEvidence(for: model.hostStatus)) {
+                        model.sleepBannerDismissed = true
+                    }
                 }
                 HStack(spacing: 0) {
                     if !model.layout.sidebarCollapsed {
