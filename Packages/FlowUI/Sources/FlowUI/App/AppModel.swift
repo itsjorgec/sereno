@@ -102,6 +102,8 @@ public final class AppModel {
     /// A `.flow.json` (or backup) chosen through File › Import…, a drop or the empty state, waiting for the import
     /// sheet (ADR 0029 §1, D-39); the Import task's `ImportSlot` observes it and clears it.
     public var pendingImport: URL?
+    /// File › Import… (⌘⇧I) and the empty state: the Import task's `ImportSlot` presents `.fileImporter` on it.
+    public var showsImportPicker = false
     /// What the host reports about login item, menu-bar mode, Dock icon, keep-awake and sleep/wake (ADR 0028).
     public var hostStatus = HostStatus()
     /// The host's services (ADR 0028); `NoHostServices` in previews and tests.
@@ -169,6 +171,7 @@ public final class AppModel {
         layout = PaneLayout.load(from: defaults)
         hostStatus = hostServices.status
         hostServices.onStatusChange = { [weak self] status in self?.hostStatus = status }
+        hostServices.onSettingsRequested = { [weak self] in self?.showSettings() }
     }
 
     // MARK: - Lifecycle

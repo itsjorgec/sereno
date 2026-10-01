@@ -64,6 +64,8 @@ public protocol HostServices: AnyObject {
     var status: HostStatus { get }
     /// Called on the main actor after every change (a setter, a sleep, a wake, a login-item refresh).
     var onStatusChange: (@MainActor (HostStatus) -> Void)? { get set }
+    /// The status-item menu's "Settings…" (D-41): the shell shows Settings in the window it just reopened.
+    var onSettingsRequested: (@MainActor () -> Void)? { get set }
 
     /// Re-reads the login item's state (Settings › General appearing).
     func refreshLoginItem()
@@ -84,6 +86,7 @@ public protocol HostServices: AnyObject {
 public final class NoHostServices: HostServices {
     public private(set) var status = HostStatus()
     public var onStatusChange: (@MainActor (HostStatus) -> Void)?
+    public var onSettingsRequested: (@MainActor () -> Void)?
 
     public init() {}
 
