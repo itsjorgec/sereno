@@ -10,22 +10,22 @@ import Testing
 struct CanvasPointerMathTests {
     // MARK: Zoom rate
 
-    @Test("One mouse-wheel notch with ⌘ moves zoom by a few percent, in the scroll's direction")
+    @Test("One mouse-wheel notch with ⌘ moves zoom by about two percent, in the scroll's direction")
     func wheelNotch() {
         // A Catalyst wheel notch is ~10–30 pt of scroll translation.
         let notch = CanvasZoom.wheelZoomFactor(deltaY: 25)
-        #expect(notch > 1.03 && notch < 1.05)
+        #expect(notch > 1.015 && notch < 1.025)
         let small = CanvasZoom.wheelZoomFactor(deltaY: 10)
-        #expect(small > 1.01 && small < 1.02)
+        #expect(small > 1.005 && small < 1.01)
         #expect(abs(CanvasZoom.wheelZoomFactor(deltaY: -25) * notch - 1) < 1e-9)
         #expect(CanvasZoom.wheelZoomFactor(deltaY: 0) == 1)
     }
 
-    @Test("A long trackpad swipe, delivered as many small events, adds up to about one 1.2× step")
+    @Test("A long trackpad swipe, delivered as many small events, adds up to roughly 9%")
     func wheelSwipe() {
         // ~120 pt of two-finger scroll in 4 pt events.
         let total = (0 ..< 30).reduce(CGFloat(1)) { scale, _ in scale * CanvasZoom.wheelZoomFactor(deltaY: 4) }
-        #expect(total > 1.15 && total < 1.25)
+        #expect(total > 1.07 && total < 1.11)
     }
 
     @Test("One event never changes zoom by more than ±10%")
