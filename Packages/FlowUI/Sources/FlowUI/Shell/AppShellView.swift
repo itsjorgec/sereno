@@ -94,7 +94,7 @@ public struct AppShellView: View {
     }
 
     private func inspector(_ document: EditorDocument) -> some View {
-        InspectorSlot(document: document)
+        InspectorSlot(document: document, model: model)
             .frame(width: model.layout.inspectorWidth)
             .overlay(alignment: .leading) {
                 ShellHairline(axis: .vertical)
