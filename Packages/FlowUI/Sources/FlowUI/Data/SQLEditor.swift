@@ -1,0 +1,236 @@
+// SQLEditor — the query-mode SQL editor (DESIGN §10): monospace, no smart quotes or autocorrect, ⌘↩ / ⌃↩ runs,
+// ⌃Space opens the schema-aware autocomplete, whose popover takes ↑↓ ↩ ⇥ ⎋ while open (DESIGN §8 keys). On
+// Catalyst a `UITextView` (key commands with priority over the text system, like the template editor); on plain
+// macOS a `TextEditor` so `swift build` keeps working.
+
+import SwiftUI
+
+#if canImport(UIKit)
+    import UIKit
+
+    struct SQLEditor: UIViewRepresentable {
+        @Binding var text: String
+        let autocomplete: SQLAutocompleteModel
+        var onRun: () -> Void
+        var onEditingChanged: (Bool) -> Void
+
+        func makeUIView(context _: Context) -> SQLTextView {
+            let view = SQLTextView(autocomplete: autocomplete)
+            view.text = text
+            return view
+        }
+
+        func updateUIView(_ view: SQLTextView, context _: Context) {
+            if view.text != text {
+                view.text = text
+            }
+            view.onTextChange = { text = $0 }
+            view.onRun = onRun
+            view.onEditingChanged = onEditingChanged
+        }
+    }
+
+    final class SQLTextView: UITextView, UITextViewDelegate {
+        let autocomplete: SQLAutocompleteModel
+        var onTextChange: (String) -> Void = { _ in }
+        var onRun: () -> Void = {}
+        var onEditingChanged: (Bool) -> Void = { _ in }
+        private var popover: UIHostingController<SQLAutocompleteView>?
+        private var lastCaret = 0
+
+        init(autocomplete: SQLAutocompleteModel) {
+            self.autocomplete = autocomplete
+            super.init(frame: .zero, textContainer: nil)
+            delegate = self
+            font = UIFont.monospacedSystemFont(ofSize: DesignTokens.Typography.fsMD - 1, weight: .regular)
+            textColor = UIColor(DesignTokens.Colors.textPrimary)
+            backgroundColor = .clear
+            autocorrectionType = .no
+            autocapitalizationType = .none
+            smartQuotesType = .no
+            smartDashesType = .no
+            smartInsertDeleteType = .no
+            spellCheckingType = .no
+            textContainerInset = UIEdgeInsets(
+                top: DesignTokens.Spacing.sp1, left: DesignTokens.Spacing.sp1,
+                bottom: DesignTokens.Spacing.sp1, right: DesignTokens.Spacing.sp1
+            )
+        }
+
+        @available(*, unavailable)
+        required init?(coder _: NSCoder) {
+            fatalError("SQLTextView is built in code")
+        }
+
+        private var caret: Int {
+            guard let end = selectedTextRange?.end else { return 0 }
+            return offset(from: beginningOfDocument, to: end)
+        }
+
+        // MARK: Delegate
+
+        func textViewDidChange(_: UITextView) {
+            onTextChange(text)
+            lastCaret = caret
+            autocomplete.update(text: text, caret: lastCaret)
+            refreshPopover()
+        }
+
+        func textViewDidChangeSelection(_: UITextView) {
+            guard autocomplete.isOpen, caret != lastCaret else { return }
+            autocomplete.close()
+            refreshPopover()
+        }
+
+        func textViewDidBeginEditing(_: UITextView) {
+            onEditingChanged(true)
+        }
+
+        func textViewDidEndEditing(_: UITextView) {
+            autocomplete.close()
+            refreshPopover()
+            onEditingChanged(false)
+        }
+
+        // MARK: Keys
+
+        override var keyCommands: [UIKeyCommand]? {
+            var commands = super.keyCommands ?? []
+            commands += [
+                Self.command("\r", .command, #selector(runKey)),
+                Self.command("\r", .control, #selector(runKey)),
+                Self.command(" ", .control, #selector(suggestKey)),
+            ]
+            if autocomplete.isOpen {
+                commands += [
+                    Self.command(UIKeyCommand.inputUpArrow, [], #selector(upKey)),
+                    Self.command(UIKeyCommand.inputDownArrow, [], #selector(downKey)),
+                    Self.command("\r", [], #selector(acceptKey)),
+                    Self.command("\t", [], #selector(acceptKey)),
+                    Self.command(UIKeyCommand.inputEscape, [], #selector(escapeKey)),
+                ]
+            }
+            return commands
+        }
+
+        /// A key command that wins over the text view's own handling of the key.
+        private static func command(
+            _ input: String,
+            _ modifiers: UIKeyModifierFlags,
+            _ action: Selector
+        ) -> UIKeyCommand {
+            let command = UIKeyCommand(input: input, modifierFlags: modifiers, action: action)
+            command.wantsPriorityOverSystemBehavior = true
+            return command
+        }
+
+        @objc private func runKey() {
+            autocomplete.close()
+            refreshPopover()
+            onRun()
+        }
+
+        @objc private func suggestKey() {
+            lastCaret = caret
+            autocomplete.update(text: text, caret: lastCaret, explicit: true)
+            refreshPopover()
+        }
+
+        @objc private func upKey() {
+            autocomplete.moveSelection(by: -1)
+        }
+
+        @objc private func downKey() {
+            autocomplete.moveSelection(by: 1)
+        }
+
+        @objc private func acceptKey() {
+            accept(at: autocomplete.selectedIndex)
+        }
+
+        @objc private func escapeKey() {
+            autocomplete.close()
+            refreshPopover()
+        }
+
+        private func accept(at index: Int) {
+            guard let edit = autocomplete.accept(at: index),
+                  let start = position(from: beginningOfDocument, offset: edit.range.lowerBound),
+                  let end = position(from: beginningOfDocument, offset: edit.range.upperBound),
+                  let range = textRange(from: start, to: end)
+            else { return }
+            replace(range, withText: edit.replacement)
+            if let caret = position(from: beginningOfDocument, offset: edit.caret) {
+                selectedTextRange = textRange(from: caret, to: caret)
+            }
+            autocomplete.close()
+            lastCaret = edit.caret
+            onTextChange(text)
+            refreshPopover()
+        }
+
+        // MARK: Popover
+
+        private func refreshPopover() {
+            guard autocomplete.isOpen, isFirstResponder, let window, let end = selectedTextRange?.end else {
+                popover?.view.removeFromSuperview()
+                return
+            }
+            let host = popover ?? UIHostingController(rootView: SQLAutocompleteView(model: autocomplete) { _ in })
+            host.rootView = SQLAutocompleteView(model: autocomplete) { [weak self] index in self?.accept(at: index) }
+            host.view.backgroundColor = .clear
+            host.sizingOptions = [.intrinsicContentSize]
+            popover = host
+            if host.view.superview !== window {
+                window.addSubview(host.view)
+            }
+            let caretRect = convert(caretRect(for: end), to: window)
+            let bounds = window.bounds
+            let size = host.sizeThatFits(in: CGSize(width: SQLAutocompleteView.width, height: bounds.height))
+            var origin = CGPoint(
+                x: caretRect.minX - DesignTokens.Spacing.sp1,
+                y: caretRect.maxY + DesignTokens.Spacing.sp1
+            )
+            origin.x = min(
+                max(DesignTokens.Spacing.sp2, origin.x),
+                bounds.width - size.width - DesignTokens.Spacing.sp2
+            )
+            if origin.y + size.height > bounds.height - DesignTokens.Spacing.sp2 {
+                origin.y = max(DesignTokens.Spacing.sp2, caretRect.minY - size.height - DesignTokens.Spacing.sp1)
+            }
+            host.view.frame = CGRect(origin: origin, size: size)
+        }
+
+        override func willMove(toWindow newWindow: UIWindow?) {
+            super.willMove(toWindow: newWindow)
+            if newWindow == nil {
+                popover?.view.removeFromSuperview()
+            }
+        }
+    }
+#else
+    struct SQLEditor: View {
+        @Binding var text: String
+        let autocomplete: SQLAutocompleteModel
+        var onRun: () -> Void
+        var onEditingChanged: (Bool) -> Void
+        @FocusState private var focused: Bool
+
+        var body: some View {
+            TextEditor(text: $text)
+                .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD - 1))
+                .scrollContentBackground(.hidden)
+                .autocorrectionDisabled()
+                .focused($focused)
+                .onChange(of: focused) { _, isFocused in onEditingChanged(isFocused) }
+        }
+    }
+#endif
+
+#Preview("SQL autocomplete") {
+    let model = SQLAutocompleteModel(schema: DataPreview.schema)
+    model.update(text: "SELECT ", caret: 7)
+    return SQLAutocompleteView(model: model) { _ in }
+        .padding()
+        .background(DesignTokens.Colors.surface)
+}
