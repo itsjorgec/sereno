@@ -30,6 +30,7 @@ import SwiftUI
                 case let .scale(scale): commands.zoom(to: scale)
                 }
             }
+            .dropDestination(for: URL.self) { urls, _ in model.importDropped(urls) }
         }
     }
 #else
@@ -40,6 +41,7 @@ import SwiftUI
 
         var body: some View {
             CanvasPlaceholder(document: document)
+                .dropDestination(for: URL.self) { urls, _ in model.importDropped(urls) }
         }
     }
 #endif

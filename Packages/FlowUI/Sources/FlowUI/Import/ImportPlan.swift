@@ -1,0 +1,225 @@
+// ImportPlan — what the import sheet shows for one `.flow.json` (PRD §10, ADR 0029 §1, D-39): decode → validate →
+// device rows ranked by type and capabilities → credential rows present/missing → a diff when the slug exists.
+// UIKit-free; tested by `swift test`.
+
+import DeviceKit
+import FlowEngine
+import FlowFormat
+import Foundation
+
+/// The outcome of reading an import file.
+public enum ImportPlan: Sendable, Hashable {
+    /// A Flow document, ready for the mapping sheet.
+    case flow(FlowImportPlan)
+    /// A Sereno backup (ADR 0029 §2); restoring one arrives in a later slice.
+    case backup(flowCount: Int)
+
+    /// The `format` of a backup document (ADR 0029 §2). Matched on the raw JSON so this file does not depend on
+    /// the backup type.
+    public static let backupFormat = "sereno.backup"
+    /// Files larger than this are refused before decoding (a `.flow.json` of 500 actions is ~250 KB).
+    public static let maxFileBytes = 10 * 1024 * 1024
+
+    /// Reads `data` as a backup or a `.flow.json`.
+    ///
+    /// - Parameters:
+    ///   - devices: the hub's devices, ranked per device ref.
+    ///   - credentialNames: the Keychain's credential names (never values).
+    ///   - existing: the stored Flow with a slug, for the conflict section.
+    /// - Throws: `FlowFormatError` for a file that is not a readable `.flow.json`; ``ImportFileError/tooLarge``.
+    public static func make(
+        data: Data,
+        devices: [Device],
+        credentialNames: [String],
+        existing: (Slug) -> Flow?
+    ) throws -> ImportPlan {
+        guard data.count <= maxFileBytes else { throw ImportFileError.tooLarge }
+        if let count = backupFlowCount(data) {
+            return .backup(flowCount: count)
+        }
+        let document = try FlowFormat.decode(data)
+        return .flow(FlowImportPlan(
+            document: document,
+            devices: devices,
+            credentialNames: credentialNames,
+            existing: existing(document.flow.slug)
+        ))
+    }
+
+    /// The number of Flows when `data` is a JSON object whose `format` is `sereno.backup`; `nil` otherwise.
+    static func backupFlowCount(_ data: Data) -> Int? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["format"] as? String == backupFormat
+        else { return nil }
+        return (object["flows"] as? [Any])?.count ?? 0
+    }
+
+    /// The Flow plan, or `nil` for a backup.
+    public var flowPlan: FlowImportPlan? {
+        if case let .flow(plan) = self {
+            return plan
+        }
+        return nil
+    }
+
+    /// Whether a dropped or picked URL looks like something Import reads (`.json`, which covers `.flow.json`).
+    public static func accepts(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "json"
+    }
+}
+
+/// Why an import file was refused before decoding.
+public enum ImportFileError: Error, Sendable, Hashable, CustomStringConvertible {
+    case tooLarge
+
+    public var description: String {
+        switch self {
+        case .tooLarge: "The file is larger than 10 MB."
+        }
+    }
+}
+
+/// The mapping sheet's state for one Flow document (PRD §10).
+public struct FlowImportPlan: Sendable, Hashable {
+    /// Replace the stored Flow with the same slug, or import beside it.
+    public enum Resolution: String, Sendable, Hashable, CaseIterable {
+        case replace
+        case copy
+
+        public var title: String {
+            switch self {
+            case .replace: "Replace"
+            case .copy: "Import as copy"
+            }
+        }
+    }
+
+    /// A stored Flow with the document's slug, and what importing over it changes.
+    public struct Conflict: Sendable, Hashable {
+        public var existing: Flow
+        public var diff: FlowDiff
+    }
+
+    public let document: FlowDocument
+    /// Everything `FlowValidator` found; errors block the import.
+    public let issues: [FlowIssue]
+    /// One per `device_refs` entry, by ref slug.
+    public var deviceRows: [ImportDeviceRow]
+    /// One per `credential_refs` name.
+    public let credentialRows: [ImportCredentialRow]
+    /// Present when a Flow with the document's slug is stored.
+    public private(set) var conflict: Conflict?
+    /// Only meaningful with a conflict; a new import is always a new Flow.
+    public var resolution: Resolution = .copy
+
+    public init(document: FlowDocument, devices: [Device], credentialNames: [String], existing: Flow?) {
+        self.document = document
+        issues = FlowValidator.validate(document)
+        deviceRows = (document.deviceRefs ?? [:])
+            .sorted { $0.key < $1.key }
+            .map { ImportDeviceRow(ref: $0.key, device: $0.value, devices: devices) }
+        let names = Set(credentialNames)
+        credentialRows = (document.credentialRefs ?? []).map {
+            ImportCredentialRow(name: $0.rawValue, present: names.contains($0.rawValue))
+        }
+        conflict = existing.map { Conflict(existing: $0, diff: FlowDiff()) }
+        refreshDiff()
+    }
+
+    public var name: String {
+        document.flow.name
+    }
+
+    public var errors: [FlowIssue] {
+        issues.filter { $0.severity == .error }
+    }
+
+    public var warnings: [FlowIssue] {
+        issues.filter { $0.severity == .warning }
+    }
+
+    /// Any validation error: the sheet lists them and Import stays disabled.
+    public var blocked: Bool {
+        !errors.isEmpty
+    }
+
+    /// The stored Flow a Replace saves over; `nil` for a copy or a new import.
+    public var replacingID: FlowID? {
+        resolution == .replace ? conflict?.existing.id : nil
+    }
+
+    /// The chosen devices by ref; unmapped refs are absent, so their `$device.<ref>` strings stay.
+    public var mapping: DeviceMapping {
+        DeviceMapping(devices: Dictionary(uniqueKeysWithValues: deviceRows.compactMap { row in
+            row.selection.map { (row.ref, $0.rawValue) }
+        }))
+    }
+
+    /// Chooses `device` (or "Leave unmapped" with `nil`) for `ref` and refreshes the diff.
+    public mutating func select(_ device: DeviceID?, for ref: Slug) {
+        guard let index = deviceRows.firstIndex(where: { $0.ref == ref }) else { return }
+        deviceRows[index].selection = device
+        refreshDiff()
+    }
+
+    /// The Flow to save: `FlowImporter` with the current mapping, under the replaced id when replacing.
+    /// - Throws: `FlowFormatError.invalidDocument` when blocked.
+    public func importedFlow() throws -> Flow {
+        try FlowImporter.flow(from: document, mapping: mapping, flowID: replacingID ?? FlowID())
+    }
+
+    /// The diff of the stored Flow against the document as currently mapped (so a mapped device id compares equal
+    /// to the stored one). Built without validation, so a blocked document still shows its diff.
+    private mutating func refreshDiff() {
+        guard let existing = conflict?.existing else { return }
+        let diff = FlowDiff.between(existing: existing, incoming: Self.unvalidatedFlow(document, mapping))
+        conflict = Conflict(existing: existing, diff: diff)
+    }
+
+    static func unvalidatedFlow(_ document: FlowDocument, _ mapping: DeviceMapping) -> Flow {
+        Flow(
+            slug: document.flow.slug,
+            name: document.flow.name,
+            description: document.flow.description ?? "",
+            enabled: false,
+            tags: document.flow.tags ?? [],
+            actions: document.actions.map { entry in
+                Action(
+                    slug: entry.slug,
+                    type: entry.type,
+                    name: entry.name,
+                    config: entry.config.mapValues { resolving($0, mapping) },
+                    position: entry.position,
+                    notes: entry.notes ?? "",
+                    enabled: entry.enabled ?? true
+                )
+            },
+            edges: document.edges,
+            returnAction: document.flow.returnAction
+        )
+    }
+
+    private static func resolving(_ value: JSONValue, _ mapping: DeviceMapping) -> JSONValue {
+        switch value {
+        case .string:
+            DeviceReference.ref(in: value).flatMap { mapping.devices[$0] }.map(JSONValue.string) ?? value
+        case let .array(elements):
+            .array(elements.map { resolving($0, mapping) })
+        case let .object(members):
+            .object(members.mapValues { resolving($0, mapping) })
+        case .null, .bool, .number:
+            value
+        }
+    }
+}
+
+/// One credential the document references.
+public struct ImportCredentialRow: Sendable, Hashable, Identifiable {
+    public var name: String
+    /// A credential with this name exists in Credentials (the value is never read).
+    public var present: Bool
+
+    public var id: String {
+        name
+    }
+}
