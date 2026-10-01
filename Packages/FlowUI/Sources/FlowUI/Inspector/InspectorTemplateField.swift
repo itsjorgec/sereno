@@ -17,10 +17,9 @@ struct InspectorTemplateField: View {
     var body: some View {
         #if canImport(UIKit)
             TemplateEditor(
-                text: $text, context: context, isMultiline: isMultiline, placeholder: placeholder,
-                isInvalid: isInvalid, controller: controller
+                text: $text, context: context, isMultiline: isMultiline, label: label,
+                placeholder: placeholder, isInvalid: isInvalid, controller: controller
             )
-            .accessibilityLabel(label)
         #else
             TemplateFieldPlaceholder(label, text: $text, placeholder: placeholder ?? "")
         #endif
