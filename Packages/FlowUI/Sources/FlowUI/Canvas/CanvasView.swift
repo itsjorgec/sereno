@@ -20,7 +20,7 @@
         public let runOverlay: CanvasRunOverlay?
         @Binding public var options: CanvasOptions
         public let commands: CanvasCommands?
-        /// "Auto-layout ⇧⌥L" from the canvas menu (disabled when `nil`).
+        /// "Auto-layout ⇧⌥L" from the canvas menu; `nil` runs `host.autoLayout(nil)`.
         public let onAutoLayout: (() -> Void)?
 
         public init(
@@ -45,6 +45,10 @@
         public final class Coordinator {
             var controller: CanvasController?
             var setOptions: ((CanvasOptions) -> Void)?
+            /// The binding's value as last pushed into the controller, so an unchanged binding never overwrites an
+            /// options change the canvas or the View menu made.
+            var syncedOptions = CanvasOptions()
+            var observations: [NotificationObservation] = []
         }
 
         public func makeCoordinator() -> Coordinator {
@@ -52,19 +56,33 @@
         }
 
         public func makeUIView(context: Context) -> CanvasContainerView {
-            let controller = CanvasController(host: host, options: options)
+            let initial = host.storedCanvasOptions ?? options
+            let controller = CanvasController(host: host, options: initial)
             let coordinator = context.coordinator
             coordinator.controller = controller
-            controller.onOptionsChange = { [weak coordinator] options in coordinator?.setOptions?(options) }
+            coordinator.syncedOptions = options
+            controller.onOptionsChange = { [weak coordinator, host] options in
+                coordinator?.setOptions?(options)
+                host.optionsChanged(options)
+            }
             attach(controller, coordinator: coordinator)
+            observe(controller, coordinator: coordinator)
+            if initial != options {
+                // The persisted options win over the shell's default; publish them to the binding off this pass.
+                let binding = $options
+                Task { @MainActor in binding.wrappedValue = initial }
+            }
             return controller.containerView
         }
 
         public func updateUIView(_: CanvasContainerView, context: Context) {
             guard let controller = context.coordinator.controller else { return }
             attach(controller, coordinator: context.coordinator)
-            if controller.options != options {
-                controller.options = options
+            if options != context.coordinator.syncedOptions {
+                context.coordinator.syncedOptions = options
+                if controller.options != options {
+                    controller.options = options
+                }
             }
             controller.apply(flow: flow)
             controller.apply(selection: selection)
@@ -73,12 +91,57 @@
 
         private func attach(_ controller: CanvasController, coordinator: Coordinator) {
             let binding = $options
-            coordinator.setOptions = { binding.wrappedValue = $0 }
-            controller.autoLayoutHandler = onAutoLayout
+            coordinator.setOptions = { [weak coordinator] options in
+                coordinator?.syncedOptions = options
+                binding.wrappedValue = options
+            }
+            controller.autoLayoutHandler = onAutoLayout ?? { [host] in host.autoLayout(nil) }
             if let commands {
                 commands.target = controller
                 controller.onZoomChange = { [weak commands] scale in commands?.zoomDidChange(scale) }
             }
+        }
+
+        /// The View menu's option toggles and find's "centre on node" reach the canvas as notifications posted by
+        /// the document (`EditorDocument+Palette`).
+        private func observe(_ controller: CanvasController, coordinator: Coordinator) {
+            let host = host
+            let optionsChanged: @MainActor (Notification) -> Void = { [weak controller, weak coordinator] _ in
+                guard let controller, let stored = host.storedCanvasOptions,
+                      stored != controller.options else { return }
+                controller.options = stored
+                coordinator?.setOptions?(stored)
+            }
+            let centerRequested: @MainActor (Notification) -> Void = { [weak controller] note in
+                guard let controller, let raw = note.userInfo?["slug"] as? String, let slug = Slug(rawValue: raw)
+                else { return }
+                controller.center(on: slug, animated: true)
+            }
+            coordinator.observations = [
+                NotificationObservation(.canvasOptionsDidChange, object: host, handler: optionsChanged),
+                NotificationObservation(.canvasCenterRequest, object: host, handler: centerRequested),
+            ]
+        }
+    }
+
+    /// A `NotificationCenter` observation that ends with its owner. The handler runs on the main actor.
+    final class NotificationObservation {
+        private let token: any NSObjectProtocol
+
+        @MainActor
+        init(
+            _ name: Notification.Name,
+            object: AnyObject,
+            handler: @escaping @MainActor (_ note: Notification) -> Void
+        ) {
+            token = NotificationCenter.default.addObserver(forName: name, object: object, queue: .main) { note in
+                nonisolated(unsafe) let note = note
+                MainActor.assumeIsolated { handler(note) }
+            }
+        }
+
+        deinit {
+            NotificationCenter.default.removeObserver(token)
         }
     }
 

@@ -140,4 +140,39 @@ public protocol CanvasHost: AnyObject {
     func copySelection(cut: Bool)
     /// ⌘V at the cursor's canvas point (D-09).
     func paste(at canvasPoint: CGPoint)
+
+    // MARK: Options, layout, badges, edges (task 6.13; every member has a default below)
+
+    /// The canvas options as last persisted (`ui.canvas.options`), so a new canvas starts from them; `nil` keeps the
+    /// caller's.
+    var storedCanvasOptions: CanvasOptions? { get }
+    /// A canvas menu toggle changed the options; the host persists them.
+    func optionsChanged(_ options: CanvasOptions)
+    /// "Auto-layout" ⇧⌥L (DESIGN §5): the given slugs, or `nil` for the selection (two or more nodes) else the
+    /// whole Flow. One undo entry.
+    func autoLayout(_ slugs: Set<Slug>?)
+    /// Each node's status in the Flow's last run, for badges when no run is selected (PRD §11.2).
+    var lastRunStatus: [Slug: ExecutionStatus] { get }
+    /// The selected edge, if any (⌫ deletes it).
+    var selectedEdge: Edge? { get }
+    func setSelectedEdge(_ edge: Edge?)
+}
+
+/// Defaults so hosts written against the first contract keep compiling.
+public extension CanvasHost {
+    var storedCanvasOptions: CanvasOptions? {
+        nil
+    }
+
+    func optionsChanged(_: CanvasOptions) {}
+    func autoLayout(_: Set<Slug>?) {}
+    var lastRunStatus: [Slug: ExecutionStatus] {
+        [:]
+    }
+
+    var selectedEdge: Edge? {
+        nil
+    }
+
+    func setSelectedEdge(_: Edge?) {}
 }
