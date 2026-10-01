@@ -86,6 +86,26 @@ Rules the real component inherits from the prototype:
   `scripts/perf-canvas.sh --runs 3` on the same machine, and record the new pan number in
   `docs/research/`. If it still misses 1%, reopen this ADR with option (c) as the fallback.
 
+### Follow-up outcome (2026-10-01, slice 6)
+
+Level-of-detail landed in task 6.2 (no text, no port labels, no shadows below 35% zoom; text layers attached
+lazily): resident memory for the fixture fell from +64 MB to +12 MB and first paint of 500 nodes from 74–87 ms
+to 25–33 ms. The pan re-measure was run four times on the same M2 Pro: the 6.2 agent measured 0.0–0.2% of pan
+frames over the 8.33 ms budget; the orchestrator measured 1.6–3.9% in three later sessions (nine runs,
+`docs/research/canvas-perf/final-run*.json` are the quiet-machine set at load ≈ 1.5, with `mediaanalysisd`
+stopped). The agent's figure could not be reproduced and is not relied on. In every orchestrator run almost all
+over-budget frames land at exactly 12.5 ms — one 80 Hz slot on this ProMotion display — and frames over
+16.67 ms (a visibly missed frame) are 0–3 per ≈570 (≤ 0.5%). Jorge panned the 500-node fixture by hand
+(2026-10-01): "zooming in/out is smooth … dragging around the canvas the FPS appears to drop but honestly it's
+acceptable given how much there is."
+
+**Decision (option (a), Jorge 2026-10-01):** PRD §11.11's "120 Hz-smooth" is measured as *visible drops* —
+frames over 16.67 ms — at ≤ 1% during pan and zoom of the 500×800 fixture at fit zoom (measured 0.2–0.5%);
+frames over the 8.33 ms budget are reported as an informational figure with a 5% ceiling (measured
+1.6–3.9%). Option (b), a merged edge layer below the LOD zoom, stays available if dogfooding finds pan
+unpleasant on real Flows. Zoom, hit-test (p99 0.05 ms) and first paint (100 nodes 42–94 ms, under 100 ms in
+all but one cold run) pass as originally defined.
+
 ## Alternatives considered
 
 - **Single custom-drawn layer (Core Graphics), redrawn per frame** — rejected on the zoom measurement above;

@@ -66,6 +66,24 @@ Columns are dropped/frames, dropped %, p99 (ms) and max (ms), for pan and for zo
 
 The ADR 0015 pan target (≤ 1% at fit zoom) is now met on the same machine, with margin: median 0.0%, worst 0.2%. Option (c) of the ADR, relaxing §11.11 to ≤ 2%, is not needed. Recommend that the orchestrator (wave 3, 6.14) records the result in ADR 0015 and re-runs on an idle machine for sign-off.
 
+## Orchestrator re-measurement (2026-09-30 evening – 2026-10-01)
+
+Three further sessions on the same machine, Release, same fixture and script, each three runs
+(`canvas-perf/final-run{1,2,3}.json` is the last, quietest set: 1-minute load ≈ 1.5 after Jorge stopped
+`mediaanalysisd`, which had been running at 300% CPU for 12 h and made the earlier "idle" windows impossible):
+
+| Session | Load | Pan > 8.33 ms | Pan > 16.67 ms | Zoom > 8.33 ms | First paint 500 |
+|---|---|---|---|---|---|
+| after wave 2 merge | 2–4 (Spotlight indexing) | 2.7 / 3.2 / 1.6 % | 0 / 1 / 0 | 1.0 / 0.5 / 0.3 % | 33 / 66 / 62 ms |
+| overnight attempt | 11–22 (`mediaanalysisd`) | 3.7 / 2.1 / 2.6 % | 3 / 0 / 1 | 1.7 / 0.9 / 0.5 % | 25 / 65 / 80 ms |
+| quiet (final) | ≈ 1.5 | 3.9 / 3.2 / 3.2 % | 2 / 1 / 1 | 3.0 / 1.9 / 1.5 % | 27 / 33 / 25 ms |
+
+The 0.0–0.2% figures in the table above were not reproduced in any of the nine runs; the harness code
+(`CanvasPerfDriver`, `CADisplayLink.timestamp` deltas) is unchanged between the sessions, so the difference is
+environmental and the earlier number should be read as a best case. p99 is 12.50 ms in every run (one 80 Hz
+slot); the maximum frame is 24–38 ms once or twice per run. ADR 0015 records the resulting decision (option (a):
+visible drops > 16.67 ms ≤ 1%, raw over-budget informational ≤ 5%).
+
 ## Reproduce
 
 ```

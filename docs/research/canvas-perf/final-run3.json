@@ -2,24 +2,24 @@
   "edgeCount" : 800,
   "firstPaint100" : {
     "edgeCount" : 146,
-    "milliseconds" : 53.323125,
+    "milliseconds" : 56.270708,
     "nodeCount" : 100
   },
   "firstPaint500" : {
     "edgeCount" : 800,
-    "milliseconds" : 61.656792,
+    "milliseconds" : 25.30325,
     "nodeCount" : 500
   },
   "fixture" : "perf-500x800.flow.json",
   "hitTest" : {
     "edgeHits" : 928,
-    "maxMs" : 3.680875,
-    "meanMs" : 0.004334864100000002,
+    "maxMs" : 3.358,
+    "meanMs" : 0.004565024399999983,
     "misses" : 6736,
     "nodeHits" : 840,
-    "p50Ms" : 0.000459,
-    "p95Ms" : 0.020458,
-    "p99Ms" : 0.047416,
+    "p50Ms" : 0.000541,
+    "p95Ms" : 0.022,
+    "p99Ms" : 0.051083,
     "portHits" : 1496,
     "samples" : 10000
   },
@@ -34,45 +34,45 @@
   },
   "nodeCount" : 500,
   "nodeDrag" : {
-    "achievedFPS" : 119.25158156497262,
-    "durationSeconds" : 2.004166291662841,
+    "achievedFPS" : 119.25157164734739,
+    "durationSeconds" : 2.004166458340478,
     "frames" : 239,
     "framesOver60Budget" : 0,
-    "framesOverBudget" : 0,
-    "maxMs" : 12.499958334956318,
-    "meanMs" : 8.385633019509795,
+    "framesOverBudget" : 1,
+    "maxMs" : 16.666499999701045,
+    "meanMs" : 8.385633716905767,
     "p50Ms" : 8.333333331393078,
-    "p95Ms" : 8.333333338669036,
-    "p99Ms" : 12.499749995185994
+    "p95Ms" : 8.333333345944993,
+    "p99Ms" : 8.333333345944993
   },
   "notes" : [
     "First paint excludes window warm-up (two display-link frames with the empty container)."
   ],
   "pan" : {
-    "achievedFPS" : 114.20987292112848,
-    "durationSeconds" : 5.008323583329911,
-    "frames" : 572,
+    "achievedFPS" : 113.70529770015564,
+    "durationSeconds" : 5.0041643750009825,
+    "frames" : 569,
+    "framesOver60Budget" : 1,
+    "framesOverBudget" : 18,
+    "maxMs" : 27.81604166375473,
+    "meanMs" : 8.794664982427035,
+    "p50Ms" : 8.333333331393078,
+    "p95Ms" : 12.499958334956318,
+    "p99Ms" : 12.500208336859941
+  },
+  "recordedAt" : "2026-10-01T11:41:18Z",
+  "renderer" : "layers",
+  "residentMemoryDeltaMB" : 12.859375,
+  "zoom" : {
+    "achievedFPS" : 116.60571544393433,
+    "durationSeconds" : 5.008330833326909,
+    "frames" : 584,
     "framesOver60Budget" : 0,
     "framesOverBudget" : 9,
-    "maxMs" : 19.22191666380968,
-    "meanMs" : 8.755810460366979,
+    "maxMs" : 12.50024999899324,
+    "meanMs" : 8.575908961176214,
     "p50Ms" : 8.333333331393078,
-    "p95Ms" : 12.499874996137805,
-    "p99Ms" : 12.500041666498873
-  },
-  "recordedAt" : "2026-10-01T03:28:20Z",
-  "renderer" : "layers",
-  "residentMemoryDeltaMB" : 12.234375,
-  "zoom" : {
-    "achievedFPS" : 116.1034957418696,
-    "durationSeconds" : 5.0041559583332855,
-    "frames" : 581,
-    "framesOver60Budget" : 0,
-    "framesOverBudget" : 2,
-    "maxMs" : 12.500124998041429,
-    "meanMs" : 8.613005091795673,
-    "p50Ms" : 8.333333331393078,
-    "p95Ms" : 12.499666670919396,
-    "p99Ms" : 12.499916665547062
+    "p95Ms" : 12.499791657319292,
+    "p99Ms" : 12.500083321356215
   }
 }
