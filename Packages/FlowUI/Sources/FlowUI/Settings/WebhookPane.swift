@@ -43,10 +43,16 @@ struct WebhookPane: View {
                 }
                 LabeledRow("Status") { listenerState }
                 LabeledRow("") {
-                    Button("Apply") { Task { await settings.applyWebhook() } }
-                        .buttonStyle(PrimaryButtonStyle())
-                        .disabled(!settings.webhook.isValid)
+                    HStack(spacing: DesignTokens.Spacing.sp2) {
+                        Button(settings.webhookBusy ? "Applying…" : "Apply") { Task { await settings.applyWebhook() } }
+                            .buttonStyle(PrimaryButtonStyle())
+                            .disabled(!settings.webhook.isValid || settings.webhookBusy)
+                        if settings.webhookBusy {
+                            ProgressView().controlSize(.small)
+                        }
+                    }
                 }
+                SettingsNote(text: "macOS may ask to allow incoming connections the first time.")
                 if let note = settings.webhookNote {
                     SettingsNote(text: note)
                 }

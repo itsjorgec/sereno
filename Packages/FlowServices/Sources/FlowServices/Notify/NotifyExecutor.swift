@@ -45,7 +45,10 @@ public struct NotifyExecutor: ActionExecutor {
         try Task.checkCancellation()
         let receipt: NotificationReceipt
         do {
-            receipt = try await channel.send(NotificationContent(title: title, body: body, sound: config.sound))
+            receipt = try await channel.send(NotificationContent(
+                title: title, body: body, sound: config.sound,
+                threadIdentifier: "\(input.flow.slug.rawValue).\(input.action.slug.rawValue)"
+            ))
         } catch NotificationChannelError.denied {
             throw ActionError(
                 code: Code.notificationsDenied,

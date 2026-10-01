@@ -72,7 +72,7 @@
             } else {
                 host = UIHostingController(rootView: ReferenceAutocompleteView(
                     model: autocomplete,
-                    width: ReferenceAutocompleteView.widthRange.upperBound
+                    width: AutocompleteLayout.defaultWidth
                 ) { [weak self] index in
                     self?.acceptAutocomplete(at: index)
                 })
@@ -85,16 +85,16 @@
             }
             let caret = convert(caretRect(for: caretPosition), to: window)
             let bounds = window.bounds
-            let width = min(ReferenceAutocompleteView.widthRange.upperBound, bounds.width - 16)
+            let width = AutocompleteLayout.width(windowWidth: bounds.width)
             host.rootView = ReferenceAutocompleteView(model: autocomplete, width: width) { [weak self] index in
                 self?.acceptAutocomplete(at: index)
             }
             let size = host.sizeThatFits(in: CGSize(width: width, height: bounds.height))
-            var origin = CGPoint(x: caret.minX - 6, y: caret.maxY + 4)
+            var origin = CGPoint(x: caret.minX - 6, y: 0)
             origin.x = min(max(8, origin.x), bounds.width - size.width - 8)
-            if origin.y + size.height > bounds.height - 8 {
-                origin.y = max(8, caret.minY - size.height - 4)
-            }
+            origin.y = AutocompleteLayout.originY(
+                caretMinY: caret.minY, caretMaxY: caret.maxY, height: size.height, windowHeight: bounds.height
+            )
             host.view.frame = CGRect(origin: origin, size: size)
         }
 

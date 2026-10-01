@@ -21,6 +21,7 @@ final class SettingsModel {
     private(set) var storedLocation: (latitude: Double, longitude: Double)?
     private(set) var locationNote: String?
     private(set) var locationBusy = false
+    @ObservationIgnored var locationTimeoutDuration: Duration = SettingsModel.locationTimeout
 
     // Notifications
     private(set) var authorization: NotificationAuthorization?
@@ -30,6 +31,7 @@ final class SettingsModel {
     var webhook = WebhookForm()
     @ObservationIgnored private(set) var webhookBase = WebhookServerConfiguration()
     private(set) var webhookNote: String?
+    private(set) var webhookBusy = false
 
     // Advanced
     var retention = RetentionForm()
@@ -105,16 +107,43 @@ final class SettingsModel {
         )
     }
 
+    /// Seconds before "Use my location" gives up.
+    static let locationTimeout: Duration = .seconds(20)
+
     func useMyLocation() async {
+        guard !locationBusy else { return }
         locationBusy = true
+        locationNote = nil
         defer { locationBusy = false }
         do {
-            let found = try await locationProvider.currentLocation()
+            let found = try await requestLocation()
             await store(latitude: found.latitude, longitude: found.longitude, note: "Saved your current location.")
         } catch let error as LocationProviderError {
             locationNote = error.message
+        } catch is CancellationError {
+            locationNote = "Location request cancelled."
         } catch {
             locationNote = LocationProviderError.failed(error.localizedDescription).message
+        }
+    }
+
+    /// The provider raced against the timeout: when the timer wins it cancels the request (providers honour
+    /// cancellation) and the caller sees `.timedOut`.
+    private func requestLocation() async throws -> (latitude: Double, longitude: Double) {
+        let provider = locationProvider
+        let timeout = locationTimeoutDuration
+        var timedOut = false
+        let work = Task { try await provider.currentLocation() }
+        let timer = Task {
+            try await Task.sleep(for: timeout)
+            timedOut = true
+            work.cancel()
+        }
+        defer { timer.cancel() }
+        do {
+            return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+        } catch is CancellationError {
+            throw timedOut ? LocationProviderError.timedOut : CancellationError()
         }
     }
 
@@ -153,7 +182,10 @@ final class SettingsModel {
     }
 
     func applyWebhook() async {
-        guard let configuration = webhook.configuration(over: webhookBase) else { return }
+        guard !webhookBusy, let configuration = webhook.configuration(over: webhookBase) else { return }
+        webhookBusy = true
+        webhookNote = nil
+        defer { webhookBusy = false }
         await runtime.reconfigureWebhook(configuration)
         webhookBase = configuration
         webhookNote = "Applied."

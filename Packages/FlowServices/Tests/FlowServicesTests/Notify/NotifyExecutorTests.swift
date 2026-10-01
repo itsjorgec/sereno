@@ -51,8 +51,21 @@ struct NotifyExecutorTests {
         ])
         #expect(result.port == .default)
         #expect(await channel.sent == [
-            NotificationContent(title: "Motion in Hall", body: "3 events, 0.5, open=true", sound: "default"),
+            NotificationContent(
+                title: "Motion in Hall",
+                body: "3 events, 0.5, open=true",
+                sound: "default",
+                threadIdentifier: "unit.tell_me"
+            ),
         ])
+    }
+
+    @Test("each notification carries its own thread identifier, flow slug dot action slug")
+    func threadIdentifier() async throws {
+        let channel = RecordingNotificationChannel()
+        _ = try await NotifyExecutor(channels: [channel]).execute(input(["title": "a"]))
+        #expect(await channel.sent.first?.threadIdentifier == "unit.tell_me")
+        #expect(NotificationContent(title: "x", body: "").threadIdentifier == nil)
     }
 
     @Test("a single expression yields its typed value as text; null renders empty")
@@ -62,7 +75,12 @@ struct NotifyExecutorTests {
             "title": "{{ trigger.count }}",
             "body": "{{ trigger.note }}",
         ]))
-        #expect(await channel.sent == [NotificationContent(title: "3", body: "", sound: "default")])
+        #expect(await channel.sent == [NotificationContent(
+            title: "3",
+            body: "",
+            sound: "default",
+            threadIdentifier: "unit.tell_me"
+        )])
     }
 
     @Test("sound passes through: default, none and a named sound")

@@ -50,11 +50,14 @@ public struct SampleRunInfo: Sendable, Hashable {
     public var startedAt: Date
     /// The trigger's display name, `nil` when the run has no trigger execution (Send to Flow, re-run).
     public var triggerName: String?
+    /// The run came from "Run now": its trigger event was the declared shape, not a real event.
+    public var isSynthetic: Bool
 
-    public init(runID: RunID, startedAt: Date, triggerName: String?) {
+    public init(runID: RunID, startedAt: Date, triggerName: String?, isSynthetic: Bool = false) {
         self.runID = runID
         self.startedAt = startedAt
         self.triggerName = triggerName
+        self.isSynthetic = isSynthetic
     }
 }
 
@@ -64,6 +67,9 @@ public enum TestInputDescription {
     public static func text(for run: SampleRunInfo?, now: Date = Date(), calendar: Calendar = .current) -> String {
         guard let run else { return "No run yet \u{2014} uses the declared shape" }
         var text = "Uses the input of run " + time(run.startedAt, now: now, calendar: calendar)
+        if run.isSynthetic {
+            return text + " (synthetic Run now event)"
+        }
         if let trigger = run.triggerName, !trigger.isEmpty {
             text += " · " + trigger
         }

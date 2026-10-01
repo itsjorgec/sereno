@@ -239,6 +239,46 @@ struct SettingsModelTests {
         #expect(model.locationNote?.contains("Privacy & Security › Location Services") == true)
     }
 
+    @Test func useMyLocationSuccessStoresAndClearsBusy() async {
+        let (model, stub) = make()
+        await model.useMyLocation()
+        #expect(!model.locationBusy)
+        // The preview runtime cannot persist, so success is "reached the store step", not a timeout/denial note.
+        #expect(stub.calls == 1)
+        #expect(model.locationNote == "Saved your current location." || model
+            .locationNote == "Could not save the location.")
+    }
+
+    @Test func deniedClearsBusy() async {
+        let (model, _) = make(.failure(.denied))
+        await model.useMyLocation()
+        #expect(!model.locationBusy)
+    }
+
+    @Test func hungProviderTimesOutAndClearsBusy() async {
+        let (model, stub) = make()
+        stub.neverAnswers = true
+        model.locationTimeoutDuration = .milliseconds(50)
+        await model.useMyLocation()
+        #expect(!model.locationBusy)
+        #expect(model.locationNote == LocationProviderError.timedOut.message)
+        // The button works again.
+        stub.neverAnswers = false
+        await model.useMyLocation()
+        #expect(model.locationNote != LocationProviderError.timedOut.message)
+        #expect(stub.calls == 2)
+    }
+
+    @Test func cancelledRequestClearsBusy() async {
+        let (model, stub) = make()
+        stub.neverAnswers = true
+        let task = Task { await model.useMyLocation() }
+        try? await Task.sleep(for: .milliseconds(50))
+        task.cancel()
+        await task.value
+        #expect(!model.locationBusy)
+    }
+
     @Test func centroidKnownForTimeZone() {
         let (model, _) = make()
         #expect(model.timeZoneCentroid?.city == "Chicago")

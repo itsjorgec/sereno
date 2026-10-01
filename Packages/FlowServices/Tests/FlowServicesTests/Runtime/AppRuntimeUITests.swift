@@ -367,6 +367,31 @@ struct AppRuntimeUITests {
         await harness.runtime.stop()
     }
 
+    @Test("testAction after only a Run now uses that synthetic run and says so")
+    func syntheticOnly() async throws {
+        let harness = try await started()
+        let flow = try await harness.save(labFlow())
+        let runID = try await harness.runtime.runFlow(flowID: flow.id)
+        _ = try await finished(harness, flow, count: 1)
+        let result = try await harness.runtime.testAction(flowID: flow.id, actionID: id(flow, "calc"))
+        #expect(result.inputSource == .lastRunSynthetic(runID))
+        await harness.runtime.stop()
+    }
+
+    @Test("testAction prefers an older real run over a newer Run now run")
+    func prefersRealRun() async throws {
+        let harness = try await started()
+        let flow = try await harness.save(labFlow())
+        await harness.setTemperature(75, from: 21.3)
+        let real = try await harness.finishedRun(of: flow.id)
+        _ = try await harness.runtime.runFlow(flowID: flow.id)
+        _ = try await finished(harness, flow, count: 2)
+        let result = try await harness.runtime.testAction(flowID: flow.id, actionID: id(flow, "calc"))
+        #expect(result.inputSource == .lastRun(real.id))
+        #expect(result.inputUsed["synthetic"] == nil)
+        await harness.runtime.stop()
+    }
+
     @Test("testAction on Notify really shows the notification")
     func notifyEffect() async throws {
         let harness = try await started()

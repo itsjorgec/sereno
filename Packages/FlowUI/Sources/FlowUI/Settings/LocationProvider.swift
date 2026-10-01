@@ -8,6 +8,8 @@ enum LocationProviderError: Error, Sendable, Hashable {
     case denied
     case failed(String)
     case busy
+    /// No answer within `SettingsModel.locationTimeout`: no prompt appeared, or Location Services never replied.
+    case timedOut
 
     var message: String {
         switch self {
@@ -16,6 +18,9 @@ enum LocationProviderError: Error, Sendable, Hashable {
                 + "turn on Sereno, or enter the coordinates by hand."
         case let .failed(text): "Could not get your location: \(text)"
         case .busy: "A location request is already running."
+        case .timedOut:
+            "Timed out waiting for your location after 20 seconds. Check System Settings › Privacy & Security › "
+                + "Location Services for Sereno, or enter the coordinates by hand."
         }
     }
 }
@@ -30,6 +35,8 @@ protocol LocationProvider: AnyObject {
 final class StubLocationProvider: LocationProvider {
     var result: Result<(latitude: Double, longitude: Double), LocationProviderError>
     private(set) var calls = 0
+    /// Simulates a request that never completes (no prompt, no delegate callback); honours cancellation.
+    var neverAnswers = false
 
     init(result: Result<(latitude: Double, longitude: Double), LocationProviderError> = .success((41.8781, -87.6298))) {
         self.result = result
@@ -37,57 +44,87 @@ final class StubLocationProvider: LocationProvider {
 
     func currentLocation() async throws -> (latitude: Double, longitude: Double) {
         calls += 1
+        if neverAnswers {
+            try await Task.sleep(for: .seconds(3600))
+        }
         return try result.get()
     }
 }
 
 #if canImport(CoreLocation)
     import CoreLocation
+    import os
 
-    /// One-shot `requestWhenInUseAuthorization` + `requestLocation` bridged to async.
+    /// One-shot `requestWhenInUseAuthorization` + `requestLocation` bridged to async. The manager is created lazily
+    /// on the main actor and owned by this object, so its delegate callbacks arrive on the main run loop and it
+    /// lives for the whole request (a local manager is released before the prompt answers).
     @MainActor
     final class CoreLocationProvider: NSObject, LocationProvider, CLLocationManagerDelegate {
-        private let manager = CLLocationManager()
-        private var pending: CheckedContinuation<(latitude: Double, longitude: Double), any Error>?
+        private static let log = Logger(subsystem: "dev.sereno", category: "location")
 
-        override init() {
-            super.init()
-            manager.delegate = self
-            manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        private var manager: CLLocationManager?
+        private var pending: CheckedContinuation<(latitude: Double, longitude: Double), any Error>?
+        private var awaitingAuthorization = false
+
+        private func ensureManager() -> CLLocationManager {
+            if let manager {
+                return manager
+            }
+            let created = CLLocationManager()
+            created.delegate = self
+            created.desiredAccuracy = kCLLocationAccuracyKilometer
+            manager = created
+            return created
         }
 
         func currentLocation() async throws -> (latitude: Double, longitude: Double) {
             guard pending == nil else { throw LocationProviderError.busy }
-            return try await withCheckedThrowingContinuation { continuation in
-                pending = continuation
-                switch manager.authorizationStatus {
-                case .denied, .restricted: finish(.failure(LocationProviderError.denied))
-                case .notDetermined: manager.requestWhenInUseAuthorization()
-                default: manager.requestLocation()
+            let manager = ensureManager()
+            let status = manager.authorizationStatus
+            Self.log.notice("location request, authorization status \(status.rawValue)")
+            if status == .denied || status == .restricted {
+                throw LocationProviderError.denied
+            }
+            return try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation { continuation in
+                    if Task.isCancelled {
+                        continuation.resume(throwing: CancellationError())
+                        return
+                    }
+                    pending = continuation
+                    if status == .notDetermined {
+                        awaitingAuthorization = true
+                        manager.requestWhenInUseAuthorization()
+                    } else {
+                        manager.requestLocation()
+                    }
                 }
+            } onCancel: {
+                Task { @MainActor in self.finish(.failure(CancellationError())) }
             }
         }
 
         private func finish(_ result: Result<(latitude: Double, longitude: Double), any Error>) {
+            awaitingAuthorization = false
             guard let continuation = pending else { return }
             pending = nil
             continuation.resume(with: result)
         }
 
-        private func authorizationChanged(denied: Bool, undetermined: Bool) {
-            guard pending != nil, !undetermined else { return }
-            if denied {
+        private func authorizationChanged(status: CLAuthorizationStatus) {
+            Self.log.notice("authorization changed to \(status.rawValue)")
+            guard pending != nil, awaitingAuthorization, status != .notDetermined else { return }
+            awaitingAuthorization = false
+            if status == .denied || status == .restricted {
                 finish(.failure(LocationProviderError.denied))
             } else {
-                manager.requestLocation()
+                ensureManager().requestLocation()
             }
         }
 
         nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
             let status = manager.authorizationStatus
-            let denied = status == .denied || status == .restricted
-            let undetermined = status == .notDetermined
-            Task { @MainActor in self.authorizationChanged(denied: denied, undetermined: undetermined) }
+            Task { @MainActor in self.authorizationChanged(status: status) }
         }
 
         nonisolated func locationManager(_: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
@@ -97,10 +134,14 @@ final class StubLocationProvider: LocationProvider {
         }
 
         nonisolated func locationManager(_: CLLocationManager, didFailWithError error: any Error) {
+            let code = (error as? CLError)?.code.rawValue ?? (error as NSError).code
             let denied = (error as? CLError)?.code == .denied
             let text = error.localizedDescription
             Task { @MainActor in
-                self.finish(.failure(denied ? LocationProviderError.denied : LocationProviderError.failed(text)))
+                Self.log.error("location failed, CLError code \(code): \(text)")
+                self
+                    .finish(.failure(denied ? LocationProviderError.denied : LocationProviderError
+                            .failed("\(text) (code \(code))")))
             }
         }
     }

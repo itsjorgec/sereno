@@ -30,14 +30,27 @@ final class InspectorData {
         if let hub = await runtime.deviceHub {
             devices = await hub.devices()
         }
-        guard let runs = await runtime.runRepository,
-              let last = try? await runs.runs(flowID: flow.id, limit: 1).first,
-              let executions = try? await runs.executions(of: last.id)
+        guard let repository = await runtime.runRepository,
+              let recent = try? await repository.runs(flowID: flow.id, limit: 20), !recent.isEmpty
         else {
             apply(InspectorSamples(samples: [:], inputs: [:], run: nil))
             return
         }
-        apply(InspectorSamples.make(run: last, executions: executions, flow: flow))
+        // The newest run with a real trigger event (what "Test" uses too), else the newest synthetic one.
+        var chosen: (run: Run, executions: [ActionExecution])?
+        for run in recent {
+            guard let executions = try? await repository.executions(of: run.id) else { continue }
+            if !SyntheticRun.isSynthetic(executions) {
+                chosen = (run, executions)
+                break
+            }
+            chosen = chosen ?? (run, executions)
+        }
+        guard let chosen else {
+            apply(InspectorSamples(samples: [:], inputs: [:], run: nil))
+            return
+        }
+        apply(InspectorSamples.make(run: chosen.run, executions: chosen.executions, flow: flow))
     }
 
     /// Sets the data directly (previews and tests).
@@ -85,7 +98,10 @@ struct InspectorSamples: Sendable, Hashable {
         return InspectorSamples(
             samples: samples,
             inputs: inputs,
-            run: SampleRunInfo(runID: run.id, startedAt: run.startedAt, triggerName: triggerName)
+            run: SampleRunInfo(
+                runID: run.id, startedAt: run.startedAt, triggerName: triggerName,
+                isSynthetic: SyntheticRun.isSynthetic(executions)
+            )
         )
     }
 

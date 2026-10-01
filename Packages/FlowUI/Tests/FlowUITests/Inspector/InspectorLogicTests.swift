@@ -228,6 +228,14 @@ struct TestResultTests {
         #expect(text.hasSuffix(" · Motion"))
     }
 
+    @Test("the Test sheet flags a synthetic Run now run")
+    func sheetTextSynthetic() {
+        let run = SampleRunInfo(runID: RunID(), startedAt: UITest.t0, triggerName: "Motion", isSynthetic: true)
+        let text = TestInputDescription.text(for: run, now: UITest.t0)
+        #expect(text.hasSuffix(" (synthetic Run now event)"))
+        #expect(!text.contains("Motion"))
+    }
+
     @Test("a run's executions become samples by slug, with flow, now and the trigger's name")
     func samplesFromRun() throws {
         let flow = UITest.chain()
