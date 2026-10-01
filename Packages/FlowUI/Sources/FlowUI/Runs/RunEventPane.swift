@@ -16,6 +16,7 @@ struct RunEventPane: View {
                 UnderlineTabs(selection: $runs.eventTab, tabs: RunEventTab.allCases, accessibilityLabel: "Event data") {
                     $0 == .error && step.execution.error != nil ? "Error •" : $0.title
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, DesignTokens.Spacing.sp3)
                 content(step)
             } else {
