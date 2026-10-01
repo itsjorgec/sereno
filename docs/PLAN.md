@@ -3,8 +3,8 @@
 > **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is merged and
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
 > day ("go"). Slices 3 and 4 merged and checkpoint (d) passed 2026-09-30 (first real write verified). Slice 5
-> merged the same day with an end-to-end run on Jorge's Home. Slice 6 (the UI) started 2026-09-30 (this file,
-> "Phase 1 — slice 6"; ADR 0027). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> merged the same day with an end-to-end run on Jorge's Home. Slice 6 (the UI) started 2026-09-30 and is in wave 3,
+> closing (this file, "Phase 1 — slice 6"; ADR 0027). Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
@@ -246,6 +246,10 @@ gets a `#Preview`; DESIGN tokens only (`DesignTokens`, `CanvasPalette`), never l
 **Wave 3 — hands-on round 1** (Jorge, 2026-09-30 evening): zoom far too fast; space-bar hand/pan not working; port drag became a marquee 3 of 4 times; two parallel Notify actions looked like one ran (run history shows both succeeded every time — macOS stacked the notifications); autocomplete popover too small; wanted "copy every step's JSON"; trigger test used the synthetic "Run now" event; "Use my location" stuck disabled after a request that never completed; Webhook Apply looked hung (firewall prompt); notifications test fine. Fixed and merged the same evening: 6.14a `p1/fix-canvas-interactions` (wheel sensitivity 0.005 → 0.0015 with a ±10 % per-event clamp, pinch damped `scale^0.6`; drag intent decided from the exact press point, port target ≥ 24 view pt (28 below 100 %); canvas takes focus on hover, space/middle-button = pan, drawn SF Symbol hand since Catalyst 26 has no hand pointer style) and 6.14b `p1/fix-ui-polish` (popover 420–520 pt × 10 rows with flip; location 20 s timeout + authorization sequencing + inline error; webhook "Applying…"; "Copy run JSON" + per-step Copy JSON; tests prefer the newest non-synthetic run, sheet says so; per-action `threadIdentifier` on notifications).
 
 **Wave 3**: 6.14 integration, LOD re-measure sign-off (ADR 0015), accessibility pass, security review (secrets never rendered, clipboard/export redaction), CHANGELOG, README, DECISIONS rows, slice report — Fable.
+
+| # | Task | Model | Branch | Files | Status |
+|---|------|-------|--------|-------|--------|
+| 6.14 | Integration and close: ADR 0015 outcome, hands-on fixes (6.14a to 6.14e), shell polish (6.14f), docs (6.14g), security sweep, slice report | Fable, Sonnet | `p1/fix-*`, `p1/docs-slice6` | see the notes above and below | ◐ in progress 2026-10-01: ADR 0015 outcome recorded (option (a)); hands-on rounds 1–3 fixed (6.14a–e); shell polish (6.14f) and docs (6.14g) in flight; security sweep and slice report by the orchestrator |
 
 ### Open items surfaced in slice 6
 
