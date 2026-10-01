@@ -216,9 +216,13 @@ public final class AppModel {
         await reload()
         loadState = .loaded
         if openFlowID == nil {
+            // Restoring the remembered Flow must not steal the section: a window opened from the status item's
+            // "Settings…" (ADR 0028, D-41) already shows Settings before the Flows load.
+            let section = selectedSection
             let remembered = defaults.string(forKey: Keys.openFlowID)
             let restored = flows.first { $0.id.description == remembered }
             open((restored ?? visibleFlows.first)?.id)
+            selectedSection = section
         }
     }
 
