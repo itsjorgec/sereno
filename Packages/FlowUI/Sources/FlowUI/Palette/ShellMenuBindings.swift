@@ -1,0 +1,114 @@
+// ShellMenuBindings — what each menu command does in the shell (task 6.13). One place for the enabled/checked
+// rules, so the menu bar, the ⌘K palette's Commands group and the shell's remaining key commands agree.
+// Text fields keep ⌘A/⌘C/⌘X/⌘V/⌫/⌘Z through the responder chain; the commands here that would clash with typing
+// (Duplicate, Enable/Disable, Set as Flow Return) stand down while `AppModel.isEditingText` is set.
+
+import FlowEngine
+import Foundation
+
+@MainActor
+enum ShellMenuBindings {
+    static func make(model: AppModel, launcher: PaletteLauncher = .shared) -> [MenuCommand: MenuBinding] {
+        var bindings: [MenuCommand: MenuBinding] = [:]
+
+        /// The commands that need an open Flow (and the Flows section showing it).
+        func document(
+            _ command: MenuCommand,
+            enabled: @escaping @MainActor (EditorDocument) -> Bool = { _ in true },
+            perform: @escaping @MainActor (EditorDocument) -> Void
+        ) {
+            bindings[command] = MenuBinding(
+                isEnabled: { model.document.map { model.selectedSection == .flows && enabled($0) } ?? false },
+                perform: { model.document.map(perform) ?? () }
+            )
+        }
+        func always(_ command: MenuCommand, perform: @escaping @MainActor () -> Void) {
+            bindings[command] = MenuBinding(perform: perform)
+        }
+        func editing(_ document: EditorDocument) -> Bool {
+            !model.isEditingText && document.paletteRequest == nil
+        }
+
+        always(.newFlow) { Task { await model.createFlow() } }
+        always(.settings) { model.showSettings() }
+        always(.toggleSidebar) { model.toggleSidebar() }
+        always(.toggleInspector) { model.toggleInspector() }
+        always(.toggleDrawer) { model.toggleDrawer() }
+        always(.keyboardShortcuts) { launcher.isHelpPresented = true }
+        bindings[.closeFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: { model.open(nil) })
+        bindings[.exportFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: {
+            if let id = model.document?.flow.id {
+                Task { await model.requestExport(id) }
+            }
+        })
+        for theme in ThemePreference.allCases {
+            let command: MenuCommand = switch theme {
+            case .system: .themeSystem
+            case .light: .themeLight
+            case .dark: .themeDark
+            }
+            bindings[command] = MenuBinding(isChecked: { model.theme == theme }, perform: { model.theme = theme })
+        }
+
+        document(.save) { document in Task { await document.save() } }
+        document(.runFlow) { $0.runFlow(from: nil) }
+        document(.testAction, enabled: { $0.selection.count == 1 }, perform: { document in
+            document.selection.first.map { document.testAction($0) } ?? ()
+        })
+        document(.autoLayout) { $0.autoLayout(nil) }
+        document(.setAsReturn, enabled: { editing($0) && $0.selection.count == 1 }, perform: { document in
+            guard let slug = document.selection.first else { return }
+            document.setReturnAction(document.flow.returnAction == slug ? nil : slug)
+        })
+        document(
+            .duplicate,
+            enabled: { editing($0) && !$0.selection.isEmpty },
+            perform: { $0.duplicateActions($0.selection) }
+        )
+        document(.toggleEnabled, enabled: { editing($0) }, perform: { toggleEnabled(model: model, document: $0) })
+        document(.fit) { $0.requestZoom(.fit) }
+        document(.actualSize) { $0.requestZoom(.actualSize) }
+        document(.zoomIn) { $0.requestZoom(.zoomIn) }
+        document(.zoomOut) { $0.requestZoom(.zoomOut) }
+        document(.commandPalette) { open(.commands, document: $0, launcher: launcher) }
+        // ⌘F belongs to the sidebar's search while the sidebar has focus (D-05).
+        document(
+            .findInFlow,
+            enabled: { _ in !model.sidebarActive },
+            perform: { open(.findInFlow, document: $0, launcher: launcher) }
+        )
+        document(.findAcrossFlows) { open(.findAcrossFlows, document: $0, launcher: launcher) }
+
+        for (command, keyPath) in [
+            (MenuCommand.toggleGrid, \CanvasOptions.showGrid),
+            (.toggleSnap, \CanvasOptions.snapToGrid),
+            (.toggleMinimap, \CanvasOptions.showMinimap),
+        ] {
+            bindings[command] = MenuBinding(
+                isEnabled: { model.document != nil && model.selectedSection == .flows },
+                isChecked: { model.document?.canvasOptions[keyPath: keyPath] ?? false },
+                perform: { model.document?.toggleCanvasOption(keyPath) }
+            )
+        }
+        return bindings
+    }
+
+    /// Opens the palette in `mode` (switching when it is already open).
+    static func open(_ mode: PaletteMode, document: EditorDocument, launcher: PaletteLauncher) {
+        launcher.requestedMode = mode
+        if document.paletteRequest == nil {
+            document.paletteRequest = PaletteRequest()
+        }
+    }
+
+    /// ⌘E: the selected actions, or the Flow itself when nothing is selected (DESIGN §7).
+    static func toggleEnabled(model: AppModel, document: EditorDocument) {
+        let selected = document.flow.actions.filter { document.selection.contains($0.slug) }
+        if selected.isEmpty {
+            let enabled = !document.flow.enabled
+            Task { await model.setEnabled(enabled, for: document.flow.id) }
+        } else {
+            document.setEnabled(!selected.allSatisfy(\.enabled), for: Set(selected.map(\.slug)))
+        }
+    }
+}
