@@ -88,7 +88,7 @@ extension WebhookServer {
             WebhookEvent.suppliedSecret(request, query: query),
             credential: route.credentialName
         ) {
-        case .ok: break
+        case .ok: await onCredentialUsed?(route.credentialName)
         case let .denied(status): return await answer(HTTPResponse(status: status))
         }
         let event: JSONValue

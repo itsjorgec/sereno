@@ -71,3 +71,12 @@ extension URLRequest {
         httpBody.flatMap { String(bytes: $0, encoding: .utf8) }
     }
 }
+
+/// Collects the credential names an `onCredentialUsed` hook reports.
+actor CredentialUseRecorder {
+    private(set) var names: [String] = []
+
+    func record(_ name: String) {
+        names.append(name)
+    }
+}

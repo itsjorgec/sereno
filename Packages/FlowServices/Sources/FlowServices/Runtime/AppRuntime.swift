@@ -336,6 +336,7 @@ public actor AppRuntime {
             deviceSource: makeDeviceSource(hub: hub),
             webhook: makeWebhookServer(
                 secrets: secrets,
+                database: database,
                 configuration: Self.webhookConfiguration(from: database, defaults: configuration.webhook)
             )
         )
@@ -347,9 +348,17 @@ public actor AppRuntime {
         var executors = ActionExecutors.pure(clock: clock)
         executors.register(StoreExecutor(database: database), for: .store)
         executors.register(DeviceActionExecutor(hub: hub, clock: clock), for: .deviceAction)
-        executors.register(HTTPRequestExecutor(transport: transport, secrets: secrets), for: .httpRequest)
+        executors.register(HTTPRequestExecutor(
+            transport: transport, secrets: secrets, onCredentialUsed: Self.credentialUsed(in: database)
+        ), for: .httpRequest)
         executors.register(NotifyExecutor(channels: notificationChannels), for: .notify)
         return executors
+    }
+
+    /// Stamps a credential's "last used" time (Settings › Credentials). The name only; never the value.
+    static func credentialUsed(in database: AppDatabase) -> @Sendable (String) async -> Void {
+        let repository = CredentialRepository(database: database)
+        return { name in try? await repository.touchLastUsed(named: name) }
     }
 
     private func makeScheduler(database: AppDatabase) -> Scheduler {
@@ -368,9 +377,13 @@ public actor AppRuntime {
     /// runtime configuration.
     private func makeWebhookServer(
         secrets: any SecretStore,
+        database: AppDatabase,
         configuration: WebhookServerConfiguration
     ) -> WebhookServer {
-        WebhookServer(secrets: secrets, clock: clock, configuration: configuration) { [weak self] fire in
+        WebhookServer(
+            secrets: secrets, clock: clock, configuration: configuration,
+            onCredentialUsed: Self.credentialUsed(in: database)
+        ) { [weak self] fire in
             await self?.handleWebhook(fire) ?? .failed("Sereno is shutting down.")
         }
     }

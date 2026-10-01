@@ -105,4 +105,38 @@ struct HTTPRequestCredentialTests {
         #expect(error?.message.contains("https://h.test/x") == true)
         #expect(try #require(await transport.requests.first).url?.query == "k=\(secret)")
     }
+
+    @Test("onCredentialUsed reports each resolved credential name once per use, never the value")
+    func reportsResolvedCredentialNames() async throws {
+        let transport = ScriptedTransport([.init(method: "GET", url: "https://h.test/x"): HTTPFixture.ok()])
+        let recorder = CredentialUseRecorder()
+        let executor = HTTPRequestExecutor(
+            transport: transport,
+            secrets: InMemorySecretStore(["token": secret, "api.key": "k-2"]),
+            onCredentialUsed: { await recorder.record($0) }
+        )
+        _ = try await executor.execute(HTTPFixture.input([
+            "url": "https://h.test/x",
+            "headers": ["A": "Bearer $credential:token", "B": "$credential:api.key"],
+        ]))
+        let names = await recorder.names
+        #expect(Set(names) == ["token", "api.key"])
+        #expect(!names.contains { $0.contains(secret) })
+    }
+
+    @Test("An unknown credential is not reported, and a request with no credentials reports nothing")
+    func unknownAndNoCredentialsReportNothing() async throws {
+        let transport = ScriptedTransport([.init(method: "GET", url: "https://h.test/x"): HTTPFixture.ok()])
+        let recorder = CredentialUseRecorder()
+        let executor = HTTPRequestExecutor(
+            transport: transport, secrets: InMemorySecretStore(["token": secret]),
+            onCredentialUsed: { await recorder.record($0) }
+        )
+        _ = try await executor.execute(HTTPFixture.input(["url": "https://h.test/x"]))
+        _ = await HTTPFixture.expectError(
+            "credential_unknown", executor,
+            HTTPFixture.input(["url": "https://h.test/x", "headers": ["A": "$credential:nope"]])
+        )
+        #expect(await recorder.names.isEmpty)
+    }
 }

@@ -77,6 +77,20 @@ struct WebhookServerTests {
         await harness.server.stop()
     }
 
+    @Test("onCredentialUsed fires only after the secret check passes, with the credential name")
+    func reportsTheCredentialOnlyWhenTheSecretMatches() async throws {
+        let recorder = CredentialUseRecorder()
+        let harness = WebhookHarness(onCredentialUsed: { await recorder.record($0) })
+        guard let port = try await harness.start() else { return }
+        _ = try await WebhookClient.send(port: port, path: "/hooks/deploy?secret=wrong")
+        _ = try await WebhookClient.send(port: port, path: "/hooks/deploy")
+        #expect(await recorder.names.isEmpty)
+        let ok = try await WebhookClient.send(port: port, path: "/hooks/deploy?secret=s3cret")
+        #expect(ok.status == 202)
+        #expect(await recorder.names == ["hook_secret"])
+        await harness.server.stop()
+    }
+
     @Test("A method outside `methods` is 405 with Allow")
     func methodNotAllowed() async throws {
         let harness = WebhookHarness()

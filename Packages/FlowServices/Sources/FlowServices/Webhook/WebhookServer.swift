@@ -20,6 +20,8 @@ public actor WebhookServer {
     static let logger = Logger(subsystem: "sereno.services", category: "webhook")
 
     let secrets: any SecretStore
+    /// Called with a credential's name (never its value) after a request's secret check passes.
+    let onCredentialUsed: (@Sendable (String) async -> Void)?
     let clock: any SchedulerClock
     /// The listener's settings; replaced by ``reconfigure(_:)``. Behind a lock so the nonisolated connection
     /// code reads it without hopping onto the actor (same precedent as the adapter's `EventFanOut`).
@@ -45,9 +47,11 @@ public actor WebhookServer {
         secrets: any SecretStore,
         clock: any SchedulerClock,
         configuration: WebhookServerConfiguration = .init(),
+        onCredentialUsed: (@Sendable (String) async -> Void)? = nil,
         handler: @escaping @Sendable (WebhookFire) async -> WebhookOutcome
     ) {
         self.secrets = secrets
+        self.onCredentialUsed = onCredentialUsed
         self.clock = clock
         configurationLock = OSAllocatedUnfairLock(initialState: configuration)
         self.handler = handler
