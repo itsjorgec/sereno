@@ -134,7 +134,7 @@ struct PaletteAnywhereTests {
         #expect(model.palette.request == nil)
     }
 
-    @Test("no PaletteLauncher.shared remains in the packages")
+    @Test("the launcher singleton is gone from the sources")
     func noSingleton() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
