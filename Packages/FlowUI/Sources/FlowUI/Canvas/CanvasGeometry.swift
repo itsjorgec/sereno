@@ -1,4 +1,4 @@
-// CanvasGeometry — the metrics both ADR 0015 prototypes lay nodes and edges out with (DESIGN §2.2, §3, §4).
+// CanvasGeometry — the metrics the canvas lays nodes and edges out with (DESIGN §2.2, §3, §4; ADR 0015).
 //
 // Pure CoreGraphics so the geometry is unit-tested by `swift test` on a plain macOS host; nothing here
 // touches UIKit.

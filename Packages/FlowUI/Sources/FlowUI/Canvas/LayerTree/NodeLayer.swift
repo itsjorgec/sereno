@@ -1,49 +1,63 @@
 // NodeLayer — one Core Animation layer per canvas node, drawing DESIGN §3's node anatomy with sublayers
-// (ADR 0015 option A, task 2.5).
+// (ADR 0015 option A), plus its states, run styling and level-of-detail.
 
 #if canImport(UIKit)
     import FlowEngine
     import UIKit
 
+    /// Everything about a node's look that is not its content (DESIGN §3 states, §9 run styling).
+    struct NodeVisualState: Equatable {
+        var hovered = false
+        var selected = false
+        var dragging = false
+        var dropTarget = false
+        var onPath = false
+        var dimmed = false
+        /// The `error` port shows on hover and selection when it is not connected (DESIGN §3).
+        var errorPortRevealed = false
+        var durationText: String?
+        var pulses = false
+    }
+
     /// A node card (DESIGN §3): the layer itself is the rounded `surfaceRaised` card with the hairline `border`
     /// and `shadow.node`; sublayers draw the 4 pt category stripe, the 26×26 icon tile, name (13 semibold,
     /// middle truncation), subtitle (11 secondary, tail truncation), last-run badge, optional footer, and the
-    /// ports. Selection (2 pt `accent` ring) and the disabled dashed border are created only when needed.
+    /// ports. State layers (ring, halo, dashed border, pulse, duration) are created only when first needed.
     ///
-    /// Frames are in the node's own coordinates; moving a node sets this layer's `position` and nothing else.
+    /// Frames are in the node's own coordinates; moving a node sets this layer's frame and nothing else.
+    /// Below the level-of-detail zoom every text sublayer is hidden (ADR 0015).
     final class NodeLayer: CALayer {
-        /// Index of the node in the renderer's arrays (`CanvasScene.nodes` order).
-        private(set) var nodeIndex = -1
-        private(set) var category: ActionCategory = .trigger
-        private(set) var badgeState: CanvasBadge = .never
-        private(set) var isEnabled = true
-        private(set) var isSelected = false
+        /// Index of the node in the renderer's arrays (`CanvasScene.nodes` order); kept current by the renderer.
+        var nodeIndex = -1
+        private(set) var node: CanvasNode?
+        var state = NodeVisualState()
+        private(set) var isDetailed = true
 
-        private let stripe = CAShapeLayer()
-        private let icon = CALayer()
-        private let nameText = CATextLayer()
-        private let subtitleText = CATextLayer()
-        private let badge = CALayer()
-        private var footerText: CATextLayer?
-        private var footerDivider: CALayer?
+        let stripe = CAShapeLayer()
+        let icon = CALayer()
+        let nameText = CATextLayer()
+        let subtitleText = CATextLayer()
+        let badge = CALayer()
+        var footerText: CATextLayer?
+        var footerDivider: CALayer?
+        var durationLabel: CATextLayer?
+        var pulse: CALayer?
         private(set) var ports: [PortLayer] = []
-        private var selectionRing: CALayer?
-        private var dashedBorder: CAShapeLayer?
-        private var actionType: ActionType = .deviceEvent
+        var ghostErrorPort: PortLayer?
+        var ring: CALayer?
+        var halo: CALayer?
+        var dashedBorder: CAShapeLayer?
+        private var connected: Set<CanvasPortKey> = []
 
-        /// The backing scale last applied to the text sublayers.
+        /// The backing scale last applied to the text sublayers (applied lazily while text is hidden).
         private(set) var textScale: CGFloat = 0
-        /// Every text sublayer, for `contentsScale` updates on zoom end.
-        private(set) var textLayers: [CATextLayer] = []
+        private var wantedTextScale: CGFloat = 0
 
         @MainActor
-        init(node: CanvasNode, index: Int, connected: Set<PortKey>, style: LayerTreeStyle, options: LayerTreeOptions) {
+        init(node: CanvasNode, connected: Set<CanvasPortKey>, style: LayerTreeStyle, options: LayerTreeOptions) {
             super.init()
-            nodeIndex = index
-            category = node.category
-            badgeState = node.badge
-            isEnabled = node.enabled
-            actionType = node.type
+            self.node = node
+            self.connected = connected
             frame = node.frame
             cornerRadius = CanvasGeometry.nodeCornerRadius
             borderWidth = 1
@@ -61,7 +75,7 @@
             if let footer = node.footer {
                 buildFooter(footer)
             }
-            buildPorts(node: node, connected: connected)
+            buildPorts(node: node)
             for layer in [stripe, icon, nameText, subtitleText, badge] {
                 addSublayer(layer)
             }
@@ -77,6 +91,27 @@
 
         required init?(coder _: NSCoder) {
             nil
+        }
+
+        var slug: Slug? {
+            node?.slug
+        }
+
+        /// Every text sublayer (name, subtitle, footer, port labels, duration).
+        private var textLayers: [CATextLayer] {
+            var layers = [nameText, subtitleText]
+            if let footerText {
+                layers.append(footerText)
+            }
+            if let durationLabel {
+                layers.append(durationLabel)
+            }
+            for port in ports + [ghostErrorPort].compactMap(\.self) {
+                if let label = port.label {
+                    layers.append(label)
+                }
+            }
+            return layers
         }
 
         // MARK: Build
@@ -96,14 +131,7 @@
                 x: NodeMetrics.titleLeft, y: titleTop, width: nameWidth, height: NodeMetrics.nameLineHeight
             )
             configure(nameText, text: node.name, font: NodeFonts.name, truncation: .middle)
-
-            let subtitleWidth = bounds.width - NodeMetrics.paddingX - NodeMetrics.titleLeft
-            subtitleText.frame = CGRect(
-                x: NodeMetrics.titleLeft,
-                y: nameText.frame.maxY + NodeMetrics.subtitleGap,
-                width: subtitleWidth,
-                height: NodeMetrics.subtitleLineHeight
-            )
+            subtitleText.frame = subtitleFrame(withDuration: false)
             configure(subtitleText, text: node.subtitle, font: NodeFonts.subtitle, truncation: .end)
 
             let size = NodeMetrics.badgeSize
@@ -112,14 +140,27 @@
             )
             badge.cornerRadius = size / 2
             badge.borderWidth = NodeMetrics.badgeRing
-            textLayers = [nameText, subtitleText]
+        }
+
+        func subtitleFrame(withDuration: Bool) -> CGRect {
+            let width = bounds.width - NodeMetrics.paddingX - NodeMetrics.titleLeft
+                - (withDuration ? NodeMetrics.durationWidth + NodeMetrics.gap : 0)
+            return CGRect(
+                x: NodeMetrics.titleLeft,
+                y: nameText.frame.maxY + NodeMetrics.subtitleGap,
+                width: width,
+                height: NodeMetrics.subtitleLineHeight
+            )
         }
 
         @MainActor
         private func buildFooter(_ footer: String) {
             let top = CanvasGeometry.nodeMinHeight
             let divider = CALayer()
-            divider.frame = CGRect(x: CanvasGeometry.nodeStripeWidth, y: top, width: bounds.width, height: 1)
+            divider.frame = CGRect(
+                x: CanvasGeometry.nodeStripeWidth, y: top, width: bounds.width - CanvasGeometry.nodeStripeWidth,
+                height: 1
+            )
             let text = CATextLayer()
             text.frame = CGRect(
                 x: NodeMetrics.contentLeft,
@@ -132,11 +173,12 @@
             addSublayer(text)
             footerDivider = divider
             footerText = text
-            textLayers.append(text)
         }
 
+        /// Input on top; outputs along the bottom, labelled when there is more than one (Condition's
+        /// `true`/`false`) and always for `error` (DESIGN §3).
         @MainActor
-        private func buildPorts(node: CanvasNode, connected: Set<PortKey>) {
+        private func buildPorts(node: CanvasNode) {
             let origin = node.frame.origin
             func local(_ point: CGPoint) -> CGPoint {
                 CGPoint(x: point.x - origin.x, y: point.y - origin.y)
@@ -144,7 +186,7 @@
             if let input = node.inputPort {
                 ports.append(PortLayer(port: nil, center: local(input), label: nil))
             }
-            let labelled = node.outputPorts.count > 1
+            let labelled = node.outputPorts.count(where: { $0.key != .error }) > 1
             let ordered = node.outputPorts.sorted { $0.value.x < $1.value.x }
             for (port, center) in ordered {
                 let label = labelled || port == .error ? port.rawValue : nil
@@ -153,14 +195,11 @@
             for port in ports {
                 port.isConnected = connected.contains(port.key)
                 addSublayer(port)
-                if let label = port.label {
-                    textLayers.append(label)
-                }
             }
         }
 
         @MainActor
-        private func configure(
+        func configure(
             _ layer: CATextLayer,
             text: String,
             font: UIFont,
@@ -174,56 +213,83 @@
             layer.alignmentMode = .left
         }
 
+        // MARK: Content
+
+        /// In-place update of text, badge and enabled state (`CanvasSceneDiff.updatedNodes`); structural
+        /// changes (type, height, ports) rebuild the layer instead.
+        @MainActor
+        func update(node new: CanvasNode, style: LayerTreeStyle) {
+            let old = node
+            node = new
+            if old?.name != new.name {
+                nameText.string = new.name
+            }
+            if old?.subtitle != new.subtitle {
+                subtitleText.string = new.subtitle
+            }
+            if old?.footer != new.footer, let footer = new.footer {
+                footerText?.string = footer
+            }
+            footerText?.foregroundColor = new.errorMessage == nil ? style.textSecondary : style.danger
+            if old?.badge != new.badge {
+                let colors = style.badge(new.badge)
+                badge.backgroundColor = colors.fill
+                badge.borderColor = colors.ring
+            }
+            if old?.enabled != new.enabled {
+                applyEnabled(style: style)
+            }
+        }
+
+        /// Moves the card (and its ports with it) to `frame.origin`.
+        func move(to origin: CGPoint) {
+            frame.origin = origin
+            node?.frame.origin = origin
+        }
+
+        @MainActor
+        func setConnected(_ keys: Set<CanvasPortKey>, style: LayerTreeStyle) {
+            guard keys != connected else { return }
+            connected = keys
+            for port in ports {
+                port.isConnected = keys.contains(port.key)
+                port.apply(style: style)
+            }
+        }
+
         // MARK: Style
 
         /// Applies every colour for the current appearance (DESIGN §2.4, §3).
         @MainActor
         func apply(style: LayerTreeStyle) {
+            guard let node else { return }
             backgroundColor = style.surfaceRaised
-            borderColor = style.border
             shadowColor = UIColor.black.cgColor
-            shadowOpacity = shadowPath == nil ? 0 : style.shadowOpacity
-            stripe.fillColor = style.category(category)
-            icon.contents = NodeIconTiles.tile(for: actionType, style: style)
+            stripe.fillColor = style.category(node.category)
+            icon.contents = NodeIconTiles.tile(for: node.type, style: style)
             nameText.foregroundColor = style.textPrimary
             subtitleText.foregroundColor = style.textSecondary
-            footerText?.foregroundColor = style.textSecondary
+            footerText?.foregroundColor = node.errorMessage == nil ? style.textSecondary : style.danger
             footerDivider?.backgroundColor = style.border
-            let badgeColors = style.badge(badgeState)
+            durationLabel?.foregroundColor = style.textSecondary
+            let badgeColors = style.badge(node.badge)
             badge.backgroundColor = badgeColors.fill
             badge.borderColor = badgeColors.ring
-            for port in ports {
+            pulse?.backgroundColor = style.accentSoft
+            for port in ports + [ghostErrorPort].compactMap(\.self) {
                 port.apply(style: style)
             }
-            selectionRing?.borderColor = style.accent
             dashedBorder?.strokeColor = style.borderStrong
             applyEnabled(style: style)
+            applyState(style: style)
         }
 
-        /// Selected = 2 pt `accent` ring outside the card, no fill (DESIGN §2.4, §3).
+        /// Disabled = 50% opacity + dashed border (DESIGN §3); dimmed multiplies 35% on top (D-23).
         @MainActor
-        func setSelected(_ selected: Bool, style: LayerTreeStyle) {
-            guard selected != isSelected else { return }
-            isSelected = selected
-            if selected, selectionRing == nil {
-                let ring = CALayer()
-                let inset = -NodeMetrics.selectionRing
-                ring.frame = bounds.insetBy(dx: inset, dy: inset)
-                ring.cornerRadius = CanvasGeometry.nodeCornerRadius + NodeMetrics.selectionRing
-                ring.borderWidth = NodeMetrics.selectionRing
-                ring.borderColor = style.accent
-                addSublayer(ring)
-                selectionRing = ring
-            }
-            selectionRing?.isHidden = !selected
-        }
-
-        /// Disabled = 50% opacity + dashed border (DESIGN §3). `CALayer` borders cannot dash, so the dashed
-        /// border is a `CAShapeLayer` created only for disabled nodes.
-        @MainActor
-        private func applyEnabled(style: LayerTreeStyle) {
-            opacity = isEnabled ? 1 : 0.5
-            guard !isEnabled else {
+        func applyEnabled(style: LayerTreeStyle) {
+            let enabled = node?.enabled ?? true
+            opacity = (enabled ? 1 : 0.5) * (state.dimmed ? CanvasRunStyle.dimmedOpacity : 1)
+            guard !enabled else {
                 dashedBorder?.isHidden = true
                 borderWidth = 1
                 return
@@ -247,13 +313,40 @@
             borderWidth = 0
         }
 
-        /// Sets the backing scale of every text sublayer (screen scale × zoom, set once a zoom settles).
-        @MainActor
+        // MARK: Level of detail and text scale
+
+        /// Below the level-of-detail zoom every text sublayer is hidden (ADR 0015); stripe, card, icon, badge
+        /// and port rings stay.
+        func setDetailed(_ detailed: Bool) {
+            guard detailed != isDetailed else { return }
+            isDetailed = detailed
+            if detailed, wantedTextScale > 0, wantedTextScale != textScale {
+                applyTextScale(wantedTextScale)
+            }
+            for layer in textLayers {
+                layer.isHidden = !detailed
+            }
+            durationLabel?.isHidden = !detailed || state.durationText == nil
+        }
+
+        /// Sets the backing scale of every text sublayer (screen scale × zoom, once a zoom settles). While the
+        /// text is hidden the scale is remembered and applied when it shows again.
         func setTextScale(_ scale: CGFloat) {
+            wantedTextScale = scale
+            guard isDetailed else { return }
+            applyTextScale(scale)
+        }
+
+        private func applyTextScale(_ scale: CGFloat) {
             textScale = scale
             for layer in textLayers where layer.contentsScale != scale {
                 layer.contentsScale = scale
             }
+        }
+
+        /// The scale the text wants (used to order the rescale pass).
+        var pendingTextScale: CGFloat {
+            isDetailed ? textScale : wantedTextScale
         }
 
         /// Number of layers this node contributes, itself included.
@@ -262,14 +355,23 @@
         }
     }
 
+    /// How a port is emphasised (DESIGN §3, §5).
+    enum PortEmphasis {
+        case none
+        /// A valid target during a connection drag: accent ring, `accentSoft` fill.
+        case candidate
+        /// Hovered, the drag source, or the nearest valid target: accent ring and 1.3×.
+        case active
+    }
+
     /// A port ring (DESIGN §3): 10 pt, 2 pt `borderStrong` ring on `surfaceRaised`, filled `borderStrong`
-    /// when connected; the `error` port rings in `danger`. `contains(_:)` is widened to the 24 pt hit target
-    /// so `CALayer.hitTest(_:)` finds ports the way the spatial-index path does.
+    /// when connected; the `error` port rings in `danger`.
     final class PortLayer: CALayer {
         /// `nil` for the input port.
         private(set) var port: FlowEngine.Port?
         private(set) var label: CATextLayer?
         var isConnected = false
+        private var emphasis = PortEmphasis.none
 
         @MainActor
         init(port: FlowEngine.Port?, center: CGPoint, label text: String?) {
@@ -308,32 +410,32 @@
             nil
         }
 
-        var isInput: Bool {
-            port == nil
-        }
-
-        var key: PortKey {
-            port.map(PortKey.output) ?? .input
+        var key: CanvasPortKey {
+            port.map(CanvasPortKey.output) ?? .input
         }
 
         @MainActor
         func apply(style: LayerTreeStyle) {
             let ring = port == .error ? style.danger : style.borderStrong
-            borderColor = ring
-            backgroundColor = isConnected ? ring : style.surfaceRaised
+            switch emphasis {
+            case .none:
+                borderColor = ring
+                backgroundColor = isConnected ? ring : style.surfaceRaised
+            case .candidate, .active:
+                borderColor = port == .error ? style.danger : style.accent
+                backgroundColor = isConnected ? style.accent : style.accentSoft
+            }
             label?.foregroundColor = port == .error ? style.danger : style.textSecondary
         }
 
-        override func contains(_ point: CGPoint) -> Bool {
-            let half = CanvasGeometry.portHitSize / 2
-            return abs(point.x - bounds.midX) <= half && abs(point.y - bounds.midY) <= half
+        @MainActor
+        func setEmphasis(_ new: PortEmphasis, style: LayerTreeStyle) {
+            guard new != emphasis else { return }
+            emphasis = new
+            let scale = new == .active ? CanvasInteractionMetrics.portHoverScale : 1
+            setAffineTransform(CGAffineTransform(scaleX: scale, y: scale))
+            apply(style: style)
         }
-    }
-
-    /// A port of one node: its input, or one of its outputs.
-    enum PortKey: Hashable {
-        case input
-        case output(FlowEngine.Port)
     }
 
     /// The category stripe: the left 4 pt of the rounded card, so it follows the card's corners without

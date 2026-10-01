@@ -16,13 +16,17 @@
         let textPrimary: CGColor
         let textSecondary: CGColor
         let accent: CGColor
+        let accentSoft: CGColor
         let danger: CGColor
+        let warning: CGColor
         let success: CGColor
         let gridDot: CGColor
         let edge: CGColor
         let isDark: Bool
         /// `shadow.node` (DESIGN §2.4) collapsed to one Core Animation shadow: 6% + 6% light, 40% + 30% dark.
         let shadowOpacity: Float
+        /// `shadow.drag` = 0 8 24 black 18% (dark 60%).
+        let dragShadowOpacity: Float
         private let categories: [ActionCategory: CGColor]
         private let categoryTiles: [ActionCategory: CGColor]
 
@@ -37,12 +41,15 @@
             textPrimary = resolve(CanvasPalette.textPrimary)
             textSecondary = resolve(CanvasPalette.textSecondary)
             accent = resolve(CanvasPalette.accent)
+            accentSoft = resolve(CanvasPalette.accentSoft)
             danger = resolve(CanvasPalette.danger)
+            warning = resolve(CanvasPalette.warning)
             success = resolve(CanvasPalette.success)
             gridDot = resolve(CanvasPalette.gridDot)
             edge = resolve(CanvasPalette.edge)
             isDark = traits.userInterfaceStyle == .dark
             shadowOpacity = isDark ? 0.45 : 0.10
+            dragShadowOpacity = isDark ? 0.60 : 0.18
             var categories: [ActionCategory: CGColor] = [:]
             var tiles: [ActionCategory: CGColor] = [:]
             for category in ActionCategory.allCases {
@@ -97,6 +104,12 @@
         static let portLabelWidth: CGFloat = 48
         static let selectionRing: CGFloat = 2
         static let footerTop: CGFloat = 6
+        /// Width of the run-duration label on the subtitle line (DESIGN §9).
+        static let durationWidth: CGFloat = 64
+        /// The drop-target halo (DESIGN §3: accent ring + 6 pt `accentSoft` halo).
+        static let dropHalo: CGFloat = 6
+        /// The running badge pulse grows 5 pt around the 8 pt badge (node.css `node-pulse`).
+        static let pulseSpread: CGFloat = 5
 
         static var titleLeft: CGFloat {
             contentLeft + CanvasGeometry.iconTileSize + gap
@@ -104,6 +117,12 @@
 
         static var badgeLeft: CGFloat {
             CanvasGeometry.nodeWidth - paddingX - badgeSize
+        }
+
+        /// The badge's top edge: centred on the name line.
+        static var badgeTop: CGFloat {
+            let titleTop = (CanvasGeometry.nodeMinHeight - nameLineHeight - subtitleGap - subtitleLineHeight) / 2
+            return titleTop + nameLineHeight / 2 - badgeSize / 2
         }
     }
 
@@ -113,6 +132,19 @@
         static let name = UIFont.systemFont(ofSize: NodeMetrics.nameSize, weight: .semibold)
         static let subtitle = UIFont.systemFont(ofSize: NodeMetrics.subtitleSize, weight: .regular)
         static let portLabel = UIFont.systemFont(ofSize: NodeMetrics.portLabelSize, weight: .medium)
+        static let duration = UIFont.monospacedDigitSystemFont(ofSize: NodeMetrics.portLabelSize, weight: .regular)
+    }
+
+    /// Edge stroke colour for a run style (DESIGN §4, D-23).
+    extension LayerTreeStyle {
+        func edgeColor(_ color: CanvasEdgeRunStyle.Color) -> CGColor {
+            switch color {
+            case .normal: edge
+            case .accent: accent
+            case .danger: danger
+            case .warning: warning
+            }
+        }
     }
 
     /// Pre-rendered 26×26 icon tiles (16% category fill + category glyph, DESIGN §3), one bitmap per action

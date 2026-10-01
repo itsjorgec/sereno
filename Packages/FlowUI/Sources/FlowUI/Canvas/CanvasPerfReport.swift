@@ -1,4 +1,4 @@
-// CanvasPerfReport — what one prototype run against the perf fixture records (PRD §11.11, ADR 0015).
+// CanvasPerfReport — what one renderer run against the perf fixture records (PRD §11.11, ADR 0015).
 //
 // Pure Foundation so the statistics are unit-tested by `swift test`; the harness (Catalyst only) fills a
 // report per renderer and `scripts/perf-canvas.sh` writes it under docs/research/canvas-perf/.

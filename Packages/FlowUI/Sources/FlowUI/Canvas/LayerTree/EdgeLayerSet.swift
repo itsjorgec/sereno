@@ -1,87 +1,136 @@
-// EdgeLayerSet — the canvas edges as Core Animation shape layers, with cached paths and dirty-edge rebuilds
-// (DESIGN §4, PRD §11.11; ADR 0015 option A, task 2.5).
+// EdgeLayerSet — the canvas edges as one `CAShapeLayer` each, with cached paths, dirty-edge rebuilds,
+// identity-keyed diffing and the edge styles of DESIGN §4 / D-23 (ADR 0015 option A).
 
 #if canImport(UIKit)
     import FlowEngine
     import UIKit
 
+    /// How one edge is drawn right now, beyond its run style.
+    struct EdgeHighlight: OptionSet, Hashable {
+        let rawValue: Int
+        /// Hovered: `accent` (DESIGN §4).
+        static let hovered = EdgeHighlight(rawValue: 1)
+        /// The splice target of a node drag: `accent`, 4 pt (DESIGN §5; node.css `is-splice-target`).
+        static let spliceTarget = EdgeHighlight(rawValue: 2)
+    }
+
     /// Owns every edge's current geometry, its cached bezier path, its lazily built 14 pt hit path, a spatial
-    /// index over current edge bounds, and the layers that draw them — either one `CAShapeLayer` per edge or
-    /// one merged `CAShapeLayer` (`LayerTreeOptions.EdgeMode`). Edge paths are rebuilt only for edges whose
-    /// endpoint node moved (DESIGN §4: "cached per (from, to, positions) and invalidated only when an endpoint
-    /// node moves").
+    /// index over current edge bounds, and one `CAShapeLayer` per edge framed to its bounds (compositor
+    /// culling). Paths are rebuilt only for edges whose endpoint node moved (DESIGN §4).
     @MainActor
     final class EdgeLayerSet {
         /// Parent of every edge layer; sits under the node layers.
         let group = CALayer()
-        let mode: LayerTreeOptions.EdgeMode
         private(set) var edges: [CanvasEdge]
         private var paths: [CGPath]
         private var hitPaths: [CGPath?]
-        private var layers: [EdgeShapeLayer] = []
-        private var merged: CAShapeLayer?
+        private var layers: [CAShapeLayer]
+        private(set) var positions: [Edge: Int] = [:]
         private var index: CanvasSpatialIndex
         private var indexIsStale = false
+        private var runStyles: [Edge: CanvasEdgeRunStyle] = [:]
+        private var highlights: [Edge: EdgeHighlight] = [:]
+        private var style: LayerTreeStyle
 
-        init(edges: [CanvasEdge], index: CanvasSpatialIndex, mode: LayerTreeOptions.EdgeMode, style: LayerTreeStyle) {
+        init(edges: [CanvasEdge], style: LayerTreeStyle) {
             self.edges = edges
-            self.index = index
-            self.mode = mode
+            self.style = style
             paths = edges.map { $0.makePath() }
             hitPaths = Array(repeating: nil, count: edges.count)
-            switch mode {
-            case .perEdge:
-                layers = edges.indices.map { position in
-                    let layer = EdgeShapeLayer(edgeIndex: position, owner: self)
-                    layer.lineWidth = CanvasGeometry.edgeWidth
-                    layer.fillColor = nil
-                    layer.lineCap = .round
-                    return layer
-                }
-                for position in edges.indices {
-                    place(position)
-                    group.addSublayer(layers[position])
-                }
-            case .merged:
-                let layer = CAShapeLayer()
-                layer.lineWidth = CanvasGeometry.edgeWidth
-                layer.fillColor = nil
-                layer.lineCap = .round
-                group.addSublayer(layer)
-                merged = layer
-                rebuildMerged()
+            layers = []
+            index = CanvasSpatialIndex(items: [])
+            layers = edges.indices.map { _ in Self.makeLayer() }
+            for position in edges.indices {
+                place(position)
+                layers[position].strokeColor = style.edge
+                group.addSublayer(layers[position])
             }
-            apply(style: style)
+            reindex()
         }
 
         var layerCount: Int {
-            1 + (group.sublayers?.count ?? 0)
+            1 + layers.count
         }
 
-        /// 2 pt `edge` stroke (DESIGN §4).
-        func apply(style: LayerTreeStyle) {
-            merged?.strokeColor = style.edge
-            for layer in layers {
-                layer.strokeColor = style.edge
+        private static func makeLayer() -> CAShapeLayer {
+            let layer = CAShapeLayer()
+            layer.lineWidth = CanvasGeometry.edgeWidth
+            layer.fillColor = nil
+            layer.lineCap = .round
+            return layer
+        }
+
+        func edge(_ edge: Edge) -> CanvasEdge? {
+            positions[edge].map { edges[$0] }
+        }
+
+        // MARK: Diff
+
+        /// Moves the set to `newEdges` (the new scene's order), reusing the layer of every surviving edge,
+        /// re-pathing only `rerouted` ones, adding and removing the rest (ADR 0027 §4).
+        func apply(_ newEdges: [CanvasEdge], rerouted: Set<Edge>) {
+            var oldLayers: [Edge: CAShapeLayer] = [:]
+            var oldPaths: [Edge: CGPath] = [:]
+            var oldHitPaths: [Edge: CGPath] = [:]
+            for (position, edge) in edges.enumerated() {
+                oldLayers[edge.edge] = layers[position]
+                oldPaths[edge.edge] = paths[position]
+                oldHitPaths[edge.edge] = hitPaths[position]
             }
+            edges = newEdges
+            paths = []
+            hitPaths = []
+            layers = []
+            paths.reserveCapacity(newEdges.count)
+            var created: [Edge] = []
+            for edge in newEdges {
+                let reused = oldLayers.removeValue(forKey: edge.edge)
+                let layer = reused ?? Self.makeLayer()
+                if reused == nil {
+                    group.addSublayer(layer)
+                    created.append(edge.edge)
+                }
+                layers.append(layer)
+                if reused != nil, !rerouted.contains(edge.edge), let path = oldPaths[edge.edge] {
+                    paths.append(path)
+                    hitPaths.append(oldHitPaths[edge.edge])
+                } else {
+                    paths.append(edge.makePath())
+                    hitPaths.append(nil)
+                    place(layers.count - 1)
+                }
+            }
+            for layer in oldLayers.values {
+                layer.removeFromSuperlayer()
+            }
+            let alive = Set(newEdges.map(\.edge))
+            runStyles = runStyles.filter { alive.contains($0.key) }
+            highlights = highlights.filter { alive.contains($0.key) }
+            reindex()
+            for edge in created {
+                restyle(edge)
+            }
+        }
+
+        private func reindex() {
+            positions = Dictionary(edges.enumerated().map { ($1.edge, $0) }, uniquingKeysWith: { first, _ in first })
+            indexIsStale = true
         }
 
         /// Replaces the geometry of the given edges (their endpoint node moved) and re-paths only those.
-        func update(_ changed: [(index: Int, edge: CanvasEdge)]) {
+        func update(_ changed: [CanvasEdge]) {
             guard !changed.isEmpty else { return }
-            for (position, edge) in changed {
+            for edge in changed {
+                guard let position = positions[edge.edge] else { continue }
                 edges[position] = edge
                 paths[position] = edge.makePath()
                 hitPaths[position] = nil
-                if mode == .perEdge {
-                    place(position)
-                }
-            }
-            if mode == .merged {
-                rebuildMerged()
+                place(position)
             }
             indexIsStale = true
         }
+
+        // MARK: Hit testing
 
         /// The topmost edge whose 14 pt hit path contains `point` (canvas points, DESIGN §4).
         func edge(at point: CGPoint) -> Int? {
@@ -123,45 +172,68 @@
             layer.path = paths[position].copy(using: &shift)
         }
 
-        private func rebuildMerged() {
-            let path = CGMutablePath()
-            for edgePath in paths {
-                path.addPath(edgePath)
-            }
-            merged?.path = path
-        }
-    }
+        // MARK: Style
 
-    /// One edge's `CAShapeLayer`. `contains(_:)` tests the 14 pt hit path so the `CALayer.hitTest(_:)` variant
-    /// can find edges (a shape layer's default `contains` is its bounding box).
-    final class EdgeShapeLayer: CAShapeLayer {
-        private(set) var edgeIndex = -1
-        private weak var owner: EdgeLayerSet?
-
-        @MainActor
-        init(edgeIndex: Int, owner: EdgeLayerSet) {
-            super.init()
-            self.edgeIndex = edgeIndex
-            self.owner = owner
-        }
-
-        override init(layer: Any) {
-            super.init(layer: layer)
-            if let other = layer as? EdgeShapeLayer {
-                edgeIndex = other.edgeIndex
+        /// 2 pt `edge` stroke by default (DESIGN §4); run styles and highlights on top.
+        func apply(style: LayerTreeStyle) {
+            self.style = style
+            for edge in edges {
+                restyle(edge.edge)
             }
         }
 
-        required init?(coder _: NSCoder) {
-            nil
+        /// Replaces every run style (`nil` restores the default look, D-23).
+        func setRunStyles(_ styles: [Edge: CanvasEdgeRunStyle]) {
+            let touched = Set(runStyles.keys).union(styles.keys)
+            runStyles = styles.filter { $0.value != .normal }
+            for edge in touched {
+                restyle(edge)
+            }
         }
 
-        override func contains(_ point: CGPoint) -> Bool {
-            let canvasPoint = CGPoint(x: point.x + frame.minX, y: point.y + frame.minY)
-            let position = edgeIndex
-            guard let owner else { return false }
-            return MainActor.assumeIsolated {
-                owner.hitPathContains(position, canvasPoint)
+        func setHighlight(_ highlight: EdgeHighlight, on edge: Edge?, exclusive: Bool = true) {
+            var touched: Set<Edge> = []
+            if exclusive {
+                for (key, value) in highlights where value.contains(highlight) && key != edge {
+                    highlights[key] = value.subtracting(highlight)
+                    touched.insert(key)
+                }
+            }
+            if let edge, positions[edge] != nil, !(highlights[edge]?.contains(highlight) ?? false) {
+                highlights[edge, default: []].insert(highlight)
+                touched.insert(edge)
+            }
+            for edge in touched {
+                if highlights[edge]?.isEmpty ?? false {
+                    highlights[edge] = nil
+                }
+                restyle(edge)
+            }
+        }
+
+        private func restyle(_ edge: Edge) {
+            guard let position = positions[edge] else { return }
+            let layer = layers[position]
+            let run = runStyles[edge] ?? .normal
+            let highlight = highlights[edge] ?? []
+            var color = style.edgeColor(run.color)
+            if !highlight.isEmpty {
+                color = style.accent
+            }
+            layer.strokeColor = color
+            layer.lineWidth = highlight.contains(.spliceTarget) ? 4 : CanvasGeometry.edgeWidth
+            layer.lineDashPattern = run.dashPattern?.map { NSNumber(value: $0) }
+            if run.animatesDash, !UIAccessibility.isReduceMotionEnabled {
+                if layer.animation(forKey: "dash") == nil {
+                    let animation = CABasicAnimation(keyPath: "lineDashPhase")
+                    animation.fromValue = 0
+                    animation.toValue = -CanvasRunStyle.liveDashPattern.reduce(0, +)
+                    animation.duration = CanvasRunStyle.liveDashPeriod
+                    animation.repeatCount = .infinity
+                    layer.add(animation, forKey: "dash")
+                }
+            } else {
+                layer.removeAnimation(forKey: "dash")
             }
         }
     }

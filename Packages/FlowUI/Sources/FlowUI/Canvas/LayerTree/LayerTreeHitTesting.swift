@@ -1,5 +1,5 @@
 // LayerTreeHitTesting — `hitTest(_:)` for the layer-tree renderer: ports before nodes before edges, answered
-// from a spatial index (default) or from `CALayer.hitTest(_:)` (PRD §11.11 "hit-testing < 1 ms"; task 2.5).
+// from a spatial index over current geometry, never `CALayer.hitTest` (PRD §11.11 "< 1 ms"; ADR 0015).
 
 #if canImport(UIKit)
     import FlowEngine
@@ -9,18 +9,11 @@
         /// What is under `pointInView`: a port (24 pt target), else a node, else an edge (14 pt hit path),
         /// DESIGN §3–§4. Reads only model state; never causes layout or display.
         func hitTest(_ pointInView: CGPoint) -> CanvasHit {
-            switch options.hitTestMode {
-            case .spatialIndex: indexHitTest(pointInView)
-            case .layerTree: layerTreeHitTest(pointInView)
-            }
+            hitTest(canvasPoint: viewport.canvasPoint(from: pointInView))
         }
-    }
 
-    extension LayerTreeRenderer {
-        /// `CanvasSpatialIndex` over the current node frames, then exact geometry; edges through the edge
-        /// index and the cached stroked hit path.
-        func indexHitTest(_ pointInView: CGPoint) -> CanvasHit {
-            let point = viewport.canvasPoint(from: pointInView)
+        /// `hitTest(_:)` for a point already in canvas coordinates.
+        func hitTest(canvasPoint point: CGPoint) -> CanvasHit {
             let candidates = currentHitIndex().ids(containing: point)
             for position in candidates.reversed() {
                 if let hit = portHit(nodes[position], at: point) {
@@ -36,6 +29,19 @@
             return .none
         }
 
+        /// The topmost node whose card contains `point` (canvas), ignoring ports.
+        func node(atCanvasPoint point: CGPoint) -> Slug? {
+            let candidates = currentHitIndex().ids(containing: point)
+            return candidates.reversed().first { nodes[$0].frame.contains(point) }.map { nodes[$0].slug }
+        }
+
+        /// Nodes intersecting `rect` (canvas), through the spatial index.
+        func nodes(intersecting rect: CGRect) -> [CanvasNode] {
+            currentHitIndex().ids(intersecting: rect).map { nodes[$0] }.filter { $0.frame.intersects(rect) }
+        }
+    }
+
+    extension LayerTreeRenderer {
         private func portHit(_ node: CanvasNode, at point: CGPoint) -> CanvasHit? {
             let half = CanvasGeometry.portHitSize / 2
             func within(_ center: CGPoint) -> Bool {
@@ -47,38 +53,32 @@
             for (port, center) in node.outputPorts where within(center) {
                 return .outputPort(node.slug, port)
             }
+            // The `error` port is live while revealed on hover or selection (DESIGN §3).
+            if node.type.hasErrorPort, node.outputPorts[.error] == nil,
+               interaction[node.slug]?.hovered == true || selection.contains(node.slug),
+               within(Self.errorPortCenter(node.frame))
+            {
+                return .outputPort(node.slug, .error)
+            }
             return nil
         }
 
-        /// `CALayer.hitTest(_:)` from the canvas container down, then up the superlayer chain to the first
-        /// port, node or edge layer. A merged edge layer cannot say which edge was hit, so edges fall back to
-        /// the index in that mode.
-        func layerTreeHitTest(_ pointInView: CGPoint) -> CanvasHit {
-            var layer = canvasLayer.hitTest(pointInView)
-            while let current = layer, current !== canvasLayer {
-                if let hit = hit(for: current) {
-                    return hit
+        static func errorPortCenter(_ frame: CGRect) -> CGPoint {
+            CGPoint(x: frame.maxX - CanvasGeometry.errorPortInset, y: frame.maxY)
+        }
+
+        /// A port's centre in canvas points (the revealed `error` port included).
+        func portCenter(_ slug: Slug, _ key: CanvasPortKey) -> CGPoint? {
+            guard let node = currentNode(slug) else { return nil }
+            switch key {
+            case .input:
+                return node.inputPort
+            case let .output(port):
+                if let center = node.outputPorts[port] {
+                    return center
                 }
-                layer = current.superlayer
+                return port == .error && node.type.hasErrorPort ? Self.errorPortCenter(node.frame) : nil
             }
-            if edgeSet.mode == .merged, let edge = edgeSet.edge(at: viewport.canvasPoint(from: pointInView)) {
-                return .edge(edgeSet.edges[edge].edge)
-            }
-            return .none
-        }
-
-        private func hit(for layer: CALayer) -> CanvasHit? {
-            if let port = layer as? PortLayer, let node = port.superlayer as? NodeLayer {
-                let slug = nodes[node.nodeIndex].slug
-                return port.port.map { .outputPort(slug, $0) } ?? .inputPort(slug)
-            }
-            if let node = layer as? NodeLayer {
-                return .node(nodes[node.nodeIndex].slug)
-            }
-            if let edge = layer as? EdgeShapeLayer {
-                return .edge(edgeSet.edges[edge.edgeIndex].edge)
-            }
-            return nil
         }
     }
 #endif
