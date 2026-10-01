@@ -4,20 +4,15 @@
 import FlowEngine
 
 public enum ActionSymbols {
-    /// The SF Symbol name for `type` (`mockups/shared/sample-flow.js` `ICONS`).
+    /// The SF Symbol name for `type` (`mockups/shared/sample-flow.js` `ICONS`). The table is complete for every
+    /// `ActionType` (a test asserts it); the fallback only guards a type added without an icon.
     public static func name(for type: ActionType) -> String {
-        switch type {
-        case .deviceEvent: "bolt"
-        case .schedule: "clock"
-        case .webhook: "globe"
-        case .httpRequest: "arrow.up.right"
-        case .deviceAction: "lightbulb"
-        case .condition: "arrow.triangle.branch"
-        case .transform: "shuffle"
-        case .delay: "hourglass"
-        case .store: "cylinder"
-        case .notify: "bell"
-        case .sendToFlow: "arrow.right.square"
-        }
+        table[type] ?? "square"
     }
+
+    private static let table: [ActionType: String] = [
+        .deviceEvent: "bolt", .schedule: "clock", .webhook: "globe", .httpRequest: "arrow.up.right",
+        .deviceAction: "lightbulb", .condition: "arrow.triangle.branch", .transform: "shuffle", .delay: "hourglass",
+        .store: "cylinder", .notify: "bell", .sendToFlow: "arrow.right.square",
+    ]
 }
