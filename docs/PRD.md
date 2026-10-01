@@ -464,6 +464,7 @@ Sereno/
 - Community library: GitHub-hosted registry of `.flow.json` first; in-app browser later.
 - Saved queries and dashboards over Store tables (charts, simple panels), built on the Data tab's grid and query surface.
 - Home Assistant adapter.
+- **Natural-language Flow editing (Apple Intelligence).** A `FlowAssist` package turns a sentence ("add a Transform that rounds the temperature") into a validated D-09 fragment `{ actions, edges }` using Apple's on-device `FoundationModels` guided generation, with the engine's `Flow.validate(context:)` as the retry loop and the autocomplete's `TemplateContext` (upstream slugs, samples, filter signatures) as the prompt context; surfaced as an "Ask" mode in the ⌘K palette with a preview card (Apply is one undo entry), and as an App Intent so Siri can dictate the request ("Add an action in Sereno" → "What should it do?"). Requires macOS 26 on Apple silicon with Apple Intelligence enabled; the same fragment pipeline serves the MCP server's `create_or_update_flow`, so larger models get the capable path. Decided 2026-09-30 (Jorge); build after the dogfood, which supplies the evaluation prompts (~50).
 
 **Phase 3**
 - iOS companion (viewer, notifications, remote trigger), Mac App Store build, Matter adapter.
