@@ -253,15 +253,6 @@ struct PaletteOverlaySlot: View {
     }
 }
 
-/// Kept so `AppShellView` compiles until it mounts `PaletteOverlaySlot`.
-struct ActionPaletteOverlay: View {
-    let document: EditorDocument
-
-    var body: some View {
-        PaletteOverlay(appModel: document.commands as? AppModel, document: document)
-    }
-}
-
 #Preview("Command palette") {
     CommandPalette(
         model: PaletteModel(mode: .commands, context: PalettePreview.context),

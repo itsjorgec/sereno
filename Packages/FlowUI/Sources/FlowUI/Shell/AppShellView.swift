@@ -187,11 +187,8 @@ public struct AppShellView: View {
 
     // MARK: Overlays
 
-    @ViewBuilder
     private var palette: some View {
-        if let document = model.document, document.paletteRequest != nil {
-            ActionPaletteOverlay(document: document)
-        }
+        PaletteOverlaySlot(model: model)
     }
 
     @ViewBuilder
