@@ -45,6 +45,8 @@
         /// Edges touching each node.
         private var incidentEdges: [Slug: [Edge]]
         var selection: Set<Slug> = []
+        /// The selected edge, drawn `accent` 3 pt (task 6.14e); VoiceOver gets an element for it.
+        var selectedEdge: Edge?
         var interaction: [Slug: NodeInteraction] = [:]
         var emphasizedPorts: [Slug: [CanvasPortKey: PortEmphasis]] = [:]
         var runOverlay: CanvasRunOverlay?

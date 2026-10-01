@@ -256,7 +256,7 @@
         func beginMarquee(at viewPoint: CGPoint, additive: Bool) {
             marquee = MarqueeState(start: viewPoint, base: additive ? selection : [])
             if !additive {
-                select([])
+                deselectAll()
             }
             setHover(.none)
         }

@@ -93,6 +93,12 @@
             CATransaction.commit()
         }
 
+        /// The selected edge (`nil` deselects); re-applied after scene changes so a re-added edge keeps it.
+        func setSelectedEdge(_ edge: Edge?) {
+            selectedEdge = edge
+            setEdgeHighlight(.selected, on: edge)
+        }
+
         // MARK: Run overlay
 
         /// Applies a run overlay's node and edge styles (D-23); `nil` restores normal styling. Badge and footer

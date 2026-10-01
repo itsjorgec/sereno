@@ -67,6 +67,7 @@
                 guard let controller, let host else { return }
                 controller.apply(flow: host.flow)
                 controller.apply(selection: host.selection)
+                controller.apply(selectedEdge: host.selectedEdge)
                 controller.apply(runOverlay: host.runOverlay)
             }
             controller.onOptionsChange = { [weak controller] options in controller?.options = options }

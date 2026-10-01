@@ -175,26 +175,36 @@
 
         // MARK: Clicks
 
-        /// Click selects; ⇧click adds/removes; click on empty canvas deselects (DESIGN §5).
+        /// Click selects; ⇧click adds/removes; a click on an edge's 14 pt hit path selects the edge; click on
+        /// empty canvas deselects (DESIGN §4, §5; `CanvasSelectionRules.click`).
         @objc func handleTap(_ gesture: UITapGestureRecognizer) {
             containerView.becomeFirstResponder()
             let point = gesture.location(in: containerView.canvasArea)
-            let additive = gesture.modifierFlags.contains(.shift)
-            switch renderer.hitTest(point) {
-            case let .node(slug), let .inputPort(slug), let .outputPort(slug, _):
-                if inlineEditor?.slug != slug {
-                    commitInlineEditor()
-                }
-                if additive {
-                    select(selection.symmetricDifference([slug]))
-                } else if !selection.contains(slug) || selection.count > 1 {
-                    select([slug])
-                }
-            case .edge, .none:
+            let target = Self.clickTarget(renderer.hitTest(point))
+            if case let .node(slug) = target, inlineEditor?.slug == slug {
+                // Keep the inline editor of the clicked node open.
+            } else {
                 commitInlineEditor()
-                if !additive {
-                    select([])
-                }
+            }
+            let outcome = CanvasSelectionRules.click(
+                target,
+                additive: gesture.modifierFlags.contains(.shift),
+                selection: selection,
+                selectedEdge: selectedEdge
+            )
+            switch outcome {
+            case let .selectNodes(slugs): select(slugs)
+            case let .selectEdge(edge): selectEdge(edge)
+            case .clear: deselectAll()
+            case .keep: break
+            }
+        }
+
+        static func clickTarget(_ hit: CanvasHit) -> CanvasClickTarget {
+            switch hit {
+            case let .node(slug), let .inputPort(slug), let .outputPort(slug, _): .node(slug)
+            case let .edge(edge): .edge(edge)
+            case .none: .empty
             }
         }
 

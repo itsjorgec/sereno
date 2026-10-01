@@ -8,8 +8,9 @@
 
     extension CanvasController: CanvasCommandTarget {}
 
-    /// The canvas. The host owns the Flow and every edit; the view pushes `flow`, `selection` and
-    /// `runOverlay` into the controller on each update (the renderer diffs, so unchanged values cost nothing).
+    /// The canvas. The host owns the Flow and every edit; the view pushes `flow`, `selection`, the host's
+    /// `selectedEdge` and `runOverlay` into the controller on each update (the renderer diffs, so unchanged values
+    /// cost nothing).
     ///
     ///     CanvasView(host: document, flow: document.flow, selection: document.selection,
     ///                runOverlay: runs.overlay, options: $canvasOptions, commands: canvasCommands)
@@ -86,6 +87,7 @@
             }
             controller.apply(flow: flow)
             controller.apply(selection: selection)
+            controller.apply(selectedEdge: host.selectedEdge)
             controller.apply(runOverlay: runOverlay)
         }
 

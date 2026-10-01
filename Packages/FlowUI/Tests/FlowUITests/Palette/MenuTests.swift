@@ -421,9 +421,9 @@ struct EditorDocumentPaletteTests {
         #expect(host.storedCanvasOptions == nil)
         #expect(host.lastRunStatus.isEmpty)
         #expect(host.selectedEdge == nil)
-        host.setSelectedEdge(Edge(from: "a", to: "b"))
         host.optionsChanged(CanvasOptions())
         host.autoLayout(nil)
+        // The preview host implements edge selection since task 6.14e (CanvasEdgeSelectionTests).
         #expect(host.selectedEdge == nil)
     }
 }

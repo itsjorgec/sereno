@@ -1,6 +1,6 @@
 // CanvasHarnessSnapshots — a self-check for the interactive harness: with `SERENO_CANVAS_SNAPSHOT_DIR=<name>`
-// set, it walks the canvas through a few states (fit, selection, run overlay, level-of-detail, 150%) and
-// writes a PNG of each to `<app tmp>/<name>/`, so the canvas can be reviewed without screen recording.
+// set, it walks the canvas through a few states (fit, selection, run overlay, level-of-detail, 150%, a selected
+// edge) and writes a PNG of each to `<app tmp>/<name>/`, so the canvas can be reviewed without screen recording.
 
 #if canImport(UIKit)
     import FlowEngine
@@ -47,6 +47,17 @@
                 try? await Task.sleep(for: .milliseconds(900))
                 write(view, to: directory.appendingPathComponent("5-zoom-150.png"))
                 controller.fitToScreen(animated: false)
+                // Task 6.14e: the selected edge (accent, 3 pt) next to a hovered one (accent, 2 pt).
+                let edges = host.flow.edges
+                if edges.count > 1 {
+                    // Straight to the controller: a host round trip would re-apply the host's fake run overlay.
+                    controller.apply(selectedEdge: edges[0])
+                    controller.setHover(.edge(edges[1]))
+                    try? await Task.sleep(for: .milliseconds(300))
+                    write(view, to: directory.appendingPathComponent("6-edge-selected-hover.png"))
+                    controller.apply(selectedEdge: nil)
+                    controller.setHover(.none)
+                }
                 FileHandle.standardError.write(Data("canvas harness: snapshots in \(directory.path)\n".utf8))
             }
         }

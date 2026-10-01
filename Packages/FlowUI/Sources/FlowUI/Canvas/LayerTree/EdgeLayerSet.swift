@@ -12,6 +12,8 @@
         static let hovered = EdgeHighlight(rawValue: 1)
         /// The splice target of a node drag: `accent`, 4 pt (DESIGN §5; node.css `is-splice-target`).
         static let spliceTarget = EdgeHighlight(rawValue: 2)
+        /// The selected edge: `accent`, 3 pt so it stays distinguishable from a merely hovered one (task 6.14e).
+        static let selected = EdgeHighlight(rawValue: 4)
     }
 
     /// Owns every edge's current geometry, its cached bezier path, its lazily built 14 pt hit path, a spatial
@@ -132,6 +134,11 @@
 
         // MARK: Hit testing
 
+        /// The current canvas bounds of `edge` (its accessibility frame).
+        func bounds(of edge: Edge) -> CGRect? {
+            positions[edge].map { edges[$0].bounds }
+        }
+
         /// The topmost edge whose 14 pt hit path contains `point` (canvas points, DESIGN §4).
         func edge(at point: CGPoint) -> Int? {
             if indexIsStale {
@@ -221,7 +228,13 @@
                 color = style.accent
             }
             layer.strokeColor = color
-            layer.lineWidth = highlight.contains(.spliceTarget) ? 4 : CanvasGeometry.edgeWidth
+            layer.lineWidth = if highlight.contains(.spliceTarget) {
+                4
+            } else if highlight.contains(.selected) {
+                CanvasGeometry.selectedEdgeWidth
+            } else {
+                CanvasGeometry.edgeWidth
+            }
             layer.lineDashPattern = run.dashPattern?.map { NSNumber(value: $0) }
             if run.animatesDash, !UIAccessibility.isReduceMotionEnabled {
                 if layer.animation(forKey: "dash") == nil {

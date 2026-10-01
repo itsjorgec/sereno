@@ -86,12 +86,8 @@
             case .rename: if let slug = primarySelection {
                     beginRename(slug)
                 }
-            case .delete: if !selection.isEmpty {
-                    host.deleteActions(selection, reconnecting: true)
-                }
-            case .deleteGap: if !selection.isEmpty {
-                    host.deleteActions(selection, reconnecting: false)
-                }
+            case .delete: deleteSelection(reconnecting: true)
+            case .deleteGap: deleteSelection(reconnecting: false)
             case .focusInspector: if !selection.isEmpty {
                     host.focusInspector()
                 }
@@ -131,12 +127,12 @@
             host.setEnabled(!allEnabled, for: selection)
         }
 
-        /// ⎋: cancel a drag or edit, else deselect (DESIGN §7).
+        /// ⎋: cancel a drag or edit, else deselect nodes or the edge (DESIGN §7).
         func cancelInteraction() {
             if inlineEditor != nil {
                 cancelInlineEditor()
-            } else if !selection.isEmpty {
-                select([])
+            } else {
+                deselectAll()
             }
         }
 
