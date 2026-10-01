@@ -1,0 +1,242 @@
+// InspectorFieldRow — one generated CONFIGURATION row: a ``FieldSchema`` mapped to its DESIGN §8 control, bound
+// to the raw config through the document so every keystroke is one coalescing undoable edit (ADR 0027 §5).
+
+import DeviceKit
+import FlowEngine
+import SwiftUI
+
+/// What every row of one action's form shares.
+struct InspectorFormEnvironment {
+    var context: TemplateContext
+    var devices: [Device]
+    var credentialNames: [String]
+    var flows: [FlowChoice]
+    var configIssues: [ConfigIssue]
+    var controllers: TemplateControllers
+    var onNewCredential: () -> Void
+    var copyText: @MainActor (String) -> Void
+}
+
+struct InspectorFieldRow: View {
+    let field: FieldSchema
+    let actionID: ActionID
+    let document: EditorDocument
+    let environment: InspectorFormEnvironment
+
+    private var config: [String: JSONValue] {
+        document.action(id: actionID)?.config ?? [:]
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+            if field.isStacked {
+                StackedRow(field.label, message: message) { control }
+            } else {
+                LabeledRow(field.label, message: message) { control }
+            }
+            if let help {
+                Text(help)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, field.isStacked ? 0 : InspectorMetrics.controlInset)
+            }
+        }
+    }
+
+    // MARK: - Control mapping (DESIGN §8 "Field kinds → controls")
+
+    @ViewBuilder
+    private var control: some View {
+        switch field.kind {
+        case .text:
+            TextFieldControl(
+                field.label, text: textBinding, placeholder: field.placeholder ?? "",
+                monospaced: Self.monospacedKeys.contains(field.key)
+            )
+        case .template:
+            InspectorTemplateField(
+                label: field.label, text: textBinding, context: environment.context, isMultiline: field.isMultiline,
+                placeholder: field.placeholder, isInvalid: message != nil,
+                controller: environment.controllers.controller(for: field.id)
+            )
+        case let .number(unit):
+            NumberFieldControl(field.label, value: numberBinding, unit: unit)
+        case .boolean:
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                SwitchControl(field.label, isOn: boolBinding)
+                if field.warnsWhenOn, boolBinding.wrappedValue {
+                    Chip("not recommended", style: .warning)
+                }
+            }
+        case let .select(options):
+            SelectControl(field.label, options: options, selection: textBinding)
+        case .json:
+            JSONEditor(
+                value: jsonBinding,
+                valueEditor: { text in
+                    AnyView(InspectorTemplateField(
+                        label: field.label, text: text, context: environment.context,
+                        controller: TemplateEditorController()
+                    ))
+                },
+                copyHandler: environment.copyText
+            )
+        case .device:
+            DevicePickerControl(
+                field.label, devices: environment.devices, selection: deviceBinding,
+                allowsMultiple: field.allowsMultiple
+            )
+        case .capability:
+            CapabilityPickerControl(
+                field.label, chosen: chosenDevices, writableOnly: field.writableOnly, selection: textBinding
+            )
+        case .flow:
+            FlowPickerControl(field.label, flows: environment.flows, selection: textBinding)
+        case .credential:
+            CredentialPickerControl(
+                field.label, names: environment.credentialNames, selection: textBinding,
+                onNew: environment.onNewCredential
+            )
+        case .list:
+            if field.listOptions.isEmpty {
+                ChipsControl(field.label, items: listBinding)
+            } else {
+                ToggleChips(label: field.label, options: field.listOptions, selection: listBinding)
+            }
+        case .rules:
+            RulesEditor(document: document, actionID: actionID, environment: environment)
+        case .duration:
+            DurationControl(field.label, text: durationBinding)
+        }
+    }
+
+    /// Text fields that hold identifiers or expressions read in monospace (DESIGN §2.1 `font.mono`).
+    static let monospacedKeys: Set<String> = ["path", "table", "expression", "fail_on_status"]
+
+    // MARK: - Messages
+
+    /// The engine's first `invalid_config` finding on this row's keys (ADR 0027 §5: one validator).
+    private var message: FieldMessage? {
+        let keys = Set(field.writtenKeys)
+        guard let issue = environment.configIssues.first(where: {
+            keys.contains(InspectorFieldCoding.topLevelKey(of: $0.field))
+        }) else { return nil }
+        let subject = issue.field == field.key ? field.label : issue.field
+        return .error(subject + " " + issue.message)
+    }
+
+    private var help: String? {
+        if field.kind == .device, let device = chosenDevices.first, chosenDevices.count == 1, !device.reachable {
+            return "Unreachable" +
+                (device.lastSeen.map { " since " + $0.formatted(date: .abbreviated, time: .shortened) }
+                    ?? "")
+        }
+        return field.help
+    }
+
+    // MARK: - Bindings
+
+    private func write(_ edits: [String: JSONValue?]) {
+        document.setConfig(actionID, field: field.key, edits)
+    }
+
+    private var textBinding: Binding<String> {
+        Binding(
+            get: { InspectorFieldCoding.text(field, in: config) },
+            set: { write(InspectorFieldCoding.edits(forText: $0, field: field)) }
+        )
+    }
+
+    private var numberBinding: Binding<Double?> {
+        Binding(
+            get: { InspectorFieldCoding.effective(field, in: config)?.doubleValue },
+            set: { write([field.key: $0.map(JSONValue.number)]) }
+        )
+    }
+
+    private var boolBinding: Binding<Bool> {
+        Binding(
+            get: { InspectorFieldCoding.effective(field, in: config)?.boolValue ?? false },
+            set: { write([field.key: .bool($0)]) }
+        )
+    }
+
+    private var jsonBinding: Binding<JSONValue> {
+        Binding(
+            get: { InspectorFieldCoding.effective(field, in: config) ?? [:] },
+            set: { write([field.key: $0]) }
+        )
+    }
+
+    private var listBinding: Binding<[String]> {
+        Binding(
+            get: { FieldValueCoding.strings(from: InspectorFieldCoding.effective(field, in: config)) },
+            set: { write([field.key: $0.isEmpty ? nil : FieldValueCoding.json(fromStrings: $0)]) }
+        )
+    }
+
+    private var durationBinding: Binding<String> {
+        Binding(
+            get: { FieldValueCoding.durationText(from: InspectorFieldCoding.stored(field, in: config)) },
+            set: {
+                let value = FieldValueCoding.json(fromDurationText: $0)
+                write([field.key: value.isNull ? nil : value])
+            }
+        )
+    }
+
+    /// A device choice also resets a capability the new devices do not offer (mockup 02 `device` pick).
+    private var deviceBinding: Binding<[String]> {
+        Binding(
+            get: { InspectorFieldCoding.deviceIDs(in: config) },
+            set: { ids in
+                var edits = InspectorFieldCoding.edits(forDevices: ids, field: field)
+                let chosen = environment.devices.filter { ids.contains($0.id.rawValue) }
+                let capabilityField = ActionSchemas.fields(for: document.action(id: actionID)?.type ?? .deviceEvent)
+                    .first { $0.kind == .capability }
+                let offered = CapabilityFilter.options(
+                    chosen: chosen,
+                    writableOnly: capabilityField?.writableOnly ?? false
+                )
+                let current = config["capability"]?.stringValue ?? ""
+                if !chosen.isEmpty, !offered.contains(where: { $0.stringValue == current }) {
+                    edits["capability"] = .some(offered.first.map { .string($0.stringValue) } ?? InspectorFieldCoding
+                        .removal)
+                }
+                write(edits)
+            }
+        )
+    }
+
+    private var chosenDevices: [Device] {
+        let ids = InspectorFieldCoding.deviceIDs(in: config)
+        return environment.devices.filter { ids.contains($0.id.rawValue) }
+    }
+}
+
+/// A `.list` field with fixed options: one toggle chip per option (mockup 02 `list` with `options`), matched
+/// case-insensitively so `mon` and `Mon` are the same day.
+struct ToggleChips: View {
+    let label: String
+    let options: [FieldKind.Option]
+    @Binding var selection: [String]
+
+    var body: some View {
+        ChipRow {
+            ForEach(options) { option in
+                let isOn = selection.contains { $0.caseInsensitiveCompare(option.value) == .orderedSame }
+                Button {
+                    selection = isOn
+                        ? selection.filter { $0.caseInsensitiveCompare(option.value) != .orderedSame }
+                        : selection + [option.value]
+                } label: {
+                    Chip(option.label, style: isOn ? .accent : .neutral)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(label) \(option.label)")
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+    }
+}

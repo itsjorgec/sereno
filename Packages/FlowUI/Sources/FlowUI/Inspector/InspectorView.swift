@@ -1,0 +1,54 @@
+// InspectorView (#14) — the right column (DESIGN §8): the selected action's config, bulk actions for several, or
+// the Flow's settings when nothing is selected. Loads samples, credential names and devices from the runtime,
+// reports text editing to the shell (`AppModel.isEditingText`) and ends coalescing when a field loses focus.
+
+import FlowEngine
+import SwiftUI
+
+public struct InspectorView: View {
+    let document: EditorDocument
+    let model: AppModel?
+    @State private var data = InspectorData()
+
+    public init(document: EditorDocument, model: AppModel?) {
+        self.document = document
+        self.model = model
+    }
+
+    /// Reload samples when the open Flow or its last run changes (the sidebar dot's summary).
+    private var reloadKey: ReloadKey {
+        ReloadKey(flowID: document.flow.id, run: model?.runSummaries[document.flow.id])
+    }
+
+    public var body: some View {
+        let selected = document.flow.actions.filter { document.selection.contains($0.slug) }
+        Group {
+            switch selected.count {
+            case 0:
+                FlowSettingsView(document: document, model: model)
+            case 1:
+                ActionInspector(document: document, model: model, action: selected[0], data: data)
+                    .id(selected[0].id)
+            default:
+                MultiSelectionView(document: document, actions: selected)
+                Spacer(minLength: 0)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(DesignTokens.Colors.surface)
+        .background(InspectorEditingProbe { editing in
+            model?.isEditingText = editing
+            if !editing {
+                document.endCoalescing()
+            }
+        })
+        .task(id: reloadKey) { await data.load(runtime: model?.runtime, flow: document.flow) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Inspector")
+    }
+
+    private struct ReloadKey: Hashable {
+        var flowID: FlowID
+        var run: FlowRunSummary?
+    }
+}
