@@ -25,14 +25,16 @@ public enum CanvasInteractionMetrics {
     public static let connectCandidateRadius: CGFloat = 80
     public static let portHoverScale: CGFloat = 1.3
     /// ⌘+wheel: zoom factor per point of scroll translation, `exp(deltaY × k)`. A mouse-wheel notch
-    /// (≈ 10–30 pt of translation on Catalyst) moves zoom 0.8–2.3%; ≈ 120 pt of trackpad scroll is ~9%.
-    /// Halved from 0.0015 after the second hands-on test ("still fast"). `UIPanGestureRecognizer` does not
-    /// expose whether a scroll event came from a wheel or a trackpad, so no per-device normalising is done.
-    public static let wheelZoomSensitivity: CGFloat = 0.00075
+    /// (≈ 10–30 pt of translation on Catalyst) moves zoom 1.1–3.4%; ≈ 120 pt of trackpad scroll is ~14%.
+    /// Tuned over three hands-on rounds (0.005 → 0.0015 "too fast" → 0.00075 "a bit slow with ⌘+swipe" →
+    /// 0.0011). `UIPanGestureRecognizer` does not expose whether a scroll event came from a wheel or a
+    /// trackpad, so no per-device normalising is done.
+    public static let wheelZoomSensitivity: CGFloat = 0.0011
     /// The most one scroll or pinch event may change zoom (±10%), so a burst of large deltas cannot jump.
     public static let zoomEventLimit: CGFloat = 0.1
-    /// Pinch is damped: the applied factor is `scale^0.5` of the recognizer's incremental scale.
-    public static let pinchZoomDamping: CGFloat = 0.5
+    /// Pinch is damped: the applied factor is `scale^0.35` of the recognizer's incremental scale (0.6 → 0.5 →
+    /// 0.35 across the hands-on rounds; the trackpad pinch kept feeling faster than ⌘+swipe).
+    public static let pinchZoomDamping: CGFloat = 0.35
 }
 
 public enum CanvasSnap {

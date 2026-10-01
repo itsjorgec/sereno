@@ -14,18 +14,18 @@ struct CanvasPointerMathTests {
     func wheelNotch() {
         // A Catalyst wheel notch is ~10–30 pt of scroll translation.
         let notch = CanvasZoom.wheelZoomFactor(deltaY: 25)
-        #expect(notch > 1.015 && notch < 1.025)
+        #expect(notch > 1.02 && notch < 1.035)
         let small = CanvasZoom.wheelZoomFactor(deltaY: 10)
-        #expect(small > 1.005 && small < 1.01)
+        #expect(small > 1.008 && small < 1.015)
         #expect(abs(CanvasZoom.wheelZoomFactor(deltaY: -25) * notch - 1) < 1e-9)
         #expect(CanvasZoom.wheelZoomFactor(deltaY: 0) == 1)
     }
 
-    @Test("A long trackpad swipe, delivered as many small events, adds up to roughly 9%")
+    @Test("A long trackpad swipe, delivered as many small events, adds up to roughly 14%")
     func wheelSwipe() {
         // ~120 pt of two-finger scroll in 4 pt events.
         let total = (0 ..< 30).reduce(CGFloat(1)) { scale, _ in scale * CanvasZoom.wheelZoomFactor(deltaY: 4) }
-        #expect(total > 1.07 && total < 1.11)
+        #expect(total > 1.11 && total < 1.17)
     }
 
     @Test("One event never changes zoom by more than ±10%")
