@@ -13,9 +13,17 @@ public struct TestResultPresentation: Sendable, Hashable {
     public var headline: String
     /// The output, or the error event `{ "error": { code, message, action } }` (PRD §7).
     public var payload: JSONValue
+    /// Which input the test used, so a synthetic "Run now" event is never mistaken for a real one.
+    public var inputNote: String?
 
     public init(_ result: ActionTestResult) {
         self.init(output: result.output, error: result.error, durationMilliseconds: result.durationMilliseconds)
+        inputNote = switch result.inputSource {
+        case .provided: "Input: provided"
+        case .lastRun: "Input: last real run"
+        case .lastRunSynthetic: "Input: Run now event (synthetic)"
+        case .declaredShape: "Input: declared shape (no run recorded)"
+        }
     }
 
     /// From the parts of an ``ActionTestResult`` (its memberwise init is internal to FlowServices).

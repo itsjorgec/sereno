@@ -364,18 +364,16 @@
                 commands.append(escape)
             }
             guard autocomplete.isOpen else { return commands }
+            // The arrow set is constant while open (not tied to the selected row) so the registered commands
+            // never go stale after → / ← change the list; the handlers fall back to caret movement.
             var keys: [(String, Selector)] = [
                 (UIKeyCommand.inputUpArrow, #selector(upKey)),
                 (UIKeyCommand.inputDownArrow, #selector(downKey)),
+                (UIKeyCommand.inputRightArrow, #selector(rightKey)),
+                (UIKeyCommand.inputLeftArrow, #selector(leftKey)),
             ]
             if !autocomplete.items.isEmpty {
                 keys += [("\r", #selector(acceptKey)), ("\t", #selector(acceptKey))]
-            }
-            if autocomplete.mode == .path, autocomplete.selectedItem?.isDrillable == true {
-                keys.append((UIKeyCommand.inputRightArrow, #selector(rightKey)))
-            }
-            if autocomplete.mode == .path, autocomplete.base != nil {
-                keys.append((UIKeyCommand.inputLeftArrow, #selector(leftKey)))
             }
             for (input, action) in keys {
                 let command = UIKeyCommand(input: input, modifierFlags: [], action: action)

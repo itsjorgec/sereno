@@ -36,16 +36,13 @@ final class InspectorData {
             apply(InspectorSamples(samples: [:], inputs: [:], run: nil))
             return
         }
-        // The newest run with a real trigger event (what "Test" uses too), else the newest synthetic one.
-        var chosen: (run: Run, executions: [ActionExecution])?
+        var loaded: [(run: Run, executions: [ActionExecution])] = []
         for run in recent {
-            guard let executions = try? await repository.executions(of: run.id) else { continue }
-            if !SyntheticRun.isSynthetic(executions) {
-                chosen = (run, executions)
-                break
+            if let executions = try? await repository.executions(of: run.id) {
+                loaded.append((run, executions))
             }
-            chosen = chosen ?? (run, executions)
         }
+        let chosen = InspectorSamples.preferredRun(in: loaded)
         guard let chosen else {
             apply(InspectorSamples(samples: [:], inputs: [:], run: nil))
             return
@@ -103,6 +100,14 @@ struct InspectorSamples: Sendable, Hashable {
                 isSynthetic: SyntheticRun.isSynthetic(executions)
             )
         )
+    }
+
+    /// The run the samples come from: the newest (`runs` are newest first) with a real trigger event — what
+    /// "Test this action" uses too — else the newest synthetic "Run now" one.
+    static func preferredRun(
+        in runs: [(run: Run, executions: [ActionExecution])]
+    ) -> (run: Run, executions: [ActionExecution])? {
+        runs.first { !SyntheticRun.isSynthetic($0.executions) } ?? runs.first
     }
 
     /// The SAMPLE EVENT tree of an action: its context roots that have a sample, in autocomplete order

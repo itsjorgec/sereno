@@ -19,28 +19,55 @@
             }
         }
 
+        // UIKit caches `keyCommands` between key events, so a command registered while the list was open can
+        // outlive it (or be registered for a row that is no longer drillable). Every handler therefore falls
+        // back to the key's normal text-view behaviour when it has nothing to do, so arrows never go dead.
+
         @objc func upKey() {
-            autocomplete.moveSelection(by: -1)
+            if autocomplete.isOpen {
+                autocomplete.moveSelection(by: -1)
+            } else {
+                moveCaret(.up)
+            }
         }
 
         @objc func downKey() {
-            autocomplete.moveSelection(by: 1)
+            if autocomplete.isOpen {
+                autocomplete.moveSelection(by: 1)
+            } else {
+                moveCaret(.down)
+            }
         }
 
         @objc func acceptKey() {
-            acceptAutocomplete(at: autocomplete.selectedIndex)
+            if autocomplete.isOpen, !autocomplete.items.isEmpty {
+                acceptAutocomplete(at: autocomplete.selectedIndex)
+            } else if isMultiline {
+                insertText("\n")
+            }
         }
 
         @objc func rightKey() {
             if let edit = autocomplete.drillIn() {
                 apply(edit)
+            } else {
+                moveCaret(.right)
             }
         }
 
         @objc func leftKey() {
             if let edit = autocomplete.back() {
                 apply(edit)
+            } else {
+                moveCaret(.left)
             }
+        }
+
+        private func moveCaret(_ direction: UITextLayoutDirection) {
+            guard let range = selectedTextRange else { return }
+            let from = range.isEmpty ? range.end : (direction == .left || direction == .up ? range.start : range.end)
+            guard let target = position(from: from, in: direction, offset: 1) else { return }
+            selectedTextRange = textRange(from: target, to: target)
         }
 
         func acceptAutocomplete(at index: Int) {

@@ -129,6 +129,11 @@ struct TestResultSection: View {
                 presentation.succeeded ? DesignTokens.Colors.successSoft : DesignTokens.Colors.dangerSoft,
                 in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
             )
+            if let note = presentation.inputNote {
+                Text(note)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+            }
             ScrollView {
                 JSONViewer(value: presentation.payload, copyHandler: copyText)
             }

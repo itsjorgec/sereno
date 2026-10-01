@@ -78,6 +78,24 @@ struct AutocompleteModelTests {
         #expect(labels() == ["content-type", "main", "weather"])
     }
 
+    @Test func arrowNavigationSurvivesDrillingIn() {
+        type("{{ ")
+        let roots = labels()
+        model.moveSelection(by: 5) // weather: drillable
+        #expect(model.selectedItem?.label == "weather")
+        let drilled = model.drillIn()
+        #expect(drilled != nil)
+        let children = labels()
+        #expect(children.count >= 2)
+        #expect(model.isOpen)
+        #expect(model.selectedIndex == 0)
+        model.moveSelection(by: 1)
+        #expect(model.selectedItem?.label == children[1])
+        let parent = model.back()
+        #expect(parent?.replacement == "{{ ")
+        #expect(labels() == roots)
+    }
+
     @Test func dotIsTypedWhenTheSelectionIsALeaf() {
         type("{{ now")
         #expect(model.selectedItem?.label == "now")

@@ -392,6 +392,22 @@ struct AppRuntimeUITests {
         await harness.runtime.stop()
     }
 
+    @Test("testAction of the trigger prefers an older real event over a newer Run now one")
+    func triggerPrefersRealEvent() async throws {
+        let harness = try await started()
+        let flow = try await harness.save(labFlow())
+        await harness.setTemperature(75, from: 21.3)
+        let real = try await harness.finishedRun(of: flow.id)
+        _ = try await harness.runtime.runFlow(flowID: flow.id)
+        _ = try await finished(harness, flow, count: 2)
+        let result = try await harness.runtime.testAction(flowID: flow.id, actionID: id(flow, "start"))
+        #expect(result.inputSource == .lastRun(real.id))
+        #expect(result.inputUsed["synthetic"] == nil)
+        #expect(result.inputUsed["value"] == 75)
+        #expect(result.output == result.inputUsed)
+        await harness.runtime.stop()
+    }
+
     @Test("testAction on Notify really shows the notification")
     func notifyEffect() async throws {
         let harness = try await started()
