@@ -106,7 +106,13 @@ public extension AppRuntime {
         }
         var detour = flow
         detour.edges = flow.edges.filter { $0.from != trigger.slug } + [Edge(from: trigger.slug, to: action.slug)]
-        return try await system.coordinator.start(flow: detour, trigger: trigger, event: event)
+        // Stamped so the runs drawer can label the row "Run from <action>" (the trigger did not really fire).
+        var stamped = event
+        if case var .object(members) = stamped {
+            members["run_from"] = .string(action.slug.rawValue)
+            stamped = .object(members)
+        }
+        return try await system.coordinator.start(flow: detour, trigger: trigger, event: stamped)
     }
 
     /// "Re-run with this event" (DESIGN §9): a new run of the run's Flow at its current version, from the same

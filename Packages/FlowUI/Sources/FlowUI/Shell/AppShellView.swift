@@ -140,11 +140,12 @@ public struct AppShellView: View {
         }
     }
 
-    /// The canvas slot. `CanvasPlaceholder` until task 6.2 merges; then `CanvasView(host: document)`.
+    /// The canvas slot: `CanvasView` through `ShellCanvas` (a text placeholder on plain macOS builds).
     @ViewBuilder
     private var canvasContent: some View {
         if let document = model.document {
-            CanvasPlaceholder(document: document)
+            ShellCanvas(document: document)
+                .id(document.flow.id)
                 .simultaneousGesture(TapGesture().onEnded { model.sidebarActive = false })
         } else {
             switch model.loadState {

@@ -172,8 +172,14 @@ struct AppRuntimeUITests {
         let rows = try await executions(harness, second)
         #expect(rows.map(\.actionSlug.rawValue) == ["start", "gate", "after"])
         #expect(rows.allSatisfy { $0.status == .succeeded })
-        #expect(rows[0].input == gateInput)
-        #expect(rows[1].input == gateInput)
+        // The synthetic trigger event is the recorded input stamped `run_from` for the runs drawer.
+        var stamped = gateInput
+        if case var .object(members) = stamped {
+            members["run_from"] = "gate"
+            stamped = .object(members)
+        }
+        #expect(rows[0].input == stamped)
+        #expect(rows[1].input == stamped)
         await harness.runtime.stop()
     }
 

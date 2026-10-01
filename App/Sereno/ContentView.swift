@@ -21,6 +21,10 @@ struct ContentView: View {
         if let launch = Self.scriptedPerfLaunch {
             CanvasHarnessRepresentable(.scripted(launch))
                 .frame(minWidth: 1200, maxWidth: .infinity, minHeight: 800, maxHeight: .infinity)
+        } else if let launch = Self.interactivePerfLaunch, let fixture = launch.fixture {
+            // `scripts/perf-canvas.sh --interactive`: the real canvas over the fixture, no runtime.
+            CanvasHarnessRepresentable(.interactive(rendererID: launch.renderer ?? "layers", fixture: fixture))
+                .frame(minWidth: 1200, maxWidth: .infinity, minHeight: 800, maxHeight: .infinity)
         } else if HomeKitProbe.isRequested {
             HomeKitProbeView(probe: probe)
         } else if Self.arguments.contains("--diagnostics") {
@@ -37,6 +41,12 @@ struct ContentView: View {
     }
 
     private static let arguments = CommandLine.arguments
+
+    /// `--perf-canvas <id> --perf-interactive`: the canvas harness in interactive mode.
+    private static let interactivePerfLaunch: PerfCanvasLaunch? = {
+        let launch = PerfCanvasLaunch.parse(CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
+        return launch.interactive && launch.renderer != nil ? launch : nil
+    }()
 
     /// `--perf-canvas <id>` (and not `--perf-interactive`): run the scripted canvas benchmark instead of the UI.
     private static let scriptedPerfLaunch: PerfCanvasLaunch? = {
