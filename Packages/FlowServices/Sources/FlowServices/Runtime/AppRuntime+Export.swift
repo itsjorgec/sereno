@@ -1,0 +1,157 @@
+// AppRuntime+Export — "Export everything…" and "Export diagnostics…" (ADR 0029 §2–3, DESIGN §10 Settings ›
+// Advanced). Both documents pass through `SecretRedactor`; credential values are never read (ADR 0019).
+
+import DeviceKit
+import FlowEngine
+import FlowFormat
+import FlowStore
+import Foundation
+
+public extension AppRuntime {
+    /// Every Flow (symbolic device refs), the non-secret settings (no `location.*`), credential names and kinds,
+    /// and every `user_*` table with its rows — redacted.
+    /// - Throws: ``AppRuntimeError/notRunning`` while stopped; a store or export error otherwise.
+    func backupDocument(appVersion: String) async throws -> BackupDocument {
+        guard let system else { throw AppRuntimeError.notRunning }
+        let exporter = await SymbolicFlowExport(devices: system.hub.devices())
+        let flows = try await system.flows.allFlows().sorted { $0.slug < $1.slug }
+        let credentials = try await credentialEntries(system)
+        let document = try await BackupDocument(
+            exportedAt: clock.now,
+            appVersion: appVersion,
+            flows: flows.map(exporter.document(from:)),
+            settings: Self.storedSettings(system.database),
+            credentials: credentials,
+            tables: Self.tableEntries(UserTables(database: system.database))
+        )
+        return SecretRedactor(referenceNames: Set(credentials.map(\.name))).redact(document)
+    }
+
+    /// The diagnostics report (ADR 0029 §3). Never throws: a section that cannot be built is empty and named in
+    /// `errors`; a log that cannot be read is empty with `log_collection_error`.
+    func diagnosticsReport(app: AppInfo, logs: LogCollector = LogCollector()) async -> DiagnosticsReport {
+        var report = await DiagnosticsReport(
+            generatedAt: clock.now,
+            app: app,
+            system: SystemInfo.current(),
+            runtime: RuntimeStatusReport(status)
+        )
+        let collected = await Task.detached { logs.collect() }.value
+        report.log = collected.entries
+        report.logCollectionError = collected.error
+        var referenceNames: Set<String> = []
+        if let system {
+            referenceNames = await diagnosticsSections(system, into: &report)
+        } else {
+            report.errors.append("The runtime is not running: settings, Flows, devices and runs are unavailable.")
+        }
+        return SecretRedactor(referenceNames: referenceNames).redact(report)
+    }
+}
+
+// MARK: - Sections
+
+extension AppRuntime {
+    /// The `settings` keys the app stores, minus `location.*` (privacy; diagnostics reduce it to set/unset).
+    static let exportedSettingKeys = [
+        SettingsKey.maxConcurrentRuns, SettingsKey.retentionDays, SettingsKey.retentionMaxBytes,
+        WebhookSettingsKey.port, WebhookSettingsKey.bindLAN, WebhookSettingsKey.alwaysOn,
+    ]
+
+    static func storedSettings(_ database: AppDatabase) async throws -> [String: JSONValue] {
+        var settings: [String: JSONValue] = [:]
+        for key in exportedSettingKeys {
+            if let value = try await database.setting(key) {
+                settings[key] = value
+            }
+        }
+        return settings
+    }
+
+    /// Credential rows plus any Keychain name without a row (kind `custom`); names, kinds and notes only.
+    func credentialEntries(_ system: RuntimeSystem) async throws -> [BackupDocument.CredentialEntry] {
+        let rows = try await CredentialRepository(database: system.database).all()
+        var entries = rows.map { BackupDocument.CredentialEntry(name: $0.name, kind: $0.kind.rawValue, note: $0.note) }
+        let known = Set(rows.map(\.name))
+        for name in try await system.secrets.names() where !known.contains(name) {
+            entries.append(BackupDocument.CredentialEntry(name: name, kind: CredentialKind.custom.rawValue))
+        }
+        return entries.sorted { $0.name < $1.name }
+    }
+
+    static func tableEntries(_ tables: UserTables) async throws -> [BackupDocument.TableEntry] {
+        var entries: [BackupDocument.TableEntry] = []
+        for info in try await tables.listTables().sorted(by: { $0.name < $1.name }) {
+            let json = try await tables.exportJSON(table: info.name)
+            let rows = try JSONDecoder().decode([JSONValue].self, from: Data(json.utf8))
+            entries.append(BackupDocument.TableEntry(
+                name: info.name,
+                columns: info.declaredColumns.map { .init(name: $0.name, type: $0.type.rawValue) },
+                rows: rows
+            ))
+        }
+        return entries
+    }
+
+    /// Fills settings, Flows, devices and runs; returns the credential names for the redactor.
+    func diagnosticsSections(_ system: RuntimeSystem, into report: inout DiagnosticsReport) async -> Set<String> {
+        do {
+            var settings = try await Self.storedSettings(system.database)
+            settings["location"] = try await system.database.location() == nil ? "unset" : "set"
+            report.settings = settings
+        } catch {
+            report.errors.append("settings: \(error)")
+        }
+        let devices = await system.hub.devices()
+        report.devices = devices.sorted { $0.id.rawValue < $1.id.rawValue }.map(Self.summary)
+        var flows: [Flow] = []
+        do {
+            flows = try await system.flows.allFlows().sorted { $0.slug < $1.slug }
+        } catch {
+            report.errors.append("flows: \(error)")
+        }
+        let exporter = SymbolicFlowExport(devices: devices)
+        for flow in flows {
+            do {
+                try report.flows.append(exporter.document(from: flow))
+            } catch {
+                report.errors.append("flow \(flow.slug): \(error)")
+            }
+        }
+        do {
+            report.runs = try await system.runs.runs(limit: 50).map { Self.summary($0, flows: flows) }
+        } catch {
+            report.errors.append("runs: \(error)")
+        }
+        return await Set((try? system.secrets.names()) ?? [])
+    }
+
+    static func summary(_ device: Device) -> DiagnosticsReport.DeviceSummary {
+        DiagnosticsReport.DeviceSummary(
+            id: device.id.rawValue,
+            name: device.name,
+            room: device.room,
+            type: device.type.rawValue,
+            capabilities: device.capabilities.map(\.stringValue),
+            reachable: device.reachable,
+            lastSeen: device.lastSeen
+        )
+    }
+
+    static func summary(_ run: Run, flows: [Flow]) -> DiagnosticsReport.RunSummary {
+        let flow = flows.first { $0.id == run.flowID }
+        let trigger = run.triggerActionID.flatMap { id in flow?.actions.first { $0.id == id } }
+        let duration = run.finishedAt.map { Int(($0.timeIntervalSince(run.startedAt) * 1000).rounded()) }
+        return DiagnosticsReport.RunSummary(
+            id: run.id.description,
+            flowSlug: flow?.slug.rawValue ?? run.flowID.description,
+            status: run.status.rawValue,
+            startedAt: run.startedAt,
+            finishedAt: run.finishedAt,
+            durationMs: duration,
+            triggerActionSlug: trigger?.slug.rawValue,
+            errorCode: run.error?.code,
+            errorMessage: run.error?.message
+        )
+    }
+}
