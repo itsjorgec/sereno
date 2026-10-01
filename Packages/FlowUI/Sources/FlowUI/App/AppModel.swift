@@ -89,6 +89,8 @@ public final class AppModel {
     public var sidebarActive = false
     /// A one-line message for the toast (errors, "Copied").
     public var message: String?
+    /// The most recent "Test this action" outcome, by action slug (D-20, D-24: cleared when a run is selected).
+    public var lastTestResult: (slug: Slug, result: ActionTestResult)?
     public var homeKitSheetDismissed = false
     /// The Settings pane to show (the health pill opens `"homekit"`); Settings (task 6.10) reads and clears it.
     public var settingsPane: String?
@@ -311,6 +313,11 @@ public final class AppModel {
         }
         document.commands = self
         document.attach(undoManager: undoManager)
+        let runtime = runtime
+        Task { [weak document] in
+            let context = await runtime.validationContext()
+            document?.validator = { $0.validate(context: context) }
+        }
         self.document = document
         selectedSection = .flows
     }
@@ -368,20 +375,35 @@ public final class AppModel {
 // MARK: - Editor commands
 
 extension AppModel: EditorCommandHandling {
+    /// The toolbar Run (synthetic trigger event) or "Run from here" (DESIGN §9), after flushing pending edits so
+    /// the run uses the Flow as shown.
     public func runFlow(_ flowID: FlowID, from slug: Slug?) {
-        // TODO(6.6): AppRuntime.runFlow(flowID:) / runFlow(flowID:from:) once the runtime API lands.
-        Self.logger.notice(
-            "run requested flow=\(flowID.description, privacy: .public) from=\(slug?.rawValue ?? "-", privacy: .public)"
-        )
-        message = "Run now arrives with the runtime API (task 6.6)."
+        let runtime = runtime
+        Task { [weak self] in
+            await self?.document?.flush()
+            do {
+                if let slug {
+                    _ = try await runtime.runFlow(flowID: flowID, from: slug)
+                } else {
+                    _ = try await runtime.runFlow(flowID: flowID)
+                }
+            } catch {
+                self?.report(error, doing: "start the run")
+            }
+        }
     }
 
+    /// "Test this action" (D-20): runs the single executor with the last input and publishes the result for
+    /// the inspector's TEST RESULT section (task 6.7 renders it).
     public func testAction(_ flowID: FlowID, slug: Slug) {
-        // TODO(6.6): AppRuntime.testAction(flowID:actionID:input:) once the runtime API lands (D-20).
-        Self.logger.notice(
-            "test requested flow=\(flowID.description, privacy: .public) action=\(slug.rawValue, privacy: .public)"
-        )
-        message = "Test this action arrives with the runtime API (task 6.6)."
+        guard let action = document?.flow.action(slug) ?? flows.first(where: { $0.id == flowID })?.action(slug)
+        else { return }
+        let runtime = runtime
+        Task { [weak self] in
+            await self?.document?.flush()
+            let result = await runtime.testAction(flowID: flowID, actionID: action.id)
+            self?.lastTestResult = (slug, result)
+        }
     }
 
     public func openDevice(_: FlowID, slug _: Slug) {

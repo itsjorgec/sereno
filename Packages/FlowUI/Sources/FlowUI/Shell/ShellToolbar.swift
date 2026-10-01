@@ -75,7 +75,7 @@ struct ShellToolbar: View {
                             showsFlows = false
                         } label: {
                             HStack(spacing: DesignTokens.Spacing.sp2) {
-                                StatusDot(dot: model.runSummaries[flow.id]?.dot ?? .never)
+                                FlowStatusDot(dot: model.runSummaries[flow.id]?.dot ?? .never)
                                 Text(flow.name)
                                     .font(DesignTokens.Typography.body)
                                     .foregroundStyle(DesignTokens.Colors.textPrimary)

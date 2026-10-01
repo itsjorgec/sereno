@@ -23,7 +23,7 @@ struct FlowRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             HStack(spacing: DesignTokens.Spacing.sp2) {
-                StatusDot(dot: summary?.dot ?? .never)
+                FlowStatusDot(dot: summary?.dot ?? .never)
                 if renaming {
                     renameField
                 } else {
@@ -108,8 +108,9 @@ struct FlowRow: View {
     }
 }
 
-/// The last-run dot (mockup 04 `.status-dot`): hollow when never run.
-struct StatusDot: View {
+/// The last-run dot (mockup 04 `.status-dot`): hollow when never run, `warning` for aborted — five states, one
+/// more than the shared `StatusDot` (DESIGN §3 badge), which is why it stays separate.
+struct FlowStatusDot: View {
     let dot: FlowRunSummary.Dot
 
     var body: some View {
