@@ -33,7 +33,7 @@ struct ContentView: View {
             TokenGalleryView()
                 .onAppear { applyMinimumWindowSize() }
         } else if let host = RuntimeHost.shared {
-            AppShellView(runtime: host.runtime, observer: host.observer)
+            AppShellView(runtime: host.runtime, observer: host.observer, services: SerenoHostServices.shared)
                 .onAppear { applyMinimumWindowSize() }
         } else {
             diagnosticsBody
@@ -93,6 +93,10 @@ struct ContentView: View {
             fact("Catalyst interface", diagnostics.catalystInterface)
             fact("macOSBridge", diagnostics.bridgeLoaded ? "loaded" : "not loaded", healthy: diagnostics.bridgeLoaded)
             fact("Bridge version", diagnostics.bridgeVersion ?? "—")
+            if let host = SerenoHostServices.shared?.status {
+                fact("Host services", SerenoHostServices.describe(host))
+                fact("Last sleep → wake", "\(Self.time(host.lastSleep)) → \(Self.time(host.lastWake))")
+            }
             fact("FlowUI module", FlowUI.moduleName)
             fact("Device backend", "\(HomeKitAdapter.self) (\(DeviceKit.homeKitBackendID))")
             fact("Bundle identifier", Bundle.main.bundleIdentifier ?? "—")
@@ -132,6 +136,10 @@ struct ContentView: View {
             guard let windowScene = scene as? UIWindowScene else { continue }
             windowScene.sizeRestrictions?.minimumSize = Self.minimumWindowSize
         }
+    }
+
+    private static func time(_ date: Date?) -> String {
+        date?.formatted(date: .omitted, time: .shortened) ?? "—"
     }
 
     private static var versionString: String {
