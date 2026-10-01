@@ -170,17 +170,16 @@ struct ShellMenuBindingsTests {
         model.flows = [flow]
         model.open(flow.id)
         let document = try #require(model.document)
-        let launcher = PaletteLauncher()
         let relay = MenuActionRelay()
-        relay.install(ShellMenuBindings.make(model: model, launcher: launcher))
-        return Shell(model: model, document: document, relay: relay, launcher: launcher)
+        relay.install(ShellMenuBindings.make(model: model))
+        return Shell(model: model, document: document, relay: relay, launcher: model.palette)
     }
 
     @Test("Flow commands are disabled without an open Flow, the global ones stay on")
     func noDocument() throws {
         let model = try AppModel(runtime: UITest.runtime(), defaults: UITest.defaults(), autosaveDelay: nil)
         let relay = MenuActionRelay()
-        relay.install(ShellMenuBindings.make(model: model, launcher: PaletteLauncher()))
+        relay.install(ShellMenuBindings.make(model: model))
         #expect(!relay.isEnabled(.save))
         #expect(!relay.isEnabled(.runFlow))
         #expect(!relay.isEnabled(.autoLayout))
@@ -351,11 +350,6 @@ struct ShellMenuBindingsTests {
     }
 }
 
-@MainActor
-final class NoteLog {
-    var slugs: [String] = []
-}
-
 @Suite("Editor document — palette additions")
 @MainActor
 struct EditorDocumentPaletteTests {
@@ -374,33 +368,28 @@ struct EditorDocumentPaletteTests {
         #expect(reopened.canvasOptions.showMinimap)
     }
 
-    @Test("an options change is announced to the canvas")
-    func optionsNotification() throws {
+    @Test("an options change bumps the version the canvas observes")
+    func optionsVersion() throws {
         let document = try UITest.document()
-        let heard = NoteLog()
-        let token = NotificationCenter.default.addObserver(
-            forName: .canvasOptionsDidChange, object: document, queue: .main
-        ) { _ in MainActor.assumeIsolated { heard.slugs.append("") } }
-        defer { NotificationCenter.default.removeObserver(token) }
+        #expect(document.canvasOptionsVersion == 0)
         document.toggleCanvasOption(\.showMinimap)
-        #expect(heard.slugs.count == 1)
-        #expect(document.canvasOptions.showMinimap == false)
+        #expect(document.canvasOptionsVersion == 1)
+        document.toggleCanvasOption(\.showMinimap)
+        #expect(document.canvasOptionsVersion == 2)
+        #expect(document.canvasOptions.showMinimap)
     }
 
-    @Test("select-and-centre selects the node and posts a centre request with its slug")
+    @Test("select-and-centre selects the node and sets a centre request with an increasing token")
     func centre() throws {
         let document = try UITest.document()
-        let log = NoteLog()
-        let token = NotificationCenter.default.addObserver(
-            forName: .canvasCenterRequest, object: document, queue: .main
-        ) { note in
-            let slug = note.userInfo?["slug"] as? String ?? ""
-            MainActor.assumeIsolated { log.slugs.append(slug) }
-        }
-        defer { NotificationCenter.default.removeObserver(token) }
+        #expect(document.centerRequest == nil)
         document.select(andCenter: "lamp")
         #expect(document.selection == ["lamp"])
-        #expect(log.slugs == ["lamp"])
+        #expect(document.centerRequest == CenterRequest(slug: "lamp", token: 1))
+        document.select(andCenter: "lamp")
+        #expect(document.centerRequest?.token == 2)
+        document.select(andCenter: "motion")
+        #expect(document.centerRequest == CenterRequest(slug: "motion", token: 3))
     }
 
     @Test("autoLayout uses the selection when two or more nodes are selected, else the Flow")

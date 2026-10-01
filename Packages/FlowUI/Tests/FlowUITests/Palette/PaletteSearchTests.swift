@@ -158,10 +158,11 @@ struct PaletteSearchTests {
         #expect(item.detail == "lamp · Device Action")
     }
 
-    @Test("find without an open Flow finds nothing")
+    @Test("find in Flow without an open Flow falls back to the Commands list (no nodes)")
     func findNoFlow() {
         let none = PaletteContext(flows: [porch], openFlowID: nil)
-        #expect(PaletteSearch.sections(mode: .findInFlow, query: "", context: none).isEmpty)
+        let sections = PaletteSearch.sections(mode: .findInFlow, query: "", context: none)
+        #expect(sections.allSatisfy { $0.group != .nodes })
     }
 
     @Test("⌘⇧F results read “Flow › node” and open the Flow before selecting")
@@ -204,9 +205,14 @@ struct PaletteSearchTests {
 @Suite("Palette model")
 @MainActor
 struct PaletteModelTests {
+    static let open: PaletteContext = {
+        let flow = PaletteFixture.porch()
+        return PaletteContext(flows: [flow], openFlowID: flow.id)
+    }()
+
     @Test("↑↓ wrap and typing resets the highlight")
     func navigation() {
-        let model = PaletteModel(mode: .add)
+        let model = PaletteModel(mode: .add, context: Self.open)
         let count = model.items.count
         #expect(count == 11)
         model.move(-1)
@@ -220,7 +226,7 @@ struct PaletteModelTests {
 
     @Test("↩ chooses the highlighted row, which follows the ranking")
     func highlightedItem() {
-        let model = PaletteModel(mode: .add)
+        let model = PaletteModel(mode: .add, context: Self.open)
         model.query = "webhook"
         #expect(model.highlightedItem?.choice == .addAction(.webhook))
     }
@@ -239,7 +245,7 @@ struct PaletteModelTests {
 
     @Test("an empty result has no highlighted row and moving is a no-op")
     func empty() {
-        let model = PaletteModel(mode: .add)
+        let model = PaletteModel(mode: .add, context: Self.open)
         model.query = "zzzz"
         model.move(1)
         #expect(model.highlightedItem == nil)

@@ -8,7 +8,8 @@ import Foundation
 
 @MainActor
 enum ShellMenuBindings {
-    static func make(model: AppModel, launcher: PaletteLauncher = .shared) -> [MenuCommand: MenuBinding] {
+    static func make(model: AppModel) -> [MenuCommand: MenuBinding] {
+        let launcher = model.palette
         var bindings: [MenuCommand: MenuBinding] = [:]
 
         /// The commands that need an open Flow (and the Flows section showing it).
@@ -70,14 +71,15 @@ enum ShellMenuBindings {
         document(.actualSize) { $0.requestZoom(.actualSize) }
         document(.zoomIn) { $0.requestZoom(.zoomIn) }
         document(.zoomOut) { $0.requestZoom(.zoomOut) }
-        document(.commandPalette) { open(.commands, document: $0, launcher: launcher) }
+        // ⌘K and ⌘⇧F work without an open Flow: the palette then lives on the model.
+        always(.commandPalette) { open(.commands, model: model) }
         // ⌘F belongs to the sidebar's search while the sidebar has focus (D-05).
         document(
             .findInFlow,
             enabled: { _ in !model.sidebarActive },
             perform: { open(.findInFlow, document: $0, launcher: launcher) }
         )
-        document(.findAcrossFlows) { open(.findAcrossFlows, document: $0, launcher: launcher) }
+        always(.findAcrossFlows) { open(.findAcrossFlows, model: model) }
 
         for (command, keyPath) in [
             (MenuCommand.toggleGrid, \CanvasOptions.showGrid),
@@ -98,6 +100,19 @@ enum ShellMenuBindings {
         launcher.requestedMode = mode
         if document.paletteRequest == nil {
             document.paletteRequest = PaletteRequest()
+        }
+    }
+
+    /// Opens the palette on the open Flow when there is one (its request may carry a canvas anchor), else on the
+    /// model.
+    static func open(_ mode: PaletteMode, model: AppModel) {
+        if let document = model.document, model.selectedSection == .flows {
+            open(mode, document: document, launcher: model.palette)
+            return
+        }
+        model.palette.requestedMode = mode
+        if model.palette.request == nil {
+            model.palette.request = PaletteRequest()
         }
     }
 

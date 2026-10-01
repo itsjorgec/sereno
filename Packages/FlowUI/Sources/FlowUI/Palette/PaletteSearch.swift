@@ -79,11 +79,24 @@ public struct PaletteContext: Sendable {
     public var flows: [Flow]
     public var openFlowID: FlowID?
     public var devices: [Device]
+    /// Menu commands that are disabled right now (`MenuActionRelay.isEnabled`); the Commands group hides them.
+    public var disabledCommands: Set<MenuCommand>
 
-    public init(flows: [Flow] = [], openFlowID: FlowID? = nil, devices: [Device] = []) {
+    public init(
+        flows: [Flow] = [],
+        openFlowID: FlowID? = nil,
+        devices: [Device] = [],
+        disabledCommands: Set<MenuCommand> = []
+    ) {
         self.flows = flows
         self.openFlowID = openFlowID
         self.devices = devices
+        self.disabledCommands = disabledCommands
+    }
+
+    /// Whether a canvas is there to insert into (Actions group, Add and Find in Flow).
+    public var hasOpenFlow: Bool {
+        openFlowID != nil
     }
 
     public var openFlow: Flow? {
@@ -97,11 +110,23 @@ public enum PaletteSearch {
     public static let deviceLimit = 8
     public static let nodeLimit = 50
 
+    /// Shown when Add or Find in Flow was requested with no Flow open.
+    public static let openFlowHint = "Open a Flow to add actions"
+
+    /// `mode`, or `.commands` for the modes that need an open Flow when there is none.
+    public static func effectiveMode(_ mode: PaletteMode, context: PaletteContext) -> PaletteMode {
+        switch mode {
+        case .add, .findInFlow: context.hasOpenFlow ? mode : .commands
+        case .commands, .findAcrossFlows: mode
+        }
+    }
+
     public static func sections(
-        mode: PaletteMode,
+        mode requested: PaletteMode,
         query rawQuery: String,
         context: PaletteContext
     ) -> [PaletteSection] {
+        let mode = effectiveMode(requested, context: context)
         let query = rawQuery.trimmingCharacters(in: .whitespaces)
         let sections: [PaletteSection]
         switch mode {
@@ -109,10 +134,10 @@ public enum PaletteSearch {
             sections = [PaletteSection(group: .actions, items: actions(query))]
         case .commands:
             sections = [
-                PaletteSection(group: .actions, items: actions(query)),
+                PaletteSection(group: .actions, items: context.hasOpenFlow ? actions(query) : []),
                 PaletteSection(group: .flows, items: Array(flows(query, context).prefix(flowLimit))),
                 PaletteSection(group: .devices, items: Array(devices(query, context).prefix(deviceLimit))),
-                PaletteSection(group: .commands, items: commands(query)),
+                PaletteSection(group: .commands, items: commands(query, disabled: context.disabledCommands)),
             ]
         case .findInFlow:
             let found = context.openFlow.map { nodes(in: $0, query: query, prefixFlowName: false) } ?? []
@@ -175,8 +200,11 @@ public enum PaletteSearch {
         return rank(scored, query: query)
     }
 
-    static func commands(_ query: String) -> [PaletteItem] {
-        let scored = MenuCommand.allCases.filter(\.inPalette).compactMap { command -> (PaletteItem, Double)? in
+    static func commands(_ query: String, disabled: Set<MenuCommand> = []) -> [PaletteItem] {
+        let scored = MenuCommand.allCases.filter { $0.inPalette && !disabled.contains($0) }.compactMap { command -> (
+            PaletteItem,
+            Double
+        )? in
             guard let score = bestScore(query, primary: [command.title], secondary: []) else { return nil }
             let item = PaletteItem(
                 id: "command:\(command.rawValue)", group: .commands, title: command.title, detail: "",

@@ -7,42 +7,42 @@ import Foundation
 
 @MainActor
 enum PaletteActions {
-    /// How long a freshly opened Flow gets to mount its canvas before find centres on a node.
-    static let canvasMountDelay: Duration = .milliseconds(250)
-
+    /// Chooses a row. `document` is the open Flow (document mode) or `nil` (model mode); either way the request
+    /// that showed the palette is cleared first, except for an add, which clears it itself.
     static func perform(
         _ choice: PaletteChoice,
-        document: EditorDocument,
+        document: EditorDocument?,
         model: AppModel?,
         relay: MenuActionRelay = .shared
     ) {
+        if case let .addAction(type) = choice {
+            document?.choosePaletteItem(type)
+            model?.palette.request = nil
+            return
+        }
+        document?.paletteRequest = nil
+        model?.palette.request = nil
         switch choice {
-        case let .addAction(type):
-            document.choosePaletteItem(type)
+        case .addAction:
+            break
         case let .openFlow(id):
-            document.paletteRequest = nil
-            model?.open(id)
+            openFlow(id, model: model)
         case .openDevices:
-            document.paletteRequest = nil
             model?.selectedSection = .devices
         case let .command(command):
-            document.paletteRequest = nil
             relay.perform(command)
         case let .selectNode(slug):
-            document.paletteRequest = nil
-            document.select(andCenter: slug)
+            document?.select(andCenter: slug)
         case let .openNode(flowID, slug):
-            document.paletteRequest = nil
-            guard let model else { return }
-            if model.openFlowID == flowID {
-                document.select(andCenter: slug)
-                return
-            }
-            model.open(flowID)
-            Task { @MainActor [weak model] in
-                try? await Task.sleep(for: canvasMountDelay)
-                model?.document?.select(andCenter: slug)
-            }
+            openFlow(flowID, model: model)
+            // The canvas applies the request when it can: now if mounted, else once it has laid out.
+            model?.document?.select(andCenter: slug)
         }
+    }
+
+    private static func openFlow(_ id: FlowID, model: AppModel?) {
+        guard let model else { return }
+        model.open(id)
+        model.selectedSection = .flows
     }
 }

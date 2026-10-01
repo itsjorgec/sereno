@@ -3,6 +3,7 @@
 
 import FlowEngine
 import Foundation
+import SwiftUI
 
 enum ActionPaletteItems {
     /// The types matching `query` (label, raw value or description; case-insensitive), in declaration order.
@@ -22,4 +23,20 @@ enum ActionPaletteItems {
             return members.isEmpty ? nil : (category, members)
         }
     }
+}
+
+#Preview("Palette slot — document request") {
+    let model = ShellPreview.model()
+    model.flows = [ShellPreview.flow]
+    model.open(ShellPreview.flow.id)
+    model.document?.paletteRequest = PaletteRequest()
+    return PaletteOverlaySlot(model: model)
+        .frame(width: 900, height: 600)
+}
+
+#Preview("Palette slot — model request") {
+    let model = ShellPreview.model()
+    model.palette.request = PaletteRequest()
+    return PaletteOverlaySlot(model: model)
+        .frame(width: 900, height: 600)
 }

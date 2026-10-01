@@ -1,7 +1,7 @@
 // CommandPalette — the ⌘K palette (DESIGN §5 "Add" / "Find", component #9): 560 pt wide, top at 16 % of the
 // window, fuzzy search grouped Actions · Flows · Devices · Commands with right-aligned shortcut hints, find mode
-// for ⌘F / ⌘⇧F, ↑↓ ↩ ⎋. `ActionPaletteOverlay` is the shell's mount point (it keeps its name and init so
-// `AppShellView` is unchanged) and owns the `paletteRequest` semantics.
+// for ⌘F / ⌘⇧F, ↑↓ ↩ ⎋. `PaletteOverlay` owns the request semantics (document or model); `PaletteOverlaySlot`
+// is the shell's mount point.
 
 import DeviceKit
 import FlowEngine
@@ -20,6 +20,13 @@ struct CommandPalette: View {
         VStack(spacing: 0) {
             searchField
             ShellHairline()
+            if let hint = model.hint {
+                Text(hint)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .padding(.horizontal, DesignTokens.Spacing.sp3)
+                    .padding(.top, DesignTokens.Spacing.sp2)
+            }
             results
         }
         .frame(width: DesignTokens.Metrics.paletteWidth)
@@ -31,7 +38,7 @@ struct CommandPalette: View {
         .tokenShadow(.popover)
         .onAppear { searchFocused = true }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(model.mode.placeholder)
+        .accessibilityLabel(model.effectiveMode.placeholder)
     }
 
     private var searchField: some View {
@@ -40,7 +47,7 @@ struct CommandPalette: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
                 .accessibilityHidden(true)
-            TextField(model.mode.placeholder, text: $model.query)
+            TextField(model.effectiveMode.placeholder, text: $model.query)
                 .textFieldStyle(.plain)
                 .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsLG))
                 .focused($searchFocused)
@@ -92,7 +99,7 @@ struct CommandPalette: View {
     }
 
     private var emptyMessage: String {
-        switch model.mode {
+        switch model.effectiveMode {
         case .findInFlow, .findAcrossFlows: "No node matches “\(model.query)”."
         case .add: "No action matches “\(model.query)”."
         case .commands: "Nothing matches “\(model.query)”."
@@ -161,18 +168,19 @@ struct CommandPalette: View {
     }
 }
 
-/// The palette placed per DESIGN §5 over a scrim; a click outside dismisses. Mounted by `AppShellView` while
-/// `document.paletteRequest` is set.
-struct ActionPaletteOverlay: View {
-    let document: EditorDocument
+/// The palette placed per DESIGN §5 over a scrim; a click outside dismisses. Mounted by `PaletteOverlaySlot`
+/// while a request is set: on the open document (`document`, may carry a canvas anchor) or on the model
+/// (`document == nil`: Flows · Devices · Commands, no insertion).
+struct PaletteOverlay: View {
+    let appModel: AppModel?
+    let document: EditorDocument?
+    var relay: MenuActionRelay = .shared
 
     @State private var model = PaletteModel(mode: .commands)
-    @State private var applied = false
-    private let launcher = PaletteLauncher.shared
+    @State private var fallbackLauncher = PaletteLauncher()
 
-    /// The shell's model: the document's command handler is the `AppModel` that opened it.
-    private var appModel: AppModel? {
-        document.commands as? AppModel
+    private var launcher: PaletteLauncher {
+        appModel?.palette ?? fallbackLauncher
     }
 
     var body: some View {
@@ -180,12 +188,12 @@ struct ActionPaletteOverlay: View {
             ZStack(alignment: .top) {
                 DesignTokens.Colors.scrim
                     .ignoresSafeArea()
-                    .onTapGesture { document.paletteRequest = nil }
+                    .onTapGesture(perform: dismiss)
                     .accessibilityHidden(true)
                 CommandPalette(
                     model: model,
-                    onChoose: { PaletteActions.perform($0.choice, document: document, model: appModel) },
-                    onDismiss: { document.paletteRequest = nil }
+                    onChoose: { PaletteActions.perform($0.choice, document: document, model: appModel, relay: relay) },
+                    onDismiss: dismiss
                 )
                 .padding(.top, proxy.size.height * DesignTokens.Metrics.paletteTopFraction)
             }
@@ -200,10 +208,25 @@ struct ActionPaletteOverlay: View {
         .onChange(of: appModel?.flows) { Task { await refreshContext() } }
     }
 
+    /// Clears the request that showed the palette.
+    private func dismiss() {
+        document?.paletteRequest = nil
+        appModel?.palette.request = nil
+    }
+
     private func apply() {
-        let request = document.paletteRequest ?? PaletteRequest()
+        let request = document?.paletteRequest ?? appModel?.palette.request ?? PaletteRequest()
+        model.context = context(devices: model.context.devices)
         model.setMode(PaletteLauncher.mode(for: request, requested: launcher.consume()))
-        applied = true
+    }
+
+    private func context(devices: [Device]) -> PaletteContext {
+        PaletteContext(
+            flows: appModel?.currentFlows ?? document.map { [$0.flow] } ?? [],
+            openFlowID: document?.flow.id,
+            devices: devices,
+            disabledCommands: Set(MenuCommand.allCases.filter { !relay.isEnabled($0) })
+        )
     }
 
     private func refreshContext() async {
@@ -212,11 +235,30 @@ struct ActionPaletteOverlay: View {
         } else {
             []
         }
-        model.context = PaletteContext(
-            flows: appModel?.currentFlows ?? [document.flow],
-            openFlowID: document.flow.id,
-            devices: devices
-        )
+        model.context = context(devices: devices)
+    }
+}
+
+/// The shell's `palette` overlay mount (replaces `ActionPaletteOverlay(document:)`): shows the palette while
+/// the open document has a `paletteRequest` (document mode) or the model has a `palette.request` (model mode).
+struct PaletteOverlaySlot: View {
+    let model: AppModel
+
+    var body: some View {
+        if let document = model.document, document.paletteRequest != nil {
+            PaletteOverlay(appModel: model, document: document)
+        } else if model.palette.request != nil {
+            PaletteOverlay(appModel: model, document: nil)
+        }
+    }
+}
+
+/// Kept so `AppShellView` compiles until it mounts `PaletteOverlaySlot`.
+struct ActionPaletteOverlay: View {
+    let document: EditorDocument
+
+    var body: some View {
+        PaletteOverlay(appModel: document.commands as? AppModel, document: document)
     }
 }
 
@@ -232,6 +274,15 @@ struct ActionPaletteOverlay: View {
 
 #Preview("Find in Flow") {
     let model = PaletteModel(mode: .findInFlow, context: PalettePreview.context)
+    CommandPalette(model: model, onChoose: { _ in }, onDismiss: {})
+        .padding(DesignTokens.Spacing.sp6)
+        .background(DesignTokens.Colors.surfaceSunken)
+}
+
+#Preview("No Flow open — hint") {
+    let model = PaletteModel(mode: .add, context: PaletteContext(
+        flows: PalettePreview.context.flows, devices: PalettePreview.context.devices
+    ))
     CommandPalette(model: model, onChoose: { _ in }, onDismiss: {})
         .padding(DesignTokens.Spacing.sp6)
         .background(DesignTokens.Colors.surfaceSunken)
