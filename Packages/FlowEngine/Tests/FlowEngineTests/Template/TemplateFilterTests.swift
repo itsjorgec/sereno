@@ -148,10 +148,11 @@ struct TemplateFilterTests {
         ])
     }
 
-    @Test("format_date without a pattern: the current locale's short date-time, in env.timezone")
+    @Test("format_date without a pattern: the current locale's month, day and time, in env.timezone")
     func formatDateDefault() throws {
         func expected(_ seconds: Double, _ zone: TimeZone) -> JSONValue {
-            let style = Date.FormatStyle(date: .abbreviated, time: .shortened, locale: .current, timeZone: zone)
+            var style = Date.FormatStyle.dateTime.month(.abbreviated).day().hour().minute()
+            style.timeZone = zone
             return .string(Date(timeIntervalSince1970: seconds).formatted(style))
         }
         let utc = try #require(TimeZone(identifier: "UTC"))
@@ -164,14 +165,14 @@ struct TemplateFilterTests {
         expectValues([("{{ 0 | format_date }}", expected(0, utc))], context: ["env": ["timezone": "UTC"]])
         expectValues([("{{ 0 | format_date }}", expected(0, .current))], context: [:])
         // `Filters` reads `Locale.current` (no injection point), so the en_US wording is checked by shape:
-        // abbreviated month, day, year, then the time in the user's 12- or 24-hour preference.
+        // abbreviated month and day, no year, then the time in the user's 12- or 24-hour preference.
         guard case let .success(.string(text)) = Fixture.run("{{ 0 | format_date }}", ["env": ["timezone": "UTC"]])
         else {
             Issue.record("format_date rendered no text")
             return
         }
         if Locale.current.identifier.hasPrefix("en_US") {
-            #expect(text.contains(/^Jan 1, 1970(,| at) (12:00\h?AM|00:00)$/), "\(text)")
+            #expect(text.contains(/^Jan 1(,| at) (12:00\h?AM|00:00)$/), "\(text)")
         }
         expectErrors([
             ("{{ 'yesterday' | format_date }}", .invalidDate),

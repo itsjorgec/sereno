@@ -217,7 +217,7 @@ Given `null`, every filter returns `null`, except `default`, `json` (gives `"nul
 |---|---|---|---|
 | `default` | 1 | `null`, `""`, `[]`, `{}` become the argument | `trigger.missing \| default: 'n/a'` gives `"n/a"` |
 | `round` | 0-1 | number to number, half away from zero | `weather.body.main.temp \| round: 1` gives `18.4` |
-| `format_date` | 0-1 | ISO-8601 string or Unix seconds to text; no pattern gives the local short date-time | `trigger.changed_at \| format_date: "HH:mm"` gives `"20:51"`; `trigger.changed_at \| format_date` gives `"Sep 30, 2026 at 8:51 PM"` |
+| `format_date` | 0-1 | ISO-8601 string or Unix seconds to text; no pattern gives the local month, day and time | `trigger.changed_at \| format_date: "HH:mm"` gives `"20:51"`; `trigger.changed_at \| format_date` gives `"Sep 30 at 8:51 PM"` |
 | `to_number` | 0 | number, numeric string or boolean to number | `"60" \| to_number` gives `60` |
 | `to_string` | 0 | anything to text | `60 \| to_string` gives `"60"` |
 | `upper` | 0 | string to string | `trigger.device.room \| upper` gives `"OFFICE"` |
@@ -259,9 +259,9 @@ not replace `0` or `false`, so `{{ 0 | default: 5 }}` is `0` and `{{ false | def
 
 Input is an ISO-8601 string with time, or a number of Unix seconds. The pattern is optional.
 
-Without a pattern, `{{ trigger.changed_at | format_date }}` gives the short local date and time, written the
-way the Mac's language and region settings write it: `"Sep 30, 2026 at 8:51 PM"` in US English,
-`"30 Sep 2026 at 20:51"` in UK English, and a 24-hour clock if the Mac is set to one. Use this form for
+Without a pattern, `{{ trigger.changed_at | format_date }}` gives the short month, day and time, with no
+year, written the way the Mac's language and region settings write them: `"Sep 30 at 8:51 PM"` in US
+English, `"30 Sep at 20:51"` in UK English, and a 24-hour clock if the Mac is set to one. Use this form for
 text people read, such as notifications. The same Flow can give different text on Macs with different
 settings.
 
@@ -291,7 +291,7 @@ of the input does not matter; the instant is converted.
 | `{{ "2026-09-30T23:30:00Z" \| format_date: "EEEE, MMMM d" }}` | `"Thursday, October 1"` |
 | `{{ "2026-09-30T18:51:00.500+02:00" \| format_date: "HH:mm:ss.SSS" }}` | `"18:51:00.500"` |
 | `{{ 1790000000 \| format_date: "yyyy-MM-dd" }}` | `"2026-09-21"` |
-| `{{ "2026-09-30T18:51:00Z" \| format_date }}` | `"Sep 30, 2026 at 8:51 PM"` (US English, Madrid) |
+| `{{ "2026-09-30T18:51:00Z" \| format_date }}` | `"Sep 30 at 8:51 PM"` (US English, Madrid) |
 
 The input must carry a time and an offset. These fail with `invalid_date`: `"2026-09-30"` (date only),
 `"2026-09-30T18:51:00"` (no `Z` or offset) and `"yesterday"`. A boolean input is `type_mismatch`.

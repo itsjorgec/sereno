@@ -149,8 +149,9 @@ enum Filters {
 
     /// ISO-8601 text (fractional seconds and offset optional) or Unix seconds → text in the pattern, in the
     /// `env.timezone` zone when the context names one, else the current zone (ADR 0022 §4). With a pattern the
-    /// output is `en_US_POSIX`; without one it is the current locale's short date-time
-    /// (`Date.FormatStyle(date: .abbreviated, time: .shortened)`, "Oct 2, 2026 at 11:31 PM" in en_US; D-44).
+    /// output is `en_US_POSIX`; without one it is the current locale's short month, day and time, no year
+    /// (`Date.FormatStyle.dateTime.month(.abbreviated).day().hour().minute()`, "Oct 2 at 11:31 PM" in en_US;
+    /// D-44).
     /// The `DateFormatter` is made per call: it is not `Sendable`.
     static func formatDate(_ call: FilterCall) throws(TemplateError) -> JSONValue {
         let pattern = try call.arguments.isEmpty ? nil : call.stringArgument("a date pattern string")
@@ -165,7 +166,8 @@ enum Filters {
         }
         let timeZone = TimeZone(identifier: call.environment["timezone"]?.stringValue ?? "") ?? .current
         guard let pattern else {
-            let style = Date.FormatStyle(date: .abbreviated, time: .shortened, locale: .current, timeZone: timeZone)
+            var style = Date.FormatStyle.dateTime.month(.abbreviated).day().hour().minute()
+            style.timeZone = timeZone
             return .string(date.formatted(style))
         }
         let formatter = DateFormatter()

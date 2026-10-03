@@ -30,7 +30,7 @@ public extension Template {
         FilterSignature(
             name: "format_date",
             arity: 0 ... 1,
-            summary: "ISO-8601 string or Unix seconds to text; no pattern = local short date-time"
+            summary: "ISO-8601 string or Unix seconds to text; no pattern = local month, day and time"
         ),
         FilterSignature(name: "to_number", arity: 0 ... 0, summary: "number, numeric string or boolean to number"),
         FilterSignature(name: "to_string", arity: 0 ... 0, summary: "anything to text"),
