@@ -57,8 +57,12 @@ final class StatusItemController: NSObject {
 
     // MARK: Building
 
+    /// The Sereno mark as a template (`Resources/StatusItem.png` + `@2x`, cut from `docs/brand/sereno-mark-mono.svg`);
+    /// the SF Symbol stands in if the resource is missing.
     private static func symbolImage() -> NSImage? {
-        let image = NSImage(systemSymbolName: symbolName, accessibilityDescription: "Sereno")
+        let image = Bundle(for: StatusItemController.self).image(forResource: "StatusItem")
+            ?? NSImage(systemSymbolName: symbolName, accessibilityDescription: "Sereno")
+        image?.accessibilityDescription = "Sereno"
         image?.isTemplate = true
         return image
     }

@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Sereno icon render</title>
+<style>html,body{margin:0;background:transparent}#c{position:relative;overflow:hidden}
+#c.mac svg.mark{position:absolute;left:9.766%;top:9.766%;width:80.47%;height:80.47%;border-radius:22.37%;box-shadow:0 1.2% 2.4% rgba(0,0,0,.28)}
+#c.ios svg.mark{width:100%;height:100%}
+#c.mono svg.mark{width:100%;height:100%}</style></head><body>
+<div id="c"></div>
+<script>
+const q=new URLSearchParams(location.search);const size=+q.get('size')||1024;const style=q.get('style')||'mac';
+const color=['#000','#000','#000'];
+const c=document.getElementById('c');c.className=style;c.style.width=c.style.height=size+'px';
+const mark=`<svg class="mark" viewBox="0 0 100 100"><defs>
+<linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B3A8F"/><stop offset="1" stop-color="#121735"/></linearGradient>
+<linearGradient id="amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD37A"/><stop offset="1" stop-color="#FFA322"/></linearGradient>
+<radialGradient id="halo" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFB340" stop-opacity=".5"/><stop offset=".6" stop-color="#FFB340" stop-opacity=".18"/><stop offset="1" stop-color="#FFB340" stop-opacity="0"/></radialGradient></defs>
+<rect width="100" height="100" fill="url(#dusk)"/>
+<path d="M30 28c22 0 0 22 20 22s-2 22 20 22" fill="none" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"/>
+<circle cx="30" cy="28" r="9" fill="#FFFFFF"/><circle cx="50" cy="50" r="9" fill="#FFFFFF"/>
+<circle cx="70" cy="72" r="15" fill="url(#halo)"/><circle cx="70" cy="72" r="9" fill="url(#amber)"/></svg>`;
+const mono=`<svg class="mark" viewBox="0 0 100 100"><path d="M30 28c22 0 0 22 20 22s-2 22 20 22" fill="none" stroke="#000" stroke-width="7" stroke-linecap="round"/>
+<circle cx="30" cy="28" r="9.5" fill="#000"/><circle cx="50" cy="50" r="9.5" fill="#000"/><circle cx="70" cy="72" r="9.5" fill="#000"/></svg>`;
+c.innerHTML = style==='mono' ? mono : mark;
+</script></body></html>

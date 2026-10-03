@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="1024" height="1024">
+  <defs>
+    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B3A8F"/><stop offset="1" stop-color="#121735"/></linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD37A"/><stop offset="1" stop-color="#FFA322"/></linearGradient>
+    <radialGradient id="halo" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#FFB340" stop-opacity=".5"/><stop offset=".6" stop-color="#FFB340" stop-opacity=".18"/><stop offset="1" stop-color="#FFB340" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="100" height="100" fill="url(#dusk)"/>
+  <path d="M30 28c22 0 0 22 20 22s-2 22 20 22" fill="none" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="30" cy="28" r="9" fill="#FFFFFF"/>
+  <circle cx="50" cy="50" r="9" fill="#FFFFFF"/>
+  <circle cx="70" cy="72" r="15" fill="url(#halo)"/>
+  <circle cx="70" cy="72" r="9" fill="url(#amber)"/>
+</svg>
