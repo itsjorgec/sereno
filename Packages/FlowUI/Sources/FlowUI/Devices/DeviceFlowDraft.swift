@@ -95,10 +95,28 @@ public struct DeviceFlowDraft: Sendable, Hashable {
     }
 
     /// `flow` with the trigger as its only action (the Flow stays as `createFlow` made it: disabled).
+    /// Notify title; the payload keys land with task 7b.1 (D-44), templates are plain strings.
+    public static let notifyTitle = "{{ trigger.device.name }} is now {{ trigger.value_text }}"
+    public static let notifyBody =
+        "Was {{ trigger.previous_value_text }} \u{00B7} {{ trigger.changed_at | format_date }}"
+
+    /// The Notify action wired after the trigger.
+    public func notifyAction(slug: Slug = "notify") -> Action {
+        Action(
+            slug: slug,
+            type: .notify,
+            name: "Notify",
+            config: ["channel": "macos", "title": .string(Self.notifyTitle), "body": .string(Self.notifyBody)],
+            position: Point(x: 320, y: 0)
+        )
+    }
+
     public func applying(to flow: Flow) -> Flow {
         var flow = flow
-        flow.actions = [action()]
-        flow.edges = []
+        let trigger = action()
+        let notify = notifyAction()
+        flow.actions = [trigger, notify]
+        flow.edges = [Edge(from: trigger.slug, to: notify.slug)]
         return flow
     }
 

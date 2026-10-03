@@ -29,13 +29,17 @@ public struct DevicePickerControl: View {
         Set(devices.map(\.id.rawValue))
     }
 
+    private var summaryIsPlaceholder: Bool {
+        selection.isEmpty || (selection.count == 1 && UnmappedRef.ref(in: selection[0]) != nil)
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             Button { isPresented.toggle() } label: {
                 HStack(spacing: DesignTokens.Spacing.sp1) {
-                    Text(DeviceListing.summary(selection: selection, devices: devices))
+                    Text(UnmappedRef.summaryText(selection: selection, devices: devices))
                         .font(DesignTokens.Typography.body)
-                        .foregroundStyle(selection.isEmpty ? DesignTokens.Colors.textTertiary : DesignTokens.Colors
+                        .foregroundStyle(summaryIsPlaceholder ? DesignTokens.Colors.textTertiary : DesignTokens.Colors
                             .textPrimary)
                         .lineLimit(1)
                     Spacer(minLength: 0)
@@ -59,21 +63,30 @@ public struct DevicePickerControl: View {
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .accessibilityLabel(label)
-            .accessibilityValue(DeviceListing.summary(selection: selection, devices: devices))
+            .accessibilityValue(UnmappedRef.summaryText(selection: selection, devices: devices))
             .popover(isPresented: $isPresented, arrowEdge: .bottom) { pickerList }
 
             if selection.count > 1 || selection.contains(where: { !known.contains($0) }) {
                 ChipRow {
                     ForEach(selection, id: \.self) { id in
                         let device = devices.first { $0.id.rawValue == id }
-                        Chip(device?.name ?? id, style: device == nil ? .warning : .neutral) {
+                        let unmapped = UnmappedRef.ref(in: id)
+                        Chip(
+                            unmapped.map(UnmappedRef.chipTitle) ?? device?.name ?? id,
+                            style: device == nil ? .warning : .neutral
+                        ) {
                             selection.removeAll { $0 == id }
+                        }
+                        .onTapGesture {
+                            if unmapped != nil {
+                                isPresented = true
+                            }
                         }
                     }
                 }
             }
-            if selection.contains(where: { !known.contains($0) }) {
-                FieldMessageView(message: .warning("Some selected devices are not in this Home."))
+            ForEach(UnmappedRef.messages(selection: selection, known: known), id: \.self) { text in
+                FieldMessageView(message: .warning(text))
             }
         }
     }
@@ -139,12 +152,9 @@ public struct DevicePickerControl: View {
     }
 
     private func toggle(_ id: String) {
-        if let index = selection.firstIndex(of: id) {
-            selection.remove(at: index)
-        } else if allowsMultiple {
-            selection.append(id)
-        } else {
-            selection = [id]
+        let result = UnmappedRef.choosing(id, in: selection, allowsMultiple: allowsMultiple)
+        selection = result.selection
+        if result.dismiss {
             isPresented = false
         }
     }
@@ -185,13 +195,15 @@ public struct CapabilityPickerControl: View {
                     get: { selection.isEmpty ? nil : selection },
                     set: { selection = $0 ?? "" }
                 ),
-                items: capabilities.map { PopupItem($0.stringValue, title: $0.stringValue) },
+                items: CapabilityPickerItems.items(capabilities),
                 placeholder: capabilities.isEmpty ? "No capabilities" : "Choose a capability…",
                 accessibilityLabel: label
             )
             .disabled(capabilities.isEmpty && selection.isEmpty)
             if unavailable {
-                FieldMessageView(message: .warning("\u{201C}\(selection)\u{201D} is not offered by the chosen device."))
+                FieldMessageView(message: .warning(
+                    "\u{201C}\(CapabilityPickerItems.name(for: selection))\u{201D} is not offered by the chosen device."
+                ))
             }
         }
     }
@@ -293,12 +305,30 @@ public struct CredentialPickerControl: View {
     return ControlPreviewPair { Demo() }
 }
 
+#Preview("Unmapped import") {
+    struct Demo: View {
+        @State private var ids: [String] = ["$device.lamp"]
+        var body: some View {
+            LabeledRow("Device") {
+                DevicePickerControl(devices: PickerPreviewData.devices, selection: $ids, allowsMultiple: false)
+            }
+            .frame(width: 340)
+        }
+    }
+    return ControlPreviewPair { Demo() }
+}
+
 enum PickerPreviewData {
     static var devices: [Device] {
         [
             Device(
                 id: DeviceID(backend: "hk", accessory: "1", service: "a"), backend: "hk", name: "Lamp",
-                room: "Living Room", type: .light, capabilities: [.onOff, .brightness, .battery],
+                room: "Living Room", type: .light, capabilities: [
+                    .onOff,
+                    .brightness,
+                    .battery,
+                    .custom("23B88013-D5E2-5300-9DF1-D51D90CADED9"),
+                ],
                 reachable: true, lastSeen: nil, state: [:]
             ),
             Device(

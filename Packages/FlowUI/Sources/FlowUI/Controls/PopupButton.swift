@@ -20,13 +20,46 @@ public struct PopupAction: Identifiable {
 public struct PopupItem<Value: Hashable & Sendable>: Identifiable, Sendable {
     public var value: Value
     public var title: String
+    /// Secondary monospace text after the title (a slug, an id); never part of the selected-value label.
+    public var detail: String?
+    /// The section header this row sits under; `nil` rows come first, ungrouped.
+    public var section: String?
     public var id: Value {
         value
     }
 
-    public init(_ value: Value, title: String) {
+    public init(_ value: Value, title: String, detail: String? = nil, section: String? = nil) {
         self.value = value
         self.title = title
+        self.detail = detail
+        self.section = section
+    }
+}
+
+/// Splits popup items into the leading ungrouped rows and one group per section title, in first-seen order.
+public enum PopupSections {
+    public struct Group<Value: Hashable & Sendable>: Identifiable, Sendable {
+        public var title: String?
+        public var items: [PopupItem<Value>]
+        public var id: String {
+            title ?? ""
+        }
+    }
+
+    public static func groups<Value>(_ items: [PopupItem<Value>]) -> [Group<Value>] {
+        var result: [Group<Value>] = []
+        let ungrouped = items.filter { $0.section == nil }
+        if !ungrouped.isEmpty {
+            result.append(Group(title: nil, items: ungrouped))
+        }
+        var titles: [String] = []
+        for title in items.compactMap(\.section) where !titles.contains(title) {
+            titles.append(title)
+        }
+        for title in titles {
+            result.append(Group(title: title, items: items.filter { $0.section == title }))
+        }
+        return result
     }
 }
 
@@ -54,17 +87,35 @@ public struct PopupButton<Value: Hashable & Sendable>: View {
         items.first { $0.value == selection }?.title
     }
 
-    public var body: some View {
-        Menu {
-            ForEach(items) { item in
-                Button {
-                    selection = item.value
-                } label: {
+    private func rows(_ items: [PopupItem<Value>]) -> some View {
+        ForEach(items) { item in
+            Button {
+                selection = item.value
+            } label: {
+                HStack(spacing: DesignTokens.Spacing.sp2) {
                     if item.value == selection {
                         Label(item.title, systemImage: "checkmark")
                     } else {
                         Text(item.title)
                     }
+                    if let detail = item.detail {
+                        Spacer(minLength: DesignTokens.Spacing.sp2)
+                        Text(detail)
+                            .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                            .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    }
+                }
+            }
+        }
+    }
+
+    public var body: some View {
+        Menu {
+            ForEach(PopupSections.groups(items)) { group in
+                if let title = group.title {
+                    Section(title) { rows(group.items) }
+                } else {
+                    rows(group.items)
                 }
             }
             if !actions.isEmpty {
@@ -121,7 +172,10 @@ public struct PopupButton<Value: Hashable & Sendable>: View {
         @State private var none: String?
         var body: some View {
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
-                let items = [PopupItem("a", title: "Alpha"), PopupItem("b", title: "Beta")]
+                let items = [
+                    PopupItem("a", title: "Alpha", detail: "alpha"), PopupItem("b", title: "Beta", detail: "beta"),
+                    PopupItem("c", title: "Vendor thing", detail: "custom(1234)", section: "Vendor"),
+                ]
                 PopupButton(selection: $choice, items: items, accessibilityLabel: "Letter")
                 PopupButton(
                     selection: $none, items: items, placeholder: "Select…",
