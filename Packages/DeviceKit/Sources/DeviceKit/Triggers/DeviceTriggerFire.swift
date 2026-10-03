@@ -10,8 +10,10 @@ public struct DeviceTriggerFire: Sendable, Hashable {
     public var flowID: FlowID
     public var actionID: ActionID
     public var slug: Slug
-    /// `{ "device": { id, name, room, type }, "capability", "value", "previous_value", "changed_at" }`
-    /// (PRD §7.1 T1 "Emits").
+    /// `{ "device": { id, name, room, type }, "capability", "capability_name", "value", "value_text",
+    /// "previous_value", "previous_value_text", "changed_at" }` (PRD §7.1 T1 "Emits"; D-44). The `_name` and
+    /// `_text` keys are ``Capability/displayName`` and ``CapabilityValueFormatter/text(_:for:)`` — "On / off",
+    /// "On", "Off"; `previous_value_text` is "—" when there is no previous value.
     public var event: JSONValue
 
     public init(flowID: FlowID, actionID: ActionID, slug: Slug, event: JSONValue) {

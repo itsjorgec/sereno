@@ -114,6 +114,12 @@ Arity is exact. Every filter given `null` returns `null`, except `default`, `jso
 | `keys` | 0 | object → array of keys, sorted ascending |
 | `values` | 0 | object → array of values in sorted-key order |
 
+> **Note (2026-10-02, D-44, slice 7b.1):** `format_date` arity is now 0–1. With no argument it formats with
+> `Date.FormatStyle.dateTime.month(.abbreviated).day().hour().minute()` — no year, to keep notification text
+> short — in the current locale (the user's language, region and 12/24-hour settings) and the same zone rule as
+> the pattern form (`env.timezone`, else the current zone) — e.g. "Oct 2 at 11:31 PM" in en_US. The pattern form is unchanged (`en_US_POSIX`). Inputs and
+> errors are unchanged. The default form is for people-facing text; its output depends on the Mac's settings.
+
 ### 5. `map:` / `filter:` element scope
 
 Inside the inner expression the element is the root: when the element is an object its keys are roots

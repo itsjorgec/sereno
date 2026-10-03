@@ -217,8 +217,11 @@ struct DeviceEventSourceTests {
                 "id": .string(Fix.lampID.rawValue), "name": "Lamp", "room": "Living Room", "type": "light",
             ],
             "capability": "brightness",
+            "capability_name": "Brightness",
             "value": 55,
+            "value_text": "55%",
             "previous_value": 40,
+            "previous_value_text": "40%",
             "changed_at": "2026-09-30T12:00:00Z",
         ])
     }

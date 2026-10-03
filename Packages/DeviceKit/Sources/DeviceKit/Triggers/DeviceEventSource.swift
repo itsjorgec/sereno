@@ -226,11 +226,16 @@ public actor DeviceEventSource {
         change: Change
     ) async {
         let device = await hub.device(change.key.device)
+        let capability = change.key.capability
+        let previous = previous ?? .null
         let event: JSONValue = [
             "device": DeviceJSON.summary(change.key.device, device),
-            "capability": .string(change.key.capability.stringValue),
+            "capability": .string(capability.stringValue),
+            "capability_name": .string(capability.displayName),
             "value": change.value,
-            "previous_value": previous ?? .null,
+            "value_text": .string(CapabilityValueFormatter.text(change.value, for: capability)),
+            "previous_value": previous,
+            "previous_value_text": .string(CapabilityValueFormatter.text(previous, for: capability)),
             "changed_at": .string(DeviceJSON.iso(change.at)),
         ]
         await handler(DeviceTriggerFire(

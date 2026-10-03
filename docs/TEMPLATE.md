@@ -217,7 +217,7 @@ Given `null`, every filter returns `null`, except `default`, `json` (gives `"nul
 |---|---|---|---|
 | `default` | 1 | `null`, `""`, `[]`, `{}` become the argument | `trigger.missing \| default: 'n/a'` gives `"n/a"` |
 | `round` | 0-1 | number to number, half away from zero | `weather.body.main.temp \| round: 1` gives `18.4` |
-| `format_date` | 1 | ISO-8601 string or Unix seconds to text | `trigger.changed_at \| format_date: "HH:mm"` gives `"20:51"` |
+| `format_date` | 0-1 | ISO-8601 string or Unix seconds to text; no pattern gives the local month, day and time | `trigger.changed_at \| format_date: "HH:mm"` gives `"20:51"`; `trigger.changed_at \| format_date` gives `"Sep 30 at 8:51 PM"` |
 | `to_number` | 0 | number, numeric string or boolean to number | `"60" \| to_number` gives `60` |
 | `to_string` | 0 | anything to text | `60 \| to_string` gives `"60"` |
 | `upper` | 0 | string to string | `trigger.device.room \| upper` gives `"OFFICE"` |
@@ -257,9 +257,18 @@ not replace `0` or `false`, so `{{ 0 | default: 5 }}` is `0` and `{{ false | def
 
 ### `format_date`
 
-Input is an ISO-8601 string with time, or a number of Unix seconds. The pattern is a
+Input is an ISO-8601 string with time, or a number of Unix seconds. The pattern is optional.
+
+Without a pattern, `{{ trigger.changed_at | format_date }}` gives the short month, day and time, with no
+year, written the way the Mac's language and region settings write them: `"Sep 30 at 8:51 PM"` in US
+English, `"30 Sep at 20:51"` in UK English, and a 24-hour clock if the Mac is set to one. Use this form for
+text people read, such as notifications. The same Flow can give different text on Macs with different
+settings.
+
+With a pattern, the pattern is a
 [Unicode date pattern](https://unicode.org/reports/tr35/tr35-dates.html#Date_Field_Symbol_Table) and output
-is always English (`en_US`).
+is always English (`en_US`), whatever the Mac's settings. Use this form when the text must not change, such
+as a value you compare or store.
 
 | Letters | Meaning | Example |
 |---|---|---|
@@ -272,7 +281,7 @@ is always English (`en_US`).
 | `mm`, `ss`, `SSS` | minute, second, milliseconds | `51`, `00`, `500` |
 | `'T'` | quoted literal text | `"yyyy-MM-dd'T'HH:mm"` gives `2026-09-30T20:51` |
 
-Time zone rule: the output is shown in the zone named by `env.timezone` (an IANA id such as
+Time zone rule, for both forms: the output is shown in the zone named by `env.timezone` (an IANA id such as
 `Europe/Madrid`). If `env.timezone` is missing or not a valid id, the Mac's current zone is used. The zone
 of the input does not matter; the instant is converted.
 
@@ -282,6 +291,7 @@ of the input does not matter; the instant is converted.
 | `{{ "2026-09-30T23:30:00Z" \| format_date: "EEEE, MMMM d" }}` | `"Thursday, October 1"` |
 | `{{ "2026-09-30T18:51:00.500+02:00" \| format_date: "HH:mm:ss.SSS" }}` | `"18:51:00.500"` |
 | `{{ 1790000000 \| format_date: "yyyy-MM-dd" }}` | `"2026-09-21"` |
+| `{{ "2026-09-30T18:51:00Z" \| format_date }}` | `"Sep 30 at 8:51 PM"` (US English, Madrid) |
 
 The input must carry a time and an offset. These fail with `invalid_date`: `"2026-09-30"` (date only),
 `"2026-09-30T18:51:00"` (no `Z` or offset) and `"yesterday"`. A boolean input is `type_mismatch`.

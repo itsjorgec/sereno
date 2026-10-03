@@ -27,7 +27,11 @@ public extension Template {
     static let filterSignatures: [FilterSignature] = [
         FilterSignature(name: "default", arity: 1 ... 1, summary: "null, \"\", [] and {} become the argument"),
         FilterSignature(name: "round", arity: 0 ... 1, summary: "number to number, half away from zero"),
-        FilterSignature(name: "format_date", arity: 1 ... 1, summary: "ISO-8601 string or Unix seconds to text"),
+        FilterSignature(
+            name: "format_date",
+            arity: 0 ... 1,
+            summary: "ISO-8601 string or Unix seconds to text; no pattern = local month, day and time"
+        ),
         FilterSignature(name: "to_number", arity: 0 ... 0, summary: "number, numeric string or boolean to number"),
         FilterSignature(name: "to_string", arity: 0 ... 0, summary: "anything to text"),
         FilterSignature(name: "upper", arity: 0 ... 0, summary: "string to upper case"),

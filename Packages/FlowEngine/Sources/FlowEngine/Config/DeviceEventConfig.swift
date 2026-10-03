@@ -50,8 +50,11 @@ public struct DeviceEventConfig: ActionConfig {
     public static let declaredOutputShape: JSONValue = [
         "device": ShapeLeaf.device,
         "capability": ShapeLeaf.string,
+        "capability_name": ShapeLeaf.string,
         "value": ShapeLeaf.any,
+        "value_text": ShapeLeaf.string,
         "previous_value": ShapeLeaf.any,
+        "previous_value_text": ShapeLeaf.string,
         "changed_at": ShapeLeaf.string,
     ]
 
