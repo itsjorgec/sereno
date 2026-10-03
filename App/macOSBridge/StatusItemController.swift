@@ -16,6 +16,8 @@ final class StatusItemController: NSObject {
     weak var delegate: (any MacBridgeDelegate)?
 
     private var item: NSStatusItem?
+    /// System appearance changes (`AppleInterfaceThemeChangedNotification`); the item re-reads the global default.
+    private var appearanceObserver: (any NSObjectProtocol)?
     private var summary = "Starting…"
     private var state = "ok"
     private var flows: [(id: String, name: String)] = []
@@ -32,7 +34,10 @@ final class StatusItemController: NSObject {
             item.menu = makeMenu()
             self.item = item
             applyTint()
-            Self.logger.notice("status item created")
+            applyAppearance()
+            observeAppearance()
+            let forced = NSApplication.shared.appearance?.name.rawValue ?? "nil"
+            Self.logger.notice("status item created appAppearance=\(forced, privacy: .public)")
         } else if !visible, let item {
             NSStatusBar.system.removeStatusItem(item)
             self.item = nil
@@ -53,6 +58,27 @@ final class StatusItemController: NSObject {
             return (id, name)
         }
         item?.menu = makeMenu()
+    }
+
+    // MARK: Appearance
+
+    /// The Catalyst host pins `NSApp.appearance` to the window's interface style, so a template image in the menu
+    /// bar would follow the app theme instead of the menu bar. The button takes the system appearance explicitly,
+    /// read from the global `AppleInterfaceStyle` default (`"Dark"` or absent), so the glyph is white on a dark
+    /// menu bar and black on a light one whatever the app theme is.
+    private func applyAppearance() {
+        let style = UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleInterfaceStyle"]
+        let dark = (style as? String) == "Dark"
+        item?.button?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    }
+
+    private func observeAppearance() {
+        guard appearanceObserver == nil else { return }
+        appearanceObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyAppearance() }
+        }
     }
 
     // MARK: Building

@@ -183,7 +183,7 @@ struct ActionInspector: View {
 
     @ViewBuilder
     private func banner(_ scroller: ScrollViewProxy) -> some View {
-        let banner = InspectorBanner(issues: document.issues, action: action.slug)
+        let banner = InspectorBanner(issues: document.issues, action: action.slug, type: action.type)
         if !banner.isEmpty {
             Button {
                 jump(to: banner.jumpKey, scroller)

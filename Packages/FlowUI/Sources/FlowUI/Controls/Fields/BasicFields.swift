@@ -162,7 +162,7 @@ public struct SelectControl: View {
 
     /// The popup rows: one per option, titled by name.
     static func popupItems(_ options: [FieldKind.Option]) -> [PopupItem<String>] {
-        options.map { PopupItem($0.value, title: $0.title) }
+        options.map { PopupItem($0.value, title: $0.title, detail: $0.secondary) }
     }
 
     public var body: some View {

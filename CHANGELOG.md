@@ -8,6 +8,25 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — Phase 1 slice 7b, polish (2026-10-02)
+
+- Configuration forms audited for all 11 action types against one checklist (D-47): sentence-case labels, help
+  lines, example placeholders, units and ranges, option names with the raw value as secondary text, field order,
+  sentence error messages in the row and the banner. Device Action gets a value control chosen by the capability
+  (switch, number with unit and range, popup, H/S/B, or a template); Condition operators read as names; Schedule
+  shows a readable summary ("Weekdays at 07:00", "At sunset, 15 min after").
+- Capabilities read as names everywhere (`On / off`, `Color temperature`, `CO₂`); vendor characteristics read
+  "Vendor characteristic · XXXXXXXX" and sit last (D-43). `Capability.displayName` and `CapabilityValueFormatter`
+  live in DeviceKit.
+- Device Event payload carries `capability_name`, `value_text` and `previous_value_text` ("On", "72%", "21.3 °C");
+  `format_date` without a pattern gives the local month, day and time ("Oct 2 at 11:31 PM"); "Create Flow from
+  this device" now adds a Notify whose text reads "Lamp is now on" (D-44).
+- "Test this action" on a trigger with no recorded run uses a live sample: the device's current value, the next
+  schedule fire, or an example webhook request (D-45).
+- An imported Flow's unmapped device shows as "Unmapped: <ref>" with a one-click path to choose a device (D-46).
+- App icon: the "Flow" mark (three nodes on one edge, the last one lit) for Mac and iOS sizes; the menu-bar status
+  item uses the same mark as a template and follows the system appearance. Candidates and masters in `docs/brand/`.
+
 ### Added — Phase 1 slice 7 (2026-10-01)
 
 - Import (ADR 0029 §1, D-39): File › Import Flow… (⌘⇧I), dropping a `.flow.json` on the Flows list or the
