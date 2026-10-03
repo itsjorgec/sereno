@@ -4,9 +4,9 @@
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
 > day ("go"). Slices 3 and 4 merged and checkpoint (d) passed 2026-09-30 (first real write verified). Slice 5
 > merged the same day with an end-to-end run on Jorge's Home. Slice 6 (the UI) merged 2026-10-01 after three hands-on
-> rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). **Slice 7 started 2026-10-01** (this file,
+> rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). **Slice 7 merged 2026-10-02** (this file,
 > "Phase 1 — slice 7"; ADR 0028 host services / always-on, ADR 0029 import + backup + diagnostics documents; D-39 to
-> D-42 proposed). Slice 8 (dogfood) planning starts in parallel once Jorge describes his sensor → Lambda →
+> D-42 accepted after Jorge's hands-on pass; 1 513 tests). Slice 8 (dogfood) planning starts in parallel once Jorge describes his sensor → Lambda →
 > Drive pipeline. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
@@ -55,7 +55,7 @@ Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt)
 
 ## Decisions needed from Jorge
 
-- 2026-10-01 (slice 7, wave 1 + 2 merged): **hands-on pass needed** (list in "Phase 1 — slice 7"); D-39–D-42 are Proposed — say if any of the four UI rules is wrong; dogfood pipeline description still needed for slice 8.
+- 2026-10-02 (slice 7 close): hands-on pass passed; D-39–D-42 Accepted. **Still needed: the dogfood pipeline description** (sensor and how it reports, what the Lambda does, what lands in Drive and how often, retention/alerting, dedup/backfill) so slice 8 can be designed; GitHub remote stays deferred to the end of Phase 1.
 - 2026-10-01 (slice 6 close): **go for slice 7**; **GitHub remote deferred to the end of Phase 1** ("not sure where I want it to live yet" — CI stays local until then; ask again before the marketing page); zoom tuning (wheel 0.0011, pinch damping 0.35) and edge ⌫/⌘Z accepted ("good enough for now"); slice-8 dogfood planning may begin now (needs the pipeline description).
 
 
@@ -374,7 +374,7 @@ create and delete their own scratch Flows and never write to devices except the 
 |---|------|-------|--------|-------|--------|
 | 7.7 | Adopt 7.5 in the UI: runs drawer multi-status + `RunCursor` paging (drop the same-millisecond workaround) + live rows from `executionStarted` (no 1 s re-read of the live run); Data overview "Created" column from `UserTableInfo.createdAt`; tests | Sonnet | `p1/adopt-store-leftovers` | `Packages/FlowUI/Sources/FlowUI/Runs/**`, `Packages/FlowUI/Sources/FlowUI/Data/**`, matching tests | ☑ merged 2026-10-01; 13 tests (FlowUI 725); the 1 s tick no longer reads the store; `UserTableSummary.createdAt` (FlowStore) still means "oldest row" — the UI prefers `info.createdAt` (open item) |
 | 7.8 | Docs: README "Using the app" (import, menu-bar mode, login item, keep-awake, exports), CHANGELOG slice-7 entries, DESIGN §10 (rows are real; status-item menu; banner evidence), PRD §16 Phase 2 bullet "Restore a backup" | Sonnet | `p1/docs-slice7` | `README.md`, `CHANGELOG.md`, `docs/DESIGN.md` (§10 only), `docs/PRD.md` (§16 only) | ☑ merged 2026-10-01; docs match the code ("Startup" + "Power" groups, "Keep awake" row); the import sheet's backup notice now says "a later release" |
-| 7.9 | Integration (menu `.importFlow` ⌘⇧I + binding, `AppShellView` import/palette slots, empty-state "Import…", `xcodegen`, signed build), hands-on pass with Jorge (click list below), security review (no secrets in backup/diagnostics; redactor; drop/import of hostile files; status item cannot run disabled Flows), DECISIONS D-39–D-42 to Accepted, slice report | Fable | main | — | ◐ 2026-10-01: all eight branches merged and integrated; full local CI green — **FlowEngine 309 · FlowFormat 65 · FlowStore 126 · DeviceKit 123 · FlowServices 154 · FlowUI 736 = 1 513 tests**, coverage gate 100 %, swiftlint/check-imports/shellcheck clean, unsigned and signed builds; security sweep clean (notes below); **waiting on Jorge's hands-on pass** (list below), then D-39–D-42 → Accepted and the slice report |
+| 7.9 | Integration (menu `.importFlow` ⌘⇧I + binding, `AppShellView` import/palette slots, empty-state "Import…", `xcodegen`, signed build), hands-on pass with Jorge (click list below), security review (no secrets in backup/diagnostics; redactor; drop/import of hostile files; status item cannot run disabled Flows), DECISIONS D-39–D-42 to Accepted, slice report | Fable | main | — | ☑ 2026-10-02: all eight branches merged and integrated; full local CI green — **FlowEngine 309 · FlowFormat 65 · FlowStore 126 · DeviceKit 123 · FlowServices 154 · FlowUI 736 = 1 513 tests**, coverage gate 100 %, swiftlint/check-imports/shellcheck clean, unsigned and signed builds; security sweep clean (notes below); **hands-on pass passed 2026-10-02** (all seven items; the exported files were inspected: no secret values, 2 masked, settings without coordinates); D-39–D-42 Accepted; one surprise fixed: turning Show in Dock off hid the window on Jorge's Mac, so the Dock toggle now re-activates the scene |
 
 **Hands-on pass to request from Jorge after wave 1** (agents cannot see the screen): (1) Settings › General › Menu-bar
 mode on → status item appears; close the window → process stays, status item "Open Sereno" reopens it; "Run Flow ▸"
@@ -430,7 +430,7 @@ log shows `wake`.
 6. Canvas UI port from the mockups (seed: `LayerTreeRenderer`; binding: level-of-detail below ~35% zoom and a
    `scripts/perf-canvas.sh` re-measure recorded in `docs/research/`, ADR 0015); inspector; autocomplete; runs
    drawer; devices; data view.
-7. Export/import + mapping sheet; launch at login; menu-bar mode (macOSBridge); diagnostics export — **started 2026-10-01**, rows above.
+7. Export/import + mapping sheet; launch at login; menu-bar mode (macOSBridge); diagnostics export — **merged 2026-10-02**, rows above.
 8. Dogfood 2 weeks; marketing page.
 
 ### Open items surfaced in slice 1 (for the checkpoint (b) report)

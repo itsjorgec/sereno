@@ -144,6 +144,11 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         guard let accepted = bridge?.setDockIconVisible?(visible) else { return }
         if accepted {
             status.showInDock = visible
+            // Switching to `.accessory` hides the UIKit window on some systems (hands-on, 2026-10-02): bring the
+            // scene the user is looking at straight back, so the toggle never costs them the window.
+            if !visible {
+                activateScene()
+            }
         }
     }
 
