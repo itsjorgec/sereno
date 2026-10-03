@@ -36,6 +36,7 @@ extension AppRuntime {
               let capabilityName = config["capability"]?.stringValue,
               let capability = Capability(string: capabilityName)
         else { return nil }
+        let value = device.value(of: capability) ?? .null
         return [
             "device": [
                 "id": .string(id.rawValue),
@@ -44,8 +45,11 @@ extension AppRuntime {
                 "type": .string(device.type.rawValue),
             ],
             "capability": .string(capability.stringValue),
-            "value": device.value(of: capability) ?? .null,
+            "capability_name": .string(capability.displayName),
+            "value": value,
+            "value_text": .string(CapabilityValueFormatter.text(value, for: capability)),
             "previous_value": .null,
+            "previous_value_text": .string(CapabilityValueFormatter.placeholder),
             "changed_at": .string(now.formatted(Date.ISO8601FormatStyle())),
         ]
     }
