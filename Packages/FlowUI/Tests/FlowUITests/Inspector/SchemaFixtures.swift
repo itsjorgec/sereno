@@ -87,6 +87,7 @@ enum SchemaFixtures {
         "credential": "api_key",
         "rules": [["left": "{{ trigger.value }}", "operator": ">", "right": "60"]],
         "duration": "5m",
+        "capabilityValue": 50,
     ]
 
     static func textSample(_ key: String, config: [String: JSONValue]) -> JSONValue {

@@ -28,6 +28,29 @@ public enum RulesModel {
     /// The operators in the popup, PRD §7.2 A3 order.
     public static let operators: [String] = ConditionConfig.Operator.allCases.map(\.rawValue)
 
+    /// The operator popup's rows: names that read between the two sides ("is less than"), the raw operator as
+    /// secondary text where it differs (`<`, D-47).
+    public static let operatorOptions: [FieldKind.Option] = ConditionConfig.Operator.allCases.map {
+        FieldKind.Option(value: $0.rawValue, title: title(of: $0))
+    }
+
+    /// The name of `op` as it reads in "left <name> right".
+    public static func title(of op: ConditionConfig.Operator) -> String {
+        operatorTitles[op] ?? op.rawValue
+    }
+
+    static let operatorTitles: [ConditionConfig.Operator: String] = [
+        .equal: "is equal to", .notEqual: "is not equal to", .greaterThan: "is greater than",
+        .greaterThanOrEqual: "is at least", .lessThan: "is less than", .lessThanOrEqual: "is at most",
+        .contains: "contains", .startsWith: "starts with", .endsWith: "ends with", .matchesRegex: "matches regex",
+        .isNull: "is null", .isNotNull: "is not null", .in: "is one of",
+    ]
+
+    /// The name of a stored operator, the raw text when it is not one of the thirteen.
+    public static func title(ofRaw raw: String) -> String {
+        ConditionConfig.Operator(rawValue: raw).map(title(of:)) ?? raw
+    }
+
     /// The rows of a raw `rules` value; non-object entries become empty rows so indices stay aligned with the
     /// engine's `rules[i]` issue paths.
     public static func rows(from value: JSONValue?) -> [RuleRow] {
@@ -94,8 +117,13 @@ public enum RulesModel {
             if rules.isEmpty {
                 return "Add a rule to evaluate against the sample event."
             }
-            guard let result else { return "Against the sample event: incomplete rules" }
+            guard let result else { return "Against the sample event: some rules are incomplete" }
             return "Against the sample event: " + (result ? "passes" : "fails")
+        }
+
+        /// The muted note after a verdict: how the rules combine.
+        public var matchNote: String {
+            match == .all ? "all rules must pass" : "any rule is enough"
         }
     }
 

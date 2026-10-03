@@ -133,3 +133,67 @@ public enum InspectorFieldCoding {
         return String(path[..<end])
     }
 }
+
+/// The engine's `invalid_config` messages as sentences under a row (D-47 "empty/invalid messages read as
+/// sentences"): "Request URL is required.", "Expected an http or https URL, got \"x\".", "Rule 2 right side is
+/// required.". UIKit-free.
+public enum InspectorFieldMessages {
+    /// Message openings that read as a predicate of the field ("is required.", "must not be empty.").
+    static let predicates = ["is ", "must ", "may ", "should "]
+
+    /// `message` as a sentence about `subject`: a predicate is prefixed with the subject; anything else (a
+    /// lower-case "expected …", a full engine sentence) is capitalised and kept.
+    public static func sentence(subject: String, message: String) -> String {
+        let trimmed = message.trimmingCharacters(in: .whitespaces)
+        guard let first = trimmed.first else { return subject + " is not valid." }
+        if predicates.contains(where: trimmed.hasPrefix) {
+            return subject + " " + trimmed
+        }
+        let text = first.isUppercase ? trimmed : first.uppercased() + trimmed.dropFirst()
+        return text.hasSuffix(".") ? text : text + "."
+    }
+
+    /// The subject of an issue on `path` in `field`'s row: the row label for the key itself, "Rule 2 right side"
+    /// for a rule side, "Header “X-Key”" for an object member, "Key fields, item 2" for a list entry.
+    public static func subject(of path: String, in field: FieldSchema) -> String {
+        guard path != field.key, path.hasPrefix(field.key) else {
+            return path == field.key ? field.label : path
+        }
+        let rest = String(path.dropFirst(field.key.count))
+        if let member = memberName(rest) {
+            return memberNoun(field.key) + " \u{201C}" + member + "\u{201D}"
+        }
+        guard let index = leadingIndex(rest) else { return path }
+        let tail = rest.drop { $0 != "]" }.dropFirst()
+        if field.key == "rules" {
+            let sides = [".left": "left side", ".right": "right side", ".operator": "operator"]
+            return "Rule \(index + 1)" + (sides[String(tail)].map { " " + $0 } ?? "")
+        }
+        return field.label + ", item \(index + 1)"
+    }
+
+    /// The row message for an issue on `path`.
+    public static func text(path: String, message: String, field: FieldSchema) -> String {
+        sentence(subject: subject(of: path, in: field), message: message)
+    }
+
+    /// `["X-Key"]` → `X-Key`.
+    private static func memberName(_ rest: String) -> String? {
+        guard rest.hasPrefix("[\""), rest.hasSuffix("\"]") else { return nil }
+        return String(rest.dropFirst(2).dropLast(2))
+    }
+
+    /// `[3].left` → 3.
+    private static func leadingIndex(_ rest: String) -> Int? {
+        guard rest.hasPrefix("["), let close = rest.firstIndex(of: "]") else { return nil }
+        return Int(rest[rest.index(after: rest.startIndex) ..< close])
+    }
+
+    private static func memberNoun(_ key: String) -> String {
+        switch key {
+        case "headers": "Header"
+        case "query": "Query parameter"
+        default: "Field"
+        }
+    }
+}

@@ -52,12 +52,16 @@ public enum ActionSchemas {
 
     // MARK: - Shared options
 
-    static func options(_ values: [String]) -> FieldKind {
-        .select(values.map(FieldKind.Option.init))
+    /// A select over `pairs` of raw value and title, in that order (D-47: names first, raw value secondary).
+    static func options(_ pairs: KeyValuePairs<String, String>) -> FieldKind {
+        .select(pairs.map { FieldKind.Option(value: $0.key, title: $0.value) })
     }
 
-    static func options<E: RawRepresentable & CaseIterable>(_: E.Type) -> FieldKind where E.RawValue == String {
-        options(E.allCases.map(\.rawValue))
+    /// A select over every case of `E`, titled by `title` (a missing title fails `ActionSchemasTests`).
+    static func options<E: RawRepresentable & CaseIterable>(_: E.Type, _ title: (E) -> String) -> FieldKind
+        where E.RawValue == String
+    {
+        .select(E.allCases.map { FieldKind.Option(value: $0.rawValue, title: title($0)) })
     }
 
     /// Three-letter day chips; the engine reads them in any case (ADR 0024), the mockup writes `Mon`.
@@ -72,53 +76,108 @@ public enum ActionSchemas {
         FieldSchema("device_id", "Device", .device, required: true),
         FieldSchema("capability", "Capability", .capability, required: true),
         FieldSchema(
-            "condition", "Condition", options(DeviceEventConfig.Condition.self),
+            "condition", "Fires when", options(DeviceEventConfig.Condition.self) { condition in
+                switch condition {
+                case .changed: "It changes"
+                case .equals: "It becomes equal to"
+                case .greaterThan: "It is greater than"
+                case .lessThan: "It is less than"
+                case .between: "It is between"
+                case .crossesAbove: "It crosses above"
+                case .crossesBelow: "It crosses below"
+                }
+            },
             default: .string(DeviceEventConfig.Condition.changed.rawValue)
         ),
         FieldSchema(
             "value", "Value", .template,
-            help: "Compared against the new value. between takes [low, high].",
+            help: "Compared with the new value. For \u{201C}is between\u{201D}, enter [low, high].",
             required: true,
             visible: .when(key: "condition", isOneOf: Set(
                 DeviceEventConfig.Condition.allCases.filter { $0 != .changed }.map(\.rawValue)
             )),
-            coding: .typedLiteral
+            coding: .typedLiteral,
+            placeholder: "30"
         ),
-        FieldSchema("debounce_ms", "Debounce", .number(unit: "ms"), default: 0),
-        FieldSchema("only_if_changed", "Only if changed", .boolean, default: true),
+        FieldSchema(
+            "debounce_ms", "Debounce", .number(unit: "ms"),
+            help: "Waits this long for the value to settle before firing; 0 fires at once.",
+            default: 0, placeholder: "0", range: .atLeast(0)
+        ),
+        FieldSchema(
+            "only_if_changed", "Only if changed", .boolean,
+            help: "Ignores a report that repeats the current value.", default: true
+        ),
     ]
 
     static let schedule: [FieldSchema] = [
         FieldSchema(
-            "mode", "Mode", options(ScheduleConfig.Mode.self),
+            "mode", "Repeat", options(ScheduleConfig.Mode.self) { mode in
+                switch mode {
+                case .cron: "On a cron schedule"
+                case .interval: "Every interval"
+                case .dailyAt: "Every day at a time"
+                case .sunrise: "At sunrise"
+                case .sunset: "At sunset"
+                }
+            },
             default: .string(ScheduleConfig.Mode.dailyAt.rawValue)
         ),
         FieldSchema(
-            "expression", "Expression", .text,
-            help: "cron: \"0 */1 * * *\" · interval: \"15m\" · daily_at: \"07:30\"",
-            required: true,
-            visible: .when(key: "mode", isOneOf: ["cron", "interval", "daily_at"]),
-            placeholder: "07:30"
+            "expression", "Time", .text, help: "24-hour time, HH:mm.", required: true,
+            visible: .when(key: "mode", isOneOf: ["daily_at"]), placeholder: "07:30", variant: "daily_at",
+            summary: .schedule
+        ),
+        FieldSchema(
+            "expression", "Every", .text, help: "30s, 5m, 2h or 1h30m; at least 5 seconds.", required: true,
+            visible: .when(key: "mode", isOneOf: ["interval"]), placeholder: "15m", variant: "interval",
+            summary: .schedule
+        ),
+        FieldSchema(
+            "expression", "Cron expression", .text,
+            help: "Five fields: minute, hour, day of month, month, day of week.", required: true,
+            visible: .when(key: "mode", isOneOf: ["cron"]), placeholder: "0 7 * * 1-5", variant: "cron",
+            summary: .schedule
         ),
         FieldSchema(
             "offset_minutes", "Offset", .number(unit: "min"),
-            help: "Minutes after the solar event; negative for before.",
+            help: "Minutes after the sun event; negative for before. Uses the location in Settings.",
             default: 0,
-            visible: .when(key: "mode", isOneOf: ["sunrise", "sunset"])
+            visible: .when(key: "mode", isOneOf: ["sunrise", "sunset"]),
+            placeholder: "0",
+            summary: .schedule
         ),
-        FieldSchema("timezone", "Time zone", .text, default: "System", placeholder: "System"),
-        FieldSchema("days_of_week", "Days", .list, help: "None selected = every day.", listOptions: weekdays),
-        FieldSchema("catch_up", "Catch up one missed run", .boolean, default: false),
+        FieldSchema("days_of_week", "Days", .list, help: "None selected runs every day.", listOptions: weekdays),
+        FieldSchema(
+            "timezone", "Time zone", .text, help: "An IANA name such as Europe/Madrid; System uses this Mac's.",
+            default: "System", placeholder: "Europe/Madrid"
+        ),
+        FieldSchema(
+            "catch_up", "Catch up", .boolean,
+            help: "After the Mac slept or Sereno was closed, runs the most recent missed time once.",
+            default: false
+        ),
     ]
 
     static let webhook: [FieldSchema] = [
         FieldSchema(
-            "path", "Path", .text, help: "http://127.0.0.1:8642/hooks/<path>", required: true, placeholder: "my_hook"
+            "path", "Path", .text, help: "Called at http://127.0.0.1:8642/hooks/<path> (port in Settings).",
+            required: true, placeholder: "front-door"
         ),
-        FieldSchema("secret", "Secret", .credential, help: "Checked as X-Sereno-Secret header or ?secret="),
-        FieldSchema("methods", "Methods", .list, default: ["POST"], listOptions: methods),
         FieldSchema(
-            "respond_with", "Respond", options(WebhookConfig.Response.self),
+            "methods", "Methods", .list, help: "Only requests with these methods start the Flow.",
+            default: ["POST"], listOptions: methods
+        ),
+        FieldSchema(
+            "secret", "Secret", .credential,
+            help: "Callers send it as the X-Sereno-Secret header or ?secret=. None lets anyone call it."
+        ),
+        FieldSchema(
+            "respond_with", "Respond", options([
+                WebhookConfig.Response.immediately.rawValue: "Right away (202 Accepted)",
+                WebhookConfig.Response.waitForResult.rawValue: "With the Flow\u{2019}s result",
+            ]),
+            help: "Waiting answers with the Flow\u{2019}s return value, or times out after 30 s.",
             default: .string(WebhookConfig.Response.immediately.rawValue)
         ),
     ]
@@ -126,90 +185,207 @@ public enum ActionSchemas {
     // MARK: - Actions (PRD §7.2)
 
     static let httpRequest: [FieldSchema] = [
-        FieldSchema("method", "Method", options(HTTPMethod.self), default: "GET"),
-        FieldSchema("url", "URL", .template, required: true, placeholder: "https://"),
-        FieldSchema("query", "Query", .json, default: [:], template: true),
-        FieldSchema("headers", "Headers", .json, default: [:], template: true),
         FieldSchema(
-            "body", "Body", .json, template: true,
+            "url",
+            "Request URL",
+            .template,
+            required: true,
+            placeholder: "https://api.example.com/v1/\u{2026}"
+        ),
+        FieldSchema(
+            "method",
+            "Method",
+            .select(HTTPMethod.allCases.map { FieldKind.Option($0.rawValue) }),
+            default: "GET"
+        ),
+        FieldSchema(
+            "query", "Query parameters", .json, help: "Added to the URL as ?name=value.", default: [:], template: true
+        ),
+        FieldSchema(
+            "headers", "Headers", .json,
+            help: "Reference a saved credential as {{ credentials.name }}, e.g. Bearer {{ credentials.api_token }}.",
+            default: [:], template: true
+        ),
+        FieldSchema(
+            "content_type", "Body type", options(HTTPRequestConfig.ContentType.self) { type in
+                switch type {
+                case .json: "JSON"
+                case .form: "Form (URL-encoded)"
+                case .raw: "Raw text"
+                }
+            },
+            default: .string(HTTPRequestConfig.ContentType.json.rawValue)
+        ),
+        FieldSchema(
+            "body", "Body", .json, help: "Any string may contain {{ }}.", template: true,
             visible: .when(key: "content_type", isOneOf: ["json", "form"]), variant: "json"
         ),
         FieldSchema(
             "body", "Body", .template, multiline: true,
-            visible: .when(key: "content_type", isOneOf: ["raw"]), variant: "raw"
-        ),
-        FieldSchema(
-            "content_type", "Content type", options(HTTPRequestConfig.ContentType.self),
-            default: .string(HTTPRequestConfig.ContentType.json.rawValue)
+            visible: .when(key: "content_type", isOneOf: ["raw"]), placeholder: "temperature={{ trigger.value }}",
+            variant: "raw"
         ),
         FieldSchema("follow_redirects", "Follow redirects", .boolean, default: true),
         FieldSchema(
             "fail_on_status", "Fail on status", .text,
-            help: "e.g. 4xx,5xx. Empty = never fail on status.", placeholder: "4xx,5xx"
+            help: "Status classes or codes that count as a failure, such as 4xx,5xx or 404. Empty never fails.",
+            placeholder: "4xx,5xx"
         ),
-        FieldSchema("insecure_tls", "Allow insecure TLS", .boolean, default: false, warnsWhenOn: true),
+        FieldSchema(
+            "insecure_tls", "Allow insecure TLS", .boolean,
+            help: "Accepts invalid and self-signed certificates. Only for devices on your own network.",
+            default: false, warnsWhenOn: true
+        ),
     ]
 
     static let deviceAction: [FieldSchema] = [
         FieldSchema("device_id", "Device", .device, required: true, allowsMultiple: true, relatedKeys: ["device_ids"]),
         FieldSchema("capability", "Capability", .capability, required: true, writableOnly: true),
-        FieldSchema("value", "Value", .template, required: true, coding: .typedLiteral),
-        FieldSchema("transition_ms", "Transition", .number(unit: "ms"), help: "If the capability supports it."),
-        FieldSchema("verify", "Verify after write", .boolean, default: true),
+        FieldSchema(
+            "value", "Value", .capabilityValue, required: true, coding: .typedLiteral,
+            placeholder: "{{ trigger.value }}"
+        ),
+        FieldSchema(
+            "transition_ms", "Transition", .number(unit: "ms"),
+            help: "Fade time, for capabilities that support one.", placeholder: "0", range: .atLeast(0)
+        ),
+        FieldSchema(
+            "verify", "Verify after write", .boolean,
+            help: "Reads the device back within 5 s and reports whether the value took.", default: true
+        ),
     ]
 
     static let condition: [FieldSchema] = [
-        FieldSchema("match", "Match", options(ConditionConfig.Match.self), default: "all"),
-        FieldSchema("rules", "Rules", .rules, required: true, template: true),
+        FieldSchema(
+            "match", "Passes when", options(ConditionConfig.Match.self) { match in
+                switch match {
+                case .all: "All rules pass"
+                case .any: "Any rule passes"
+                }
+            },
+            default: "all"
+        ),
+        FieldSchema(
+            "rules", "Rules", .rules,
+            help: "Sides take {{ references }} or values; true, false, null and numbers are typed, \"quoted\" is text.",
+            required: true, template: true
+        ),
     ]
 
     static let transform: [FieldSchema] = [
-        FieldSchema("mode", "Mode", options(TransformConfig.Mode.self), default: "build"),
         FieldSchema(
-            "template", "Template", .json, help: "JSON with {{ }} in any string.", required: true, template: true,
-            visible: .when(key: "mode", isOneOf: ["build"]), variant: "build"
+            "mode", "Output", options(TransformConfig.Mode.self) { mode in
+                switch mode {
+                case .build: "Build JSON"
+                case .extract: "Extract one value"
+                case .pick: "Pick paths"
+                }
+            },
+            default: "build"
+        ),
+        FieldSchema(
+            "template", "Template", .json, help: "The JSON to emit; any string may contain {{ }}.", required: true,
+            template: true, visible: .when(key: "mode", isOneOf: ["build"]), variant: "build"
         ),
         FieldSchema(
             "template", "Expression", .template, help: "One {{ expression }}; its typed value is the output.",
-            required: true, visible: .when(key: "mode", isOneOf: ["extract"]), variant: "extract"
+            required: true, visible: .when(key: "mode", isOneOf: ["extract"]),
+            placeholder: "{{ fetch_weather.body.main.temp }}", variant: "extract"
         ),
         FieldSchema(
-            "template", "Paths", .list, help: "Paths copied into the output, e.g. weather.body.main.temp.",
-            required: true, visible: .when(key: "mode", isOneOf: ["pick"]), variant: "pick"
+            "template", "Paths", .list, help: "Each path is copied into the output.",
+            required: true, visible: .when(key: "mode", isOneOf: ["pick"]), placeholder: "weather.body.main.temp",
+            variant: "pick"
         ),
     ]
 
     static let delay: [FieldSchema] = [
         FieldSchema(
-            "duration", "Duration", .duration, help: "30s, 5m, 2h, or seconds; or set Until.", required: true,
-            template: true
+            "duration", "Duration", .duration,
+            help: "30s, 5m, 2h, 1h30m or seconds, or a {{ template }}. Leave empty to wait until a time.",
+            required: true, template: true, placeholder: "5m"
         ),
-        FieldSchema("until", "Until", .template, help: "ISO-8601 time; alternative to duration."),
+        FieldSchema(
+            "until", "Until", .template, help: "An ISO-8601 time to wait for instead of a duration.",
+            placeholder: "2026-10-02T18:30:00Z"
+        ),
     ]
 
     static let store: [FieldSchema] = [
-        FieldSchema("table", "Table", .text, help: "Created on first write.", required: true, placeholder: "readings"),
-        FieldSchema("mode", "Mode", options(StoreConfig.Mode.self), default: "insert"),
+        FieldSchema(
+            "table", "Table", .text, help: "Lower-case letters, digits and _; created on first write.",
+            required: true, placeholder: "living_room_readings"
+        ),
+        FieldSchema(
+            "row", "Row", .json, help: "The fields written; any string may contain {{ }}.", default: [:],
+            required: true, template: true
+        ),
+        FieldSchema(
+            "mode", "Write mode", options(StoreConfig.Mode.self) { mode in
+                switch mode {
+                case .insert: "Add a new row"
+                case .upsert: "Update or add (upsert)"
+                }
+            },
+            help: "Update replaces the row whose key fields match, or adds one.", default: "insert"
+        ),
         FieldSchema(
             "key_fields", "Key fields", .list, help: "Row fields that identify a row.", required: true,
-            visible: .when(key: "mode", isOneOf: ["upsert"])
+            visible: .when(key: "mode", isOneOf: ["upsert"]), placeholder: "room"
         ),
-        FieldSchema("row", "Row", .json, default: [:], required: true, template: true),
     ]
 
     static let notify: [FieldSchema] = [
-        FieldSchema("channel", "Channel", options(NotifyConfig.Channel.self), default: "macos"),
-        FieldSchema("title", "Title", .template),
-        FieldSchema("body", "Body", .template, multiline: true),
         FieldSchema(
-            "sound", "Sound", options(["default", "none", "Glass", "Ping", "Submarine"]), default: "default"
+            "title",
+            "Title",
+            .template,
+            placeholder: "{{ trigger.device.name }} is now {{ trigger.value_text }}"
         ),
-        FieldSchema("actions", "Buttons", .list, help: "Button labels; responses arrive in a later version."),
+        FieldSchema(
+            "body", "Body", .template, multiline: true,
+            placeholder: "Was {{ trigger.previous_value_text }} \u{00B7} {{ trigger.changed_at | format_date }}"
+        ),
+        FieldSchema(
+            "sound", "Sound", options([
+                "default": "Default", "none": "None", "Glass": "Glass", "Ping": "Ping", "Submarine": "Submarine",
+            ]),
+            default: "default"
+        ),
+        FieldSchema(
+            "actions", "Buttons", .list, help: "Button labels; clicking them does nothing yet.", placeholder: "Snooze"
+        ),
+        FieldSchema(
+            "channel", "Channel", options(NotifyConfig.Channel.self) { channel in
+                switch channel {
+                case .macos: "macOS notification"
+                }
+            },
+            default: "macos"
+        ),
     ]
 
     static let sendToFlow: [FieldSchema] = [
-        FieldSchema("target_flow", "Target Flow", .flow, required: true),
-        FieldSchema("mode", "Mode", options(SendToFlowConfig.Mode.self), default: "wait"),
-        FieldSchema("payload", "Payload", .json, default: [:], template: true),
+        FieldSchema(
+            "target_flow",
+            "Flow",
+            .flow,
+            help: "Runs this Flow with the payload as its trigger event.",
+            required: true
+        ),
+        FieldSchema(
+            "mode", "Wait for result", options(SendToFlowConfig.Mode.self) { mode in
+                switch mode {
+                case .wait: "Wait for its result"
+                case .fireAndForget: "Don\u{2019}t wait"
+                }
+            },
+            help: "Waiting emits the Flow\u{2019}s return value, up to the timeout below; calls nest at most 8 deep.",
+            default: "wait"
+        ),
+        FieldSchema(
+            "payload", "Payload", .json, help: "Becomes the Flow\u{2019}s trigger event; any string may contain {{ }}.",
+            default: [:], template: true
+        ),
     ]
 }
