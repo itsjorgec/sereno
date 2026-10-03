@@ -78,6 +78,43 @@ public enum Capability: Sendable, Hashable {
     /// The shape of values this capability reads and (when writable) accepts, from
     /// `CAPABILITY_META` in `mockups/shared/sample-flow.js`, extended with `.event`/`.any` for
     /// `button`/`custom` (not present in the mockup metadata, which only covers UI-rendered types).
+    /// The capability's name as people read it ("On / off", "Color temperature", "CO₂"); a vendor
+    /// characteristic reads "Vendor characteristic · " and the first 8 characters of its id, upper-cased
+    /// (D-43). Every layer — pickers, payloads, notifications — uses this one table.
+    public var displayName: String {
+        switch self {
+        case .onOff: "On / off"
+        case .brightness: "Brightness"
+        case .colorTemperature: "Color temperature"
+        case .colorHSB: "Color"
+        case .temperature: "Temperature"
+        case .humidity: "Humidity"
+        case .motion: "Motion"
+        case .contact: "Contact"
+        case .occupancy: "Occupancy"
+        case .lock: "Lock"
+        case .targetPosition: "Target position"
+        case .currentPosition: "Current position"
+        case .battery: "Battery"
+        case .powerState: "Power state"
+        case .airQuality: "Air quality"
+        case .co2: "CO₂"
+        case .lightLevel: "Light level"
+        case .leak: "Leak"
+        case .smoke: "Smoke"
+        case .button: "Button"
+        case let .custom(id): "Vendor characteristic · " + id.prefix(8).uppercased()
+        }
+    }
+
+    /// Whether this is an unmapped vendor characteristic (`custom(…)`, D-43).
+    public var isVendor: Bool {
+        if case .custom = self {
+            return true
+        }
+        return false
+    }
+
     public var valueKind: ValueKind {
         switch self {
         case .onOff: .boolean
