@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sereno — Flow (B) variations</title>
+<style>
+  :root { --bg: #F2F2F7; --surface: #FFFFFF; --text: #1D1D1F; --text2: rgba(60,60,67,.6); --border: rgba(0,0,0,.1); --radius: 14px; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #161618; --surface: #1E1E20; --text: #F5F5F7; --text2: rgba(235,235,245,.6); --border: rgba(255,255,255,.1); } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  header { padding: 40px 48px 8px; }
+  h1 { font: 600 28px/1.2 -apple-system, "SF Pro Display", system-ui; letter-spacing: -.01em; margin: 0 0 6px; }
+  .sub { color: var(--text2); max-width: 760px; margin: 0; }
+  main { padding: 16px 48px 48px; display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 24px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; display: grid; gap: 18px; }
+  .card h2 { margin: 0; font: 600 19px/1.2 -apple-system, "SF Pro Display", system-ui; letter-spacing: -.01em; display: flex; align-items: baseline; gap: 10px; }
+  .card h2 small { font: 500 12px/1 ui-monospace, Menlo, monospace; color: var(--text2); letter-spacing: .04em; text-transform: uppercase; }
+  .hero { display: grid; grid-template-columns: 176px 1fr; gap: 22px; align-items: center; }
+  .sizes { display: flex; align-items: flex-end; gap: 18px; }
+  .sizes figure { margin: 0; display: grid; justify-items: center; gap: 6px; color: var(--text2); font-size: 11px; }
+  .lockup { display: flex; align-items: center; gap: 12px; }
+  .lockup .word { font: 600 26px/1 -apple-system, "SF Pro Display", system-ui; letter-spacing: -.02em; }
+  .menubar { display: flex; align-items: center; gap: 14px; height: 28px; padding: 0 12px; border-radius: 7px; font-size: 13px; }
+  .menubar.light { background: #E9E9EE; color: #1D1D1F; }
+  .menubar.dark { background: #2A2A2D; color: #F5F5F7; }
+  .menubar .items { opacity: .55; margin-left: auto; }
+  .bars { display: grid; gap: 8px; }
+  .notes { margin: 0; padding-left: 18px; color: var(--text2); font-size: 13.5px; }
+  .notes b { color: var(--text); font-weight: 600; }
+  .icon { border-radius: 22.37%; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 6px 20px rgba(0,0,0,.12); }
+  svg { display: block; }
+  .dock { margin: 0 48px 56px; padding: 14px 18px; border-radius: 22px; background: rgba(120,120,128,.22); backdrop-filter: blur(20px); display: inline-flex; gap: 14px; align-items: flex-end; }
+  .dock figure { margin: 0; display: grid; justify-items: center; gap: 4px; font-size: 11px; color: var(--text2); }
+  footer { padding: 0 48px 48px; color: var(--text2); font-size: 13px; max-width: 900px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Flow (B) — four variations</h1>
+  <p class="sub">Same idea: three nodes on one edge, the last one lit. The glow is pulled back on every variant (a tight halo at
+  about a third of the first draft's spread, no outer wash), and each explores one axis: node shape, path direction, field
+  colour, and how much the lit node stands out. The last row shows all four at Dock size next to each other.</p>
+</header>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B3A8F"/><stop offset="1" stop-color="#121735"/></linearGradient>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1F2A63"/><stop offset="1" stop-color="#0E1230"/></linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#23262F"/><stop offset="1" stop-color="#121318"/></linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3C8DFF"/><stop offset="1" stop-color="#1B4FD8"/></linearGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFD37A"/><stop offset="1" stop-color="#FFA322"/></linearGradient>
+    <!-- Quiet glow: tight halo, ends at 1.6× the node radius. -->
+    <radialGradient id="halo" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#FFB340" stop-opacity=".5"/>
+      <stop offset=".6" stop-color="#FFB340" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#FFB340" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- B1 · Original geometry, quiet glow, equal nodes. -->
+    <symbol id="B1" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="url(#dusk)"/>
+      <path d="M30 28c22 0 0 22 20 22s-2 22 20 22" fill="none" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="30" cy="28" r="9" fill="#FFFFFF"/>
+      <circle cx="50" cy="50" r="9" fill="#FFFFFF"/>
+      <circle cx="70" cy="72" r="15" fill="url(#halo)"/>
+      <circle cx="70" cy="72" r="9" fill="url(#amber)"/>
+    </symbol>
+    <symbol id="B1-mono" viewBox="0 0 100 100">
+      <path d="M30 28c22 0 0 22 20 22s-2 22 20 22" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="30" cy="28" r="9.5" fill="currentColor"/><circle cx="50" cy="50" r="9.5" fill="currentColor"/><circle cx="70" cy="72" r="9.5" fill="currentColor"/>
+    </symbol>
+
+    <!-- B2 · Node cards: the canvas's rounded squares instead of dots; the lit one has a soft inner light. -->
+    <symbol id="B2" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="url(#night)"/>
+      <path d="M30 29c22 0 0 21 20 21s-2 21 20 21" fill="none" stroke="#FFFFFF" stroke-opacity=".5" stroke-width="4.5" stroke-linecap="round"/>
+      <rect x="21" y="20" width="18" height="18" rx="5.5" fill="#FFFFFF"/>
+      <rect x="41" y="41" width="18" height="18" rx="5.5" fill="#FFFFFF"/>
+      <circle cx="70" cy="71" r="15" fill="url(#halo)"/>
+      <rect x="61" y="62" width="18" height="18" rx="5.5" fill="url(#amber)"/>
+    </symbol>
+    <symbol id="B2-mono" viewBox="0 0 100 100">
+      <path d="M30 29c22 0 0 21 20 21s-2 21 20 21" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+      <rect x="20" y="19" width="20" height="20" rx="6" fill="currentColor"/><rect x="40" y="40" width="20" height="20" rx="6" fill="currentColor"/><rect x="60" y="61" width="20" height="20" rx="6" fill="currentColor"/>
+    </symbol>
+
+    <!-- B3 · Left to right: a flow reads the way the canvas does, trigger → action → light. -->
+    <symbol id="B3" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="url(#dusk)"/>
+      <path d="M24 60c10-24 20 4 26-10s12-10 26 0" fill="none" stroke="#FFFFFF" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="24" cy="60" r="8.5" fill="#FFFFFF"/>
+      <circle cx="50" cy="50" r="8.5" fill="#FFFFFF"/>
+      <circle cx="76" cy="50" r="14" fill="url(#halo)"/>
+      <circle cx="76" cy="50" r="8.5" fill="url(#amber)"/>
+    </symbol>
+    <symbol id="B3-mono" viewBox="0 0 100 100">
+      <path d="M24 60c10-24 20 4 26-10s12-10 26 0" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="24" cy="60" r="9" fill="currentColor"/><circle cx="50" cy="50" r="9" fill="currentColor"/><circle cx="76" cy="50" r="9" fill="currentColor"/>
+    </symbol>
+
+    <!-- B4 · No glow at all: the lit node is a ring with an amber core, on the accent-blue field. -->
+    <symbol id="B4" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="url(#sky)"/>
+      <path d="M30 28c22 0 0 22 20 22s-2 22 20 22" fill="none" stroke="#FFFFFF" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="30" cy="28" r="9" fill="#FFFFFF"/>
+      <circle cx="50" cy="50" r="9" fill="#FFFFFF"/>
+      <circle cx="70" cy="72" r="9" fill="url(#amber)" stroke="#FFFFFF" stroke-width="3.5"/>
+    </symbol>
+    <symbol id="B4-mono" viewBox="0 0 100 100">
+      <path d="M30 28c22 0 0 22 20 22s-2 22 20 22" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="30" cy="28" r="9.5" fill="currentColor"/><circle cx="50" cy="50" r="9.5" fill="currentColor"/>
+      <circle cx="70" cy="72" r="8" fill="none" stroke="currentColor" stroke-width="5"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main>
+  <section class="card">
+    <h2>Quiet glow <small>B1</small></h2>
+    <div class="hero">
+      <svg class="icon" width="176" height="176"><use href="#B1"/></svg>
+      <div class="sizes">
+        <figure><svg class="icon" width="64" height="64"><use href="#B1"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg class="icon" width="32" height="32"><use href="#B1"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg class="icon" width="16" height="16"><use href="#B1"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="bars">
+      <div class="menubar light"><svg width="18" height="18"><use href="#B1-mono"/></svg><span class="items">Wed 23:31</span></div>
+      <div class="menubar dark"><svg width="18" height="18"><use href="#B1-mono"/></svg><span class="items">Wed 23:31</span></div>
+    </div>
+    <div class="lockup"><svg class="icon" width="34" height="34"><use href="#B1"/></svg><span class="word">Sereno</span></div>
+    <ul class="notes">
+      <li><b>Change.</b> The first draft with the halo cut to a third and all three nodes the same size; the lit one differs only by colour.</li>
+      <li><b>Reads as.</b> Three stops, the last one on. The quietest edit of B.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Node cards <small>B2</small></h2>
+    <div class="hero">
+      <svg class="icon" width="176" height="176"><use href="#B2"/></svg>
+      <div class="sizes">
+        <figure><svg class="icon" width="64" height="64"><use href="#B2"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg class="icon" width="32" height="32"><use href="#B2"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg class="icon" width="16" height="16"><use href="#B2"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="bars">
+      <div class="menubar light"><svg width="18" height="18"><use href="#B2-mono"/></svg><span class="items">Wed 23:31</span></div>
+      <div class="menubar dark"><svg width="18" height="18"><use href="#B2-mono"/></svg><span class="items">Wed 23:31</span></div>
+    </div>
+    <div class="lockup"><svg class="icon" width="34" height="34"><use href="#B2"/></svg><span class="word">Sereno</span></div>
+    <ul class="notes">
+      <li><b>Change.</b> Rounded squares instead of dots, the shape of a node on the canvas; deeper night field.</li>
+      <li><b>Reads as.</b> A tiny Flow. Squares also survive 16 pt better than circles because they keep more pixels.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>Left to right <small>B3</small></h2>
+    <div class="hero">
+      <svg class="icon" width="176" height="176"><use href="#B3"/></svg>
+      <div class="sizes">
+        <figure><svg class="icon" width="64" height="64"><use href="#B3"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg class="icon" width="32" height="32"><use href="#B3"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg class="icon" width="16" height="16"><use href="#B3"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="bars">
+      <div class="menubar light"><svg width="18" height="18"><use href="#B3-mono"/></svg><span class="items">Wed 23:31</span></div>
+      <div class="menubar dark"><svg width="18" height="18"><use href="#B3-mono"/></svg><span class="items">Wed 23:31</span></div>
+    </div>
+    <div class="lockup"><svg class="icon" width="34" height="34"><use href="#B3"/></svg><span class="word">Sereno</span></div>
+    <ul class="notes">
+      <li><b>Change.</b> The path runs the way a Flow is read: left to right, rising then levelling off at the light.</li>
+      <li><b>Reads as.</b> A pulse or a signal arriving. Wider than tall, so it sits well in a menu bar.</li>
+    </ul>
+  </section>
+
+  <section class="card">
+    <h2>No glow, accent field <small>B4</small></h2>
+    <div class="hero">
+      <svg class="icon" width="176" height="176"><use href="#B4"/></svg>
+      <div class="sizes">
+        <figure><svg class="icon" width="64" height="64"><use href="#B4"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg class="icon" width="32" height="32"><use href="#B4"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg class="icon" width="16" height="16"><use href="#B4"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="bars">
+      <div class="menubar light"><svg width="18" height="18"><use href="#B4-mono"/></svg><span class="items">Wed 23:31</span></div>
+      <div class="menubar dark"><svg width="18" height="18"><use href="#B4-mono"/></svg><span class="items">Wed 23:31</span></div>
+    </div>
+    <div class="lockup"><svg class="icon" width="34" height="34"><use href="#B4"/></svg><span class="word">Sereno</span></div>
+    <ul class="notes">
+      <li><b>Change.</b> Glow removed; the lit node is an amber core in a white ring, on the app's accent blue.</li>
+      <li><b>Reads as.</b> Flatter and more "system utility"; the ring gives the menu-bar template a distinct last node.</li>
+    </ul>
+  </section>
+</main>
+
+<div class="dock">
+  <figure><svg class="icon" width="56" height="56"><use href="#B1"/></svg><figcaption>B1</figcaption></figure>
+  <figure><svg class="icon" width="56" height="56"><use href="#B2"/></svg><figcaption>B2</figcaption></figure>
+  <figure><svg class="icon" width="56" height="56"><use href="#B3"/></svg><figcaption>B3</figcaption></figure>
+  <figure><svg class="icon" width="56" height="56"><use href="#B4"/></svg><figcaption>B4</figcaption></figure>
+</div>
+
+<footer>Any mix is cheap: B2's cards on B4's field, B3's direction with B1's night. Say which, and whether the glow should go
+  further down or away entirely, and I cut the 1024 pt master, the Mac icon set and the menu-bar template from it.</footer>
+</body>
+</html>

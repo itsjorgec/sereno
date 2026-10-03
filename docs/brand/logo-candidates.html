@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sereno — logo candidates</title>
+<style>
+  :root {
+    --bg: #F2F2F7; --surface: #FFFFFF; --text: #1D1D1F; --text2: rgba(60,60,67,.6); --border: rgba(0,0,0,.1);
+    --accent: #007AFF; --amber: #FFB340; --night: #141A3A; --night2: #1F2A63; --radius: 14px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161618; --surface: #1E1E20; --text: #F5F5F7; --text2: rgba(235,235,245,.6); --border: rgba(255,255,255,.1); --accent: #0A84FF; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  header { padding: 40px 48px 8px; }
+  h1 { font: 600 28px/1.2 -apple-system, "SF Pro Display", system-ui; letter-spacing: -.01em; margin: 0 0 6px; }
+  .sub { color: var(--text2); max-width: 760px; margin: 0; }
+  main { padding: 16px 48px 64px; display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 24px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; display: grid; gap: 18px; }
+  .card h2 { margin: 0; font: 600 19px/1.2 -apple-system, "SF Pro Display", system-ui; letter-spacing: -.01em; display: flex; align-items: baseline; gap: 10px; }
+  .card h2 small { font: 500 12px/1 ui-monospace, Menlo, monospace; color: var(--text2); letter-spacing: .04em; text-transform: uppercase; }
+  .hero { display: grid; grid-template-columns: 176px 1fr; gap: 22px; align-items: center; }
+  .sizes { display: flex; align-items: flex-end; gap: 18px; }
+  .sizes figure { margin: 0; display: grid; justify-items: center; gap: 6px; color: var(--text2); font-size: 11px; }
+  .lockup { display: flex; align-items: center; gap: 12px; }
+  .lockup .word { font: 600 26px/1 -apple-system, "SF Pro Display", system-ui; letter-spacing: -.02em; }
+  .menubar { display: flex; align-items: center; gap: 14px; height: 28px; padding: 0 12px; border-radius: 7px; font-size: 13px; }
+  .menubar.light { background: #E9E9EE; color: #1D1D1F; }
+  .menubar.dark { background: #2A2A2D; color: #F5F5F7; }
+  .menubar .items { opacity: .55; display: flex; gap: 14px; margin-left: auto; }
+  .bars { display: grid; gap: 8px; }
+  .notes { margin: 0; padding-left: 18px; color: var(--text2); font-size: 13.5px; }
+  .notes b { color: var(--text); font-weight: 600; }
+  .icon { border-radius: 22.37%; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 6px 20px rgba(0,0,0,.12); }
+  .label { font-size: 12px; color: var(--text2); }
+  svg { display: block; }
+  footer { padding: 0 48px 48px; color: var(--text2); font-size: 13px; max-width: 900px; }
+  footer code { font: 12px ui-monospace, Menlo, monospace; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sereno — logo candidates</h1>
+  <p class="sub">Five directions for the app icon, menu-bar glyph and wordmark. Brief: "Apple and node-graph automation had a baby" — Apple's
+  restraint (one idea, soft depth, a squircle), node-graph tools' flow language (nodes and the edges between them). The name is the
+  Spanish night watchman who kept the lamps lit, so every candidate keeps one warm light on a calm night field.
+  Each card shows the icon at 176, 64, 32 and 16 pt, the monochrome template for the menu bar in light and dark, and the
+  wordmark lockup. Pick one and I turn it into the asset catalog.</p>
+</header>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1F2A63"/><stop offset="1" stop-color="#0E1230"/>
+    </linearGradient>
+    <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2B3A8F"/><stop offset="1" stop-color="#121735"/>
+    </linearGradient>
+    <linearGradient id="day" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E6E8F2"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3C8DFF"/><stop offset="1" stop-color="#1B4FD8"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#FFC861" stop-opacity=".95"/>
+      <stop offset=".45" stop-color="#FFB340" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#FFB340" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowSoft" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#FFB340" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#FFB340" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="amber" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFD37A"/><stop offset="1" stop-color="#FFA322"/>
+    </linearGradient>
+
+    <!-- A · Lantern: a lamp whose body is a node card and whose light is the warm dot. -->
+    <symbol id="A" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="url(#night)"/>
+      <circle cx="50" cy="66" r="30" fill="url(#glowSoft)"/>
+      <path d="M50 14v18" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round"/>
+      <path d="M24 56C24 38 36 30 50 30s26 8 26 26z" fill="#FFFFFF"/>
+      <circle cx="50" cy="63" r="15" fill="url(#glow)"/>
+      <circle cx="50" cy="63" r="7.5" fill="url(#amber)"/>
+    </symbol>
+    <symbol id="A-mono" viewBox="0 0 100 100">
+      <path d="M50 12v18" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
+      <path d="M22 58C22 38 36 30 50 30s28 8 28 28z" fill="currentColor"/>
+      <circle cx="50" cy="70" r="8.5" fill="currentColor"/>
+    </symbol>
+
+    <!-- B · Flow: three nodes on one edge, the last one lit. Reads as an S. -->
+    <symbol id="B" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="url(#dusk)"/>
+      <path d="M30 28c22 0 0 22 20 22s-2 22 20 22" fill="none" stroke="#FFFFFF" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="30" cy="28" r="9" fill="#FFFFFF"/>
+      <circle cx="50" cy="50" r="9" fill="#FFFFFF"/>
+      <circle cx="70" cy="72" r="19" fill="url(#glow)"/>
+      <circle cx="70" cy="72" r="10" fill="url(#amber)"/>
+    </symbol>
+    <symbol id="B-mono" viewBox="0 0 100 100">
+      <path d="M30 28c22 0 0 22 20 22s-2 22 20 22" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+      <circle cx="30" cy="28" r="9.5" fill="currentColor"/>
+      <circle cx="50" cy="50" r="9.5" fill="currentColor"/>
+      <circle cx="70" cy="72" r="11" fill="currentColor"/>
+    </symbol>
+
+    <!-- C · Moon window: a crescent night and a single lit lamp. Serene. -->
+    <symbol id="C" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="url(#night)"/>
+      <circle cx="56" cy="44" r="27" fill="#F5F5F7"/>
+      <circle cx="66" cy="38" r="24" fill="url(#night)"/>
+      <circle cx="40" cy="70" r="16" fill="url(#glow)"/>
+      <circle cx="40" cy="70" r="7" fill="url(#amber)"/>
+    </symbol>
+    <symbol id="C-mono" viewBox="0 0 100 100">
+      <path d="M56 17a27 27 0 1 0 22 42 24 24 0 1 1-22-42z" fill="currentColor"/>
+      <circle cx="40" cy="70" r="8" fill="currentColor"/>
+    </symbol>
+
+    <!-- D · Watchman's key: the bow is a node ring, the bit is two output ports. -->
+    <symbol id="D" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="url(#sky)"/>
+      <path d="M8 50h14M78 50h14" stroke="#FFFFFF" stroke-opacity=".6" stroke-width="5" stroke-linecap="round"/>
+      <rect x="22" y="33" width="56" height="34" rx="10" fill="#FFFFFF"/>
+      <path d="M34 45h20M34 55h12" stroke="#1B4FD8" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="22" cy="50" r="6.5" fill="#FFFFFF" stroke="#1B4FD8" stroke-width="3"/>
+      <circle cx="78" cy="50" r="16" fill="url(#glow)"/>
+      <circle cx="78" cy="50" r="7" fill="url(#amber)" stroke="#FFFFFF" stroke-width="3"/>
+    </symbol>
+    <symbol id="D-mono" viewBox="0 0 100 100">
+      <path d="M8 50h12M80 50h12" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+      <rect x="22" y="31" width="56" height="38" rx="11" fill="none" stroke="currentColor" stroke-width="7"/>
+      <circle cx="78" cy="50" r="9" fill="currentColor"/>
+    </symbol>
+
+    <!-- E · S edge: the monogram is one edge between two ports; light theme to contrast the others. -->
+    <symbol id="E" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="url(#day)"/>
+      <path d="M66 30C60 18 36 18 36 32 36 48 64 44 64 62 64 78 42 82 34 70" fill="none" stroke="#1F2A63" stroke-width="8" stroke-linecap="round"/>
+      <circle cx="66" cy="30" r="7.5" fill="#1F2A63"/>
+      <circle cx="34" cy="70" r="16" fill="url(#glow)"/>
+      <circle cx="34" cy="70" r="7.5" fill="url(#amber)"/>
+    </symbol>
+    <symbol id="E-mono" viewBox="0 0 100 100">
+      <path d="M66 30C60 18 36 18 36 32 36 48 64 44 64 62 64 78 42 82 34 70" fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="66" cy="30" r="8" fill="currentColor"/>
+      <circle cx="34" cy="70" r="8" fill="currentColor"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main>
+  <!-- ========================================================== A -->
+  <section class="card">
+    <h2>Pendant lamp <small>A</small></h2>
+    <div class="hero">
+      <svg class="icon" width="176" height="176"><use href="#A"/></svg>
+      <div class="sizes">
+        <figure><svg class="icon" width="64" height="64"><use href="#A"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg class="icon" width="32" height="32"><use href="#A"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg class="icon" width="16" height="16"><use href="#A"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="bars">
+      <div class="menubar light"><svg width="18" height="18"><use href="#A-mono"/></svg><span class="items"><span>Wed 23:31</span></span></div>
+      <div class="menubar dark"><svg width="18" height="18"><use href="#A-mono"/></svg><span class="items"><span>Wed 23:31</span></span></div>
+    </div>
+    <div class="lockup"><svg class="icon" width="34" height="34"><use href="#A"/></svg><span class="word">Sereno</span></div>
+    <ul class="notes">
+      <li><b>Idea.</b> The watchman's lamp as a hanging pendant: cord, shade, and the warm light it leaves on. The most literal of the five.</li>
+      <li><b>Strengths.</b> Reads at 16 pt; the menu-bar template keeps the lamp silhouette; warm against a cool field, like Home's own palette.</li>
+      <li><b>Risks.</b> Closest to a generic "lamp" or "home" app icon; nothing in it says flow.</li>
+    </ul>
+  </section>
+
+  <!-- ========================================================== B -->
+  <section class="card">
+    <h2>Flow <small>B</small></h2>
+    <div class="hero">
+      <svg class="icon" width="176" height="176"><use href="#B"/></svg>
+      <div class="sizes">
+        <figure><svg class="icon" width="64" height="64"><use href="#B"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg class="icon" width="32" height="32"><use href="#B"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg class="icon" width="16" height="16"><use href="#B"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="bars">
+      <div class="menubar light"><svg width="18" height="18"><use href="#B-mono"/></svg><span class="items"><span>Wed 23:31</span></span></div>
+      <div class="menubar dark"><svg width="18" height="18"><use href="#B-mono"/></svg><span class="items"><span>Wed 23:31</span></span></div>
+    </div>
+    <div class="lockup"><svg class="icon" width="34" height="34"><use href="#B"/></svg><span class="word">Sereno</span></div>
+    <ul class="notes">
+      <li><b>Idea.</b> Three nodes on one edge; the path ends in the lit one. The S of Sereno is the edge itself.</li>
+      <li><b>Strengths.</b> Says "automation" the way node-graph automation does, without copying their mark; the lit terminal node is the product promise (a Flow ran, a light came on).</li>
+      <li><b>Risks.</b> At 16 pt the two white nodes merge; the template glyph loses the glow and becomes three dots.</li>
+    </ul>
+  </section>
+
+  <!-- ========================================================== C -->
+  <section class="card">
+    <h2>Moon window <small>C</small></h2>
+    <div class="hero">
+      <svg class="icon" width="176" height="176"><use href="#C"/></svg>
+      <div class="sizes">
+        <figure><svg class="icon" width="64" height="64"><use href="#C"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg class="icon" width="32" height="32"><use href="#C"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg class="icon" width="16" height="16"><use href="#C"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="bars">
+      <div class="menubar light"><svg width="18" height="18"><use href="#C-mono"/></svg><span class="items"><span>Wed 23:31</span></span></div>
+      <div class="menubar dark"><svg width="18" height="18"><use href="#C-mono"/></svg><span class="items"><span>Wed 23:31</span></span></div>
+    </div>
+    <div class="lockup"><svg class="icon" width="34" height="34"><use href="#C"/></svg><span class="word">Sereno</span></div>
+    <ul class="notes">
+      <li><b>Idea.</b> "Sereno" also means a clear, calm night. A crescent and one lamp left on in the house.</li>
+      <li><b>Strengths.</b> The calmest and most Apple of the set; two shapes, no strokes, scales to any size; the template glyph is unmistakable in a menu bar.</li>
+      <li><b>Risks.</b> Nothing says "flow"; a crescent is a crowded space (Do Not Disturb, sleep apps).</li>
+    </ul>
+  </section>
+
+  <!-- ========================================================== D -->
+  <section class="card">
+    <h2>Lit node <small>D</small></h2>
+    <div class="hero">
+      <svg class="icon" width="176" height="176"><use href="#D"/></svg>
+      <div class="sizes">
+        <figure><svg class="icon" width="64" height="64"><use href="#D"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg class="icon" width="32" height="32"><use href="#D"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg class="icon" width="16" height="16"><use href="#D"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="bars">
+      <div class="menubar light"><svg width="18" height="18"><use href="#D-mono"/></svg><span class="items"><span>Wed 23:31</span></span></div>
+      <div class="menubar dark"><svg width="18" height="18"><use href="#D-mono"/></svg><span class="items"><span>Wed 23:31</span></span></div>
+    </div>
+    <div class="lockup"><svg class="icon" width="34" height="34"><use href="#D"/></svg><span class="word">Sereno</span></div>
+    <ul class="notes">
+      <li><b>Idea.</b> One canvas node, exactly as the app draws it: an input port, a card, and an output port that is lit. The app icon is a piece of the app.</li>
+      <li><b>Strengths.</b> Most honest about what Sereno is; blue field matches the accent; the card-plus-dot silhouette survives 16 pt and the menu bar.</li>
+      <li><b>Risks.</b> Less warmth than the night-field icons; a rounded card with a dot can read as a toggle or a battery at a glance.</li>
+    </ul>
+  </section>
+
+  <!-- ========================================================== E -->
+  <section class="card">
+    <h2>S edge <small>E</small></h2>
+    <div class="hero">
+      <svg class="icon" width="176" height="176"><use href="#E"/></svg>
+      <div class="sizes">
+        <figure><svg class="icon" width="64" height="64"><use href="#E"/></svg><figcaption>64</figcaption></figure>
+        <figure><svg class="icon" width="32" height="32"><use href="#E"/></svg><figcaption>32</figcaption></figure>
+        <figure><svg class="icon" width="16" height="16"><use href="#E"/></svg><figcaption>16</figcaption></figure>
+      </div>
+    </div>
+    <div class="bars">
+      <div class="menubar light"><svg width="18" height="18"><use href="#E-mono"/></svg><span class="items"><span>Wed 23:31</span></span></div>
+      <div class="menubar dark"><svg width="18" height="18"><use href="#E-mono"/></svg><span class="items"><span>Wed 23:31</span></span></div>
+    </div>
+    <div class="lockup"><svg class="icon" width="34" height="34"><use href="#E"/></svg><span class="word">Sereno</span></div>
+    <ul class="notes">
+      <li><b>Idea.</b> A monogram: one S-shaped edge from an input port to a lit output port, on a light field so it stands apart from the dark icons in a Dock.</li>
+      <li><b>Strengths.</b> The only candidate that is also a letterform, so the wordmark and the icon are one system; the canvas's own edge curve.</li>
+      <li><b>Risks.</b> Light icons disappear on light desktops; monogram icons feel more "brand" than "utility".</li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  Shared palette: night <code>#1F2A63 → #0E1230</code>, lamp <code>#FFD37A → #FFA322</code>, accent <code>#007AFF</code>
+  (DESIGN §2.4). All marks are plain SVG with no text, so any of them becomes <code>AppIcon.appiconset</code> (1024 pt
+  master), the status-item template (`isTemplate`, the mono variant) and a favicon without redrawing. A hybrid is cheap:
+  e.g. A's lantern on B's field, or C's moon with B's three nodes as stars.
+</footer>
+</body>
+</html>
