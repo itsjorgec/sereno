@@ -32,7 +32,11 @@ public struct ActionTestResult: Sendable, Hashable {
         /// The action's last recorded input, from a "Run now" run whose trigger event was synthetic (the declared
         /// shape marked `"synthetic": true`); used only when no run with a real trigger event recorded the action.
         case lastRunSynthetic(RunID)
-        /// No run recorded the action: the declared output shape of its predecessor, `"any"` leaves `null`,
+        /// No run recorded the action: a live sample of its trigger (D-45) with `"live_sample": true` — the device's
+        /// current value, the schedule's next fire time, an example webhook request.
+        case liveSample
+        /// No run recorded the action and no live sample could be built: the declared output shape of its predecessor,
+        /// `"any"` leaves `null`,
         /// with `"declared_shape": true`.
         case declaredShape
 
@@ -40,7 +44,7 @@ public struct ActionTestResult: Sendable, Hashable {
         var isRecorded: Bool {
             switch self {
             case .lastRun, .lastRunSynthetic: true
-            case .provided, .declaredShape: false
+            case .provided, .liveSample, .declaredShape: false
             }
         }
     }
@@ -206,8 +210,8 @@ public extension AppRuntime {
         } else {
             await lastRun(of: flow, containing: nil, in: system)
         }
-        let (event, source) = testInput(
-            provided: input, recorded: recorded, action: action, in: flow
+        let (event, source) = await testInput(
+            provided: input, recorded: recorded, action: action, in: flow, system: system
         )
         let started = await clock.now
         let run = Run(flowID: flow.id, flowVersion: flow.version, startedAt: started)
@@ -250,15 +254,19 @@ private extension AppRuntime {
     }
 
     /// The event a test uses: the provided one, else the action's last recorded input (a real trigger event
-    /// preferred over a "Run now" one, which `lastRun` already orders), else the declared shape.
+    /// preferred over a "Run now" one, which `lastRun` already orders), else a live sample of the trigger, else the
+    /// declared shape.
     func testInput(
-        provided: JSONValue?, recorded: RecordedRun?, action: Action, in flow: Flow
-    ) -> (JSONValue, ActionTestResult.InputSource) {
+        provided: JSONValue?, recorded: RecordedRun?, action: Action, in flow: Flow, system: RuntimeSystem
+    ) async -> (JSONValue, ActionTestResult.InputSource) {
         if let provided {
             return (provided, .provided)
         }
         if let recorded, let last = recorded.executions.last(where: { $0.actionID == action.id }) {
             return (last.input, recorded.isSynthetic ? .lastRunSynthetic(recorded.run.id) : .lastRun(recorded.run.id))
+        }
+        if let live = await liveSampleInput(for: action, in: flow, system: system) {
+            return (live, .liveSample)
         }
         return (declaredInput(for: action, in: flow, marker: "declared_shape"), .declaredShape)
     }

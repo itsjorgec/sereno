@@ -22,6 +22,7 @@ public struct TestResultPresentation: Sendable, Hashable {
         case .provided: "Input: provided"
         case .lastRun: "Input: last real run"
         case .lastRunSynthetic: "Input: Run now event (synthetic)"
+        case .liveSample: "Input: live sample (no run recorded)"
         case .declaredShape: "Input: declared shape (no run recorded)"
         }
     }
@@ -71,9 +72,9 @@ public struct SampleRunInfo: Sendable, Hashable {
 
 /// The Test sheet's sentence (#24).
 public enum TestInputDescription {
-    /// "Uses the input of run 18:51 · Motion" or "No run yet — uses the declared shape".
+    /// "Uses the input of run 18:51 · Motion" or "No run yet — uses a live sample of the trigger".
     public static func text(for run: SampleRunInfo?, now: Date = Date(), calendar: Calendar = .current) -> String {
-        guard let run else { return "No run yet \u{2014} uses the declared shape" }
+        guard let run else { return "No run yet \u{2014} uses a live sample of the trigger" }
         var text = "Uses the input of run " + time(run.startedAt, now: now, calendar: calendar)
         if run.isSynthetic {
             return text + " (synthetic Run now event)"

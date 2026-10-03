@@ -219,9 +219,9 @@ struct TestResultTests {
         #expect(TestResultPresentation.duration(12400) == "12.4 s")
     }
 
-    @Test("the Test sheet names the run and trigger, or the declared shape")
+    @Test("the Test sheet names the run and trigger, or a live sample")
     func sheetText() {
-        #expect(TestInputDescription.text(for: nil) == "No run yet \u{2014} uses the declared shape")
+        #expect(TestInputDescription.text(for: nil) == "No run yet \u{2014} uses a live sample of the trigger")
         let run = SampleRunInfo(runID: RunID(), startedAt: UITest.t0, triggerName: "Motion")
         let text = TestInputDescription.text(for: run, now: UITest.t0)
         #expect(text.hasPrefix("Uses the input of run "))

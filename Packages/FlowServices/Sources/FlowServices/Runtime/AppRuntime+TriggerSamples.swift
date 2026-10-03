@@ -1,0 +1,88 @@
+// AppRuntime+TriggerSamples — the live sample a test uses when a trigger has no recorded run (D-45).
+
+import DeviceKit
+import FlowEngine
+import Foundation
+
+extension AppRuntime {
+    /// The sample of what reaches `action` when no run recorded it, or `nil` when none can be built (then the
+    /// caller falls back to the declared shape). A trigger gets its own sample; any other action gets its first
+    /// predecessor's when that is a trigger, or the Flow's first trigger's when it has no predecessor.
+    func liveSampleInput(for action: Action, in flow: Flow, system: RuntimeSystem) async -> JSONValue? {
+        let trigger: Action? = if action.isTrigger {
+            action
+        } else if let edge = flow.graph.incomingEdges(to: action.slug).first {
+            flow.action(edge.from).flatMap { $0.isTrigger ? $0 : nil }
+        } else {
+            flow.actions.first(where: \.isTrigger)
+        }
+        guard let trigger else { return nil }
+        let now = await clock.now
+        let sample: JSONValue? = switch trigger.type {
+        case .deviceEvent: await deviceEventSample(trigger.config, hub: system.hub, now: now)
+        case .schedule: await scheduleSample(trigger, in: flow, system: system, now: now)
+        case .webhook: Self.webhookSample(trigger.config, now: now)
+        default: nil
+        }
+        guard case var .object(members)? = sample else { return nil }
+        members["live_sample"] = .bool(true)
+        return .object(members)
+    }
+
+    /// The keys `DeviceEventSource` emits, from the device's current value; `previous_value` is `null`.
+    private func deviceEventSample(_ config: [String: JSONValue], hub: DeviceHub, now: Date) async -> JSONValue? {
+        let rawID = config["device_id"]?.stringValue ?? config["device_ids"]?.arrayValue?.first?.stringValue
+        guard let rawID, let id = DeviceID(rawValue: rawID), let device = await hub.device(id),
+              let capabilityName = config["capability"]?.stringValue,
+              let capability = Capability(string: capabilityName)
+        else { return nil }
+        return [
+            "device": [
+                "id": .string(id.rawValue),
+                "name": .string(device.name),
+                "room": device.room.map { .string($0) } ?? .null,
+                "type": .string(device.type.rawValue),
+            ],
+            "capability": .string(capability.stringValue),
+            "value": device.value(of: capability) ?? .null,
+            "previous_value": .null,
+            "changed_at": .string(now.formatted(Date.ISO8601FormatStyle())),
+        ]
+    }
+
+    /// The keys the Scheduler emits (`scheduled_for`, `fired_at`, `mode`), with the next occurrence computed by a
+    /// throwaway Scheduler over the stored location, so the live one is never touched. `nil` when the config is
+    /// invalid or nothing is in reach.
+    private func scheduleSample(_ action: Action, in flow: Flow, system: RuntimeSystem, now: Date) async -> JSONValue? {
+        let scheduler = Scheduler(clock: clock, location: SettingsLocationProvider(database: system.database)) { _ in }
+        do {
+            try await scheduler.register(
+                flowID: flow.id, actionID: action.id, slug: action.slug, config: action.config, enabledAt: now
+            )
+        } catch {
+            return nil
+        }
+        guard let next = await scheduler.nextOccurrence(for: action.id) else { return nil }
+        let zone = ScheduleConfig(config: action.config)?.timeZone ?? .current
+        let style = Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: zone)
+        let text = JSONValue.string(next.formatted(style))
+        return [
+            "scheduled_for": text,
+            "fired_at": text,
+            "mode": .string(action.config["mode"]?.stringValue ?? ScheduleConfig.Mode.dailyAt.rawValue),
+        ]
+    }
+
+    /// The keys the webhook listener emits for a request to the configured path.
+    private static func webhookSample(_ config: [String: JSONValue], now: Date) -> JSONValue? {
+        guard let path = config["path"]?.stringValue, !path.isEmpty else { return nil }
+        return [
+            "method": "POST",
+            "path": .string("/hooks/" + path),
+            "headers": ["content-type": "application/json"],
+            "query": [:],
+            "body": ["example": true],
+            "received_at": .string(now.formatted(Date.ISO8601FormatStyle(timeZone: .gmt))),
+        ]
+    }
+}
