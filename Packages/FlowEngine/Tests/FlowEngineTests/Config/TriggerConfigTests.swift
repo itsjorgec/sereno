@@ -99,7 +99,10 @@ struct TriggerConfigTests {
     @Test("Device Event: declared output shape (PRD §7.1 T1 Emits)")
     func deviceEventShape() {
         let shape = DeviceEventConfig.declaredOutputShape
-        #expect(ConfigCheck.keys(shape) == ["device", "capability", "value", "previous_value", "changed_at"])
+        #expect(ConfigCheck.keys(shape) == [
+            "device", "capability", "capability_name", "value", "value_text", "previous_value",
+            "previous_value_text", "changed_at",
+        ])
         #expect(ConfigCheck.keys(shape["device"] ?? .null) == ["id", "name", "room", "type"])
     }
 

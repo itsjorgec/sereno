@@ -89,7 +89,7 @@ enum Filters {
             isEmpty(call.input) ? call.arguments[0] : call.input
         },
         "round": FilterSpec(arity: 0 ... 1, apply: round),
-        "format_date": FilterSpec(arity: 1 ... 1, apply: formatDate),
+        "format_date": FilterSpec(arity: 0 ... 1, apply: formatDate),
         "to_number": FilterSpec(arity: 0 ... 0, apply: toNumber),
         "to_string": FilterSpec(arity: 0 ... 0, acceptsNull: true) { .string(Operators.text(of: $0.input)) },
         "upper": FilterSpec(arity: 0 ... 0) { call throws(TemplateError) in try .string(call.string().uppercased()) },
@@ -148,10 +148,12 @@ enum Filters {
     }
 
     /// ISO-8601 text (fractional seconds and offset optional) or Unix seconds → text in the pattern, in the
-    /// `env.timezone` zone when the context names one (ADR 0022 §4). The `DateFormatter` is made per call:
-    /// it is not `Sendable`.
+    /// `env.timezone` zone when the context names one, else the current zone (ADR 0022 §4). With a pattern the
+    /// output is `en_US_POSIX`; without one it is the current locale's short date-time
+    /// (`Date.FormatStyle(date: .abbreviated, time: .shortened)`, "Oct 2, 2026 at 11:31 PM" in en_US; D-44).
+    /// The `DateFormatter` is made per call: it is not `Sendable`.
     static func formatDate(_ call: FilterCall) throws(TemplateError) -> JSONValue {
-        let pattern = try call.stringArgument("a date pattern string")
+        let pattern = try call.arguments.isEmpty ? nil : call.stringArgument("a date pattern string")
         let date: Date
         switch call.input {
         case let .number(seconds):
@@ -161,10 +163,15 @@ enum Filters {
         case .null, .bool, .array, .object:
             throw call.mismatch("an ISO-8601 string or Unix seconds")
         }
+        let timeZone = TimeZone(identifier: call.environment["timezone"]?.stringValue ?? "") ?? .current
+        guard let pattern else {
+            let style = Date.FormatStyle(date: .abbreviated, time: .shortened, locale: .current, timeZone: timeZone)
+            return .string(date.formatted(style))
+        }
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = pattern
-        formatter.timeZone = TimeZone(identifier: call.environment["timezone"]?.stringValue ?? "") ?? .current
+        formatter.timeZone = timeZone
         return .string(formatter.string(from: date))
     }
 
