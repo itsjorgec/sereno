@@ -49,13 +49,31 @@ struct DeviceFlowDraftTests {
     @Test func actionAndFlowShape() {
         let draft = DeviceFlowDraft(device: lamp, capability: .brightness, condition: .crossesAbove, valueText: "80")
         let flow = draft.applying(to: Flow(slug: "f", name: "F", enabled: false))
-        #expect(flow.actions.count == 1)
+        #expect(flow.actions.count == 2)
         #expect(flow.actions[0].type == .deviceEvent)
+        #expect(flow.actions[1].type == .notify)
+        #expect(flow.edges == [Edge(from: "device_event", to: "notify")])
         #expect(!flow.enabled)
         #expect(draft.flowName == "Living Room Lamp brightness crosses above 80")
     }
 
     @Test func defaultsToTheFirstCapability() {
         #expect(DeviceFlowDraft(device: DeviceFixtures.motion).capability == .motion)
+    }
+
+    @Test func notifyTemplatesUseTheReadablePayloadKeys() {
+        let flow = DeviceFlowDraft(device: lamp, capability: .onOff).applying(to: Flow(slug: "f", name: "F"))
+        let notify = flow.actions[1]
+        #expect(notify.config["title"] == .string("{{ trigger.device.name }} is now {{ trigger.value_text }}"))
+        #expect(notify.config["body"] == .string(
+            "Was {{ trigger.previous_value_text }} \u{00B7} {{ trigger.changed_at | format_date }}"
+        ))
+    }
+
+    @Test func notifyTemplatesAreFreeOfRawValueKeys() {
+        let notify = DeviceFlowDraft(device: lamp).notifyAction()
+        #expect(notify.config["title"] != nil)
+        #expect(!DeviceFlowDraft.notifyTitle.contains("trigger.value }}"))
+        #expect(!DeviceFlowDraft.notifyBody.contains("previous_value }}"))
     }
 }
