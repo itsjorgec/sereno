@@ -165,7 +165,8 @@ struct TemplateFilterTests {
         expectValues([("{{ 0 | format_date }}", expected(0, .current))], context: [:])
         // `Filters` reads `Locale.current` (no injection point), so the en_US wording is checked by shape:
         // abbreviated month, day, year, then the time in the user's 12- or 24-hour preference.
-        guard case let .success(.string(text)) = Fixture.run("{{ 0 | format_date }}", ["env": ["timezone": "UTC"]]) else {
+        guard case let .success(.string(text)) = Fixture.run("{{ 0 | format_date }}", ["env": ["timezone": "UTC"]])
+        else {
             Issue.record("format_date rendered no text")
             return
         }
