@@ -24,6 +24,12 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         case typedLiteral
     }
 
+    /// A computed line shown under the row in place of a static help line.
+    public enum Summary: Sendable, Hashable {
+        /// The readable schedule ("Weekdays at 07:00", ``ScheduleSummary``).
+        case schedule
+    }
+
     /// The config key written (`url`, `rules`, …).
     public var key: String
     /// The label in the 96 pt column or above a stacked control.
@@ -58,6 +64,10 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
     public var placeholder: String?
     /// Distinguishes two rows for one key shown in different modes (`body` as JSON or raw text).
     public var variant: String
+    /// The accepted range of a `.number` field, from the typed config (`debounce_ms` ≥ 0); shown as a warning.
+    public var range: NumberRange?
+    /// A computed line under the row (the schedule summary).
+    public var summary: Summary?
 
     public var id: String {
         variant.isEmpty ? key : key + ":" + variant
@@ -80,7 +90,9 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         allowsMultiple: Bool = false,
         relatedKeys: [String] = [],
         placeholder: String? = nil,
-        variant: String = ""
+        variant: String = "",
+        range: NumberRange? = nil,
+        summary: Summary? = nil
     ) {
         self.key = key
         self.label = label
@@ -88,7 +100,7 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         self.help = help
         self.defaultValue = defaultValue
         self.isRequired = isRequired
-        self.isTemplateCapable = isTemplateCapable || kind == .template
+        self.isTemplateCapable = isTemplateCapable || kind == .template || kind == .capabilityValue
         self.isMultiline = isMultiline
         self.visibility = visibility
         self.listOptions = listOptions
@@ -99,6 +111,8 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         self.relatedKeys = relatedKeys
         self.placeholder = placeholder
         self.variant = variant
+        self.range = range
+        self.summary = summary
     }
 
     /// Whether the label stacks above the control (D-15): JSON, rules and multi-line templates.

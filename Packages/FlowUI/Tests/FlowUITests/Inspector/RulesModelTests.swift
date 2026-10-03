@@ -58,7 +58,7 @@ struct RulesModelTests {
         let empty = await RulesModel.verdict(config: Self.config([RuleRow()]), context: Self.sample)
         #expect(empty.rules == [nil])
         #expect(empty.result == nil)
-        #expect(empty.summary == "Against the sample event: incomplete rules")
+        #expect(empty.summary == "Against the sample event: some rules are incomplete")
         #expect(await RulesModel.verdict(config: [:], context: Self.sample).summary
             == "Add a rule to evaluate against the sample event.")
     }

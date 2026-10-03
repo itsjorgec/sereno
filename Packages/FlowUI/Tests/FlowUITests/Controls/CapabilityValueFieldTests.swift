@@ -1,0 +1,124 @@
+// CapabilityValueFieldTests — the Device Action value control chosen by the capability's `valueKind`, and the JSON
+// each editor writes against the engine's DeviceActionConfig (D-47, task 7b.4).
+
+import DeviceKit
+import FlowEngine
+@testable import FlowUI
+import Testing
+
+@Suite("Controls — capability value field")
+struct CapabilityValueFieldTests {
+    typealias Model = CapabilityValueModel
+
+    @Test("booleans get a switch worded by the capability")
+    func boolean() {
+        #expect(Model.editor(for: .onOff, value: true) == .toggle(on: "On", off: "Off"))
+        #expect(Model.editor(for: .motion, value: nil) == .toggle(on: "Motion", off: "Clear"))
+    }
+
+    @Test("numbers get their unit and range")
+    func number() {
+        #expect(Model.editor(for: .brightness, value: 50)
+            == .number(unit: "%", range: NumberRange(minimum: 0, maximum: 100)))
+        #expect(Model.editor(for: .colorTemperature, value: nil) == .number(unit: "K", range: .atLeast(0)))
+        #expect(Model.editor(for: .temperature, value: nil) == .number(unit: "°C", range: nil))
+        #expect(Model.help(for: Model.editor(for: .brightness, value: 50)) == "From 0 to 100%.")
+    }
+
+    @Test("enumerations get a popup of names; lock offers commands only")
+    func enumeration() {
+        guard case let .choice(lock) = Model.editor(for: .lock, value: "secured") else {
+            Issue.record("expected a popup")
+            return
+        }
+        #expect(lock.map(\.value) == ["secured", "unsecured"])
+        #expect(lock.map(\.title) == ["Secured", "Unsecured"])
+        guard case let .choice(position) = Model.editor(for: .targetPosition, value: nil) else {
+            Issue.record("expected a popup")
+            return
+        }
+        #expect(position.map(\.value) == ["open", "closed"])
+        #expect(position.allSatisfy { !$0.title.isEmpty })
+    }
+
+    @Test("colour gets H/S/B fields; events and vendor characteristics get text")
+    func otherKinds() {
+        #expect(Model.editor(for: .colorHSB, value: nil) == .color)
+        #expect(Model.editor(for: .button, value: nil) == .text)
+        #expect(Model.editor(for: .custom("0000ABCD"), value: nil) == .text)
+        #expect(Model.help(for: .color) == "Hue 0–360°, saturation and brightness 0–100%.")
+    }
+
+    @Test("a template value, an unknown capability or the user's choice falls back to the template editor")
+    func templateFallback() {
+        #expect(Model.editor(for: .brightness, value: "{{ trigger.value }}") == .template)
+        #expect(Model.editor(for: nil, value: 50) == .template)
+        #expect(Model.editor(for: .brightness, value: 50, prefersTemplate: true) == .template)
+        #expect(Model.editor(for: .brightness, value: "50") != .template, "a plain string is not a template")
+        #expect(!Model.offersValueControl(for: nil))
+        #expect(Model.offersValueControl(for: .onOff))
+        #expect(Model.capability(in: ["capability": "color_hsb"]) == .colorHSB)
+        #expect(Model.capability(in: ["capability": "warp_drive"]) == nil)
+        #expect(Model.capability(in: [:]) == nil)
+    }
+
+    @Test("leaving the template editor starts from a valid value for the capability")
+    func startingValues() {
+        #expect(Model.startingValue(for: Model.valueEditor(for: .onOff)) == true)
+        #expect(Model.startingValue(for: Model.valueEditor(for: .brightness)) == 0)
+        #expect(Model.startingValue(for: Model.valueEditor(for: .lock)) == "secured")
+        #expect(Model.startingValue(for: Model.valueEditor(for: .colorHSB)) == ["h": 0, "s": 0, "b": 100])
+        #expect(Model.startingValue(for: Model.valueEditor(for: .temperature)) == nil)
+        #expect(Model.startingValue(for: .text) == nil)
+        for capability in Capability.standard where capability.isWritable {
+            if let start = Model.startingValue(for: Model.valueEditor(for: capability)) {
+                #expect(capability.validate(start), "\(capability.stringValue)")
+            }
+        }
+    }
+
+    @Test("colour components read and replace one at a time")
+    func colorCoding() {
+        let value: JSONValue = ["h": 210, "s": 80, "b": 100]
+        #expect(Model.components.map { Model.component($0.key, of: value) } == [210, 80, 100])
+        #expect(Model.component("h", of: nil) == nil)
+        #expect(Model.replacing("s", with: 40, in: value) == ["h": 210, "s": 40, "b": 100])
+        #expect(Model.replacing("h", with: 30, in: nil) == ["h": 30, "s": 0, "b": 100])
+        #expect(Model.replacing("b", with: nil, in: value) == ["h": 210, "s": 80, "b": 0])
+    }
+
+    @Test("each editor writes the JSON type DeviceActionConfig hands the executor", arguments: [
+        ("on_off", JSONValue.bool(false)),
+        ("brightness", JSONValue.number(72)),
+        ("lock", JSONValue.string("unsecured")),
+        ("color_hsb", CapabilityValueModel.color(hue: 210, saturation: 80, brightness: 100)),
+        ("target_position", JSONValue.string("open")),
+        ("color_temperature", JSONValue.number(2700)),
+    ])
+    func engineRoundTrip(capability: String, written: JSONValue) throws {
+        let config: [String: JSONValue] = [
+            "device_id": "homekit:lamp:light",
+            "capability": .string(capability),
+            "value": written,
+        ]
+        let decoded = try #require(DeviceActionConfig(config: config))
+        #expect(decoded.value == written)
+        let known = try #require(Capability(string: capability))
+        #expect(known.validate(written))
+        #expect(Model.editor(for: known, value: written) != .template)
+    }
+
+    @Test("the switch, number and popup read back what they wrote")
+    func readBack() {
+        #expect(Model.bool(true) && !Model.bool(nil) && !Model.bool("true"))
+        #expect(Model.number(72) == 72 && Model.number("72") == nil)
+        #expect(Model.choice("open") == "open" && Model.choice(3) == "")
+    }
+
+    @Test("the text and template editors keep typed literals (D-17)")
+    func literalText() {
+        for value: JSONValue in [true, 50, "pressed", "{{ trigger.value }}", ["h": 1, "s": 2, "b": 3]] {
+            #expect(InspectorFieldCoding.typedValue(InspectorFieldCoding.literalText(value)) == value, "\(value)")
+        }
+    }
+}

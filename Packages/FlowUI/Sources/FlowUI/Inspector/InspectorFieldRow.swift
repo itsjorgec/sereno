@@ -34,6 +34,14 @@ struct InspectorFieldRow: View {
             } else {
                 LabeledRow(field.label, message: message) { control }
             }
+            if let summary = summaryLine {
+                Text(summary)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, field.isStacked ? 0 : InspectorMetrics.controlInset)
+                    .accessibilityLabel("Summary: \(summary)")
+            }
             if let help {
                 Text(help)
                     .font(DesignTokens.Typography.subtitle)
@@ -61,7 +69,10 @@ struct InspectorFieldRow: View {
                 controller: environment.controllers.controller(for: field.id)
             )
         case let .number(unit):
-            NumberFieldControl(field.label, value: numberBinding, unit: unit)
+            NumberFieldControl(
+                field.label, value: numberBinding, unit: unit, placeholder: field.placeholder ?? "",
+                range: field.range
+            )
         case .boolean:
             HStack(spacing: DesignTokens.Spacing.sp2) {
                 SwitchControl(field.label, isOn: boolBinding)
@@ -100,14 +111,23 @@ struct InspectorFieldRow: View {
             )
         case .list:
             if field.listOptions.isEmpty {
-                ChipsControl(field.label, items: listBinding)
+                ChipsControl(field.label, items: listBinding, placeholder: field.placeholder ?? "Add…")
             } else {
                 ToggleChips(label: field.label, options: field.listOptions, selection: listBinding)
             }
         case .rules:
             RulesEditor(document: document, actionID: actionID, environment: environment)
         case .duration:
-            DurationControl(field.label, text: durationBinding)
+            DurationControl(field.label, text: durationBinding, placeholder: field.placeholder ?? "30s")
+        case .capabilityValue:
+            CapabilityValueField(label: field.label, capability: capability, value: valueBinding) {
+                InspectorTemplateField(
+                    label: field.label, text: textBinding, context: environment.context,
+                    placeholder: field.placeholder, isInvalid: message != nil,
+                    controller: environment.controllers.controller(for: field.id)
+                )
+            }
+            .id(capability?.stringValue ?? "")
         }
     }
 
@@ -116,14 +136,13 @@ struct InspectorFieldRow: View {
 
     // MARK: - Messages
 
-    /// The engine's first `invalid_config` finding on this row's keys (ADR 0027 §5: one validator).
+    /// The engine's first `invalid_config` finding on this row's keys (ADR 0027 §5: one validator), as a sentence.
     private var message: FieldMessage? {
         let keys = Set(field.writtenKeys)
         guard let issue = environment.configIssues.first(where: {
             keys.contains(InspectorFieldCoding.topLevelKey(of: $0.field))
         }) else { return nil }
-        let subject = issue.field == field.key ? field.label : issue.field
-        return .error(subject + " " + issue.message)
+        return .error(InspectorFieldMessages.text(path: issue.field, message: issue.message, field: field))
     }
 
     private var help: String? {
@@ -132,7 +151,31 @@ struct InspectorFieldRow: View {
                 (device.lastSeen.map { " since " + $0.formatted(date: .abbreviated, time: .shortened) }
                     ?? "")
         }
+        if field.kind == .capabilityValue {
+            let editor = CapabilityValueModel.editor(
+                for: capability,
+                value: InspectorFieldCoding.stored(field, in: config)
+            )
+            return CapabilityValueModel.help(for: editor) ?? field.help
+        }
         return field.help
+    }
+
+    /// The computed line under the row (the schedule summary); an invalid schedule shows no summary because the
+    /// row already shows the engine's message.
+    private var summaryLine: String? {
+        switch field.summary {
+        case .schedule:
+            guard case let .text(text)? = ScheduleSummary.make(config) else { return nil }
+            return text
+        case nil:
+            return nil
+        }
+    }
+
+    /// The capability chosen in this action's config (Device Action value control).
+    private var capability: Capability? {
+        CapabilityValueModel.capability(in: config)
     }
 
     // MARK: - Bindings
@@ -159,6 +202,17 @@ struct InspectorFieldRow: View {
         Binding(
             get: { InspectorFieldCoding.effective(field, in: config)?.boolValue ?? false },
             set: { write([field.key: .bool($0)]) }
+        )
+    }
+
+    private var valueBinding: Binding<JSONValue?> {
+        Binding(
+            get: { InspectorFieldCoding.stored(field, in: config) },
+            set: { value in
+                var edits: [String: JSONValue?] = [:]
+                edits[field.key] = .some(value)
+                write(edits)
+            }
         )
     }
 
@@ -231,10 +285,10 @@ struct ToggleChips: View {
                         ? selection.filter { $0.caseInsensitiveCompare(option.value) != .orderedSame }
                         : selection + [option.value]
                 } label: {
-                    Chip(option.label, style: isOn ? .accent : .neutral)
+                    Chip(option.title, style: isOn ? .accent : .neutral)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(label) \(option.label)")
+                .accessibilityLabel("\(label) \(option.title)")
                 .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }

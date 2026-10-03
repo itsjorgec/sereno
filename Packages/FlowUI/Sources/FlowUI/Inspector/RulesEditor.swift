@@ -63,10 +63,17 @@ struct RulesEditor: View {
                             write(next, path: "rules[\(index)].operator")
                         }
                     ),
-                    items: RulesModel.operators.map { PopupItem($0, title: $0) },
+                    items: SelectControl.popupItems(RulesModel.operatorOptions),
                     accessibilityLabel: "Rule \(index + 1) operator"
                 )
-                .frame(width: LabeledRow<EmptyView>.labelWidth)
+                .frame(width: Self.operatorWidth)
+                if let raw = RulesModel.operatorOptions.first(where: { $0.value == row.operator })?.secondary {
+                    Text(raw)
+                        .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                        .foregroundStyle(DesignTokens.Colors.textTertiary)
+                        .fixedSize()
+                        .accessibilityLabel("Stored as \(raw)")
+                }
                 if row.showsRightSide {
                     side(index, \.right, label: "Rule \(index + 1) right side")
                 } else {
@@ -74,7 +81,7 @@ struct RulesEditor: View {
                         .font(DesignTokens.Typography.body)
                         .foregroundStyle(DesignTokens.Colors.textTertiary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel("No right side for \(row.operator)")
+                        .accessibilityLabel("No right side for \(RulesModel.title(ofRaw: row.operator))")
                 }
             }
         }
@@ -125,13 +132,16 @@ struct RulesEditor: View {
                 .foregroundStyle(verdict.result == nil ? DesignTokens.Colors.textSecondary
                     : verdict.result == true ? DesignTokens.Colors.success : DesignTokens.Colors.danger)
             if verdict.result != nil {
-                Text("· match \(verdict.match.rawValue)")
+                Text("· " + verdict.matchNote)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
             }
         }
         .font(DesignTokens.Typography.subtitle)
         .accessibilityElement(children: .combine)
     }
+
+    /// Wide enough for "is not equal to" in the popup.
+    static let operatorWidth: CGFloat = 132
 
     private func write(_ rows: [RuleRow], path: String) {
         document.setConfig(actionID, field: path, ["rules": RulesModel.value(of: rows)])

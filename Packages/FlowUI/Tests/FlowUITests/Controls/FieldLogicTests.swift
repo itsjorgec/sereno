@@ -203,15 +203,15 @@ struct DeviceListingTests {
 
 @Suite("FieldKind")
 struct FieldKindTests {
-    let select = FieldKind.select([.init(value: "GET", label: "GET"), .init(value: "post", label: "POST")])
+    let select = FieldKind.select([.init(value: "GET", title: "GET"), .init(value: "post", title: "POST")])
 
     @Test func optionLookups() {
-        #expect(select.label(forValue: "post") == "POST")
-        #expect(select.label(forValue: "nope") == nil)
+        #expect(select.title(forValue: "post") == "POST")
+        #expect(select.title(forValue: "nope") == nil)
         #expect(select.hasOption(value: "GET"))
         #expect(!select.hasOption(value: "PUT"))
         #expect(FieldKind.text.options.isEmpty)
-        #expect(FieldKind.text.label(forValue: "x") == nil)
+        #expect(FieldKind.text.title(forValue: "x") == nil)
     }
 
     @Test func unitAccessor() {
@@ -228,7 +228,7 @@ struct FieldKindTests {
     }
 
     @Test func optionIdentity() {
-        #expect(FieldKind.Option("a").label == "a")
+        #expect(FieldKind.Option("a").title == "a")
         #expect(FieldKind.Option("a").id == "a")
     }
 }

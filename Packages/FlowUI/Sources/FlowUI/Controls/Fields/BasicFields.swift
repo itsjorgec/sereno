@@ -35,19 +35,25 @@ public struct TextFieldControl: View {
     }
 }
 
-/// number → a numeric field with a unit suffix; invalid text shows an inline error and leaves the value alone.
+/// number → a numeric field with a unit suffix; invalid text shows an inline error and leaves the value alone, a
+/// number outside `range` is kept and warned about (the engine judges it, ADR 0027 §5).
 public struct NumberFieldControl: View {
     @Binding private var value: Double?
     private let label: String
     private let unit: String?
     private let placeholder: String
+    private let range: NumberRange?
     @State private var text: String
 
-    public init(_ label: String, value: Binding<Double?>, unit: String? = nil, placeholder: String = "") {
+    public init(
+        _ label: String, value: Binding<Double?>, unit: String? = nil, placeholder: String = "",
+        range: NumberRange? = nil
+    ) {
         self.label = label
         _value = value
         self.unit = unit
         self.placeholder = placeholder
+        self.range = range
         _text = State(initialValue: value.wrappedValue.map(FieldValueCoding.numberText) ?? "")
     }
 
@@ -56,7 +62,16 @@ public struct NumberFieldControl: View {
     }
 
     private var message: FieldMessage? {
-        parse == .invalid ? .error("Enter a number.") : nil
+        NumberFieldControl.message(for: parse, range: range, unit: unit)
+    }
+
+    /// "Enter a number." for text that does not parse; the range warning for a number outside `range`.
+    static func message(for parse: FieldValueCoding.NumberParse, range: NumberRange?, unit: String?) -> FieldMessage? {
+        switch parse {
+        case .invalid: .error("Enter a number.")
+        case let .value(number): range?.problem(for: number, unit: unit).map(FieldMessage.warning)
+        case .empty: nil
+        }
     }
 
     public var body: some View {
@@ -117,7 +132,8 @@ public struct SwitchControl: View {
     }
 }
 
-/// select → a popup button over `options`. A stored value that is not an option shows a warning.
+/// select → a popup button over the options' titles, with the selected option's raw value as secondary monospace
+/// text when it differs from the title (D-47). A stored value that is not an option shows a warning.
 public struct SelectControl: View {
     @Binding private var selection: String
     private let label: String
@@ -140,19 +156,38 @@ public struct SelectControl: View {
         !selection.isEmpty && !options.contains { $0.value == selection }
     }
 
+    private var secondary: String? {
+        options.first { $0.value == selection }?.secondary
+    }
+
+    /// The popup rows: one per option, titled by name.
+    static func popupItems(_ options: [FieldKind.Option]) -> [PopupItem<String>] {
+        options.map { PopupItem($0.value, title: $0.title) }
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            PopupButton(
-                selection: Binding<String?>(
-                    get: { selection.isEmpty ? nil : selection },
-                    set: { selection = $0 ?? "" }
-                ),
-                items: options.map { PopupItem($0.value, title: $0.label) },
-                placeholder: placeholder,
-                accessibilityLabel: label
-            )
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                PopupButton(
+                    selection: Binding<String?>(
+                        get: { selection.isEmpty ? nil : selection },
+                        set: { selection = $0 ?? "" }
+                    ),
+                    items: Self.popupItems(options),
+                    placeholder: placeholder,
+                    accessibilityLabel: label
+                )
+                if let secondary {
+                    Text(secondary)
+                        .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                        .foregroundStyle(DesignTokens.Colors.textTertiary)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .accessibilityLabel("Stored as \(secondary)")
+                }
+            }
             if unknown {
-                FieldMessageView(message: .warning("\u{201C}\(selection)\u{201D} is not an available option."))
+                FieldMessageView(message: .warning("\u{201C}\(selection)\u{201D} is not one of the options."))
             }
         }
     }
@@ -196,9 +231,24 @@ public struct TemplateFieldPlaceholder: View {
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
                 LabeledRow("Name") { TextFieldControl("Name", text: $text) }
                 LabeledRow("Timeout") { NumberFieldControl("Timeout", value: $number, unit: "s") }
+                LabeledRow("Brightness") {
+                    NumberFieldControl(
+                        "Brightness",
+                        value: $number,
+                        unit: "%",
+                        range: NumberRange(minimum: 0, maximum: 50)
+                    )
+                }
                 LabeledRow("Enabled") { SwitchControl("Enabled", isOn: $flag) }
                 LabeledRow("Method") {
                     SelectControl("Method", options: ["GET", "POST"].map(FieldKind.Option.init), selection: $choice)
+                }
+                LabeledRow("Respond") {
+                    SelectControl(
+                        "Respond",
+                        options: [FieldKind.Option(value: "202 immediately", title: "Right away")],
+                        selection: .constant("202 immediately")
+                    )
                 }
                 StackedRow("Body") { TemplateFieldPlaceholder("Body", text: $template) }
                 LabeledRow("Bad") {
