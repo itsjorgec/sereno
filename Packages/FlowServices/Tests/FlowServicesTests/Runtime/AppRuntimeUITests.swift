@@ -358,14 +358,14 @@ struct AppRuntimeUITests {
         await harness.runtime.stop()
     }
 
-    @Test("testAction of an action no run recorded falls back to the predecessor's declared shape")
-    func testDeclaredShape() async throws {
+    @Test("testAction of an action no run recorded uses a live sample of the trigger (D-45)")
+    func testLiveSample() async throws {
         let harness = try await started()
         let flow = try await harness.save(labFlow())
         let result = try await harness.runtime.testAction(flowID: flow.id, actionID: id(flow, "calc"))
-        #expect(result.inputSource == .declaredShape)
-        #expect(result.inputUsed["declared_shape"] == true)
-        #expect(result.inputUsed["capability"] == "string")
+        #expect(result.inputSource == .liveSample)
+        #expect(result.inputUsed["live_sample"] == true)
+        #expect(result.inputUsed["capability"] == "temperature")
         #expect(result.error == nil)
         #expect(try await harness.runs(of: flow.id).isEmpty)
         await harness.runtime.stop()
