@@ -14,7 +14,7 @@
 	     stay sandbox-READY (no writes outside the app container except
 	     user-chosen export paths via security-scoped bookmarks, no shelling
 	     out, URLSession-only networking, future local listeners bound to
-	     loopback on a random port). That readiness is what keeps a Mac App
+	     loopback on fixed ports, ADR 0020). That readiness is what keeps a Mac App
 	     Store build a configuration change rather than a rewrite (PRD §15,
 	     phase 3). ADR 0018 tracks it; turn the sandbox on there, not here. -->
 </dict>

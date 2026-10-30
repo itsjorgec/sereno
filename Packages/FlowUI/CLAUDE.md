@@ -91,7 +91,8 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
 - ⌘F needs an open Flow and yields to the sidebar search when focused (D-05); ⌘K and ⌘⇧F work without one.
 - Template fields always use the stacked label (D-48); JSON and rules rows too (D-15).
 - Undo is snapshot-based and coalesces typing within 500 ms; do not add per-edit inverse commands.
-- Docs are ahead of code for D-52: the tray still uses `toolTip` (PLAN 7c.5 is pending).
+- The tray shows the D-52 hover card (`Canvas/Tray/TrayHoverCard.swift`, schedule in `TrayHoverSchedule`); only
+  the ⌘K Add Action rows still use a system `.help` tooltip.
 
 ## Read next
 

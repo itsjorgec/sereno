@@ -85,7 +85,9 @@ dropped frames while panning, hit-test p99 under 1 ms, first paint of 100 nodes 
 - Dimmed nodes in a run overlay are by design (D-23, `CanvasRunStyle.dimmedOpacity`), not a bug.
 - Pointer scroll and pinch zoom around the cursor; rates live in `CanvasNavigationMath`, tested in
   `CanvasPointerMathTests`.
-- The tray still uses a system tooltip; D-52 (hover card) is specified but not built (PLAN 7c.5).
+- The tray hover card (D-52) is driven by one `UIHoverGestureRecognizer` on the whole rail; the pure
+  `TrayHoverSchedule` decides show/hide and `CanvasContainerView` hosts the SwiftUI card. Keep the card
+  non-interactive so it never blocks a drag.
 
 ## Read next
 

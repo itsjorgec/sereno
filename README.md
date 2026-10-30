@@ -254,10 +254,10 @@ Sereno/
 │                       Config/*.xcconfig, Local.xcconfig.example    never committed)
 ├── Packages/        — FlowEngine, FlowStore, DeviceKit,        — exists (six local SPM
 │                       FlowFormat, FlowServices, FlowUI             packages)
-├── Fixtures/        — sample Flows, perf fixture,              — not yet (Phase 1)
-│                       HomeKit simulator snapshots
-├── scripts/         — bootstrap.sh, build-app.sh, lint          — exists (setup + build +
-│                                                                   mockup lint/screenshot)
+├── Fixtures/        — sample Flows, runner and perf fixtures,   — exists
+│                       device snapshots for the simulator
+├── scripts/         — bootstrap, build-app, check-imports,       — exists (each has a header;
+│                       coverage-gate, perf-canvas, mockup tools       see scripts/CLAUDE.md)
 └── .github/         — CI, issue/PR templates, labels            — landing in this slice
 ```
 
