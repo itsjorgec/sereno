@@ -1,5 +1,5 @@
 // RunsDrawerView (#21) — the runs & events drawer (DESIGN §9, mockup 03): header with the scope and close, then
-// three panes Runs (300 pt) · Steps (260 pt) · Event (flexible) separated by D-28 resize handles. ⌘J and the
+// three panes Runs (300 pt) · Steps (260 pt) · Event (flexible) separated by D-28 resize handles. ⌘3 and the
 // drawer's own height handle belong to the shell.
 
 import FlowEngine

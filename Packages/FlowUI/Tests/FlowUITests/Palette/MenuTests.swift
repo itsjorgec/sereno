@@ -10,7 +10,7 @@ struct MenuModelTests {
     /// The shortcuts DESIGN §7 gives to commands a menu item can carry.
     static let expected: [(MenuCommand, String)] = [
         (.commandPalette, "⌘K"), (.newFlow, "⌘N"), (.save, "⌘S"), (.runFlow, "⌘R"), (.testAction, "⌘⇧R"),
-        (.toggleEnabled, "⌘E"), (.toggleDrawer, "⌘J"), (.toggleSidebar, "⌘1"), (.toggleInspector, "⌘2"),
+        (.toggleEnabled, "⌘E"), (.toggleDrawer, "⌘3"), (.toggleSidebar, "⌘1"), (.toggleInspector, "⌘2"),
         (.findInFlow, "⌘F"), (.findAcrossFlows, "⌘⇧F"), (.rename, "⌘L"), (.duplicate, "⌘D"),
         (.zoomIn, "⌘+"), (.zoomOut, "⌘−"), (.fit, "⌘0"), (.actualSize, "⌘⇧0"), (.autoLayout, "⇧⌥L"),
         (.importFlow, "⌘⇧I"), (.exportFlow, "⌘⇧E"), (.settings, "⌘,"),

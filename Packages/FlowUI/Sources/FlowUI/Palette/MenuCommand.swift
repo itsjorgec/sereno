@@ -132,7 +132,7 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .findAcrossFlows: KeyShortcut("f", [.command, .shift])
         case .toggleSidebar: KeyShortcut("1")
         case .toggleInspector: KeyShortcut("2")
-        case .toggleDrawer: KeyShortcut("j")
+        case .toggleDrawer: KeyShortcut("3")
         case .zoomIn: KeyShortcut("=", glyph: "+")
         case .zoomOut: KeyShortcut("-", glyph: "−")
         case .fit: KeyShortcut("0")

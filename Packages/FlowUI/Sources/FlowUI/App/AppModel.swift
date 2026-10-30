@@ -369,7 +369,7 @@ public final class AppModel {
         layout.inspectorCollapsed.toggle()
     }
 
-    /// ⌘J: toggles the drawer, scoped to the open Flow.
+    /// ⌘3: toggles the drawer, scoped to the open Flow.
     public func toggleDrawer() {
         if !layout.drawerOpen {
             drawerScope = .openFlow

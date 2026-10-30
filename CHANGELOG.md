@@ -19,6 +19,8 @@ once it has a first release.
 
 ### Changed — Phase 1 slice 7c
 
+- The runs drawer toggles on ⌘3, next to ⌘1 (sidebar) and ⌘2 (inspector); ⌘J is gone (D-55).
+- The tray hover card appears the moment the pointer enters a tile (D-53); system tooltips use a 250 ms delay.
 - Every template field uses the stacked label, so Notify's Title and Body share one left edge (D-48).
 - The inspector footer resizes as one block from above "Test this action" while a result shows; the height is
   remembered as `ui.inspector.footerHeight` (D-50).

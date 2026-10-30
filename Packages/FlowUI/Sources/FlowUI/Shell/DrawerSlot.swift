@@ -1,4 +1,4 @@
-// DrawerSlot — the runs & events drawer's place (DESIGN §9, #21; ⌘J, the Runs sidebar row opens it in
+// DrawerSlot — the runs & events drawer's place (DESIGN §9, #21; ⌘3, the Runs sidebar row opens it in
 // all-Flows mode per D-26). The drawer itself is `RunsDrawerView` (task 6.8).
 
 import SwiftUI

@@ -13,7 +13,7 @@ public struct PaneLayout: Sendable, Hashable {
     public var sidebarCollapsed = false
     /// ⌘2.
     public var inspectorCollapsed = false
-    /// ⌘J; closed by default (DESIGN §9).
+    /// ⌘3; closed by default (DESIGN §9).
     public var drawerOpen = false
 
     public init() {}

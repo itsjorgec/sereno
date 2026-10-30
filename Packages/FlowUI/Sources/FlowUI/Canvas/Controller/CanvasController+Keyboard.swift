@@ -1,5 +1,5 @@
 // CanvasController+Keyboard — the canvas part of the DESIGN §7 keyboard map. ⌘C/⌘X/⌘V/⌘A route through the
-// standard edit actions (`copy(_:)` …) so the Edit menu and the canvas agree; ⌘Z/⌘K/⌘R/⌘J/⌘1/⌘2 belong to the
+// standard edit actions (`copy(_:)` …) so the Edit menu and the canvas agree; ⌘Z/⌘K/⌘R/⌘1/⌘2/⌘3 belong to the
 // shell (task 6.1) and the menu bar (6.13).
 
 #if canImport(UIKit)

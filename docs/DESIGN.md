@@ -55,7 +55,7 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 
 Pane limits (PRD §11.1 "all panes remember size per window"): sidebar 200–360 pt, inspector 300–560 pt, runs
 drawer 160 pt to 60% of the window height, device detail panel 320–520 pt. Panes are resized by dragging their
-inner edge (6 pt hit area, `col-resize`/`row-resize` cursor), double-click resets the default, and ⌘1 / ⌘2 / ⌘J
+inner edge (6 pt hit area, `col-resize`/`row-resize` cursor), double-click resets the default, and ⌘1 / ⌘2 / ⌘3
 collapse them entirely. Sizes persist per window.
 
 ### 2.3 Motion
@@ -220,7 +220,7 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). Addit
 | ⌘R | Run Flow now | | ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌘⇧R | Test selected action with last event | | ⌫ / ⇧⌫ | Delete, reconnect through / keep gap |
 | ⌘E | Enable/disable selected | | ↑↓←→ / ⇧ | Nudge 1 pt / 10 pt |
-| ⌘J | Toggle runs drawer | | ⌘+ / ⌘− | Zoom in / out |
+| ⌘3 | Toggle runs drawer | | ⌘+ / ⌘− | Zoom in / out |
 | ⌘1 / ⌘2 | Toggle sidebar / inspector | | ⌘0 / ⌘⇧0 | Fit to screen / 100% |
 | ⌘F / ⌘⇧F | Find in Flow / across Flows | | ⇧⌥L | Auto-layout |
 | ⌘L | Rename selected node | | Space+drag | Pan |
@@ -295,7 +295,7 @@ Validated in `mockups/02-inspector-autocomplete.html`.
 
 Validated in `mockups/03-run-and-events.html`.
 
-- **Drawer:** bottom, default 260 pt, resizable by dragging its top edge, ⌘J toggles, height remembered. Three
+- **Drawer:** bottom, default 260 pt, resizable by dragging its top edge, ⌘3 toggles, height remembered. Three
   panes: Runs (300 pt) · Steps (260 pt) · Event (flexible).
 - **Run row:** status glyph (✓ success `success`, ✕ error `danger`, spinner running `accent`, ⚠ aborted
   `warning`), primary line = start time ("7:42 PM", "Yesterday 10:10 PM", "Sep 15, 10:03 PM"), secondary line =
