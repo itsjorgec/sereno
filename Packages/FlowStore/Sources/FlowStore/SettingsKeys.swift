@@ -13,6 +13,16 @@ public enum SettingsKey {
     /// Run payloads are pruned oldest-first above this many bytes (PRD §9.1).
     /// Default ``SettingsDefault/retentionMaxBytes``.
     public static let retentionMaxBytes = "retention.max_bytes"
+    /// Whether device events are recorded into the device log (ADR 0030). Default ``SettingsDefault/deviceLogEnabled``.
+    public static let deviceLogEnabled = "device_log.enabled"
+    /// Device log rows older than this many days are pruned (ADR 0030 §4).
+    /// Default ``SettingsDefault/deviceLogRetentionDays``.
+    public static let deviceLogRetentionDays = "device_log.retention_days"
+    /// Device log rows are pruned oldest-first above this many bytes (ADR 0030 §4).
+    /// Default ``SettingsDefault/deviceLogMaxBytes``.
+    public static let deviceLogMaxBytes = "device_log.max_bytes"
+    /// Capability names the recorder does not log, a JSON array of strings (ADR 0030 §4). Default empty.
+    public static let deviceLogExcludedCapabilities = "device_log.excluded_capabilities"
     /// Home latitude in degrees, for sunrise/sunset schedules (ADR 0024). No default.
     public static let latitude = "location.latitude"
     /// Home longitude in degrees, for sunrise/sunset schedules (ADR 0024). No default.
@@ -27,6 +37,14 @@ public enum SettingsDefault {
     public static let retentionDays = 30
     /// PRD §9.1: 500 MB, read as 500 MiB (524 288 000 bytes).
     public static let retentionMaxBytes = 500 * 1024 * 1024
+    /// ADR 0030: the device log records by default.
+    public static let deviceLogEnabled = true
+    /// ADR 0030 §4, PRD §9.1: 30 days.
+    public static let deviceLogRetentionDays = 30
+    /// ADR 0030 §4 as accepted (2026-10-30): 512 MiB.
+    public static let deviceLogMaxBytes = 512 * 1024 * 1024
+    /// ADR 0030 §4: no capability is excluded.
+    public static let deviceLogExcludedCapabilities: [String] = []
 }
 
 public extension AppDatabase {
@@ -57,6 +75,30 @@ public extension AppDatabase {
     /// ``SettingsKey/retentionMaxBytes``: a whole number ≥ 1, else the default.
     func retentionMaxBytes() async throws -> Int {
         try await positiveInt(SettingsKey.retentionMaxBytes) ?? SettingsDefault.retentionMaxBytes
+    }
+
+    /// ``SettingsKey/deviceLogEnabled``: a boolean, else the default.
+    func deviceLogEnabled() async throws -> Bool {
+        try await setting(SettingsKey.deviceLogEnabled)?.boolValue ?? SettingsDefault.deviceLogEnabled
+    }
+
+    /// ``SettingsKey/deviceLogRetentionDays``: a whole number ≥ 1, else the default.
+    func deviceLogRetentionDays() async throws -> Int {
+        try await positiveInt(SettingsKey.deviceLogRetentionDays) ?? SettingsDefault.deviceLogRetentionDays
+    }
+
+    /// ``SettingsKey/deviceLogMaxBytes``: a whole number ≥ 1, else the default.
+    func deviceLogMaxBytes() async throws -> Int {
+        try await positiveInt(SettingsKey.deviceLogMaxBytes) ?? SettingsDefault.deviceLogMaxBytes
+    }
+
+    /// ``SettingsKey/deviceLogExcludedCapabilities``: the strings of a stored array (other elements are
+    /// ignored), else the default.
+    func deviceLogExcludedCapabilities() async throws -> [String] {
+        guard let array = try await setting(SettingsKey.deviceLogExcludedCapabilities)?.arrayValue else {
+            return SettingsDefault.deviceLogExcludedCapabilities
+        }
+        return array.compactMap(\.stringValue)
     }
 
     /// The home coordinates for solar schedules (ADR 0024), or `nil` unless both keys hold numbers in range

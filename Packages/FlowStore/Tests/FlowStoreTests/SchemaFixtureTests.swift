@@ -22,13 +22,13 @@ struct SchemaFixtureTests {
         return queue
     }
 
-    @Test("a freshly migrated database matches the committed schema-v4.sql dump")
+    @Test("a freshly migrated database matches the committed schema-v5.sql dump")
     func schemaMatchesFixture() async throws {
         let database = try AppDatabase.inMemory()
         let dump = try await database.read { db in
             try SchemaMigrator.canonicalSchemaDump(db)
         }
-        #expect(try dump == (Self.fixture("schema-v4")), "Schema drifted from the fixture. If intended, update it.")
+        #expect(try dump == (Self.fixture("schema-v5")), "Schema drifted from the fixture. If intended, update it.")
     }
 
     @Test("a database migrated up to v001 still matches the frozen schema-v1.sql dump")
@@ -55,11 +55,11 @@ struct SchemaFixtureTests {
 
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 4)
+        #expect(try await database.schemaVersion() == 5)
         let dump = try await database.read { db in
             try SchemaMigrator.canonicalSchemaDump(db)
         }
-        #expect(try dump == (Self.fixture("schema-v4")))
+        #expect(try dump == (Self.fixture("schema-v5")))
 
         #expect(try await CredentialRepository(database: database).all().map(\.name) == ["legacy"])
         let execution = try await database.read { db -> [String?] in
@@ -90,8 +90,8 @@ struct SchemaFixtureTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 4)
-        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v4")))
+        #expect(try await database.schemaVersion() == 5)
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v5")))
         let record = try #require(await CredentialRepository(database: database).credential(named: "owm_key"))
         #expect(record.keychainRef == Data([1, 2]))
         #expect(record.kind == .custom)

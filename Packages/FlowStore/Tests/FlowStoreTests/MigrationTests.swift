@@ -2,10 +2,10 @@
 import GRDB
 import Testing
 
-@Suite("Migrations v001 through v003")
+@Suite("Migrations v001 through v005")
 struct MigrationTests {
     /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them and v003 to
-    /// `credentials`.
+    /// `credentials`; v005 to `devices_cache` and `device_state_log`.
     static let expectedTables: [(name: String, columns: [String])] = [
         ("flows", [
             "id", "slug", "name", "description", "enabled", "version", "created_at", "updated_at", "tags",
@@ -25,9 +25,9 @@ struct MigrationTests {
             "attempt", "parent_execution_id", "port", "action_slug", "action_type",
         ]),
         ("devices_cache", [
-            "id", "backend", "name", "room", "type", "capabilities", "last_seen", "reachable",
+            "id", "backend", "name", "room", "type", "capabilities", "last_seen", "reachable", "removed_at",
         ]),
-        ("device_state_log", ["id", "device_id", "capability", "value", "observed_at"]),
+        ("device_state_log", ["id", "device_id", "capability", "value", "observed_at", "previous", "kind"]),
         ("credentials", ["name", "keychain_ref", "kind", "created_at", "last_used_at", "note"]),
         ("settings", ["key", "value"]),
     ]
@@ -66,6 +66,7 @@ struct MigrationTests {
         #expect(names == [
             "idx_action_executions_run_id_started_at",
             "idx_device_state_log_device_id_observed_at",
+            "idx_device_state_log_observed_at",
             "idx_edges_flow_id",
             "idx_edges_from_action_id",
             "idx_edges_to_action_id",
@@ -135,6 +136,7 @@ struct MigrationTests {
             "v002_run_tree",
             "v003_credential_metadata",
             "v004_user_table_metadata",
+            "v005_device_log",
         ])
     }
 }
