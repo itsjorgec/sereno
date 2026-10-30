@@ -86,6 +86,7 @@ struct DataGrid: View {
                     density: model.grid.density,
                     isExpanded: model.expandedCells.contains(key),
                     showsCopy: hoveredRow == index,
+                    truncation: model.isBuiltIn && column.name == "device" ? .middle : .tail,
                     onToggleExpand: {
                         if model.expandedCells.contains(key) {
                             model.expandedCells.remove(key)
@@ -148,19 +149,21 @@ struct DataGrid: View {
             let keys = DataFormat.promotableKeys(
                 in: [object["data"] ?? .null], existing: Set(model.columns.map(\.name))
             )
-            if !keys.isEmpty {
+            if !keys.isEmpty, !model.isBuiltIn {
                 Menu("Promote to Column") {
                     ForEach(keys, id: \.self) { key in
                         Button(key) { promote(key) }
                     }
                 }
             }
-            Divider()
-            Button("Delete Rows…", role: .destructive) {
-                if !model.selection.contains(rowID) {
-                    model.selection = [rowID]
+            if !model.isBuiltIn {
+                Divider()
+                Button("Delete Rows…", role: .destructive) {
+                    if !model.selection.contains(rowID) {
+                        model.selection = [rowID]
+                    }
+                    model.sheet = .deleteRows
                 }
-                model.sheet = .deleteRows
             }
         }
     }
@@ -180,7 +183,9 @@ struct DataGrid: View {
         let total = content.columns.reduce(0) { $0 + width($1) }
         let message = model.isQueryMode
             ? (model.queryResult == nil ? "Run a query (⌘↩) to see results." : "The query returned no rows.")
-            : (model.grid.query.isUnfiltered ? "This table has no rows yet." : "No rows match the filters.")
+            : (model.grid.query.isUnfiltered
+                ? (model.isBuiltIn ? "No device events recorded yet." : "This table has no rows yet.") :
+                "No rows match the filters.")
         return Text(message)
             .font(DesignTokens.Typography.body)
             .foregroundStyle(DesignTokens.Colors.textTertiary)
@@ -299,6 +304,8 @@ struct DataGridCell: View {
     let density: DataDensity
     let isExpanded: Bool
     let showsCopy: Bool
+    /// Middle for a built-in's device name, so a long id keeps both ends (D-57).
+    var truncation: Text.TruncationMode = .tail
     var onToggleExpand: () -> Void
 
     var body: some View {
@@ -311,7 +318,7 @@ struct DataGridCell: View {
                     .foregroundStyle(value.isNull ? DesignTokens.Colors.textTertiary : DesignTokens.Colors.textPrimary)
                     .monospacedDigit()
                     .lineLimit(1)
-                    .truncationMode(.tail)
+                    .truncationMode(truncation)
                     .frame(maxWidth: .infinity, alignment: column.isNumeric ? .trailing : .leading)
                     .textSelection(.enabled)
             }

@@ -32,6 +32,23 @@ struct AdvancedPane: View {
                     SettingsNote(text: note)
                 }
             }
+            SettingsGroup(title: "Device event log") {
+                LabeledRow("Record device events") {
+                    SwitchControl("Record device events", isOn: $settings.deviceLog.enabled)
+                }
+                LabeledRow("Keep events", message: settings.deviceLog.daysMessage.map { .error($0) }) {
+                    unitField("Keep events", text: $settings.deviceLog.daysText, unit: "days")
+                }
+                LabeledRow("Size cap", message: settings.deviceLog.megabytesMessage.map { .error($0) }) {
+                    unitField("Device log size cap", text: $settings.deviceLog.megabytesText, unit: "MB")
+                }
+                LabeledRow("Excluded capabilities", message: settings.deviceLog.excludedMessage.map { .error($0) }) {
+                    TextFieldControl("Excluded capabilities", text: $settings.deviceLog.excludedText)
+                }
+                SettingsNote(
+                    text: "Capabilities never recorded, for chatty meters, e.g. power. Saved with the button below."
+                )
+            }
             SettingsGroup(title: "Engine") {
                 LabeledRow("Max concurrent", message: settings.retention.concurrentMessage.map { .error($0) }) {
                     unitField("Max concurrent runs", text: $settings.retention.concurrentText, unit: "runs")
@@ -114,7 +131,15 @@ struct ExportGroup: View {
 #Preview("Advanced") {
     let model = ShellPreview.model()
     AdvancedPane(model: model, settings: SettingsModel(runtime: model.runtime))
-        .frame(width: 600, height: 640)
+        .frame(width: 600, height: 760)
+        .preferredColorScheme(.light)
+}
+
+#Preview("Advanced (dark)") {
+    let model = ShellPreview.model()
+    AdvancedPane(model: model, settings: SettingsModel(runtime: model.runtime))
+        .frame(width: 600, height: 760)
+        .preferredColorScheme(.dark)
 }
 
 #Preview("Export group") {

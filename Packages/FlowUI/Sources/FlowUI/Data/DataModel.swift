@@ -113,8 +113,12 @@ final class DataModel {
     var importPreview: ImportPreview?
     var importTableName = ""
 
-    @ObservationIgnored private var tables: UserTables?
-    @ObservationIgnored private let runtime: AppRuntime?
+    /// Device-log stats for the "Built-in" row; `nil` until loaded (tests set it).
+    var deviceLogStats: DeviceLogStats?
+
+    @ObservationIgnored var tables: UserTables?
+    @ObservationIgnored var deviceLog: DeviceLogRepository?
+    @ObservationIgnored let runtime: AppRuntime?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored let now: @MainActor () -> Date
     @ObservationIgnored private var eventTask: Task<Void, Never>?
@@ -129,11 +133,13 @@ final class DataModel {
     init(
         runtime: AppRuntime?,
         tables: UserTables? = nil,
+        deviceLog: DeviceLogRepository? = nil,
         defaults: UserDefaults = .standard,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.runtime = runtime
         self.tables = tables
+        self.deviceLog = deviceLog
         self.defaults = defaults
         self.now = now
         history = defaults.stringArray(forKey: Keys.history) ?? []
@@ -153,6 +159,9 @@ final class DataModel {
             }
         }
         isAvailable = tables != nil
+        if deviceLog == nil, let runtime {
+            deviceLog = await runtime.deviceLog
+        }
         await reloadOverview()
         if let runtime, eventTask == nil {
             let stream = runtime.events()
@@ -202,6 +211,7 @@ final class DataModel {
         guard let tables else { return }
         do {
             summaries = try await tables.overview()
+            await reloadDeviceLogStats()
             await rebuildSchema()
         } catch {
             fail(error, doing: "load the tables")
@@ -257,12 +267,9 @@ final class DataModel {
     }
 
     var openSummary: UserTableSummary? {
-        summaries.first { $0.name == openTable }
+        isBuiltIn ? builtInSummaries.first { $0.name == openTable } : summaries.first { $0.name == openTable }
     }
 
-    // MARK: - Table
-
-    /// Opens a table in the grid (`nil` returns to the overview), resetting filters, sort, selection and paging.
     func open(_ table: String?) async {
         guard table != openTable else { return }
         openTable = table
@@ -272,6 +279,9 @@ final class DataModel {
         grid = GridState()
         grid.density = density
         grid.pageSize = pageSize
+        if BuiltInTable.isBuiltIn(table) {
+            grid.hidden = BuiltInTable.hiddenByDefault
+        }
         selection = []
         expandedCells = []
         page = nil
@@ -285,10 +295,12 @@ final class DataModel {
     func reloadPage() async {
         guard let tables, let openTable else { return }
         do {
-            let page = try await tables.rows(
-                in: openTable, query: grid.query, page: PageRequest(offset: grid.offset, limit: grid.pageSize),
-                now: now()
-            )
+            let request = PageRequest(offset: grid.offset, limit: grid.pageSize)
+            let page = if isBuiltIn {
+                try await builtInPage(of: openTable, tables: tables, query: grid.query, page: request)
+            } else {
+                try await tables.rows(in: openTable, query: grid.query, page: request, now: now())
+            }
             columns = page.columns
             grid.adopt(page.columns.map(GridColumn.init))
             if page.rows.isEmpty, page.matchingCount > 0, grid.pageIndex > 0 {
@@ -408,7 +420,7 @@ final class DataModel {
     // MARK: - Writes
 
     func deleteSelectedRows() async {
-        guard let tables, let openTable, !selection.isEmpty else { return }
+        guard let tables, let openTable, !selection.isEmpty, !isBuiltIn else { return }
         do {
             try await tables.deleteRows(ids: Array(selection), in: openTable)
             selection = []
@@ -426,7 +438,7 @@ final class DataModel {
     }
 
     func renameTable(_ name: String, to newName: String) async throws {
-        guard let tables else { return }
+        guard let tables, !BuiltInTable.isBuiltIn(name) else { return }
         try await tables.renameTable(name, to: newName)
         if openTable == name {
             openTable = newName
@@ -436,7 +448,7 @@ final class DataModel {
     }
 
     func dropTable(_ name: String) async throws {
-        guard let tables else { return }
+        guard let tables, !BuiltInTable.isBuiltIn(name) else { return }
         try await tables.dropTable(name)
         if openTable == name {
             await open(nil)
@@ -445,7 +457,7 @@ final class DataModel {
     }
 
     func promote(_ key: String, type: ColumnType) async throws {
-        guard let tables, let openTable else { return }
+        guard let tables, let openTable, !isBuiltIn else { return }
         try await tables.promoteColumn(key, type: type, in: openTable)
         await reloadPage()
         await reloadOverview()
@@ -455,9 +467,13 @@ final class DataModel {
     func export(table: String, format: DataExportFormat, filtered: Bool) async throws -> (Data, String) {
         guard let tables else { throw CocoaError(.fileWriteUnknown) }
         let query = filtered && table == openTable ? grid.query : nil
-        let text = switch format {
-        case .csv: try await tables.exportCSV(table: table, query: query, now: now())
-        case .json: try await tables.exportJSON(table: table, query: query, now: now())
+        let text: String = if BuiltInTable.isBuiltIn(table) {
+            try await exportBuiltIn(table, format: format, query: query ?? RowQuery(), tables: tables)
+        } else {
+            switch format {
+            case .csv: try await tables.exportCSV(table: table, query: query, now: now())
+            case .json: try await tables.exportJSON(table: table, query: query, now: now())
+            }
         }
         let name = DataFormat.exportFilename(table: table, format: format, filtered: query != nil, now: now())
         return (Data(text.utf8), name)
@@ -466,37 +482,12 @@ final class DataModel {
     // MARK: - Import
 
     /// Reads a picked file into a preview; `.json` by extension or a leading `[`/`{`, else CSV.
-    func prepareImport(data: Data, filename: String) throws {
-        let text = String(bytes: data, encoding: .utf8) ?? ""
-        let trimmed = text.drop { $0.isWhitespace || $0 == "\u{FEFF}" }
-        let isJSON = filename.lowercased().hasSuffix(".json") || trimmed.first == "[" || trimmed.first == "{"
-        importPreview = try isJSON ? ImportPreview.json(text) : ImportPreview.csv(text)
-        importTableName = DataFormat.tableName(fromFilename: filename)
-    }
-
-    /// The import target already exists: rows are appended and no columns are added.
-    var importAppends: Bool {
-        summaries.contains { $0.name == importTableName }
-    }
-
-    func commitImport() async throws -> ImportResult? {
-        guard let tables, let preview = importPreview else { return nil }
-        let result = try await tables.importRows(into: importTableName, preview: preview)
-        importPreview = nil
-        await reloadOverview()
-        if openTable == importTableName {
-            await reloadPage()
-        }
-        return result
-    }
-
-    // MARK: - Query mode
-
     func setQueryMode(_ on: Bool) {
         isQueryMode = on
         selection = []
         if on, queryText.isEmpty, let openTable {
-            queryText = "SELECT * FROM \(UserTables.tableNamePrefix)\(openTable) LIMIT 100"
+            let source = isBuiltIn ? openTable : UserTables.tableNamePrefix + openTable
+            queryText = "SELECT * FROM \(source) LIMIT 100"
         }
     }
 
@@ -535,6 +526,13 @@ final class DataModel {
             schema.append(SQLSchemaTable(
                 name: summary.name, rowCount: summary.info.rowCount, columns: columns.map(GridColumn.init)
             ))
+        }
+        if let stats = deviceLogStats {
+            schema += BuiltInTable.all.map { name in
+                SQLSchemaTable(
+                    name: name, rowCount: stats.rows, columns: BuiltInTable.viewColumns(of: name)
+                )
+            }
         }
         autocomplete.schema = schema
     }

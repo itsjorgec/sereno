@@ -15,6 +15,10 @@ final class SettingsModel {
     @ObservationIgnored private let tester: any NotificationTesting
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored let timeZone: TimeZone
+    /// Where the device-log keys are read and written; `nil` means the runtime's open database (tests inject one).
+    @ObservationIgnored private let databaseOverride: AppDatabase?
+    /// Tells the recorder the device-log keys changed; the runtime's by default, a spy in tests.
+    @ObservationIgnored private let deviceLogChanged: @MainActor () async -> Void
 
     // General › Location
     var location = LocationForm()
@@ -35,6 +39,7 @@ final class SettingsModel {
 
     // Advanced
     var retention = RetentionForm()
+    var deviceLog = DeviceLogForm()
     private(set) var payloadBytes: Int?
     private(set) var pruneNote: String?
     private(set) var advancedNote: String?
@@ -44,9 +49,13 @@ final class SettingsModel {
         locationProvider: (any LocationProvider)? = nil,
         tester: (any NotificationTesting)? = nil,
         timeZone: TimeZone = .current,
+        database: AppDatabase? = nil,
+        deviceLogChanged: (@MainActor () async -> Void)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.runtime = runtime
+        databaseOverride = database
+        self.deviceLogChanged = deviceLogChanged ?? { await runtime.deviceLogSettingsChanged() }
         #if canImport(CoreLocation)
             self.locationProvider = locationProvider ?? CoreLocationProvider()
         #else
@@ -199,10 +208,45 @@ final class SettingsModel {
         let concurrent = await (try? runtime.maxConcurrentRuns()) ?? 4
         retention = RetentionForm(days: days, maxBytes: bytes, concurrent: concurrent)
         payloadBytes = try? await runtime.payloadBytes()
+        await loadDeviceLog()
+    }
+
+    /// The database the device-log keys live in (ADR 0030 §6); `nil` while the runtime is stopped.
+    private func settingsDatabase() async -> AppDatabase? {
+        if let databaseOverride {
+            return databaseOverride
+        }
+        return await runtime.database
+    }
+
+    func loadDeviceLog() async {
+        guard let database = await settingsDatabase() else { return }
+        let enabled = await (try? database.deviceLogEnabled()) ?? SettingsDefault.deviceLogEnabled
+        let days = await (try? database.deviceLogRetentionDays()) ?? SettingsDefault.deviceLogRetentionDays
+        let bytes = await (try? database.deviceLogMaxBytes()) ?? SettingsDefault.deviceLogMaxBytes
+        let excluded = await (try? database.deviceLogExcludedCapabilities()) ?? []
+        deviceLog = DeviceLogForm(enabled: enabled, days: days, maxBytes: bytes, excluded: excluded)
+    }
+
+    func saveDeviceLog() async throws {
+        guard let database = await settingsDatabase() else { return }
+        guard let days = deviceLog.days, let bytes = deviceLog.maxBytes, let excluded = deviceLog.excluded else {
+            return
+        }
+        try await database.setSetting(SettingsKey.deviceLogEnabled, to: .bool(deviceLog.enabled))
+        try await database.setSetting(SettingsKey.deviceLogRetentionDays, to: .number(Double(days)))
+        try await database.setSetting(SettingsKey.deviceLogMaxBytes, to: .number(Double(bytes)))
+        try await database.setSetting(
+            SettingsKey.deviceLogExcludedCapabilities,
+            to: .array(excluded.map(JSONValue.string))
+        )
+        await deviceLogChanged()
     }
 
     func saveAdvanced() async {
-        guard let days = retention.days, let bytes = retention.maxBytes, let concurrent = retention.concurrent else {
+        guard let days = retention.days, let bytes = retention.maxBytes, let concurrent = retention.concurrent,
+              deviceLog.isValid
+        else {
             advancedNote = "Fix the highlighted fields first."
             return
         }
@@ -210,6 +254,7 @@ final class SettingsModel {
             try await runtime.setRetentionDays(days)
             try await runtime.setRetentionMaxBytes(bytes)
             try await runtime.setMaxConcurrentRuns(concurrent)
+            try await saveDeviceLog()
             advancedNote = "Saved. Max concurrent runs takes effect on restart."
         } catch {
             advancedNote = "Could not save these settings."
@@ -230,5 +275,75 @@ final class SettingsModel {
         let runs = result.runsDeleted == 1 ? "1 run" : "\(result.runsDeleted) runs"
         let left = ByteText.string(result.remainingPayloadBytes)
         return "Deleted \(runs) (\(result.executionsDeleted) executions). \(left) left."
+    }
+}
+
+/// Settings › Advanced › Device event log (ADR 0030 §6, D-57): the four `device_log.*` keys as text fields.
+struct DeviceLogForm: Sendable, Hashable {
+    static let bytesPerMegabyte = RetentionForm.bytesPerMegabyte
+
+    var enabled = SettingsDefault.deviceLogEnabled
+    var daysText = String(SettingsDefault.deviceLogRetentionDays)
+    var megabytesText = String(SettingsDefault.deviceLogMaxBytes / bytesPerMegabyte)
+    /// Comma-separated capability slugs.
+    var excludedText = ""
+
+    init(
+        enabled: Bool = SettingsDefault.deviceLogEnabled,
+        days: Int = SettingsDefault.deviceLogRetentionDays,
+        maxBytes: Int = SettingsDefault.deviceLogMaxBytes,
+        excluded: [String] = SettingsDefault.deviceLogExcludedCapabilities
+    ) {
+        self.enabled = enabled
+        daysText = String(days)
+        megabytesText = String(max(1, maxBytes / Self.bytesPerMegabyte))
+        excludedText = excluded.joined(separator: ", ")
+    }
+
+    private static func positive(_ text: String) -> Int? {
+        Int(text.trimmingCharacters(in: .whitespaces)).flatMap { $0 >= 1 ? $0 : nil }
+    }
+
+    var days: Int? {
+        Self.positive(daysText)
+    }
+
+    var maxBytes: Int? {
+        guard let megabytes = Self.positive(megabytesText),
+              megabytes <= Int.max / Self.bytesPerMegabyte else { return nil }
+        return megabytes * Self.bytesPerMegabyte
+    }
+
+    /// The slugs, trimmed, lower-cased, de-duplicated, in first-seen order; `nil` when one is not a slug.
+    var excluded: [String]? {
+        var seen: Set<String> = []
+        var result: [String] = []
+        for part in excludedText.split(separator: ",", omittingEmptySubsequences: true) {
+            let slug = part.trimmingCharacters(in: .whitespaces).lowercased()
+            guard !slug.isEmpty else { continue }
+            guard slug.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }) else {
+                return nil
+            }
+            if seen.insert(slug).inserted {
+                result.append(slug)
+            }
+        }
+        return result
+    }
+
+    var daysMessage: String? {
+        days == nil ? "Enter a whole number of days, 1 or more." : nil
+    }
+
+    var megabytesMessage: String? {
+        maxBytes == nil ? "Enter a whole number of megabytes, 1 or more." : nil
+    }
+
+    var excludedMessage: String? {
+        excluded == nil ? "Use capability names such as power, separated by commas." : nil
+    }
+
+    var isValid: Bool {
+        days != nil && maxBytes != nil && excluded != nil
     }
 }

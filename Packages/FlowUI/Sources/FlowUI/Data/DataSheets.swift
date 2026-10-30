@@ -393,7 +393,7 @@ struct DataRowDetailSheet: View {
             HStack {
                 Text("Row \(rowID)")
                     .font(DesignTokens.Typography.panelTitle)
-                Text(model.openTable ?? "")
+                Text(model.openTable.map(model.title(of:)) ?? "")
                     .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
                 Spacer()

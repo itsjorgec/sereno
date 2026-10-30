@@ -1,3 +1,4 @@
+import FlowEngine
 import FlowServices
 import FlowStore
 @testable import FlowUI
@@ -303,5 +304,88 @@ struct HomeKitPaneTextTests {
         #expect(HomeKitPaneText.stateText(.notAuthorized) == "Not authorized")
         #expect(HomeKitPaneText.stateText(.connected) == "Connected")
         #expect(HomeKitPaneText.lastEvent(nil) == "No events yet")
+    }
+}
+
+struct DeviceLogFormTests {
+    @Test func defaultsMatchTheSettingsDefaults() {
+        let form = DeviceLogForm()
+        #expect(form.enabled)
+        #expect(form.days == 30)
+        #expect(form.maxBytes == 512 * 1_048_576)
+        #expect(form.megabytesText == "512")
+        #expect(form.excluded == [])
+        #expect(form.isValid)
+    }
+
+    @Test func rejectsNonPositiveAndOverflowingNumbers() {
+        var form = DeviceLogForm()
+        form.daysText = "0"
+        form.megabytesText = String(Int.max)
+        #expect(form.days == nil && form.maxBytes == nil)
+        #expect(form.daysMessage != nil && form.megabytesMessage != nil)
+        #expect(!form.isValid)
+        form.daysText = "abc"
+        #expect(form.days == nil)
+    }
+
+    @Test func excludedCapabilitiesAreNormalisedAndValidated() {
+        var form = DeviceLogForm()
+        form.excludedText = " Power, energy ,,power,color_temperature "
+        #expect(form.excluded == ["power", "energy", "color_temperature"])
+        form.excludedText = "power; energy"
+        #expect(form.excluded == nil)
+        #expect(form.excludedMessage != nil)
+        #expect(!form.isValid)
+    }
+}
+
+@MainActor
+struct DeviceLogSettingsRoundTripTests {
+    @Test func fourKeysRoundTripThroughTheStore() async throws {
+        let database = try AppDatabase.inMemory()
+        let model = SettingsModel(runtime: ShellPreview.runtime(), database: database)
+        await model.loadDeviceLog()
+        #expect(model.deviceLog == DeviceLogForm())
+
+        model.deviceLog.enabled = false
+        model.deviceLog.daysText = "14"
+        model.deviceLog.megabytesText = "64"
+        model.deviceLog.excludedText = "power, energy"
+        try await model.saveDeviceLog()
+
+        #expect(try await database.deviceLogEnabled() == false)
+        #expect(try await database.deviceLogRetentionDays() == 14)
+        #expect(try await database.deviceLogMaxBytes() == 64 * 1_048_576)
+        #expect(try await database.deviceLogExcludedCapabilities() == ["power", "energy"])
+        #expect(try await database.setting("device_log.excluded_capabilities") == .array(["power", "energy"]))
+
+        let reloaded = SettingsModel(runtime: ShellPreview.runtime(), database: database)
+        await reloaded.loadDeviceLog()
+        #expect(reloaded.deviceLog.enabled == false)
+        #expect(reloaded.deviceLog.daysText == "14")
+        #expect(reloaded.deviceLog.megabytesText == "64")
+        #expect(reloaded.deviceLog.excludedText == "power, energy")
+    }
+
+    @Test func saveTellsTheRecorderToReload() async throws {
+        let database = try AppDatabase.inMemory()
+        var calls = 0
+        let model = SettingsModel(
+            runtime: ShellPreview.runtime(), database: database, deviceLogChanged: { calls += 1 }
+        )
+        try await model.saveDeviceLog()
+        #expect(calls == 1)
+        model.deviceLog.daysText = "0"
+        try await model.saveDeviceLog()
+        #expect(calls == 1, "an invalid form writes nothing and notifies no one")
+    }
+
+    @Test func invalidFormWritesNothing() async throws {
+        let database = try AppDatabase.inMemory()
+        let model = SettingsModel(runtime: ShellPreview.runtime(), database: database)
+        model.deviceLog.daysText = "0"
+        try await model.saveDeviceLog()
+        #expect(try await database.setting("device_log.retention_days") == nil)
     }
 }

@@ -19,9 +19,14 @@ public struct SQLSchemaTable: Sendable, Hashable {
         self.columns = columns
     }
 
-    /// `user_<name>`, what SQL names it.
+    /// A built-in view (`builtin_device_events`) is named as itself; a user table is `user_<name>`.
+    public var isBuiltIn: Bool {
+        UserTables.builtinViews.contains(name)
+    }
+
+    /// What SQL names the table.
     public var physicalName: String {
-        UserTables.tableNamePrefix + name
+        isBuiltIn ? name : UserTables.tableNamePrefix + name
     }
 }
 
@@ -345,7 +350,8 @@ public enum SQLAutocomplete {
     public static func header(for context: SQLCompletionContext) -> String {
         switch context.kind {
         case .table: "Tables"
-        case let .column(tables, _, _) where tables.count == 1: "Columns · user_\(tables[0])"
+        case let .column(tables, _, _) where tables.count == 1:
+            "Columns · \(UserTables.builtinViews.contains(tables[0]) ? tables[0] : "user_" + tables[0])"
         case .column: "Columns"
         case .comparison: "Operators"
         case .keyword, .none: "Keywords & functions"

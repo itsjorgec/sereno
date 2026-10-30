@@ -49,6 +49,7 @@ struct DataView: View {
             }
         }
         .task { await model.start() }
+        .task { await model.keepStatsFresh() }
         .onDisappear { model.stop() }
         .onChange(of: flows, initial: true) { _, flows in model.updateWriters(flows: flows) }
     }
@@ -109,7 +110,7 @@ struct DataKeyCommands: View {
                     model.sheet = .rowDetail(id)
                 }
             }
-            key("Delete Rows", .delete, [], enabled: idle && rows > 0) { model.sheet = .deleteRows }
+            key("Delete Rows", .delete, [], enabled: idle && rows > 0 && !model.isBuiltIn) { model.sheet = .deleteRows }
             key("Select All Rows", "a", enabled: idle && !model.isQueryMode) {
                 model.selection = Set(model.page?.rows.map(\.id) ?? [])
             }

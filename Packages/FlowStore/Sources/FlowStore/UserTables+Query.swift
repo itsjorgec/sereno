@@ -543,6 +543,19 @@ extension UserTables {
 
 // MARK: - Query mode
 
+/// A value bound to a `?` in a query-mode statement; GRDB stays inside FlowStore.
+public enum QueryArgument: Sendable, Hashable {
+    case text(String)
+    case number(Double)
+
+    var databaseValue: DatabaseValue {
+        switch self {
+        case let .text(text): text.databaseValue
+        case let .number(number): number.databaseValue
+        }
+    }
+}
+
 /// The result of a query-mode statement (DESIGN §10 "Query mode").
 public struct QueryResult: Sendable, Hashable {
     /// A result column and the type inferred from its first non-null value.
@@ -614,14 +627,28 @@ public extension UserTables {
     /// `pragma_*`/`dbstat` table-valued functions are refused; and it runs inside `Database.readOnly`
     /// (`PRAGMA query_only = 1`), on a pool's read-only reader connection when the database is a file.
     func query(sql: String, limit: Int = UserTables.defaultQueryLimit) async throws -> QueryResult {
+        try await query(sql: sql, arguments: [], limit: limit)
+    }
+
+    /// ``query(sql:limit:)`` with `?` placeholders bound from `arguments`, in order. Values reach SQLite only
+    /// this way; callers never splice user text into `sql`.
+    func query(
+        sql: String, arguments: [QueryArgument], limit: Int = UserTables.defaultQueryLimit
+    ) async throws -> QueryResult {
         let limit = min(max(1, limit), Self.defaultQueryLimit)
         return try await database.read { db in
-            try db.readOnly { try UserTables.query(sql: sql, limit: limit, db: db) }
+            try db.readOnly { try UserTables.query(sql: sql, arguments: arguments, limit: limit, db: db) }
         }
     }
 }
 
 extension UserTables {
+    /// The read-only views the Data tab's "Built-in" group shows (D-57).
+    public static let builtinViews = ["builtin_device_events"]
+
+    /// The tables behind ``builtinViews``; a query on a view reports these in its region.
+    static let builtinViewTables = ["device_state_log", "devices_cache"]
+
     /// Eponymous virtual tables that expose engine data or schema; `json_each`/`json_tree` stay allowed.
     static let forbiddenFunctionTables = [
         "sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema", "sqlite_sequence",
@@ -631,7 +658,9 @@ extension UserTables {
         "pragma_module_list", "pragma_pragma_list", "pragma_compile_options", "pragma_collation_list",
     ]
 
-    static func query(sql: String, limit: Int, db: Database) throws -> QueryResult {
+    static func query(
+        sql: String, arguments: [QueryArgument] = [], limit: Int, db: Database
+    ) throws -> QueryResult {
         let start = ContinuousClock.now
         let keyword = leadingKeyword(of: sql)
         guard let keyword else { throw QueryError(kind: .empty, message: "Type a SELECT query.") }
@@ -651,6 +680,11 @@ extension UserTables {
             throw QueryError(kind: .notReadOnly, message: "Only read-only SELECT queries can run here.")
         }
         try checkTables(read: statement.databaseRegion, db: db)
+        do {
+            try statement.setArguments(StatementArguments(arguments.map(\.databaseValue)))
+        } catch {
+            throw QueryError(kind: .sqlite, message: "The query takes a different number of values than it was given.")
+        }
         var rows: [[JSONValue]] = []
         var truncated = false
         do {
@@ -673,23 +707,29 @@ extension UserTables {
         )
     }
 
-    /// Refuses a statement that reads any table other than a `user_*` one.
+    /// Refuses a statement that reads any table other than a `user_*` one or the tables behind a built-in view.
+    ///
+    /// GRDB's `DatabaseRegion` reports the tables a view reads, never the view, so the allowlist names the two
+    /// tables behind `builtin_device_events` (D-57) as well as the views themselves.
     static func checkTables(read region: DatabaseRegion, db: Database) throws {
         guard !region.isFullDatabase else {
-            throw QueryError(kind: .forbiddenTable("*"), message: "Queries can read only user tables (user_*).")
+            throw QueryError(kind: .forbiddenTable("*"), message: forbiddenTableMessage)
         }
+        let admitted = Set(builtinViews + builtinViewTables)
         let engineTables = try String.fetchAll(db, sql: """
         SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'user\\_%' ESCAPE '\\'
-        """)
+        """).filter { !admitted.contains($0) }
         for name in engineTables + forbiddenFunctionTables
             where region.isModified(byEventsOfKind: .delete(tableName: name))
         {
             throw QueryError(
                 kind: .forbiddenTable(name),
-                message: "Queries can read only user tables (user_*); “\(name)” is not one."
+                message: "\(Self.forbiddenTableMessage.dropLast()); “\(name)” is not one."
             )
         }
     }
+
+    static let forbiddenTableMessage = "Queries can read only user tables (user_*) and the built-in views."
 
     /// The first keyword after whitespace and `--`/`/* */` comments, upper-cased; `nil` when there is none.
     static func leadingKeyword(of sql: String) -> String? {
