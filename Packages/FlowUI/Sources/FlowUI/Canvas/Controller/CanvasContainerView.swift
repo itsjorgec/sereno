@@ -5,6 +5,7 @@
 
 #if canImport(UIKit)
     import FlowEngine
+    import SwiftUI
     import UIKit
 
     @MainActor
@@ -38,6 +39,9 @@
         private var pointerLocation: CGPoint?
         /// A space+drag pan is in progress (closed hand).
         private var isGrabbing = false
+        private var hoverSchedule = TrayHoverSchedule()
+        private var hoverTimer: Task<Void, Never>?
+        private var hoverCard: UIHostingController<TrayHoverCardOverlay>?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -56,6 +60,7 @@
             canvasArea.accessibilityLabel = "Flow canvas"
             addSubview(canvasArea)
             addSubview(tray)
+            tray.onHover = { [weak self] event in self?.handleTrayHover(event) }
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             for layer in [guidesLayer, previewLayer, marqueeLayer] {
@@ -198,6 +203,8 @@
             super.didMoveToWindow()
             if window != nil {
                 becomeFirstResponder()
+            } else {
+                handleTrayHover(.exited)
             }
         }
 
@@ -237,6 +244,9 @@
 
         /// Key commands and menu items with shortcut hints land here; the property list is the command's tag.
         @objc func performCanvasCommand(_ sender: UIKeyCommand) {
+            if sender.input == UIKeyCommand.inputEscape {
+                handleTrayHover(.escape)
+            }
             controller?.performKeyCommand(sender)
         }
 
@@ -253,6 +263,89 @@
                 return controller?.canDeleteSelection ?? false
             }
             return super.canPerformAction(action, withSender: sender)
+        }
+    }
+
+    // MARK: - Tray hover card (D-52)
+
+    extension CanvasContainerView {
+        /// Runs `TrayHoverSchedule`'s commands: the 250 ms timer and the card overlay.
+        func handleTrayHover(_ event: TrayHoverSchedule.Event) {
+            for command in hoverSchedule.handle(event) {
+                switch command {
+                case let .schedule(delay):
+                    hoverTimer?.cancel()
+                    hoverTimer = Task { [weak self] in
+                        try? await Task.sleep(for: delay)
+                        guard !Task.isCancelled else { return }
+                        self?.handleTrayHover(.timerFired)
+                    }
+                case .cancelTimer:
+                    hoverTimer?.cancel()
+                    hoverTimer = nil
+                case let .show(type, frame):
+                    showHoverCard(type, beside: frame)
+                case .hide:
+                    hideHoverCard()
+                }
+            }
+        }
+
+        /// Places the card 8 pt right of the rail, centred on the tile and kept inside the container; fades it
+        /// in over `motion.fast` the first time, switches content in place while it already shows.
+        private func showHoverCard(_ type: ActionType, beside tile: CGRect) {
+            let host = hoverCardHost()
+            let wasShowing = !host.view.isHidden
+            host.rootView = TrayHoverCardOverlay(type: type)
+            let margin = TrayHoverCardOverlay.margin
+            let size = host.sizeThatFits(in: CGSize(
+                width: TrayHoverCard.width + 2 * margin,
+                height: .greatestFiniteMagnitude
+            ))
+            let cardHeight = size.height - 2 * margin
+            let inset = DesignTokens.Spacing.sp2
+            let centred = tile.midY - cardHeight / 2
+            let y = max(inset, min(centred, bounds.height - cardHeight - inset))
+            let x = tray.frame.maxX + DesignTokens.Spacing.sp2
+            UIView.performWithoutAnimation {
+                host.view.frame = CGRect(x: x - margin, y: y - margin, width: size.width, height: size.height)
+                host.view.layoutIfNeeded()
+            }
+            bringSubviewToFront(host.view)
+            guard !wasShowing else { return }
+            host.view.alpha = 0
+            host.view.isHidden = false
+            UIView.animate(
+                withDuration: DesignTokens.Motion.fast,
+                delay: 0,
+                options: [.curveEaseOut, .allowUserInteraction, .beginFromCurrentState]
+            ) {
+                host.view.alpha = 1
+            }
+        }
+
+        /// Hides the card at once (no fade), so a click or drag never waits on it.
+        private func hideHoverCard() {
+            guard let view = hoverCard?.view else { return }
+            view.layer.removeAllAnimations()
+            view.alpha = 0
+            view.isHidden = true
+        }
+
+        private func hoverCardHost() -> UIHostingController<TrayHoverCardOverlay> {
+            if let hoverCard {
+                return hoverCard
+            }
+            let host = UIHostingController(rootView: TrayHoverCardOverlay(type: .notify))
+            host.sizingOptions = [.intrinsicContentSize]
+            host.safeAreaRegions = []
+            host.view.backgroundColor = .clear
+            host.view.isUserInteractionEnabled = false
+            host.view.accessibilityElementsHidden = true
+            host.view.isHidden = true
+            addSubview(host.view)
+            hoverCard = host
+            return host
         }
     }
 

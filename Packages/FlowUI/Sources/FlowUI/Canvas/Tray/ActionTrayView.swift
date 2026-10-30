@@ -1,6 +1,6 @@
 // ActionTrayView — the 44 pt left rail of the 11 action types grouped by category (DESIGN §5 "Add", §12
 // #11; the mockup's `buildTray`): click adds at the viewport centre (D-10 cascade is the host's), drag drops
-// on the canvas at the cursor.
+// on the canvas at the cursor. Hovering reports to the host, which shows the D-52 hover card.
 
 #if canImport(UIKit)
     import FlowEngine
@@ -11,10 +11,19 @@
         static let width: CGFloat = 44
         static let itemSize: CGFloat = 30
 
+        typealias HoverEvent = TrayHoverSchedule.Event
+
         /// A click on an item.
         var onAdd: ((ActionType) -> Void)?
+        /// Pointer enter/move/exit over the tiles, clicks and drag starts, for the hover card (D-52). Tile
+        /// frames are in the superview's coordinates.
+        var onHover: ((HoverEvent) -> Void)?
 
         private var buttons: [ActionType: UIButton] = [:]
+        /// The tile under the pointer, drawn with the category hairline.
+        private var highlighted: ActionType?
+        /// The tile last reported through `onHover`; kept while the pointer crosses the gaps between tiles.
+        private var reported: ActionType?
         private var separators: [UIView] = []
         private let border = UIView()
 
@@ -39,6 +48,7 @@
             accessibilityLabel = "Action tray"
             border.backgroundColor = CanvasPalette.border
             addSubview(border)
+            addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hoverChanged(_:))))
             for (index, group) in Self.groups.enumerated() {
                 for type in group {
                     let button = makeButton(type)
@@ -69,11 +79,11 @@
             button.layer.cornerRadius = DesignTokens.Radius.control
             button.layer.borderWidth = 1
             button.layer.borderColor = UIColor.clear.cgColor
-            let hover = UIHoverGestureRecognizer(target: self, action: #selector(hoverChanged(_:)))
-            button.addGestureRecognizer(hover)
-            button.toolTip = CommandPalette.tooltip(for: type)
             button.accessibilityLabel = "Add \(type.label)"
-            button.addAction(UIAction { [weak self] _ in self?.onAdd?(type) }, for: .primaryActionTriggered)
+            button.addAction(UIAction { [weak self] _ in
+                self?.onHover?(.clicked)
+                self?.onAdd?(type)
+            }, for: .primaryActionTriggered)
             let drag = UIDragInteraction(delegate: self)
             drag.isEnabled = true
             button.addInteraction(drag)
@@ -81,12 +91,52 @@
             return button
         }
 
+        /// One recognizer on the whole rail, so moving between tiles is a `moved`, not an exit and an enter.
         @objc private func hoverChanged(_ gesture: UIHoverGestureRecognizer) {
-            guard let button = gesture.view as? UIButton,
-                  ActionType.allCases.indices.contains(button.tag) else { return }
-            let tint = CanvasPalette.category(ActionType.allCases[button.tag].category)
-            let hovering = gesture.state == .began || gesture.state == .changed
-            button.layer.borderColor = (hovering ? tint : .clear).resolvedColor(with: traitCollection).cgColor
+            guard gesture.state == .began || gesture.state == .changed else {
+                setHighlighted(nil)
+                report(nil)
+                return
+            }
+            let location = gesture.location(in: self)
+            let tile = buttons.first { $0.value.frame.contains(location) }?.key
+            setHighlighted(tile)
+            if let tile {
+                report(tile)
+            } else if !tileBand.contains(location.y) {
+                report(nil)
+            }
+        }
+
+        /// The vertical span from the first tile's top to the last tile's bottom: gaps inside it keep the card.
+        private var tileBand: ClosedRange<CGFloat> {
+            let frames = buttons.values.map(\.frame)
+            guard let top = frames.map(\.minY).min(), let bottom = frames.map(\.maxY).max() else { return 0 ... 0 }
+            return top ... bottom
+        }
+
+        private func report(_ tile: ActionType?) {
+            guard tile != reported else { return }
+            let previous = reported
+            reported = tile
+            guard let tile, let button = buttons[tile] else {
+                onHover?(.exited)
+                return
+            }
+            let frame = button.convert(button.bounds, to: superview ?? self)
+            onHover?(previous == nil ? .entered(tile, frame) : .moved(tile, frame))
+        }
+
+        private func setHighlighted(_ tile: ActionType?) {
+            guard tile != highlighted else { return }
+            if let highlighted {
+                buttons[highlighted]?.layer.borderColor = UIColor.clear.cgColor
+            }
+            highlighted = tile
+            if let tile {
+                let tint = CanvasPalette.category(tile.category)
+                buttons[tile]?.layer.borderColor = tint.resolvedColor(with: traitCollection).cgColor
+            }
         }
 
         override func layoutSubviews() {
@@ -116,6 +166,7 @@
                 return []
             }
             let type = ActionType.allCases[button.tag]
+            onHover?(.dragStarted)
             let provider = NSItemProvider(object: type.rawValue as NSString)
             let item = UIDragItem(itemProvider: provider)
             item.localObject = CanvasTrayDragPayload(type: type)
