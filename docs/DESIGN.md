@@ -253,9 +253,9 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   "Failed · <code>", Copy JSON, close) and the output or error as a JSON tree. While a result shows, the whole
   footer (Test button, result, common fields) is resizable by its top edge, above the Test button (240 pt to 60% of
   the inspector height, default 360 pt, remembered as `ui.inspector.footerHeight`, D-50). Actions whose output is
-  fully determined by their configuration and inputs (Transform, Condition) show the real computed output; Store, Send to Flow, and
-  Notify additionally show what was written / sent / shown; device and network actions show the real response
-  in the app.
+  fully determined by their configuration and inputs (Transform, Condition) show the real computed output; Store,
+  Send to Flow, and Notify additionally show what was written / sent / shown; device and network actions show the
+  real response in the app.
 - **Field kinds → controls:** text → text field; template → template editor; number → numeric field with unit
   suffix; boolean → switch; select → popup button; json → structured key/value editor with a "Raw JSON" escape
   hatch, string values are template editors; device → searchable picker grouped by room, shows reachability;
