@@ -25,7 +25,7 @@ struct PaletteRowLeadingTests {
         let nodes = model.items.filter { $0.group == .nodes }
         try #require(!nodes.isEmpty)
         for item in nodes {
-            #expect(item.leading == .actionIcon(try #require(item.type)))
+            #expect(try item.leading == .actionIcon(#require(item.type)))
         }
     }
 
@@ -39,7 +39,7 @@ struct PaletteRowLeadingTests {
         let others = model.items.filter { $0.type == nil }
         try #require(Set(others.map(\.group)) == Set(expected.keys))
         for item in others {
-            #expect(item.leading == .symbol(try #require(expected[item.group])))
+            #expect(try item.leading == .symbol(#require(expected[item.group])))
         }
     }
 }
