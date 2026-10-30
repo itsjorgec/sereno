@@ -106,3 +106,24 @@ public final class PaletteModel {
         highlighted = index
     }
 }
+
+/// What a palette row shows at its leading edge (D-59): action and node rows the action's icon tile, every other
+/// row its group's symbol.
+enum PaletteRowLeading: Hashable {
+    case actionIcon(ActionType)
+    case symbol(String)
+}
+
+extension PaletteItem {
+    var leading: PaletteRowLeading {
+        if let type {
+            return .actionIcon(type)
+        }
+        return switch group {
+        case .actions, .nodes: .symbol("square")
+        case .flows: .symbol(AppSection.flows.symbol)
+        case .devices: .symbol(AppSection.devices.symbol)
+        case .commands: .symbol("command")
+        }
+    }
+}

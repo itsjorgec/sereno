@@ -1,4 +1,5 @@
 @testable import FlowUI
+import SwiftUI
 import Testing
 
 @Suite("Inspector footer height")
@@ -21,5 +22,22 @@ struct InspectorFooterTests {
 
     @Test func tinyInspectorKeepsTheMinimum() {
         #expect(InspectorFooter.clampedHeight(stored: 400, maxHeight: 100) == InspectorMetrics.footerMin)
+    }
+}
+
+@Suite("Inspector footer common fields")
+@MainActor
+struct InspectorFooterLayoutTests {
+    @Test("on_error (a popup) and timeout (a duration) take D-48's inline layout, like the form's plain controls")
+    func commonFieldsAreInline() {
+        #expect(InspectorFieldRow.Layout.for(kind: .select([]), multiline: false) == .inline)
+        #expect(InspectorFieldRow.Layout.for(kind: .duration, multiline: false) == .inline)
+    }
+
+    @Test("the footer's label column is the form's shared width, leading-aligned at the content edge")
+    func labelColumnIsSharedAndLeading() {
+        #expect(CommonFieldRow<EmptyView>.labelWidth == LabeledRow<EmptyView>.labelWidth)
+        #expect(CommonFieldRow<EmptyView>.labelAlignment == .leading)
+        #expect(InspectorMetrics.controlInset == CommonFieldRow<EmptyView>.labelWidth + DesignTokens.Spacing.sp2)
     }
 }

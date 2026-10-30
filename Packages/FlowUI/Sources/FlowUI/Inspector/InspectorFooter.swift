@@ -167,6 +167,46 @@ struct TestResultSection: View {
     }
 }
 
+/// A footer common-field row (`on_error`, `timeout_seconds`). Both fields are plain single-line controls, so D-48
+/// gives them the inline layout: the shared 96 pt label column, then the control, which therefore lines up with the
+/// form's controls above. Unlike the form's `LabeledRow`, the label is leading-aligned in that column, so "On error"
+/// and "Timeout" start at the footer's content edge with "Test this action" and TEST RESULT. The width is the
+/// shared constant, never measured, so the footer is identical in every action type.
+struct CommonFieldRow<Control: View>: View {
+    static var labelWidth: CGFloat {
+        LabeledRow<EmptyView>.labelWidth
+    }
+
+    static var labelAlignment: Alignment {
+        .leading
+    }
+
+    private let label: String
+    private let control: Control
+
+    init(_ label: String, @ViewBuilder control: () -> Control) {
+        self.label = label
+        self.control = control()
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: DesignTokens.Spacing.sp2) {
+            Text(label)
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(width: Self.labelWidth, alignment: Self.labelAlignment)
+                .accessibilityHidden(true)
+            control
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(label)
+        }
+        .frame(minHeight: DesignTokens.Metrics.rowHeight)
+    }
+}
+
 /// `on_error`: stop / continue / retry with count and backoff (PRD §7, D-11; read by `OnErrorPolicy`).
 struct OnErrorRow: View {
     let document: EditorDocument
@@ -183,7 +223,7 @@ struct OnErrorRow: View {
     ]
 
     var body: some View {
-        LabeledRow("On error") {
+        CommonFieldRow("On error") {
             onErrorControls
         }
     }
@@ -249,7 +289,7 @@ struct TimeoutRow: View {
     @State private var text = ""
 
     var body: some View {
-        LabeledRow("Timeout") {
+        CommonFieldRow("Timeout") {
             DurationControl("Timeout", text: $text, placeholder: "30s")
         }
         .onAppear { text = Self.text(for: document.action(id: actionID)) }
@@ -277,5 +317,22 @@ struct TimeoutRow: View {
     static func text(for action: Action?) -> String {
         guard let seconds = action?.config["timeout_seconds"]?.doubleValue else { return "" }
         return FieldValueCoding.numberText(seconds)
+    }
+}
+
+#Preview("Footer — Device Action and Condition") {
+    let document = InspectorPreviewData.document(selecting: [])
+    ControlPreviewPair {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp4) {
+            ForEach(["lamp_off", "check"] as [Slug], id: \.self) { slug in
+                if let action = document.flow.actions.first(where: { $0.slug == slug }) {
+                    InspectorFooter(
+                        document: document, model: nil, action: action, lastRun: nil,
+                        maxHeight: DesignTokens.Metrics.minimumWindow.height
+                    )
+                    .frame(width: DesignTokens.Metrics.inspectorWidth)
+                }
+            }
+        }
     }
 }
