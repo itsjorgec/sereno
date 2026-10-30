@@ -9,7 +9,8 @@
 // Everything here is main-actor isolated: the bridge exists to touch AppKit.
 //
 // Versioning (ADR 0028 §3): the slice-1 members (`init`, `install`, `bridgeVersion`) are required; everything
-// slice 7 added is `@objc optional`, so an older bundle still loads and the host calls `bridge.member?(…)`.
+// slice 7 added (v2) and slice 7c added (v3, `setCursor`) is `@objc optional`, so an older bundle still loads and
+// the host calls `bridge.member?(…)`.
 // Values crossing the boundary are Foundation types only (String, Bool, [[String: String]]).
 
 import Foundation
@@ -76,4 +77,14 @@ import Foundation
 
     /// Brings the app to the front (`NSApplication.activate`) after the host activated a scene.
     @objc optional func activate()
+
+    // MARK: Slice 7c (v3) — optional
+
+    /// Sets the AppKit cursor (D-28 resize handles; Catalyst has no resize cursor through UIKit). Names:
+    /// - `"arrow"` — the default arrow (the host sends it when the hover and the drag end);
+    /// - `"resizeLeftRight"` — a column boundary (`col-resize`, `NSCursor.columnResize`);
+    /// - `"resizeUpDown"` — a row boundary (`row-resize`, `NSCursor.rowResize`).
+    /// Unknown names show the arrow. UIKit resets the cursor on pointer movement, so the host re-sends the name on
+    /// every hover move; the bundle skips the call when that cursor is already showing.
+    @objc optional func setCursor(_ name: String)
 }

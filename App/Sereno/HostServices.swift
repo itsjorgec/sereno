@@ -162,6 +162,16 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         status = next
     }
 
+    /// D-28 resize cursors through the bridge's `NSCursor` (v3); a bundle without `setCursor` keeps the arrow.
+    func setCursor(_ cursor: ResizeCursor?) {
+        let name = switch cursor {
+        case .columnResize: "resizeLeftRight"
+        case .rowResize: "resizeUpDown"
+        case nil: "arrow"
+        }
+        bridge?.setCursor?(name)
+    }
+
     // MARK: MacBridgeDelegate
 
     func bridgeSystemWillSleep() {
