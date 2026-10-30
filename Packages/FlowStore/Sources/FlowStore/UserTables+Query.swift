@@ -622,6 +622,12 @@ public extension UserTables {
 }
 
 extension UserTables {
+    /// The read-only views the Data tab's "Built-in" group shows (D-57).
+    public static let builtinViews = ["builtin_device_events"]
+
+    /// The tables behind ``builtinViews``; a query on a view reports these in its region.
+    static let builtinViewTables = ["device_state_log", "devices_cache"]
+
     /// Eponymous virtual tables that expose engine data or schema; `json_each`/`json_tree` stay allowed.
     static let forbiddenFunctionTables = [
         "sqlite_master", "sqlite_schema", "sqlite_temp_master", "sqlite_temp_schema", "sqlite_sequence",
@@ -673,23 +679,29 @@ extension UserTables {
         )
     }
 
-    /// Refuses a statement that reads any table other than a `user_*` one.
+    /// Refuses a statement that reads any table other than a `user_*` one or the tables behind a built-in view.
+    ///
+    /// GRDB's `DatabaseRegion` reports the tables a view reads, never the view, so the allowlist names the two
+    /// tables behind `builtin_device_events` (D-57) as well as the views themselves.
     static func checkTables(read region: DatabaseRegion, db: Database) throws {
         guard !region.isFullDatabase else {
-            throw QueryError(kind: .forbiddenTable("*"), message: "Queries can read only user tables (user_*).")
+            throw QueryError(kind: .forbiddenTable("*"), message: Self.forbiddenTableMessage)
         }
+        let admitted = Set(builtinViews + builtinViewTables)
         let engineTables = try String.fetchAll(db, sql: """
         SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'user\\_%' ESCAPE '\\'
-        """)
+        """).filter { !admitted.contains($0) }
         for name in engineTables + forbiddenFunctionTables
             where region.isModified(byEventsOfKind: .delete(tableName: name))
         {
             throw QueryError(
                 kind: .forbiddenTable(name),
-                message: "Queries can read only user tables (user_*); “\(name)” is not one."
+                message: "\(Self.forbiddenTableMessage.dropLast()); “\(name)” is not one."
             )
         }
     }
+
+    static let forbiddenTableMessage = "Queries can read only user tables (user_*) and the built-in views."
 
     /// The first keyword after whitespace and `--`/`/* */` comments, upper-cased; `nil` when there is none.
     static func leadingKeyword(of sql: String) -> String? {
