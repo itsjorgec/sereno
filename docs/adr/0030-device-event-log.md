@@ -75,3 +75,13 @@ nothing is logged or exported by default.
 ## Related
 
 PRD §9.1, §12, §16 item 8; ADR 0014, 0016, 0017, 0023, 0029; D-33, D-57.
+
+## Implementation notes (2026-10-30)
+
+Shipped in slice 8a with these deviations from the Decision section. `DeviceEventRecorder` writes `added` rows only for
+devices not already in `devices_cache`, so a restart does not re-log the whole Home. Devices missing from the backend
+after `connectAll` are marked removed (`devices_cache.removed_at`) without a log row. Reachability changes update
+`devices_cache.reachable` as well as the log. `builtin_device_events` is reachable in query mode through its two backing
+tables, because GRDB's `DatabaseRegion` reports tables, not views, so the allowlist admits the view and both tables.
+Query mode binds arguments through `QueryArgument` (`UserTables.query(sql:arguments:)`), which the built-in grid uses
+for its filters instead of interpolating values.

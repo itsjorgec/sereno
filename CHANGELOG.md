@@ -8,6 +8,24 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — Phase 1 slice 8a, device event log and slice 7d (2026-10-30)
+
+- Device event log (ADR 0030): migration `v005_device_log`, `DeviceLogRepository`, and `DeviceEventRecorder`, which
+  writes every device event to `device_state_log` (flush every 1 s or 200 rows) and keeps `devices_cache` current.
+  Defaults: on, 30 days, 512 MiB, no excluded capabilities (`device_log.*` settings).
+- Data tab: a read-only "Built-in" group with "Device events" (observed at, device, room, capability, value,
+  previous, kind), with filters, export and query mode (D-57).
+- Settings › Advanced: "Device event log" group (switch, days, MB, excluded capabilities).
+- Diagnostics carry a `device_log` block (rows, bytes, dropped, oldest, newest, enabled); never row contents.
+- A toolbar toggle for the runs & events drawer, next to the sidebar and inspector ones (⌘3; D-58).
+- ⌘K palette rows for actions lead with the action's icon tile (D-59).
+
+### Changed — Phase 1 slice 8a and 7d
+
+- Inspector footer labels ("On error", "Timeout") are leading-aligned in the shared label column.
+- Query mode binds arguments (`UserTables.query(sql:arguments:)`) and admits `builtin_device_events`.
+- "Prune now" also prunes the device log (`AppRuntime.pruneAll()`).
+
 ### Added — Phase 1 slice 7c, hands-on fixes (2026-10-29)
 
 - Toolbar toggles for the sidebar and the inspector (`sidebar.leading` / `sidebar.trailing`) with "Hide/Show …

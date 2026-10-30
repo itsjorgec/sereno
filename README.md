@@ -75,9 +75,11 @@ scripts/build-app.sh --open     # build the Catalyst app and launch it through L
 ```
 
 - **Sidebar.** Flows (search, sort, tags, status dots), Devices (every HomeKit accessory with live state; select
-  one to read or write its capabilities), Data (the tables your Flows write, plus a read-only SQL query mode),
+  one to read or write its capabilities), Data (the tables your Flows write, a built-in read-only Device events table, plus a read-only SQL query
+  mode),
   Credentials (names, kinds and which actions reference them; secret values are never shown) and Settings
-  (theme, location, HomeKit, notifications, webhook server, retention).
+  (theme, location, HomeKit, notifications, webhook server, retention, and the Device event log under Advanced:
+  on by default, 30 days, 512 MB).
 - **Canvas.** Add actions from the tray or the palette, drag from a port to connect, click an edge to select it
   and press ⌫ to delete it. Space or the middle button pans, scroll zooms, and below 35% zoom the canvas
   drops text to stay smooth. Auto-layout is ⇧⌥L. Press `?` for the full keyboard map.
@@ -85,7 +87,8 @@ scripts/build-app.sh --open     # build the Catalyst app and launch it through L
   searches across Flows.
 - **Inspector.** Select a node to edit its configuration. Type `{{` in a template field for reference
   autocomplete, and use "Test this action" to run one action against a sample event without recording a run.
-- **Runs drawer.** ⌘3 opens it. Pick a run to see its steps and events, and to highlight the path it took on the
+- **Runs drawer.** ⌘3 or the toolbar button opens it.
+  Pick a run to see its steps and events, and to highlight the path it took on the
   canvas. "Re-run with this event" replays it, and "Copy run JSON" copies every step.
 - **Import.** File › Import Flow… (⌘⇧I), or drop a `.flow.json` on the Flows list or the canvas. The mapping sheet
   matches the devices in the file to yours, shows which credentials are missing, and offers Replace or Import as
