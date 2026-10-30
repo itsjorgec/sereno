@@ -10,19 +10,47 @@ import SwiftUI
 enum SystemSettingsLink {
     /// System Settings › Privacy & Security › HomeKit.
     static let homeKitPrivacy = "x-apple.systempreferences:com.apple.preference.security?Privacy_HomeKit"
-    /// System Settings › Energy (the legacy Energy Saver pane id, which current macOS maps to Energy / Battery;
-    /// unverified on every hardware model).
-    static let energy = "x-apple.systempreferences:com.apple.preference.energysaver"
+    /// System Settings › Battery (macOS 26). One ExtensionKit pane, `com.apple.Battery-Settings.extension`
+    /// (`PowerPreferences.appex`), serves both: it shows "Battery" on a Mac with a battery and "Energy" on a desktop
+    /// (its sidebar predicate is `powersource.battery`). The legacy `com.apple.preference.energysaver` id no longer
+    /// routes. Verified by `open` on a Mac14,10 (front window "Battery").
+    static let energy = "x-apple.systempreferences:com.apple.Battery-Settings.extension"
+    /// Desktop fallback if the Battery id is ever refused.
+    static let energySaver = "x-apple.systempreferences:com.apple.Energy-Saver-Settings.extension"
+    /// The System Settings app itself, the last resort.
+    static let settingsApp = "x-apple.systempreferences:"
+    /// Tried in order for the "Open Energy settings" button.
+    static let energyChain = [energy, energySaver, settingsApp]
 
     /// Opens `link` with `UIApplication.shared.open` in the app, SwiftUI's `openURL` elsewhere.
     @MainActor
     static func open(_ link: String, fallback: OpenURLAction) {
-        guard let url = URL(string: link) else { return }
+        open([link], fallback: fallback)
+    }
+
+    /// Tries `links` in order and stops at the first the system accepts.
+    @MainActor
+    static func open(_ links: [String], fallback: OpenURLAction) {
         #if canImport(UIKit)
-            UIApplication.shared.open(url)
+            Task { @MainActor in
+                _ = await firstOpened(links) { await UIApplication.shared.open($0) }
+            }
         #else
-            fallback(url)
+            if let url = links.lazy.compactMap({ URL(string: $0) }).first {
+                fallback(url)
+            }
         #endif
+    }
+
+    /// The first link whose URL `opener` reports as opened, trying them in order; nil if none did.
+    @MainActor
+    static func firstOpened(_ links: [String], using opener: (URL) async -> Bool) async -> String? {
+        for link in links {
+            if let url = URL(string: link), await opener(url) {
+                return link
+            }
+        }
+        return nil
     }
 }
 
@@ -118,7 +146,7 @@ struct SleepBanner: View {
             }
             Spacer(minLength: DesignTokens.Spacing.sp2)
             Button("Open Energy settings") {
-                SystemSettingsLink.open(SystemSettingsLink.energy, fallback: openURL)
+                SystemSettingsLink.open(SystemSettingsLink.energyChain, fallback: openURL)
             }
             .buttonStyle(SecondaryButtonStyle(density: .dense))
             Button("Don’t show again", action: onDismissForever)
