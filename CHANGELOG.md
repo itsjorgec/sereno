@@ -20,6 +20,9 @@ once it has a first release.
 - A toolbar toggle for the runs & events drawer, next to the sidebar and inspector ones (⌘3; D-58).
 - ⌘K palette rows for actions lead with the action's icon tile (D-59).
 
+- Sleep banner reads the active power source's sleep timer through the bridge and hides when idle sleep is prevented
+  or Keep awake is on (D-61, ADR 0028 §5 note; SPI, see PLAN).
+
 ### Changed — Phase 1 slice 8a and 7d
 
 - Inline labels are leading-aligned in the shared 96 pt column app-wide: inspector forms, footer, Settings, Credentials, Import (D-60).

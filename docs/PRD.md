@@ -445,7 +445,7 @@ Sereno/
 ## 15. Distribution & signing
 - **MVP:** development-signed Catalyst build via `xcodebuild`, Team ID in gitignored `Local.xcconfig`. `scripts/bootstrap.sh` guides setup. Document the free-vs-paid account tradeoff.
 - **Open-source users:** same path; README "Build & run in 5 minutes."
-- **Phase 3 (public non-developers):** Mac App Store. Track sandbox constraints from day one (§5.4). Auto-update (Sparkle) is irrelevant until a non-App-Store path exists — revisit only if Apple changes entitlement policy.
+- **Phase 3 (public non-developers):** Mac App Store. Track sandbox constraints from day one (§5.4). Before an App Store build, remove the SPI sleep-timer read (`SleepSettingsReader`, ADR 0028 §5 note, 2026-10-30). Auto-update (Sparkle) is irrelevant until a non-App-Store path exists — revisit only if Apple changes entitlement policy.
 
 ---
 
