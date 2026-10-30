@@ -56,7 +56,8 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 Pane limits (PRD §11.1 "all panes remember size per window"): sidebar 200–360 pt, inspector 300–560 pt, runs
 drawer 160 pt to 60% of the window height, device detail panel 320–520 pt. Panes are resized by dragging their
 inner edge (6 pt hit area, `col-resize`/`row-resize` cursor), double-click resets the default, and ⌘1 / ⌘2 / ⌘3
-collapse them entirely. Sizes persist per window.
+collapse them entirely. Sizes persist per window. The toolbar carries a third pane toggle for the runs & events
+drawer, built like the sidebar and inspector ones and sharing ⌘3's state (D-58).
 
 ### 2.3 Motion
 
@@ -179,7 +180,8 @@ Validated in `mockups/01-canvas.html`.
   that point; the left tray rail (44 pt) lists the 11 types grouped by category for drag-to-canvas. Hovering a
   tile for 250 ms shows a hover card to its right (240 pt, popover surface and shadow): icon tile, name with the
   category, the one-line description, and "Click to add · Drag onto the canvas"; it follows the pointer along the
-  rail without a new delay and hides on exit, click, drag or ⎋ (D-52).
+  rail without a new delay and hides on exit, click, drag or ⎋ (D-52). Action rows in the palette lead with the
+  action's icon tile instead of a colour dot (D-59).
 - **Find:** ⌘F opens the palette in find mode (results limited to this Flow's nodes; choosing one selects and
   centers it). ⌘⇧F searches across Flows (Phase 1).
 - **Delete:** ⌫ removes the selection and reconnects through (A→B→C minus B = A→C); ⇧⌫ leaves the gap.
