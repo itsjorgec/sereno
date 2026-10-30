@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the Sereno Mac Catalyst app.
 #
-#   scripts/build-app.sh [--no-sign] [--without-homekit] [--configuration Debug|Release] [--open]
+#   scripts/build-app.sh [--no-sign] [--without-homekit] [--configuration Debug|Release] [--open] [--register]
 #
 # Regenerates App/Sereno.xcodeproj from App/project.yml when it is missing or
 # stale, then runs xcodebuild for the Mac Catalyst destination into
@@ -15,6 +15,7 @@ configuration="Debug"
 sign=1
 homekit=1
 open_app=0
+register=0
 
 spec="$repo_root/App/project.yml"
 project="$repo_root/App/Sereno.xcodeproj"
@@ -22,7 +23,7 @@ derived_data="$repo_root/App/DerivedData"
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/build-app.sh [--no-sign] [--configuration Debug|Release] [--open]
+Usage: scripts/build-app.sh [--no-sign] [--configuration Debug|Release] [--open] [--register]
 
   --no-sign               Build without code signing. No Apple Developer account
                           and no App/Local.xcconfig needed. The result cannot be
@@ -34,6 +35,10 @@ Usage: scripts/build-app.sh [--no-sign] [--configuration Debug|Release] [--open]
                           Apple Developer membership.
   --configuration <name>  Debug (default) or Release.
   --open                  Open the built app when the build succeeds.
+  --register              Keep the build registered with LaunchServices. By default a build
+                          made inside .claude/worktrees/ is unregistered (lsregister -u),
+                          because duplicate registrations of com.jorgecastro.sereno break
+                          the notification icon. Use it only on main.
   --help, -h              Show this message.
 USAGE
 }
@@ -45,6 +50,7 @@ while [ $# -gt 0 ]; do
     --no-sign) sign=0 ;;
     --without-homekit) homekit=0 ;;
     --open) open_app=1 ;;
+    --register) register=1 ;;
     --configuration)
       [ $# -ge 2 ] || die "--configuration needs a value (Debug or Release)"
       configuration="$2"
@@ -113,6 +119,20 @@ if [ "$sign" -eq 1 ]; then
 else
   printf '  unsigned - cannot be launched; use scripts/build-app.sh to sign it\n'
 fi
+
+# Agent builds in a worktree must never stay registered with LaunchServices: several
+# registrations of the same bundle id made notifications lose the app icon.
+lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+case "$repo_root" in
+  */.claude/worktrees/*)
+    if [ "$register" -eq 1 ]; then
+      printf '==> Worktree build left registered with LaunchServices (--register)\n'
+    elif [ -x "$lsregister" ]; then
+      "$lsregister" -u "$app" >/dev/null 2>&1 || true
+      printf '==> Worktree build unregistered from LaunchServices (pass --register to keep it)\n'
+    fi
+    ;;
+esac
 
 if [ "$open_app" -eq 1 ]; then
   [ "$sign" -eq 1 ] || die "--open needs a signed build; drop --no-sign"

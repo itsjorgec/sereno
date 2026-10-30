@@ -90,6 +90,8 @@ are never committed.
   and CI for itself (Jorge, 2026-10-29).
 - Conventional commits (`feat(ui): …`, `fix(engine): …`, `docs: …`), each ending with a `Co-Authored-By:` line
   naming the model that wrote it.
+- Agents do not launch the app; builds made in a worktree are unregistered from LaunchServices by `build-app.sh`
+  (pass `--register` only on main).
 - The database and the Home the app talks to are the owner's real ones. Do not write to devices, do not create
   or delete Flows you did not create, quit only the app instance you launched.
 - When the code and a document disagree, the PRD and ADRs win over the code; say so in the report rather than

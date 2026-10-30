@@ -19,6 +19,10 @@ once it has a first release.
 
 ### Changed — Phase 1 slice 7c
 
+- D-43 to D-56 are Accepted after Jorge's 7c retest (2026-10-30).
+- `scripts/build-app.sh` unregisters a build made inside `.claude/worktrees/` from LaunchServices, so duplicate
+  registrations of `com.jorgecastro.sereno` stop breaking the notification icon; `--register` skips it.
+- ADR 0030 (device event log) is Accepted with defaults on / 30 days / 512 MB.
 - The runs drawer toggles on ⌘3, next to ⌘1 (sidebar) and ⌘2 (inspector); ⌘J is gone (D-55).
 - The tray hover card appears the moment the pointer enters a tile (D-53); system tooltips use a 250 ms delay.
 - Every template field uses the stacked label, so Notify's Title and Body share one left edge (D-48).

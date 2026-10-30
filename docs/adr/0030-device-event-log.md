@@ -1,6 +1,6 @@
 # 0030. Device event log: a built-in table of every HomeKit event
 
-- Status: Proposed
+- Status: Accepted (Jorge, 2026-10-30; defaults on / 30 days / 512 MB)
 - Date: 2026-10-30
 - Deciders: Jorge (idea); orchestrator (Claude Fable 5.1)
 - PRD: §9.1, §12, §16 item 8; ADR 0014, 0016, 0017, 0023, 0029; D-33, D-57
@@ -39,7 +39,7 @@ Keep the engine table `device_state_log` and record every device event into it f
    refresh, so names and rooms exist offline. The log joins to it for display; history of a removed device stays.
 4. **Retention.** Separate from runs, same pattern as `RunRepository.prune(olderThan:maxBytes:)`
    (`RunRepository+Retention.swift`). Keys: `device_log.enabled` (default true), `device_log.retention_days`
-   (30, PRD §9.1), `device_log.max_bytes` (200 MB), next to `retention.days` / `retention.max_bytes` in
+   (30, PRD §9.1), `device_log.max_bytes` (512 MB), next to `retention.days` / `retention.max_bytes` in
    `SettingsKeys.swift`. Pruning runs with the run retention pass. `device_log.excluded_capabilities` (default
    empty) opts chatty meters out; there is no per-device opt-out in v1.
 5. **Data tab (D-57).** A read-only "Built-in" group above the user tables shows "Device events". Grid, filters,
