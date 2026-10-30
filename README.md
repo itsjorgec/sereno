@@ -102,7 +102,7 @@ scripts/build-app.sh --open     # build the Catalyst app and launch it through L
   menu-bar mode on, a status item lists the state and offers Open Sereno, Run Flow ▸ (enabled Flows), Settings…
   and Quit Sereno, and closing the window leaves Flows running. Show in Dock can be turned off only while
   menu-bar mode is on. Keep awake stops idle sleep while Sereno runs; if the Mac sleeps anyway, a banner shows
-  when it slept and woke.
+  when it slept and woke; the banner hides when the Mac is set never to sleep on the current power source.
 - **Where data lives.** Flows, run history, your tables and settings are in one SQLite file,
   `~/Library/Application Support/Sereno/app.sqlite`. Secrets are in the macOS Keychain, not in that file.
 

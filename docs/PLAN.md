@@ -4,7 +4,7 @@
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
 > day ("go"). Slices 3 and 4 merged and checkpoint (d) passed 2026-09-30 (first real write verified). Slice 5
 > merged the same day with an end-to-end run on Jorge's Home. Slice 6 (the UI) merged 2026-10-01 after three hands-on
-> rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). **Slice 7b (polish) merged 2026-10-02**, hands-on items 1–6 passed 2026-10-29 (this file, "Phase 1 — slice 7b"; D-43 to D-47). **Slice 7c (hands-on fixes) merged 2026-10-29 and closed 2026-10-30** (this file, "Phase 1 — slice 7c"; D-43 to D-56 Accepted; leftovers in slice 7d). **Slice 8a (device event log) merged 2026-10-30, hands-on pending** (this file, "Phase 1 — slice 8a"; ADR 0030; D-57 to D-59 Proposed). **Slice 7 merged 2026-10-02** (this file,
+> rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). **Slice 7b (polish) merged 2026-10-02**, hands-on items 1–6 passed 2026-10-29 (this file, "Phase 1 — slice 7b"; D-43 to D-47). **Slice 7c (hands-on fixes) merged 2026-10-29 and closed 2026-10-30** (this file, "Phase 1 — slice 7c"; D-43 to D-56 Accepted; leftovers in slice 7d). **Slice 8a (device event log) merged 2026-10-30, hands-on pending** (this file, "Phase 1 — slice 8a"; ADR 0030; D-57 to D-59 Proposed). **Slice 7d (hands-on fixes II) merged 2026-10-30, hands-on pending** (this file, "Phase 1 — slice 7d"; D-58 to D-61; open items below it). **Slice 7 merged 2026-10-02** (this file,
 > "Phase 1 — slice 7"; ADR 0028 host services / always-on, ADR 0029 import + backup + diagnostics documents; D-39 to
 > D-42 accepted after Jorge's hands-on pass; 1 513 tests). Slice 8 (dogfood) planning starts in parallel once Jorge describes his sensor → Lambda →
 > Drive pipeline. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
@@ -475,9 +475,9 @@ notification banner still shows no app icon (LaunchServices again held 4 registr
 | 7d.2 | **Palette action icons** (D-59) | Opus | `p1/fix-shell-polish` | as 7d.1 | ☑ `66e3689` |
 | 7d.3 | **Inspector footer label alignment** ("On error", "Timeout" leading-aligned like the content above) | Opus | `p1/fix-shell-polish` | as 7d.1 | ☑ `66e3689` |
 | 7d.4 | **Notification icon**: LaunchServices hygiene in `scripts/build-app.sh` (worktree builds are unregistered, `--register` opts out), docs close-out for 7c, 7d and 8a | Sonnet | `p1/docs-7c-close` | `docs/{DECISIONS,PLAN,DESIGN,CLAUDE}.md`, `docs/adr/{0030-device-event-log,README}.md`, `CHANGELOG.md`, `scripts/{build-app.sh,CLAUDE.md}`, `CLAUDE.md` | ☑ |
-| 7d.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, CHANGELOG entries for D-58/D-59, D-58/D-59 → Accepted after Jorge's retest, notification icon retest | Fable | main | — | ◐ merged `66e3689`; CI, signed build, D-58/D-59 retest and notification icon retest pending |
-| 7d.6 | Leading-aligned inline labels app-wide (D-60) | Sonnet | `p1/fix-row-alignment` | `Controls/Rows.swift`, `Inspector/InspectorFooter.swift`, Controls and footer tests, DESIGN §8, DECISIONS, PLAN, CHANGELOG | ☑ tip of `p1/fix-row-alignment` |
-| 7d.7 | Sleep banner reads the power settings (bridge `IOPMCopyActivePMPreferences` + power source; ADR 0028 §5 note; D-61) | Opus | `p1/sleep-awareness` | `App/macOSBridge/PowerObserver.swift`, `App/Shared/MacBridgeProtocol.swift`, `App/Sereno/HostServices.swift`, `Packages/FlowUI/Sources/FlowUI/App/HostServices.swift`, `Shell/FirstLaunchView.swift`, `Settings/StartupModel.swift`, Settings tests, `docs/adr/0028` | ◐ started 2026-10-30 |
+| 7d.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, CHANGELOG entries for D-58/D-59, D-58/D-59 → Accepted after Jorge's retest, notification icon retest | Fable | main | — | ◐ merged `66e3689`; CI + signed build + hands-on pending (items: Built-in Device events, query mode, Advanced settings, drawer toggle, palette icons, label alignment, sleep banner hidden on AC, notification icon, diagnostics block) |
+| 7d.6 | Leading-aligned inline labels app-wide (D-60) | Sonnet | `p1/fix-row-alignment` | `Controls/Rows.swift`, `Inspector/InspectorFooter.swift`, Controls and footer tests, DESIGN §8, DECISIONS, PLAN, CHANGELOG | ☑ merged 2026-10-30 (b5d8a4a); FlowUI 855 |
+| 7d.7 | Sleep banner reads the power settings (bridge `IOPMCopyActivePMPreferences` + power source; ADR 0028 §5 note; D-61) | Opus | `p1/sleep-awareness` | `App/macOSBridge/PowerObserver.swift`, `App/Shared/MacBridgeProtocol.swift`, `App/Sereno/HostServices.swift`, `Packages/FlowUI/Sources/FlowUI/App/HostServices.swift`, `Shell/FirstLaunchView.swift`, `Settings/StartupModel.swift`, Settings tests, `docs/adr/0028` | ☑ merged 2026-10-30 (34e163a); FlowUI 867; SPI via dlsym, see open items |
 
 ## Phase 1 — slice 8a: device event log (started 2026-10-30)
 
@@ -507,6 +507,15 @@ not launch the app. Started and merged 2026-10-30 (see "Decisions needed from Jo
 - The Data tab stats refresh interval is a `Duration` constant (`DataModel.statsRefreshInterval`), not a token.
 - Resolved 2026-10-30 (7d.6, D-60): Jorge chose leading-aligned inline labels app-wide; `LabeledRow` now matches
   the footer.
+
+### Open items surfaced in slice 7d
+
+- `App/macOSBridge/SleepSettingsReader.swift` uses SPI: `IOPMCopyActivePMPreferences` via `dlsym` (exported by IOKit,
+  declared only in Apple's open-source `IOPMLibPrivate.h`). It must be removed or replaced before any Mac App Store
+  submission (PRD §15 Phase 3); the fallback is the generic banner, so removal is a one-file change.
+- No notification exists for Energy-settings changes (`IOPMPrefsNotificationCreateRunLoopSource` is not exported), so
+  the policy refreshes only on power-source change, wake and app activation.
+- Banner behaviour on battery, the live refresh and the Settings › General sleep line are unverified by eye.
 
 ### Open items surfaced in slice 7
 
