@@ -81,6 +81,9 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
+        // D-53: every system tooltip (`.help`) appears after 250 ms. AppKit's tooltip manager under Catalyst
+        // reads this key (milliseconds); register it before any window exists.
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
         let diagnostics = LaunchDiagnostics.shared
         diagnostics.captureEnvironment()
         loadBridge(into: diagnostics)

@@ -40,7 +40,6 @@
         /// A space+drag pan is in progress (closed hand).
         private var isGrabbing = false
         private var hoverSchedule = TrayHoverSchedule()
-        private var hoverTimer: Task<Void, Never>?
         private var hoverCard: UIHostingController<TrayHoverCardOverlay>?
 
         override init(frame: CGRect) {
@@ -266,23 +265,13 @@
         }
     }
 
-    // MARK: - Tray hover card (D-52)
+    // MARK: - Tray hover card (D-52, D-53)
 
     extension CanvasContainerView {
-        /// Runs `TrayHoverSchedule`'s commands: the 250 ms timer and the card overlay.
+        /// Runs `TrayHoverSchedule`'s commands on the card overlay (D-53: no delay, no timer).
         func handleTrayHover(_ event: TrayHoverSchedule.Event) {
             for command in hoverSchedule.handle(event) {
                 switch command {
-                case let .schedule(delay):
-                    hoverTimer?.cancel()
-                    hoverTimer = Task { [weak self] in
-                        try? await Task.sleep(for: delay)
-                        guard !Task.isCancelled else { return }
-                        self?.handleTrayHover(.timerFired)
-                    }
-                case .cancelTimer:
-                    hoverTimer?.cancel()
-                    hoverTimer = nil
                 case let .show(type, frame):
                     showHoverCard(type, beside: frame)
                 case .hide:
