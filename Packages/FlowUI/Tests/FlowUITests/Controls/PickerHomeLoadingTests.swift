@@ -5,7 +5,8 @@ import Testing
 
 /// 7c.7: the Living Room Lamp of a duplicated Device Action read as a raw `homekit:` id with "Some selected
 /// devices are not in this Home." The stored config was fine; the inspector's device list had been loaded before
-/// HomeKit finished connecting (~8 s after launch) and was never reloaded.
+/// HomeKit finished connecting (~8 s after launch) and was never reloaded
+/// (now `InspectorView.reloadKey` includes the hub's device count).
 struct PickerHomeLoadingTests {
     static let lampID = "homekit:00000000-0000-4000-8000-0000000000A1:00000000-0000-4000-8000-0000000000B2"
 
@@ -49,13 +50,6 @@ struct PickerHomeLoadingTests {
         #expect(UnmappedRef.missing(selection: ids, known: []).isEmpty)
         // An unmapped import ref is still reported: it is never a device id.
         #expect(UnmappedRef.messages(selection: ["$device.lamp"], known: []) == [UnmappedRef.message])
-    }
-
-    @Test func theInspectorReloadsDevicesWhenTheHubCountDiffers() {
-        #expect(DeviceListing.needsReload(loaded: 0, available: 12))
-        #expect(DeviceListing.needsReload(loaded: 12, available: 13))
-        #expect(!DeviceListing.needsReload(loaded: 12, available: 12))
-        #expect(!DeviceListing.needsReload(loaded: 0, available: 0))
     }
 
     // MARK: - D-54: raw ids are middle-elided before they reach a chip

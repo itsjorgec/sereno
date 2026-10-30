@@ -90,6 +90,9 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
 - Resize cursors on Catalyst need the bridge; UIKit resets them on pointer move, so the handle re-sends on hover.
 - ⌘F needs an open Flow and yields to the sidebar search when focused (D-05); ⌘K and ⌘⇧F work without one.
 - Template fields always use the stacked label (D-48); JSON and rules rows too (D-15).
+- HomeKit connects ~8 s after launch, so any view that snapshots `hub.devices()` must key its reload on the
+  device count (`status.deviceCount`), as `InspectorView.reloadKey` does; otherwise a restored Flow shows every
+  device as a raw id "not in this Home" (7c.7).
 - Undo is snapshot-based and coalesces typing within 500 ms; do not add per-edit inverse commands.
 - The tray shows the D-52 hover card (`Canvas/Tray/TrayHoverCard.swift`, schedule in `TrayHoverSchedule`); only
   the ⌘K Add Action rows still use a system `.help` tooltip.

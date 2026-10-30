@@ -16,9 +16,13 @@ public struct InspectorView: View {
         self.model = model
     }
 
-    /// Reload samples when the open Flow or its last run changes (the sidebar dot's summary).
+    /// Reload samples when the open Flow or its last run changes (the sidebar dot's summary), and devices when the
+    /// hub's device count changes: HomeKit connects ~8 s after launch, after a restored Flow has loaded (7c.7).
     private var reloadKey: ReloadKey {
-        ReloadKey(flowID: document.flow.id, run: model?.runSummaries[document.flow.id])
+        ReloadKey(
+            flowID: document.flow.id, run: model?.runSummaries[document.flow.id],
+            deviceCount: model?.status.deviceCount ?? 0
+        )
     }
 
     public var body: some View {
@@ -52,5 +56,6 @@ public struct InspectorView: View {
     private struct ReloadKey: Hashable {
         var flowID: FlowID
         var run: FlowRunSummary?
+        var deviceCount: Int
     }
 }

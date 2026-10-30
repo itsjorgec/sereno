@@ -64,13 +64,6 @@ struct ActionInspector: View {
             .clipped()
         }
         .onAppear { slugDraft = action.slug.rawValue }
-        // 7c.7: the inspector's device list was loaded when the Flow opened, before HomeKit finished connecting,
-        // so every device read as "not in this Home". Reload when the hub's device count differs from it.
-        .task(id: model?.status.deviceCount ?? 0) {
-            guard let model, DeviceListing.needsReload(loaded: data.devices.count, available: model.status.deviceCount)
-            else { return }
-            await data.load(runtime: model.runtime, flow: document.flow)
-        }
         .onDisappear {
             if focus == .slug {
                 commitSlug()

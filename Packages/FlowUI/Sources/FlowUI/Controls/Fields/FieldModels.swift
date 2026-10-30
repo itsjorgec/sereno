@@ -50,12 +50,6 @@ public enum DeviceListing {
             .contains { $0.localizedCaseInsensitiveContains(needle) }
     }
 
-    /// Whether the inspector's device list is stale: the hub now holds a different number of devices than were
-    /// loaded (HomeKit finished connecting after the Flow opened, or a device was added or removed). 7c.7.
-    public static func needsReload(loaded: Int, available: Int) -> Bool {
-        loaded != available
-    }
-
     /// The summary shown in a collapsed picker: the device name, "N devices", or a placeholder.
     public static func summary(selection: [String], devices: [Device]) -> String {
         switch selection.count {
