@@ -37,7 +37,7 @@ struct InspectorFooterLayoutTests {
     @Test("the footer's label column is the form's shared width, leading-aligned at the content edge")
     func labelColumnIsSharedAndLeading() {
         #expect(CommonFieldRow<EmptyView>.labelWidth == LabeledRow<EmptyView>.labelWidth)
-        #expect(CommonFieldRow<EmptyView>.labelAlignment == .leading)
+        #expect(CommonFieldRow<EmptyView>.labelAlignment == LabeledRow<EmptyView>.labelAlignment)
         #expect(InspectorMetrics.controlInset == CommonFieldRow<EmptyView>.labelWidth + DesignTokens.Spacing.sp2)
     }
 }

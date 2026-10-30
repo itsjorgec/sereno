@@ -476,6 +476,8 @@ notification banner still shows no app icon (LaunchServices again held 4 registr
 | 7d.3 | **Inspector footer label alignment** ("On error", "Timeout" leading-aligned like the content above) | Opus | `p1/fix-shell-polish` | as 7d.1 | ☑ `66e3689` |
 | 7d.4 | **Notification icon**: LaunchServices hygiene in `scripts/build-app.sh` (worktree builds are unregistered, `--register` opts out), docs close-out for 7c, 7d and 8a | Sonnet | `p1/docs-7c-close` | `docs/{DECISIONS,PLAN,DESIGN,CLAUDE}.md`, `docs/adr/{0030-device-event-log,README}.md`, `CHANGELOG.md`, `scripts/{build-app.sh,CLAUDE.md}`, `CLAUDE.md` | ☑ |
 | 7d.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, CHANGELOG entries for D-58/D-59, D-58/D-59 → Accepted after Jorge's retest, notification icon retest | Fable | main | — | ◐ merged `66e3689`; CI, signed build, D-58/D-59 retest and notification icon retest pending |
+| 7d.6 | Leading-aligned inline labels app-wide (D-60) | Sonnet | `p1/fix-row-alignment` | `Controls/Rows.swift`, `Inspector/InspectorFooter.swift`, Controls and footer tests, DESIGN §8, DECISIONS, PLAN, CHANGELOG | ☑ tip of `p1/fix-row-alignment` |
+| 7d.7 | Sleep banner reads the power settings (bridge `IOPMCopyActivePMPreferences` + power source; ADR 0028 §5 note; D-61) | Opus | `p1/sleep-awareness` | `App/macOSBridge/PowerObserver.swift`, `App/Shared/MacBridgeProtocol.swift`, `App/Sereno/HostServices.swift`, `Packages/FlowUI/Sources/FlowUI/App/HostServices.swift`, `Shell/FirstLaunchView.swift`, `Settings/StartupModel.swift`, Settings tests, `docs/adr/0028` | ◐ started 2026-10-30 |
 
 ## Phase 1 — slice 8a: device event log (started 2026-10-30)
 
@@ -503,8 +505,8 @@ not launch the app. Started and merged 2026-10-30 (see "Decisions needed from Jo
 - `DeviceLogRepository.oldestRows(freeing:)` walks rows in Swift; a window-function query would be cheaper on a
   512 MB log.
 - The Data tab stats refresh interval is a `Duration` constant (`DataModel.statsRefreshInterval`), not a token.
-- Decision for Jorge: the Device Action form rows above the inspector footer still right-align their label; making
-  it leading app-wide is a one-line change in `Controls/Rows.swift` plus a DESIGN §8 amendment.
+- Resolved 2026-10-30 (7d.6, D-60): Jorge chose leading-aligned inline labels app-wide; `LabeledRow` now matches
+  the footer.
 
 ### Open items surfaced in slice 7
 

@@ -71,12 +71,17 @@ public extension SectionHeader where Trailing == EmptyView {
     }
 }
 
-/// Label left (11 pt secondary, right-aligned in a 96 pt column), control right, 28 pt tall (DESIGN §8 "Rows").
+/// Label left (11 pt secondary, leading-aligned in a 96 pt column; D-60), control right, 28 pt tall (DESIGN §8 "Rows").
 /// The label names the row's container (`.contain`), never each child, so buttons inside a composite control
 /// keep their own names.
 public struct LabeledRow<Control: View>: View {
     public static var labelWidth: CGFloat {
         96
+    }
+
+    /// Leading edge of the label column, like every inline label in the app (D-60).
+    public static var labelAlignment: Alignment {
+        .leading
     }
 
     private let label: String
@@ -95,8 +100,8 @@ public struct LabeledRow<Control: View>: View {
                 Text(label)
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: Self.labelWidth, alignment: .trailing)
+                    .multilineTextAlignment(.leading)
+                    .frame(width: Self.labelWidth, alignment: Self.labelAlignment)
                     .accessibilityHidden(true)
                 control
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -246,8 +246,8 @@ Validated in `mockups/02-inspector-autocomplete.html`.
 - **Layout, top to bottom:** header (26 pt category-tinted icon tile; type label 11 pt secondary over the name at
   15 pt semibold; enabled switch at the right), slug row, one-line type description, validation banner (only when
   needed), CONFIGURATION, SAMPLE EVENT (expanded by default; collapse state remembered), footer.
-- **Rows:** label left (11 pt secondary, right-aligned, 96 pt column) and control right, 28 pt tall, for
-  single-line controls. JSON, rules and every template field (single-line or not) use a stacked label: the label
+- **Rows:** label left (11 pt secondary, leading-aligned in a 96 pt column, app-wide: D-60) and control right,
+  28 pt tall, for single-line controls. JSON, rules and every template field (single-line or not) use a stacked label: the label
   above, the control full width, so Notify's Title and Body share one left edge (D-48).
 - **Slug:** `[a-z][a-z0-9_]*`, unique within the Flow. Auto-derived from the name until edited by hand. Renaming
   shows "N references will be updated" and, on commit, rewrites references in every action config, edges, and the
@@ -255,8 +255,7 @@ Validated in `mockups/02-inspector-autocomplete.html`.
 - **Footer:** a single primary "Test this action" button (tooltip: uses the last input event from the most
   recent run), then the common fields `on_error` (stop / continue / retry with count + backoff) and
   `timeout_seconds`. These never appear in the generated form. Their rows use `CommonFieldRow`: the label is
-  leading-aligned in the shared 96 pt column. Open question: the form rows above the footer still right-align
-  their label; making that leading app-wide is a one-line change in `Controls/Rows.swift` plus an amendment here.
+  leading-aligned in the shared 96 pt column, like every inline label (D-60).
 - **Test result:** a "TEST RESULT" section above the common fields: status row (✓/✕, "Succeeded · 212 ms" or
   "Failed · <code>", Copy JSON, close) and the output or error as a JSON tree. While a result shows, the whole
   footer (Test button, result, common fields) is resizable by its top edge, above the Test button (240 pt to 60% of
