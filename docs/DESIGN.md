@@ -241,7 +241,8 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   15 pt semibold; enabled switch at the right), slug row, one-line type description, validation banner (only when
   needed), CONFIGURATION, SAMPLE EVENT (expanded by default; collapse state remembered), footer.
 - **Rows:** label left (11 pt secondary, right-aligned, 96 pt column) and control right, 28 pt tall, for
-  single-line controls. Multi-line controls (JSON, rules, multi-line templates) use a stacked label.
+  single-line controls. JSON, rules and every template field (single-line or not) use a stacked label: the label
+  above, the control full width, so Notify's Title and Body share one left edge (D-48).
 - **Slug:** `[a-z][a-z0-9_]*`, unique within the Flow. Auto-derived from the name until edited by hand. Renaming
   shows "N references will be updated" and, on commit, rewrites references in every action config, edges, and the
   Flow-return marker. ⎋ reverts.
@@ -249,9 +250,10 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   recent run), then the common fields `on_error` (stop / continue / retry with count + backoff) and
   `timeout_seconds`. These never appear in the generated form.
 - **Test result:** a "TEST RESULT" section above the common fields: status row (✓/✕, "Succeeded · 212 ms" or
-  "Failed · <code>", Copy JSON, close) and the output or error as a JSON tree. Resizable by its top edge
-  (120 pt to 60% of the inspector height, default 220 pt, remembered). Actions whose output is fully determined by
-  their configuration and inputs (Transform, Condition) show the real computed output; Store, Send to Flow, and
+  "Failed · <code>", Copy JSON, close) and the output or error as a JSON tree. While a result shows, the whole
+  footer (Test button, result, common fields) is resizable by its top edge, above the Test button (240 pt to 60% of
+  the inspector height, default 360 pt, remembered as `ui.inspector.footerHeight`, D-50). Actions whose output is
+  fully determined by their configuration and inputs (Transform, Condition) show the real computed output; Store, Send to Flow, and
   Notify additionally show what was written / sent / shown; device and network actions show the real response
   in the app.
 - **Field kinds → controls:** text → text field; template → template editor; number → numeric field with unit
