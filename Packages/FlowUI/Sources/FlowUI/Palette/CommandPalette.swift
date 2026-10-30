@@ -140,7 +140,8 @@ struct CommandPalette: View {
         .help(item.type.map(Self.tooltip(for:)) ?? "")
     }
 
-    /// The Add Action row tooltip (D-51; the tray shows the D-52 hover card instead): "Notify — Sends a local macOS notification."
+    /// The Add Action row tooltip (D-51; the tray shows the D-52 hover card instead): "Notify — Sends a local macOS
+    /// notification."
     static func tooltip(for type: ActionType) -> String {
         "\(type.label) — \(type.summaryDescription)"
     }
