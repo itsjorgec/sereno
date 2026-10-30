@@ -5,6 +5,17 @@ import FlowEngine
 import FlowStore
 import Foundation
 
+/// What one "Prune now" pass deleted from the run history and from the device log.
+public struct RetentionResult: Sendable, Hashable {
+    public var runs: PruneResult
+    public var deviceLog: DeviceLogPruneResult
+
+    public init(runs: PruneResult, deviceLog: DeviceLogPruneResult) {
+        self.runs = runs
+        self.deviceLog = deviceLog
+    }
+}
+
 // MARK: - Settings
 
 public extension AppRuntime {
@@ -73,11 +84,24 @@ public extension AppRuntime {
         try await setPositive(SettingsKey.retentionMaxBytes, value, "Retention size")
     }
 
-    /// "Prune now": applies retention with the stored limits as of the runtime clock.
+    /// "Prune now": applies run and device-log retention with the stored limits as of the runtime clock and
+    /// returns the run result (the shape Settings › Advanced shows); ``pruneAll()`` returns both.
     @discardableResult
     func pruneNow() async throws -> PruneResult {
+        try await pruneAll().runs
+    }
+
+    /// Run retention, then device-log retention (ADR 0030 §4), as of the runtime clock. The device-log result is
+    /// also logged (row count only).
+    @discardableResult
+    func pruneAll() async throws -> RetentionResult {
         guard let system else { throw AppRuntimeError.notRunning }
-        return try await system.runs.applyRetention(now: clock.now)
+        let now = await clock.now
+        let runs = try await system.runs.applyRetention(now: now)
+        let deviceLog = try await system.deviceLog.applyRetention(now: now)
+        let deleted = deviceLog.rowsDeleted
+        Self.logger.notice("device log pruned rows=\(deleted, privacy: .public)")
+        return RetentionResult(runs: runs, deviceLog: deviceLog)
     }
 
     /// Bytes of stored run payloads, for the size readout (Settings › Advanced).

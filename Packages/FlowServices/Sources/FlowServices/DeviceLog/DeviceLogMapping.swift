@@ -13,6 +13,8 @@ public protocol DeviceLogSink: Sendable {
     func upsertDevices(_ rows: [DeviceCacheRow]) async throws
     @discardableResult
     func markRemoved(_ id: String, at date: Date) async throws -> Bool
+    @discardableResult
+    func setReachable(_ id: String, reachable: Bool, at date: Date) async throws -> Bool
     func devices(includingRemoved: Bool) async throws -> [DeviceCacheRow]
 }
 

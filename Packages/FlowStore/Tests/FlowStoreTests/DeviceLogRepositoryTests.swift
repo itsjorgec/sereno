@@ -165,6 +165,33 @@ struct DeviceLogRepositoryTests {
         #expect(lamp.reachable)
     }
 
+    @Test("setReachable updates reachable and last_seen of a cached device; an unknown id is a no-op")
+    func setReachable() async throws {
+        try await log.upsertDevices([
+            DeviceCacheRow(
+                id: "lamp",
+                backend: "homekit",
+                name: "Lamp",
+                type: "light",
+                lastSeen: instant(1),
+                reachable: true
+            ),
+        ])
+        #expect(try await log.setReachable("lamp", reachable: false, at: instant(5)))
+        var lamp = try #require(try await log.devices().first)
+        #expect(lamp.reachable == false)
+        #expect(lamp.lastSeen == instant(5))
+        #expect(lamp.name == "Lamp")
+
+        #expect(try await log.setReachable("lamp", reachable: true, at: instant(6)))
+        lamp = try #require(try await log.devices().first)
+        #expect(lamp.reachable)
+        #expect(lamp.lastSeen == instant(6))
+
+        #expect(try await log.setReachable("nobody", reachable: true, at: instant(7)) == false)
+        #expect(try await log.devices(includingRemoved: true).map(\.id) == ["lamp"])
+    }
+
     @Test("prune by age deletes rows observed before the cutoff")
     func pruneByAge() async throws {
         try await log.append([

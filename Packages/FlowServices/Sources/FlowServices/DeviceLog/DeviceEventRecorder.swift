@@ -33,8 +33,13 @@ public struct DeviceEventRecorderStats: Sendable, Hashable {
 ///   device is not already present in the cache, because HomeKit re-announces every device on each connect and
 ///   on every home reload, and those are not joins; `deviceRemoved` a `removed` row with the cached name, else
 ///   the id. `backendStateChanged` is not stored. Capabilities in `device_log.excluded_capabilities` are dropped.
-/// - `devices_cache` is written on add and remove, on `start()`, on ``refreshDevices()`` (the runtime calls it
-///   once `connectAll()` returns) and whenever a backend reports `connected` (HomeKit's late first connect).
+/// - `devices_cache` is written on add and remove, on reachability changes (`reachable` and `last_seen`), on
+///   `start()`, on ``refreshDevices()`` (the runtime calls it once `connectAll()` returns) and whenever a backend
+///   reports `connected` (HomeKit's late first connect).
+/// - Only ``refreshDevices()`` marks cached devices that are missing from the hub as removed (a device removed
+///   while the app was off), and only for backends that are connected and list at least one device: the
+///   start-time and `connected`-event refreshes can see a partial list. That mark writes no `removed` row, since
+///   nobody observed the removal; a device that comes back is upserted, which clears the mark, and logs `added`.
 /// - With `device_log.enabled` false the recorder still keeps `devices_cache`, because device names must exist
 ///   before the backend connects and for the history of removed devices; it writes no log rows.
 ///
@@ -61,6 +66,7 @@ public actor DeviceEventRecorder {
     private var buffer: [DeviceLogEntry] = []
     private var pendingDevices: [String: DeviceCacheRow] = [:]
     private var pendingRemovals: [String: Date] = [:]
+    private var pendingReachability: [String: (reachable: Bool, at: Date)] = [:]
     private var written = 0
     private var dropped = 0
     private var consumer: Task<Void, Never>?
@@ -126,7 +132,7 @@ public actor DeviceEventRecorder {
                 await self?.flush()
             }
         }
-        await refreshDevices()
+        await refresh(markingMissing: false)
     }
 
     /// Stops consuming events and the tick, then writes what is buffered.
@@ -152,15 +158,55 @@ public actor DeviceEventRecorder {
         }
     }
 
-    /// Writes the hub's device list to `devices_cache` now.
+    /// The post-connect refresh: writes the hub's device list to `devices_cache` and marks as removed every
+    /// present cached device the hub no longer lists, for each connected backend that lists at least one device.
+    /// Call it only once `connectAll()` has returned, when the list is complete.
     public func refreshDevices() async {
+        await refresh(markingMissing: true)
+    }
+
+    /// Writes the hub's device list to `devices_cache` now; with `markingMissing`, also the offline removals.
+    private func refresh(markingMissing: Bool) async {
         let devices = await hub.devices()
         guard !devices.isEmpty else { return }
         for device in devices {
             remember(device)
         }
+        let missing = markingMissing ? await markMissing(listedBackends: Set(devices.map(\.backend))) : 0
         await flush()
-        Self.logger.info("device cache refreshed devices=\(devices.count, privacy: .public)")
+        let count = devices.count
+        Self.logger
+            .info("device cache refreshed devices=\(count, privacy: .public) missing=\(missing, privacy: .public)")
+    }
+
+    /// Queues `markRemoved` for present cached devices of `listedBackends` that are connected and that the hub
+    /// does not hold now (checked per device after every await, so an add that raced the refresh is kept).
+    private func markMissing(listedBackends: Set<String>) async -> Int {
+        let cached: [DeviceCacheRow]
+        do {
+            cached = try await sink.devices(includingRemoved: false)
+        } catch {
+            Self.logger.error("device cache not read: \(String(describing: error), privacy: .public)")
+            return 0
+        }
+        let now = await clock.now
+        var connected: [String: Bool] = [:]
+        var count = 0
+        for row in cached where listedBackends.contains(row.backend) {
+            if connected[row.backend] == nil {
+                connected[row.backend] = await hub.backendState(row.backend) == .connected
+            }
+            guard connected[row.backend] == true else { continue }
+            if let id = DeviceID(rawValue: row.id), await hub.device(id) != nil {
+                continue
+            }
+            present.remove(row.id)
+            pendingDevices[row.id] = nil
+            pendingReachability[row.id] = nil
+            pendingRemovals[row.id] = now
+            count += 1
+        }
+        return count
     }
 
     public func stats() -> DeviceEventRecorderStats {
@@ -174,6 +220,7 @@ public actor DeviceEventRecorder {
         case let .stateChanged(device, capability, value, previous, at):
             log(.state(device, capability, value, previous: previous, at: at))
         case let .reachabilityChanged(device, reachable, at):
+            pendingReachability[device.rawValue] = (reachable, at)
             log(.reachability(device, reachable, at: at))
         case let .deviceAdded(device):
             let id = device.id.rawValue
@@ -187,11 +234,12 @@ public actor DeviceEventRecorder {
             let now = await clock.now
             present.remove(id)
             pendingDevices[id] = nil
+            pendingReachability[id] = nil
             pendingRemovals[id] = now
             log(.membership(.removed, id, name: names[id] ?? id, at: now))
         case let .backendStateChanged(_, state):
             if state == .connected {
-                await refreshDevices()
+                await refresh(markingMissing: false)
             }
         }
         if buffer.count >= batchSize {
@@ -204,6 +252,7 @@ public actor DeviceEventRecorder {
         names[id] = device.name
         present.insert(id)
         pendingRemovals[id] = nil
+        pendingReachability[id] = nil
         pendingDevices[id] = DeviceCacheRow(device)
     }
 
@@ -212,20 +261,30 @@ public actor DeviceEventRecorder {
         buffer.append(entry)
     }
 
-    /// Writes the pending cache rows, the pending removals and the buffered log rows. Each write runs in its own
+    /// Writes the pending cache rows, reachability changes and removals, then the buffered log rows. Each write runs in
+    /// its own
     /// unstructured task, so a cancelled caller (the tick during `stop()`) cannot cancel a write half-way.
     private func flush() async {
         let sink = sink
         let devices = pendingDevices.values.sorted { $0.id < $1.id }
         let removals = pendingRemovals
+        let reachability = pendingReachability
         let batch = buffer
         pendingDevices = [:]
         pendingRemovals = [:]
+        pendingReachability = [:]
         buffer = []
         if !devices.isEmpty {
             let result = await Task { try await sink.upsertDevices(devices) }.result
             if case let .failure(error) = result {
                 Self.logger.error("device cache not written: \(String(describing: error), privacy: .public)")
+            }
+        }
+        for (id, change) in reachability.sorted(by: { $0.key < $1.key }) {
+            let result = await Task { try await sink.setReachable(id, reachable: change.reachable, at: change.at) }
+                .result
+            if case let .failure(error) = result {
+                Self.logger.error("device reachability not cached: \(String(describing: error), privacy: .public)")
             }
         }
         for (id, date) in removals.sorted(by: { $0.key < $1.key }) {

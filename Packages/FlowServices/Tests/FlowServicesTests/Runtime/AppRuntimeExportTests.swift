@@ -34,6 +34,10 @@ struct AppRuntimeExportTests {
         try await credentials.upsert(CredentialRecord(name: "hook_secret", kind: .custom))
         try await harness.secrets.setSecret(Self.webhookSecretValue, named: "hook_secret")
         try await runtime.setRetentionDays(14)
+        try await runtime.setSetting(SettingsKey.deviceLogEnabled, to: false)
+        try await runtime.setSetting(SettingsKey.deviceLogRetentionDays, to: 7)
+        try await runtime.setSetting(SettingsKey.deviceLogMaxBytes, to: 1_048_576)
+        try await runtime.setSetting(SettingsKey.deviceLogExcludedCapabilities, to: ["power"])
         try await runtime.setLocation(latitude: 41.9, longitude: -87.6)
         let tables = try #require(await runtime.userTables)
         try await tables.createTable("readings", columns: [DeclaredColumn(name: "temp", type: .number)])
@@ -99,6 +103,12 @@ struct AppRuntimeExportTests {
         let harness = try await seeded()
         let backup = try await harness.runtime.backupDocument(appVersion: "0.1.0")
         #expect(backup.settings["retention.days"] == 14)
+        #expect(Set(backup.settings.keys) == [
+            "retention.days", "device_log.enabled", "device_log.retention_days", "device_log.max_bytes",
+            "device_log.excluded_capabilities",
+        ])
+        #expect(backup.settings["device_log.retention_days"] == 7)
+        #expect(backup.settings["device_log.excluded_capabilities"] == ["power"])
         #expect(backup.settings["location.latitude"] == nil)
         #expect(backup.settings["location.longitude"] == nil)
         let table = try #require(backup.tables.first { $0.name == "readings" })
@@ -146,6 +156,11 @@ struct AppRuntimeExportTests {
         #expect(report.runtime.flowCount == 2)
         #expect(report.runtime.backendStates["homekit"] == "connected")
         #expect(report.settings["retention.days"] == 14)
+        #expect(Set(report.settings.keys) == [
+            "retention.days", "location", "device_log.enabled", "device_log.retention_days", "device_log.max_bytes",
+            "device_log.excluded_capabilities",
+        ])
+        #expect(report.settings["device_log.enabled"] == false)
         #expect(report.settings["location"] == "set")
         #expect(report.settings["location.latitude"] == nil)
         #expect(report.flows.map(\.flow.slug) == ["alpha", "hooked"])
