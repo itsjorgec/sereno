@@ -154,28 +154,23 @@ struct CommandPalette: View {
         "\(type.label) — \(type.summaryDescription)"
     }
 
+    /// The row's leading element (D-59): the action's icon tile at the row size, or the group symbol in a
+    /// column of the same width so every title lines up.
     @ViewBuilder
     private func marker(for item: PaletteItem) -> some View {
-        if let type = item.type {
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.pill)
-                .fill(DesignTokens.Colors.category(type.category))
-                .frame(width: DesignTokens.Metrics.nodeStripeWidth, height: DesignTokens.Spacing.sp5)
-        } else {
-            Image(systemName: symbol(for: item.group))
+        switch item.leading {
+        case let .actionIcon(type):
+            ActionIconTile(type: type, size: Self.leadingSize, glyphSize: DesignTokens.Typography.fsSM)
+        case let .symbol(name):
+            Image(systemName: name)
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
-                .frame(width: DesignTokens.Metrics.nodeStripeWidth + DesignTokens.Spacing.sp2)
+                .frame(width: Self.leadingSize)
                 .accessibilityHidden(true)
         }
     }
 
-    private func symbol(for group: PaletteGroup) -> String {
-        switch group {
-        case .actions, .nodes: "square"
-        case .flows: AppSection.flows.symbol
-        case .devices: AppSection.devices.symbol
-        case .commands: "command"
-        }
-    }
+    /// The leading column's width and the action tile's side: 20 pt in the 28 pt row.
+    static let leadingSize = DesignTokens.Spacing.sp5
 
     private func move(_ delta: Int) -> KeyPress.Result {
         pointerRow = nil
