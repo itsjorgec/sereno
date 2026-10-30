@@ -28,6 +28,8 @@ once it has a first release.
   longer shows raw device ids with "not in this Home" (7c.7).
 - The inspector never grows past its pane: long ids elide in the middle, the form is clamped to the pane width and the
   footer is leading-aligned in every action type (D-54).
+- ⌘K palette rows highlight under the pointer, sharing the ↑↓ highlight (D-56); "Open Energy settings" opens the
+  Battery pane on macOS 26.
 
 ### Added — Phase 1 slice 7b, polish (2026-10-02)
 
