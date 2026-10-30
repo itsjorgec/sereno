@@ -193,8 +193,9 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
     }
 
     func bridgeSleepSettingsChanged() {
-        status.sleepPolicy = readSleepPolicy()
-        Self.logger.notice("sleep settings changed: \(Self.describe(status.sleepPolicy), privacy: .public)")
+        let policy = readSleepPolicy()
+        status.sleepPolicy = policy
+        Self.logger.notice("sleep settings changed: \(Self.describe(policy), privacy: .public)")
     }
 
     func bridgeOpenRequested() {
