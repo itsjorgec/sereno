@@ -90,18 +90,7 @@ struct ActionInspector: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: DesignTokens.Spacing.sp2) {
-            Image(systemName: ActionSymbols.name(for: action.type))
-                .font(DesignTokens.Typography.ui(
-                    DesignTokens.Typography.fsMD,
-                    weight: DesignTokens.Typography.weightSemibold
-                ))
-                .foregroundStyle(DesignTokens.Colors.category(action.category))
-                .frame(width: InspectorMetrics.iconTile, height: InspectorMetrics.iconTile)
-                .background(
-                    DesignTokens.Colors.category(action.category).opacity(InspectorMetrics.iconTileTint),
-                    in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                )
-                .accessibilityHidden(true)
+            ActionIconTile(type: action.type)
             VStack(alignment: .leading, spacing: 0) {
                 Text(action.type.label)
                     .font(DesignTokens.Typography.subtitle)
