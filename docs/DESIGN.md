@@ -57,7 +57,8 @@ Pane limits (PRD §11.1 "all panes remember size per window"): sidebar 200–360
 drawer 160 pt to 60% of the window height, device detail panel 320–520 pt. Panes are resized by dragging their
 inner edge (6 pt hit area, `col-resize`/`row-resize` cursor), double-click resets the default, and ⌘1 / ⌘2 / ⌘3
 collapse them entirely. Sizes persist per window. The toolbar carries a third pane toggle for the runs & events
-drawer, built like the sidebar and inspector ones and sharing ⌘3's state (D-58).
+drawer (symbol `rectangle.bottomthird.inset.filled`, tooltip "Hide Runs & Events (⌘3)" / "Show Runs & Events (⌘3)"),
+built like the sidebar and inspector ones and sharing ⌘3's state; right side order: theme, drawer, inspector (D-58).
 
 ### 2.3 Motion
 
@@ -181,7 +182,7 @@ Validated in `mockups/01-canvas.html`.
   tile for 250 ms shows a hover card to its right (240 pt, popover surface and shadow): icon tile, name with the
   category, the one-line description, and "Click to add · Drag onto the canvas"; it follows the pointer along the
   rail without a new delay and hides on exit, click, drag or ⎋ (D-52). Action rows in the palette lead with the
-  action's icon tile instead of a colour dot (D-59).
+  action's icon tile (20 pt in the 28 pt row) instead of a colour dot; Find rows too (D-59).
 - **Find:** ⌘F opens the palette in find mode (results limited to this Flow's nodes; choosing one selects and
   centers it). ⌘⇧F searches across Flows (Phase 1).
 - **Delete:** ⌫ removes the selection and reconnects through (A→B→C minus B = A→C); ⇧⌫ leaves the gap.
@@ -253,7 +254,9 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   Flow-return marker. ⎋ reverts.
 - **Footer:** a single primary "Test this action" button (tooltip: uses the last input event from the most
   recent run), then the common fields `on_error` (stop / continue / retry with count + backoff) and
-  `timeout_seconds`. These never appear in the generated form.
+  `timeout_seconds`. These never appear in the generated form. Their rows use `CommonFieldRow`: the label is
+  leading-aligned in the shared 96 pt column. Open question: the form rows above the footer still right-align
+  their label; making that leading app-wide is a one-line change in `Controls/Rows.swift` plus an amendment here.
 - **Test result:** a "TEST RESULT" section above the common fields: status row (✓/✕, "Succeeded · 212 ms" or
   "Failed · <code>", Copy JSON, close) and the output or error as a JSON tree. While a result shows, the whole
   footer (Test button, result, common fields) is resizable by its top edge, above the Test button (240 pt to 60% of
@@ -351,10 +354,13 @@ stub in mockup 01.
   actions, click to list them). Toolbar: "New credential…" (sheet: name with slug validation, kind, secret field
   that is write-only and never shown again, optional note); row menu: Edit · Reveal usage · Delete… (blocked
   with an explanation while referenced). Secrets live in Keychain and never appear in exports, logs, or the UI.
-- **Data tab, Built-in group (D-57, ADR 0030, proposed 2026-10-30):** above the user tables the overview lists a
-  read-only "Built-in" group whose first member is "Device events" (columns: observed at, device, room, capability,
-  value, previous, kind). Grid, filters, sort, export and query mode work on it; New table, Import, Rename, Delete
-  and "promote to column" do not apply and are hidden. Query mode may also read `builtin_device_events`.
+- **Data tab, Built-in group (D-57, ADR 0030, shipped 2026-10-30):** above the user tables the overview lists a
+  "Built-in" group whose first member is "Device events" (`builtin_device_events`; columns: observed at, device,
+  room, capability, value, previous, kind). Its header carries a read-only chip. Grid, filters, sort, CSV/JSON
+  export and query mode work on it; New table, Import, Rename, Delete, row edits and "promote to column" are hidden.
+  Query mode also reads `builtin_device_events`. Row counts and size refresh every 5 s while the tab is open.
+  Settings › Advanced has a "Device event log" group: a switch, retention in days, a size cap in MB and the
+  excluded capabilities.
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
   *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
   searchable, with "New table…" and "Import…" (CSV/JSON with preview and inferred types) in the toolbar and a row

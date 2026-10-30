@@ -257,6 +257,12 @@ settings(key, value JSON)
 ```
 Retention: `runs`/`action_executions` pruned by age (default 30 days) and size (default 500 MB). Large event payloads (>256 KB) are truncated with a marker.
 
+Device log (ADR 0030, D-57): migration `v005_device_log` added `device_state_log.previous` and `.kind`,
+`devices_cache.removed_at` and the view `builtin_device_events` (the log joined to `devices_cache`). Settings
+`device_log.enabled` (true), `device_log.retention_days` (30), `device_log.max_bytes` (512 MiB) and
+`device_log.excluded_capabilities` (none) control it.
+The Data tab shows the view read-only as Built-in › Device events.
+
 ### 9.2 Migrations
 Numbered SQL migrations in `FlowStore/Migrations`, applied at launch, tested in CI against a fixture DB from each prior release.
 

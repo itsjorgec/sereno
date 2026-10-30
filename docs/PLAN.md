@@ -4,7 +4,7 @@
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
 > day ("go"). Slices 3 and 4 merged and checkpoint (d) passed 2026-09-30 (first real write verified). Slice 5
 > merged the same day with an end-to-end run on Jorge's Home. Slice 6 (the UI) merged 2026-10-01 after three hands-on
-> rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). **Slice 7b (polish) merged 2026-10-02**, hands-on items 1–6 passed 2026-10-29 (this file, "Phase 1 — slice 7b"; D-43 to D-47). **Slice 7c (hands-on fixes) merged 2026-10-29 and closed 2026-10-30** (this file, "Phase 1 — slice 7c"; D-43 to D-56 Accepted; leftovers in slice 7d). **Slice 8a (device event log) started 2026-10-30.** **Slice 7 merged 2026-10-02** (this file,
+> rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). **Slice 7b (polish) merged 2026-10-02**, hands-on items 1–6 passed 2026-10-29 (this file, "Phase 1 — slice 7b"; D-43 to D-47). **Slice 7c (hands-on fixes) merged 2026-10-29 and closed 2026-10-30** (this file, "Phase 1 — slice 7c"; D-43 to D-56 Accepted; leftovers in slice 7d). **Slice 8a (device event log) merged 2026-10-30, hands-on pending** (this file, "Phase 1 — slice 8a"; ADR 0030; D-57 to D-59 Proposed). **Slice 7 merged 2026-10-02** (this file,
 > "Phase 1 — slice 7"; ADR 0028 host services / always-on, ADR 0029 import + backup + diagnostics documents; D-39 to
 > D-42 accepted after Jorge's hands-on pass; 1 513 tests). Slice 8 (dogfood) planning starts in parallel once Jorge describes his sensor → Lambda →
 > Drive pipeline. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
@@ -471,26 +471,40 @@ notification banner still shows no app icon (LaunchServices again held 4 registr
 
 | # | Task | Model | Branch | Files | Status |
 |---|------|-------|--------|-------|--------|
-| 7d.1 | **Drawer toolbar toggle** (D-58) | Opus | `p1/fix-shell-polish` | `Packages/FlowUI/Sources/FlowUI/{Shell/ShellToolbar,Shell/AppShellView,Shell/DrawerSlot,Palette/CommandPalette,Palette/PaletteModel,Inspector/InspectorFooter,Inspector/InspectorFieldRow,Inspector/ActionIconTile}.swift` + tests | ◐ |
-| 7d.2 | **Palette action icons** (D-59) | Opus | `p1/fix-shell-polish` | as 7d.1 | ◐ |
-| 7d.3 | **Inspector footer label alignment** ("On error", "Timeout" leading-aligned like the content above) | Opus | `p1/fix-shell-polish` | as 7d.1 | ◐ |
+| 7d.1 | **Drawer toolbar toggle** (D-58) | Opus | `p1/fix-shell-polish` | `Packages/FlowUI/Sources/FlowUI/{Shell/ShellToolbar,Shell/AppShellView,Shell/DrawerSlot,Palette/CommandPalette,Palette/PaletteModel,Inspector/InspectorFooter,Inspector/InspectorFieldRow,Inspector/ActionIconTile}.swift` + tests | ☑ `66e3689` |
+| 7d.2 | **Palette action icons** (D-59) | Opus | `p1/fix-shell-polish` | as 7d.1 | ☑ `66e3689` |
+| 7d.3 | **Inspector footer label alignment** ("On error", "Timeout" leading-aligned like the content above) | Opus | `p1/fix-shell-polish` | as 7d.1 | ☑ `66e3689` |
 | 7d.4 | **Notification icon**: LaunchServices hygiene in `scripts/build-app.sh` (worktree builds are unregistered, `--register` opts out), docs close-out for 7c, 7d and 8a | Sonnet | `p1/docs-7c-close` | `docs/{DECISIONS,PLAN,DESIGN,CLAUDE}.md`, `docs/adr/{0030-device-event-log,README}.md`, `CHANGELOG.md`, `scripts/{build-app.sh,CLAUDE.md}`, `CLAUDE.md` | ☑ |
-| 7d.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, CHANGELOG entries for D-58/D-59, D-58/D-59 → Accepted after Jorge's retest, notification icon retest | Fable | main | — | ☐ |
+| 7d.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, CHANGELOG entries for D-58/D-59, D-58/D-59 → Accepted after Jorge's retest, notification icon retest | Fable | main | — | ◐ merged `66e3689`; CI, signed build, D-58/D-59 retest and notification icon retest pending |
 
 ## Phase 1 — slice 8a: device event log (started 2026-10-30)
 
 ADR 0030 (Accepted 2026-10-30) and D-57 (Proposed).
 Records every `DeviceEvent` into the existing `device_state_log` and fills
 `devices_cache`; shows both in a read-only "Built-in" group of the Data tab. Shared rules as in slice 7c; agents do
-not launch the app. Started 2026-10-30 (see "Decisions needed from Jorge"); 8a.2 and 8a.3 start after 8a.1 merges.
+not launch the app. Started and merged 2026-10-30 (see "Decisions needed from Jorge").
 
 | # | Task | Model | Branch | Files | Status |
 |---|------|-------|--------|-------|--------|
-| 8a.1 | **Store layer**: migration v005 (`previous`, `kind` on `device_state_log`, view `builtin_device_events`), `DeviceLogRepository` (append batch, query, `devices_cache` upsert), `prune(olderThan:maxBytes:)` in the `RunRepository+Retention.swift` pattern, settings keys `device_log.enabled`, `device_log.retention_days`, `device_log.max_bytes`, `device_log.excluded_capabilities`, `schema-v5.sql` fixture, tests | Opus | `p1/device-log-store` | `Packages/FlowStore/Sources/FlowStore/Migrations/{Migrator,V005DeviceLog}.swift`, `Packages/FlowStore/Sources/FlowStore/DeviceLogRepository*.swift`, `Packages/FlowStore/Sources/FlowStore/SettingsKeys.swift`, `Packages/FlowStore/Tests/FlowStoreTests/Fixtures/schema-v5.sql`, `Packages/FlowStore/Tests/FlowStoreTests/{SchemaFixtureTests,MigrationTests,DeviceLog*}.swift` | ☐ |
-| 8a.2 | **Recorder**: `DeviceEventRecorder` actor (subscribe to `DeviceHub.events()`, buffer, flush every 1 s or 200 rows in one transaction, drop counter), `devices_cache` writer on add/remove and device-list refresh, `AppRuntime.start` wiring, retention pass, diagnostics counter (number only), tests with `SimulatedBackend` | Opus | `p1/device-log-recorder` | `Packages/FlowServices/Sources/FlowServices/DeviceLog/DeviceEventRecorder.swift` (new), `Packages/FlowServices/Sources/FlowServices/Runtime/AppRuntime.swift` (start and retention only), `Packages/FlowServices/Sources/FlowServices/Diagnostics/DiagnosticsReport*.swift`, `Packages/FlowServices/Tests/FlowServicesTests/DeviceLog*` | ☐ |
-| 8a.3 | **Data tab and settings**: "Built-in" group above the user tables, read-only grid with filters, export and query mode, query allowlist admitting `builtin_device_events` besides `user_*`, hide write/rename/delete/promote for built-ins, Settings UI for the three keys, tests | Sonnet | `p1/device-log-ui` | `Packages/FlowStore/Sources/FlowStore/UserTables+Query.swift` (allowlist only), `Packages/FlowUI/Sources/FlowUI/Data/{DataModel,DataOverviewView,DataTableView,DataView}.swift`, `Packages/FlowUI/Sources/FlowUI/Settings/{AdvancedPane,SettingsModel}.swift`, `Packages/FlowUI/Tests/FlowUITests/Data/DeviceLog*`, `Packages/FlowStore/Tests/FlowStoreTests/UserTablesQueryTests.swift` | ☐ |
-| 8a.4 | **Docs**: PRD §9.1 note (columns, view, retention keys), DESIGN §10 final wording, CHANGELOG, README Data section, `docs/CLAUDE.md` D-NN counter, D-57 → Accepted when Jorge agrees | Sonnet | `p1/device-log-docs` | `docs/PRD.md`, `docs/DESIGN.md`, `docs/DECISIONS.md`, `docs/CLAUDE.md`, `CHANGELOG.md`, `README.md` | ☐ |
-| 8a.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, security review (no names in logs, values only, drop counter is a number), hands-on, ADR 0030 → Accepted | Fable | main | — | ☐ |
+| 8a.1 | **Store layer**: migration v005 (`previous`, `kind` on `device_state_log`, view `builtin_device_events`), `DeviceLogRepository` (append batch, query, `devices_cache` upsert), `prune(olderThan:maxBytes:)` in the `RunRepository+Retention.swift` pattern, settings keys `device_log.enabled`, `device_log.retention_days`, `device_log.max_bytes`, `device_log.excluded_capabilities`, `schema-v5.sql` fixture, tests | Opus | `p1/device-log-store` | `Packages/FlowStore/Sources/FlowStore/Migrations/{Migrator,V005DeviceLog}.swift`, `Packages/FlowStore/Sources/FlowStore/DeviceLogRepository*.swift`, `Packages/FlowStore/Sources/FlowStore/SettingsKeys.swift`, `Packages/FlowStore/Tests/FlowStoreTests/Fixtures/schema-v5.sql`, `Packages/FlowStore/Tests/FlowStoreTests/{SchemaFixtureTests,MigrationTests,DeviceLog*}.swift` | ☑ `e7d3014` (FlowStore 143 tests) |
+| 8a.2 | **Recorder**: `DeviceEventRecorder` actor (subscribe to `DeviceHub.events()`, buffer, flush every 1 s or 200 rows in one transaction, drop counter), `devices_cache` writer on add/remove and device-list refresh, `AppRuntime.start` wiring, retention pass, diagnostics counter (number only), tests with `SimulatedBackend` | Opus | `p1/device-log-recorder` | `Packages/FlowServices/Sources/FlowServices/DeviceLog/DeviceEventRecorder.swift` (new), `Packages/FlowServices/Sources/FlowServices/Runtime/AppRuntime.swift` (start and retention only), `Packages/FlowServices/Sources/FlowServices/Diagnostics/DiagnosticsReport*.swift`, `Packages/FlowServices/Tests/FlowServicesTests/DeviceLog*` | ☑ `dac2628`, `ba0ebca` (FlowServices 181 tests) |
+| 8a.3 | **Data tab and settings**: "Built-in" group above the user tables, read-only grid with filters, export and query mode, query allowlist admitting `builtin_device_events` besides `user_*`, hide write/rename/delete/promote for built-ins, Settings UI for the three keys, tests | Sonnet | `p1/device-log-ui` | `Packages/FlowStore/Sources/FlowStore/UserTables+Query.swift` (allowlist only), `Packages/FlowUI/Sources/FlowUI/Data/{DataModel,DataOverviewView,DataTableView,DataView}.swift`, `Packages/FlowUI/Sources/FlowUI/Settings/{AdvancedPane,SettingsModel}.swift`, `Packages/FlowUI/Tests/FlowUITests/Data/DeviceLog*`, `Packages/FlowStore/Tests/FlowStoreTests/UserTablesQueryTests.swift` | ☑ `6f69f4a` (FlowUI 854 tests) |
+| 8a.4 | **Docs**: PRD §9.1 note (columns, view, retention keys), DESIGN §10 final wording, CHANGELOG, README Data section, `docs/CLAUDE.md` D-NN counter, D-57 → Accepted when Jorge agrees | Sonnet | `p1/device-log-docs` | `docs/PRD.md`, `docs/DESIGN.md`, `docs/DECISIONS.md`, `docs/CLAUDE.md`, `CHANGELOG.md`, `README.md` | ☑ this commit; D-57 stays Proposed until Jorge sees it |
+| 8a.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, security review (no names in logs, values only, drop counter is a number), hands-on, ADR 0030 → Accepted | Fable | main | — | ◐ CI + signed build + hands-on pending |
+
+### Open items surfaced in slice 8a
+
+- Settings › Advanced "Prune now" reports runs only; `AppRuntime.pruneAll()` also prunes the log, but the text
+  does not say so.
+- `DeviceLogRepository.devices(includingRemoved:)` has no UI yet; removed devices are invisible outside the database.
+- If HomeKit returns a partial but non-empty list after `connectAll`, the missing devices are marked removed until
+  their next `deviceAdded` (unverified against a real Home).
+- `DeviceEventSource` still seeds `previous` from its in-memory cache, not from the log.
+- `DeviceLogRepository.oldestRows(freeing:)` walks rows in Swift; a window-function query would be cheaper on a
+  512 MB log.
+- The Data tab stats refresh interval is a `Duration` constant (`DataModel.statsRefreshInterval`), not a token.
+- Decision for Jorge: the Device Action form rows above the inspector footer still right-align their label; making
+  it leading app-wide is a one-line change in `Controls/Rows.swift` plus a DESIGN §8 amendment.
 
 ### Open items surfaced in slice 7
 
