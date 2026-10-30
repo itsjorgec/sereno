@@ -349,6 +349,10 @@ stub in mockup 01.
   actions, click to list them). Toolbar: "New credential…" (sheet: name with slug validation, kind, secret field
   that is write-only and never shown again, optional note); row menu: Edit · Reveal usage · Delete… (blocked
   with an explanation while referenced). Secrets live in Keychain and never appear in exports, logs, or the UI.
+- **Data tab, Built-in group (D-57, ADR 0030, proposed 2026-10-30):** above the user tables the overview lists a
+  read-only "Built-in" group whose first member is "Device events" (columns: observed at, device, room, capability,
+  value, previous, kind). Grid, filters, sort, export and query mode work on it; New table, Import, Rename, Delete
+  and "promote to column" do not apply and are hidden. Query mode may also read `builtin_device_events`.
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
   *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
   searchable, with "New table…" and "Import…" (CSV/JSON with preview and inferred types) in the toolbar and a row

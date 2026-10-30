@@ -61,3 +61,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0027 | FlowUI: app shell, editor state, the runtime seam and the canvas contract | Accepted | 2026-09-30 |
 | 0028 | Host services: launch at login, menu-bar mode, wake and sleep through one seam | Accepted | 2026-10-01 |
 | 0029 | Import with a mapping sheet; backup and diagnostics documents | Accepted | 2026-10-01 |
+| 0030 | Device event log: a built-in table of every HomeKit event | Proposed | 2026-10-30 |
