@@ -169,7 +169,8 @@ struct TestResultSection: View {
 
 /// A footer common-field row (`on_error`, `timeout_seconds`). Both fields are plain single-line controls, so D-48
 /// gives them the inline layout: the shared 96 pt label column, then the control, which therefore lines up with the
-/// form's controls above. Unlike the form's `LabeledRow`, the label is leading-aligned in that column, so "On error"
+/// form's controls above. Like the form's `LabeledRow` (D-60), the label is leading-aligned in that column, so "On
+/// error"
 /// and "Timeout" start at the footer's content edge with "Test this action" and TEST RESULT. The width is the
 /// shared constant, never measured, so the footer is identical in every action type.
 struct CommonFieldRow<Control: View>: View {

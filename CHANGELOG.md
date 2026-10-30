@@ -22,7 +22,7 @@ once it has a first release.
 
 ### Changed — Phase 1 slice 8a and 7d
 
-- Inspector footer labels ("On error", "Timeout") are leading-aligned in the shared label column.
+- Inline labels are leading-aligned in the shared 96 pt column app-wide: inspector forms, footer, Settings, Credentials, Import (D-60).
 - Query mode binds arguments (`UserTables.query(sql:arguments:)`) and admits `builtin_device_events`.
 - "Prune now" also prunes the device log (`AppRuntime.pruneAll()`).
 
