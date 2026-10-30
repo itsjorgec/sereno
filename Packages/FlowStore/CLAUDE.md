@@ -20,8 +20,9 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 | Path (`Sources/FlowStore/`) | Responsibility | Key types |
 |---|---|---|
 | `AppDatabase.swift`, `FlowStore.swift` | Open (WAL pool) or in-memory, migrate to head | `AppDatabase`, `FlowStore` |
-| `Migrations/` | Append-only schema steps `V00N...` and the registry | `SchemaMigrator`, `V004UserTableMetadata` |
-| `Records/` | GRDB records for the fixed engine tables | `FlowRecord`, `RunRecord`, `CredentialRecord` |
+| `Migrations/` | Append-only schema steps `V00N...` and the registry | `SchemaMigrator`, `V005DeviceLog` |
+| `Records/` | GRDB records for the fixed engine tables | `FlowRecord`, `RunRecord`, `CredentialRecord`, `DeviceLogEntry` |
+| `DeviceLogRepository.swift` | Device event log, `devices_cache`, its retention (ADR 0030) | `DeviceLogRepository`, `DeviceLogQuery` |
 | `FlowRepository.swift` | Save, load, version Flows (50 versions kept) | `FlowRepository` |
 | `RunRepository*.swift` | Run history, paging cursor, retention | `RunRepository`, `RunCursor`, `PruneResult` |
 | `CredentialRepository.swift` | Credential names and metadata only | `CredentialRepository` |
@@ -64,7 +65,8 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 
 **Add a setting**: add the key and default in `SettingsKeys.swift` and a typed accessor; document it in PRD §9.1.
 **Add a repository query**: put SQL here, return value types from FlowEngine or this package, and test with
-`AppDatabase.inMemory()`. **Change retention**: `RunRepository+Retention.swift`, with a test in `RunRepositoryTests`.
+`AppDatabase.inMemory()`. **Change retention**: `RunRepository+Retention.swift`, with a test in `RunRepositoryTests`; the device log's is
+`DeviceLogRepository.prune(olderThan:maxBytes:)`, tested in `DeviceLogRepositoryTests`.
 
 ## Testing
 
@@ -89,7 +91,8 @@ cd Packages/FlowStore && swift test --parallel   # first resolve needs network f
 - `AppDatabase(writer:)` does not migrate; use `open(at:)` or `inMemory()`.
 - SQLite does not shrink the file after pruning without a `VACUUM`; the byte count is a payload proxy.
 - No binary `app-v<N>.sqlite` fixture exists yet because no release has shipped (`Migrator.swift` comment).
-- The tables `devices_cache` and `device_state_log` exist in the schema but no package reads them yet.
+- A removed device keeps its `devices_cache` row with `removed_at` set (history keeps its name); an upsert clears it.
+  Device-log bytes are the summed byte lengths of a row's text columns, not `dbstat` (ADR 0030; 30 days, 512 MiB).
 
 ## Read next
 
