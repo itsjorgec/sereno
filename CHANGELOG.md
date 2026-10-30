@@ -24,6 +24,10 @@ once it has a first release.
 - Every template field uses the stacked label, so Notify's Title and Body share one left edge (D-48).
 - The inspector footer resizes as one block from above "Test this action" while a result shows; the height is
   remembered as `ui.inspector.footerHeight` (D-50).
+- The inspector reloads its device list when HomeKit connects, so a Flow opened in the first seconds after launch no
+  longer shows raw device ids with "not in this Home" (7c.7).
+- The inspector never grows past its pane: long ids elide in the middle, the form is clamped to the pane width and the
+  footer is leading-aligned in every action type (D-54).
 
 ### Added — Phase 1 slice 7b, polish (2026-10-02)
 
