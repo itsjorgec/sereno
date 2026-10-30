@@ -176,7 +176,10 @@ Validated in `mockups/01-canvas.html`.
   splices A→B→C.
 - **Add:** ⌘K palette (560 pt wide, top at 16% of window height; fuzzy search grouped Actions / Flows / Devices /
   Commands with right-aligned shortcut hints; ↑↓ ↩ ⎋); double-click on empty canvas opens the palette anchored to
-  that point; the left tray rail (44 pt) lists the 11 types grouped by category for drag-to-canvas.
+  that point; the left tray rail (44 pt) lists the 11 types grouped by category for drag-to-canvas. Hovering a
+  tile for 250 ms shows a hover card to its right (240 pt, popover surface and shadow): icon tile, name with the
+  category, the one-line description, and "Click to add · Drag onto the canvas"; it follows the pointer along the
+  rail without a new delay and hides on exit, click, drag or ⎋ (D-52).
 - **Find:** ⌘F opens the palette in find mode (results limited to this Flow's nodes; choosing one selects and
   centers it). ⌘⇧F searches across Flows (Phase 1).
 - **Delete:** ⌫ removes the selection and reconnects through (A→B→C minus B = A→C); ⇧⌫ leaves the gap.
