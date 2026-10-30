@@ -17,6 +17,8 @@ final class SettingsModel {
     @ObservationIgnored let timeZone: TimeZone
     /// Where the device-log keys are read and written; `nil` means the runtime's open database (tests inject one).
     @ObservationIgnored private let databaseOverride: AppDatabase?
+    /// Tells the recorder the device-log keys changed; the runtime's by default, a spy in tests.
+    @ObservationIgnored private let deviceLogChanged: @MainActor () async -> Void
 
     // General › Location
     var location = LocationForm()
@@ -48,10 +50,12 @@ final class SettingsModel {
         tester: (any NotificationTesting)? = nil,
         timeZone: TimeZone = .current,
         database: AppDatabase? = nil,
+        deviceLogChanged: (@MainActor () async -> Void)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.runtime = runtime
         databaseOverride = database
+        self.deviceLogChanged = deviceLogChanged ?? { await runtime.deviceLogSettingsChanged() }
         #if canImport(CoreLocation)
             self.locationProvider = locationProvider ?? CoreLocationProvider()
         #else
@@ -236,6 +240,7 @@ final class SettingsModel {
             SettingsKey.deviceLogExcludedCapabilities,
             to: .array(excluded.map(JSONValue.string))
         )
+        await deviceLogChanged()
     }
 
     func saveAdvanced() async {

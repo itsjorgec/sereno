@@ -543,6 +543,19 @@ extension UserTables {
 
 // MARK: - Query mode
 
+/// A value bound to a `?` in a query-mode statement; GRDB stays inside FlowStore.
+public enum QueryArgument: Sendable, Hashable {
+    case text(String)
+    case number(Double)
+
+    var databaseValue: DatabaseValue {
+        switch self {
+        case let .text(text): text.databaseValue
+        case let .number(number): number.databaseValue
+        }
+    }
+}
+
 /// The result of a query-mode statement (DESIGN §10 "Query mode").
 public struct QueryResult: Sendable, Hashable {
     /// A result column and the type inferred from its first non-null value.
@@ -614,9 +627,17 @@ public extension UserTables {
     /// `pragma_*`/`dbstat` table-valued functions are refused; and it runs inside `Database.readOnly`
     /// (`PRAGMA query_only = 1`), on a pool's read-only reader connection when the database is a file.
     func query(sql: String, limit: Int = UserTables.defaultQueryLimit) async throws -> QueryResult {
+        try await query(sql: sql, arguments: [], limit: limit)
+    }
+
+    /// ``query(sql:limit:)`` with `?` placeholders bound from `arguments`, in order. Values reach SQLite only
+    /// this way; callers never splice user text into `sql`.
+    func query(
+        sql: String, arguments: [QueryArgument], limit: Int = UserTables.defaultQueryLimit
+    ) async throws -> QueryResult {
         let limit = min(max(1, limit), Self.defaultQueryLimit)
         return try await database.read { db in
-            try db.readOnly { try UserTables.query(sql: sql, limit: limit, db: db) }
+            try db.readOnly { try UserTables.query(sql: sql, arguments: arguments, limit: limit, db: db) }
         }
     }
 }
@@ -637,7 +658,9 @@ extension UserTables {
         "pragma_module_list", "pragma_pragma_list", "pragma_compile_options", "pragma_collation_list",
     ]
 
-    static func query(sql: String, limit: Int, db: Database) throws -> QueryResult {
+    static func query(
+        sql: String, arguments: [QueryArgument] = [], limit: Int, db: Database
+    ) throws -> QueryResult {
         let start = ContinuousClock.now
         let keyword = leadingKeyword(of: sql)
         guard let keyword else { throw QueryError(kind: .empty, message: "Type a SELECT query.") }
@@ -657,6 +680,11 @@ extension UserTables {
             throw QueryError(kind: .notReadOnly, message: "Only read-only SELECT queries can run here.")
         }
         try checkTables(read: statement.databaseRegion, db: db)
+        do {
+            try statement.setArguments(StatementArguments(arguments.map(\.databaseValue)))
+        } catch {
+            throw QueryError(kind: .sqlite, message: "The query takes a different number of values than it was given.")
+        }
         var rows: [[JSONValue]] = []
         var truncated = false
         do {

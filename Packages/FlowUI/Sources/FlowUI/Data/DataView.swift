@@ -49,6 +49,7 @@ struct DataView: View {
             }
         }
         .task { await model.start() }
+        .task { await model.keepStatsFresh() }
         .onDisappear { model.stop() }
         .onChange(of: flows, initial: true) { _, flows in model.updateWriters(flows: flows) }
     }

@@ -68,14 +68,20 @@ enum BuiltInTable {
 
     // MARK: SQL
 
-    /// A SQL string literal: single quotes doubled. Values never reach SQL any other way.
-    static func literal(_ text: String) -> String {
-        "'" + text.replacingOccurrences(of: "'", with: "''") + "'"
+    /// SQL with `?` placeholders and the values bound to them, in order. Only identifiers from the fixed column
+    /// table are spliced into the text; every filter, search and date value travels as an argument.
+    struct Statement: Equatable {
+        var sql: String
+        var arguments: [QueryArgument] = []
+
+        static func + (lhs: Statement, rhs: Statement) -> Statement {
+            Statement(sql: lhs.sql + rhs.sql, arguments: lhs.arguments + rhs.arguments)
+        }
     }
 
     /// ` WHERE …` for the filters and search (ANDed), or empty.
-    static func whereSQL(_ query: RowQuery, columns: [Column], now: Date) throws -> String {
-        var conditions = try query.filters.map { filter -> String in
+    static func whereSQL(_ query: RowQuery, columns: [Column], now: Date) throws -> Statement {
+        var conditions = try query.filters.map { filter -> Statement in
             guard let column = columns.first(where: { $0.name == filter.column }) else {
                 throw RowQueryError.unknownColumn(filter.column)
             }
@@ -83,13 +89,18 @@ enum BuiltInTable {
         }
         let term = query.search.trimmingCharacters(in: .whitespaces)
         if !term.isEmpty {
-            let needle = literal(term.lowercased())
-            let haystack = columns.filter { $0.name != "id" }
-                .map { "instr(lower(COALESCE(CAST(\($0.expression) AS TEXT), '')), \(needle)) > 0" }
-            conditions
-                .append("(" + (haystack + ["CAST(id AS TEXT) = \(literal(term))"]).joined(separator: " OR ") + ")")
+            let searched = columns.filter { $0.name != "id" }
+            let parts = searched.map { "instr(lower(COALESCE(CAST(\($0.expression) AS TEXT), '')), ?) > 0" }
+            conditions.append(Statement(
+                sql: "(" + (parts + ["CAST(id AS TEXT) = ?"]).joined(separator: " OR ") + ")",
+                arguments: searched.map { _ in .text(term.lowercased()) } + [.text(term)]
+            ))
         }
-        return conditions.isEmpty ? "" : " WHERE " + conditions.joined(separator: " AND ")
+        guard !conditions.isEmpty else { return Statement(sql: "") }
+        return Statement(
+            sql: " WHERE " + conditions.map(\.sql).joined(separator: " AND "),
+            arguments: conditions.flatMap(\.arguments)
+        )
     }
 
     /// ` ORDER BY …, id` — `id` last so paging is stable when sort keys tie.
@@ -106,23 +117,25 @@ enum BuiltInTable {
         return " ORDER BY " + terms.joined(separator: ", ")
     }
 
-    /// The page query; the log is newest-first unless the user sorts.
+    /// The page query; the log is newest-first unless the user sorts. Limit and offset are integers from
+    /// ``PageRequest``, never user text.
     static func pageSQL(
         view: String, columns: [Column], query: RowQuery, page: PageRequest, now: Date
-    ) throws -> String {
+    ) throws -> Statement {
         let select = columns.map { "\($0.expression) AS \($0.name)" }.joined(separator: ", ")
         let order = query.sort.isEmpty
             ? " ORDER BY observed_at DESC, id DESC"
             : try orderSQL(query.sort, columns: columns)
-        return try "SELECT \(select) FROM \(view)" + whereSQL(query, columns: columns, now: now)
-            + order + " LIMIT \(page.limit) OFFSET \(page.offset)"
+        let filter = try whereSQL(query, columns: columns, now: now)
+        return Statement(sql: "SELECT \(select) FROM \(view)") + filter
+            + Statement(sql: order + " LIMIT \(page.limit) OFFSET \(page.offset)")
     }
 
-    static func countSQL(view: String, columns: [Column], query: RowQuery, now: Date) throws -> String {
-        try "SELECT COUNT(*) FROM \(view)" + whereSQL(query, columns: columns, now: now)
+    static func countSQL(view: String, columns: [Column], query: RowQuery, now: Date) throws -> Statement {
+        try Statement(sql: "SELECT COUNT(*) FROM \(view)") + whereSQL(query, columns: columns, now: now)
     }
 
-    static func condition(_ filter: RowFilter, column: Column, now: Date) throws -> String {
+    static func condition(_ filter: RowFilter, column: Column, now: Date) throws -> Statement {
         guard RowFilter.Operator.operators(for: column.type).contains(filter.op) else {
             throw RowQueryError.operatorNotAllowed(column: column.name, op: filter.op.label)
         }
@@ -141,15 +154,16 @@ enum BuiltInTable {
             .replacingOccurrences(of: "_", with: "\\_")
     }
 
-    private static func textCondition(_ filter: RowFilter, expr: String) -> String {
-        let value = literal(filter.value)
+    private static func textCondition(_ filter: RowFilter, expr: String) -> Statement {
         switch filter.op {
-        case .notEquals: return "(\(expr) IS NULL OR \(expr) <> \(value))"
-        case .contains: return "\(expr) LIKE \(literal("%" + likeEscaped(filter.value) + "%")) ESCAPE '\\'"
-        case .startsWith: return "\(expr) LIKE \(literal(likeEscaped(filter.value) + "%")) ESCAPE '\\'"
-        case .isEmpty: return "(\(expr) IS NULL OR \(expr) = '')"
-        case .isNotEmpty: return "(\(expr) IS NOT NULL AND \(expr) <> '')"
-        default: return "\(expr) = \(value)"
+        case .notEquals: Statement(sql: "(\(expr) IS NULL OR \(expr) <> ?)", arguments: [.text(filter.value)])
+        case .contains:
+            Statement(sql: "\(expr) LIKE ? ESCAPE '\\'", arguments: [.text("%" + likeEscaped(filter.value) + "%")])
+        case .startsWith:
+            Statement(sql: "\(expr) LIKE ? ESCAPE '\\'", arguments: [.text(likeEscaped(filter.value) + "%")])
+        case .isEmpty: Statement(sql: "(\(expr) IS NULL OR \(expr) = '')")
+        case .isNotEmpty: Statement(sql: "(\(expr) IS NOT NULL AND \(expr) <> '')")
+        default: Statement(sql: "\(expr) = ?", arguments: [.text(filter.value)])
         }
     }
 
@@ -160,35 +174,52 @@ enum BuiltInTable {
         return value
     }
 
-    private static func numberCondition(_ filter: RowFilter, expr: String, column: String) throws -> String {
+    private static func numberCondition(_ filter: RowFilter, expr: String, column: String) throws -> Statement {
         let value = try number(filter.value, column: column)
         if filter.op == .between {
             let other = try number(filter.secondValue, column: column)
-            return "\(expr) BETWEEN \(min(value, other)) AND \(max(value, other))"
+            return Statement(
+                sql: "\(expr) BETWEEN ? AND ?",
+                arguments: [.number(min(value, other)), .number(max(value, other))]
+            )
         }
         let symbol = [.ne: "<>", .gt: ">", .ge: ">=", .lt: "<", .le: "<="][filter.op] ?? "="
-        return "\(expr) \(symbol) \(value)"
+        return Statement(sql: "\(expr) \(symbol) ?", arguments: [.number(value)])
     }
 
-    private static func timestamp(_ text: String, column: String) throws -> String {
+    private static func timestamp(_ text: String, column: String) throws -> QueryArgument {
         guard let value = TypeInference.timestamp(from: text) else {
             throw RowQueryError.invalidValue(column: column, value: text, expected: "a date (2026-09-30 or ISO-8601)")
         }
-        return literal(value)
+        return .text(value)
     }
 
     private static func datetimeCondition(
         _ filter: RowFilter, expr: String, column: String, now: Date
-    ) throws -> String {
+    ) throws -> Statement {
         switch filter.op {
         case .last24Hours, .last7Days:
             let span: TimeInterval = filter.op == .last24Hours ? 86400 : 7 * 86400
-            return "\(expr) >= \(literal(StoreTimestamp.string(from: now.addingTimeInterval(-span))))"
+            return Statement(
+                sql: "\(expr) >= ?",
+                arguments: [.text(StoreTimestamp.string(from: now.addingTimeInterval(-span)))]
+            )
         case .between:
             let bounds = try [timestamp(filter.value, column: column), timestamp(filter.secondValue, column: column)]
-            return "\(expr) BETWEEN \(bounds.min() ?? "") AND \(bounds.max() ?? "")"
+            let ordered = bounds.sorted { lhs, rhs in
+                if case let .text(left) = lhs, case let .text(right) = rhs {
+                    return left < right
+                }
+                return false
+            }
+            return Statement(sql: "\(expr) BETWEEN ? AND ?", arguments: ordered)
         default:
-            return try "\(expr) \(filter.op == .before ? "<" : ">") \(timestamp(filter.value, column: column))"
+            return try Statement(
+                sql: "\(expr) \(filter.op == .before ? "<" : ">") ?", arguments: [timestamp(
+                    filter.value,
+                    column: column
+                )]
+            )
         }
     }
 

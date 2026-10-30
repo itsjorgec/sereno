@@ -117,8 +117,8 @@ final class DataModel {
     var deviceLogStats: DeviceLogStats?
 
     @ObservationIgnored var tables: UserTables?
-    @ObservationIgnored private var deviceLog: DeviceLogRepository?
-    @ObservationIgnored private let runtime: AppRuntime?
+    @ObservationIgnored var deviceLog: DeviceLogRepository?
+    @ObservationIgnored let runtime: AppRuntime?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored let now: @MainActor () -> Date
     @ObservationIgnored private var eventTask: Task<Void, Never>?
@@ -159,9 +159,8 @@ final class DataModel {
             }
         }
         isAvailable = tables != nil
-        if deviceLog == nil, let runtime, let database = await runtime.database {
-            // FlowServices has no device-log accessor yet (8a.2); the repository is a thin value over the handle.
-            deviceLog = DeviceLogRepository(database: database)
+        if deviceLog == nil, let runtime {
+            deviceLog = await runtime.deviceLog
         }
         await reloadOverview()
         if let runtime, eventTask == nil {
@@ -212,9 +211,7 @@ final class DataModel {
         guard let tables else { return }
         do {
             summaries = try await tables.overview()
-            if let deviceLog {
-                deviceLogStats = try await deviceLog.stats()
-            }
+            await reloadDeviceLogStats()
             await rebuildSchema()
         } catch {
             fail(error, doing: "load the tables")

@@ -368,6 +368,19 @@ struct DeviceLogSettingsRoundTripTests {
         #expect(reloaded.deviceLog.excludedText == "power, energy")
     }
 
+    @Test func saveTellsTheRecorderToReload() async throws {
+        let database = try AppDatabase.inMemory()
+        var calls = 0
+        let model = SettingsModel(
+            runtime: ShellPreview.runtime(), database: database, deviceLogChanged: { calls += 1 }
+        )
+        try await model.saveDeviceLog()
+        #expect(calls == 1)
+        model.deviceLog.daysText = "0"
+        try await model.saveDeviceLog()
+        #expect(calls == 1, "an invalid form writes nothing and notifies no one")
+    }
+
     @Test func invalidFormWritesNothing() async throws {
         let database = try AppDatabase.inMemory()
         let model = SettingsModel(runtime: ShellPreview.runtime(), database: database)

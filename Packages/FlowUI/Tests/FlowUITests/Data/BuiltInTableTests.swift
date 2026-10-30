@@ -116,7 +116,16 @@ struct BuiltInTableTests {
         await model.applyFilter(RowFilter(column: "room", op: .equals, value: "x' OR 1=1 --"))
         #expect(model.page?.matchingCount == 0)
         #expect(model.errorMessage == nil)
-        #expect(BuiltInTable.literal("it's") == "'it''s'")
+        let hostile = "x' OR 1=1 --"
+        let statement = try BuiltInTable.countSQL(
+            view: BuiltInTable.deviceEvents, columns: BuiltInTable.deviceEventColumns,
+            query: RowQuery(filters: [RowFilter(column: "room", op: .equals, value: hostile)], search: hostile),
+            now: Self.anchor
+        )
+        #expect(!statement.sql.contains("OR 1=1") && !statement.sql.contains("'x"))
+        #expect(statement.sql.filter { $0 == "?" }.count == statement.arguments.count)
+        #expect(statement.arguments.first == .text(hostile))
+        #expect(statement.arguments.contains(.text(hostile.lowercased())))
     }
 
     @Test("an unknown column or a wrong operator is a clean error, not SQL")
@@ -191,6 +200,18 @@ struct BuiltInTableTests {
         let columnContext = SQLAutocomplete.context(text: text, caret: 10, schema: schema)
         #expect(SQLAutocomplete.header(for: columnContext) == "Columns · builtin_device_events")
         #expect(SQLAutocomplete.completions(for: columnContext, schema: schema).map(\.label).contains("capability"))
+    }
+
+    @Test("stats reload picks up rows appended after the tab opened")
+    func statsRefresh() async throws {
+        let (model, database) = try await makeModel()
+        #expect(model.builtInSummaries.first?.info.rowCount == 40)
+        try await DeviceLogRepository(database: database).append([DeviceLogEntry(
+            deviceID: "lamp-1", capability: "on", value: true, previous: false, kind: .state, observedAt: Self.anchor
+        )])
+        await model.reloadDeviceLogStats()
+        #expect(model.builtInSummaries.first?.info.rowCount == 41)
+        #expect(DataModel.statsRefreshInterval == .seconds(5))
     }
 
     @Test("the user tables are unaffected: their overview rows and writes still work")

@@ -6,6 +6,29 @@ import FlowStore
 import Foundation
 
 extension DataModel {
+    /// How often the built-in row's stats reload while the Data tab is visible; the log grows continuously.
+    static let statsRefreshInterval: Duration = .seconds(5)
+
+    /// Reloads the built-in row's stats (through the runtime when there is one, else the injected repository).
+    func reloadDeviceLogStats() async {
+        if let runtime {
+            deviceLogStats = try? await runtime.deviceLogStats()
+        } else if let deviceLog {
+            deviceLogStats = try? await deviceLog.stats()
+        }
+    }
+
+    /// Reloads the stats now and every ``statsRefreshInterval`` until cancelled (a view's `.task`).
+    func keepStatsFresh(interval: Duration = DataModel.statsRefreshInterval) async {
+        while !Task.isCancelled {
+            await reloadDeviceLogStats()
+            if openTable != nil, isBuiltIn, !isQueryMode {
+                await reloadPage()
+            }
+            try? await Task.sleep(for: interval)
+        }
+    }
+
     // MARK: Built-in group (D-57)
 
     /// The single switch: the open table is a read-only built-in view. Every view that hides or disables a write
@@ -42,10 +65,8 @@ extension DataModel {
     ) async throws -> RowPage {
         let columns = BuiltInTable.columns(of: view)
         let moment = now()
-        let result = try await tables.query(
-            sql: BuiltInTable.pageSQL(view: view, columns: columns, query: query, page: page, now: moment),
-            limit: page.limit
-        )
+        let statement = try BuiltInTable.pageSQL(view: view, columns: columns, query: query, page: page, now: moment)
+        let result = try await tables.query(sql: statement.sql, arguments: statement.arguments, limit: page.limit)
         let total = try await builtInCount(
             BuiltInTable.countSQL(view: view, columns: columns, query: RowQuery(), now: moment), tables: tables
         )
@@ -55,8 +76,9 @@ extension DataModel {
         return BuiltInTable.page(from: result, columns: columns, total: total, matching: matching, offset: page.offset)
     }
 
-    func builtInCount(_ sql: String, tables: UserTables) async throws -> Int {
-        try await tables.query(sql: sql, limit: 1).rows.first?.first?.intValue ?? 0
+    func builtInCount(_ statement: BuiltInTable.Statement, tables: UserTables) async throws -> Int {
+        try await tables.query(sql: statement.sql, arguments: statement.arguments, limit: 1)
+            .rows.first?.first?.intValue ?? 0
     }
 
     /// Every matching row of a built-in, paged through the read-only query path.
@@ -69,8 +91,8 @@ extension DataModel {
         var offset = 0
         while true {
             let request = PageRequest(offset: offset, limit: UserTables.defaultQueryLimit)
-            let sql = try BuiltInTable.pageSQL(view: view, columns: all, query: query, page: request, now: now())
-            let result = try await tables.query(sql: sql)
+            let statement = try BuiltInTable.pageSQL(view: view, columns: all, query: query, page: request, now: now())
+            let result = try await tables.query(sql: statement.sql, arguments: statement.arguments)
             rows += result.rows.map { Array($0.prefix(columns.count)) }
             guard result.rows.count == request.limit else { break }
             offset += request.limit
