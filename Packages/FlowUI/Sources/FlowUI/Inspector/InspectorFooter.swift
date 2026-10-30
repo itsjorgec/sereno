@@ -72,6 +72,9 @@ struct InspectorFooter: View {
             }
         }
         .padding(DesignTokens.Spacing.sp4)
+        // D-54: the footer fills the pane with leading alignment, so the button and the common rows share the
+        // form's left edge in every action type (Condition was right only because its footer happened to fill).
+        .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: showsResult ? height.wrappedValue : nil, alignment: .top)
         .overlay(alignment: .top) {
             if showsResult {

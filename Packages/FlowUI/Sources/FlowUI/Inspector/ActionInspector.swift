@@ -48,7 +48,9 @@ struct ActionInspector: View {
                             sample(context)
                         }
                         .padding(DesignTokens.Spacing.sp4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // D-54: the form is exactly the pane's width; anything wider is cut, never shifts it.
+                        .frame(width: proxy.size.width, alignment: .leading)
+                        .clipped()
                     }
                 }
                 Rectangle().fill(DesignTokens.Colors.border).frame(height: 1)
@@ -56,9 +58,19 @@ struct ActionInspector: View {
                     document: document, model: model, action: action, lastRun: data.run,
                     maxHeight: proxy.size.height * InspectorMetrics.footerMaxFraction
                 )
+                .frame(width: proxy.size.width, alignment: .leading)
             }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .clipped()
         }
         .onAppear { slugDraft = action.slug.rawValue }
+        // 7c.7: the inspector's device list was loaded when the Flow opened, before HomeKit finished connecting,
+        // so every device read as "not in this Home". Reload when the hub's device count differs from it.
+        .task(id: model?.status.deviceCount ?? 0) {
+            guard let model, DeviceListing.needsReload(loaded: data.devices.count, available: model.status.deviceCount)
+            else { return }
+            await data.load(runtime: model.runtime, flow: document.flow)
+        }
         .onDisappear {
             if focus == .slug {
                 commitSlug()

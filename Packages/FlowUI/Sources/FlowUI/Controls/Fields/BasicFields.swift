@@ -86,6 +86,8 @@ public struct NumberFieldControl: View {
                     Text(unit)
                         .font(DesignTokens.Typography.subtitle)
                         .foregroundStyle(DesignTokens.Colors.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                         .accessibilityHidden(true)
                 }
             }
@@ -182,12 +184,14 @@ public struct SelectControl: View {
                         .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
                         .foregroundStyle(DesignTokens.Colors.textTertiary)
                         .lineLimit(1)
-                        .fixedSize()
+                        .truncationMode(.middle)
                         .accessibilityLabel("Stored as \(secondary)")
                 }
             }
             if unknown {
-                FieldMessageView(message: .warning("\u{201C}\(selection)\u{201D} is not one of the options."))
+                FieldMessageView(message: .warning(
+                    "\u{201C}\(MiddleElision.chip(selection))\u{201D} is not one of the options."
+                ))
             }
         }
     }

@@ -30,7 +30,10 @@ public struct ChipsControl: View {
             if !items.isEmpty {
                 ChipRow {
                     ForEach(items, id: \.self) { item in
-                        Chip(item) { items.removeAll { $0 == item } }
+                        Chip(MiddleElision.chip(item)) {
+                            items.removeAll { $0 == item }
+                        }
+                        .help(item)
                     }
                 }
             }
@@ -83,6 +86,8 @@ public struct DurationControl: View {
                     Text("= \(normalized)")
                         .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
                         .foregroundStyle(DesignTokens.Colors.textTertiary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                         .accessibilityLabel("Normalised to \(normalized)")
                 }
             }
