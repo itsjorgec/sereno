@@ -7,7 +7,8 @@
 //
 // Slice 7 (ADR 0028) implements the optional members: the status item (StatusItemController.swift), the Dock
 // icon through the activation policy, the keep-awake assertion and the sleep/wake observers
-// (PowerObserver.swift). The host owns every decision; this class only executes it and reports back.
+// (PowerObserver.swift); slice 7c adds the resize cursors (CursorController.swift). The host owns every decision; this
+// class only executes it and reports back.
 
 import AppKit
 import Foundation
@@ -27,6 +28,7 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
 
     private let statusItem = StatusItemController()
     private let power = PowerObserver()
+    private let cursor = CursorController()
 
     /// Weak, as the protocol documents: the host owns the bridge, not the other way round.
     public weak var delegate: (any MacBridgeDelegate)? {
@@ -86,5 +88,11 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
 
     public func activate() {
         NSApplication.shared.activate()
+    }
+
+    // MARK: Slice 7c (v3)
+
+    public func setCursor(_ name: String) {
+        cursor.set(name)
     }
 }

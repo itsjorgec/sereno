@@ -29,6 +29,10 @@ is no public API that reads the configured sleep timer.
    via activation policy, keep-awake power assertion, status summary text, runnable Flows, `activate()`) and a
    `MacBridgeDelegate` the bridge calls on wake, sleep, "Open Sereno", "Settings…", "Run <Flow>" and "Quit". An
    older bundle still loads; a missing bundle degrades to no menu-bar mode.
+   *2026-10-29 (slice 7c, v3):* `setCursor(_ name: String)` (`"arrow"`, `"resizeLeftRight"`, `"resizeUpDown"` →
+   `NSCursor.arrow / .columnResize / .rowResize`) gives the D-28 resize handles their cursor on Catalyst;
+   `HostServices.setCursor(_: ResizeCursor?)` forwards it, and the handle re-sends it on every hover move because
+   UIKit's pointer system resets `NSCursor` when the pointer moves.
 4. **Real wake.** `NSWorkspace.didWakeNotification` → delegate → `AppRuntime.wake()`; `didBecomeActive` stays
    only as the fallback when the bridge did not load.
 5. **Sleep.** No sleep-timer read: the banner stays until dismissed, gains evidence ("slept 02:14 → 07:03")

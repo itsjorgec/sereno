@@ -1,6 +1,7 @@
 // ResizeHandle — the one resize affordance app-wide (D-28, DESIGN §2.5): a 6 pt transparent strip centred on the
 // boundary that fills `accentSoft` on hover and for the whole drag, live resize, double-click resets, focusable,
-// arrow keys nudge 10 pt, limits per D-19, size persisted by the owner. The math is `ResizeMath`.
+// arrow keys nudge 10 pt, limits per D-19, size persisted by the owner. The math is `ResizeMath`; the cursor
+// bookkeeping is `ResizeCursorRequest`, sent to the host through `\.resizeCursorSetter` (slice 7c).
 
 import SwiftUI
 
@@ -22,8 +23,10 @@ public struct ResizeHandle: View {
 
     @State private var hovering = false
     @State private var dragStart: CGFloat?
+    @State private var cursorRequest: ResizeCursorRequest
     @FocusState private var focused: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.resizeCursorSetter) private var setCursor
 
     public init(
         _ orientation: Orientation,
@@ -39,6 +42,7 @@ public struct ResizeHandle: View {
         self.range = range
         self.defaultSize = defaultSize
         self.direction = direction
+        _cursorRequest = State(initialValue: ResizeCursorRequest(orientation))
     }
 
     private var active: Bool {
@@ -53,7 +57,17 @@ public struct ResizeHandle: View {
                 height: orientation == .horizontal ? DesignTokens.Metrics.resizeHandleHitSize : nil
             )
             .contentShape(Rectangle())
-            .onHover { hovering = $0 }
+            .onContinuousHover(coordinateSpace: .local) { phase in
+                switch phase {
+                case .active:
+                    hovering = true
+                    send(cursorRequest.hoverChanged(true))
+                case .ended:
+                    hovering = false
+                    send(cursorRequest.hoverChanged(false))
+                }
+            }
+            .onDisappear { send(cursorRequest.reset()) }
             .resizeCursor(orientation)
             .gesture(drag)
             .onTapGesture(count: 2) { size = PaneLayout.clamp(defaultSize, to: range) }
@@ -80,10 +94,18 @@ public struct ResizeHandle: View {
             .onChanged { value in
                 let start = dragStart ?? size
                 dragStart = start
+                send(cursorRequest.dragChanged(true))
                 let translation = orientation == .vertical ? value.translation.width : value.translation.height
                 size = ResizeMath.resized(from: start, translation: translation, direction: direction, in: range)
             }
-            .onEnded { _ in dragStart = nil }
+            .onEnded { _ in
+                dragStart = nil
+                send(cursorRequest.dragChanged(false))
+            }
+    }
+
+    private func send(_ command: ResizeCursorRequest.Command?) {
+        command?.perform(setCursor)
     }
 
     private func nudge(_ key: KeyEquivalent) -> KeyPress.Result {
@@ -102,10 +124,75 @@ public struct ResizeHandle: View {
     }
 }
 
+/// Which cursor a resize handle wants (D-28, DESIGN §2.2): its resize cursor while hovered or dragged, the arrow
+/// once both end. UIKit's pointer system puts its own cursor back whenever the pointer moves, so every hover move
+/// and drag step re-sends `.show`; the arrow is sent once, on the transition out.
+struct ResizeCursorRequest: Equatable {
+    enum Command: Equatable {
+        case show(ResizeCursor)
+        case restoreArrow
+
+        /// Hands the command to the host's `setCursor` (`nil` = arrow).
+        @MainActor
+        func perform(_ setCursor: @MainActor (ResizeCursor?) -> Void) {
+            switch self {
+            case let .show(cursor): setCursor(cursor)
+            case .restoreArrow: setCursor(nil)
+            }
+        }
+    }
+
+    let cursor: ResizeCursor
+    private(set) var hovering = false
+    private(set) var dragging = false
+
+    init(_ orientation: ResizeHandle.Orientation) {
+        cursor = orientation == .vertical ? .columnResize : .rowResize
+    }
+
+    /// The cursor the handle wants now; `nil` is the arrow.
+    var desired: ResizeCursor? {
+        hovering || dragging ? cursor : nil
+    }
+
+    /// `onContinuousHover`: `.active` (every move) is `true`, `.ended` is `false`.
+    mutating func hoverChanged(_ hovering: Bool) -> Command? {
+        update { $0.hovering = hovering }
+    }
+
+    /// The drag gesture: every `onChanged` is `true`, `onEnded` is `false`.
+    mutating func dragChanged(_ dragging: Bool) -> Command? {
+        update { $0.dragging = dragging }
+    }
+
+    /// The handle left the hierarchy mid-hover or mid-drag (a pane collapsed): give the arrow back.
+    mutating func reset() -> Command? {
+        update {
+            $0.hovering = false
+            $0.dragging = false
+        }
+    }
+
+    private mutating func update(_ change: (inout Self) -> Void) -> Command? {
+        let before = desired
+        change(&self)
+        if let now = desired {
+            return .show(now)
+        }
+        return before == nil ? nil : .restoreArrow
+    }
+}
+
+public extension EnvironmentValues {
+    /// Where a `ResizeHandle` sends its cursor (`nil` = arrow). `AppShellView` points it at
+    /// `HostServices.setCursor`; the default does nothing (previews, tests), so Catalyst shows the arrow there.
+    @Entry var resizeCursorSetter: @MainActor (ResizeCursor?) -> Void = { _ in }
+}
+
 private extension View {
     /// `col-resize` / `row-resize` (DESIGN §2.2). SwiftUI's `pointerStyle` is macOS-only; Catalyst has no resize
-    /// cursor through UIKit's pointer API, so the Catalyst build shows the arrow until the macOSBridge can set an
-    /// `NSCursor` (slice 7).
+    /// cursor through UIKit's pointer API, so there the handle asks the host (`\.resizeCursorSetter` → the
+    /// macOSBridge's `NSCursor`, slice 7c) and shows the arrow when no host is injected (previews, tests).
     @ViewBuilder
     func resizeCursor(_ orientation: ResizeHandle.Orientation) -> some View {
         #if os(macOS)

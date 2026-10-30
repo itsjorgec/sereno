@@ -1,6 +1,7 @@
 // HostServices — the seam between FlowUI and the macOS-only services the App target owns (ADR 0028): the login
 // item (`SMAppService`), menu-bar mode and the Dock icon (the macOSBridge status item and activation policy), the
-// keep-awake power assertion, and the sleep/wake evidence the bridge reports. FlowUI never imports AppKit or
+// keep-awake power assertion, the sleep/wake evidence the bridge reports, and the D-28 resize cursors. FlowUI never
+// imports AppKit or
 // ServiceManagement (ADR 0016); Settings › General and the sleep banner read `AppModel.hostStatus` and call the
 // setters. `NoHostServices` is what previews and `swift test` get.
 
@@ -56,6 +57,14 @@ public struct HostStatus: Sendable, Hashable {
     }
 }
 
+/// A resize cursor the shell asks the host for (D-28, DESIGN §2.2); `nil` in `setCursor` means the arrow.
+public enum ResizeCursor: Sendable, Hashable {
+    /// `col-resize`: a column boundary (`ResizeHandle(.vertical, …)`).
+    case columnResize
+    /// `row-resize`: a row boundary (`ResizeHandle(.horizontal, …)`).
+    case rowResize
+}
+
 /// The host's side of ADR 0028: the App target implements it over `SMAppService`, `UserDefaults` and the bridge.
 /// Every setter is best-effort and reports the outcome through `status` / `onStatusChange`, never by throwing,
 /// except the login item, whose `SMAppService` error message the row shows.
@@ -79,6 +88,14 @@ public protocol HostServices: AnyObject {
     func setShowInDock(_ visible: Bool)
     /// Holds or releases the keep-awake power assertion (D-42).
     func setKeepAwake(_ on: Bool)
+    /// Shows a resize cursor, or the arrow for `nil` (D-28). Catalyst needs the bridge's `NSCursor` for this;
+    /// called on every hover move while a handle is active, so it must be cheap.
+    func setCursor(_ cursor: ResizeCursor?)
+}
+
+public extension HostServices {
+    /// Additive like the bridge (ADR 0028 §3): a host that predates resize cursors keeps the arrow.
+    func setCursor(_: ResizeCursor?) {}
 }
 
 /// Everything unsupported: previews, `swift test`, and a build without the App target.
@@ -96,4 +113,5 @@ public final class NoHostServices: HostServices {
     public func setMenuBarMode(_: Bool) {}
     public func setShowInDock(_: Bool) {}
     public func setKeepAwake(_: Bool) {}
+    public func setCursor(_: ResizeCursor?) {}
 }

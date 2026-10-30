@@ -49,6 +49,7 @@ public struct AppShellView: View {
         .overlay { palette }
         .overlay(alignment: .bottom) { toast }
         .background(ShellKeyCommands(model: model))
+        .environment(\.resizeCursorSetter) { [hostServices = model.hostServices] in hostServices.setCursor($0) }
         .importSlot(model: model)
         .sheet(isPresented: $model.showsHomeKitPermission) {
             FirstLaunchView { model.homeKitSheetDismissed = true }
