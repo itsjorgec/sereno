@@ -1,0 +1,99 @@
+# FlowUI
+
+Everything the user sees: the app shell, sidebar, inspector, runs drawer, Devices, Data, Credentials, Settings,
+import sheet, command palette, template editor and the UIKit canvas. It reads and commands the runtime only through
+`AppRuntime` (FlowServices) and the `HostServices` seam. It must never import HomeKit, `HomeKitAdapter`, AppKit
+(outside one guarded clipboard fallback) or ServiceManagement, and views never see GRDB or `URLSession`.
+The canvas has its own guide in `Sources/FlowUI/Canvas/CLAUDE.md`. Repo-wide rules: see the root `CLAUDE.md`.
+
+## Layering
+
+- Depends on every other package except `HomeKitAdapter`: `FlowEngine`, `FlowFormat`, `FlowStore`, `DeviceKit`,
+  `FlowServices`, plus `SimulatedBackend` for previews (`Package.swift`). ADR 0016, ADR 0027 §3.
+- UIKit code sits under `#if canImport(UIKit)` so `swift build` on macOS still compiles. SwiftUI-only and logic
+  files stay UIKit-free. `scripts/check-imports.sh` allows `SwiftUI`/`UIKit`/`AppKit` only in FlowUI and `App/`.
+- macOS-only calls (login item, Dock icon, status item, power assertion, resize cursors) go through
+  `HostServices` (`App/HostServices.swift`); the App implements them (ADR 0028 §1). Previews use `NoHostServices`.
+
+## Map
+
+All under `Sources/FlowUI/`.
+
+| Folder | Responsibility | Key types |
+|---|---|---|
+| `App/` | Root state, editor document, undo, clipboard | `AppModel`, `EditorDocument`, `UndoStack`, `HostServices` |
+| `Shell/` | Window layout, toolbar, sidebar, panes | `AppShellView`, `SidebarView`, `ResizeHandle` |
+| `Inspector/` | Generated config forms, footer, test | `ActionSchemas`, `FieldSchema`, `InspectorFieldRow` |
+| `Controls/` | Shared controls and field kinds | `FieldKind`, `Buttons`, `Chips`, `Toast` |
+| `Template/` | `{{ }}` editor, pills, autocomplete | `TemplateEditor`, `AutocompleteModel`, `PillSegmenter` |
+| `Palette/` | Command palette, menu model, keymap | `MenuCommand`, `ShellMenuBindings`, `KeyboardMap` |
+| `Runs/` | Runs drawer | `RunsDrawerView`, `RunsModel`, `RunStepsPane` |
+| `Devices/`, `Data/`, `Credentials/` | Section views and models | `DevicesModel`, `DataModel`, `CredentialsModel` |
+| `Import/` | Import plan and mapping sheet | `ImportPlan`, `ImportModel`, `ImportSheet` |
+| `Settings/` | Settings panes | `SettingsView`, `SettingsPane`, `SettingsModel` |
+| `JSON/` | JSON viewer and editor | `JSONViewer`, `JSONEditor` |
+| `Theme/` | Tokens and theme preference | `DesignTokens`, `ThemePreference` |
+| `Canvas/` | UIKit canvas, see its own guide | `CanvasView`, `CanvasHost`, `LayerTreeRenderer` |
+
+## Invariants
+
+- UI state is `@MainActor`; `AppModel` is `@MainActor @Observable`. `EditorDocument` owns one `Flow` value and is
+  the only writer: undo, validation, 1 s autosave and trigger re-registration all hang off it (ADR 0027 §2).
+  Add edits there, never in a view. No `@unchecked Sendable` or `nonisolated(unsafe)` (none exist today).
+- The engine is the only validator: forms edit raw `[String: JSONValue]` config and show `ActionConfigs.issues`.
+- Tokens only: colours, sizes, radii, motion come from `DesignTokens` (`Typography`, `Spacing`, `Radius`, `Metrics`,
+  `Motion`, `Colors`, `Shadows`; `Theme/DesignTokens.swift`). Colours are colorsets in `Resources/Colors.xcassets`
+  with light and dark values, mirrored in DESIGN §2. No literal `Color(...)`, hex or magic point sizes in views.
+- Every view has a `#Preview` that compiles; use `ControlPreviewPair` for light and dark side by side.
+- Secrets: credential values are write-only in the UI, never rendered, logged, copied or exported (ADR 0019).
+  Exports show names only; the redactor runs in FlowServices before `AppModel.pendingExport` is set.
+- Files move only through `.fileExporter` / `.fileImporter` / drop with security scope (ADR 0018, ADR 0029 §4).
+- UI rules live in `docs/DECISIONS.md` as `D-NN` rows (spec in `docs/DESIGN.md`). Check the table before changing
+  layout, labels or shortcuts; tests such as `FormChecklistTests` enforce some of them.
+
+## How to extend
+
+**Add a Settings pane.** Add a case, `title` and `symbol` to `SettingsPane` (`Settings/SettingsPane.swift`), a pane
+view `Settings/<Name>Pane.swift`, and a `case` in `SettingsView.paneBody`. Put state in `SettingsModel`. Deep links
+use `model.settingsPane` (`SettingsPane.init(deepLink:)`).
+
+**Add an inspector field kind.** Add the case to `FieldKind` (`Controls/FieldKind.swift`), its control under
+`Controls/Fields/`, its mapping in `InspectorFieldRow`, and the stored-value coding in `InspectorFieldCoding` if it
+is not plain. Describe fields per action in `ActionSchemas.table`; a missing type fails `ActionSchemasTests`.
+Follow the D-47 form checklist (sentence-case labels, help line, example placeholders).
+
+**Add a menu command.** Add a `MenuCommand` case with `title` and `shortcut`, list it in `MenuModel`, bind it in
+`ShellMenuBindings.make(model:)`, add the row to `KeyboardMap` and DESIGN §7. The App's `MenuBar` builds the
+`UIMenu` from `MenuModel`; canvas-routed commands use `.canvas(tag)` routing.
+
+**Add a D-NN rule.** Append the next row to `docs/DECISIONS.md` (status `Proposed`), write the rule in the DESIGN
+section it names, add the PLAN task row, and implement. Never edit a row to reverse it: add a new row and mark the
+old one `Superseded by D-NN`.
+
+## Testing / running
+
+```sh
+cd Packages/FlowUI && swift test --parallel     # macOS, no app, no Catalyst
+swiftformat . --config .swiftformat && swiftlint --strict
+scripts/build-app.sh --no-sign                  # compiles the UIKit and SwiftUI views
+```
+
+`swift test` covers everything UIKit-free (`EditorDocument`, schemas, menu model, canvas math) against an in-memory
+`AppRuntime` on `SimulatedBackend`. Views and the UIKit canvas are checked by the Catalyst build, previews and a
+hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
+
+## Gotchas
+
+- UIKit files compile to nothing under `swift test`; a green test run does not prove the Catalyst build. Run
+  `scripts/build-app.sh --no-sign` before claiming UI work done.
+- `NavigationSplitView` is not used: D-19/D-28 need the hand-made 6 pt `ResizeHandle` (ADR 0027 §1).
+- Resize cursors on Catalyst need the bridge; UIKit resets them on pointer move, so the handle re-sends on hover.
+- ⌘F needs an open Flow and yields to the sidebar search when focused (D-05); ⌘K and ⌘⇧F work without one.
+- Template fields always use the stacked label (D-48); JSON and rules rows too (D-15).
+- Undo is snapshot-based and coalesces typing within 500 ms; do not add per-edit inverse commands.
+- Docs are ahead of code for D-52: the tray still uses `toolTip` (PLAN 7c.5 is pending).
+
+## Read next
+
+ADR 0027 (shell, state, canvas seam), 0015 (canvas), 0016, 0028 §1, 0029 §1; `docs/DESIGN.md` §2 tokens, §7
+keyboard map, §8 inspector, §12 components; `docs/DECISIONS.md`; PLAN "Open items surfaced in slice 6".

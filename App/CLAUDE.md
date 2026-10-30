@@ -1,0 +1,103 @@
+# App
+
+The Mac Catalyst app target (`App/Sereno`), the plain-AppKit plug-in bundle it loads (`App/macOSBridge`), the one
+protocol both compile (`App/Shared/MacBridgeProtocol.swift`), and the XcodeGen spec and xcconfigs that build them.
+The App is the composition root and stays thin: it wires `HomeKitAdapter` into `AppRuntime`, hosts `AppShellView`
+and implements `HostServices`. The macOSBridge is the only AppKit in the repo. No product logic belongs here.
+Repo-wide rules: see the root `CLAUDE.md`.
+
+## Layering
+
+- `Sereno` links `FlowUI` and `HomeKitAdapter` (`DeviceKit` package); it is the only place that imports
+  `HomeKitAdapter` (ADR 0016, `scripts/check-imports.sh` rule iv). `FlowServices` arrives transitively.
+- `macOSBridge` has no package dependencies, is built as a macOS (non-Catalyst) bundle with
+  `SUPPORTS_MACCATALYST: false`, and is embedded in `Contents/PlugIns`. The app never links it: it `dlopen`s it
+  at launch and talks through `@objc` protocols (ADR 0001, ADR 0028).
+- `Process(` and `NSTask` are forbidden here too (ADR 0018).
+
+## Map
+
+| Path | Responsibility | Key types |
+|---|---|---|
+| `Sereno/SerenoApp.swift` | Entry point, bridge loading | `SerenoApp`, `AppDelegate`, `LaunchDiagnostics` |
+| `Sereno/RuntimeHost.swift` | Builds and starts `AppRuntime`; launch flags | `RuntimeHost`, `RuntimeLaunch` |
+| `Sereno/HostServices.swift` | Login item, menu-bar mode, Dock, bridge delegate | `SerenoHostServices` |
+| `Sereno/MenuBar.swift` | `UIMenuBuilder` from FlowUI's `MenuModel` | `MenuBar` |
+| `Sereno/ContentView.swift` | Picks shell, probe, diagnostics or perf harness | `ContentView` |
+| `Shared/MacBridgeProtocol.swift` | Contract between the two targets | `MacBridgeProtocol`, `MacBridgeDelegate` |
+| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver` |
+| `project.yml`, `Config/*.xcconfig` | Targets, settings, per-contributor values | `Local.xcconfig.example` |
+
+## Invariants
+
+- Only the bridge touches AppKit (`NSStatusItem`, activation policy, `IOPMAssertion`, `NSCursor`). `SMAppService`
+  works from Catalyst and stays in `SerenoHostServices`.
+- Everything crossing the bridge is Foundation types (`String`, `Bool`, `[[String: String]]`), main-actor only.
+- `@objc(MacBridgeProtocol)` and `@objc(MacBridgeDelegate)` carry explicit names. Both targets compile the file,
+  and without a pinned name each would register a differently mangled protocol; the conformance check in
+  `AppDelegate.loadBridge` would then fail and the bridge would silently not load.
+- Versioning is by optionality: `init`, `install`, `bridgeVersion` are required; every later member is
+  `@objc optional` and called as `bridge.member?(...)`, so an older bundle loads and a missing bundle degrades to
+  no menu-bar mode (ADR 0028 §3). Never make an existing member required.
+- Signing: `DEVELOPMENT_TEAM` and `APP_BUNDLE_ID_PREFIX` live in the gitignored `App/Local.xcconfig`, copied from
+  `Local.xcconfig.example`. Never commit a Team ID or edit `Config/*.xcconfig` for personal values. The bridge gets
+  no identity of its own; it is re-signed with the app's when embedded.
+- HomeKit needs the `com.apple.developer.homekit` entitlement (`Sereno.entitlements`) and the HomeKit capability
+  ticked on the App ID in the developer portal; a paid team is required. `Sereno.NoHomeKit.entitlements` serves
+  `build-app.sh --without-homekit` only. The app is not sandboxed yet (ADR 0018).
+- TCC rule: launch the signed app only through LaunchServices, never by exec'ing the binary, or macOS attributes the
+  HomeKit request to the terminal: `open -n App/DerivedData/Build/Products/Debug-maccatalyst/Sereno.app
+  --stderr /tmp/<task>.log --args --runtime-console`. Quit only the PID you started.
+- `App/Sereno.xcodeproj` is generated and gitignored. After adding or removing any file under `App/`, run
+  `xcodegen generate --spec App/project.yml`; `build-app.sh` regenerates only when `project.yml` is newer.
+
+## How to extend
+
+**Add a bridge member.** In `Shared/MacBridgeProtocol.swift` add an `@objc optional` member with a doc comment and a
+`// MARK:` for the new version; implement it in `macOSBridge/MacBridge.swift` (or a controller beside it); call it
+from `SerenoHostServices` as `bridge?.member?(...)`. Events back to the host go through `MacBridgeDelegate` (weak in
+the bundle, implemented by `SerenoHostServices`). Add a dated version note to ADR 0028 §3, as 7c.1 did for
+`setCursor`. `bridgeVersion` is only a build string (`MARKETING_VERSION (CURRENT_PROJECT_VERSION)`), not an API
+level: feature-test with `bridge?.member?(...)` or `supports(#selector(...))` in `SerenoHostServices`.
+
+**Add a host service.** Add the member to `HostServices` and `HostStatus` in FlowUI (`NoHostServices` gets a no-op),
+implement it in `Sereno/HostServices.swift`, persist preferences in `UserDefaults` under `ui.*` and apply them at
+launch before any window. Surface it in a Settings pane in FlowUI, not here.
+
+**Add a launch flag.** Parse it in `RuntimeLaunch.parse` (runtime modes) or `ContentView` (which view to show), and
+document it in the file header and here.
+
+## Testing / running
+
+```sh
+scripts/bootstrap.sh                     # one-time: toolchain, App/Local.xcconfig, project
+scripts/build-app.sh --no-sign           # CI build: compiles and links, cannot launch
+scripts/build-app.sh --without-homekit   # free Personal Team: runs, HomeKit calls fail typed
+scripts/build-app.sh --open              # paid team: build and launch through LaunchServices
+scripts/check-imports.sh && swiftlint --strict && swiftformat . --config .swiftformat
+```
+
+The app has no test target; logic is tested in the packages. Logs are `os.Logger` under `sereno.app` (App) and
+`sereno.macosbridge` (bundle); read them with Console.app or the `--stderr` file. Launch flags: `--runtime-console`,
+`--run-fixture <path>`, `--map-device <ref>=<id>`, `--diagnostics`, `--token-gallery`, `--homekit-probe`
+(`scripts/homekit-probe.sh`), `--perf-canvas` (`scripts/perf-canvas.sh`). The probe and perf modes keep the runtime off.
+
+## Gotchas
+
+- Catalyst pins `NSApp.appearance` to the window style, so the status item sets its own appearance in
+  `StatusItemController`; a template image would otherwise follow the app theme, not the menu bar.
+- Quit uses `exit(0)` after `await runtimeHost.stop()`: UIKit has no public terminate and
+  `applicationWillTerminate` cannot await.
+- `.accessory` policy can hide the UIKit window; `setShowInDock(false)` re-activates the scene. Show in Dock needs
+  menu-bar mode on (D-40), or there is no way back.
+- The login item points at the current `App/DerivedData` build and moves on rebuild; `requiresApproval` links to
+  System Settings.
+- UIKit resets `NSCursor` on pointer move, so the resize handle re-sends `setCursor` on every hover move.
+- Notification Center caches app icons: after the icon changes, `killall NotificationCenter` (PLAN 7c.3).
+- Free Personal Teams are refused the HomeKit entitlement; if the App ID was first made `--without-homekit`, tick
+  HomeKit on it in the portal (README troubleshooting).
+
+## Read next
+
+ADR 0001 (Catalyst, bridge), 0016, 0018, 0021 (XcodeGen, floors), 0028 (host services); README "Build & run" and
+"Why you must build from source"; CONTRIBUTING; PLAN slice 7 and 7c.

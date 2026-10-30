@@ -1,0 +1,92 @@
+# FlowServices
+
+The runtime half of Sereno that talks to the system: the HTTP Request, Notify and Webhook executors, the secret
+store, diagnostics, and `AppRuntime`, the actor that assembles engine, store and device hub into one running system.
+It owns no UI and never imports HomeKit, so `swift test` runs all of it on a plain macOS runner. The App injects the
+HomeKit backend; FlowUI observes `AppRuntime` through `RuntimeObserver`. See the root `CLAUDE.md` for the repo map.
+
+## Layering
+
+- Depends on `FlowEngine`, `FlowStore`, `DeviceKit` (the protocols, not `HomeKitAdapter`) and `FlowFormat`
+  (`Package.swift`). May import `Foundation`, `Network`, `UserNotifications`, `Security`, `os`/`OSLog`.
+- Forbidden: `SwiftUI`/`UIKit`/`AppKit`, `HomeKit`, `HomeKitAdapter`, `GRDB` (go through `FlowStore`), and
+  `Process(`/`NSTask`. `scripts/check-imports.sh` fails CI on each. Rationale: ADR 0016 (graph), ADR 0026 §1.
+- Every system framework sits behind a protocol with an in-memory twin, so tests need no network, keychain or
+  notification center: `SecretStore`, `NotificationChannel`, `HTTPTransport`.
+
+## Map
+
+| Folder (`Sources/FlowServices/`) | Responsibility | Key types |
+|---|---|---|
+| `Runtime/` | Launch, triggers, UI commands | `AppRuntime`, `RuntimeStatus`, `RuntimeObserver`, `RuntimeEventBus` |
+| `HTTP/` | HTTP Request action | `HTTPRequestExecutor`, `HTTPTransport`, `URLSessionTransport` |
+| `Webhook/` | HTTP/1.1 listener over `NWListener` | `WebhookServer`, `WebhookServerConfiguration` |
+| `Notify/` | Notify action | `NotifyExecutor`, `NotificationChannel`, `MacNotificationChannel` |
+| `Secrets/` | Credential values | `SecretStore`, `KeychainSecretStore`, `InMemorySecretStore` |
+| `Diagnostics/` | `sereno.diagnostics` v1 | `DiagnosticsReport`, `RuntimeStatusReport`, `LogCollector` |
+
+Test doubles live in the same folders: `ScriptedTransport`, `RecordingNotificationChannel`. `CredentialResolver` and
+`SymbolicFlowExport` sit in `Secrets/` and `Diagnostics/`. `AppRuntime` is split by extension: `+Triggers`, `+UI`,
+`+UIData`, `+Export`, `+Import`, `+TriggerSamples`.
+
+## Invariants
+
+- `AppRuntime`, `WebhookServer`, `ObservedRunStore` and the secret stores are actors (ADR 0017). Values that cross
+  them are `Sendable` structs and enums. No `@unchecked Sendable` or `nonisolated(unsafe)` (none exist today).
+  `RuntimeEventBus` and `RuntimeObserver` are the deliberate exceptions: a `Mutex` bus and a `@MainActor` poller.
+- Secret values exist in memory in exactly two places: `HTTPRequestExecutor` at send time
+  (`HTTPRequestResolution.swift`) and the Webhook secret check. Never put one in an event, run row, log line,
+  error message or export. Logs carry method, path and status only; `touchLastUsed` takes the name, not the value.
+- `$credential:<name>` placeholders resolve only in HTTP header values, query values and string bodies; anywhere
+  else (including Notify) is `credential_misuse` (ADR 0023 §2, ADR 0026 §2, §4).
+- Webhook binds `127.0.0.1:8642` unless Settings opts into LAN; limits are 1 MB body, 16 KB headers, 10 s read,
+  30 s wait; a wrong secret is `401` with an empty body, compared in constant time (ADR 0020, ADR 0026 §3).
+- Redaction happens before a document leaves `AppRuntime`: `diagnosticsReport(app:)` and the backup path both end in
+  `SecretRedactor(referenceNames:).redact(...)`. Location is reduced to `"set"`/`"unset"`; run payloads are omitted.
+- Files are written by the UI through `.fileExporter`; this package only builds the `Data` (ADR 0029 §4, ADR 0018).
+- `start()` never waits for backends to connect (HomeKit takes about 8 s); a trigger that cannot register becomes a
+  `TriggerIssue` in `RuntimeStatus`, never a throw.
+
+## How to extend
+
+**Add an executor.** Implement `ActionExecutor` (FlowEngine) in a new folder under `Sources/FlowServices/`; take
+its I/O as a protocol with an in-memory twin; register it in `AppRuntime.executors(database:hub:secrets:)`
+(`Runtime/AppRuntime.swift`) and, for the inspector's Test button, in `testExecutors` (`AppRuntime+UI.swift`).
+Add tests beside the others in `Tests/FlowServicesTests/`. New action types need an ADR first (ADR 0005).
+
+**Add a diagnostics section.** Add a field and `CodingKeys` entry to `DiagnosticsReport`, fill it in
+`diagnosticsSections` (`AppRuntime+Export.swift`) with a `do/catch` that appends to `report.errors` instead of
+throwing, and run its strings through `DiagnosticsReport+Redaction.swift`. Bump `formatVersion` only for a breaking
+change. A new stored setting also goes into `AppRuntime.exportedSettingKeys`.
+
+**Add a runtime status field.** Add it to `RuntimeStatus` (`Runtime/RuntimeStatus.swift`), fill it in
+`AppRuntime.status` (`AppRuntime.swift`), mirror it in `RuntimeStatusReport`, then read it from FlowUI through
+`RuntimeObserver`. For the macOS-only host fields (login item, menu bar) see `HostStatus` in FlowUI instead.
+
+## Testing / running
+
+```sh
+cd Packages/FlowServices && swift test --parallel
+scripts/check-imports.sh
+swiftformat . --config .swiftformat && swiftlint --strict
+```
+
+Tests run the whole runtime on `SimulatedBackend`, `ManualClock` and in-memory stores (`RuntimeTestSupport.swift`);
+the webhook tests use a real loopback listener on an ephemeral port (`port: 0`). Runtime logs use subsystems
+`sereno.services` and `sereno.flowservices`; `LogCollector` reads only `sereno.*` from this process.
+
+## Gotchas
+
+- `maxConcurrentRuns` is read at launch only; changing it needs a restart (PLAN slice 5 open items).
+- `RuntimeStatus.lastRun` covers the current session only, so it is empty after a relaunch.
+- `SecretStore` methods are `secret(named:)`, `setSecret(_:named:)`, `deleteSecret(named:)`, `names()`; older ADR
+  text says `get/set/delete`. The Keychain store needs consistent signing: another Team ID cannot read the items.
+- Same-millisecond runs tie-break by id; tests that compare ordering advance `ManualClock` between runs.
+- `AppRuntime.exportedSettingKeys` is hand-kept; a new settings key is absent from backups until added.
+- `SymbolicFlowExport` duplicates `AppModel.deviceRefs(for:)` in FlowUI (PLAN slice 7 open items).
+- macOS drops notifications unless a delegate presents them; the App sets one (`ForegroundNotificationPresenter`).
+
+## Read next
+
+ADR 0026 (this package), 0023 (executors, runner), 0019 (secrets), 0020 (webhook), 0029 §3 (diagnostics),
+0028 §4 (`wake()`), 0017 (actors); PRD §5.2, §5.5, §7.2; PLAN "Open items surfaced in slice 5".
