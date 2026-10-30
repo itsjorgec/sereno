@@ -137,6 +137,12 @@ struct CommandPalette: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .help(item.type.map(Self.tooltip(for:)) ?? "")
+    }
+
+    /// The tray and Add Action tooltip (D-51): "Notify — Sends a local macOS notification."
+    static func tooltip(for type: ActionType) -> String {
+        "\(type.label) — \(type.summaryDescription)"
     }
 
     @ViewBuilder

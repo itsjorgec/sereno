@@ -54,7 +54,7 @@ struct ActionInspector: View {
                 Rectangle().fill(DesignTokens.Colors.border).frame(height: 1)
                 InspectorFooter(
                     document: document, model: model, action: action, lastRun: data.run,
-                    maxResultHeight: proxy.size.height * InspectorMetrics.testResultMaxFraction
+                    maxHeight: proxy.size.height * InspectorMetrics.footerMaxFraction
                 )
             }
         }

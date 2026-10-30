@@ -12,6 +12,7 @@ struct ShellToolbar: View {
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
+            paneToggle(.sidebar)
             flowsButton
             separator
             if let document = model.document, model.selectedSection == .flows {
@@ -31,6 +32,7 @@ struct ShellToolbar: View {
                 zoomMenu(document)
             }
             themeMenu
+            paneToggle(.inspector)
         }
         .padding(.horizontal, DesignTokens.Spacing.sp3)
         .frame(height: DesignTokens.Metrics.toolbarHeight)
@@ -42,6 +44,45 @@ struct ShellToolbar: View {
                 model.document?.endCoalescing()
             }
         }
+    }
+
+    /// The two panes the toolbar toggles (D-49); ⌘1 / ⌘2 and the View menu do the same.
+    enum Pane {
+        case sidebar, inspector
+
+        var symbol: String {
+            self == .sidebar ? "sidebar.leading" : "sidebar.trailing"
+        }
+
+        var name: String {
+            self == .sidebar ? "Sidebar" : "Inspector"
+        }
+
+        var shortcut: String {
+            self == .sidebar ? "⌘1" : "⌘2"
+        }
+
+        /// "Hide Sidebar (⌘1)" while the pane shows, "Show Sidebar (⌘1)" while it is collapsed.
+        func tooltip(collapsed: Bool) -> String {
+            "\(collapsed ? "Show" : "Hide") \(name) (\(shortcut))"
+        }
+    }
+
+    private func paneToggle(_ pane: Pane) -> some View {
+        let collapsed = pane == .sidebar ? model.layout.sidebarCollapsed : model.layout.inspectorCollapsed
+        let tooltip = pane.tooltip(collapsed: collapsed)
+        return Button {
+            if pane == .sidebar {
+                model.toggleSidebar()
+            } else {
+                model.toggleInspector()
+            }
+        } label: {
+            Image(systemName: pane.symbol)
+        }
+        .buttonStyle(IconButtonStyle())
+        .accessibilityLabel(tooltip)
+        .help(tooltip)
     }
 
     private var separator: some View {

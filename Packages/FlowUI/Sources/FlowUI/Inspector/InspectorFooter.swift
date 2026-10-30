@@ -10,9 +10,35 @@ struct InspectorFooter: View {
     let model: AppModel?
     let action: Action
     let lastRun: SampleRunInfo?
-    let maxResultHeight: CGFloat
+    let maxHeight: CGFloat
+    @AppStorage(Self.heightKey) private var storedHeight = Double(InspectorMetrics.footerDefault)
     @State private var testing = false
     @State private var showsSheet = false
+
+    /// With no result the footer is its natural height and has nothing to resize; with one, the stored height
+    /// applies and the result takes the space the button and common fields leave.
+    private var showsResult: Bool {
+        result.map { $0.slug == action.slug } ?? false
+    }
+
+    static let heightKey = "ui.inspector.footerHeight"
+
+    /// The footer's resize range: 240 pt up to 60 % of the inspector (D-50).
+    static func range(maxHeight: CGFloat) -> ClosedRange<CGFloat> {
+        InspectorMetrics.footerMin ... max(InspectorMetrics.footerMin, maxHeight)
+    }
+
+    /// The stored height clamped into the current range.
+    static func clampedHeight(stored: Double, maxHeight: CGFloat) -> CGFloat {
+        PaneLayout.clamp(CGFloat(stored), to: range(maxHeight: maxHeight))
+    }
+
+    private var height: Binding<CGFloat> {
+        Binding(
+            get: { Self.clampedHeight(stored: storedHeight, maxHeight: maxHeight) },
+            set: { storedHeight = Double($0) }
+        )
+    }
 
     static let testTooltip = "Test this action — uses the last input event from the most recent run"
 
@@ -30,8 +56,8 @@ struct InspectorFooter: View {
                     ProgressView().controlSize(.small)
                 }
             }
-            if let result, result.slug == action.slug {
-                TestResultSection(result: result.result, maxHeight: maxResultHeight, copyText: copy) {
+            if let result, showsResult {
+                TestResultSection(result: result.result, copyText: copy) {
                     model?.lastTestResult = nil
                 }
             }
@@ -46,6 +72,16 @@ struct InspectorFooter: View {
             }
         }
         .padding(DesignTokens.Spacing.sp4)
+        .frame(height: showsResult ? height.wrappedValue : nil, alignment: .top)
+        .overlay(alignment: .top) {
+            if showsResult {
+                ResizeHandle(
+                    .horizontal, label: "Resize the footer", size: height, range: Self.range(maxHeight: maxHeight),
+                    defaultSize: InspectorMetrics.footerDefault, direction: -1
+                )
+                .offset(y: -DesignTokens.Metrics.resizeHandleHitSize)
+            }
+        }
         .onChange(of: result) { _, new in
             if new != nil {
                 testing = false
@@ -84,28 +120,11 @@ struct InspectorFooter: View {
 }
 
 /// TEST RESULT (DESIGN §8): status row with ✓ / ✕, "Succeeded · 212 ms" or "Failed · <code>", Copy JSON and
-/// close, then the output or error as a JSON tree; resizable by its top edge (120 pt to 60 % of the inspector,
-/// default 220 pt, remembered under `ui.inspector.testResultHeight`).
+/// close, then the output or error as a JSON tree; fills the space the resizable footer gives it (D-50).
 struct TestResultSection: View {
     let result: ActionTestResult
-    let maxHeight: CGFloat
     let copyText: @MainActor (String) -> Void
     let onClose: () -> Void
-    @AppStorage(Self.heightKey) private var storedHeight = Double(InspectorMetrics.testResultDefault)
-
-    static let heightKey = "ui.inspector.testResultHeight"
-
-    private var range: ClosedRange<CGFloat> {
-        InspectorMetrics.testResultMin ... max(InspectorMetrics.testResultMin, maxHeight)
-    }
-
-    private var height: Binding<CGFloat> {
-        Binding(
-            get: { PaneLayout.clamp(CGFloat(storedHeight), to: range) },
-            set: { storedHeight = Double($0) }
-        )
-    }
-
     var body: some View {
         let presentation = TestResultPresentation(result)
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
@@ -137,15 +156,9 @@ struct TestResultSection: View {
             ScrollView {
                 JSONViewer(value: presentation.payload, copyHandler: copyText)
             }
+            .frame(maxHeight: .infinity)
         }
-        .frame(height: height.wrappedValue, alignment: .top)
-        .overlay(alignment: .top) {
-            ResizeHandle(
-                .horizontal, label: "Resize the test result", size: height, range: range,
-                defaultSize: InspectorMetrics.testResultDefault, direction: -1
-            )
-            .offset(y: -DesignTokens.Metrics.resizeHandleHitSize)
-        }
+        .frame(maxHeight: .infinity, alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Test result")
     }
