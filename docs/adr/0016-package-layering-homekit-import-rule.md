@@ -23,7 +23,8 @@ FlowFormat   ← FlowEngine
 FlowStore    ← FlowEngine, GRDB (ADR 0014)
 DeviceKit    ← FlowEngine
   targets: DeviceKit (protocols/models/DeviceHub) · HomeKitAdapter · SimulatedBackend
-FlowServices ← FlowEngine, FlowStore, DeviceKit   (added 2026-09-30, ADR 0026: HTTP, webhook, notify, secrets, runtime)
+FlowServices ← FlowEngine, FlowFormat, FlowStore, DeviceKit   (added 2026-09-30, ADR 0026; FlowFormat since slice 6 for
+                                                   symbolic export and import, ADR 0029; graph corrected 2026-10-29)
 FlowUI       ← FlowEngine, FlowFormat, FlowStore, DeviceKit, SimulatedBackend, FlowServices
 App          ← FlowUI, HomeKitAdapter          (composition root; only place that links the adapter)
 macOSBridge  — AppKit bundle inside App/, loaded at runtime, no package deps

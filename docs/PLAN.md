@@ -435,6 +435,14 @@ quit only their own PID, and touch no device.
 | 7c.6 | **Agent guidance files**: root `CLAUDE.md` (map, layering, rules, where to read next; `AGENTS.md` symlink) by the orchestrator; per-directory `CLAUDE.md` for each package, `App/`, `scripts/`, `docs/` written from the code (purpose, layering, map, invariants, extension recipes, tests, gotchas, read next; ≤ 120 lines, every named symbol verified to exist) | Fable (root), Sonnet ×2 | `p1/claude-md-core` (FlowEngine, FlowFormat, FlowStore, DeviceKit), `p1/claude-md-app` (FlowServices, FlowUI + `FlowUI/Sources/FlowUI/Canvas`, App, scripts, docs) | new `CLAUDE.md` files only | ☐ |
 | 7c.4 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, CHANGELOG, DESIGN §8 row rule for D-48, hands-on items 7–9 + the six fixes, D-43–D-51 → Accepted | Fable | main | — | ◐ 2026-10-29: both merged, DESIGN §8 updated, CHANGELOG written; full local CI green (**FlowEngine 312 · FlowFormat 65 · FlowStore 126 · DeviceKit 132 · FlowServices 163 · FlowUI 810 = 1 608 tests**, lint/imports/shellcheck clean); signed build after `xcodegen generate` (7c.1 added `App/macOSBridge/CursorController.swift`, and the script does not regenerate the project on main); **waiting on Jorge's hands-on pass** (six fixes + items 7–9), then D-43–D-51 → Accepted |
 
+### Open items surfaced in slice 7c (CLAUDE.md audit, 2026-10-29)
+
+- `Fixtures/devices.json` and `Packages/DeviceKit/Tests/DeviceKitTests/Resources/devices.json` are byte-different
+  copies with identical content; no test keeps them in sync (FlowFormat has one for its fixtures).
+- FlowFormat's hand-written decoder never runs `flow.v1.schema.json`; the only schema test checks the file loads,
+  so the two can drift.
+- `devices_cache` and `device_state_log` exist in the FlowStore schema and nothing reads or writes them.
+
 ### Open items surfaced in slice 7
 
 - Security sweep (2026-10-01, Fable): `SecretRedactor` masks `Bearer`/`Basic` tokens, ≥ 32-char hex and mixed-case

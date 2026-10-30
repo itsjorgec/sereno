@@ -7,7 +7,7 @@ import os
 /// `DeviceBackend.events` must be `nonisolated` when implemented by an actor (PRD §12 DeviceKit
 /// task spec), so it cannot touch `SimulatedBackend`'s actor-isolated storage directly. This type
 /// lives outside actor isolation instead, protected by `OSAllocatedUnfairLock` (available macOS 13+,
-/// well under this package's macOS 15 floor) rather than `@unchecked Sendable` — the lock guards a
+/// well under this package's macOS 26 floor) rather than `@unchecked Sendable` — the lock guards a
 /// plain `[UUID: AsyncStream<DeviceEvent>.Continuation]` and every access goes through `withLock`.
 final class Subscribers: Sendable {
     private let continuations = OSAllocatedUnfairLock(initialState: [UUID: AsyncStream<DeviceEvent>.Continuation]())
