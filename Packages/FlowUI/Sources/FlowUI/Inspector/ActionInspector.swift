@@ -48,7 +48,9 @@ struct ActionInspector: View {
                             sample(context)
                         }
                         .padding(DesignTokens.Spacing.sp4)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // D-54: the form is exactly the pane's width; anything wider is cut, never shifts it.
+                        .frame(width: proxy.size.width, alignment: .leading)
+                        .clipped()
                     }
                 }
                 Rectangle().fill(DesignTokens.Colors.border).frame(height: 1)
@@ -56,7 +58,10 @@ struct ActionInspector: View {
                     document: document, model: model, action: action, lastRun: data.run,
                     maxHeight: proxy.size.height * InspectorMetrics.footerMaxFraction
                 )
+                .frame(width: proxy.size.width, alignment: .leading)
             }
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
+            .clipped()
         }
         .onAppear { slugDraft = action.slug.rawValue }
         .onDisappear {

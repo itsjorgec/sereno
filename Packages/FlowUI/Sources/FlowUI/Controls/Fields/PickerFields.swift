@@ -42,7 +42,8 @@ public struct DevicePickerControl: View {
                         .foregroundStyle(summaryIsPlaceholder ? DesignTokens.Colors.textTertiary : DesignTokens.Colors
                             .textPrimary)
                         .lineLimit(1)
-                    Spacer(minLength: 0)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(DesignTokens.Typography.ui(
                             DesignTokens.Typography.fsXS,
@@ -67,16 +68,17 @@ public struct DevicePickerControl: View {
             .popover(isPresented: $isPresented, arrowEdge: .bottom) { pickerList }
 
             if selection.count > 1 || selection.contains(where: { !known.contains($0) }) {
+                let missing = Set(UnmappedRef.missing(selection: selection, known: known))
                 ChipRow {
                     ForEach(selection, id: \.self) { id in
-                        let device = devices.first { $0.id.rawValue == id }
                         let unmapped = UnmappedRef.ref(in: id)
                         Chip(
-                            unmapped.map(UnmappedRef.chipTitle) ?? device?.name ?? id,
-                            style: device == nil ? .warning : .neutral
+                            UnmappedRef.chipText(for: id, devices: devices),
+                            style: unmapped != nil || missing.contains(id) ? .warning : .neutral
                         ) {
                             selection.removeAll { $0 == id }
                         }
+                        .help(devices.first { $0.id.rawValue == id }?.name ?? id)
                         .onTapGesture {
                             if unmapped != nil {
                                 isPresented = true
@@ -87,8 +89,10 @@ public struct DevicePickerControl: View {
             }
             ForEach(UnmappedRef.messages(selection: selection, known: known), id: \.self) { text in
                 FieldMessageView(message: .warning(text))
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var pickerList: some View {
@@ -138,6 +142,7 @@ public struct DevicePickerControl: View {
                     .font(DesignTokens.Typography.body)
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
                     .lineLimit(1)
+                    .truncationMode(.middle)
                 Spacer(minLength: 0)
                 StatusDot(device.reachable ? .ok : .error, size: 6)
             }
@@ -204,8 +209,10 @@ public struct CapabilityPickerControl: View {
                 FieldMessageView(message: .warning(
                     "\u{201C}\(CapabilityPickerItems.name(for: selection))\u{201D} is not offered by the chosen device."
                 ))
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -233,7 +240,11 @@ public struct FlowPickerControl: View {
                 accessibilityLabel: label
             )
             if !selection.isEmpty, !flows.contains(where: { $0.slug == selection }) {
-                FieldMessageView(message: .warning("No Flow with slug \u{201C}\(selection)\u{201D}."))
+                FieldMessageView(
+                    message: .warning(
+                        "No Flow with slug \u{201C}\(MiddleElision.chip(selection))\u{201D}."
+                    )
+                )
             }
         }
     }
@@ -271,7 +282,11 @@ public struct CredentialPickerControl: View {
                 accessibilityLabel: label
             )
             if !selection.isEmpty, !names.contains(selection) {
-                FieldMessageView(message: .warning("No credential named \u{201C}\(selection)\u{201D}."))
+                FieldMessageView(
+                    message: .warning(
+                        "No credential named \u{201C}\(MiddleElision.chip(selection))\u{201D}."
+                    )
+                )
             }
         }
     }
@@ -300,6 +315,21 @@ public struct CredentialPickerControl: View {
                 }
             }
             .frame(width: 340)
+        }
+    }
+    return ControlPreviewPair { Demo() }
+}
+
+#Preview("Long raw id (D-54)") {
+    struct Demo: View {
+        @State private var ids = [
+            "homekit:00000000-0000-4000-8000-0000000000A1:00000000-0000-4000-8000-0000000000B2",
+        ]
+        var body: some View {
+            LabeledRow("Device") {
+                DevicePickerControl(devices: PickerPreviewData.devices, selection: $ids, allowsMultiple: false)
+            }
+            .frame(width: 300)
         }
     }
     return ControlPreviewPair { Demo() }
