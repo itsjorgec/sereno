@@ -36,10 +36,28 @@ struct ShellLogicTests {
 
     @Test("System Settings deep links parse as URLs with the System Settings scheme")
     func deepLinks() throws {
-        for link in [SystemSettingsLink.homeKitPrivacy, SystemSettingsLink.energy] {
+        for link in [SystemSettingsLink.homeKitPrivacy] + SystemSettingsLink.energyChain {
             let url = try #require(URL(string: link))
             #expect(url.scheme == "x-apple.systempreferences")
         }
         #expect(SystemSettingsLink.homeKitPrivacy.hasSuffix("Privacy_HomeKit"))
+        #expect(SystemSettingsLink.energy.hasSuffix("com.apple.Battery-Settings.extension"))
+    }
+
+    @Test("Energy link chain: Battery, then Energy Saver, then the Settings app; stops at the first that opens")
+    @MainActor
+    func energyFallbackOrder() async {
+        #expect(SystemSettingsLink.energyChain == [
+            SystemSettingsLink.energy, SystemSettingsLink.energySaver, SystemSettingsLink.settingsApp,
+        ])
+        var tried: [String] = []
+        let opened = await SystemSettingsLink.firstOpened(SystemSettingsLink.energyChain) { url in
+            tried.append(url.absoluteString)
+            return url.absoluteString == SystemSettingsLink.energySaver
+        }
+        #expect(opened == SystemSettingsLink.energySaver)
+        #expect(tried == [SystemSettingsLink.energy, SystemSettingsLink.energySaver])
+        let none = await SystemSettingsLink.firstOpened(SystemSettingsLink.energyChain) { _ in false }
+        #expect(none == nil)
     }
 }

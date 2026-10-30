@@ -14,6 +14,8 @@ struct CommandPalette: View {
     let onDismiss: () -> Void
 
     @FocusState private var searchFocused: Bool
+    /// The row the pointer last highlighted (D-56); the auto-scroll skips it so hovering never scrolls the list.
+    @State private var pointerRow: PaletteItem.ID?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -91,7 +93,7 @@ struct CommandPalette: View {
             }
             .frame(maxHeight: DesignTokens.Metrics.rowHeight * 14)
             .onChange(of: model.highlighted) {
-                if let id = model.highlightedItem?.id {
+                if let id = model.highlightedItem?.id, id != pointerRow {
                     proxy.scrollTo(id)
                 }
             }
@@ -137,6 +139,12 @@ struct CommandPalette: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onContinuousHover { phase in
+            if case .active = phase, model.highlightedItem != item {
+                pointerRow = item.id
+                model.highlight(item)
+            }
+        }
         .help(item.type.map(Self.tooltip(for:)) ?? "")
     }
 
@@ -170,6 +178,7 @@ struct CommandPalette: View {
     }
 
     private func move(_ delta: Int) -> KeyPress.Result {
+        pointerRow = nil
         model.move(delta)
         return .handled
     }

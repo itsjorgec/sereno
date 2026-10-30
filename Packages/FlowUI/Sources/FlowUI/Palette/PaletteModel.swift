@@ -96,7 +96,13 @@ public final class PaletteModel {
 
     public func highlight(_ item: PaletteItem) {
         if let index = items.firstIndex(of: item) {
-            highlighted = index
+            highlight(index: index)
         }
+    }
+
+    /// Highlights the row at `index` (pointer hover, D-56); out-of-range indices are ignored. Same state ↑ / ↓ move.
+    public func highlight(index: Int) {
+        guard items.indices.contains(index) else { return }
+        highlighted = index
     }
 }
