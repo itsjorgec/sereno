@@ -56,6 +56,8 @@ extension AppRuntime {
     static let exportedSettingKeys = [
         SettingsKey.maxConcurrentRuns, SettingsKey.retentionDays, SettingsKey.retentionMaxBytes,
         WebhookSettingsKey.port, WebhookSettingsKey.bindLAN, WebhookSettingsKey.alwaysOn,
+        SettingsKey.deviceLogEnabled, SettingsKey.deviceLogRetentionDays, SettingsKey.deviceLogMaxBytes,
+        SettingsKey.deviceLogExcludedCapabilities,
     ]
 
     static func storedSettings(_ database: AppDatabase) async throws -> [String: JSONValue] {

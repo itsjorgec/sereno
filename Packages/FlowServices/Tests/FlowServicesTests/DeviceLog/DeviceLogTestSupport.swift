@@ -58,6 +58,10 @@ actor FlakySink: DeviceLogSink {
         try await base.markRemoved(id, at: date)
     }
 
+    func setReachable(_ id: String, reachable: Bool, at date: Date) async throws -> Bool {
+        try await base.setReachable(id, reachable: reachable, at: date)
+    }
+
     func devices(includingRemoved: Bool) async throws -> [DeviceCacheRow] {
         try await base.devices(includingRemoved: includingRemoved)
     }

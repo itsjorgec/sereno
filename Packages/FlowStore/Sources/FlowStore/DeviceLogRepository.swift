@@ -199,6 +199,19 @@ public extension DeviceLogRepository {
         }
     }
 
+    /// Records a reachability change on a cached device: sets `reachable` and moves `last_seen` to `date`.
+    /// Returns `false` (and changes nothing) when the cache has no such device.
+    @discardableResult
+    func setReachable(_ id: String, reachable: Bool, at date: Date) async throws -> Bool {
+        try await database.write { db in
+            try db.execute(
+                sql: "UPDATE devices_cache SET reachable = ?, last_seen = ? WHERE id = ?",
+                arguments: [reachable, StoreTimestamp.string(from: date), id]
+            )
+            return db.changesCount > 0
+        }
+    }
+
     /// Cached devices by name, then id; removed ones only when `includingRemoved`.
     func devices(includingRemoved: Bool = false) async throws -> [DeviceCacheRow] {
         try await database.read { db in
