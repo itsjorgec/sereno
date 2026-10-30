@@ -685,7 +685,7 @@ extension UserTables {
     /// tables behind `builtin_device_events` (D-57) as well as the views themselves.
     static func checkTables(read region: DatabaseRegion, db: Database) throws {
         guard !region.isFullDatabase else {
-            throw QueryError(kind: .forbiddenTable("*"), message: Self.forbiddenTableMessage)
+            throw QueryError(kind: .forbiddenTable("*"), message: forbiddenTableMessage)
         }
         let admitted = Set(builtinViews + builtinViewTables)
         let engineTables = try String.fetchAll(db, sql: """

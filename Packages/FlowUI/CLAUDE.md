@@ -28,9 +28,9 @@ All under `Sources/FlowUI/`.
 | `Template/` | `{{ }}` editor, pills, autocomplete | `TemplateEditor`, `AutocompleteModel`, `PillSegmenter` |
 | `Palette/` | Command palette, menu model, keymap | `MenuCommand`, `ShellMenuBindings`, `KeyboardMap` |
 | `Runs/` | Runs drawer | `RunsDrawerView`, `RunsModel`, `RunStepsPane` |
-| `Devices/`, `Data/`, `Credentials/` | Section views and models | `DevicesModel`, `DataModel`, `CredentialsModel` |
+| `Devices/`, `Data/`, `Credentials/` | Section views and models | `DevicesModel`, `DataModel`, `CredentialsModel`; `Data/BuiltInTable.swift` + `DataModel.isBuiltIn` are the one switch for the read-only Built-in group (D-57) |
 | `Import/` | Import plan and mapping sheet | `ImportPlan`, `ImportModel`, `ImportSheet` |
-| `Settings/` | Settings panes | `SettingsView`, `SettingsPane`, `SettingsModel` |
+| `Settings/` | Settings panes | `SettingsView`, `SettingsPane`, `SettingsModel` (`DeviceLogForm` = the four `device_log.*` keys) |
 | `JSON/` | JSON viewer and editor | `JSONViewer`, `JSONEditor` |
 | `Theme/` | Tokens and theme preference | `DesignTokens`, `ThemePreference` |
 | `Canvas/` | UIKit canvas, see its own guide | `CanvasView`, `CanvasHost`, `LayerTreeRenderer` |

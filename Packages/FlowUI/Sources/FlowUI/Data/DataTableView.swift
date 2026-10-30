@@ -43,21 +43,23 @@ struct DataTableView: View {
             .accessibilityLabel("Back to all tables")
             Text("›").font(DesignTokens.Typography.body).foregroundStyle(DesignTokens.Colors.textTertiary)
             Menu {
-                ForEach(model.summaries) { summary in
+                ForEach(model.builtInSummaries + model.summaries) { summary in
                     Button {
                         Task { await model.open(summary.name) }
                     } label: {
                         if summary.name == model.openTable {
-                            Label(summary.name, systemImage: "checkmark")
+                            Label(model.title(of: summary.name), systemImage: "checkmark")
                         } else {
-                            Text(summary.name)
+                            Text(model.title(of: summary.name))
                         }
                     }
                 }
             } label: {
                 HStack(spacing: DesignTokens.Spacing.sp1) {
-                    Text(model.openTable ?? "")
-                        .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD).weight(.medium))
+                    Text(model.openTable.map(model.title(of:)) ?? "")
+                        .font(model.isBuiltIn
+                            ? DesignTokens.Typography.ui(DesignTokens.Typography.fsMD, weight: .medium)
+                            : DesignTokens.Typography.mono(DesignTokens.Typography.fsMD).weight(.medium))
                     Image(systemName: "chevron.down")
                         .font(DesignTokens.Typography.ui(DataMetrics.badgeSize, weight: .semibold))
                         .foregroundStyle(DesignTokens.Colors.textTertiary)
@@ -74,9 +76,13 @@ struct DataTableView: View {
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
                 .lineLimit(1)
             Spacer(minLength: DesignTokens.Spacing.sp2)
-            SecondaryButton("Delete table…") {
-                if let table = model.openTable {
-                    model.sheet = .deleteTable(table)
+            if model.isBuiltIn {
+                Chip("Read-only", style: .neutral)
+            } else {
+                SecondaryButton("Delete table…") {
+                    if let table = model.openTable {
+                        model.sheet = .deleteTable(table)
+                    }
                 }
             }
         }
@@ -271,7 +277,9 @@ struct DataTableView: View {
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.accent)
                 .monospacedDigit()
-            SecondaryButton("Delete rows…") { model.sheet = .deleteRows }
+            if !model.isBuiltIn {
+                SecondaryButton("Delete rows…") { model.sheet = .deleteRows }
+            }
         }
         SecondaryButton("Prev") { Task { await model.setPage(model.grid.pageIndex - 1) } }
             .disabled(!model.grid.canGoBack())

@@ -52,6 +52,28 @@ enum DataPreview {
         }
     }
 
+    /// A few devices and a day of events for the "Built-in" group.
+    static func seedDeviceLog(_ database: AppDatabase, now: Date = Date()) async throws {
+        let log = DeviceLogRepository(database: database)
+        try await log.upsertDevices([
+            DeviceCacheRow(id: "lamp-1", backend: "sim", name: "Living room lamp", room: "Living room", type: "light"),
+            DeviceCacheRow(id: "meter-1", backend: "sim", name: "Garage meter", room: "Garage", type: "sensor"),
+        ])
+        var entries: [DeviceLogEntry] = []
+        for index in 0 ..< 40 {
+            let isLamp = index % 2 == 0
+            entries.append(DeviceLogEntry(
+                deviceID: isLamp ? "lamp-1" : (index % 7 == 1 ? "0F3A9C52-7E1B-4D88-A0C4-2B6E91D5F7A3" : "meter-1"),
+                capability: isLamp ? "on" : "temperature",
+                value: isLamp ? .bool(index % 4 == 0) : .number(Double(180 + index) / 10),
+                previous: isLamp ? .bool(index % 4 != 0) : nil,
+                kind: .state,
+                observedAt: now.addingTimeInterval(-Double(index) * 1800)
+            ))
+        }
+        try await log.append(entries)
+    }
+
     static let flows = [
         Flow(slug: "log_climate", name: "Log climate", actions: [
             Action(slug: "save_reading", type: .store, name: "Save reading", config: ["table": "readings"]),
@@ -77,7 +99,11 @@ struct DataPreviewHost: View {
         .task {
             guard model == nil, let database = try? AppDatabase.inMemory() else { return }
             try? await DataPreview.seed(database.userTables)
-            let model = DataModel(runtime: nil, tables: database.userTables, defaults: UserDefaults())
+            try? await DataPreview.seedDeviceLog(database)
+            let model = DataModel(
+                runtime: nil, tables: database.userTables, deviceLog: DeviceLogRepository(database: database),
+                defaults: UserDefaults()
+            )
             await model.start()
             await model.open(openTable)
             if queryMode {
@@ -91,6 +117,16 @@ struct DataPreviewHost: View {
 
 #Preview("Data — overview") {
     DataPreviewHost()
+        .preferredColorScheme(.light)
+}
+
+#Preview("Data — overview, built-in group, dark") {
+    DataPreviewHost()
+        .preferredColorScheme(.dark)
+}
+
+#Preview("Data — device events") {
+    DataPreviewHost(openTable: BuiltInTable.deviceEvents)
 }
 
 #Preview("Data — table") {

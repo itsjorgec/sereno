@@ -41,6 +41,15 @@ struct DataOverviewView: View {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     Section {
+                        if !model.visibleBuiltInSummaries.isEmpty {
+                            groupLabel("Built-in")
+                            ForEach(model.visibleBuiltInSummaries) { summary in
+                                row(summary)
+                            }
+                            if !model.visibleSummaries.isEmpty {
+                                groupLabel("Your tables")
+                            }
+                        }
                         ForEach(model.visibleSummaries) { summary in
                             row(summary)
                         }
@@ -51,7 +60,7 @@ struct DataOverviewView: View {
                 .frame(minWidth: 0, alignment: .leading)
             }
             .overlay {
-                if model.visibleSummaries.isEmpty {
+                if model.visibleSummaries.isEmpty, model.visibleBuiltInSummaries.isEmpty {
                     emptyState
                 }
             }
@@ -59,11 +68,23 @@ struct DataOverviewView: View {
     }
 
     private var countLabel: String {
-        let count = model.summaries.count
+        let count = model.summaries.count + model.builtInSummaries.count
         return count == 1 ? "1 table" : "\(count) tables"
     }
 
     // MARK: Header
+
+    private func groupLabel(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM, weight: .semibold))
+            .foregroundStyle(DesignTokens.Colors.textTertiary)
+            .padding(.horizontal, DesignTokens.Spacing.sp3)
+            .padding(.vertical, DesignTokens.Spacing.sp1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(DesignTokens.Colors.surfaceSunken)
+            .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
+            .accessibilityAddTraits(.isHeader)
+    }
 
     private var header: some View {
         HStack(spacing: 0) {
@@ -106,8 +127,10 @@ struct DataOverviewView: View {
         let writers = model.writers[summary.name] ?? []
         return HStack(spacing: 0) {
             cell(.name) {
-                Text(summary.name)
-                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+                Text(model.title(of: summary.name))
+                    .font(BuiltInTable.isBuiltIn(summary.name)
+                        ? DesignTokens.Typography.ui(DesignTokens.Typography.fsMD)
+                        : DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
             }
             cell(.rows) { secondary(DataFormat.count(summary.info.rowCount)).monospacedDigit() }
@@ -171,9 +194,11 @@ struct DataOverviewView: View {
                 Button(format.label) { export(summary.name, format) }
             }
         }
-        Button("Rename…") { model.sheet = .rename(summary.name) }
-        Divider()
-        Button("Delete…", role: .destructive) { model.sheet = .deleteTable(summary.name) }
+        if !BuiltInTable.isBuiltIn(summary.name) {
+            Button("Rename…") { model.sheet = .rename(summary.name) }
+            Divider()
+            Button("Delete…", role: .destructive) { model.sheet = .deleteTable(summary.name) }
+        }
     }
 
     private func export(_ table: String, _ format: DataExportFormat) {

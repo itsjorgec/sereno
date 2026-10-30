@@ -127,6 +127,17 @@ struct DataColumnsPopover: View {
                 }
             }
             AccentSwitch("Pin id at the left edge", isOn: $model.grid.pinID, showsLabel: true)
+            if !model.isBuiltIn {
+                promoteSection
+            }
+        }
+        .padding(DesignTokens.Spacing.sp3)
+        .frame(width: DesignTokens.Metrics.detailPanelWidth)
+        .background(DesignTokens.Colors.surfaceRaised)
+    }
+
+    private var promoteSection: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
             Divider()
             DataPopoverTitle("Promote to column")
             Text("Adds an indexed column computed from a key in data. Existing rows keep their data.")
@@ -167,9 +178,6 @@ struct DataColumnsPopover: View {
                 FieldMessageText(text: promoteError)
             }
         }
-        .padding(DesignTokens.Spacing.sp3)
-        .frame(width: DesignTokens.Metrics.detailPanelWidth)
-        .background(DesignTokens.Colors.surfaceRaised)
     }
 
     private func columnRow(_ column: GridColumn, index: Int) -> some View {
