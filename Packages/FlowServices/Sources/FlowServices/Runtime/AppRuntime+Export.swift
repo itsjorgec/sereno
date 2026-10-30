@@ -123,6 +123,7 @@ extension AppRuntime {
         } catch {
             report.errors.append("runs: \(error)")
         }
+        await deviceLogSection(system, into: &report)
         return await Set((try? system.secrets.names()) ?? [])
     }
 

@@ -1,6 +1,7 @@
 // DiagnosticsReport — "Export diagnostics…" as one JSON file a user can read before sending it (PRD §5.2,
 // ADR 0029 §3): app, system, runtime status, settings (location reduced to set/unset), every Flow with symbolic
-// device refs, the device list, the last 50 run summaries without payloads, and this process's `sereno.*` log.
+// device refs, the device list, the last 50 run summaries without payloads, the device log's size (numbers
+// only), and this process's `sereno.*` log.
 
 import FlowEngine
 import FlowFormat
@@ -23,6 +24,9 @@ public struct DiagnosticsReport: Sendable, Hashable, Codable {
     public var flows: [FlowDocument]
     public var devices: [DeviceSummary]
     public var runs: [RunSummary]
+    /// Size and span of the device event log, numbers and dates only (ADR 0030 §5); `nil` while stopped or when
+    /// the log could not be read.
+    public var deviceLog: DeviceLogSummary?
     public var log: [LogEntry]
     /// Why the log is empty, when `OSLogStore` could not be read.
     public var logCollectionError: String?
@@ -38,6 +42,7 @@ public struct DiagnosticsReport: Sendable, Hashable, Codable {
         flows: [FlowDocument] = [],
         devices: [DeviceSummary] = [],
         runs: [RunSummary] = [],
+        deviceLog: DeviceLogSummary? = nil,
         log: [LogEntry] = [],
         logCollectionError: String? = nil,
         errors: [String] = []
@@ -50,6 +55,7 @@ public struct DiagnosticsReport: Sendable, Hashable, Codable {
         self.flows = flows
         self.devices = devices
         self.runs = runs
+        self.deviceLog = deviceLog
         self.log = log
         self.logCollectionError = logCollectionError
         self.errors = errors
@@ -59,6 +65,7 @@ public struct DiagnosticsReport: Sendable, Hashable, Codable {
         case format, app, system, runtime, settings, flows, devices, runs, log, errors
         case formatVersion = "format_version"
         case generatedAt = "generated_at"
+        case deviceLog = "device_log"
         case logCollectionError = "log_collection_error"
     }
 
@@ -158,6 +165,28 @@ public extension DiagnosticsReport {
             case triggerActionSlug = "trigger_action_slug"
             case errorCode = "error_code"
             case errorMessage = "error_message"
+        }
+    }
+
+    /// The device event log as numbers (ADR 0030 §5, ADR 0029): never a row, a device name or a value.
+    struct DeviceLogSummary: Sendable, Hashable, Codable {
+        public var rows: Int
+        /// The log's size measure (`DeviceLogStats.bytes`).
+        public var bytes: Int
+        /// Rows the recorder dropped since launch because a write failed.
+        public var dropped: Int
+        public var oldest: Date?
+        public var newest: Date?
+        /// `device_log.enabled`.
+        public var enabled: Bool
+
+        public init(rows: Int, bytes: Int, dropped: Int, oldest: Date?, newest: Date?, enabled: Bool) {
+            self.rows = rows
+            self.bytes = bytes
+            self.dropped = dropped
+            self.oldest = oldest
+            self.newest = newest
+            self.enabled = enabled
         }
     }
 

@@ -1,0 +1,248 @@
+// DeviceEventRecorder — every `DeviceHub` event into `device_state_log`, and the hub's device list into
+// `devices_cache` (ADR 0030 §2–3; ADR 0017 actor; ADR 0016: the store is reached through FlowStore only).
+
+import DeviceKit
+import FlowEngine
+import FlowStore
+import Foundation
+import os
+
+/// What the recorder has done since `start()`: rows waiting for the next flush, rows written, rows dropped
+/// because a flush failed. Numbers only (ADR 0029).
+public struct DeviceEventRecorderStats: Sendable, Hashable {
+    public var buffered: Int
+    public var written: Int
+    public var dropped: Int
+
+    public init(buffered: Int = 0, written: Int = 0, dropped: Int = 0) {
+        self.buffered = buffered
+        self.written = written
+        self.dropped = dropped
+    }
+}
+
+/// Records device events into the device log and keeps the device cache (ADR 0030 §2–3).
+///
+/// - It consumes its own `DeviceHub.events()` subscription in a child task, so it never sits on the trigger
+///   path: the hub yields to each subscriber's unbounded stream and `DeviceEventSource` is untouched (ADR 0023).
+/// - Rows are buffered and written with one `append` (one transaction) every `flushInterval` seconds of the
+///   clock or as soon as `batchSize` rows are buffered, whichever comes first. A failed `append` adds the batch
+///   size to `dropped` and is not retried; later batches are written as usual.
+/// - `stateChanged` is a `state` row with the event's `previous`; `reachabilityChanged` a `reachability` row
+///   (capability `reachable`); `deviceAdded` an `added` row (capability `device`, value the name) only when the
+///   device is not already present in the cache, because HomeKit re-announces every device on each connect and
+///   on every home reload, and those are not joins; `deviceRemoved` a `removed` row with the cached name, else
+///   the id. `backendStateChanged` is not stored. Capabilities in `device_log.excluded_capabilities` are dropped.
+/// - `devices_cache` is written on add and remove, on `start()`, on ``refreshDevices()`` (the runtime calls it
+///   once `connectAll()` returns) and whenever a backend reports `connected` (HomeKit's late first connect).
+/// - With `device_log.enabled` false the recorder still keeps `devices_cache`, because device names must exist
+///   before the backend connects and for the history of removed devices; it writes no log rows.
+///
+/// Settings are read at `start()` and by ``reloadSettings()``. Logs carry counts only, never ids, names or values.
+public actor DeviceEventRecorder {
+    public static let defaultFlushInterval: TimeInterval = 1
+    public static let defaultBatchSize = 200
+
+    static let logger = Logger(subsystem: "sereno.services", category: "device-log")
+
+    let hub: DeviceHub
+    let sink: any DeviceLogSink
+    let database: AppDatabase
+    let clock: any SchedulerClock
+    let flushInterval: TimeInterval
+    let batchSize: Int
+
+    private var enabled = SettingsDefault.deviceLogEnabled
+    private var excluded: Set<String> = []
+    /// Device id → last known name, from the cache and the hub; the name snapshot of a `removed` row.
+    private var names: [String: String] = [:]
+    /// Ids the cache holds as present (not removed); a `deviceAdded` for one of these is not a join.
+    private var present: Set<String> = []
+    private var buffer: [DeviceLogEntry] = []
+    private var pendingDevices: [String: DeviceCacheRow] = [:]
+    private var pendingRemovals: [String: Date] = [:]
+    private var written = 0
+    private var dropped = 0
+    private var consumer: Task<Void, Never>?
+    private var ticker: Task<Void, Never>?
+
+    /// - Parameters:
+    ///   - sink: the store (a ``DeviceLogRepository`` over `database` in the app).
+    ///   - database: where the `device_log.*` settings are read.
+    ///   - clock: the flush tick and the time of `added`/`removed` rows (state rows keep the event's time).
+    public init(
+        hub: DeviceHub,
+        sink: any DeviceLogSink,
+        database: AppDatabase,
+        clock: any SchedulerClock = SystemClock(),
+        flushInterval: TimeInterval = DeviceEventRecorder.defaultFlushInterval,
+        batchSize: Int = DeviceEventRecorder.defaultBatchSize
+    ) {
+        self.hub = hub
+        self.sink = sink
+        self.database = database
+        self.clock = clock
+        self.flushInterval = flushInterval
+        self.batchSize = max(1, batchSize)
+    }
+
+    /// The app's recorder: writes through `repository` and reads settings from its database.
+    public init(hub: DeviceHub, repository: DeviceLogRepository, clock: any SchedulerClock = SystemClock()) {
+        self.init(hub: hub, sink: repository, database: repository.database, clock: clock)
+    }
+
+    // MARK: - Lifecycle
+
+    /// Reads the settings and the cached names, subscribes to the hub, starts the flush tick and writes the
+    /// hub's current device list to the cache. A no-op while started.
+    public func start() async {
+        guard consumer == nil else { return }
+        await reloadSettings()
+        do {
+            for row in try await sink.devices(includingRemoved: true) {
+                names[row.id] = row.name
+                if row.removedAt == nil {
+                    present.insert(row.id)
+                }
+            }
+        } catch {
+            Self.logger.error("device cache not read: \(String(describing: error), privacy: .public)")
+        }
+        let stream = await hub.events()
+        consumer = Task { [weak self] in
+            for await event in stream {
+                await self?.record(event)
+            }
+        }
+        let clock = clock
+        let interval = flushInterval
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                do {
+                    try await clock.sleep(until: clock.now.addingTimeInterval(interval))
+                } catch {
+                    return
+                }
+                await self?.flush()
+            }
+        }
+        await refreshDevices()
+    }
+
+    /// Stops consuming events and the tick, then writes what is buffered.
+    public func stop() async {
+        let consumer = consumer
+        let ticker = ticker
+        self.consumer = nil
+        self.ticker = nil
+        consumer?.cancel()
+        ticker?.cancel()
+        await consumer?.value
+        await ticker?.value
+        await flush()
+    }
+
+    /// Re-reads `device_log.enabled` and `device_log.excluded_capabilities` (Settings changed them).
+    public func reloadSettings() async {
+        do {
+            enabled = try await database.deviceLogEnabled()
+            excluded = try await Set(database.deviceLogExcludedCapabilities())
+        } catch {
+            Self.logger.error("device log settings not read: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    /// Writes the hub's device list to `devices_cache` now.
+    public func refreshDevices() async {
+        let devices = await hub.devices()
+        guard !devices.isEmpty else { return }
+        for device in devices {
+            remember(device)
+        }
+        await flush()
+        Self.logger.info("device cache refreshed devices=\(devices.count, privacy: .public)")
+    }
+
+    public func stats() -> DeviceEventRecorderStats {
+        DeviceEventRecorderStats(buffered: buffer.count, written: written, dropped: dropped)
+    }
+
+    // MARK: - Recording
+
+    private func record(_ event: DeviceEvent) async {
+        switch event {
+        case let .stateChanged(device, capability, value, previous, at):
+            log(.state(device, capability, value, previous: previous, at: at))
+        case let .reachabilityChanged(device, reachable, at):
+            log(.reachability(device, reachable, at: at))
+        case let .deviceAdded(device):
+            let id = device.id.rawValue
+            let joined = !present.contains(id)
+            remember(device)
+            if joined {
+                await log(.membership(.added, id, name: device.name, at: clock.now))
+            }
+        case let .deviceRemoved(device):
+            let id = device.rawValue
+            let now = await clock.now
+            present.remove(id)
+            pendingDevices[id] = nil
+            pendingRemovals[id] = now
+            log(.membership(.removed, id, name: names[id] ?? id, at: now))
+        case let .backendStateChanged(_, state):
+            if state == .connected {
+                await refreshDevices()
+            }
+        }
+        if buffer.count >= batchSize {
+            await flush()
+        }
+    }
+
+    private func remember(_ device: Device) {
+        let id = device.id.rawValue
+        names[id] = device.name
+        present.insert(id)
+        pendingRemovals[id] = nil
+        pendingDevices[id] = DeviceCacheRow(device)
+    }
+
+    private func log(_ entry: DeviceLogEntry) {
+        guard enabled, !excluded.contains(entry.capability) else { return }
+        buffer.append(entry)
+    }
+
+    /// Writes the pending cache rows, the pending removals and the buffered log rows. Each write runs in its own
+    /// unstructured task, so a cancelled caller (the tick during `stop()`) cannot cancel a write half-way.
+    private func flush() async {
+        let sink = sink
+        let devices = pendingDevices.values.sorted { $0.id < $1.id }
+        let removals = pendingRemovals
+        let batch = buffer
+        pendingDevices = [:]
+        pendingRemovals = [:]
+        buffer = []
+        if !devices.isEmpty {
+            let result = await Task { try await sink.upsertDevices(devices) }.result
+            if case let .failure(error) = result {
+                Self.logger.error("device cache not written: \(String(describing: error), privacy: .public)")
+            }
+        }
+        for (id, date) in removals.sorted(by: { $0.key < $1.key }) {
+            let result = await Task { try await sink.markRemoved(id, at: date) }.result
+            if case let .failure(error) = result {
+                Self.logger.error("device removal not cached: \(String(describing: error), privacy: .public)")
+            }
+        }
+        guard !batch.isEmpty else { return }
+        switch await Task(operation: { try await sink.append(batch) }).result {
+        case .success:
+            written += batch.count
+        case let .failure(error):
+            dropped += batch.count
+            let count = batch.count
+            let reason = String(describing: error)
+            Self.logger.error("device log rows dropped=\(count, privacy: .public): \(reason, privacy: .public)")
+        }
+    }
+}

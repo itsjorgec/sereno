@@ -110,6 +110,33 @@ public extension AppRuntime {
     }
 }
 
+// MARK: - Device log
+
+public extension AppRuntime {
+    /// The device event log and `devices_cache`, for the Data tab's built-in table (ADR 0030 §5); `nil` while
+    /// stopped.
+    var deviceLog: DeviceLogRepository? {
+        system?.deviceLog
+    }
+
+    /// Row count, size and span of the device log (Settings › Advanced, the Data tab overview).
+    func deviceLogStats() async throws -> DeviceLogStats {
+        guard let system else { throw AppRuntimeError.notRunning }
+        return try await system.deviceLog.stats()
+    }
+
+    /// The recorder's buffered, written and dropped row counts since launch; `nil` while stopped.
+    func recorderStats() async -> DeviceEventRecorderStats? {
+        await system?.recorder.stats()
+    }
+
+    /// Makes the recorder re-read `device_log.enabled` and `device_log.excluded_capabilities` after Settings
+    /// stored them; a stopped runtime ignores the call.
+    func deviceLogSettingsChanged() async {
+        await system?.recorder.reloadSettings()
+    }
+}
+
 // MARK: - Webhook server
 
 /// The raw `settings` keys of the Webhook server (DESIGN §10); `SettingsKey` in FlowStore should gain them.
