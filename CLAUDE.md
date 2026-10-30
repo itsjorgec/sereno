@@ -1,0 +1,94 @@
+# Sereno — guidance for coding agents
+
+Sereno is a native Mac app (Mac Catalyst, SwiftUI) that runs node-graph automation Flows over HomeKit: a Flow is
+a graph of up to eleven fixed action types, events are JSON, templates use `{{ }}`, everything lives in one local
+SQLite database, and nothing leaves the Mac unless a Flow says so. This file is the map. Every package and the
+app directory has its own `CLAUDE.md` with the detail for that part; read the one for the directory you are in.
+
+## Where the truth lives
+
+| Question | Read |
+|---|---|
+| What the product is and must never do | `docs/PRD.md` (§5 constraints, §7 the eleven actions) |
+| Why an architectural choice was made | `docs/adr/` (index in `docs/adr/README.md`) |
+| The ADRs to read first | `0016` layering, `0017` concurrency, `0022` template language, `0023` runner, `0027` UI shell, `0028` host |
+| How the UI must look and behave | `docs/DESIGN.md` (tokens §2, canvas §3–§5, inspector §8, keyboard map) |
+| A UI rule that is not in DESIGN yet | `docs/DECISIONS.md` (`D-NN` rows; add a row, never delete one) |
+| What is being built now, and the working rules | `docs/PLAN.md` ("Start here", "Working rules", slice tables, "Decisions needed") |
+| Template filters and grammar | `docs/TEMPLATE.md` |
+| What changed | `CHANGELOG.md` |
+| How to build, sign, lint, name branches | `README.md` "Build & run", `CONTRIBUTING.md` |
+
+## Repository map
+
+```
+Packages/FlowEngine    pure Swift: Flow model, JSON values, template language, graph, executors' contracts
+Packages/FlowFormat    pure Swift: sereno.flow / backup / diagnostics documents, validator, importer, redaction
+Packages/FlowStore     GRDB over one SQLite file: Flows, runs, credentials metadata, user tables, migrations
+Packages/DeviceKit     device model and hub; HomeKitAdapter (the only HomeKit import); SimulatedBackend
+Packages/FlowServices  the runtime (AppRuntime, runner, scheduler), HTTP, webhook, notify, secrets, diagnostics
+Packages/FlowUI        every SwiftUI view: shell, canvas (UIKit/CALayer), inspector, runs, devices, data, settings
+App/Sereno             the thin Catalyst host: composition root, HostServices, RuntimeHost, menu bar
+App/macOSBridge        a plain AppKit bundle loaded at runtime: status item, sleep/wake, keep-awake, cursors
+App/Shared             MacBridgeProtocol.swift, compiled into both targets
+Fixtures/              sample Flows and events used by tests and the simulator
+scripts/               build-app.sh, check-imports.sh, coverage-gate.sh, perf-canvas.sh, bootstrap.sh
+docs/, mockups/        documentation (above) and the Phase 0 HTML mockups the UI was designed from
+```
+
+## Layering (enforced by `scripts/check-imports.sh`, ADR 0016)
+
+- `FlowEngine` and `FlowFormat` import nothing but Foundation. No UI, no HomeKit, no GRDB, no Combine.
+- Only `Packages/DeviceKit/Sources/HomeKitAdapter` may `import HomeKit`; only `App/` may import `HomeKitAdapter`.
+- Only `FlowUI` (and `App/`) may import SwiftUI, UIKit or AppKit. `FlowUI` never imports HomeKit, AppKit,
+  ServiceManagement or GRDB; it reaches the host through the `HostServices` protocol (ADR 0028).
+- `FlowServices` may use Network, UserNotifications and Security, never GRDB directly (go through FlowStore).
+- No `Process`/`NSTask` anywhere. Files move only through `.fileExporter` / `.fileImporter` (ADR 0018).
+
+## Invariants that every change keeps
+
+- Swift 6 strict concurrency: actors for state, `@MainActor` for UI, no `@unchecked Sendable`.
+- Secrets live in the Keychain and are referenced by name; they are never rendered, logged, exported or shown
+  (ADR 0019). `FlowFormat.SecretRedactor` runs over every exported document.
+- The webhook trigger binds to loopback unless the user opts out (ADR 0020).
+- The eleven action types are fixed (ADR 0005). Extend behaviour through config fields and template filters,
+  not new node types.
+- UI uses `DesignTokens` only: no literal colours, sizes or durations. New UI rules get a `D-NN` row first.
+- Tests use Swift Testing. The template parser and cron files stay at 100 % line coverage
+  (`scripts/coverage-gate.sh`, invocation in `.github/workflows/ci.yml`).
+
+## Build, test, run
+
+```sh
+scripts/bootstrap.sh                                  # one-time: toolchain, Homebrew tools, Local.xcconfig, xcodeproj
+for p in FlowEngine FlowFormat FlowStore DeviceKit FlowServices FlowUI; do (cd Packages/$p && swift test); done
+swiftformat . --config .swiftformat && swiftlint --strict && scripts/check-imports.sh && shellcheck scripts/*.sh
+xcodegen generate --spec App/project.yml              # after adding or moving any file under App/
+scripts/build-app.sh                                  # signed (needs App/Local.xcconfig); --no-sign otherwise
+open -n App/DerivedData/Build/Products/Debug-maccatalyst/Sereno.app --stderr /tmp/sereno.log --args --runtime-console
+```
+
+Launch only with `open -n … --args`: HomeKit and notifications are gated by TCC per bundle, and a debugger or a
+direct binary launch gets a different identity. `swift test` on macOS covers everything except the real HomeKit
+adapter; `SimulatedBackend` stands in for it. `App/Local.xcconfig`, `App/DerivedData` and `App/Sereno.xcodeproj`
+are never committed.
+
+## How to extend (pointers; the recipes are in each directory's CLAUDE.md)
+
+- A new config field on an action: `FlowEngine/Config`, then `FlowUI/Inspector/ActionSchemas.swift`, then tests.
+- A new template filter: `FlowEngine/Template`, `docs/TEMPLATE.md`, keep the coverage gate at 100 %.
+- A new setting or host capability: `FlowStore` settings key, `FlowUI/Settings`, `HostServices` (and the bridge
+  if AppKit is needed, as an `@objc optional` member with a note in ADR 0028).
+- A new document or export: `FlowFormat` type with `format` and `format_version`, redaction, validator, tests.
+- Anything not in the PRD: write an ADR from `docs/adr/0000-template.md` before the code.
+
+## Working with this repo as an agent
+
+- Read `docs/PLAN.md` "Working rules" first. Work happens on `p1/<task>` branches with an exclusive file list,
+  merged `--no-ff`; `swiftformat` runs on `main` after each merge.
+- Conventional commits (`feat(ui): …`, `fix(engine): …`, `docs: …`), each ending with a `Co-Authored-By:` line
+  naming the model that wrote it.
+- The database and the Home the app talks to are the owner's real ones. Do not write to devices, do not create
+  or delete Flows you did not create, quit only the app instance you launched.
+- When the code and a document disagree, the PRD and ADRs win over the code; say so in the report rather than
+  silently changing either.
