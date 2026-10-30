@@ -31,6 +31,10 @@ Branching: orchestrator setup commits go to `main`; every subagent works on its 
 - Checkpoints (stop and wait for Jorge): (a) after `DESIGN.md`; (b) after package skeleton + CI green; (c) after the canvas perf prototype (PRD §18 Q2); (d) before the first HomeKit write to a real device.
 - Progress reports: TL;DR · what shipped · what's blocked · decisions needed. Bullets only.
 - App name: **Sereno** (Jorge, 2026-09-30); bundle id stem `sereno`, format id `sereno.flow`, header `X-Sereno-Secret`.
+- 2026-10-29 (Jorge): the orchestrator (Fable) makes no file changes itself, not even one-line docs edits; every code
+  and docs change is done by an Opus or Sonnet agent in a worktree (or on main for docs-only edits when nothing else is
+  in flight). The orchestrator plans, reviews diffs, merges `--no-ff`, runs CI and reports. Git operations (merge,
+  swiftformat on main, worktree add/remove) stay with the orchestrator.
 
 ## Phase 0 — Design (PRD §4)
 

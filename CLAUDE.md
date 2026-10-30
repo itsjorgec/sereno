@@ -86,6 +86,8 @@ are never committed.
 
 - Read `docs/PLAN.md` "Working rules" first. Work happens on `p1/<task>` branches with an exclusive file list,
   merged `--no-ff`; `swiftformat` runs on `main` after each merge.
+- When a Fable session orchestrates, it delegates every file change to an Opus or Sonnet agent and keeps review, merge
+  and CI for itself (Jorge, 2026-10-29).
 - Conventional commits (`feat(ui): …`, `fix(engine): …`, `docs: …`), each ending with a `Co-Authored-By:` line
   naming the model that wrote it.
 - The database and the Home the app talks to are the owner's real ones. Do not write to devices, do not create
