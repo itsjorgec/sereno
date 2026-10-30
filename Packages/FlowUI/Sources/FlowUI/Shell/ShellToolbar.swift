@@ -1,5 +1,6 @@
 // ShellToolbar — the window toolbar (DESIGN §12 #12, mockup 01 `.toolbar`): Flows popover, inline-editable Flow
-// name, enabled switch, Run ▶ / Test / Share, zoom percentage menu, theme menu. 44 pt tall.
+// name, enabled switch, Run ▶ / Test / Share, zoom percentage menu, theme menu, pane toggles (D-49, D-58).
+// 44 pt tall.
 
 import FlowEngine
 import SwiftUI
@@ -32,6 +33,7 @@ struct ShellToolbar: View {
                 zoomMenu(document)
             }
             themeMenu
+            paneToggle(.drawer)
             paneToggle(.inspector)
         }
         .padding(.horizontal, DesignTokens.Spacing.sp3)
@@ -46,20 +48,59 @@ struct ShellToolbar: View {
         }
     }
 
-    /// The two panes the toolbar toggles (D-49); ⌘1 / ⌘2 and the View menu do the same.
-    enum Pane {
-        case sidebar, inspector
+    /// The three panes the toolbar toggles (D-49, D-58); ⌘1 / ⌘2 / ⌘3 and the View menu do the same. The sidebar
+    /// toggle sits at the far left; the drawer and inspector toggles at the far right, in that order (Xcode's
+    /// navigator | debug area | inspector).
+    enum Pane: CaseIterable {
+        case sidebar, drawer, inspector
 
         var symbol: String {
-            self == .sidebar ? "sidebar.leading" : "sidebar.trailing"
+            switch self {
+            case .sidebar: "sidebar.leading"
+            case .drawer: "rectangle.bottomthird.inset.filled"
+            case .inspector: "sidebar.trailing"
+            }
         }
 
         var name: String {
-            self == .sidebar ? "Sidebar" : "Inspector"
+            switch self {
+            case .sidebar: "Sidebar"
+            case .drawer: "Runs & Events"
+            case .inspector: "Inspector"
+            }
         }
 
+        /// The menu command's shortcut glyphs, so the tooltip cannot drift from the key binding.
         var shortcut: String {
-            self == .sidebar ? "⌘1" : "⌘2"
+            command.shortcut?.display ?? ""
+        }
+
+        /// The menu command whose shortcut and action this toggle mirrors (one source of truth with ⌘1/⌘2/⌘3).
+        var command: MenuCommand {
+            switch self {
+            case .sidebar: .toggleSidebar
+            case .drawer: .toggleDrawer
+            case .inspector: .toggleInspector
+            }
+        }
+
+        /// Whether the pane is hidden in `layout`; the drawer is stored as open, the side panes as collapsed.
+        func isCollapsed(in layout: PaneLayout) -> Bool {
+            switch self {
+            case .sidebar: layout.sidebarCollapsed
+            case .drawer: !layout.drawerOpen
+            case .inspector: layout.inspectorCollapsed
+            }
+        }
+
+        /// Toggles the pane through the same `AppModel` call its menu command makes.
+        @MainActor
+        func toggle(_ model: AppModel) {
+            switch self {
+            case .sidebar: model.toggleSidebar()
+            case .drawer: model.toggleDrawer()
+            case .inspector: model.toggleInspector()
+            }
         }
 
         /// "Hide Sidebar (⌘1)" while the pane shows, "Show Sidebar (⌘1)" while it is collapsed.
@@ -69,14 +110,9 @@ struct ShellToolbar: View {
     }
 
     private func paneToggle(_ pane: Pane) -> some View {
-        let collapsed = pane == .sidebar ? model.layout.sidebarCollapsed : model.layout.inspectorCollapsed
-        let tooltip = pane.tooltip(collapsed: collapsed)
+        let tooltip = pane.tooltip(collapsed: pane.isCollapsed(in: model.layout))
         return Button {
-            if pane == .sidebar {
-                model.toggleSidebar()
-            } else {
-                model.toggleInspector()
-            }
+            pane.toggle(model)
         } label: {
             Image(systemName: pane.symbol)
         }
