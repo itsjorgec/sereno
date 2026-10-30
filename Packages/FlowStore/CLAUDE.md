@@ -1,0 +1,100 @@
+# FlowStore
+
+SQLite persistence for Sereno: the single app database, numbered migrations, repositories for Flows, run history,
+settings and credential metadata, the Store action's user tables, and the Store executor. It is the only place
+that knows SQL. It must never import a UI framework or HomeKit, never store a secret, and never let user input
+reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules are in the root `CLAUDE.md`.
+
+## Layering
+
+- Imports: FlowEngine and GRDB 7 (ADR 0014); Foundation and `SQLite3` for the read-only query guard.
+- Imported by: FlowServices and FlowUI. `scripts/check-imports.sh` forbids `import GRDB` in FlowServices, so
+  higher layers go through the types here; keep that surface complete rather than leaking GRDB.
+- `FlowStore` implements the `RunStore` protocol that FlowEngine defines (`RunRepository`), and the Store executor
+  implements FlowEngine's `ActionExecutor` (ADR 0023 §5).
+- Why GRDB and SQLite only: [ADR 0002](../../docs/adr/0002-embedded-sqlite-only-datastore.md),
+  [ADR 0014](../../docs/adr/0014-sqlite-library.md).
+
+## Map
+
+| Path (`Sources/FlowStore/`) | Responsibility | Key types |
+|---|---|---|
+| `AppDatabase.swift`, `FlowStore.swift` | Open (WAL pool) or in-memory, migrate to head | `AppDatabase`, `FlowStore` |
+| `Migrations/` | Append-only schema steps `V00N...` and the registry | `SchemaMigrator`, `V004UserTableMetadata` |
+| `Records/` | GRDB records for the fixed engine tables | `FlowRecord`, `RunRecord`, `CredentialRecord` |
+| `FlowRepository.swift` | Save, load, version Flows (50 versions kept) | `FlowRepository` |
+| `RunRepository*.swift` | Run history, paging cursor, retention | `RunRepository`, `RunCursor`, `PruneResult` |
+| `CredentialRepository.swift` | Credential names and metadata only | `CredentialRepository` |
+| `SettingsKeys.swift` | Settings keys, defaults, typed accessors | `SettingsKey`, `SettingsDefault` |
+| `UserTables*.swift`, `SQLIdentifier` | `user_*` tables, Data tab queries | `UserTables`, `ColumnType` |
+| `Executors/StoreExecutor.swift` | The Store action | `StoreExecutor` |
+| `PayloadTruncation`, `StoreTimestamp` | 256 KB payload cap; UTC timestamps | `PayloadTruncation`, `StoreTimestamp` |
+
+## Invariants
+
+- Swift 6 mode. `AppDatabase` and repositories are `Sendable` structs over a GRDB `DatabaseWriter`; no
+  `@unchecked Sendable`. Each `RunStore` call is one short write transaction.
+- Secrets never enter SQLite (ADR 0019). `credentials` holds the name, kind, note and timestamps; the value lives
+  only in the Keychain, handled in FlowServices (`KeychainSecretStore`). `StoreExecutor` refuses any row that
+  contains a `$credential:` placeholder (`credential_in_row`).
+- Migrations are append-only and frozen once shipped; `eraseDatabaseOnSchemaChange` stays `false`. Identifiers look
+  like `v004_user_table_metadata`.
+- Timestamps are ISO-8601 UTC with milliseconds and a `Z` suffix, via `StoreTimestamp`, so they sort as text.
+- User tables are named `user_<slug>`; metadata tables are `meta_user_tables` and `meta_user_table_columns`, which
+  sit outside the `user_` prefix so the SQL query guard refuses them. Identifiers are validated by `SQLIdentifier`.
+- Query mode (`UserTables.query`) runs one read-only `SELECT`/`WITH`, checked with `sqlite3_stmt_readonly` and the
+  SQLite authorizer, on a read-only connection. Do not relax it.
+- Size caps: event payloads over 256 KB (`PayloadTruncation.limitBytes`) become a `{ "$truncated": true, "bytes": n }`
+  marker. Retention defaults are 30 days and 500 MB (`SettingsDefault`); `RunRepository.prune(olderThan:maxBytes:)`
+  never deletes `running` runs.
+- Errors: `FlowStoreError` for repositories, `UserTableError` and `RowQueryError` for user tables.
+
+## How to extend
+
+**Add a migration** (schema change):
+1. Create `Migrations/V005<Name>.swift` with an `enum` holding `statements: [String]` (and a backfill if needed).
+   Prefer additive `ALTER TABLE ... ADD COLUMN` so existing rows survive.
+2. Register it in `SchemaMigrator.migrator` (`Migrations/Migrator.swift`) as `v005_<snake_name>` and bump
+   `SchemaMigrator.latestVersion`; `FlowStore.schemaVersion` follows it.
+3. Add `Tests/FlowStoreTests/Fixtures/schema-v5.sql` (the output of `SchemaMigrator.canonicalSchemaDump`) and update
+   the head assertions in `SchemaFixtureTests.swift` and `AppDatabaseTests.swift`. Never edit an older fixture.
+4. Add an upgrade test in `MigrationTests.swift` that migrates up to the previous step, inserts rows, then to head.
+5. Naming: engine tables are plain names; Store-action tables are `user_*`; internal metadata about them is `meta_*`.
+   Do not create tables in the `user_` namespace from a migration.
+
+**Add a setting**: add the key and default in `SettingsKeys.swift` and a typed accessor; document it in PRD §9.1.
+**Add a repository query**: put SQL here, return value types from FlowEngine or this package, and test with
+`AppDatabase.inMemory()`. **Change retention**: `RunRepository+Retention.swift`, with a test in `RunRepositoryTests`.
+
+## Testing
+
+```bash
+cd Packages/FlowStore && swift test --parallel   # first resolve needs network for GRDB
+```
+
+- Tests use `AppDatabase.inMemory()` or a temporary file database (`Tests/FlowStoreTests/TestSupport.swift`).
+  No coverage gate applies.
+- `Fixtures/schema-v<N>.sql` are frozen schema dumps; `SchemaFixtureTests` re-derives them. Any drift is a
+  reviewed diff.
+- Nothing here needs the app or HomeKit; everything runs on plain macOS.
+
+## Gotchas
+
+- `RunRepository.runs(...)` pages with a `RunCursor(startedAt, id)`; ordering is `started_at DESC, id DESC`, so
+  tests that need distinct order must advance the clock between runs (`docs/PLAN.md`, task 7.5).
+- `UserTableSummary.createdAt` still means the oldest row; the table creation time is `UserTableInfo.createdAt`
+  (PLAN open item, task 7.7).
+- A TEXT generated column is `datetime` only via `meta_user_table_columns`; tables without a row fall back to
+  guessing from sampled ISO-8601 values.
+- `AppDatabase(writer:)` does not migrate; use `open(at:)` or `inMemory()`.
+- SQLite does not shrink the file after pruning without a `VACUUM`; the byte count is a payload proxy.
+- No binary `app-v<N>.sqlite` fixture exists yet because no release has shipped (`Migrator.swift` comment).
+- The tables `devices_cache` and `device_state_log` exist in the schema but no package reads them yet.
+
+## Read next
+
+- [ADR 0002](../../docs/adr/0002-embedded-sqlite-only-datastore.md),
+  [0014](../../docs/adr/0014-sqlite-library.md),
+  [0019](../../docs/adr/0019-keychain-only-secrets.md),
+  [0023 §6](../../docs/adr/0023-runner-execution-model.md)
+- `docs/PRD.md` §9 (schema, user tables, retention), `docs/DESIGN.md` §10 (Data tab).

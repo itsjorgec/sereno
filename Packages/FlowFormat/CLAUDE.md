@@ -1,0 +1,106 @@
+# FlowFormat
+
+The `.flow.json` export and import contract (PRD §10, ADR 0009): a hand-written Codable document, a bundled JSON
+Schema, a validator, an exporter and importer between `Flow` and the document, a diff, and the backup document
+with its secret redactor (ADR 0029). Pure Swift. It must never do UI, touch SQLite, the Keychain or HomeKit, make
+network calls, or write files itself (the app writes through save panels). Repo-wide rules are in the root
+`CLAUDE.md`.
+
+## Layering
+
+- Imports: FlowEngine and Foundation. `Package.swift` lists FlowEngine as the only dependency.
+- Imported by: FlowServices (diagnostics, backup) and FlowUI (import sheet, export), per ADR 0016.
+- `scripts/check-imports.sh` fails on `UIKit`, `AppKit`, `SwiftUI`, `HomeKit`, `GRDB` or `Combine` under
+  `Packages/FlowFormat/Sources`.
+- Why pure: the format is the contract that sharing and the later MCP server build on
+  ([ADR 0009](../../docs/adr/0009-flow-export-format-in-mvp-community-sharing-phase-2.md)).
+
+## Map
+
+| File (`Sources/FlowFormat/`) | Responsibility | Key types |
+|---|---|---|
+| `FlowFormat.swift` | Envelope constants, `decode`, `encode`, schema access | `FlowFormat` |
+| `FlowDocument.swift` | The decoded shape, one-to-one with the schema | `FlowDocument` |
+| `FlowFormatError.swift` | Codec, importer and exporter failures | `FlowFormatError` |
+| `FlowValidator.swift` | Structural validation, reusing `Flow.validate()` | `FlowValidator` |
+| `FlowImporter.swift` | Document to `Flow`, optional device mapping | `FlowImporter`, `DeviceMapping` |
+| `FlowExporter.swift` | `Flow` to document, raw device ids to refs | `FlowExporter` |
+| `DeviceReference.swift` | The `$device.<ref>` syntax | `DeviceReference` |
+| `FlowDiff.swift` | What importing over an existing slug would change | `FlowDiff` |
+| `BackupDocument.swift` | "Export everything" document | `BackupDocument` |
+| `SecretRedactor.swift` | Masks token-shaped strings | `SecretRedactor` |
+| `Schema/flow.v1.schema.json` | The published JSON Schema (a bundled resource) | n/a |
+
+## Invariants
+
+- Swift 6 mode. All types are `Sendable` values; there is no shared state and no `@unchecked Sendable`.
+- Strict decoding: every object in the schema has `additionalProperties: false`, and `FlowDocument` rejects unknown
+  keys with `FlowFormatError.unknownKey(path:)`. Do not loosen this to be lenient with newer files; bump the
+  version instead.
+- `decode` accepts `format_version` in `1...FlowFormat.formatVersion` and the exact `formatIdentifier`
+  (`sereno.flow`). `BackupDocument` has its own identifier and version.
+- Encoding is deterministic: pretty, sorted keys, trailing newline. The same document encodes to the same bytes.
+- Exports never contain secrets, run history or raw device ids. Devices become `$device.<ref>` strings resolved
+  through `device_refs`; credentials appear as `{{ credentials.<name> }}` templates plus `credential_refs` names.
+  Keychain values never reach this package (ADR 0019).
+- `SecretRedactor` masks to `•••` and runs on every string of the backup and diagnostics documents. It must not
+  touch `$device.` refs, `{{ }}` template regions, slugs or timestamps (ADR 0029 §3).
+- Imported Flows start disabled at version 1 (`FlowImporter`), so nothing fires before the user reviews it.
+- Import is validation first: `FlowImporter.flow` throws `FlowFormatError.invalidDocument` on any error-level
+  `FlowIssue`; warnings do not block.
+
+## How to extend
+
+**Add an optional field to the document** (stays at version 1 only if old readers lose nothing; otherwise bump):
+1. Add it to the right nested type in `FlowDocument.swift` with its `CodingKeys` entry and decode/encode handling.
+2. Add it to `Schema/flow.v1.schema.json`. The Swift decoder is hand-written and does not run the schema, so the
+   two must be edited together.
+3. Teach `FlowExporter` and `FlowImporter` about it, add a fixture under `Tests/FlowFormatTests/Fixtures/` (and
+   `Fixtures/` at the repo root if it is a public sample), and test the round trip.
+
+**Bump `format_version`** (a breaking change):
+1. Raise `FlowFormat.formatVersion` in `FlowFormat.swift`. Readers keep accepting the older range.
+2. Add `Schema/flow.v2.schema.json`, keep v1 untouched, and update `schemaURL`/`schemaData()`. Note the resource
+   name `flow.v1.schema` is hard-coded in `schemaURL`.
+3. Keep decode paths for every older version, with tests per version.
+4. Record the change in an ADR (supersede or amend 0009) and in `CHANGELOG.md`. Do the same for `BackupDocument`.
+
+**Add a validator rule**: `FlowValidator` delegates to `Flow.validate()`. Add the rule in FlowEngine
+(`Model/Flow+Validation.swift`), where the canvas also benefits; only document-level checks that need
+`FlowDocument` shape belong here. A new action type is out of scope (ADR 0005 fixes 11; see
+`ActionType` in FlowEngine).
+
+**Extend redaction**: edit `SecretRedactor.swift` and add a positive and a negative case to
+`Tests/FlowFormatTests/SecretRedactorTests.swift`. Prefer false positives to leaks.
+
+## Testing
+
+```bash
+cd Packages/FlowFormat && swift test
+python3 scripts/flow-fixtures.py check Fixtures/sample-flow.flow.json   # from the repo root
+```
+
+- Fixtures: `Tests/FlowFormatTests/Fixtures/` is a bundled copy; `Support/Fixtures.swift` loads it and
+  `FlowDocumentDecodingTests.bundledFixturesMatchRepoFixtures` fails if it drifts from the root `Fixtures/`.
+- `RunnerFixtureConfigTests` runs every `Fixtures/runner/*.flow.json` through typed config validation.
+- No coverage gate applies here. Everything runs on plain macOS.
+
+## Gotchas
+
+- Schema and Swift decoder are maintained by hand in parallel; a test only checks the schema loads, not that it
+  agrees with the decoder. Review both in the same change.
+- Unknown action `type` strings surface as `malformedJSON`, not a dedicated error, because `ActionType` is a closed
+  `Decodable` enum.
+- `FlowDocument.encode(to:)` writes `device_refs` by hand because synthesis does not produce the object form the
+  schema requires. Do not "simplify" it.
+- `FlowValidator` converts the document without a device mapping; `$device.` strings cannot change template
+  findings, since only config strings containing `{{` are checked.
+- Key order differs from the PRD §10 example (sorted keys); the schema does not constrain order.
+- `FlowExporter` throws `unmappedDevice` for a raw id it cannot map instead of leaking it.
+
+## Read next
+
+- [ADR 0009](../../docs/adr/0009-flow-export-format-in-mvp-community-sharing-phase-2.md),
+  [0029](../../docs/adr/0029-import-backup-and-diagnostics-documents.md),
+  [0019](../../docs/adr/0019-keychain-only-secrets.md)
+- `docs/PRD.md` §10 (format and example), `Fixtures/README.md`, `docs/TEMPLATE.md` for template validation rules.
