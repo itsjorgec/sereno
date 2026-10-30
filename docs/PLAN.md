@@ -421,7 +421,7 @@ no tooltip. D-48–D-51 record the UI rules. The dimmed nodes in his screenshot 
 run took the Condition's `true` branch, so the `false` branch did not execute and renders at
 `CanvasRunStyle.dimmedOpacity` — by design, no change.
 
-Shared rules as in slice 7b. Agents may launch their own instance of the signed build only through
+Shared rules as in slice 7b. **From 2026-10-29 22:40 agents do not launch the app at all** (Jorge: "why does Sereno keep opening up?"); they verify by tests, previews and the signed build, and the orchestrator names what is unverified by eye. Earlier in the slice agents could launch their own instance through
 `open -n App/DerivedData/Build/Products/Debug-maccatalyst/Sereno.app --stderr /tmp/<task>.log --args --runtime-console`,
 quit only their own PID, and touch no device.
 
