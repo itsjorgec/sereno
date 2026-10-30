@@ -1,0 +1,109 @@
+# DeviceKit
+
+The device abstraction layer, in three targets: `DeviceKit` (pure protocols, models, the `DeviceHub` actor, the
+HomeKit mapping logic, the Device Action executor and the Device Event trigger source), `HomeKitAdapter` (the thin
+wrapper over Apple's HomeKit) and `SimulatedBackend` (fixture-driven backend for contributors and CI). Only
+`HomeKitAdapter` may `import HomeKit`, and only the app target may link it. Nothing here may import a UI framework or
+GRDB, and no write to a real device may happen outside an explicit user action. Repo-wide rules are in the root
+`CLAUDE.md`.
+
+## Layering
+
+- All three targets depend on FlowEngine (for `JSONValue`, `ActionExecutor`, `DeviceActionConfig`). `HomeKitAdapter`
+  and `SimulatedBackend` also depend on `DeviceKit`. Tests depend on `DeviceKit`, `SimulatedBackend`, FlowEngine.
+- Imported by: FlowServices and FlowUI (`DeviceKit`, `SimulatedBackend`); `HomeKitAdapter` only by `App/`.
+- `scripts/check-imports.sh` enforces: `import HomeKit` only under `Sources/HomeKitAdapter/`, and
+  `import HomeKitAdapter` only under `App/`. Every adapter file is wrapped in `#if canImport(HomeKit)`, so
+  `swift build` on macOS compiles it to an empty module.
+- Why: [ADR 0016](../../docs/adr/0016-package-layering-homekit-import-rule.md),
+  [ADR 0007](../../docs/adr/0007-homekit-only-device-backend-with-dal.md),
+  [ADR 0025](../../docs/adr/0025-homekit-adapter-design.md).
+
+## Map
+
+| Path (`Sources/`) | Responsibility | Key types |
+|---|---|---|
+| `DeviceKit/` models | Normalized device model, events | `Device`, `DeviceID`, `Capability`, `DeviceEvent` |
+| `DeviceBackend.swift`, `DeviceHub.swift` | Backend protocol; registry and fan-out | `DeviceBackend`, `DeviceHub` |
+| `DeviceKit/HomeKit/` | Pure HomeKit logic over snapshots | `HomeKitMapping`, `HomeKitSession`, `HomeKitStateTracker` |
+| `DeviceKit/HAPTypes.swift` | HAP UUIDs, service to `DeviceType` | `HAPService`, `HAPCharacteristic` |
+| `DeviceKit/Executors/` | Device Action (write, verify, emit) | `DeviceActionExecutor` |
+| `DeviceKit/Triggers/` | Device Event trigger matching, debounce | `DeviceEventSource` |
+| `HomeKitAdapter/` | `HMHomeManager` owner, value coding, probe | `HomeKitAdapter`, `HomeKitBridge`, `HomeKitProbe` |
+| `SimulatedBackend/` | In-memory backend driven by `Fixtures/devices.json` | `SimulatedBackend` |
+
+## Invariants
+
+- Swift 6 mode, `ExistentialAny`. `DeviceHub`, `DeviceEventSource`, `SimulatedBackend` and `HomeKitAdapter` are
+  actors; values are `Sendable`. `HomeKitBridge` is the one main-actor object touching HomeKit and hands the actor
+  value-typed events. No `@unchecked Sendable`: `SimulatedBackend`'s `Subscribers` uses `OSAllocatedUnfairLock`.
+- `DeviceBackend.events` returns a fresh stream per call that receives events from that call onward, never a replay.
+  Implementations must keep this contract (the hub depends on it).
+- Device ids are stable: `<backend>:<accessory-UUID>:<service-UUID>` (`DeviceID`).
+- `Capability` is closed except `custom("<UUID>")`, so unmapped HomeKit characteristics stay reachable. Only
+  `on_off`, `brightness`, `color_temperature`, `color_hsb`, `lock` and `target_position` are writable
+  (`Capability.isWritable`, D-31). Values are checked by `Capability.validate` before any write.
+- Device Action: unreachable device is an error (`device_unreachable`); a value that does not match after the
+  verify window is NOT an error, it emits `verified: false` so a Flow can branch (ADR 0025 §4).
+- Errors: `DeviceError` (hub and backends), `DeviceTriggerError`, `HomeKitMappingError`, and the codes in
+  `DeviceActionExecutor.Code`.
+- Privacy: adapter logs go through `os.Logger` (subsystem `sereno.devicekit`, category `homekit`) with accessory
+  names and values marked `.private`. Keep it that way; do not log values publicly.
+- Reconnect backoff is 1, 2, 4 ... capped at `HomeKitSession.maxRetryDelay` (60 s), per accessory, reset on success.
+- Time-dependent logic (debounce, verify timeout) uses the injected `SchedulerClock` from FlowEngine.
+
+## How to extend
+
+**Map a new HAP characteristic to an existing capability** (pure, testable on macOS):
+1. Add the UUID to `HAPCharacteristic` in `DeviceKit/HAPTypes.swift`.
+2. Add it to `HomeKitMapping.capabilities` in `HomeKit/HomeKitMapping.swift`; if it must only apply inside certain
+   services, add it to `scopes`. Add value translation in `HomeKit/HomeKitValues.swift` (`HAPValueCodec`).
+3. Test in `Tests/DeviceKitTests/HomeKit/` (`HomeKitServiceTableTests`, `HomeKitValueTests`).
+
+**Support a new HAP service**: add its UUID and a descriptor (device type, label) in `HAPTypes.swift`
+(`HAPService.deviceType(forService:)` reads it), then a row in `HomeKitServiceTableTests`.
+
+**Add a new capability** (rare; the set is closed in PRD §12): add a case to `Capability` with its string value,
+`valueKind`, `isWritable` and display formatting (`CapabilityValueFormatter.swift`), then mapping as above. Check
+`Capability.standard` order, the Device Event/Action config validation in FlowEngine, and the UI pickers.
+
+**Add a backend** (Home Assistant, Matter): create a new target conforming to `DeviceBackend`, depending only on
+`DeviceKit` and FlowEngine. Put pure translation logic in `DeviceKit`-style value code and keep platform imports in
+the new target. Register it on `DeviceHub` from `App/`. Add its import to `scripts/check-imports.sh` if it has a
+restricted framework. Test it with a fake before touching real hardware.
+
+New action types are out of scope: ADR 0005 fixes the 11 (see `ActionType` in FlowEngine).
+
+## Testing
+
+```bash
+cd Packages/DeviceKit && swift test --parallel
+```
+
+- `SimulatedBackend` stands in for HomeKit. Build it from `devices.json` (`init(id:snapshotData:)`), drive state with
+  `simulate(_:)` and `setReachable(_:_:)`, and register it on a `DeviceHub`. The test copy is
+  `Tests/DeviceKitTests/Resources/devices.json`; the repo sample is `Fixtures/devices.json`.
+- HomeKit logic is tested through snapshots (`HAPAccessorySnapshot`), never through HomeKit types.
+- `HomeKitAdapter` has no tests: it compiles to an empty module under `swift test` on macOS. It is exercised only by
+  the Catalyst app, with `scripts/homekit-probe.sh` (read-only by default; needs a signed build and a real Home).
+- No coverage gate applies.
+
+## Gotchas
+
+- Adding a file to `HomeKitAdapter` without the `#if canImport(HomeKit)` wrapper breaks `swift build` on macOS.
+- Window covering, door and window positions stay `custom` because `Capability` has no percentage position;
+  `target_position` and `current_position` are the garage door enums only.
+- A Battery service is folded into the other devices of its accessory, not listed as its own device.
+- `transition_ms` on Device Action is accepted and ignored on HomeKit (no transition characteristic).
+- Connection state and per-device reachability are independent signals (D-31, D-36).
+- Pairing is not available in the app; accessories are added in Apple Home (ADR 0007). `HomeKitSetupSpike` only
+  probes whether `HMAccessorySetupManager` works on Catalyst.
+- `DeviceEventSource.register` accepts a device the hub does not know yet and skips the capability check for it.
+
+## Read next
+
+- [ADR 0007](../../docs/adr/0007-homekit-only-device-backend-with-dal.md),
+  [0016](../../docs/adr/0016-package-layering-homekit-import-rule.md),
+  [0025](../../docs/adr/0025-homekit-adapter-design.md)
+- `docs/PRD.md` §12 (DAL), §7.1 T1 and §7.2 A2 (Device Event, Device Action), `docs/DESIGN.md` §10 (health pill),
+  `Fixtures/README.md`.
