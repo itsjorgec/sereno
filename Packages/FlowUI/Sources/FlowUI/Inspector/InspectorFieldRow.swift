@@ -27,9 +27,26 @@ struct InspectorFieldRow: View {
         document.action(id: actionID)?.config ?? [:]
     }
 
+    /// Where the label sits (D-48): above the control for JSON, rules and every template; in the 96 pt column
+    /// for the plain single-line controls.
+    enum Layout: Equatable {
+        case inline, stacked
+
+        static func `for`(kind: FieldKind, multiline _: Bool) -> Layout {
+            switch kind {
+            case .json, .rules, .template: .stacked
+            default: .inline
+            }
+        }
+    }
+
+    private var isStacked: Bool {
+        Layout.for(kind: field.kind, multiline: field.isMultiline) == .stacked
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            if field.isStacked {
+            if isStacked {
                 StackedRow(field.label, message: message) { control }
             } else {
                 LabeledRow(field.label, message: message) { control }
@@ -39,7 +56,7 @@ struct InspectorFieldRow: View {
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, field.isStacked ? 0 : InspectorMetrics.controlInset)
+                    .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
                     .accessibilityLabel("Summary: \(summary)")
             }
             if let help {
@@ -47,7 +64,7 @@ struct InspectorFieldRow: View {
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, field.isStacked ? 0 : InspectorMetrics.controlInset)
+                    .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
             }
         }
     }

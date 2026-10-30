@@ -71,7 +71,7 @@
             button.layer.borderColor = UIColor.clear.cgColor
             let hover = UIHoverGestureRecognizer(target: self, action: #selector(hoverChanged(_:)))
             button.addGestureRecognizer(hover)
-            button.toolTip = type.label
+            button.toolTip = CommandPalette.tooltip(for: type)
             button.accessibilityLabel = "Add \(type.label)"
             button.addAction(UIAction { [weak self] _ in self?.onAdd?(type) }, for: .primaryActionTriggered)
             let drag = UIDragInteraction(delegate: self)
