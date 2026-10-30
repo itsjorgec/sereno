@@ -25,14 +25,16 @@ Repo-wide rules: see the root `CLAUDE.md`.
 | `Sereno/MenuBar.swift` | `UIMenuBuilder` from FlowUI's `MenuModel` | `MenuBar` |
 | `Sereno/ContentView.swift` | Picks shell, probe, diagnostics or perf harness | `ContentView` |
 | `Shared/MacBridgeProtocol.swift` | Contract between the two targets | `MacBridgeProtocol`, `MacBridgeDelegate` |
-| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver` |
+| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver`, `SleepSettingsReader` |
 | `project.yml`, `Config/*.xcconfig` | Targets, settings, per-contributor values | `Local.xcconfig.example` |
 
 ## Invariants
 
-- Only the bridge touches AppKit (`NSStatusItem`, activation policy, `IOPMAssertion`, `NSCursor`). `SMAppService`
+- Only the bridge touches AppKit and IOKit (`NSStatusItem`, activation policy, `IOPMAssertion`, `NSCursor`, the
+  sleep-timer read). `SMAppService`
   works from Catalyst and stays in `SerenoHostServices`.
-- Everything crossing the bridge is Foundation types (`String`, `Bool`, `[[String: String]]`), main-actor only.
+- Everything crossing the bridge is Foundation types (`String`, `Bool`, `[String: Any]`, `[[String: String]]`),
+  main-actor only.
 - `@objc(MacBridgeProtocol)` and `@objc(MacBridgeDelegate)` carry explicit names. Both targets compile the file,
   and without a pinned name each would register a differently mangled protocol; the conformance check in
   `AppDelegate.loadBridge` would then fail and the bridge would silently not load.
@@ -93,6 +95,9 @@ The app has no test target; logic is tested in the packages. Logs are `os.Logger
 - The login item points at the current `App/DerivedData` build and moves on rebuild; `requiresApproval` links to
   System Settings.
 - UIKit resets `NSCursor` on pointer move, so the resize handle re-sends `setCursor` on every hover move.
+- `sleepSettings()` (7d.7, D-61) resolves `IOPMCopyActivePMPreferences` with `dlsym`: it is exported by IOKit but
+  not declared in the public SDK headers. Any failure is `nil`, and the banner falls back to the 7c wording. The
+  bridge re-reads on power-source change, wake and app activation and calls `bridgeSleepSettingsChanged()`.
 - Notification Center caches app icons: after the icon changes, `killall NotificationCenter` (PLAN 7c.3).
 - Free Personal Teams are refused the HomeKit entitlement; if the App ID was first made `--without-homekit`, tick
   HomeKit on it in the portal (README troubleshooting).

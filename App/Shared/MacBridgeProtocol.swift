@@ -9,9 +9,10 @@
 // Everything here is main-actor isolated: the bridge exists to touch AppKit.
 //
 // Versioning (ADR 0028 §3): the slice-1 members (`init`, `install`, `bridgeVersion`) are required; everything
-// slice 7 added (v2) and slice 7c added (v3, `setCursor`) is `@objc optional`, so an older bundle still loads and
-// the host calls `bridge.member?(…)`.
-// Values crossing the boundary are Foundation types only (String, Bool, [[String: String]]).
+// slice 7 added (v2) and slice 7c added (v3, `setCursor`; 7d.7 `sleepSettings` and the delegate's
+// `bridgeSleepSettingsChanged`) is `@objc optional`, so an older bundle still loads and the host calls
+// `bridge.member?(…)`.
+// Values crossing the boundary are Foundation types only (String, Bool, Int, [String: Any], [[String: String]]).
 
 import Foundation
 
@@ -30,6 +31,11 @@ import Foundation
     func bridgeRunFlowRequested(_ flowID: String)
     /// Status-item menu "Quit Sereno": the host stops the runtime and terminates.
     func bridgeQuitRequested()
+
+    // MARK: 7d.7 (v3) — optional
+
+    /// The active power source or its sleep timer changed (D-61); the host re-reads `sleepSettings()`.
+    @objc optional func bridgeSleepSettingsChanged()
 }
 
 /// Implemented by `MacBridge`, the principal class of macOSBridge.bundle.
@@ -87,4 +93,9 @@ import Foundation
     /// Unknown names show the arrow. UIKit resets the cursor on pointer movement, so the host re-sends the name on
     /// every hover move; the bundle skips the call when that cursor is already showing.
     @objc optional func setCursor(_ name: String)
+
+    /// The active power source's idle-sleep setting (D-61, ADR 0028 §5), read-only and best-effort:
+    /// `["source": "ac" | "battery" | "ups" | "unknown", "sleepMinutes": Int (0 = never), "sleepDisabled": Bool]`,
+    /// or `nil` when IOKit has no answer. Changes arrive as `MacBridgeDelegate.bridgeSleepSettingsChanged`.
+    @objc optional func sleepSettings() -> [String: Any]?
 }

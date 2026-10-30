@@ -175,4 +175,24 @@ struct StartupModelTests {
         stub.status.lastSleep = date(1, 7, 14)
         #expect(chicago.sleepEvidence == "Your Mac went to sleep at 2:14")
     }
+
+    @Test func policyLineNilWithoutPolicy() {
+        #expect(startup.sleepPolicyLine == nil)
+    }
+
+    @Test func policyLineReflectsTheActiveSource() {
+        stub.status.sleepPolicy = SleepPolicy(source: .battery, sleepMinutes: 10)
+        #expect(startup.sleepPolicyLine == "Energy settings: this Mac sleeps after 10 min idle on battery.")
+        stub.status.sleepPolicy = SleepPolicy(source: .ac, sleepMinutes: 0)
+        #expect(startup.sleepPolicyLine == "Energy settings: this Mac never sleeps automatically on power adapter.")
+        stub.status.sleepPolicy = SleepPolicy(source: .unknown, sleepMinutes: 0)
+        #expect(startup.sleepPolicyLine == "Energy settings: this Mac never sleeps automatically.")
+        stub.status.sleepPolicy = SleepPolicy(source: .ac, sleepMinutes: 10, sleepDisabled: true)
+        #expect(startup.sleepPolicyLine == "Energy settings: sleep is disabled on this Mac.")
+    }
+
+    @Test func policyDoesNotLeakIntoTheEvidenceLine() {
+        stub.status.sleepPolicy = SleepPolicy(source: .battery, sleepMinutes: 10)
+        #expect(startup.sleepEvidence == nil)
+    }
 }

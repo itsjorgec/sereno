@@ -107,6 +107,24 @@ final class StartupModel {
         return "Your Mac slept \(from) → \(to)"
     }
 
+    /// Settings › General's one-sentence reading of the active power source's sleep timer (D-61); `nil` without a
+    /// policy.
+    var sleepPolicyLine: String? {
+        Self.sleepPolicyLine(for: status.sleepPolicy)
+    }
+
+    static func sleepPolicyLine(for policy: SleepPolicy?) -> String? {
+        guard let policy else { return nil }
+        let source = policy.source.phrase.map { " \($0)" } ?? ""
+        if policy.sleepDisabled {
+            return "Energy settings: sleep is disabled on this Mac."
+        }
+        if policy.sleepMinutes == 0 {
+            return "Energy settings: this Mac never sleeps automatically\(source)."
+        }
+        return "Energy settings: this Mac sleeps after \(policy.sleepMinutes) min idle\(source)."
+    }
+
     private static func format(_ date: Date, withDate: Bool, locale: Locale, timeZone: TimeZone) -> String {
         var style = Date.FormatStyle(
             date: withDate ? .abbreviated : .omitted, time: .shortened, locale: locale, timeZone: timeZone

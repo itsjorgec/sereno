@@ -1,6 +1,7 @@
 // HostServices.swift — the App's `HostServices` (ADR 0028 §2): the login item through `SMAppService` (Catalyst
 // has it), the menu-bar mode / Dock icon / keep-awake preferences in `UserDefaults` forwarded to the macOSBridge,
-// and the bridge's `MacBridgeDelegate` (sleep/wake, status-item menu). The one place that turns bridge events
+// and the bridge's `MacBridgeDelegate` (sleep/wake, sleep-timer changes, status-item menu). The one place that turns
+// bridge events
 // into runtime calls.
 
 import FlowEngine
@@ -78,6 +79,7 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         next.bridgeLoaded = bridge != nil
         next.loginItem = Self.loginItemStatus()
         next.keepAwakeAvailable = supports(#selector(MacBridgeProtocol.setKeepAwake(_:)))
+        next.sleepPolicy = readSleepPolicy()
         let menuBarMode = defaults.bool(forKey: Keys.menuBarMode) && supportsMenuBarMode
         // D-40: the Dock icon may be hidden only while the status item is shown.
         let showInDock = !menuBarMode || defaults.bool(forKey: Keys.showInDock)
@@ -182,11 +184,17 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
 
     func bridgeSystemDidWake() {
         status.lastWake = Date()
+        status.sleepPolicy = readSleepPolicy()
         Self.logger.notice("system did wake: runtime wake")
         guard let runtimeHost else { return }
         runtimeHost.console("host system did wake; runtime wake")
         let runtime = runtimeHost.runtime
         Task { await runtime.wake() }
+    }
+
+    func bridgeSleepSettingsChanged() {
+        status.sleepPolicy = readSleepPolicy()
+        Self.logger.notice("sleep settings changed: \(Self.describe(status.sleepPolicy), privacy: .public)")
     }
 
     func bridgeOpenRequested() {
@@ -231,6 +239,11 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
 
     // MARK: Helpers
 
+    /// D-61: the bridge's read of the active power source's sleep timer; `nil` with an older bundle or no answer.
+    private func readSleepPolicy() -> SleepPolicy? {
+        SleepPolicy(bridgeDictionary: bridge?.sleepSettings?())
+    }
+
     private var supportsMenuBarMode: Bool {
         supports(#selector(MacBridgeProtocol.setStatusItemVisible(_:)))
     }
@@ -266,6 +279,12 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
 
     static func describe(_ status: HostStatus) -> String {
         "bridge=\(status.bridgeLoaded) login=\(status.loginItem.rawValue) menuBar=\(status.menuBarMode) "
-            + "dock=\(status.showInDock) keepAwake=\(status.keepAwake) keepAwakeAvailable=\(status.keepAwakeAvailable)"
+            + "dock=\(status.showInDock) keepAwake=\(status.keepAwake) keepAwakeAvailable=\(status.keepAwakeAvailable) "
+            + "sleep=\(describe(status.sleepPolicy))"
+    }
+
+    static func describe(_ policy: SleepPolicy?) -> String {
+        guard let policy else { return "unread" }
+        return "\(policy.source.rawValue)/\(policy.sleepMinutes)min/disabled=\(policy.sleepDisabled)"
     }
 }

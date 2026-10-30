@@ -40,6 +40,14 @@ is no public API that reads the configured sleep timer.
    (`kIOPMAssertionTypePreventUserIdleSystemSleep`, default off). Window-closed survival relies on Catalyst's
    default (the process stays resident without scenes); "Open Sereno" re-activates a scene through
    `requestSceneSessionActivation`.
+   *2026-10-30 (7d.7, D-61):* the banner now states what the Mac will actually do. The bridge's
+   `sleepSettings()` (v3, `@objc optional`) returns the active power source's `"System Sleep Timer"` (minutes,
+   `0` = never) and `SleepDisabled`; `HostStatus.sleepPolicy` carries it, the banner hides while idle sleep is
+   prevented on the active source and returns when the source flips to one that sleeps (a laptop unplugged), and
+   its title reads "Your Mac sleeps after N min on battery". The bridge re-reads on power-source change
+   (`IOPSNotificationCreateRunLoopSource`), on wake and on app activation, and tells the host through the
+   optional delegate member `bridgeSleepSettingsChanged()`. Without a policy (no bridge, older bundle, IOKit gave
+   no answer) the 7c banner and its dismissal are unchanged. Evidence, the assertion and "Don't show again" stay.
 
 ## Consequences
 
@@ -58,6 +66,14 @@ is no public API that reads the configured sleep timer.
 - **Login item through the bridge too** — rejected: `SMAppService` is Catalyst-native; fewer hops.
 - **Read the sleep timer** (`IOPMCopyActivePMPreferences`, `/Library/Preferences/com.apple.PowerManagement*`)
   — rejected: private or file-layout dependent; evidence plus an assertion is honest and actionable.
+  *2026-10-30 (7d.7, D-61): partially adopted* — read-only, best-effort, additive. The 2026-10-02 reason was
+  half wrong: `IOPMCopyActivePMPreferences` is not file-layout dependent (it asks powerd for the preferences in
+  force and returns a dictionary keyed `"AC Power"` / `"Battery Power"` / `"UPS Power"`), and it is exported by
+  IOKit.framework (`IOKit.tbd`). It is, however, declared only in Apple's open-source `IOPMLibPrivate.h`, not in
+  the public SDK headers, so the bridge resolves it with `dlsym` and treats a missing symbol or a `nil` reply as
+  "unknown" (the 7c banner). The reason it mattered: a Mac set to never idle-sleep on AC was told "Your Mac is
+  allowed to sleep" (Jorge, 2026-10-30), which is not honest. The plist read stays rejected. Active source and
+  `SleepDisabled` come from public API (`IOPSGetProvidingPowerSourceType`, the IOPMrootDomain registry entry).
 - **A separate `AlwaysOn` package** — rejected: nothing in it is testable without AppKit.
 
 ## Related
