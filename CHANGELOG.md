@@ -8,6 +8,21 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — Phase 1 slice 7c, hands-on fixes (2026-10-29)
+
+- Toolbar toggles for the sidebar and the inspector (`sidebar.leading` / `sidebar.trailing`) with "Hide/Show …
+  (⌘1/⌘2)" tooltips (D-49).
+- Column and row resize cursors on the pane handles: the macOSBridge gains `setCursor` (MacBridgeProtocol v3) and
+  `ResizeHandle` asks for the cursor while hovering or dragging (D-28, ADR 0028 §3).
+- Tooltips on every action in the tray and the Add Action palette: "Notify — Sends a local macOS notification."
+  (D-51).
+
+### Changed — Phase 1 slice 7c
+
+- Every template field uses the stacked label, so Notify's Title and Body share one left edge (D-48).
+- The inspector footer resizes as one block from above "Test this action" while a result shows; the height is
+  remembered as `ui.inspector.footerHeight` (D-50).
+
 ### Added — Phase 1 slice 7b, polish (2026-10-02)
 
 - Configuration forms audited for all 11 action types against one checklist (D-47): sentence-case labels, help
