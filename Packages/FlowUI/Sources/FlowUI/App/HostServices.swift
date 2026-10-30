@@ -20,6 +20,45 @@ public enum LoginItemStatus: String, Sendable, Hashable {
 }
 
 /// What the host knows about itself; a value so the UI can diff it (ADR 0028 §1).
+/// The power source the Mac is drawing from when the sleep policy was read (ADR 0028 §5, D-61).
+public enum PowerSource: String, Sendable, Hashable {
+    case ac
+    case battery
+    case ups
+    case unknown
+}
+
+/// The active power source's idle-sleep setting, as the macOSBridge read it from the power-management
+/// preferences (ADR 0028 §5, D-61). Read-only and best-effort: `HostStatus.sleepPolicy` is `nil` whenever the bridge
+/// could not read it, and the UI then falls back to the 7c wording.
+public struct SleepPolicy: Sendable, Hashable {
+    public var source: PowerSource
+    /// The "System Sleep Timer" in minutes; `0` means the Mac never idle-sleeps on this source.
+    public var sleepMinutes: Int
+    /// `SleepDisabled` (`pmset disablesleep`): no sleep at all, lid included.
+    public var sleepDisabled: Bool
+
+    public init(source: PowerSource, sleepMinutes: Int, sleepDisabled: Bool = false) {
+        self.source = source
+        self.sleepMinutes = sleepMinutes
+        self.sleepDisabled = sleepDisabled
+    }
+
+    /// The Mac will not idle-sleep on the active source, so Flows keep running with the display off.
+    public var idleSleepPrevented: Bool {
+        sleepDisabled || sleepMinutes == 0
+    }
+
+    /// Parses the bridge's `sleepSettings()` dictionary (`"source"`, `"sleepMinutes"`, `"sleepDisabled"`); `nil`
+    /// when it is absent or has no sleep timer.
+    public init?(bridgeDictionary dictionary: [String: Any]?) {
+        guard let dictionary, let minutes = (dictionary["sleepMinutes"] as? NSNumber)?.intValue else { return nil }
+        let source = (dictionary["source"] as? String).flatMap(PowerSource.init(rawValue:)) ?? .unknown
+        let disabled = (dictionary["sleepDisabled"] as? NSNumber)?.boolValue ?? false
+        self.init(source: source, sleepMinutes: max(0, minutes), sleepDisabled: disabled)
+    }
+}
+
 public struct HostStatus: Sendable, Hashable {
     /// `macOSBridge.bundle` loaded; without it menu-bar mode, the Dock toggle and keep-awake are unavailable.
     public var bridgeLoaded = false
@@ -35,6 +74,8 @@ public struct HostStatus: Sendable, Hashable {
     public var lastSleep: Date?
     /// The last `NSWorkspace.didWakeNotification`; `AppRuntime.wake()` ran for it.
     public var lastWake: Date?
+    /// The active power source's sleep timer (D-61); `nil` without the bridge or when IOKit refused.
+    public var sleepPolicy: SleepPolicy?
 
     public init(
         bridgeLoaded: Bool = false,
@@ -44,7 +85,8 @@ public struct HostStatus: Sendable, Hashable {
         keepAwake: Bool = false,
         keepAwakeAvailable: Bool = false,
         lastSleep: Date? = nil,
-        lastWake: Date? = nil
+        lastWake: Date? = nil,
+        sleepPolicy: SleepPolicy? = nil
     ) {
         self.bridgeLoaded = bridgeLoaded
         self.loginItem = loginItem
@@ -54,6 +96,7 @@ public struct HostStatus: Sendable, Hashable {
         self.keepAwakeAvailable = keepAwakeAvailable
         self.lastSleep = lastSleep
         self.lastWake = lastWake
+        self.sleepPolicy = sleepPolicy
     }
 }
 

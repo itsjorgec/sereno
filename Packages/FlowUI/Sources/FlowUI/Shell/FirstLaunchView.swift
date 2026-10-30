@@ -112,21 +112,42 @@ public struct FirstLaunchView: View {
     }
 }
 
-/// "Your Mac is allowed to sleep" (#33; PRD §3 C5). Catalyst has no reliable API to read the sleep settings, so
-/// the banner shows until "Don't show again" (`ui.sleepBannerDismissed`); the macOSBridge can refine it later.
+/// The sleep banner (#33; PRD §3 C5) states what the Mac will actually do (D-61): the macOSBridge reads the active
+/// power source's sleep timer into `HostStatus.sleepPolicy`; the banner hides when idle sleep is prevented on that
+/// source and returns when the source flips to one that sleeps (a laptop unplugged). Without a policy (no bridge,
+/// IOKit refused) it falls back to "Your Mac is allowed to sleep" until "Don't show again" (`ui.sleepBannerDismissed`).
 struct SleepBanner: View {
+    let policy: SleepPolicy?
     let evidence: String?
     let onDismissForever: () -> Void
     @Environment(\.openURL) private var openURL
 
-    init(evidence: String? = nil, onDismissForever: @escaping () -> Void) {
+    init(policy: SleepPolicy? = nil, evidence: String? = nil, onDismissForever: @escaping () -> Void) {
+        self.policy = policy
         self.evidence = evidence
         self.onDismissForever = onDismissForever
     }
 
-    /// Hidden once dismissed, and while keep-awake already holds the Mac awake (D-42).
+    /// Hidden once dismissed, while keep-awake already holds the Mac awake (D-42), and while the active power
+    /// source's settings prevent idle sleep (D-61).
     static func shouldShow(dismissed: Bool, status: HostStatus) -> Bool {
-        !dismissed && !status.keepAwake
+        !dismissed && !status.keepAwake && status.sleepPolicy?.idleSleepPrevented != true
+    }
+
+    static let fallbackTitle = "Your Mac is allowed to sleep"
+    static let fallbackSubtitle = "Flows only run while the Mac is awake. Prevent automatic sleep in Energy settings."
+
+    /// "Your Mac sleeps after 10 min on battery" with a policy that sleeps; the 7c title otherwise.
+    static func title(for policy: SleepPolicy?) -> String {
+        guard let policy, !policy.idleSleepPrevented else { return fallbackTitle }
+        let after = "Your Mac sleeps after \(policy.sleepMinutes) min"
+        guard let phrase = policy.source.phrase else { return after }
+        return "\(after) \(phrase)"
+    }
+
+    /// The sleep/wake evidence line when there is one, else the advice line.
+    static func subtitle(evidence: String?) -> String {
+        evidence ?? fallbackSubtitle
     }
 
     var body: some View {
@@ -135,12 +156,12 @@ struct SleepBanner: View {
                 .foregroundStyle(DesignTokens.Colors.warning)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text("Your Mac is allowed to sleep")
+                Text(Self.title(for: policy))
                     .font(DesignTokens.Typography.ui(
                         DesignTokens.Typography.fsMD, weight: DesignTokens.Typography.weightSemibold
                     ))
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
-                Text(evidence ?? "Flows only run while the Mac is awake. Prevent automatic sleep in Energy settings.")
+                Text(Self.subtitle(evidence: evidence))
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
             }
@@ -160,8 +181,22 @@ struct SleepBanner: View {
     }
 }
 
+extension PowerSource {
+    /// "on battery", "on power adapter", "on UPS power"; `nil` when the source is unknown.
+    var phrase: String? {
+        switch self {
+        case .ac: "on power adapter"
+        case .battery: "on battery"
+        case .ups: "on UPS power"
+        case .unknown: nil
+        }
+    }
+}
+
 #Preview("Sleep banner evidence") {
-    SleepBanner(evidence: "Your Mac slept 02:14 → 07:03") {}
+    SleepBanner(
+        policy: SleepPolicy(source: .battery, sleepMinutes: 10), evidence: "Your Mac slept 02:14 → 07:03"
+    ) {}
         .frame(width: 720)
 }
 

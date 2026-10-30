@@ -94,6 +94,9 @@ struct GeneralPane: View {
                 .disabled(!startup.keepAwakeAvailable)
             }
             SettingsNote(text: "Prevents idle sleep while Sereno runs. On battery this costs charge.")
+            if let line = startup.sleepPolicyLine {
+                SettingsNote(text: line)
+            }
         }
     }
 

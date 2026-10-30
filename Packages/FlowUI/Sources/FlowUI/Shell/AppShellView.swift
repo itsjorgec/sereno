@@ -25,7 +25,10 @@ public struct AppShellView: View {
             VStack(spacing: 0) {
                 ShellToolbar(model: model)
                 if SleepBanner.shouldShow(dismissed: model.sleepBannerDismissed, status: model.hostStatus) {
-                    SleepBanner(evidence: StartupModel.sleepEvidence(for: model.hostStatus)) {
+                    SleepBanner(
+                        policy: model.hostStatus.sleepPolicy,
+                        evidence: StartupModel.sleepEvidence(for: model.hostStatus)
+                    ) {
                         model.sleepBannerDismissed = true
                     }
                 }

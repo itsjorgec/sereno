@@ -7,7 +7,8 @@
 //
 // Slice 7 (ADR 0028) implements the optional members: the status item (StatusItemController.swift), the Dock
 // icon through the activation policy, the keep-awake assertion and the sleep/wake observers
-// (PowerObserver.swift); slice 7c adds the resize cursors (CursorController.swift). The host owns every decision; this
+// (PowerObserver.swift); slice 7c adds the resize cursors (CursorController.swift) and 7d.7 the sleep-timer read
+// (SleepSettingsReader.swift). The host owns every decision; this
 // class only executes it and reports back.
 
 import AppKit
@@ -94,5 +95,10 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
 
     public func setCursor(_ name: String) {
         cursor.set(name)
+    }
+
+    /// D-61: the active power source's sleep timer (PowerObserver / SleepSettingsReader).
+    public func sleepSettings() -> [String: Any]? {
+        power.sleepSettings()
     }
 }
