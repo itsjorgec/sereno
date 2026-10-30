@@ -11,10 +11,10 @@ app directory has its own `CLAUDE.md` with the detail for that part; read the on
 |---|---|
 | What the product is and must never do | `docs/PRD.md` (§5 constraints, §7 the eleven actions) |
 | Why an architectural choice was made | `docs/adr/` (index in `docs/adr/README.md`) |
-| The ADRs to read first | `0016` layering, `0017` concurrency, `0022` template language, `0023` runner, `0027` UI shell, `0028` host |
+| The ADRs to read first | `0016` layering, `0017` concurrency, `0022` templates, `0023` runner, `0027` shell, `0028` host |
 | How the UI must look and behave | `docs/DESIGN.md` (tokens §2, canvas §3–§5, inspector §8, keyboard map) |
 | A UI rule that is not in DESIGN yet | `docs/DECISIONS.md` (`D-NN` rows; add a row, never delete one) |
-| What is being built now, and the working rules | `docs/PLAN.md` ("Start here", "Working rules", slice tables, "Decisions needed") |
+| What is being built now, and the working rules | `docs/PLAN.md` ("Start here", "Working rules", slice tables) |
 | Template filters and grammar | `docs/TEMPLATE.md` |
 | What changed | `CHANGELOG.md` |
 | How to build, sign, lint, name branches | `README.md` "Build & run", `CONTRIBUTING.md` |
