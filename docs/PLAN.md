@@ -59,6 +59,7 @@ Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt)
 
 ## Decisions needed from Jorge
 
+- 2026-10-30: **device event log proposed.** Jorge proposed storing every HomeKit event by default. ADR 0030 and D-57 are drafted as Proposed. Needs his yes on the defaults (on by default, 30 days, 200 MB, no per-device opt-out in v1) and on whether slice 8a runs before or inside the dogfood slice 8.
 - 2026-10-29 (slice 7c): **marketing page deferred** — Jorge: not until the app feels ready to publish and has been tested with real use cases from his household; the dogfood slices gate it (slice 9 waits). **Agent guidance files**: `CLAUDE.md` at the root and in every package, the App and `scripts/`/`docs/`, so another person's agent can lazy-load how things work and how to extend them (7c.6). Hands-on items 1–6 of 7b passed; 7c pass pending.
 - 2026-10-02 (slice 7 close): hands-on pass passed; D-39–D-42 Accepted. **Still needed: the dogfood pipeline description** (sensor and how it reports, what the Lambda does, what lands in Drive and how often, retention/alerting, dedup/backfill) so slice 8 can be designed; GitHub remote stays deferred to the end of Phase 1.
 - 2026-10-01 (slice 6 close): **go for slice 7**; **GitHub remote deferred to the end of Phase 1** ("not sure where I want it to live yet" — CI stays local until then; ask again before the marketing page); zoom tuning (wheel 0.0011, pinch damping 0.35) and edge ⌫/⌘Z accepted ("good enough for now"); slice-8 dogfood planning may begin now (needs the pipeline description).
@@ -459,6 +460,20 @@ quit only their own PID, and touch no device.
   feature-test optional members. `App/project.yml` lists only FlowUI and DeviceKit (FlowServices is transitive).
 - README "Repository layout" says `.github/` is "landing in this slice".
 - `TemplateEditTimeTests` "10 000 parse + render passes finish in under 2 s" (FlowEngine) took 2.3 s while a signed build ran in parallel and 1.3 s alone: a wall-clock perf assertion in the unit suite; consider a looser bound or a separate perf target.
+
+## Phase 1 — slice 8a: device event log (proposed 2026-10-30)
+
+ADR 0030 and D-57 (both Proposed). Records every `DeviceEvent` into the existing `device_state_log` and fills
+`devices_cache`; shows both in a read-only "Built-in" group of the Data tab. Shared rules as in slice 7c; agents do
+not launch the app. Blocked on Jorge's yes (see "Decisions needed from Jorge", 2026-10-30).
+
+| # | Task | Model | Branch | Files | Status |
+|---|------|-------|--------|-------|--------|
+| 8a.1 | **Store layer**: migration v005 (`previous`, `kind` on `device_state_log`, view `builtin_device_events`), `DeviceLogRepository` (append batch, query, `devices_cache` upsert), `prune(olderThan:maxBytes:)` in the `RunRepository+Retention.swift` pattern, settings keys `device_log.enabled`, `device_log.retention_days`, `device_log.max_bytes`, `device_log.excluded_capabilities`, `schema-v5.sql` fixture, tests | Opus | `p1/device-log-store` | `Packages/FlowStore/Sources/FlowStore/Migrations/{Migrator,V005DeviceLog}.swift`, `Packages/FlowStore/Sources/FlowStore/DeviceLogRepository*.swift`, `Packages/FlowStore/Sources/FlowStore/SettingsKeys.swift`, `Packages/FlowStore/Tests/FlowStoreTests/Fixtures/schema-v5.sql`, `Packages/FlowStore/Tests/FlowStoreTests/{SchemaFixtureTests,MigrationTests,DeviceLog*}.swift` | ☐ |
+| 8a.2 | **Recorder**: `DeviceEventRecorder` actor (subscribe to `DeviceHub.events()`, buffer, flush every 1 s or 200 rows in one transaction, drop counter), `devices_cache` writer on add/remove and device-list refresh, `AppRuntime.start` wiring, retention pass, diagnostics counter (number only), tests with `SimulatedBackend` | Opus | `p1/device-log-recorder` | `Packages/FlowServices/Sources/FlowServices/DeviceLog/DeviceEventRecorder.swift` (new), `Packages/FlowServices/Sources/FlowServices/Runtime/AppRuntime.swift` (start and retention only), `Packages/FlowServices/Sources/FlowServices/Diagnostics/DiagnosticsReport*.swift`, `Packages/FlowServices/Tests/FlowServicesTests/DeviceLog*` | ☐ |
+| 8a.3 | **Data tab and settings**: "Built-in" group above the user tables, read-only grid with filters, export and query mode, query allowlist admitting `builtin_device_events` besides `user_*`, hide write/rename/delete/promote for built-ins, Settings UI for the three keys, tests | Sonnet | `p1/device-log-ui` | `Packages/FlowStore/Sources/FlowStore/UserTables+Query.swift` (allowlist only), `Packages/FlowUI/Sources/FlowUI/Data/{DataModel,DataOverviewView,DataTableView,DataView}.swift`, `Packages/FlowUI/Sources/FlowUI/Settings/{AdvancedPane,SettingsModel}.swift`, `Packages/FlowUI/Tests/FlowUITests/Data/DeviceLog*`, `Packages/FlowStore/Tests/FlowStoreTests/UserTablesQueryTests.swift` | ☐ |
+| 8a.4 | **Docs**: PRD §9.1 note (columns, view, retention keys), DESIGN §10 final wording, CHANGELOG, README Data section, `docs/CLAUDE.md` D-NN counter, D-57 → Accepted when Jorge agrees | Sonnet | `p1/device-log-docs` | `docs/PRD.md`, `docs/DESIGN.md`, `docs/DECISIONS.md`, `docs/CLAUDE.md`, `CHANGELOG.md`, `README.md` | ☐ |
+| 8a.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, security review (no names in logs, values only, drop counter is a number), hands-on, ADR 0030 → Accepted | Fable | main | — | ☐ |
 
 ### Open items surfaced in slice 7
 
