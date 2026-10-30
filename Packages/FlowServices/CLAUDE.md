@@ -24,6 +24,7 @@ HomeKit backend; FlowUI observes `AppRuntime` through `RuntimeObserver`. See the
 | `Notify/` | Notify action | `NotifyExecutor`, `NotificationChannel`, `MacNotificationChannel` |
 | `Secrets/` | Credential values | `SecretStore`, `KeychainSecretStore`, `InMemorySecretStore` |
 | `Diagnostics/` | `sereno.diagnostics` v1 | `DiagnosticsReport`, `RuntimeStatusReport`, `LogCollector` |
+| `DeviceLog/` | Device event log and `devices_cache` writer (ADR 0030) | `DeviceEventRecorder`, `DeviceLogSink` |
 
 Test doubles live in the same folders: `ScriptedTransport`, `RecordingNotificationChannel`. `CredentialResolver` and
 `SymbolicFlowExport` sit in `Secrets/` and `Diagnostics/`. `AppRuntime` is split by extension: `+Triggers`, `+UI`,
@@ -44,6 +45,9 @@ Test doubles live in the same folders: `ScriptedTransport`, `RecordingNotificati
 - Redaction happens before a document leaves `AppRuntime`: `diagnosticsReport(app:)` and the backup path both end in
   `SecretRedactor(referenceNames:).redact(...)`. Location is reduced to `"set"`/`"unset"`; run payloads are omitted.
 - Files are written by the UI through `.fileExporter`; this package only builds the `Data` (ADR 0029 §4, ADR 0018).
+- `DeviceEventRecorder` consumes its own `hub.events()` subscription and writes one `append` per flush (1 s or
+  200 rows); it never sits on the trigger path. A failed write is counted in `dropped`, never retried. With
+  `device_log.enabled` false it still keeps `devices_cache`. Diagnostics carry `device_log` as numbers only.
 - `start()` never waits for backends to connect (HomeKit takes about 8 s); a trigger that cannot register becomes a
   `TriggerIssue` in `RuntimeStatus`, never a throw.
 
@@ -58,6 +62,10 @@ Add tests beside the others in `Tests/FlowServicesTests/`. New action types need
 `diagnosticsSections` (`AppRuntime+Export.swift`) with a `do/catch` that appends to `report.errors` instead of
 throwing, and run its strings through `DiagnosticsReport+Redaction.swift`. Bump `formatVersion` only for a breaking
 change. A new stored setting also goes into `AppRuntime.exportedSettingKeys`.
+
+**Record something new into the device log.** Map it in `DeviceEventRecorder.record(_:)` with a
+`DeviceLogEntry` helper in `DeviceLog/DeviceLogMapping.swift` (kinds are fixed by migration v005, ADR 0030 §1);
+tests go in `Tests/FlowServicesTests/DeviceLog/` over `RecorderHarness` (`FlakySink` for write failures).
 
 **Add a runtime status field.** Add it to `RuntimeStatus` (`Runtime/RuntimeStatus.swift`), fill it in
 `AppRuntime.status` (`AppRuntime.swift`), mirror it in `RuntimeStatusReport`, then read it from FlowUI through

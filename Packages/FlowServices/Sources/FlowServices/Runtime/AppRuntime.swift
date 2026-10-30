@@ -39,6 +39,8 @@ struct RuntimeSystem: Sendable {
     let scheduler: Scheduler
     let deviceSource: DeviceEventSource
     let webhook: WebhookServer
+    let deviceLog: DeviceLogRepository
+    let recorder: DeviceEventRecorder
 }
 
 /// The running system (PRD §5.2, ADR 0026 §6). The App constructs it with the HomeKit adapter as a backend
@@ -48,7 +50,9 @@ struct RuntimeSystem: Sendable {
 /// `running` (`app_restart`, ADR 0023 §4), apply retention, build the secret store, register and connect every
 /// backend, build the executors (pure + Store + Device Action + HTTP Request + Notify, ADR 0023 §5), the
 /// `RunCoordinator`, `Scheduler`, `DeviceEventSource` and `WebhookServer`, register the triggers of every enabled
-/// Flow, then start the scheduler and the device source — and the runtime is `.running`. Backends connect in a
+/// Flow, then start the scheduler and the device source — and the runtime is `.running`. The
+/// ``DeviceEventRecorder`` starts before the backends connect and refreshes `devices_cache` once they have; the
+/// launch retention pass prunes the device log as well as the runs (ADR 0030 §4). Backends connect in a
 /// child task started before the triggers register (HomeKit takes ~8 s on a real Home, PLAN slice 4), so
 /// `start()` never waits for them: Device Event triggers accept devices the hub does not know yet, the status
 /// reports the backends `connecting` meanwhile, and once `connectAll()` returns the device source reconciles so
@@ -122,8 +126,11 @@ public actor AppRuntime {
             self.system = system
             generation += 1
             let generation = generation
+            // Subscribed before the backends connect, so HomeKit's first enumeration is recorded (ADR 0030).
+            await system.recorder.start()
             connectTask = Task { [weak self] in
                 await system.hub.connectAll()
+                await system.recorder.refreshDevices()
                 await system.deviceSource.reconcile()
                 await self?.didConnect(generation: generation)
             }
@@ -141,7 +148,8 @@ public actor AppRuntime {
     }
 
     /// Stops in order: the Webhook listener, the scheduler, the device source, every running run (awaited to its
-    /// `aborted` record), then the hub (ADR 0026 §6). The database stays on disk; `start()` builds anew.
+    /// `aborted` record), the device event recorder (flushing its buffer), then the hub (ADR 0026 §6). The database
+    /// stays on disk; `start()` builds anew.
     public func stop() async {
         guard let system else { return }
         self.system = nil
@@ -156,6 +164,7 @@ public actor AppRuntime {
         for id in running {
             _ = await system.coordinator.completion(of: id)
         }
+        await system.recorder.stop()
         await system.hub.shutdown()
         registered = [:]
         registeredFlows = [:]
@@ -301,6 +310,16 @@ public actor AppRuntime {
         } catch {
             Self.logger.error("retention failed: \(String(describing: error), privacy: .public)")
         }
+        let deviceLog = DeviceLogRepository(database: database)
+        do {
+            let pruned = try await deviceLog.applyRetention(now: now)
+            let deleted = pruned.rowsDeleted
+            if deleted > 0 {
+                Self.logger.notice("device log pruned rows=\(deleted, privacy: .public)")
+            }
+        } catch {
+            Self.logger.error("device log retention failed: \(String(describing: error), privacy: .public)")
+        }
         let secrets = makeSecrets(database)
         let hub = DeviceHub()
         for backend in backends {
@@ -338,7 +357,9 @@ public actor AppRuntime {
                 secrets: secrets,
                 database: database,
                 configuration: Self.webhookConfiguration(from: database, defaults: configuration.webhook)
-            )
+            ),
+            deviceLog: deviceLog,
+            recorder: DeviceEventRecorder(hub: hub, repository: deviceLog, clock: clock)
         )
     }
 
@@ -385,6 +406,21 @@ public actor AppRuntime {
             onCredentialUsed: Self.credentialUsed(in: database)
         ) { [weak self] fire in
             await self?.handleWebhook(fire) ?? .failed("Sereno is shutting down.")
+        }
+    }
+
+    /// The diagnostics `device_log` block (ADR 0030 §5): counts, size, span, drop count and the enabled flag.
+    func deviceLogSection(_ system: RuntimeSystem, into report: inout DiagnosticsReport) async {
+        do {
+            let stats = try await system.deviceLog.stats()
+            let enabled = try await system.database.deviceLogEnabled()
+            let dropped = await system.recorder.stats().dropped
+            report.deviceLog = DiagnosticsReport.DeviceLogSummary(
+                rows: stats.rows, bytes: stats.bytes, dropped: dropped, oldest: stats.oldest, newest: stats.newest,
+                enabled: enabled
+            )
+        } catch {
+            report.errors.append("device log: \(error)")
         }
     }
 
