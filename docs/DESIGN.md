@@ -359,7 +359,9 @@ stub in mockup 01.
   "Built-in" group whose first member is "Device events" (`builtin_device_events`; columns: observed at, device,
   room, capability, value, previous, kind). Its header carries a read-only chip. Grid, filters, sort, CSV/JSON
   export and query mode work on it; New table, Import, Rename, Delete, row edits and "promote to column" are hidden.
-  Query mode also reads `builtin_device_events`. Row counts and size refresh every 5 s while the tab is open.
+  Query mode also reads `builtin_device_events`. While the tab is open, row counts, size and an open
+  built-in page (outside query mode) reload when the recorder flushes a batch or a prune deletes rows (bursts
+  within 250 ms coalesce, so a new event shows within about 1 s), with a 30 s safety reload.
   Settings › Advanced has a "Device event log" group: a switch, retention in days, a size cap in MB and the
   excluded capabilities, picked from a wrapping row of toggle chips, one per standard capability labelled with its
   display name (selected means never recorded); saved slugs that are not standard show as removable extra chips
