@@ -6,6 +6,7 @@ import FlowEngine
 import FlowStore
 import Foundation
 import os
+import Synchronization
 
 /// What the recorder has done since `start()`: rows waiting for the next flush, rows written, rows dropped
 /// because a flush failed. Numbers only (ADR 0029).
@@ -18,6 +19,50 @@ public struct DeviceEventRecorderStats: Sendable, Hashable {
         self.buffered = buffered
         self.written = written
         self.dropped = dropped
+    }
+}
+
+/// One change to `device_state_log` that a reader may want to reload for: a flush that appended `rows` rows, or a
+/// retention pass that deleted `rows` rows, at `at` on the recorder's clock. Numbers only (ADR 0029).
+public struct DeviceLogFlush: Sendable, Hashable {
+    public var rows: Int
+    public var at: Date
+
+    public init(rows: Int, at: Date) {
+        self.rows = rows
+        self.at = at
+    }
+}
+
+/// A multi-subscriber broadcast of ``DeviceLogFlush``es, shaped like ``RuntimeEventBus``: a `Mutex` subscriber
+/// table and one `AsyncStream` per subscriber. Each stream keeps only the newest value
+/// (`.bufferingNewest(1)`), because a flush is a "reload now" signal and a subscriber that falls behind needs one
+/// reload, not a backlog; publishing never waits on a subscriber, so a slow or absent reader cannot block the
+/// recorder.
+public final class DeviceLogFlushBus: Sendable {
+    private let subscribers = Mutex<[UUID: AsyncStream<DeviceLogFlush>.Continuation]>([:])
+
+    public init() {}
+
+    public func flushes() -> AsyncStream<DeviceLogFlush> {
+        let id = UUID()
+        let (stream, continuation) = AsyncStream<DeviceLogFlush>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        continuation.onTermination = { [weak self] _ in
+            self?.subscribers.withLock { _ = $0.removeValue(forKey: id) }
+        }
+        subscribers.withLock { $0[id] = continuation }
+        return stream
+    }
+
+    public func publish(_ flush: DeviceLogFlush) {
+        let continuations = subscribers.withLock { Array($0.values) }
+        for continuation in continuations {
+            continuation.yield(flush)
+        }
+    }
+
+    public var subscriberCount: Int {
+        subscribers.withLock { $0.count }
     }
 }
 
@@ -43,6 +88,10 @@ public struct DeviceEventRecorderStats: Sendable, Hashable {
 /// - With `device_log.enabled` false the recorder still keeps `devices_cache`, because device names must exist
 ///   before the backend connects and for the history of removed devices; it writes no log rows.
 ///
+/// - Every `append` that wrote at least one row, and every ``didPrune(rows:)`` that deleted some, publishes a
+///   ``DeviceLogFlush`` on `flushBus` (``flushes()``), so the Data tab reloads within the flush interval instead
+///   of polling. A failed `append` publishes nothing.
+///
 /// Settings are read at `start()` and by ``reloadSettings()``. Logs carry counts only, never ids, names or values.
 public actor DeviceEventRecorder {
     public static let defaultFlushInterval: TimeInterval = 1
@@ -56,6 +105,8 @@ public actor DeviceEventRecorder {
     let clock: any SchedulerClock
     let flushInterval: TimeInterval
     let batchSize: Int
+    /// Where flushes are announced; the runtime passes its own so subscriptions outlive a restart.
+    public nonisolated let flushBus: DeviceLogFlushBus
 
     private var enabled = SettingsDefault.deviceLogEnabled
     private var excluded: Set<String> = []
@@ -76,13 +127,15 @@ public actor DeviceEventRecorder {
     ///   - sink: the store (a ``DeviceLogRepository`` over `database` in the app).
     ///   - database: where the `device_log.*` settings are read.
     ///   - clock: the flush tick and the time of `added`/`removed` rows (state rows keep the event's time).
+    ///   - flushBus: where each successful flush is announced (``flushes()``).
     public init(
         hub: DeviceHub,
         sink: any DeviceLogSink,
         database: AppDatabase,
         clock: any SchedulerClock = SystemClock(),
         flushInterval: TimeInterval = DeviceEventRecorder.defaultFlushInterval,
-        batchSize: Int = DeviceEventRecorder.defaultBatchSize
+        batchSize: Int = DeviceEventRecorder.defaultBatchSize,
+        flushBus: DeviceLogFlushBus = DeviceLogFlushBus()
     ) {
         self.hub = hub
         self.sink = sink
@@ -90,11 +143,29 @@ public actor DeviceEventRecorder {
         self.clock = clock
         self.flushInterval = flushInterval
         self.batchSize = max(1, batchSize)
+        self.flushBus = flushBus
     }
 
     /// The app's recorder: writes through `repository` and reads settings from its database.
-    public init(hub: DeviceHub, repository: DeviceLogRepository, clock: any SchedulerClock = SystemClock()) {
-        self.init(hub: hub, sink: repository, database: repository.database, clock: clock)
+    public init(
+        hub: DeviceHub,
+        repository: DeviceLogRepository,
+        clock: any SchedulerClock = SystemClock(),
+        flushBus: DeviceLogFlushBus = DeviceLogFlushBus()
+    ) {
+        self.init(hub: hub, sink: repository, database: repository.database, clock: clock, flushBus: flushBus)
+    }
+
+    /// One value per flush that wrote rows and per retention pass that deleted some, from now on. Keeps only the
+    /// newest value for a reader that falls behind; never blocks the recorder.
+    public nonisolated func flushes() -> AsyncStream<DeviceLogFlush> {
+        flushBus.flushes()
+    }
+
+    /// A retention pass deleted `rows` rows from the log: readers reload so the counts fall back too.
+    public func didPrune(rows: Int) async {
+        guard rows > 0 else { return }
+        await flushBus.publish(DeviceLogFlush(rows: rows, at: clock.now))
     }
 
     // MARK: - Lifecycle
@@ -297,6 +368,7 @@ public actor DeviceEventRecorder {
         switch await Task(operation: { try await sink.append(batch) }).result {
         case .success:
             written += batch.count
+            await flushBus.publish(DeviceLogFlush(rows: batch.count, at: clock.now))
         case let .failure(error):
             dropped += batch.count
             let count = batch.count

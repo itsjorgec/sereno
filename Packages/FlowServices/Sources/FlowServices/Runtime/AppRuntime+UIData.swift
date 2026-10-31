@@ -101,6 +101,7 @@ public extension AppRuntime {
         let deviceLog = try await system.deviceLog.applyRetention(now: now)
         let deleted = deviceLog.rowsDeleted
         Self.logger.notice("device log pruned rows=\(deleted, privacy: .public)")
+        await system.recorder.didPrune(rows: deleted)
         return RetentionResult(runs: runs, deviceLog: deviceLog)
     }
 
@@ -147,6 +148,13 @@ public extension AppRuntime {
     func deviceLogStats() async throws -> DeviceLogStats {
         guard let system else { throw AppRuntimeError.notRunning }
         return try await system.deviceLog.stats()
+    }
+
+    /// One value per device-log flush that wrote rows and per prune that deleted some (newest only for a reader
+    /// that falls behind), so the Data tab reloads the built-in table on writes instead of polling. Any number of
+    /// subscribers; a stopped runtime yields nothing, and the stream keeps working across `stop()`/`start()`.
+    nonisolated func deviceLogFlushes() -> AsyncStream<DeviceLogFlush> {
+        deviceLogBus.flushes()
     }
 
     /// The recorder's buffered, written and dropped row counts since launch; `nil` while stopped.

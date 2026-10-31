@@ -71,6 +71,9 @@ public actor AppRuntime {
     let onEvent: (@Sendable (RuntimeEvent) -> Void)?
     /// Every run event, for FlowUI's observers (ADR 0027 §3); `events()` subscribes.
     nonisolated let bus = RuntimeEventBus()
+    /// Every device-log flush and prune, for the Data tab (``deviceLogFlushes()``); owned here rather than by the
+    /// recorder so a subscription made before `start()` or across a restart keeps working.
+    nonisolated let deviceLogBus = DeviceLogFlushBus()
 
     var system: RuntimeSystem?
     /// `hub.connectAll()` then `deviceSource.reconcile()`, running from `start()`; `nil` once it finished.
@@ -359,7 +362,7 @@ public actor AppRuntime {
                 configuration: Self.webhookConfiguration(from: database, defaults: configuration.webhook)
             ),
             deviceLog: deviceLog,
-            recorder: DeviceEventRecorder(hub: hub, repository: deviceLog, clock: clock)
+            recorder: DeviceEventRecorder(hub: hub, repository: deviceLog, clock: clock, flushBus: deviceLogBus)
         )
     }
 

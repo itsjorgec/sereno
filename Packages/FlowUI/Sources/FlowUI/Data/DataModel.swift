@@ -123,6 +123,10 @@ final class DataModel {
     @ObservationIgnored let now: @MainActor () -> Date
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    /// The coalesced built-in reload a device-log flush scheduled (``scheduleBuiltInReload(after:)``).
+    @ObservationIgnored var pendingBuiltInReload: Task<Void, Never>?
+    /// How many times ``reloadBuiltIn()`` finished; tests read it to see flushes coalesce.
+    @ObservationIgnored var builtInReloads = 0
 
     enum Keys {
         static let history = "ui.data.queryHistory"

@@ -211,7 +211,6 @@ struct BuiltInTableTests {
         )])
         await model.reloadDeviceLogStats()
         #expect(model.builtInSummaries.first?.info.rowCount == 41)
-        #expect(DataModel.statsRefreshInterval == .seconds(5))
     }
 
     @Test("the user tables are unaffected: their overview rows and writes still work")

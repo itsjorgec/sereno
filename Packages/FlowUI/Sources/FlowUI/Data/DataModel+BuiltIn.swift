@@ -2,12 +2,18 @@
 // overview rows, a built-in's page through the read-only query path, and its export.
 
 import FlowEngine
+import FlowServices
 import FlowStore
 import Foundation
 
 extension DataModel {
-    /// How often the built-in row's stats reload while the Data tab is visible; the log grows continuously.
-    static let statsRefreshInterval: Duration = .seconds(5)
+    /// With a runtime, how often the built-in row and table reload even without a flush: a safety net so a missed
+    /// signal never leaves the view stale for long.
+    static let safetyPollInterval: Duration = .seconds(30)
+    /// Flushes closer together than this produce one reload (a 200-row batch flush can follow the 1 s tick).
+    static let flushCoalesceWindow: Duration = .milliseconds(250)
+    /// Without a runtime (previews, tests over an injected repository) there is no flush stream: poll instead.
+    static let fallbackPollInterval: Duration = .seconds(5)
 
     /// Reloads the built-in row's stats (through the runtime when there is one, else the injected repository).
     func reloadDeviceLogStats() async {
@@ -18,14 +24,67 @@ extension DataModel {
         }
     }
 
-    /// Reloads the stats now and every ``statsRefreshInterval`` until cancelled (a view's `.task`).
-    func keepStatsFresh(interval: Duration = DataModel.statsRefreshInterval) async {
-        while !Task.isCancelled {
-            await reloadDeviceLogStats()
-            if openTable != nil, isBuiltIn, !isQueryMode {
-                await reloadPage()
+    /// The stats, and the open page when a built-in table is open outside query mode.
+    func reloadBuiltIn() async {
+        await reloadDeviceLogStats()
+        if openTable != nil, isBuiltIn, !isQueryMode {
+            await reloadPage()
+        }
+        builtInReloads += 1
+    }
+
+    /// Keeps the built-in row and table fresh until cancelled (the Data view's `.task`): driven by the runtime's
+    /// device-log flushes, or a ``fallbackPollInterval`` poll without a runtime.
+    func keepStatsFresh() async {
+        await keepStatsFresh(flushes: runtime?.deviceLogFlushes())
+    }
+
+    /// Reloads once, then after every flush on `flushes` (a burst within `coalesce` is one reload, at most
+    /// `coalesce` after the first flush) and every `safetyPoll`. A `nil` stream polls every `poll` instead.
+    func keepStatsFresh(
+        flushes: AsyncStream<DeviceLogFlush>?,
+        safetyPoll: Duration = DataModel.safetyPollInterval,
+        coalesce: Duration = DataModel.flushCoalesceWindow,
+        poll: Duration = DataModel.fallbackPollInterval
+    ) async {
+        await reloadBuiltIn()
+        guard let flushes else {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: poll)
+                guard !Task.isCancelled else { return }
+                await reloadBuiltIn()
             }
-            try? await Task.sleep(for: interval)
+            return
+        }
+        defer {
+            pendingBuiltInReload?.cancel()
+            pendingBuiltInReload = nil
+        }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { [weak self] in
+                for await _ in flushes {
+                    await self?.scheduleBuiltInReload(after: coalesce)
+                }
+            }
+            group.addTask { [weak self] in
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: safetyPoll)
+                    guard !Task.isCancelled else { return }
+                    await self?.reloadBuiltIn()
+                }
+            }
+        }
+    }
+
+    /// Reloads `delay` after the first flush of a burst; later flushes join the pending reload rather than
+    /// pushing it back, so a steady stream of flushes cannot starve the view.
+    func scheduleBuiltInReload(after delay: Duration) {
+        guard pendingBuiltInReload == nil else { return }
+        pendingBuiltInReload = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled else { return }
+            self?.pendingBuiltInReload = nil
+            await self?.reloadBuiltIn()
         }
     }
 
