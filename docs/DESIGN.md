@@ -220,7 +220,7 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). Addit
 | Keys | Action | | Keys | Action |
 |---|---|---|---|---|
 | ⌘K | Command palette / add action | | ⌘A | Select all |
-| ⌘N | New Flow | | ⌘D | Duplicate |
+| ⌘N | Add Flow | | ⌘D | Duplicate |
 | ⌘S | Save: bump version + snapshot | | ⌘C / ⌘X / ⌘V | Copy / cut / paste as JSON |
 | ⌘R | Run Flow now | | ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌘⇧R | Test selected action with last event | | ⌫ / ⇧⌫ | Delete, reconnect through / keep gap |
@@ -366,7 +366,7 @@ stub in mockup 01.
   succeeds, this sheet becomes the pairing entry point.)
 - **Credentials view (§5.5):** a top-level section, not a Settings pane, because every HTTP action depends on it.
   Table: Name (mono) · Kind (API key / Bearer token / Basic auth / Custom, where Custom is any secret value) · Created · Last used · Referenced by (N
-  actions, click to list them). Toolbar: "New credential…" (sheet: name with slug validation, kind, secret field
+  actions, click to list them). Toolbar: "Add credential" (D-73; sheet: name with slug validation, kind, secret field
   that is write-only and never shown again, optional note); row menu: Edit · Reveal usage · Delete… (blocked
   with an explanation while referenced). Secrets live in Keychain and never appear in exports, logs, or the UI.
 - **Data tab, Built-in group (D-57, ADR 0030, shipped 2026-10-30):** above the user tables the overview lists a
@@ -390,9 +390,9 @@ stub in mockup 01.
   `device`) are not capabilities and never appear.
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
   *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
-  searchable, with "New table…" and "Import…" (CSV/JSON with preview and inferred types) in the toolbar and a row
+  searchable, with "Import…" (CSV/JSON with preview and inferred types) in the toolbar, then the primary "Add table" (D-73), and a row
   context menu (Open · Export… · Rename · Delete…).
-  *New table…*: name plus optional typed columns (text / number / boolean / datetime / json). A user table is
+  *Add table*: name plus optional typed columns (text / number / boolean / datetime / json). A user table is
   `user_<name>(id, data JSON, created_at, updated_at)`; each declared column becomes a generated column extracted
   from `data` (`json_extract`) with that type affinity and an index, so filters and sorts on it are fast and it
   shows as a first-class grid column. Undeclared keys still live in `data` and are inferred from the first row
@@ -499,8 +499,9 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 (`Controls/Buttons.swift`): the accent `PrimaryButton` titled "Add <noun>" (sentence case, no ellipsis, even when it
 opens a sheet) with the `plus` symbol, at the trailing end of the section toolbar, and again in that section's empty
 state. Its tooltip names the shortcut. The shortcut is ⌘N in that section where ⌘N is free; menu key equivalents
-are global, so ⌘N stays New Flow and Dashboards uses ⌘⇧N (Add dashboard) and ⌘⌥N (Add panel). Applied to Dashboards
-now; Flows, Data and Credentials follow in a separate audit.
+are global, so ⌘N stays Add Flow and Dashboards uses ⌘⇧N (Add dashboard) and ⌘⌥N (Add panel). Applied to Dashboards,
+Data (Add table), Credentials (Add credential) and Flows (the Flows empty state, and the sidebar "+" whose help and
+label read "Add Flow"); the canvas "Add action…" (⌘K) opens the action palette and is not a section button.
 
 ## 13. Deviations from the PRD
 

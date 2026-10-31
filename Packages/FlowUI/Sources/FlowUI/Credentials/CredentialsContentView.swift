@@ -64,7 +64,7 @@ struct CredentialsContentView: View {
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
             }
-            PrimaryButton("New credential…") { sheet = .create }
+            PrimaryAddButton(noun: "credential", help: "Add a credential") { sheet = .create }
         }
         .padding(.horizontal, DesignTokens.Spacing.sp3)
         .frame(height: DesignTokens.Metrics.toolbarHeight)
@@ -219,7 +219,7 @@ struct CredentialsContentView: View {
             Text("{{ credentials.name }}")
                 .font(DesignTokens.Typography.mono(12))
                 .foregroundStyle(DesignTokens.Colors.accent)
-            PrimaryButton("New credential…") { sheet = .create }
+            PrimaryAddButton(noun: "credential", help: "Add a credential") { sheet = .create }
                 .padding(.top, DesignTokens.Spacing.sp2)
         }
         .padding(DesignTokens.Spacing.sp6)

@@ -21,7 +21,7 @@ public enum KeyboardMap {
         }
         return [
             entry(.commandPalette, "Command palette / add action"),
-            entry(.newFlow, "New Flow"),
+            entry(.newFlow, "Add Flow"),
             entry(.save, "Save: bump version + snapshot"),
             entry(.runFlow, "Run Flow now"),
             entry(.testAction, "Test selected action with last event"),

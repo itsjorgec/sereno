@@ -83,7 +83,7 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .newFlow: "New Flow"
+        case .newFlow: "Add Flow"
         case .save: "Save"
         case .importFlow: "Import Flow…"
         case .exportFlow: "Export Flow…"
@@ -145,7 +145,7 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .fit: KeyShortcut("0")
         case .actualSize: KeyShortcut("0", [.command, .shift])
         case .dashboardsSection: KeyShortcut("5")
-        // ⌘N stays New Flow: a menu key equivalent cannot change owner per section (D-73).
+        // ⌘N stays Add Flow: a menu key equivalent cannot change owner per section (D-73).
         case .addDashboard: KeyShortcut("n", [.command, .shift])
         case .addPanel: KeyShortcut("n", [.command, .option])
         case .toggleEditLayout: KeyShortcut("e", [.command, .option])

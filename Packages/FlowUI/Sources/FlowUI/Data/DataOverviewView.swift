@@ -1,5 +1,5 @@
 // DataOverviewView — the Data tab's root: user tables as a sortable, searchable table (Name · Rows · Size · Last
-// write · Created · Written by) with "New table…" and "Import…" and a row menu Open · Export… · Rename · Delete…
+// write · Created · Written by) with "Import…" and "Add table" and a row menu Open · Export… · Rename · Delete…
 // (DESIGN §10; mockup 04 `#dataOverview`).
 
 import FlowStore
@@ -30,9 +30,9 @@ struct DataOverviewView: View {
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
                     .monospacedDigit()
-                SecondaryButton("New table…") { model.sheet = .newTable }
-                    .disabled(!model.isAvailable)
                 SecondaryButton("Import…") { model.isImporting = true }
+                    .disabled(!model.isAvailable)
+                PrimaryAddButton(noun: "table", help: "Add a table") { model.sheet = .newTable }
                     .disabled(!model.isAvailable)
             }
             if let message = model.errorMessage {

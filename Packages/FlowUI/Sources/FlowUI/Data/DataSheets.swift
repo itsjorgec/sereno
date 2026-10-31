@@ -1,4 +1,4 @@
-// DataSheets — the Data tab's sheets (DESIGN §10, §2.2 `sheet.w` 440 pt): New table…, Import preview, Rename,
+// DataSheets — the Data tab's sheets (DESIGN §10, §2.2 `sheet.w` 440 pt): Add table, Import preview, Rename,
 // Delete table / Delete rows confirmations, and the row-detail sheet (JSONViewer with Copy JSON).
 
 import FlowEngine
@@ -95,7 +95,7 @@ struct DataNewTableSheet: View {
 
     var body: some View {
         DataSheetFrame(
-            title: "New table", confirmTitle: "Create",
+            title: "Add table", confirmTitle: "Create",
             canConfirm: !name.isEmpty && nameProblem == nil && columns.allSatisfy { SQLIdentifier.isValid($0.name) }
         ) {
             do {

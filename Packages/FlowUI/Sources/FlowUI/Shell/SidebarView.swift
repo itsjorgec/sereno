@@ -115,8 +115,8 @@ struct SidebarView: View {
                     Image(systemName: "plus")
                 }
                 .buttonStyle(IconButtonStyle(density: .dense))
-                .help("New Flow (⌘N)")
-                .accessibilityLabel("New Flow")
+                .help("Add Flow (⌘N)")
+                .accessibilityLabel("Add Flow")
             }
             if let tag = model.tagFilter {
                 Button {

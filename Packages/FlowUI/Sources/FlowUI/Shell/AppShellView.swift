@@ -186,8 +186,7 @@ public struct AppShellView: View {
             )
             .frame(maxHeight: DesignTokens.Metrics.rowHeight * 6)
             HStack(spacing: DesignTokens.Spacing.sp2) {
-                Button("New Flow") { Task { await model.createFlow() } }
-                    .buttonStyle(PrimaryButtonStyle())
+                PrimaryAddButton(noun: "Flow", help: "Add a Flow (⌘N)") { Task { await model.createFlow() } }
                 Button("Import…") { model.requestImport() }
                     .buttonStyle(SecondaryButtonStyle())
             }
