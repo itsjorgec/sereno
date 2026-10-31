@@ -62,6 +62,9 @@ public final class DashboardModel {
     /// The section is on screen: the runner runs (set by ``activate()`` / ``deactivate()``).
     public private(set) var isActive = false
 
+    /// Called when ``performLoad()`` finds no stored dashboard for the slug (deleted since it was last open); the
+    /// app returns to the list and forgets the slug (D-72).
+    @ObservationIgnored var onMissing: (@MainActor (Slug) -> Void)?
     @ObservationIgnored let store: any DashboardStore
     @ObservationIgnored let hasHumidityTable: @Sendable () async -> Bool
     @ObservationIgnored let hasHumidityEvents: @Sendable () async -> Bool
@@ -173,6 +176,7 @@ public final class DashboardModel {
                 try await store.load(slug: target)
             }
             guard let stored = found else {
+                onMissing?(target)
                 throw DashboardStoreError("The dashboard “\(target)” no longer exists.")
             }
             let store = store

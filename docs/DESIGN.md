@@ -530,8 +530,9 @@ marked as such; nothing marked wave 2 is built.
 
 Dashboards is the first sidebar row, above Flows (`AppSection.dashboards`, ⌘5, D-72; it supersedes D-63's place
 after Data). Flows stays the section shown on first launch. The section has two pages, and `AppModel.dashboardRoute`
-remembers which one is showing (and which dashboard) while the user visits other sections; each launch starts on
-the list, and clicking the Dashboards row while the section shows returns to the list.
+remembers which one is showing (and which dashboard) while the user visits other sections; a launch reopens the last
+open dashboard (`ui.dashboards.lastOpen`), the list one crumb away, and a deleted or missing dashboard falls back to
+the list; clicking the Dashboards row while the section shows returns to the list.
 
 **List page** (`DashboardListView`, the Data overview pattern of §10): the strip shows "Dashboards", the count
 ("3 dashboards") and, at the trailing end, the primary "Add dashboard" button (⌘⇧N, D-73). Below it a table with a

@@ -202,6 +202,46 @@ struct DashboardSectionTests {
         #expect(app.dashboardRoute == .list)
     }
 
+    @Test("a fresh AppModel reopens the last open dashboard; the list clears it")
+    func reopensLast() throws {
+        let defaults = try UITest.defaults()
+        let first = try AppModel(runtime: UITest.runtime(), defaults: defaults, autosaveDelay: nil)
+        first.openDashboard("energy")
+        #expect(defaults.string(forKey: "ui.dashboards.lastOpen") == "energy")
+        let second = try AppModel(runtime: UITest.runtime(), defaults: defaults, autosaveDelay: nil)
+        #expect(second.dashboardRoute == .open("energy"))
+        second.showDashboardList()
+        #expect(defaults.string(forKey: "ui.dashboards.lastOpen") == nil)
+        let third = try AppModel(runtime: UITest.runtime(), defaults: defaults, autosaveDelay: nil)
+        #expect(third.dashboardRoute == .list)
+    }
+
+    @Test("deleting the remembered dashboard forgets it; deleting another keeps it")
+    func deleteClearsLast() async throws {
+        let defaults = try UITest.defaults()
+        let store = InMemoryDashboardStore(dashboards: [
+            Dashboard(slug: "energy", name: "Energy"), Dashboard(slug: "other", name: "Other"),
+        ])
+        let list = DashboardListModel(store: store, defaults: defaults)
+        defaults.set("energy", forKey: "ui.dashboards.lastOpen")
+        try await list.delete("other")
+        #expect(defaults.string(forKey: "ui.dashboards.lastOpen") == "energy")
+        try await list.delete("energy")
+        #expect(defaults.string(forKey: "ui.dashboards.lastOpen") == nil)
+    }
+
+    @Test("a remembered dashboard that no longer exists falls back to the list and is forgotten")
+    func missingFallsBack() async throws {
+        let defaults = try UITest.defaults()
+        defaults.set("gone", forKey: "ui.dashboards.lastOpen")
+        let app = try AppModel(runtime: UITest.runtime(), defaults: defaults, autosaveDelay: nil)
+        #expect(app.dashboardRoute == .open("gone"))
+        let model = app.dashboardModel { DashboardModel(store: InMemoryDashboardStore(), autosaveDelay: nil) }
+        await model.activate(slug: "gone")
+        #expect(app.dashboardRoute == .list)
+        #expect(defaults.string(forKey: "ui.dashboards.lastOpen") == nil)
+    }
+
     @Test("the app's list and section models are made once and share one store")
     func appModels() throws {
         let app = try AppModel(runtime: UITest.runtime(), defaults: UITest.defaults(), autosaveDelay: nil)
