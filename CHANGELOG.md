@@ -8,6 +8,12 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — slices 7d/8a close (2026-10-31)
+
+- Settings › Advanced: device event log exclusions are picked from capability chips with display names (D-62).
+- Esc closes the ⌘K palette on Catalyst.
+- D-57 to D-61 accepted after the owner's hands-on pass.
+
 ### Added — Phase 1 slice 8a, device event log and slice 7d (2026-10-30)
 
 - Device event log (ADR 0030): migration `v005_device_log`, `DeviceLogRepository`, and `DeviceEventRecorder`, which
