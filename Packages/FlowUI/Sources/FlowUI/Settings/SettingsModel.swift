@@ -274,18 +274,26 @@ final class SettingsModel {
 
     func pruneNow() async {
         do {
-            let result = try await runtime.pruneNow()
+            let result = try await runtime.pruneAll()
             pruneNote = Self.pruneText(result)
-            payloadBytes = result.remainingPayloadBytes
+            payloadBytes = result.runs.remainingPayloadBytes
         } catch {
             pruneNote = "Could not prune."
         }
     }
 
-    static func pruneText(_ result: PruneResult) -> String {
-        let runs = result.runsDeleted == 1 ? "1 run" : "\(result.runsDeleted) runs"
-        let left = ByteText.string(result.remainingPayloadBytes)
-        return "Deleted \(runs) (\(result.executionsDeleted) executions). \(left) left."
+    /// Runs, device events and user-table rows deleted by Prune now, then the run payload left (D-68).
+    static func pruneText(_ result: RetentionResult) -> String {
+        let runs = count(result.runs.runsDeleted, "run")
+        let events = count(result.deviceLog.rowsDeleted, "device event")
+        let rows = count(result.userTableRowsDeleted, "row")
+        let left = ByteText.string(result.runs.remainingPayloadBytes)
+        return "Deleted \(runs) (\(result.runs.executionsDeleted) executions), \(events) and \(rows) from user tables. "
+            + "\(left) left."
+    }
+
+    private static func count(_ value: Int, _ noun: String) -> String {
+        value == 1 ? "1 \(noun)" : "\(value) \(noun)s"
     }
 }
 

@@ -52,8 +52,9 @@ struct RuntimeSystem: Sendable {
 /// `RunCoordinator`, `Scheduler`, `DeviceEventSource` and `WebhookServer`, register the triggers of every enabled
 /// Flow, then start the scheduler and the device source — and the runtime is `.running`. The
 /// ``DeviceEventRecorder`` starts before the backends connect and refreshes `devices_cache` once they have; the
-/// launch retention pass prunes the device log as well as the runs (ADR 0030 §4). Backends connect in a
-/// child task started before the triggers register (HomeKit takes ~8 s on a real Home, PLAN slice 4), so
+/// launch retention pass prunes the device log and user tables as well as the runs (ADR 0030 §4, ADR 0032 §3).
+/// Backends connect in a child task started before the triggers register (HomeKit takes ~8 s on a real Home,
+/// PLAN slice 4), so
 /// `start()` never waits for them: Device Event triggers accept devices the hub does not know yet, the status
 /// reports the backends `connecting` meanwhile, and once `connectAll()` returns the device source reconciles so
 /// its triggers see the connected baseline. A trigger that cannot register is reported in
@@ -322,6 +323,18 @@ public actor AppRuntime {
             }
         } catch {
             Self.logger.error("device log retention failed: \(String(describing: error), privacy: .public)")
+        }
+        do {
+            let pruned = try await UserTables(database: database).applyRetention(now: now)
+            let tableCount = pruned.count
+            let rows = pruned.values.reduce(0, +)
+            if rows > 0 {
+                Self.logger.notice(
+                    "user tables pruned tables=\(tableCount, privacy: .public) rows=\(rows, privacy: .public)"
+                )
+            }
+        } catch {
+            Self.logger.error("user table retention failed: \(String(describing: error), privacy: .public)")
         }
         let secrets = makeSecrets(database)
         let hub = DeviceHub()

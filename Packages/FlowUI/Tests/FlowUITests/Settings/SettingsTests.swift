@@ -287,8 +287,24 @@ struct SettingsModelTests {
     }
 
     @Test func pruneText() {
-        let text = SettingsModel.pruneText(PruneResult(runsDeleted: 1, executionsDeleted: 4, remainingPayloadBytes: 0))
-        #expect(text.hasPrefix("Deleted 1 run (4 executions)."))
+        let one = SettingsModel.pruneText(RetentionResult(
+            runs: PruneResult(runsDeleted: 1, executionsDeleted: 4, remainingPayloadBytes: 0),
+            deviceLog: DeviceLogPruneResult(rowsDeleted: 1, remainingBytes: 0),
+            userTables: ["humidity": 1]
+        ))
+        #expect(one.hasPrefix("Deleted 1 run (4 executions), 1 device event and 1 row from user tables. "))
+        let many = SettingsModel.pruneText(RetentionResult(
+            runs: PruneResult(runsDeleted: 2, executionsDeleted: 9, remainingPayloadBytes: 0),
+            deviceLog: DeviceLogPruneResult(rowsDeleted: 12, remainingBytes: 0),
+            userTables: ["humidity": 3, "power": 4]
+        ))
+        #expect(many.hasPrefix("Deleted 2 runs (9 executions), 12 device events and 7 rows from user tables. "))
+        #expect(many.hasSuffix(" left."))
+        let none = SettingsModel.pruneText(RetentionResult(
+            runs: PruneResult(runsDeleted: 0, executionsDeleted: 0, remainingPayloadBytes: 0),
+            deviceLog: DeviceLogPruneResult(rowsDeleted: 0, remainingBytes: 0)
+        ))
+        #expect(none.hasPrefix("Deleted 0 runs (0 executions), 0 device events and 0 rows from user tables. "))
     }
 
     @Test func incompleteSaveExplains() async {
