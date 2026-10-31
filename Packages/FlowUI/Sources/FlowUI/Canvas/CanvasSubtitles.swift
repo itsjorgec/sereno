@@ -2,8 +2,10 @@
 // `summary` functions of `mockups/shared/sample-flow.js`.
 //
 // UIKit-free so `swift test` covers every type. The canvas has no device list, so device ids are shown
-// raw; Flow slugs likewise (the inspector resolves names).
+// raw; Flow slugs likewise (the inspector resolves names). A Device Event on `device_id: "any"` reads
+// "Any device · <Capability>" so its reach is visible on the canvas (ADR 0032 §2).
 
+import DeviceKit
 import FlowEngine
 import Foundation
 
@@ -54,8 +56,17 @@ public enum CanvasSubtitles {
     // MARK: Per type (sample-flow.js `ACTION_TYPES[*].summary`)
 
     /// `<device> · <capability> <condition>[ <value>]`; the value only when the condition is not `changed`.
+    /// `device_id: "any"` reads `Any device · <Capability name>[ <condition> <value>]` (ADR 0032 §2).
     static func deviceEvent(_ config: [String: JSONValue]) -> String {
         let condition = string(config["condition"]) ?? "changed"
+        if string(config["device_id"]) == DeviceEventConfig.anyDevice {
+            let capability = string(config["capability"]).map { Capability(string: $0)?.displayName ?? $0 }
+            var tail = [capability, condition == "changed" ? nil : condition].compactMap(\.self).joined(separator: " ")
+            if condition != "changed", let value = config["value"], !value.isNull {
+                tail += " " + format(value)
+            }
+            return join(AnyDeviceChoice.title, tail)
+        }
         var tail = [string(config["capability"]), condition].compactMap(\.self).joined(separator: " ")
         if condition != "changed", let value = config["value"], !value.isNull {
             tail += " " + format(value)

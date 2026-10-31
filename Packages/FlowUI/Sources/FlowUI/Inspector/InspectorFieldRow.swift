@@ -113,11 +113,16 @@ struct InspectorFieldRow: View {
         case .device:
             DevicePickerControl(
                 field.label, devices: environment.devices, selection: deviceBinding,
-                allowsMultiple: field.allowsMultiple
+                allowsMultiple: field.allowsMultiple, allowsAny: field.allowsAnyDevice
             )
         case .capability:
             CapabilityPickerControl(
-                field.label, chosen: chosenDevices, writableOnly: field.writableOnly, selection: textBinding
+                field.label,
+                capabilities: AnyDeviceChoice.capabilityOptions(
+                    selection: InspectorFieldCoding.deviceIDs(in: config), devices: environment.devices,
+                    writableOnly: field.writableOnly
+                ),
+                selection: textBinding
             )
         case .flow:
             FlowPickerControl(field.label, flows: environment.flows, selection: textBinding)
@@ -266,12 +271,13 @@ struct InspectorFieldRow: View {
                 let chosen = environment.devices.filter { ids.contains($0.id.rawValue) }
                 let capabilityField = ActionSchemas.fields(for: document.action(id: actionID)?.type ?? .deviceEvent)
                     .first { $0.kind == .capability }
-                let offered = CapabilityFilter.options(
-                    chosen: chosen,
+                let offered = AnyDeviceChoice.capabilityOptions(
+                    selection: ids, devices: environment.devices,
                     writableOnly: capabilityField?.writableOnly ?? false
                 )
                 let current = config["capability"]?.stringValue ?? ""
-                if !chosen.isEmpty, !offered.contains(where: { $0.stringValue == current }) {
+                let resolved = !chosen.isEmpty || (AnyDeviceChoice.isAny(ids) && !environment.devices.isEmpty)
+                if resolved, !offered.contains(where: { $0.stringValue == current }) {
                     edits["capability"] = .some(offered.first.map { .string($0.stringValue) } ?? InspectorFieldCoding
                         .removal)
                 }

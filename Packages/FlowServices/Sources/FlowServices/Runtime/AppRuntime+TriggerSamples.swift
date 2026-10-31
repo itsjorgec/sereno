@@ -29,13 +29,23 @@ extension AppRuntime {
         return .object(members)
     }
 
-    /// The keys `DeviceEventSource` emits, from the device's current value; `previous_value` is `null`.
+    /// The keys `DeviceEventSource` emits, from the device's current value; `previous_value` is `null`. For
+    /// `device_id: "any"` the device is the first (by name) that reports the capability (ADR 0032 §2).
     private func deviceEventSample(_ config: [String: JSONValue], hub: DeviceHub, now: Date) async -> JSONValue? {
         let rawID = config["device_id"]?.stringValue ?? config["device_ids"]?.arrayValue?.first?.stringValue
-        guard let rawID, let id = DeviceID(rawValue: rawID), let device = await hub.device(id),
-              let capabilityName = config["capability"]?.stringValue,
+        guard let rawID, let capabilityName = config["capability"]?.stringValue,
               let capability = Capability(string: capabilityName)
         else { return nil }
+        let device: Device? = if rawID == DeviceEventConfig.anyDevice {
+            await hub.devices().filter { $0.capabilities.contains(capability) }
+                .min { ($0.name, $0.id.rawValue) < ($1.name, $1.id.rawValue) }
+        } else if let id = DeviceID(rawValue: rawID) {
+            await hub.device(id)
+        } else {
+            nil
+        }
+        guard let device else { return nil }
+        let id = device.id
         let value = device.value(of: capability) ?? .null
         return [
             "device": [

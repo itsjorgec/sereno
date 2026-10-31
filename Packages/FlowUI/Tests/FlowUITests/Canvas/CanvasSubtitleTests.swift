@@ -26,6 +26,19 @@ struct CanvasSubtitleTests {
         #expect(summary(.deviceEvent, [:]) == "No device · changed")
     }
 
+    @Test("Device Event on \"any\": Any device · the capability by name (ADR 0032 §2)")
+    func deviceEventAnyDevice() {
+        #expect(summary(.deviceEvent, ["device_id": "any", "capability": "humidity"]) == "Any device · Humidity")
+        #expect(summary(.deviceEvent, ["device_id": "any", "capability": "on_off", "condition": "changed"])
+            == "Any device · On / off")
+        #expect(summary(.deviceEvent, [
+            "device_id": "any", "capability": "humidity", "condition": "greater_than", "value": 70,
+        ]) == "Any device · Humidity greater_than 70")
+        #expect(summary(.deviceEvent, ["device_id": "any"]) == "Any device")
+        #expect(summary(.deviceEvent, ["device_id": "any", "capability": "custom(sentinel)"])
+            == "Any device · " + DeviceLabels.name(of: .custom("sentinel")))
+    }
+
     @Test("Schedule: solar with signed offset, else mode · expression")
     func schedule() {
         #expect(summary(.schedule, ["mode": "sunset", "offset_minutes": -15]) == "sunset -15m")

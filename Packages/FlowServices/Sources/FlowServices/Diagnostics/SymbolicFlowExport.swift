@@ -61,7 +61,9 @@ private struct Symbolizer {
         var result: [String: JSONValue] = [:]
         for key in config.keys.sorted() {
             guard let value = config[key] else { continue }
-            result[key] = symbolize(value, deviceKey: key == "device_id" || key == "device_ids")
+            // The Device Event sentinel "any" names no device (ADR 0032 §2).
+            let isAnyDevice = key == "device_id" && value.stringValue == DeviceEventConfig.anyDevice
+            result[key] = isAnyDevice ? value : symbolize(value, deviceKey: key == "device_id" || key == "device_ids")
         }
         return result
     }

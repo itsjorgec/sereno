@@ -38,6 +38,7 @@ enum TriggerFixture {
     static let sensorID = DeviceID(backend: "sim", accessory: "sensor", service: "1")
     static let sentinelID = DeviceID(backend: "sim", accessory: "sentinel", service: "1")
     static let sentinelCapability = Capability.custom("sentinel")
+    static let bathID = DeviceID(backend: "sim", accessory: "bath", service: "1")
 }
 
 /// A connected hub over one simulated backend with a lamp, a sensor and a sentinel device, plus a started
@@ -54,8 +55,9 @@ struct TriggerHarness {
     let flowID = FlowID()
     let sentinelActionID = ActionID()
 
-    /// `temperature` is the sensor's initial temperature; `nil` leaves it unknown.
-    static func make(temperature: JSONValue? = 20) async throws -> TriggerHarness {
+    /// `temperature` is the sensor's initial temperature; `nil` leaves it unknown. `extra` devices join the
+    /// backend after the three standard ones.
+    static func make(temperature: JSONValue? = 20, extra: [Device] = []) async throws -> TriggerHarness {
         var sensorState: [String: JSONValue] = ["motion": false]
         if let temperature {
             sensorState["temperature"] = temperature
@@ -78,7 +80,7 @@ struct TriggerHarness {
                 capabilities: [Fix.sentinelCapability],
                 state: [Fix.sentinelCapability.stringValue: 0]
             ),
-        ]
+        ] + extra
         let backend = SimulatedBackend(id: "sim", devices: devices)
         let hub = DeviceHub()
         await hub.register(backend)

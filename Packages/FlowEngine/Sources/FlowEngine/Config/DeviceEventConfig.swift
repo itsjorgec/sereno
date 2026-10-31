@@ -1,4 +1,9 @@
 // DeviceEventConfig — the typed config of the Device Event trigger (PRD §7.1 T1).
+//
+// `device_id` is a DAL device id or the sentinel `"any"` (ADR 0032 §2): one trigger for every device that reports
+// `capability`, current and future, a config value rather than a new node type (ADR 0005). `capability` stays
+// required. `any` with a chatty capability (`on_off`, `motion`) runs the Flow on every device reporting it, which
+// is why the canvas subtitle reads "Any device · <capability>".
 
 /// T1 Device Event: starts a Run when a device capability changes or meets a condition (PRD §7.1 T1;
 /// field kinds from `mockups/shared/sample-flow.js` `ACTION_TYPES.device_event`).
@@ -23,7 +28,10 @@ public struct DeviceEventConfig: ActionConfig {
 
     public static let actionType = ActionType.deviceEvent
 
-    /// The DAL device id (`homekit:<accessory>:<service>`, PRD §6).
+    /// The `device_id` sentinel that matches every device reporting `capability` (ADR 0032 §2).
+    public static let anyDevice = "any"
+
+    /// The DAL device id (`homekit:<accessory>:<service>`, PRD §6), or ``anyDevice``.
     public var deviceID: String
     /// The capability watched (`motion`, `brightness`, …, PRD §6).
     public var capability: String
@@ -37,6 +45,11 @@ public struct DeviceEventConfig: ActionConfig {
     public var debounceMs: Int
     /// Whether an unchanged value reported again is ignored; true when absent (PRD §7.1 T1).
     public var onlyIfChanged: Bool
+
+    /// Whether the trigger watches every device reporting `capability` (`device_id` is ``anyDevice``).
+    public var matchesAnyDevice: Bool {
+        deviceID == Self.anyDevice
+    }
 
     public static func issues(in config: [String: JSONValue]) -> [ConfigIssue] {
         ConfigReader.issues(in: config, Self.init(reading:))
