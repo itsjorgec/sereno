@@ -51,16 +51,30 @@ struct AdvancedPane: View {
                                 isOn: settings.deviceLog.isExcluded(capability)
                             ) { settings.deviceLog.toggle(capability) }
                         }
-                        ForEach(settings.deviceLog.extraExcluded, id: \.self) { slug in
-                            ToggleChip(Capability(string: slug)?.displayName ?? slug, isOn: true) {
-                                settings.deviceLog.remove(slug: slug)
+                    }
+                }
+                if !settings.deviceLog.extraExcluded.isEmpty || !settings.deviceLog.observedExtra.isEmpty {
+                    LabeledRow("Also on your devices") {
+                        ChipRow {
+                            ForEach(settings.deviceLog.extraExcluded, id: \.self) { slug in
+                                ToggleChip(DeviceLogForm.label(slug), isOn: true) {
+                                    settings.deviceLog.remove(slug: slug)
+                                }
+                                .help(settings.deviceLog.deviceHelp(slug))
+                            }
+                            ForEach(settings.deviceLog.observedExtra, id: \.self) { slug in
+                                ToggleChip(DeviceLogForm.label(slug), isOn: false) {
+                                    settings.deviceLog.add(slug: slug)
+                                }
+                                .help(settings.deviceLog.deviceHelp(slug))
                             }
                         }
                     }
                 }
                 SettingsNote(
                     text: "Events from these capabilities are never recorded. "
-                        + "Useful for chatty meters such as power state."
+                        + "Useful for chatty meters such as power state. "
+                        + "Vendor characteristics appear here once a device reports them."
                 )
             }
             SettingsGroup(title: "Engine") {

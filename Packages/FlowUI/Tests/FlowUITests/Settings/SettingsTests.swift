@@ -357,6 +357,44 @@ struct DeviceLogFormTests {
 
 @MainActor
 struct DeviceLogSettingsRoundTripTests {
+    @Test func observedExtraComesFromTheLogMinusStandardAndExcluded() async throws {
+        let database = try AppDatabase.inMemory()
+        try await database.setSetting(
+            SettingsKey.deviceLogExcludedCapabilities, to: .array([.string("custom(ZZZ00000)")])
+        )
+        try await DeviceLogRepository(database: database).append([
+            DeviceLogEntry(
+                deviceID: "a", capability: "custom(1A2B3C4D)", value: 1, previous: nil, kind: .state,
+                observedAt: Date(timeIntervalSince1970: 1)
+            ),
+            DeviceLogEntry(
+                deviceID: "a", capability: "custom(ZZZ00000)", value: 1, previous: nil, kind: .state,
+                observedAt: Date(timeIntervalSince1970: 2)
+            ),
+            DeviceLogEntry(
+                deviceID: "a", capability: "on_off", value: true, previous: nil, kind: .state,
+                observedAt: Date(timeIntervalSince1970: 3)
+            ),
+        ])
+        let model = SettingsModel(runtime: ShellPreview.runtime(), database: database)
+        await model.loadDeviceLog()
+        #expect(model.deviceLog.observedExtra == ["custom(1A2B3C4D)"])
+        #expect(model.deviceLog.extraExcluded == ["custom(ZZZ00000)"])
+        #expect(model.deviceLog.deviceHelp("custom(1A2B3C4D)") == "Seen in the device log")
+    }
+
+    @Test func observedSlugsSortByDisplayNameAndCarryDeviceNames() {
+        var form = DeviceLogForm(excluded: ["custom(B)"])
+        form.setObserved(
+            slugs: ["custom(B)", "on_off", "custom(2)", "custom(1)", "custom(2)"],
+            deviceNames: ["custom(1)": ["Plug", "Eve", "Plug"]]
+        )
+        #expect(form.observedExtra == ["custom(1)", "custom(2)"])
+        #expect(form.deviceHelp("custom(1)") == "Eve, Plug")
+        form.add(slug: "custom(1)")
+        #expect(form.extraExcluded == ["custom(B)", "custom(1)"])
+    }
+
     @Test func fourKeysRoundTripThroughTheStore() async throws {
         let database = try AppDatabase.inMemory()
         let model = SettingsModel(runtime: ShellPreview.runtime(), database: database)

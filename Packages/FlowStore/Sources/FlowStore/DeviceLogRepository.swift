@@ -80,6 +80,13 @@ public struct DeviceLogStats: Sendable, Hashable {
 
 public extension DeviceLogRepository {
     /// Appends `entries` in one transaction; their `id` is ignored and assigned by SQLite.
+    /// Every capability slug the log has ever recorded, sorted; Settings offers the non-standard ones for exclusion.
+    func distinctCapabilities() async throws -> [String] {
+        try await database.read { db in
+            try String.fetchAll(db, sql: "SELECT DISTINCT capability FROM device_state_log ORDER BY capability")
+        }
+    }
+
     func append(_ entries: [DeviceLogEntry]) async throws {
         guard entries.isEmpty == false else { return }
         try await database.write { db in
