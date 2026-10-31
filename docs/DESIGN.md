@@ -359,7 +359,9 @@ stub in mockup 01.
   export and query mode work on it; New table, Import, Rename, Delete, row edits and "promote to column" are hidden.
   Query mode also reads `builtin_device_events`. Row counts and size refresh every 5 s while the tab is open.
   Settings › Advanced has a "Device event log" group: a switch, retention in days, a size cap in MB and the
-  excluded capabilities.
+  excluded capabilities, picked from a wrapping row of toggle chips, one per standard capability labelled with its
+  display name (selected means never recorded); saved slugs that are not standard show as removable extra chips
+  and nothing is typed (D-62).
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
   *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
   searchable, with "New table…" and "Import…" (CSV/JSON with preview and inferred types) in the toolbar and a row

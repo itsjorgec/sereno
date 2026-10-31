@@ -68,6 +68,28 @@ public struct Chip: View {
     }
 }
 
+/// A chip that toggles: accent when on, neutral when off; a keyboard-reachable button (D-62).
+public struct ToggleChip: View {
+    private let text: String
+    private let isOn: Bool
+    private let action: () -> Void
+
+    public init(_ text: String, isOn: Bool, action: @escaping () -> Void) {
+        self.text = text
+        self.isOn = isOn
+        self.action = action
+    }
+
+    public var body: some View {
+        Button(action: action) {
+            Chip(text, style: isOn ? .accent : .neutral)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(text)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 /// Wraps chips onto as many lines as needed.
 public struct ChipRow<Content: View>: View {
     private let content: Content
@@ -128,6 +150,7 @@ struct WrappingLayout: Layout {
             Chip("brightness", style: .accent)
             Chip("Unmapped", systemImage: "exclamationmark.triangle", style: .warning)
             Chip("kitchen", onRemove: {})
+            ToggleChip("On / off", isOn: true) {}
         }
         .frame(width: 240)
     }
