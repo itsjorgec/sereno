@@ -96,10 +96,16 @@ public extension DeviceLogRepository {
         }
     }
 
-    /// Every capability slug the log has ever recorded, sorted; Settings offers the non-standard ones for exclusion.
+    /// Every capability slug the log has recorded a state change for, sorted; Settings offers the non-standard ones
+    /// for exclusion. Only `state` rows count: reachability and added/removed rows carry the log's own kind markers
+    /// (`reachable`, `device`) in the capability column, and those are not capabilities (D-71).
     func distinctCapabilities() async throws -> [String] {
         try await database.read { db in
-            try String.fetchAll(db, sql: "SELECT DISTINCT capability FROM device_state_log ORDER BY capability")
+            try String.fetchAll(
+                db,
+                sql: "SELECT DISTINCT capability FROM device_state_log WHERE kind = ? ORDER BY capability",
+                arguments: [DeviceLogEntry.Kind.state.rawValue]
+            )
         }
     }
 

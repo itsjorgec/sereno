@@ -376,10 +376,17 @@ stub in mockup 01.
   built-in page (outside query mode) reload when the recorder flushes a batch or a prune deletes rows (bursts
   within 250 ms coalesce, so a new event shows within about 1 s), with a 30 s safety reload.
   Settings › Advanced has a "Device event log" group: a switch, retention in days, a size cap in MB and the
-  excluded capabilities, picked from a wrapping row of toggle chips, one per standard capability labelled with its
-  display name (selected means never recorded); saved slugs that are not standard show as removable extra chips
-  and nothing is typed; non-standard capabilities seen on current devices or in the log are offered as chips under
-  "Also on your devices" (D-62).
+  excluded capabilities. Exclusions are picked, never typed (D-62), and the settings row shows state while a
+  picker shows options (D-71): the "Excluded capabilities" row lists only what is excluded, as removable chips
+  labelled with display names ("None" in `textTertiary` when empty), followed by an "Add exclusion…" secondary
+  button. It opens a popover with a search field (matching label, device name, room and slug) over collapsible
+  sections, each header carrying its row count: Standard (the twenty standard capabilities, two columns, expanded),
+  one section per device that carries non-standard characteristics ("Eve Energy · Living room", sorted by name,
+  collapsed), and "Seen in the device log" for non-standard slugs no live device carries (collapsed). Rows are
+  checklist rows; checking one excludes it at once, and the group's Save persists as before. A non-standard
+  characteristic reads "Apple characteristic 0D" for Apple's `0000XXXX-0000-1000-8000-0026BB765291` types and
+  "Vendor characteristic 1B1515F2" otherwise; names are never invented. The log's kind markers (`reachable`,
+  `device`) are not capabilities and never appear.
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
   *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
   searchable, with "New table…" and "Import…" (CSV/JSON with preview and inferred types) in the toolbar and a row

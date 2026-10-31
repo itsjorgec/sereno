@@ -1,6 +1,5 @@
 // AdvancedPane — retention, concurrency and the slice-7 export rows (DESIGN §10).
 
-import DeviceKit
 import SwiftUI
 
 struct AdvancedPane: View {
@@ -45,37 +44,12 @@ struct AdvancedPane: View {
                     unitField("Device log size cap", text: $settings.deviceLog.megabytesText, unit: "MB")
                 }
                 LabeledRow("Excluded capabilities") {
-                    ChipRow {
-                        ForEach(Capability.standard, id: \.stringValue) { capability in
-                            ToggleChip(
-                                capability.displayName,
-                                isOn: settings.deviceLog.isExcluded(capability)
-                            ) { settings.deviceLog.toggle(capability) }
-                        }
-                    }
-                }
-                if !settings.deviceLog.extraExcluded.isEmpty || !settings.deviceLog.observedExtra.isEmpty {
-                    LabeledRow("Also on your devices") {
-                        ChipRow {
-                            ForEach(settings.deviceLog.extraExcluded, id: \.self) { slug in
-                                ToggleChip(DeviceLogForm.label(slug), isOn: true) {
-                                    settings.deviceLog.remove(slug: slug)
-                                }
-                                .help(settings.deviceLog.deviceHelp(slug))
-                            }
-                            ForEach(settings.deviceLog.observedExtra, id: \.self) { slug in
-                                ToggleChip(DeviceLogForm.label(slug), isOn: false) {
-                                    settings.deviceLog.add(slug: slug)
-                                }
-                                .help(settings.deviceLog.deviceHelp(slug))
-                            }
-                        }
-                    }
+                    ExcludedCapabilitiesRow(form: $settings.deviceLog)
                 }
                 SettingsNote(
                     text: "Events from these capabilities are never recorded. "
                         + "Useful for chatty meters such as power state. "
-                        + "Vendor characteristics appear here once a device reports them."
+                        + "Vendor characteristics appear in Add exclusion… once a device reports them."
                 )
             }
             SettingsGroup(title: "Engine") {

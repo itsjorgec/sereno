@@ -402,8 +402,11 @@ struct DeviceLogSettingsRoundTripTests {
     @Test func observedSlugsSortByDisplayNameAndCarryDeviceNames() {
         var form = DeviceLogForm(excluded: ["custom(B)"])
         form.setObserved(
-            slugs: ["custom(B)", "on_off", "custom(2)", "custom(1)", "custom(2)"],
-            deviceNames: ["custom(1)": ["Plug", "Eve", "Plug"]]
+            logged: ["custom(B)", "on_off", "custom(2)", "custom(2)"],
+            devices: [
+                ExclusionDevice(id: "p", name: "Plug", room: nil, slugs: ["custom(1)", "on_off"]),
+                ExclusionDevice(id: "e", name: "Eve", room: "Hall", slugs: ["custom(1)"]),
+            ]
         )
         #expect(form.observedExtra == ["custom(1)", "custom(2)"])
         #expect(form.deviceHelp("custom(1)") == "Eve, Plug")
