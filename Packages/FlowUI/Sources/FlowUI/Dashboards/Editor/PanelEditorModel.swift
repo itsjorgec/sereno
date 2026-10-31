@@ -1,0 +1,326 @@
+// PanelEditorModel — the draft behind the panel editor sheet (D-66, ADR 0031 §1, §3). UIKit-free and
+// testable on macOS: the draft panel, the preview state machine (idle, running, result, error, timeout),
+// option defaults inferred from a result's column types, and the Save gate. It never writes anything;
+// the sheet hands the draft back through `onSave`.
+
+import FlowEngine
+import FlowStore
+import Foundation
+import Observation
+
+/// What the Preview row shows.
+public enum PanelPreviewState: Sendable, Hashable {
+    /// Nothing has run yet, or the SQL is blank.
+    case idle
+    /// A query is in flight.
+    case running
+    /// The last run succeeded.
+    case result(QueryResult)
+    /// SQLite or the read-only guard rejected the query; `message` already carries `line L, column C`.
+    case failed(message: String)
+    /// The query ran past the panel deadline.
+    case timedOut
+
+    /// The result, when the last run succeeded.
+    public var result: QueryResult? {
+        if case let .result(result) = self {
+            result
+        } else {
+            nil
+        }
+    }
+}
+
+@MainActor
+@Observable
+public final class PanelEditorModel {
+    /// The draft; every edit lands here and nothing else.
+    public private(set) var panel: Panel
+    /// The dashboard's column count, for ``Panel/issues(columns:)``.
+    public let columns: Int
+    /// The state of the Preview row.
+    public private(set) var previewState: PanelPreviewState = .idle
+    /// The SQL text view has focus, so ⌘↩ runs the preview instead of saving.
+    public var isEditingSQL = false
+
+    @ObservationIgnored private let preview: @Sendable (Panel) async throws -> QueryResult
+    @ObservationIgnored private var generation = 0
+
+    /// The help line under the SQL editor.
+    public static let sqlHelp =
+        "One SELECT over your tables and the built-in device events. Results are capped at 1000 rows."
+    /// The Preview row's timeout text.
+    public static let timeoutText = "Took longer than 2 s"
+
+    public init(panel: Panel, columns: Int, preview: @escaping @Sendable (Panel) async throws -> QueryResult) {
+        self.panel = panel
+        self.columns = columns
+        self.preview = preview
+    }
+
+    // MARK: Draft edits
+
+    public var title: String {
+        get { panel.title }
+        set { panel.title = newValue }
+    }
+
+    public var sql: String {
+        get { panel.sql }
+        set { panel.sql = newValue }
+    }
+
+    public var visualization: Visualization {
+        get { panel.visualization }
+        set { setVisualization(newValue) }
+    }
+
+    /// Switching resets the options to the new visualization's defaults and keeps title and SQL (D-66). When a
+    /// preview result is on screen the new options start from its column types.
+    public func setVisualization(_ visualization: Visualization) {
+        guard visualization != panel.visualization else { return }
+        panel.visualization = visualization
+        applyInferredOptions()
+    }
+
+    public var refreshSeconds: Int? {
+        get { panel.refreshSeconds }
+        set { panel.refreshSeconds = newValue }
+    }
+
+    // MARK: Refresh presets
+
+    /// Popup tag of a refresh value: 0 is Manual (`nil`), otherwise the seconds.
+    public static func refreshTag(_ seconds: Int?) -> Int {
+        seconds ?? 0
+    }
+
+    /// The refresh value of a popup tag.
+    public static func refreshSeconds(forTag tag: Int) -> Int? {
+        tag <= 0 ? nil : tag
+    }
+
+    /// `Manual`, `5 s`, `30 s`, `1 min`, `5 min`, `15 min`, `1 h`; other values print in the largest exact unit.
+    public static func refreshLabel(_ seconds: Int?) -> String {
+        guard let seconds else { return "Manual" }
+        if seconds % 3600 == 0 {
+            return "\(seconds / 3600) h"
+        }
+        if seconds % 60 == 0 {
+            return "\(seconds / 60) min"
+        }
+        return "\(seconds) s"
+    }
+
+    /// The popup rows: the presets, plus the panel's current value when it is not one of them.
+    public var refreshChoices: [Int?] {
+        Panel.refreshPresets.contains(panel.refreshSeconds) ? Panel.refreshPresets
+            : Panel.refreshPresets + [panel.refreshSeconds]
+    }
+
+    // MARK: Options
+
+    public var statUnit: String {
+        get {
+            if case let .stat(options) = panel.options {
+                options.unit ?? ""
+            } else {
+                ""
+            }
+        }
+        set {
+            guard case var .stat(options) = panel.options else { return }
+            options.unit = newValue.isEmpty ? nil : newValue
+            panel.options = .stat(options)
+        }
+    }
+
+    /// Fraction digits 0…4; `nil` is Auto. Out-of-range values clamp.
+    public var statDecimals: Int? {
+        get {
+            if case let .stat(options) = panel.options {
+                options.decimals
+            } else {
+                nil
+            }
+        }
+        set {
+            guard case var .stat(options) = panel.options else { return }
+            options.decimals = newValue.map { min(max($0, 0), 4) }
+            panel.options = .stat(options)
+        }
+    }
+
+    public var barX: String? {
+        get {
+            if case let .bar(options) = panel.options {
+                options.x
+            } else {
+                nil
+            }
+        }
+        set {
+            guard case var .bar(options) = panel.options else { return }
+            options.x = newValue
+            panel.options = .bar(options)
+        }
+    }
+
+    public var barY: String? {
+        get {
+            if case let .bar(options) = panel.options {
+                options.y
+            } else {
+                nil
+            }
+        }
+        set {
+            guard case var .bar(options) = panel.options else { return }
+            options.y = newValue
+            panel.options = .bar(options)
+        }
+    }
+
+    public var lineX: String? {
+        get {
+            if case let .line(options) = panel.options {
+                options.x
+            } else {
+                nil
+            }
+        }
+        set {
+            guard case var .line(options) = panel.options else { return }
+            options.x = newValue
+            panel.options = .line(options)
+        }
+    }
+
+    public var lineSeries: [String] {
+        if case let .line(options) = panel.options {
+            options.series
+        } else {
+            []
+        }
+    }
+
+    /// Adds `name` to the series, or removes it, keeping result-column order.
+    public func toggleSeries(_ name: String) {
+        guard case var .line(options) = panel.options else { return }
+        if options.series.contains(name) {
+            options.series.removeAll { $0 == name }
+        } else {
+            options.series.append(name)
+            let order = numericColumns
+            options.series.sort { (order.firstIndex(of: $0) ?? .max) < (order.firstIndex(of: $1) ?? .max) }
+        }
+        panel.options = .line(options)
+    }
+
+    // MARK: Columns of the last preview
+
+    /// Every column of the last successful preview.
+    public var resultColumns: [QueryResult.Column] {
+        previewState.result?.columns ?? []
+    }
+
+    /// Names a category or x axis can use: text and date-time columns.
+    public var categoryColumns: [String] {
+        resultColumns.filter { $0.type == .text || $0.type == .datetime }.map(\.name)
+    }
+
+    /// Names a value axis or series can use: number columns.
+    public var numericColumns: [String] {
+        resultColumns.filter { $0.type == .number }.map(\.name)
+    }
+
+    /// Fills options the user has not set (or whose column is not in the result) from the result's column
+    /// types: the first text or date-time column becomes x, the first number column y, all number columns the
+    /// line series. Choices that still name a result column are kept. Stat and table have nothing to infer.
+    public func applyInferredOptions() {
+        guard previewState.result != nil else { return }
+        let names = Set(resultColumns.map(\.name))
+        let x = categoryColumns.first
+        switch panel.options {
+        case var .bar(options):
+            if options.x.map(names.contains) != true {
+                options.x = x
+            }
+            if options.y.map(names.contains) != true {
+                options.y = numericColumns.first(where: { $0 != options.x })
+            }
+            panel.options = .bar(options)
+        case var .line(options):
+            if options.x.map(names.contains) != true {
+                options.x = x
+            }
+            options.series = options.series.filter(names.contains)
+            if options.series.isEmpty {
+                options.series = numericColumns.filter { $0 != options.x }
+            }
+            panel.options = .line(options)
+        case .stat, .table:
+            break
+        }
+    }
+
+    // MARK: Preview
+
+    /// Whether the SQL has anything to run.
+    public var canPreview: Bool {
+        !panel.sql.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// Runs the draft's SQL through `preview`. A newer run supersedes an older one still in flight.
+    public func runPreview() async {
+        guard canPreview else {
+            previewState = .idle
+            return
+        }
+        generation += 1
+        let mine = generation
+        previewState = .running
+        let state: PanelPreviewState
+        do {
+            state = try await .result(preview(panel))
+        } catch let error as QueryError {
+            if case .timedOut = error.kind {
+                state = .timedOut
+            } else {
+                state = .failed(message: Self.errorText(error, sql: panel.sql))
+            }
+        } catch {
+            state = .failed(message: error.localizedDescription)
+        }
+        guard mine == generation else { return }
+        previewState = state
+        applyInferredOptions()
+    }
+
+    /// SQLite's message with `line L, column C` when it reported a UTF-8 byte offset.
+    public static func errorText(_ error: QueryError, sql: String) -> String {
+        guard let offset = error.offset else { return error.message }
+        let bytes = Array(sql.utf8)
+        guard offset >= 0, offset <= bytes.count else { return error.message }
+        let head = String(bytes: bytes[..<offset], encoding: .utf8) ?? ""
+        let lines = head.split(separator: "\n", omittingEmptySubsequences: false)
+        return "\(error.message) (line \(lines.count), column \((lines.last?.count ?? 0) + 1))"
+    }
+
+    // MARK: Save gate
+
+    /// The draft's own errors, minus overlap, which only the whole dashboard can judge.
+    public var blockingIssues: [DashboardIssue] {
+        panel.issues(columns: columns).filter { $0.code != .overlap }
+    }
+
+    /// Save is enabled when the draft has no blocking issue.
+    public var canSave: Bool {
+        blockingIssues.isEmpty
+    }
+
+    /// The first blocking issue's message, for the footer.
+    public var saveBlocker: String? {
+        blockingIssues.first?.message
+    }
+}
