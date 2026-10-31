@@ -116,7 +116,7 @@ struct CredentialFormSheet: View {
     }
 
     var body: some View {
-        SheetFrame(title: editingName == nil ? "New credential" : "Edit credential") {
+        SheetFrame(title: editingName == nil ? "Add credential" : "Edit credential") {
             LabeledRow("Name", message: nameMessage) {
                 if let editingName {
                     Text(editingName)
