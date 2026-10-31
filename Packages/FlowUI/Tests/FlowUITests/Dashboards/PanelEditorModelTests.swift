@@ -2,6 +2,7 @@ import FlowEngine
 import FlowStore
 @testable import FlowUI
 import Foundation
+import Synchronization
 import Testing
 
 @MainActor
@@ -113,14 +114,14 @@ struct PanelEditorModelTests {
 
     @Test("the preview closure receives the draft")
     func previewGetsDraft() async {
-        let seen = LockedBox<String>("")
+        let seen = Mutex("")
         let model = Self.model { panel in
-            seen.value = panel.sql
+            seen.withLock { $0 = panel.sql }
             return Self.mixed
         }
         model.sql = "SELECT 42"
         await model.runPreview()
-        #expect(seen.value == "SELECT 42")
+        #expect(seen.withLock { $0 } == "SELECT 42")
     }
 
     @Test("a truncated result keeps its flag")
@@ -167,15 +168,15 @@ struct PanelEditorModelTests {
 
     @Test("a blank query does not run and returns to idle")
     func blankSQL() async {
-        let calls = LockedBox<Int>(0)
+        let calls = Mutex(0)
         let model = Self.model(Self.panel(sql: "  \n ")) { _ in
-            calls.value += 1
+            calls.withLock { $0 += 1 }
             return Self.mixed
         }
         #expect(!model.canPreview)
         await model.runPreview()
         #expect(model.previewState == .idle)
-        #expect(calls.value == 0)
+        #expect(calls.withLock { $0 } == 0)
     }
 
     @Test("errorText ignores an offset outside the SQL")
@@ -316,19 +317,5 @@ struct PanelEditorModelTests {
         #expect(Self.model(Self.panel(refresh: 60)).refreshChoices == Panel.refreshPresets)
         #expect(Self.model(Self.panel(refresh: nil)).refreshChoices == Panel.refreshPresets)
         #expect(Self.model(Self.panel(refresh: 10)).refreshChoices == Panel.refreshPresets + [10])
-    }
-}
-
-/// A mutable cell the `@Sendable` preview closure can write; tests touch it from one task at a time.
-final class LockedBox<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: Value
-    init(_ value: Value) {
-        stored = value
-    }
-
-    var value: Value {
-        get { lock.withLock { stored } }
-        set { lock.withLock { stored = newValue } }
     }
 }
