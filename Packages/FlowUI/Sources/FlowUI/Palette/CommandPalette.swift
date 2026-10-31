@@ -2,6 +2,12 @@
 // window, fuzzy search grouped Actions · Flows · Devices · Commands with right-aligned shortcut hints, find mode
 // for ⌘F / ⌘⇧F, ↑↓ ↩ ⎋. `PaletteOverlay` owns the request semantics (document or model); `PaletteOverlaySlot`
 // is the shell's mount point.
+//
+// ⎋ closes the palette two ways, both ending in the idempotent `PaletteOverlay.dismiss`: the search field's
+// `onKeyPress(.escape)`, and a hidden zero-size `.cancelAction` button in the overlay (a `UIKeyCommand` on
+// Catalyst, the path the app's sheets use), because `onKeyPress` alone did not see ⎋ on Catalyst. Neither has
+// priority over the text system, so ⎋ during IME composition still cancels the composition first.
+// `ShellKeyCommands` removes its own bare ⎋ while a palette is up so this is the window's only ⎋ command.
 
 import DeviceKit
 import FlowEngine
@@ -200,6 +206,11 @@ struct PaletteOverlay: View {
                 DesignTokens.Colors.scrim
                     .ignoresSafeArea()
                     .onTapGesture(perform: dismiss)
+                    .accessibilityHidden(true)
+                Button("Close Palette", action: dismiss)
+                    .keyboardShortcut(.cancelAction)
+                    .frame(width: 0, height: 0)
+                    .opacity(0)
                     .accessibilityHidden(true)
                 CommandPalette(
                     model: model,
