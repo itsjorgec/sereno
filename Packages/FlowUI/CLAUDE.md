@@ -28,6 +28,7 @@ All under `Sources/FlowUI/`.
 | `Template/` | `{{ }}` editor, pills, autocomplete | `TemplateEditor`, `AutocompleteModel`, `PillSegmenter` |
 | `Palette/` | Command palette, menu model, keymap | `MenuCommand`, `ShellMenuBindings`, `KeyboardMap` |
 | `Runs/` | Runs drawer | `RunsDrawerView`, `RunsModel`, `RunStepsPane` |
+| `Dashboards/` | Dashboards section (D-63–D-67, ADR 0031): shell, `Grid/`, `Panels/` (the only `import Charts`), `Editor/` | `DashboardModel` (owns `PanelRunner`, `activate`/`deactivate`), `DashboardDocument`, `DashboardGridView`, `PanelCardView`, `PanelEditorSheet` |
 | `Devices/`, `Data/`, `Credentials/` | Section views and models | `DevicesModel`, `DataModel`, `CredentialsModel`; `Data/BuiltInTable.swift` + `DataModel.isBuiltIn` are the one switch for the read-only Built-in group (D-57) |
 | `Import/` | Import plan and mapping sheet | `ImportPlan`, `ImportModel`, `ImportSheet` |
 | `Settings/` | Settings panes | `SettingsView`, `SettingsPane`, `SettingsModel` (`DeviceLogForm` = the four `device_log.*` keys) |
@@ -94,6 +95,11 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   device count (`status.deviceCount`), as `InspectorView.reloadKey` does; otherwise a restored Flow shows every
   device as a raw id "not in this Home" (7c.7).
 - Undo is snapshot-based and coalesces typing within 500 ms; do not add per-edit inverse commands.
+- Dashboards: the `PanelRunner` follows the document through `DashboardDocument.onPanelsChange` (commits, undo and
+  redo), not through view `.onChange`, so undo re-runs restored panels and tests need no view. It runs only between
+  `DashboardModel.activate()` and `deactivate()` (the section's appear/disappear). Grid cells sit in an `Equatable`
+  slot keyed on panel, selection and mode: a card must read live state (runner results) through observation inside
+  its own body, never through values captured in the cell closure, or it will not update.
 - The tray shows the D-52 hover card (`Canvas/Tray/TrayHoverCard.swift`, schedule in `TrayHoverSchedule`); only
   the ⌘K Add Action rows still use a system `.help` tooltip.
 

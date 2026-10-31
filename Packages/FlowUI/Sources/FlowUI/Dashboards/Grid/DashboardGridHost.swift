@@ -1,6 +1,8 @@
 // DashboardGridHost — mounts `DashboardGridView` for the open dashboard (D-64): the panels, columns and mode come
 // from `model.document`; the selection is the document's `selectedPanelID`; drops, resizes and keys call the
-// document's mutations (each one undo entry) and ↩ / double-click open the panel editor through `model`.
+// document's mutations (each one undo entry) and ↩ / double-click open the panel editor through `model`. Each cell
+// is a `PanelCardView` (D-65) reading `model.runner`; its menu edits through `model`, duplicates through the
+// document and deletes through the grid's confirmation (the same one ⌫ asks).
 
 import FlowEngine
 import SwiftUI
@@ -22,7 +24,16 @@ struct DashboardGridHost: View {
                 onOpen: { model.requestEdit($0) },
                 onDelete: { document.deletePanel($0) },
                 cell: { panel, context in
-                    PanelPlaceholderCell(panel: panel, context: context) // 8.12: swap for PanelCardView
+                    PanelCardView(
+                        panel: panel,
+                        runner: model.runner,
+                        isEditingLayout: context.isEditingLayout,
+                        isSelected: context.isSelected,
+                        onEdit: { model.requestEdit(panel.id) },
+                        onDuplicate: { model.duplicatePanel(panel.id) },
+                        onDelete: context.requestDelete,
+                        dragGrip: context.dragGrip
+                    )
                 }
             )
         }
@@ -48,5 +59,5 @@ struct DashboardGridHost: View {
         DashboardGridHost(model: model)
             .frame(height: DesignTokens.Metrics.minimumWindow.height / 2)
     }
-    .task { await model.load() }
+    .task { await model.activate() }
 }

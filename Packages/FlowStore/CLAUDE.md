@@ -20,14 +20,15 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 | Path (`Sources/FlowStore/`) | Responsibility | Key types |
 |---|---|---|
 | `AppDatabase.swift`, `FlowStore.swift` | Open (WAL pool) or in-memory, migrate to head | `AppDatabase`, `FlowStore` |
-| `Migrations/` | Append-only schema steps `V00N...` and the registry | `SchemaMigrator`, `V005DeviceLog` |
+| `Migrations/` | Append-only schema steps `V00N...` and the registry | `SchemaMigrator`, `V006Dashboards` (latest: `dashboards` table, `meta_user_tables.retention_days`) |
 | `Records/` | GRDB records for the fixed engine tables | `FlowRecord`, `RunRecord`, `CredentialRecord`, `DeviceLogEntry` |
 | `DeviceLogRepository.swift` | Device event log, `devices_cache`, its retention (ADR 0030) | `DeviceLogRepository`, `DeviceLogQuery` |
 | `FlowRepository.swift` | Save, load, version Flows (50 versions kept) | `FlowRepository` |
 | `RunRepository*.swift` | Run history, paging cursor, retention | `RunRepository`, `RunCursor`, `PruneResult` |
 | `CredentialRepository.swift` | Credential names and metadata only | `CredentialRepository` |
 | `SettingsKeys.swift` | Settings keys, defaults, typed accessors | `SettingsKey`, `SettingsDefault` |
-| `UserTables*.swift`, `SQLIdentifier` | `user_*` tables, Data tab queries | `UserTables`, `ColumnType` |
+| `DashboardRepository.swift` | Dashboards, one row per dashboard, panels as JSON (ADR 0031 §1) | `DashboardRepository`, `DashboardRecord` |
+| `UserTables*.swift`, `SQLIdentifier` | `user_*` tables, Data tab and panel queries; `UserTables+Retention` (per-table retention), `UserTables+QueryDeadline` (panel query deadline, `tablesRead`) | `UserTables`, `ColumnType`, `QueryResult` |
 | `Executors/StoreExecutor.swift` | The Store action | `StoreExecutor` |
 | `PayloadTruncation`, `StoreTimestamp` | 256 KB payload cap; UTC timestamps | `PayloadTruncation`, `StoreTimestamp` |
 
@@ -53,11 +54,11 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 ## How to extend
 
 **Add a migration** (schema change):
-1. Create `Migrations/V005<Name>.swift` with an `enum` holding `statements: [String]` (and a backfill if needed).
+1. Create `Migrations/V007<Name>.swift` with an `enum` holding `statements: [String]` (and a backfill if needed).
    Prefer additive `ALTER TABLE ... ADD COLUMN` so existing rows survive.
-2. Register it in `SchemaMigrator.migrator` (`Migrations/Migrator.swift`) as `v005_<snake_name>` and bump
+2. Register it in `SchemaMigrator.migrator` (`Migrations/Migrator.swift`) as `v007_<snake_name>` and bump
    `SchemaMigrator.latestVersion`; `FlowStore.schemaVersion` follows it.
-3. Add `Tests/FlowStoreTests/Fixtures/schema-v5.sql` (the output of `SchemaMigrator.canonicalSchemaDump`) and update
+3. Add `Tests/FlowStoreTests/Fixtures/schema-v7.sql` (the output of `SchemaMigrator.canonicalSchemaDump`) and update
    the head assertions in `SchemaFixtureTests.swift` and `AppDatabaseTests.swift`. Never edit an older fixture.
 4. Add an upgrade test in `MigrationTests.swift` that migrates up to the previous step, inserts rows, then to head.
 5. Naming: engine tables are plain names; Store-action tables are `user_*`; internal metadata about them is `meta_*`.

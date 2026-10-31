@@ -57,6 +57,9 @@ public final class DashboardDocument {
     }
 
     @ObservationIgnored public weak var undoManager: UndoManager?
+    /// Called with the panels after every commit, undo and redo whose panels differ from before; the section model
+    /// hands them to its `PanelRunner` (new panels run, SQL edits re-run, option edits reshape; ADR 0031 §6).
+    @ObservationIgnored public var onPanelsChange: (@MainActor ([Panel]) -> Void)?
     @ObservationIgnored let persist: (@Sendable (Dashboard) async throws -> Void)?
     @ObservationIgnored let now: @MainActor () -> Date
     @ObservationIgnored let autosaveDelay: Duration
@@ -99,20 +102,24 @@ public final class DashboardDocument {
         if pushed {
             registerWithUndoManager { $0.performUndo() }
         }
+        let previous = dashboard.panels
         dashboard = next
-        didChange()
+        didChange(from: previous)
     }
 
     public func endCoalescing() {
         undoStack.breakCoalescing()
     }
 
-    private func didChange() {
+    private func didChange(from previousPanels: [Panel]) {
         if let selectedPanelID, dashboard.panel(selectedPanelID) == nil {
             self.selectedPanelID = nil
         }
         saveState = .dirty
         scheduleAutosave()
+        if dashboard.panels != previousPanels {
+            onPanelsChange?(dashboard.panels)
+        }
     }
 
     // MARK: Panels
@@ -171,6 +178,22 @@ public final class DashboardDocument {
                 dashboard.panels = GridLayout.place(panel.id, at: panel.frame, in: dashboard.panels, columns: columns)
             }
         }
+    }
+
+    /// The panel menu's Duplicate (D-65): a copy of `id` with a new id and the title "<title> copy", the same size
+    /// at the first free spot (`GridLayout.defaultFrame`), selected; one undo entry. Returns the copy's id.
+    @discardableResult
+    public func duplicatePanel(_ id: Panel.ID) -> Panel.ID? {
+        guard let original = dashboard.panel(id) else { return nil }
+        var copy = original
+        copy.id = UUID()
+        let title = original.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.title = "\(title.isEmpty ? Self.untitledPanel : title) copy"
+        copy.frame = GridLayout.defaultFrame(
+            existing: dashboard.panels, columns: columns, width: original.frame.width, height: original.frame.height
+        )
+        addPanel(copy)
+        return copy.id
     }
 
     /// Removes the panel and floats the rest up (D-64 ⌫ after the confirm sheet).
@@ -256,9 +279,10 @@ public final class DashboardDocument {
     }
 
     private func restore(_ snapshot: Dashboard) {
+        let previous = dashboard.panels
         dashboard = snapshot
         undoStack.breakCoalescing()
-        didChange()
+        didChange(from: previous)
     }
 
     private func registerWithUndoManager(_ handler: @escaping @MainActor (DashboardDocument) -> Void) {

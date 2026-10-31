@@ -1,6 +1,8 @@
 // DashboardsView — the Dashboards section (D-63, ADR 0031 §5): the strip with the breadcrumb `Dashboards › Home ▾`
 // (as the Data tab's, DESIGN §10; the popup is disabled in wave 1) and the toolbar, then the empty state or the
-// grid (`DashboardGridHost`, task 8.6). The panel editor sheet (task 8.8) opens from `model.panelEditor`.
+// grid (`DashboardGridHost`) of panel cards. The panel editor sheet (`PanelEditorSheet`, D-66) opens from
+// `model.panelEditor`. Appearing activates the model (load, then start the panel runner); disappearing stops the
+// runner, detaches the undo manager and saves pending edits.
 
 import FlowEngine
 import SwiftUI
@@ -48,15 +50,23 @@ struct DashboardSectionContent: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DesignTokens.Colors.surface)
-        .sheet(item: $model.panelEditor) { _ in
-            // Task 8.8 replaces this body with the panel editor (D-66), switching on the request.
-            if let document = model.document {
-                AddPanelSheetPlaceholder(document: document) { model.panelEditor = nil }
+        .sheet(item: $model.panelEditor) { request in
+            if let document = model.document, let panel = model.editorPanel(for: request) {
+                PanelEditorSheet(
+                    panel: panel,
+                    columns: document.columns,
+                    autocomplete: model.autocomplete,
+                    preview: model.panelQuery,
+                    onSave: { model.savePanel($0, for: request) },
+                    onCancel: { model.panelEditor = nil }
+                )
+                .task { await model.reloadSchema() }
             }
         }
-        .task { await model.load() }
+        .task { await model.activate() }
         .onChange(of: model.document == nil, initial: true) { model.document?.attach(undoManager: undoManager) }
         .onDisappear {
+            model.deactivate()
             model.document?.detachUndoManager()
             Task { await model.flush() }
         }
