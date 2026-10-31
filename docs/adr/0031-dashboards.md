@@ -67,6 +67,10 @@ Panels call `UserTables.query` and nothing else: same connection, allowlist and 
 Charts draw at most `ChartBucketer.maxPoints` (500): a FlowUI pure function averages a longer series into buckets
 by x (wave 1); wave 2 adds SQL-side grouping through `:bucket_seconds`.
 
+> **Note, 2026-10-31 (task 8.2).** GRDB's `databaseRegion` reports a view together with its backing tables, so
+> `tablesRead` for a query on `builtin_device_events` includes `device_state_log` and `devices_cache`. Panels
+> decide "reads the device log" from that set, so the view and its tables both count.
+
 ### 4. Visualizations
 
 Swift Charts (`import Charts`; macOS 13+/macCatalyst 16+, below the 26 floors in `Packages/FlowUI/Package.swift`)
@@ -75,6 +79,9 @@ renders bar and line; stat is SwiftUI and table reuses `DataGrid`. Only `FlowUI`
 FlowUI-only rule and to the FlowEngine/FlowFormat purity rule. Data shaping (`PanelData`: column roles, defaults,
 bucketing, number formatting) is UIKit-free and tested by `swift test`. Series colours reuse existing tokens
 (proposed D-67); no new colorsets.
+
+> **Note, 2026-10-31 (task 8.7).** `DataGrid` is bound to `DataModel` (its query result is private), so the table
+> panel reuses the grid's cells (`DataGridHeaderCell`, `DataGridCell`) in a small read-only grid, not the grid.
 
 ### 5. Grid and editing (UI rules proposed as D-63 to D-66, PLAN slice 8)
 

@@ -8,7 +8,8 @@
 > "Phase 1 — slice 7"; ADR 0028 host services / always-on, ADR 0029 import + backup + diagnostics documents; D-39 to
 > D-42 accepted after Jorge's hands-on pass; 1 513 tests).
 > **Slice 8 (dashboards and the humidity dogfood) was designed 2026-10-31** (this file, "Phase 1 — slice 8";
-> ADR 0031, ADR 0032; D-63 to D-70 proposed), awaiting Jorge's go.
+> ADR 0031, ADR 0032; D-63 to D-70 proposed). **Slice 8 wave 1 code merged 2026-10-31, integration and hands-on
+> pending.**
 > Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
@@ -535,18 +536,18 @@ PRD edits listed in ADR 0031.
 
 | id | task | files (exclusive) | owner model | status |
 |---|---|---|---|---|
-| 8.1 | Model and grid math: `Dashboard`, `Panel`, `GridLayout`, tests (ADR 0031 §1) | list A | Opus | ⏸ |
-| 8.2 | Store: migration v006, `DashboardRepository`, table retention, `tablesRead`, deadline | list B | Opus | ⏸ |
-| 8.3 | Format: `DashboardDocument`, `DashboardValidator`, tests (ADR 0031 §2) | list C | Sonnet | ⏸ |
-| 8.4 | Runtime seam: `AppRuntime+Dashboards`, user-table retention in `pruneAll()` | list D | Opus | ⏸ |
-| 8.5 | Section shell: `AppSection.dashboards`, sidebar row, breadcrumb, toolbar, undo (D-63) | list E | Opus | ⏸ |
-| 8.6 | Grid view: drag, resize, keyboard, float-up preview, metrics tokens (D-64) | list F | Opus | ⏸ |
-| 8.7 | Panels: runner, `PanelData`, `ChartBucketer`, stat/table/bar/line, refresh (D-65, D-67) | list G | Opus | ⏸ |
-| 8.8 | Panel editor sheet: title, SQL + autocomplete, preview, refresh, options (D-66) | list H | Sonnet | ⏸ |
-| 8.9 | Data tab Retention… per table, overview column, Prune now text (D-68, ADR 0032 §3) | list I | Sonnet | ⏸ |
-| 8.10 | Device Event `device_id: "any"`: config, source, picker, subtitle, tests (ADR 0032 §2) | list J | Opus | ⏸ |
-| 8.11 | Sample Flow, Fixtures README, DESIGN §14/§10, D rows, CHANGELOG, approved PRD edits | list K | Sonnet | ⏸ |
-| 8.12 | Integration: merge `--no-ff`, swiftformat, Charts import rule, CI, signed build, security | — | Fable | ⏸ |
+| 8.1 | Model and grid math: `Dashboard`, `Panel`, `GridLayout`, tests (ADR 0031 §1) | list A | Opus | ☑ `78f41f3` |
+| 8.2 | Store: migration v006, `DashboardRepository`, table retention, `tablesRead`, deadline | list B | Opus | ☑ `a936251` |
+| 8.3 | Format: `DashboardDocument`, `DashboardValidator`, tests (ADR 0031 §2) | list C | Sonnet | ☑ `486cf85` |
+| 8.4 | Runtime seam: `AppRuntime+Dashboards`, user-table retention in `pruneAll()` | list D | Opus | ☑ `a762343`+`81f128f` |
+| 8.5 | Section shell: `AppSection.dashboards`, sidebar row, breadcrumb, toolbar, undo (D-63) | list E | Opus | ☑ `190e585`+`017a48a` |
+| 8.6 | Grid view: drag, resize, keyboard, float-up preview, metrics tokens (D-64) | list F | Opus | ☑ `31af6d3` |
+| 8.7 | Panels: runner, `PanelData`, `ChartBucketer`, stat/table/bar/line, refresh (D-65, D-67) | list G | Opus | ☑ `6031a41` |
+| 8.8 | Panel editor sheet: title, SQL + autocomplete, preview, refresh, options (D-66) | list H | Sonnet | ☑ `5a6475d`+`2e640ef` |
+| 8.9 | Data tab Retention… per table, overview column, Prune now text (D-68, ADR 0032 §3) | list I | Sonnet | ☑ `76dde22` |
+| 8.10 | Device Event `device_id: "any"`: config, source, picker, subtitle, tests (ADR 0032 §2) | list J | Opus | ⏸ awaiting the owner's "Any device" decision |
+| 8.11 | Sample Flow, Fixtures README, DESIGN §14/§10, D rows, CHANGELOG, approved PRD edits | list K | Sonnet | ◐ docs merged; sample Flow and PRD edits wait on the owner |
+| 8.12 | Integration: merge `--no-ff`, swiftformat, Charts import rule, CI, signed build, security | — | Fable | ◐ integration in progress |
 
 ### Wave 2 — Grafana-like
 
@@ -660,6 +661,17 @@ PRD edits listed in ADR 0031.
 8. Theme switch light/dark: chart colours, axes and the stat text stay legible (D-67); Reduce Motion: no animated
    chart transitions.
 9. Settings › Advanced › Export everything… still succeeds (dashboards join the backup in wave 2).
+
+### Open items surfaced in slice 8 wave 1
+
+- Launch-time user-table retention was added in 8.4 (`AppRuntime.swift`); ADR 0032 §3 covered only Prune now.
+- `ensureHomeDashboard` can race on first launch; the UI handles it by reloading the dashboard.
+- `AppRuntime.dashboards()` lists rows whose definition does not decode, with 0 panels.
+- The "Prune now" text was claimed by both list I and list D; it was done in 8.4 (D-68).
+- `DataGrid` is bound to `DataModel`, so panels reuse `DataGridHeaderCell` and `DataGridCell`, not the grid
+  (ADR 0031 §4 note).
+- The grid resize corner shows the column cursor: the macOS bridge has no diagonal cursor (`GridResizeCursor`).
+- A bare `dashboards` table is refused by the query allowlist (tested).
 
 ### Open items surfaced in slice 7d
 
