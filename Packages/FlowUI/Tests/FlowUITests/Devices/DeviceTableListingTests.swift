@@ -16,6 +16,19 @@ struct DeviceTableListingTests {
         #expect(DeviceTableListing.filter(all, search: "zzz").isEmpty)
     }
 
+    @Test func searchMatchesHomeKitCharacteristicNames() {
+        var climate = DeviceFixtures.climate
+        climate.capabilityNames = ["custom(vendor.x)": "Air Pressure"]
+        #expect(DeviceTableListing.filter([DeviceFixtures.lamp, climate], search: "pressure").map(\.name)
+            == ["Bedroom Climate"])
+        #expect(DeviceLabels.name(of: .custom("vendor.x"), on: climate) == "Air Pressure")
+        #expect(DeviceLabels
+            .name(of: .custom("vendor.x"), on: DeviceFixtures.climate) == "Vendor characteristic · VENDOR.X")
+        #expect(DeviceLabels.name(of: .humidity, on: climate) == "Humidity")
+        let draft = DeviceFlowDraft(device: climate, capability: .custom("vendor.x"))
+        #expect(draft.action().name == "Bedroom Climate · Air Pressure")
+    }
+
     @Test func roomAndTypeFiltersCombine() {
         #expect(DeviceTableListing.filter(all, room: "Bedroom").count == 1)
         #expect(DeviceTableListing.filter(all, room: DeviceTableListing.noRoom).map(\.name) == ["Front Door"])

@@ -127,6 +127,35 @@ struct ExclusionPickerTests {
         #expect(DeviceLogForm.label("power") == "power")
     }
 
+    @Test("HomeKit names label the rows first, the short type beside them; search finds either (D-71)")
+    func homeKitNames() {
+        var form = DeviceLogForm(excluded: [Self.apple0D, "power_state"])
+        form.setObserved(
+            logged: [Self.logOnly],
+            devices: [ExclusionDevice(id: "a", name: "Eve Weather", room: nil, slugs: [Self.apple0D, Self.vendor2])],
+            names: [Self.apple0D: " Elevation ", Self.vendor2: "Air Pressure", Self.logOnly: "", "power_state": "X"]
+        )
+        #expect(form.label(Self.apple0D) == "Elevation")
+        #expect(form.detail(Self.apple0D) == "Apple characteristic 0D")
+        #expect(form.label(Self.logOnly) == "Vendor characteristic ABCDEF01", "an empty name is no name")
+        #expect(form.detail(Self.logOnly) == nil)
+        #expect(form.label("power_state") == "Power state", "standard capabilities keep their own names")
+        #expect(DeviceLogForm.label(Self.apple0D, names: form.capabilityNames) == "Elevation")
+
+        let sections = ExclusionPickerModel.sections(for: form)
+        #expect(sections[1].rows.map(\.label) == ["Air Pressure", "Elevation"], "sorted by the label people read")
+        #expect(sections[1].rows.map(\.detail) == ["Vendor characteristic E863F10A", "Apple characteristic 0D"])
+        #expect(sections.last?.rows.first?.detail == nil)
+        #expect(ExclusionPickerModel.sections(for: form, query: "elev").flatMap(\.rows).map(\.slug) == [Self.apple0D])
+        #expect(ExclusionPickerModel.sections(for: form, query: "characteristic 0D").flatMap(\.rows).map(\.slug)
+            == [Self.apple0D])
+
+        let chip = form.excludedChips[0]
+        #expect(chip.label == "Elevation")
+        #expect(chip.help == "Apple characteristic 0D · Eve Weather")
+        #expect(form.excludedChips[1] == ExclusionChip(slug: "power_state", label: "Power state", help: "power_state"))
+    }
+
     @Test("titles: name · room, or the name alone")
     func deviceTitles() {
         #expect(ExclusionDevice(id: "a", name: "Plug", room: "Hall", slugs: []).title == "Plug · Hall")
@@ -167,5 +196,34 @@ struct ExclusionPickerLoadTests {
         await model.loadDeviceLog()
         #expect(model.deviceLog.observed == ["custom(1A2B3C4D)"])
         #expect(ExclusionPickerModel.sections(for: model.deviceLog).last?.rows.map(\.slug) == ["custom(1A2B3C4D)"])
+    }
+
+    @Test("loadDeviceLog names a removed device's characteristic from the cache (D-71)")
+    func loadNamesFromCache() async throws {
+        let database = try AppDatabase.inMemory()
+        let repository = DeviceLogRepository(database: database)
+        let slug = "custom(0000000D-0000-1000-8000-0026BB765291)"
+        try await repository.upsertDevices([
+            DeviceCacheRow(
+                id: "gone",
+                backend: "homekit",
+                name: "Old Weather",
+                type: "sensor",
+                capabilityNames: [slug: "Elevation"]
+            ),
+        ])
+        try await repository.markRemoved("gone", at: Date(timeIntervalSince1970: 5))
+        try await repository.append([
+            DeviceLogEntry(
+                deviceID: "gone", capability: slug, value: 180, previous: nil, kind: .state,
+                observedAt: Date(timeIntervalSince1970: 1)
+            ),
+        ])
+        let model = SettingsModel(runtime: ShellPreview.runtime(), database: database)
+        await model.loadDeviceLog()
+        let row = try #require(ExclusionPickerModel.sections(for: model.deviceLog).last?.rows.first)
+        #expect(row.slug == slug)
+        #expect(row.label == "Elevation")
+        #expect(row.detail == "Apple characteristic 0D")
     }
 }

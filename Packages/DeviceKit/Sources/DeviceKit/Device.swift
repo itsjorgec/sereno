@@ -17,6 +17,11 @@ public struct Device: Identifiable, Sendable, Hashable {
     public var reachable: Bool
     public var lastSeen: Date?
     public var state: [String: JSONValue]
+    /// The backend's own names for capabilities it could not map, keyed by capability slug
+    /// (`Capability.stringValue`, e.g. `custom(0000000D-0000-1000-8000-0026BB765291)`): HomeKit's
+    /// `localizedDescription` or the metadata's manufacturer description (D-71). Empty when none is known;
+    /// read through `Capability.displayName(in:)`.
+    public var capabilityNames: [String: String]
 
     public init(
         id: DeviceID,
@@ -27,7 +32,8 @@ public struct Device: Identifiable, Sendable, Hashable {
         capabilities: [Capability],
         reachable: Bool,
         lastSeen: Date?,
-        state: [String: JSONValue]
+        state: [String: JSONValue],
+        capabilityNames: [String: String] = [:]
     ) {
         self.id = id
         self.backend = backend
@@ -38,11 +44,18 @@ public struct Device: Identifiable, Sendable, Hashable {
         self.reachable = reachable
         self.lastSeen = lastSeen
         self.state = state
+        self.capabilityNames = capabilityNames
     }
 
     /// The device's last-known value for `capability`, if it has reported one.
     public func value(of capability: Capability) -> JSONValue? {
         state[capability.stringValue]
+    }
+
+    /// The capability's name as people read it on this device: the backend's own name when it gave one,
+    /// else `Capability.displayName`.
+    public func displayName(of capability: Capability) -> String {
+        capability.displayName(in: capabilityNames)
     }
 }
 
@@ -52,6 +65,7 @@ extension Device: Codable {
     enum CodingKeys: String, CodingKey {
         case id, backend, name, room, type, capabilities, reachable, state
         case lastSeen = "last_seen"
+        case capabilityNames = "capability_names"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -64,6 +78,7 @@ extension Device: Codable {
         capabilities = try container.decode([Capability].self, forKey: .capabilities)
         reachable = try container.decode(Bool.self, forKey: .reachable)
         state = try container.decodeIfPresent([String: JSONValue].self, forKey: .state) ?? [:]
+        capabilityNames = try container.decodeIfPresent([String: String].self, forKey: .capabilityNames) ?? [:]
         if let raw = try container.decodeIfPresent(String.self, forKey: .lastSeen) {
             guard let date = Device.parseISO8601(raw) else {
                 throw DecodingError.dataCorruptedError(
@@ -88,6 +103,9 @@ extension Device: Codable {
         try container.encode(capabilities, forKey: .capabilities)
         try container.encode(reachable, forKey: .reachable)
         try container.encode(state, forKey: .state)
+        if !capabilityNames.isEmpty {
+            try container.encode(capabilityNames, forKey: .capabilityNames)
+        }
         if let lastSeen {
             try container.encode(Device.formatISO8601(lastSeen), forKey: .lastSeen)
         }

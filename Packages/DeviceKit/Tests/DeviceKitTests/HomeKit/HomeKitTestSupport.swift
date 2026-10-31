@@ -11,7 +11,8 @@ enum HAP {
         metadata: HAPMetadata? = nil,
         readable: Bool = true,
         writable: Bool = false,
-        notifies: Bool = true
+        notifies: Bool = true,
+        name: String? = nil
     ) -> HAPCharacteristicSnapshot {
         HAPCharacteristicSnapshot(
             typeUUID: type,
@@ -19,7 +20,8 @@ enum HAP {
             metadata: metadata,
             isReadable: readable,
             isWritable: writable,
-            supportsNotification: notifies
+            supportsNotification: notifies,
+            name: name
         )
     }
 

@@ -66,7 +66,8 @@ public struct HomeKitMappedDevice: Sendable, Hashable {
 ///   unmapped characteristics as `custom`), after the device's own capabilities (as in `Fixtures/devices.json`:
 ///   `motion, light_level, battery`); it is its own `sensor` device only when nothing else remains.
 /// - Capabilities: mapped ones in `Capability.standard` order (the ADR 0025 order), then `custom("<UUID>")`
-///   for every other readable or notifying characteristic, except `HAPCharacteristic.informational`.
+///   for every other readable or notifying characteristic, except `HAPCharacteristic.informational`. A `custom`
+///   characteristic's own name (`HAPCharacteristicSnapshot.name`) goes into `Device.capabilityNames` (D-71).
 /// - Window covering / door / window Target and Current Position (0–100 %) are `custom` until `Capability`
 ///   has a percentage position; `target_position` / `current_position` are the garage door's enums.
 public enum HomeKitMapping {
@@ -149,7 +150,8 @@ public enum HomeKitMapping {
                 capabilities: merged.map(\.capability),
                 reachable: accessory.isReachable,
                 lastSeen: nil,
-                state: state(of: merged, in: accessory)
+                state: state(of: merged, in: accessory),
+                capabilityNames: names(of: merged, in: accessory)
             )
             return HomeKitMappedDevice(device: device, bindings: merged)
         }
@@ -289,6 +291,17 @@ private extension HomeKitMapping {
             return base
         }
         return "\(base) · \(label)"
+    }
+
+    /// HomeKit's own names for the `custom` capabilities among `bindings`, by slug (D-71).
+    static func names(of bindings: [HAPBinding], in accessory: HAPAccessorySnapshot) -> [String: String] {
+        var names: [String: String] = [:]
+        for binding in bindings where binding.capability.isVendor {
+            guard let type = binding.readCharacteristics.first,
+                  let name = accessory.service(binding.serviceUUID)?.characteristic(type)?.name else { continue }
+            names[binding.capability.stringValue] = name
+        }
+        return names
     }
 
     static func state(of bindings: [HAPBinding], in accessory: HAPAccessorySnapshot) -> [String: JSONValue] {

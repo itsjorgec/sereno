@@ -2,10 +2,11 @@
 import GRDB
 import Testing
 
-@Suite("Migrations v001 through v006")
+@Suite("Migrations v001 through v007")
 struct MigrationTests {
     /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them and v003 to
-    /// `credentials`; v005 to `devices_cache` and `device_state_log`. v006 adds `dashboards` (ADR 0031 §1).
+    /// `credentials`; v005 to `devices_cache` and `device_state_log`. v006 adds `dashboards` (ADR 0031 §1);
+    /// v007 appends `capability_names` to `devices_cache` (D-71).
     static let expectedTables: [(name: String, columns: [String])] = [
         ("flows", [
             "id", "slug", "name", "description", "enabled", "version", "created_at", "updated_at", "tags",
@@ -26,6 +27,7 @@ struct MigrationTests {
         ]),
         ("devices_cache", [
             "id", "backend", "name", "room", "type", "capabilities", "last_seen", "reachable", "removed_at",
+            "capability_names",
         ]),
         ("device_state_log", ["id", "device_id", "capability", "value", "observed_at", "previous", "kind"]),
         ("credentials", ["name", "keychain_ref", "kind", "created_at", "last_used_at", "note"]),
@@ -148,6 +150,7 @@ struct MigrationTests {
             "v004_user_table_metadata",
             "v005_device_log",
             "v006_dashboards",
+            "v007_capability_names",
         ])
     }
 }

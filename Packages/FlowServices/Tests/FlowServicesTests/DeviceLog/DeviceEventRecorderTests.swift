@@ -179,6 +179,24 @@ struct DeviceEventRecorderTests {
         await harness.recorder.stop()
     }
 
+    @Test("the cache keeps HomeKit's characteristic names, so removed devices still read by name (D-71)")
+    func cacheKeepsCapabilityNames() async throws {
+        let slug = "custom(0000000D-0000-1000-8000-0026BB765291)"
+        var weather = Fix.thermo
+        weather.capabilities.append(.custom("0000000D-0000-1000-8000-0026BB765291"))
+        weather.capabilityNames = [slug: "Elevation"]
+        let hub = DeviceHub()
+        await hub.register(SimulatedBackend(id: "sim", devices: [Fix.lamp, weather]))
+        await hub.connectAll()
+        let repository = try DeviceLogRepository(database: AppDatabase.inMemory())
+        let recorder = DeviceEventRecorder(hub: hub, repository: repository, clock: ManualClock(now: Fix.t0))
+        await recorder.start()
+        let cached = try #require(try await repository.devices().first { $0.id == Fix.thermoID.rawValue })
+        #expect(cached.capabilityNames == [slug: "Elevation"])
+        #expect(try await repository.capabilityNames() == [slug: "Elevation"])
+        await recorder.stop()
+    }
+
     @Test("the cache is refreshed when a backend reports connected after start")
     func cacheRefreshOnConnected() async throws {
         let clock = ManualClock(now: Fix.t0)

@@ -5,10 +5,12 @@
 import DeviceKit
 import SwiftUI
 
-/// One checklist row of the picker: a capability slug and its label.
+/// One checklist row of the picker: a capability slug, its label (HomeKit's name when known, D-71) and, beside a
+/// HomeKit name, the short type ("Apple characteristic 0D").
 struct ExclusionPickerRow: Sendable, Hashable, Identifiable {
     let slug: String
     let label: String
+    var detail: String?
 
     var id: String {
         slug
@@ -60,10 +62,10 @@ enum ExclusionPickerModel {
         var onDevices: Set<String> = []
         for device in form.observedDevices {
             onDevices.formUnion(device.slugs)
-            let all = device.slugs.map { ExclusionPickerRow(slug: $0, label: DeviceLogForm.label($0)) }
+            let all = device.slugs.map { row($0, in: form) }
             let rows = matches(query, device.name, device.room ?? "", device.id)
                 ? all
-                : all.filter { matches(query, $0.label, $0.slug) }
+                : all.filter { matches(query, $0.label, $0.slug, $0.detail ?? "") }
             if !rows.isEmpty {
                 sections.append(ExclusionPickerSection(kind: .device(id: device.id), title: device.title, rows: rows))
             }
@@ -71,12 +73,16 @@ enum ExclusionPickerModel {
 
         let logged = form.observed
             .filter { !onDevices.contains($0) }
-            .map { ExclusionPickerRow(slug: $0, label: DeviceLogForm.label($0)) }
-            .filter { matches(query, $0.label, $0.slug) }
+            .map { row($0, in: form) }
+            .filter { matches(query, $0.label, $0.slug, $0.detail ?? "") }
         if !logged.isEmpty {
             sections.append(ExclusionPickerSection(kind: .log, title: logTitle, rows: logged))
         }
         return sections
+    }
+
+    static func row(_ slug: String, in form: DeviceLogForm) -> ExclusionPickerRow {
+        ExclusionPickerRow(slug: slug, label: form.label(slug), detail: form.detail(slug))
     }
 
     /// Case- and diacritic-insensitive substring match of `query` against any of `fields`; an empty query matches.
@@ -199,15 +205,19 @@ struct ExclusionPicker: View {
     }
 
     private func checklistRow(_ row: ExclusionPickerRow) -> some View {
-        ExclusionChecklistRow(label: row.label, slug: row.slug, isOn: form.excluded.contains(row.slug)) {
+        ExclusionChecklistRow(
+            label: row.label, detail: row.detail, slug: row.slug, isOn: form.excluded.contains(row.slug)
+        ) {
             form.setExcluded(slug: row.slug, !form.excluded.contains(row.slug))
         }
     }
 }
 
-/// A checkbox-style row: a square that fills when selected, the label, and the slug as a tooltip.
+/// A checkbox-style row: a square that fills when selected, the label (then the short type, dimmed, when the label
+/// is HomeKit's name), and the slug as a tooltip.
 struct ExclusionChecklistRow: View {
     let label: String
+    var detail: String?
     let slug: String
     let isOn: Bool
     let action: () -> Void
@@ -221,6 +231,13 @@ struct ExclusionChecklistRow: View {
                     .font(DesignTokens.Typography.body)
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
                     .lineLimit(1)
+                    .layoutPriority(1)
+                if let detail {
+                    Text(detail)
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.textTertiary)
+                        .lineLimit(1)
+                }
                 Spacer(minLength: 0)
             }
             .padding(.leading, DesignTokens.Spacing.sp4)
@@ -229,7 +246,7 @@ struct ExclusionChecklistRow: View {
         }
         .buttonStyle(.plain)
         .help(slug)
-        .accessibilityLabel(label)
+        .accessibilityLabel([label, detail].compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -254,7 +271,14 @@ extension DeviceLogForm {
             }
             devices.append(ExclusionDevice(id: "dev-\(index)", name: names[index], room: rooms[index], slugs: slugs))
         }
-        form.setObserved(logged: ["custom(ABCDEF01-0000-4000-8000-000000000001)", "custom(42)"], devices: devices)
+        let named = [
+            "custom(0000000D-0000-1000-8000-0026BB765291)": "Elevation",
+            "custom(00000010-0000-1000-8000-0026BB765291)": "Current Visibility",
+            "custom(ABCDEF01-0000-4000-8000-000000000001)": "Eve Total Consumption",
+        ]
+        form.setObserved(
+            logged: ["custom(ABCDEF01-0000-4000-8000-000000000001)", "custom(42)"], devices: devices, names: named
+        )
         return form
     }
 }

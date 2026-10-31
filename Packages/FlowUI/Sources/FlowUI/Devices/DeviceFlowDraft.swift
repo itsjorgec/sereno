@@ -81,7 +81,7 @@ public struct DeviceFlowDraft: Sendable, Hashable {
         let tail = needsValue
             ? "\(Self.label(of: condition)) \(valueText.trimmingCharacters(in: .whitespaces))"
             : Self.label(of: condition)
-        return "\(device.name) \(DeviceLabels.name(of: capability).lowercased()) \(tail)"
+        return "\(device.name) \(DeviceLabels.name(of: capability, on: device).lowercased()) \(tail)"
     }
 
     /// The Device Event trigger.
@@ -89,7 +89,7 @@ public struct DeviceFlowDraft: Sendable, Hashable {
         Action(
             slug: slug,
             type: .deviceEvent,
-            name: "\(device.name) · \(DeviceLabels.name(of: capability))",
+            name: "\(device.name) · \(DeviceLabels.name(of: capability, on: device))",
             config: config
         )
     }

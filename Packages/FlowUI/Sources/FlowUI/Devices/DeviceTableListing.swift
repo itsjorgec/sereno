@@ -57,7 +57,7 @@ public enum DeviceTableListing {
             }
             guard !query.isEmpty else { return true }
             let haystack = [device.name, roomName(of: device), DeviceLabels.typeName(device.type)]
-                + device.capabilities.flatMap { [$0.stringValue, DeviceLabels.name(of: $0)] }
+                + device.capabilities.flatMap { [$0.stringValue, DeviceLabels.name(of: $0, on: device)] }
             return haystack.contains { $0.lowercased().contains(query) }
         }
     }

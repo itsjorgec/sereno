@@ -1,4 +1,5 @@
 import FlowEngine
+import Foundation
 
 /// A normalized, backend-agnostic device feature (PRD §12: "`Capability` is a closed enum of
 /// normalized capabilities … each with a value type and unit"). Closed except for `custom`, which
@@ -105,6 +106,18 @@ public enum Capability: Sendable, Hashable {
         case .button: "Button"
         case let .custom(id): "Vendor characteristic · " + id.prefix(8).uppercased()
         }
+    }
+
+    /// The name a backend gave this capability, looked up by slug in `names` (`Device.capabilityNames`), trimmed;
+    /// `displayName` when it gave none (D-71). HomeKit's adapter records names only for the characteristics it
+    /// could not map, so in practice only `custom(…)` capabilities have one.
+    public func displayName(in names: [String: String]) -> String {
+        guard let name = names[stringValue]?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty
+        else {
+            return displayName
+        }
+        return name
     }
 
     /// Whether this is an unmapped vendor characteristic (`custom(…)`, D-43).
