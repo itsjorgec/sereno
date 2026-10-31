@@ -12,7 +12,7 @@ struct DataOverviewView: View {
 
     /// Column widths (mockup 04 overview `colgroup`); "Written by" takes the rest.
     private static let widths: [OverviewColumn: CGFloat] = [
-        .name: 220, .rows: 96, .size: 96, .lastWrite: 130, .created: 130,
+        .name: 220, .rows: 96, .size: 96, .lastWrite: 130, .retention: 110, .created: 130,
     ]
 
     var body: some View {
@@ -136,6 +136,10 @@ struct DataOverviewView: View {
             cell(.rows) { secondary(DataFormat.count(summary.info.rowCount)).monospacedDigit() }
             cell(.size) { secondary(DataFormat.bytes(summary.info.sizeBytes)).monospacedDigit() }
             cell(.lastWrite) { secondary(DataFormat.relative(summary.lastWriteAt, now: now)) }
+            cell(.retention) {
+                secondary(BuiltInTable.isBuiltIn(summary.name)
+                    ? "—" : DataModel.retentionLabel(model.retentionDays(for: summary.name)))
+            }
             cell(.created) { secondary(DataFormat.relative(summary.tableCreatedAt, now: now)) }
             cell(.writtenBy) {
                 if writers.isEmpty {
@@ -195,6 +199,7 @@ struct DataOverviewView: View {
             }
         }
         if !BuiltInTable.isBuiltIn(summary.name) {
+            Button("Retention…") { model.sheet = .retention(summary.name) }
             Button("Rename…") { model.sheet = .rename(summary.name) }
             Divider()
             Button("Delete…", role: .destructive) { model.sheet = .deleteTable(summary.name) }
