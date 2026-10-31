@@ -233,7 +233,9 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). Addit
 | ⌘↑ / ⌘↓ | Jump upstream / downstream | | ⌘, | Settings |
 
 Inside the inspector: ⇥ moves between fields; `{{` opens autocomplete (↑↓ → ← ↩ ⇥ ⎋ as in §8); ⎋ returns focus to
-the canvas. All shortcuts also appear in the menu bar via `UIMenuBuilder`. Browser-swallowed keys in the mockups
+the canvas. While a ⌘K palette is up, ⎋ closes the palette and the shell's bare ⎋/↩ commands (Deselect, Focus
+Inspector) are absent (`ShellKeyCommands.isPalettePresented`); a second ⎋ then deselects.
+All shortcuts also appear in the menu bar via `UIMenuBuilder`. Browser-swallowed keys in the mockups
 (⌘N ⌘W ⌘Q ⌘,) use ⌃ as a stand-in there only.
 
 ## 8. Inspector and reference autocomplete (PRD §11.6–11.7)

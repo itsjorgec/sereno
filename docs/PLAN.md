@@ -4,7 +4,7 @@
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
 > day ("go"). Slices 3 and 4 merged and checkpoint (d) passed 2026-09-30 (first real write verified). Slice 5
 > merged the same day with an end-to-end run on Jorge's Home. Slice 6 (the UI) merged 2026-10-01 after three hands-on
-> rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). **Slice 7b (polish) merged 2026-10-02**, hands-on items 1–6 passed 2026-10-29 (this file, "Phase 1 — slice 7b"; D-43 to D-47). **Slice 7c (hands-on fixes) merged 2026-10-29 and closed 2026-10-30** (this file, "Phase 1 — slice 7c"; D-43 to D-56 Accepted; leftovers in slice 7d). **Slice 8a (device event log) merged 2026-10-30, hands-on pending** (this file, "Phase 1 — slice 8a"; ADR 0030; D-57 to D-59 Proposed). **Slice 7d (hands-on fixes II) merged 2026-10-30, hands-on pending** (this file, "Phase 1 — slice 7d"; D-58 to D-61; open items below it). **Slice 7 merged 2026-10-02** (this file,
+> rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). **Slice 7b (polish) merged 2026-10-02**, hands-on items 1–6 passed 2026-10-29 (this file, "Phase 1 — slice 7b"; D-43 to D-47). **Slice 7c (hands-on fixes) merged 2026-10-29 and closed 2026-10-30** (this file, "Phase 1 — slice 7c"; D-43 to D-56 Accepted; leftovers in slice 7d). **Slice 8a (device event log) merged 2026-10-30, closed 2026-10-31** (this file, "Phase 1 — slice 8a"; ADR 0030; D-57 to D-61 Accepted; D-62 Proposed). **Slice 7d (hands-on fixes II) merged 2026-10-30, closed 2026-10-31** (this file, "Phase 1 — slice 7d"; D-58 to D-61 Accepted; open items below it). **Slice 7 merged 2026-10-02** (this file,
 > "Phase 1 — slice 7"; ADR 0028 host services / always-on, ADR 0029 import + backup + diagnostics documents; D-39 to
 > D-42 accepted after Jorge's hands-on pass; 1 513 tests). Slice 8 (dogfood) planning starts in parallel once Jorge describes his sensor → Lambda →
 > Drive pipeline. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
@@ -59,6 +59,9 @@ Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt)
 
 ## Decisions needed from Jorge
 
+- 2026-10-31: hands-on pass on 7d/8a passed; D-57–D-61 Accepted. Follow-ups merged: D-62 chip picker, Esc fix.
+  Pending owner decisions: slice 8 dogfood defaults, SPI sleep read keep/drop, dashboards (ADR 0031 proposed),
+  event-driven Data-tab refresh.
 - 2026-10-30: **device event log proposed.** Jorge proposed storing every HomeKit event by default. ADR 0030 and D-57 are drafted as Proposed. **Resolved 2026-10-30:** defaults on / 30 days / 512 MB (no per-device opt-out in v1), ADR 0030 Accepted; Jorge: run slice 8a now, before the dogfood.
 - 2026-10-29 (slice 7c): **marketing page deferred** — Jorge: not until the app feels ready to publish and has been tested with real use cases from his household; the dogfood slices gate it (slice 9 waits). **Agent guidance files**: `CLAUDE.md` at the root and in every package, the App and `scripts/`/`docs/`, so another person's agent can lazy-load how things work and how to extend them (7c.6). Hands-on items 1–6 of 7b passed; 7c pass pending.
 - 2026-10-02 (slice 7 close): hands-on pass passed; D-39–D-42 Accepted. **Still needed: the dogfood pipeline description** (sensor and how it reports, what the Lambda does, what lands in Drive and how often, retention/alerting, dedup/backfill) so slice 8 can be designed; GitHub remote stays deferred to the end of Phase 1.
@@ -475,9 +478,10 @@ notification banner still shows no app icon (LaunchServices again held 4 registr
 | 7d.2 | **Palette action icons** (D-59) | Opus | `p1/fix-shell-polish` | as 7d.1 | ☑ `66e3689` |
 | 7d.3 | **Inspector footer label alignment** ("On error", "Timeout" leading-aligned like the content above) | Opus | `p1/fix-shell-polish` | as 7d.1 | ☑ `66e3689` |
 | 7d.4 | **Notification icon**: LaunchServices hygiene in `scripts/build-app.sh` (worktree builds are unregistered, `--register` opts out), docs close-out for 7c, 7d and 8a | Sonnet | `p1/docs-7c-close` | `docs/{DECISIONS,PLAN,DESIGN,CLAUDE}.md`, `docs/adr/{0030-device-event-log,README}.md`, `CHANGELOG.md`, `scripts/{build-app.sh,CLAUDE.md}`, `CLAUDE.md` | ☑ |
-| 7d.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, CHANGELOG entries for D-58/D-59, D-58/D-59 → Accepted after Jorge's retest, notification icon retest | Fable | main | — | ◐ merged `66e3689`; CI + signed build + hands-on pending (items: Built-in Device events, query mode, Advanced settings, drawer toggle, palette icons, label alignment, sleep banner hidden on AC, notification icon, diagnostics block) |
+| 7d.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, CHANGELOG entries for D-58/D-59, D-58/D-59 → Accepted after Jorge's retest, notification icon retest | Fable | main | — | ☑ merged `66e3689`; hands-on passed 2026-10-31 (Built-in Device events, query mode, Advanced settings, drawer toggle, palette icons, label alignment, sleep banner hidden on AC, notification icon, diagnostics block) |
 | 7d.6 | Leading-aligned inline labels app-wide (D-60) | Sonnet | `p1/fix-row-alignment` | `Controls/Rows.swift`, `Inspector/InspectorFooter.swift`, Controls and footer tests, DESIGN §8, DECISIONS, PLAN, CHANGELOG | ☑ merged 2026-10-30 (b5d8a4a); FlowUI 855 |
 | 7d.7 | Sleep banner reads the power settings (bridge `IOPMCopyActivePMPreferences` + power source; ADR 0028 §5 note; D-61) | Opus | `p1/sleep-awareness` | `App/macOSBridge/PowerObserver.swift`, `App/Shared/MacBridgeProtocol.swift`, `App/Sereno/HostServices.swift`, `Packages/FlowUI/Sources/FlowUI/App/HostServices.swift`, `Shell/FirstLaunchView.swift`, `Settings/StartupModel.swift`, Settings tests, `docs/adr/0028` | ☑ merged 2026-10-30 (34e163a); FlowUI 867; SPI via dlsym, see open items |
+| 7d.8 | Esc closes the ⌘K palette on Catalyst (bare ⎋/↩ shell buttons removed while a palette is up; cancelAction button in PaletteOverlay) | `Shell/ShellKeyCommands.swift`, `Palette/CommandPalette.swift`, tests | Opus | ☑ `e6d7944` |
 
 ## Phase 1 — slice 8a: device event log (started 2026-10-30)
 
@@ -492,7 +496,8 @@ not launch the app. Started and merged 2026-10-30 (see "Decisions needed from Jo
 | 8a.2 | **Recorder**: `DeviceEventRecorder` actor (subscribe to `DeviceHub.events()`, buffer, flush every 1 s or 200 rows in one transaction, drop counter), `devices_cache` writer on add/remove and device-list refresh, `AppRuntime.start` wiring, retention pass, diagnostics counter (number only), tests with `SimulatedBackend` | Opus | `p1/device-log-recorder` | `Packages/FlowServices/Sources/FlowServices/DeviceLog/DeviceEventRecorder.swift` (new), `Packages/FlowServices/Sources/FlowServices/Runtime/AppRuntime.swift` (start and retention only), `Packages/FlowServices/Sources/FlowServices/Diagnostics/DiagnosticsReport*.swift`, `Packages/FlowServices/Tests/FlowServicesTests/DeviceLog*` | ☑ `dac2628`, `ba0ebca` (FlowServices 181 tests) |
 | 8a.3 | **Data tab and settings**: "Built-in" group above the user tables, read-only grid with filters, export and query mode, query allowlist admitting `builtin_device_events` besides `user_*`, hide write/rename/delete/promote for built-ins, Settings UI for the three keys, tests | Sonnet | `p1/device-log-ui` | `Packages/FlowStore/Sources/FlowStore/UserTables+Query.swift` (allowlist only), `Packages/FlowUI/Sources/FlowUI/Data/{DataModel,DataOverviewView,DataTableView,DataView}.swift`, `Packages/FlowUI/Sources/FlowUI/Settings/{AdvancedPane,SettingsModel}.swift`, `Packages/FlowUI/Tests/FlowUITests/Data/DeviceLog*`, `Packages/FlowStore/Tests/FlowStoreTests/UserTablesQueryTests.swift` | ☑ `6f69f4a` (FlowUI 854 tests) |
 | 8a.4 | **Docs**: PRD §9.1 note (columns, view, retention keys), DESIGN §10 final wording, CHANGELOG, README Data section, `docs/CLAUDE.md` D-NN counter, D-57 → Accepted when Jorge agrees | Sonnet | `p1/device-log-docs` | `docs/PRD.md`, `docs/DESIGN.md`, `docs/DECISIONS.md`, `docs/CLAUDE.md`, `CHANGELOG.md`, `README.md` | ☑ this commit; D-57 stays Proposed until Jorge sees it |
-| 8a.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, security review (no names in logs, values only, drop counter is a number), hands-on, ADR 0030 → Accepted | Fable | main | — | ◐ CI + signed build + hands-on pending |
+| 8a.5 | Integration: merge `--no-ff`, swiftformat, full CI, signed build, security review (no names in logs, values only, drop counter is a number), hands-on, ADR 0030 → Accepted | Fable | main | — | ☑ hands-on passed 2026-10-31 |
+| 8a.6 | D-62: capability chip picker for exclusions (ToggleChip) | `Settings/AdvancedPane.swift`, `Settings/SettingsModel.swift`, `Controls/Chips.swift`, SettingsTests | Sonnet | ☑ `fc69364` |
 
 ### Open items surfaced in slice 8a
 
@@ -505,12 +510,22 @@ not launch the app. Started and merged 2026-10-30 (see "Decisions needed from Jo
 - `DeviceLogRepository.oldestRows(freeing:)` walks rows in Swift; a window-function query would be cheaper on a
   512 MB log.
 - The Data tab stats refresh interval is a `Duration` constant (`DataModel.statsRefreshInterval`), not a token.
+- Data tab latency: rows appear up to 5 s after an event because the tab polls (`DataModel.statsRefreshInterval`);
+  the recorder flushes within 1 s. Proposed: a flushed signal from `DeviceEventRecorder` that `DataModel` listens to,
+  coalesced, so the table reloads ~1 s after the event. Awaiting owner go.
+- Dashboards: owner asked (2026-10-31) for Grafana-style custom dashboards (SQL panel + visualisation, drag grid).
+  Estimate: MVP 2 orchestrated days (section, `sereno.dashboard` document, 12-column grid, stat/table/bar/line via
+  Swift Charts), 2–3 more for time range, thresholds, gauge, import/export. Needs ADR 0031 and D rows first;
+  awaiting owner go.
 - Resolved 2026-10-30 (7d.6, D-60): Jorge chose leading-aligned inline labels app-wide; `LabeledRow` now matches
   the footer.
 
 ### Open items surfaced in slice 7d
 
-- `App/macOSBridge/SleepSettingsReader.swift` uses SPI: `IOPMCopyActivePMPreferences` via `dlsym` (exported by IOKit,
+- Esc root cause is a hypothesis (disabled SwiftUI shortcut still registering a `UIKeyCommand`); confirmed only by
+  the owner's hands-on on the 2026-10-31 build.
+- `App/macOSBridge/SleepSettingsReader.swift` uses SPI (owner decision pending, explained 2026-10-31):
+  `IOPMCopyActivePMPreferences` via `dlsym` (exported by IOKit,
   declared only in Apple's open-source `IOPMLibPrivate.h`). It must be removed or replaced before any Mac App Store
   submission (PRD §15 Phase 3); the fallback is the generic banner, so removal is a one-file change.
 - No notification exists for Energy-settings changes (`IOPMPrefsNotificationCreateRunLoopSource` is not exported), so
