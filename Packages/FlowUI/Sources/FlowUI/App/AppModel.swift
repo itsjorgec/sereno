@@ -7,12 +7,13 @@ import Foundation
 import Observation
 import os
 
-/// The sidebar sections that switch the main area (DESIGN §10, D-30, D-34, D-35). Runs is not a section: it
+/// The sidebar sections that switch the main area (DESIGN §10, D-30, D-34, D-35, D-63). Runs is not a section: it
 /// opens the drawer in all-Flows mode (D-26).
 public enum AppSection: String, CaseIterable, Sendable, Hashable {
     case flows
     case devices
     case data
+    case dashboards
     case credentials
     case settings
 
@@ -21,6 +22,7 @@ public enum AppSection: String, CaseIterable, Sendable, Hashable {
         case .flows: "Flows"
         case .devices: "Devices"
         case .data: "Data"
+        case .dashboards: "Dashboards"
         case .credentials: "Credentials"
         case .settings: "Settings"
         }
@@ -32,6 +34,7 @@ public enum AppSection: String, CaseIterable, Sendable, Hashable {
         case .flows: "point.3.connected.trianglepath.dotted"
         case .devices: "lightbulb"
         case .data: "tablecells"
+        case .dashboards: "square.grid.2x2"
         case .credentials: "key"
         case .settings: "gearshape"
         }
@@ -110,6 +113,9 @@ public final class AppModel {
     @ObservationIgnored public let hostServices: any HostServices
     /// The palette's launcher (mode requests, the help sheet); one per model so ⌘K works without an open Flow.
     public let palette = PaletteLauncher()
+    /// The Dashboards section's model (D-63), made the first time the section shows and kept so its undo history and
+    /// pending saves survive section switches; the View menu's dashboard commands read it (`ShellMenuBindings`).
+    public internal(set) var dashboards: DashboardModel?
 
     public var sort: FlowSort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
@@ -145,6 +151,17 @@ public final class AppModel {
         static let theme = "ui.theme"
         static let sleepBannerDismissed = "ui.sleepBannerDismissed"
         static let openFlowID = "ui.openFlowID"
+    }
+
+    /// The Dashboards model, made with `make` (the runtime-backed one by default) on first use.
+    @discardableResult
+    public func dashboardModel(make: (() -> DashboardModel)? = nil) -> DashboardModel {
+        if let dashboards {
+            return dashboards
+        }
+        let made = make?() ?? DashboardModel.live(runtime: runtime)
+        dashboards = made
+        return made
     }
 
     public init(

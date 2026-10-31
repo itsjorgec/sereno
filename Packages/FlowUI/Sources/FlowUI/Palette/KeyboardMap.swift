@@ -49,6 +49,11 @@ public enum KeyboardMap {
             entry(.importFlow, "Import Flow"),
             entry(.exportFlow, "Export Flow"),
             entry(.settings, "Settings"),
+            entry(.dashboardsSection, "Show Dashboards"),
+            entry(.addPanel, "Add panel to the dashboard"),
+            entry(.toggleEditLayout, "Edit dashboard layout"),
+            entry(.refreshDashboard, "Refresh dashboard panels"),
+            plain("↑↓←→ / ⇧↑↓←→", "Move / resize selected panel one cell"),
             Entry(keys: "? / ⌘?", action: "Show this keyboard map", command: .keyboardShortcuts),
         ]
     }()

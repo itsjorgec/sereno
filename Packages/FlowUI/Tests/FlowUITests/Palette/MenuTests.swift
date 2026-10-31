@@ -14,6 +14,7 @@ struct MenuModelTests {
         (.findInFlow, "⌘F"), (.findAcrossFlows, "⌘⇧F"), (.rename, "⌘L"), (.duplicate, "⌘D"),
         (.zoomIn, "⌘+"), (.zoomOut, "⌘−"), (.fit, "⌘0"), (.actualSize, "⌘⇧0"), (.autoLayout, "⇧⌥L"),
         (.importFlow, "⌘⇧I"), (.exportFlow, "⌘⇧E"), (.settings, "⌘,"),
+        (.dashboardsSection, "⌘5"), (.addPanel, "⌘⌥N"), (.toggleEditLayout, "⌘⌥E"), (.refreshDashboard, "⌘⌥R"),
     ]
 
     @Test("every DESIGN §7 menu shortcut is carried by exactly one menu item", arguments: expected.map(\.1))
@@ -69,7 +70,9 @@ struct MenuModelTests {
     @Test("toggles are the View menu's checkmarks")
     func toggles() {
         let toggles = MenuCommand.allCases.filter(\.isToggle)
-        #expect(Set(toggles) == [.toggleGrid, .toggleSnap, .toggleMinimap, .themeSystem, .themeLight, .themeDark])
+        #expect(Set(toggles) == [
+            .toggleGrid, .toggleSnap, .toggleMinimap, .toggleEditLayout, .themeSystem, .themeLight, .themeDark,
+        ])
     }
 
     @Test("the help overlay lists every menu shortcut")
