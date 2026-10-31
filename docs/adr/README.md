@@ -62,3 +62,5 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0028 | Host services: launch at login, menu-bar mode, wake and sleep through one seam | Accepted | 2026-10-01 |
 | 0029 | Import with a mapping sheet; backup and diagnostics documents | Accepted | 2026-10-01 |
 | 0030 | Device event log: a built-in table of every HomeKit event | Accepted | 2026-10-30 |
+| 0031 | Dashboards: SQL panels on a 12-column grid, drawn with Swift Charts | Proposed | 2026-10-31 |
+| 0032 | Sensor history: capture Flow per capability, per-table retention, SQL rollups | Proposed | 2026-10-31 |
