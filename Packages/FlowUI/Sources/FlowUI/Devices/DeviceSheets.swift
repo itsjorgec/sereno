@@ -125,7 +125,9 @@ struct CreateFlowSheet: View {
                             draft.valueText = ""
                         }
                     ),
-                    items: draft.device.capabilities.map { PopupItem($0, title: DeviceLabels.name(of: $0)) },
+                    items: draft.device.capabilities.map {
+                        PopupItem($0, title: DeviceLabels.name(of: $0, on: draft.device))
+                    },
                     accessibilityLabel: "Capability"
                 )
             }

@@ -12,6 +12,12 @@ public enum DeviceLabels {
         capability.displayName
     }
 
+    /// The capability's name on one device: HomeKit's own name for an unmapped characteristic when the accessory
+    /// gives one (``Device/capabilityNames``, D-71), else ``name(of:)``.
+    public static func name(of capability: Capability, on device: Device) -> String {
+        device.displayName(of: capability)
+    }
+
     /// "garage_door" becomes "Garage door".
     public static func typeName(_ type: DeviceType) -> String {
         let words = type.rawValue.replacingOccurrences(of: "_", with: " ")

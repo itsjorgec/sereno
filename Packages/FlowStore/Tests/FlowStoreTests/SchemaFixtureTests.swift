@@ -22,13 +22,13 @@ struct SchemaFixtureTests {
         return queue
     }
 
-    @Test("a freshly migrated database matches the committed schema-v6.sql dump")
+    @Test("a freshly migrated database matches the committed schema-v7.sql dump")
     func schemaMatchesFixture() async throws {
         let database = try AppDatabase.inMemory()
         let dump = try await database.read { db in
             try SchemaMigrator.canonicalSchemaDump(db)
         }
-        #expect(try dump == (Self.fixture("schema-v6")), "Schema drifted from the fixture. If intended, update it.")
+        #expect(try dump == (Self.fixture("schema-v7")), "Schema drifted from the fixture. If intended, update it.")
     }
 
     @Test("a database migrated up to v001 still matches the frozen schema-v1.sql dump")
@@ -55,11 +55,11 @@ struct SchemaFixtureTests {
 
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 6)
+        #expect(try await database.schemaVersion() == 7)
         let dump = try await database.read { db in
             try SchemaMigrator.canonicalSchemaDump(db)
         }
-        #expect(try dump == (Self.fixture("schema-v6")))
+        #expect(try dump == (Self.fixture("schema-v7")))
 
         #expect(try await CredentialRepository(database: database).all().map(\.name) == ["legacy"])
         let execution = try await database.read { db -> [String?] in
@@ -90,8 +90,8 @@ struct SchemaFixtureTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 6)
-        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v6")))
+        #expect(try await database.schemaVersion() == 7)
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v7")))
         let record = try #require(await CredentialRepository(database: database).credential(named: "owm_key"))
         #expect(record.keychainRef == Data([1, 2]))
         #expect(record.kind == .custom)
@@ -160,7 +160,7 @@ struct SchemaFixtureTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 6)
+        #expect(try await database.schemaVersion() == 7)
         let tables = try await database.userTables.listTables()
         #expect(tables.map(\.name) == ["humidity"])
         #expect(tables.first?.rowCount == 1)
@@ -168,6 +168,35 @@ struct SchemaFixtureTests {
         #expect(try await database.userTables.retentionDays(table: "humidity") == nil)
         #expect(try await database.read { db in try String.fetchAll(db, sql: "SELECT name FROM flows") } == ["Morning"])
         #expect(try await DashboardRepository(database: database).list().isEmpty)
+    }
+
+    @Test("a database migrated up to v006 still matches the frozen schema-v6.sql dump")
+    func v6MatchesFrozenFixture() throws {
+        let queue = try Self.database(upTo: "v006_dashboards")
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v6")))
+    }
+
+    @Test("v006 → v007 keeps cached devices and defaults capability_names to {} (D-71)")
+    func upgradeFromV6() async throws {
+        let queue = try Self.database(upTo: "v006_dashboards")
+        try await queue.write { db in
+            try db.execute(sql: """
+            INSERT INTO devices_cache (id, backend, name, room, type, capabilities, last_seen, reachable, removed_at)
+            VALUES ('lamp', 'homekit', 'Desk lamp', 'Office', 'light', '["on_off"]', '2026-10-01T08:00:00.000Z', 1,
+                '2026-10-02T08:00:00.000Z')
+            """)
+        }
+        try SchemaMigrator.migrator.migrate(queue)
+        let database = AppDatabase(writer: queue)
+        #expect(try await database.schemaVersion() == 7)
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v7")))
+        let log = DeviceLogRepository(database: database)
+        let lamp = try #require(try await log.devices(includingRemoved: true).first)
+        #expect(lamp.name == "Desk lamp")
+        #expect(lamp.capabilities == ["on_off"])
+        #expect(lamp.capabilityNames.isEmpty)
+        #expect(lamp.removedAt != nil)
+        #expect(try await log.capabilityNames().isEmpty)
     }
 
     private static func fixtureDump(of queue: DatabaseQueue) throws -> String {

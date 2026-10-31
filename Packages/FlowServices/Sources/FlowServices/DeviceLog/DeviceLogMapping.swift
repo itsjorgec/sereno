@@ -29,7 +29,8 @@ public enum DeviceLogCapability {
 }
 
 extension DeviceCacheRow {
-    /// The cache row for a hub device: capabilities as a JSON array of capability slugs.
+    /// The cache row for a hub device: capabilities as a JSON array of capability slugs, and the backend's own
+    /// names for them (D-71), so a removed device's characteristics still read by name.
     init(_ device: Device) {
         self.init(
             id: device.id.rawValue,
@@ -38,6 +39,7 @@ extension DeviceCacheRow {
             room: device.room,
             type: device.type.rawValue,
             capabilities: .array(device.capabilities.map { .string($0.stringValue) }),
+            capabilityNames: device.capabilityNames,
             lastSeen: device.lastSeen,
             reachable: device.reachable
         )

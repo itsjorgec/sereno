@@ -105,6 +105,9 @@ public struct DeviceCacheRow: Sendable, Hashable {
     public var type: String
     /// The device's capabilities as the recorder encodes them; any JSON (default `[]`).
     public var capabilities: JSONValue
+    /// HomeKit's own names for the device's unmapped characteristics, keyed by capability slug
+    /// (`custom(<UUID>)`); empty when the accessory names none (v007, D-71).
+    public var capabilityNames: [String: String]
     public var lastSeen: Date?
     public var reachable: Bool
     /// When the device left the home; `nil` while it is present. Set by
@@ -118,6 +121,7 @@ public struct DeviceCacheRow: Sendable, Hashable {
         room: String? = nil,
         type: String,
         capabilities: JSONValue = .array([]),
+        capabilityNames: [String: String] = [:],
         lastSeen: Date? = nil,
         reachable: Bool = false,
         removedAt: Date? = nil
@@ -128,6 +132,7 @@ public struct DeviceCacheRow: Sendable, Hashable {
         self.room = room
         self.type = type
         self.capabilities = capabilities
+        self.capabilityNames = capabilityNames
         self.lastSeen = lastSeen
         self.reachable = reachable
         self.removedAt = removedAt
@@ -139,6 +144,11 @@ public struct DeviceCacheRow: Sendable, Hashable {
         guard let capabilities = JSONValue.fromDatabaseValue(capabilitiesText.databaseValue) else {
             throw FlowStoreError.invalidStoredValue(table: table, column: "capabilities", value: capabilitiesText)
         }
+        // Absent before v007 (a database read mid-migration, as the v005 tests do): no names.
+        let namesText = row["capability_names"] as String? ?? "{}"
+        guard let names = Self.decodeNames(namesText) else {
+            throw FlowStoreError.invalidStoredValue(table: table, column: "capability_names", value: namesText)
+        }
         try self.init(
             id: row["id"],
             backend: row["backend"],
@@ -146,9 +156,25 @@ public struct DeviceCacheRow: Sendable, Hashable {
             room: row["room"],
             type: row["type"],
             capabilities: capabilities,
+            capabilityNames: names,
             lastSeen: (row["last_seen"] as String?).map { try StoredValue.date($0, table, "last_seen") },
             reachable: row["reachable"],
             removedAt: (row["removed_at"] as String?).map { try StoredValue.date($0, table, "removed_at") }
         )
+    }
+}
+
+extension DeviceCacheRow {
+    /// `capabilityNames` as the JSON object text stored in `devices_cache.capability_names` (keys sorted).
+    var capabilityNamesText: String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(capabilityNames) else { return "{}" }
+        return String(bytes: data, encoding: .utf8) ?? "{}"
+    }
+
+    /// A stored `capability_names` value; `nil` unless it is a JSON object of strings.
+    static func decodeNames(_ text: String) -> [String: String]? {
+        try? JSONDecoder().decode([String: String].self, from: Data(text.utf8))
     }
 }

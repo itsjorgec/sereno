@@ -188,6 +188,68 @@ struct DeviceLogRepositoryTests {
         #expect(lamp.reachable)
     }
 
+    @Test("capability names round-trip through the cache; capabilityNames merges devices, present ones winning")
+    func capabilityNames() async throws {
+        let elevation = "custom(0000000D-0000-1000-8000-0026BB765291)"
+        let vendor = "custom(E863F10A-079E-48FF-8F27-9C2605A29F52)"
+        try await log.upsertDevices([
+            DeviceCacheRow(
+                id: "weather", backend: "homekit", name: "Weather", type: "sensor",
+                capabilityNames: [elevation: "Elevation", vendor: "Voltage"], lastSeen: instant(2)
+            ),
+            DeviceCacheRow(
+                id: "old", backend: "homekit", name: "Old sensor", type: "sensor",
+                capabilityNames: [vendor: "Old voltage", "custom(ABC)": "Retired"], lastSeen: instant(9)
+            ),
+            DeviceCacheRow(id: "plain", backend: "homekit", name: "Plain", type: "light"),
+        ])
+        let weather = try #require(try await log.devices().first { $0.id == "weather" })
+        #expect(weather.capabilityNames == [elevation: "Elevation", vendor: "Voltage"])
+        #expect(try await log.devices().first { $0.id == "plain" }?.capabilityNames == [:])
+        let stored = try await database.read { db in
+            try String.fetchOne(db, sql: "SELECT capability_names FROM devices_cache WHERE id = 'weather'")
+        }
+        let expected = #"{"custom(0000000D-0000-1000-8000-0026BB765291)":"Elevation","#
+            + #""custom(E863F10A-079E-48FF-8F27-9C2605A29F52)":"Voltage"}"#
+        #expect(stored == expected)
+
+        // Both present: the one seen most recently wins.
+        #expect(try await log.capabilityNames() == [
+            elevation: "Elevation",
+            vendor: "Old voltage",
+            "custom(ABC)": "Retired",
+        ])
+
+        // A removed device still contributes its names, but a present device's name wins over it.
+        try await log.markRemoved("old", at: instant(10))
+        #expect(try await log.capabilityNames() == [
+            elevation: "Elevation",
+            vendor: "Voltage",
+            "custom(ABC)": "Retired",
+        ])
+
+        // An upsert replaces the names.
+        try await log.upsertDevices([DeviceCacheRow(
+            id: "weather",
+            backend: "homekit",
+            name: "Weather",
+            type: "sensor"
+        )])
+        #expect(try await log.capabilityNames() == [vendor: "Old voltage", "custom(ABC)": "Retired"])
+    }
+
+    @Test("a capability_names value edited outside Sereno is reported, not trusted")
+    func invalidCapabilityNames() async throws {
+        try await database.write { db in
+            try db.execute(sql: """
+            INSERT INTO devices_cache (id, backend, name, type, capability_names)
+            VALUES ('d', 'homekit', 'D', 'light', '[1]')
+            """)
+        }
+        await #expect(throws: FlowStoreError.self) { try await log.devices() }
+        await #expect(throws: FlowStoreError.self) { try await log.capabilityNames() }
+    }
+
     @Test("setReachable updates reachable and last_seen of a cached device; an unknown id is a no-op")
     func setReachable() async throws {
         try await log.upsertDevices([

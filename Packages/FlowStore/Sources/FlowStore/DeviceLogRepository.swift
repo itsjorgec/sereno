@@ -182,17 +182,18 @@ public extension DeviceLogRepository {
         guard rows.isEmpty == false else { return }
         try await database.write { db in
             let statement = try db.makeStatement(sql: """
-            INSERT INTO devices_cache (id, backend, name, room, type, capabilities, last_seen, reachable, removed_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+            INSERT INTO devices_cache
+                (id, backend, name, room, type, capabilities, capability_names, last_seen, reachable, removed_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
             ON CONFLICT (id) DO UPDATE SET
                 backend = excluded.backend, name = excluded.name, room = excluded.room, type = excluded.type,
-                capabilities = excluded.capabilities,
+                capabilities = excluded.capabilities, capability_names = excluded.capability_names,
                 last_seen = COALESCE(excluded.last_seen, devices_cache.last_seen),
                 reachable = excluded.reachable, removed_at = NULL
             """)
             for row in rows {
                 try statement.execute(arguments: [
-                    row.id, row.backend, row.name, row.room, row.type, row.capabilities,
+                    row.id, row.backend, row.name, row.room, row.type, row.capabilities, row.capabilityNamesText,
                     row.lastSeen.map(StoreTimestamp.string(from:)), row.reachable,
                 ])
             }
@@ -231,6 +232,31 @@ public extension DeviceLogRepository {
             let filter = includingRemoved ? "" : "WHERE removed_at IS NULL"
             return try Row.fetchAll(db, sql: "SELECT * FROM devices_cache \(filter) ORDER BY name, id")
                 .map(DeviceCacheRow.init(row:))
+        }
+    }
+
+    /// HomeKit's characteristic names across every cached device, removed ones included, keyed by capability
+    /// slug (D-71). A slug two devices name differently keeps the name of the device present in the home, then
+    /// the one seen most recently. Callers holding live devices let those names win over this map.
+    func capabilityNames() async throws -> [String: String] {
+        try await database.read { db in
+            let rows = try Row.fetchAll(db, sql: """
+            SELECT capability_names FROM devices_cache WHERE capability_names <> '{}'
+            ORDER BY removed_at IS NULL, last_seen, id
+            """)
+            var names: [String: String] = [:]
+            for row in rows {
+                let text: String = row["capability_names"]
+                guard let decoded = DeviceCacheRow.decodeNames(text) else {
+                    throw FlowStoreError.invalidStoredValue(
+                        table: "devices_cache",
+                        column: "capability_names",
+                        value: text
+                    )
+                }
+                names.merge(decoded) { _, later in later }
+            }
+            return names
         }
     }
 }

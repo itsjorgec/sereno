@@ -385,8 +385,10 @@ stub in mockup 01.
   one section per device that carries non-standard characteristics ("Eve Energy · Living room", sorted by name,
   collapsed), and "Seen in the device log" for non-standard slugs no live device carries (collapsed). Rows are
   checklist rows; checking one excludes it at once, and the group's Save persists as before. A non-standard
-  characteristic reads "Apple characteristic 0D" for Apple's `0000XXXX-0000-1000-8000-0026BB765291` types and
-  "Vendor characteristic 1B1515F2" otherwise; names are never invented. The log's kind markers (`reachable`,
+  characteristic is labelled with HomeKit's own characteristic name when the accessory provides one ("Elevation",
+  the short type beside it in `textTertiary`, and in the chip tooltip), else the short type: "Apple characteristic
+  0D" for Apple's `0000XXXX-0000-1000-8000-0026BB765291` types and "Vendor characteristic 1B1515F2" otherwise;
+  names are never invented. The log's kind markers (`reachable`,
   `device`) are not capabilities and never appear.
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
   *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,

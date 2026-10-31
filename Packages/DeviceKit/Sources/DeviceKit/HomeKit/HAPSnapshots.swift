@@ -37,6 +37,9 @@ public struct HAPCharacteristicSnapshot: Sendable, Hashable {
     public var isReadable: Bool
     public var isWritable: Bool
     public var supportsNotification: Bool
+    /// The characteristic's own name (`HomeKitCharacteristicNaming.name(...)` over `localizedDescription` and
+    /// the metadata's manufacturer description); `nil` when it has none. Kept for unmapped (`custom`) ones (D-71).
+    public var name: String?
 
     public init(
         typeUUID: String,
@@ -44,7 +47,8 @@ public struct HAPCharacteristicSnapshot: Sendable, Hashable {
         metadata: HAPMetadata? = nil,
         isReadable: Bool = true,
         isWritable: Bool = false,
-        supportsNotification: Bool = true
+        supportsNotification: Bool = true,
+        name: String? = nil
     ) {
         self.typeUUID = typeUUID
         self.value = value
@@ -52,6 +56,7 @@ public struct HAPCharacteristicSnapshot: Sendable, Hashable {
         self.isReadable = isReadable
         self.isWritable = isWritable
         self.supportsNotification = supportsNotification
+        self.name = name
     }
 }
 

@@ -34,27 +34,42 @@ struct CapabilityRow: View {
                     .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXS))
                     .foregroundStyle(statusColor)
                     .padding(.leading, 118 + DesignTokens.Spacing.sp2)
-                    .accessibilityLabel("\(DeviceLabels.name(of: capability)): \(text)")
+                    .accessibilityLabel("\(DeviceLabels.name(of: capability, on: device)): \(text)")
             }
         }
         .padding(.vertical, DesignTokens.Spacing.sp1)
         .frame(minHeight: DesignTokens.Metrics.rowHeight + 2)
     }
 
-    /// Unmapped characteristics read "Unmapped" with their id underneath in monospace.
+    /// HomeKit's own name for an unmapped characteristic, when the accessory gives one (D-71).
+    private var homeKitName: String? {
+        capability.isVendor ? device.capabilityNames[capability.stringValue] : nil
+    }
+
+    /// Unmapped characteristics read HomeKit's name for them, or "Unmapped" when there is none, with their id
+    /// underneath in monospace.
     private var label: some View {
         VStack(alignment: .leading, spacing: 0) {
             if case let .custom(id) = capability {
-                Text("Unmapped")
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.warning)
+                Group {
+                    if let homeKitName {
+                        Text(homeKitName)
+                            .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    } else {
+                        Text("Unmapped")
+                            .foregroundStyle(DesignTokens.Colors.warning)
+                    }
+                }
+                .font(DesignTokens.Typography.subtitle)
+                .lineLimit(1)
+                .help(homeKitName.map { "\($0) · unmapped" } ?? "Unmapped")
                 Text(id)
                     .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXS).monospaced())
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             } else {
-                Text(DeviceLabels.name(of: capability))
+                Text(DeviceLabels.name(of: capability, on: device))
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
             }
@@ -69,7 +84,7 @@ struct CapabilityRow: View {
         switch capability.valueKind {
         case .boolean where editable:
             AccentSwitch(
-                DeviceLabels.name(of: capability),
+                DeviceLabels.name(of: capability, on: device),
                 isOn: Binding(
                     get: { current?.boolValue ?? false },
                     set: { write(.bool($0)) }
@@ -82,7 +97,7 @@ struct CapabilityRow: View {
                 range: Self.sliderRange(for: capability),
                 unit: unit,
                 disabled: verify.isBusy,
-                label: DeviceLabels.name(of: capability)
+                label: DeviceLabels.name(of: capability, on: device)
             ) { write(.number($0)) }
         case let .enumeration(values) where editable:
             SegmentedControl(
@@ -91,7 +106,7 @@ struct CapabilityRow: View {
                     set: { write(.string($0)) }
                 ),
                 options: Self.writableOptions(for: capability, values: values),
-                accessibilityLabel: DeviceLabels.name(of: capability),
+                accessibilityLabel: DeviceLabels.name(of: capability, on: device),
                 density: .dense
             ) { $0.prefix(1).uppercased() + $0.dropFirst() }
                 .disabled(verify.isBusy)

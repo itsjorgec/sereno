@@ -47,7 +47,11 @@
                 metadata: characteristic.metadata.map(metadata(of:)),
                 isReadable: properties.contains(HMCharacteristicPropertyReadable),
                 isWritable: properties.contains(HMCharacteristicPropertyWritable),
-                supportsNotification: properties.contains(HMCharacteristicPropertySupportsEventNotification)
+                supportsNotification: properties.contains(HMCharacteristicPropertySupportsEventNotification),
+                name: HomeKitCharacteristicNaming.name(
+                    localizedDescription: characteristic.localizedDescription,
+                    manufacturerDescription: characteristic.metadata?.manufacturerDescription
+                )
             )
         }
 
