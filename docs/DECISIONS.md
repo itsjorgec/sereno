@@ -72,5 +72,6 @@ Status: `Accepted` = approved by Jorge · `Proposed` = awaiting Jorge · `Supers
 | D-59 | 2026-10-30 | ⌘K palette rows for actions show the action's icon tile (ActionSymbols, same tile as the inspector header and tray card) at the leading edge instead of a colour dot; non-action rows unchanged | §5 | — | 9 | Proposed |
 | D-60 | 2026-10-30 | Inline labels (`LabeledRow`) are leading-aligned in the shared 96 pt label column everywhere: inspector forms, footer, Settings, Credentials, Import; stacked rows (D-48) unchanged. Jorge, from the Device Action inspector screenshot | §8 | — | 1 | Proposed |
 | D-61 | 2026-10-30 | The sleep banner states what the Mac will actually do: hidden when idle sleep is disabled on the current power source or Keep awake is on; otherwise "Your Mac sleeps after N min on <source>"; falls back to "Your Mac is allowed to sleep" when the bridge cannot read the settings | §10 | — | 1 | Proposed |
+| D-62 | 2026-10-31 | Device event log exclusions are picked from capability chips with display names, not typed | DESIGN §10 | — | phase 1 | Proposed |
 
 PRD text changes (approved edits to `docs/PRD.md`, not design decisions): §3 C3 note and C4 wording, 2026-09-19.

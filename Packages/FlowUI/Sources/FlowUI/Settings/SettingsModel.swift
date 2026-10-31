@@ -1,6 +1,7 @@
 // SettingsModel — the state and actions behind the five panes. Everything the runtime stores goes through the
 // `AppRuntime` calls 6.6 added; nothing here persists on its own.
 
+import DeviceKit
 import FlowEngine
 import FlowServices
 import FlowStore
@@ -230,7 +231,7 @@ final class SettingsModel {
 
     func saveDeviceLog() async throws {
         guard let database = await settingsDatabase() else { return }
-        guard let days = deviceLog.days, let bytes = deviceLog.maxBytes, let excluded = deviceLog.excluded else {
+        guard let days = deviceLog.days, let bytes = deviceLog.maxBytes else {
             return
         }
         try await database.setSetting(SettingsKey.deviceLogEnabled, to: .bool(deviceLog.enabled))
@@ -238,7 +239,7 @@ final class SettingsModel {
         try await database.setSetting(SettingsKey.deviceLogMaxBytes, to: .number(Double(bytes)))
         try await database.setSetting(
             SettingsKey.deviceLogExcludedCapabilities,
-            to: .array(excluded.map(JSONValue.string))
+            to: .array(deviceLog.excluded.map(JSONValue.string))
         )
         await deviceLogChanged()
     }
@@ -278,15 +279,16 @@ final class SettingsModel {
     }
 }
 
-/// Settings › Advanced › Device event log (ADR 0030 §6, D-57): the four `device_log.*` keys as text fields.
+/// Settings › Advanced › Device event log (ADR 0030 §6, D-57): the four `device_log.*` keys; exclusions are picked from
+/// capability chips (D-62).
 struct DeviceLogForm: Sendable, Hashable {
     static let bytesPerMegabyte = RetentionForm.bytesPerMegabyte
 
     var enabled = SettingsDefault.deviceLogEnabled
     var daysText = String(SettingsDefault.deviceLogRetentionDays)
     var megabytesText = String(SettingsDefault.deviceLogMaxBytes / bytesPerMegabyte)
-    /// Comma-separated capability slugs.
-    var excludedText = ""
+    /// Capability slugs never recorded: lower-cased, no duplicates, first-seen order (D-62).
+    private(set) var excluded: [String] = []
 
     init(
         enabled: Bool = SettingsDefault.deviceLogEnabled,
@@ -297,7 +299,10 @@ struct DeviceLogForm: Sendable, Hashable {
         self.enabled = enabled
         daysText = String(days)
         megabytesText = String(max(1, maxBytes / Self.bytesPerMegabyte))
-        excludedText = excluded.joined(separator: ", ")
+        self.excluded = []
+        for slug in excluded {
+            add(slug: slug)
+        }
     }
 
     private static func positive(_ text: String) -> Int? {
@@ -314,21 +319,40 @@ struct DeviceLogForm: Sendable, Hashable {
         return megabytes * Self.bytesPerMegabyte
     }
 
-    /// The slugs, trimmed, lower-cased, de-duplicated, in first-seen order; `nil` when one is not a slug.
-    var excluded: [String]? {
-        var seen: Set<String> = []
-        var result: [String] = []
-        for part in excludedText.split(separator: ",", omittingEmptySubsequences: true) {
-            let slug = part.trimmingCharacters(in: .whitespaces).lowercased()
-            guard !slug.isEmpty else { continue }
-            guard slug.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_" || $0 == "-") }) else {
-                return nil
-            }
-            if seen.insert(slug).inserted {
-                result.append(slug)
-            }
+    private static func normalised(_ slug: String) -> String {
+        let trimmed = slug.trimmingCharacters(in: .whitespaces)
+        // `custom(<id>)` ids are vendor-defined and may be case-sensitive; only standard slugs are lower-cased.
+        return trimmed.hasPrefix("custom(") ? trimmed : trimmed.lowercased()
+    }
+
+    private mutating func add(slug: String) {
+        let slug = Self.normalised(slug)
+        if !slug.isEmpty, !excluded.contains(slug) {
+            excluded.append(slug)
         }
-        return result
+    }
+
+    func isExcluded(_ capability: Capability) -> Bool {
+        excluded.contains(capability.stringValue)
+    }
+
+    mutating func toggle(_ capability: Capability) {
+        if isExcluded(capability) {
+            remove(slug: capability.stringValue)
+        } else {
+            add(slug: capability.stringValue)
+        }
+    }
+
+    mutating func remove(slug: String) {
+        let slug = Self.normalised(slug)
+        excluded.removeAll { $0 == slug }
+    }
+
+    /// Saved slugs that are not a standard capability (vendor `custom(…)` ids, slugs typed under the old UI).
+    var extraExcluded: [String] {
+        let standard = Set(Capability.standard.map(\.stringValue))
+        return excluded.filter { !standard.contains($0) }
     }
 
     var daysMessage: String? {
@@ -339,11 +363,7 @@ struct DeviceLogForm: Sendable, Hashable {
         maxBytes == nil ? "Enter a whole number of megabytes, 1 or more." : nil
     }
 
-    var excludedMessage: String? {
-        excluded == nil ? "Use capability names such as power, separated by commas." : nil
-    }
-
     var isValid: Bool {
-        days != nil && maxBytes != nil && excluded != nil
+        days != nil && maxBytes != nil
     }
 }

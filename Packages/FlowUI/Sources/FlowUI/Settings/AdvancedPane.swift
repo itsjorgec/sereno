@@ -1,5 +1,6 @@
 // AdvancedPane — retention, concurrency and the slice-7 export rows (DESIGN §10).
 
+import DeviceKit
 import SwiftUI
 
 struct AdvancedPane: View {
@@ -42,11 +43,24 @@ struct AdvancedPane: View {
                 LabeledRow("Size cap", message: settings.deviceLog.megabytesMessage.map { .error($0) }) {
                     unitField("Device log size cap", text: $settings.deviceLog.megabytesText, unit: "MB")
                 }
-                LabeledRow("Excluded capabilities", message: settings.deviceLog.excludedMessage.map { .error($0) }) {
-                    TextFieldControl("Excluded capabilities", text: $settings.deviceLog.excludedText)
+                LabeledRow("Excluded capabilities") {
+                    ChipRow {
+                        ForEach(Capability.standard, id: \.stringValue) { capability in
+                            ToggleChip(
+                                capability.displayName,
+                                isOn: settings.deviceLog.isExcluded(capability)
+                            ) { settings.deviceLog.toggle(capability) }
+                        }
+                        ForEach(settings.deviceLog.extraExcluded, id: \.self) { slug in
+                            ToggleChip(Capability(string: slug)?.displayName ?? slug, isOn: true) {
+                                settings.deviceLog.remove(slug: slug)
+                            }
+                        }
+                    }
                 }
                 SettingsNote(
-                    text: "Capabilities never recorded, for chatty meters, e.g. power. Saved with the button below."
+                    text: "Events from these capabilities are never recorded. "
+                        + "Useful for chatty meters such as power state."
                 )
             }
             SettingsGroup(title: "Engine") {

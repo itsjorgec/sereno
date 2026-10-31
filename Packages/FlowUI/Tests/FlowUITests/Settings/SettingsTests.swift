@@ -329,14 +329,29 @@ struct DeviceLogFormTests {
         #expect(form.days == nil)
     }
 
-    @Test func excludedCapabilitiesAreNormalisedAndValidated() {
+    @Test func togglingAddsAndRemovesInFirstSeenOrder() {
         var form = DeviceLogForm()
-        form.excludedText = " Power, energy ,,power,color_temperature "
-        #expect(form.excluded == ["power", "energy", "color_temperature"])
-        form.excludedText = "power; energy"
-        #expect(form.excluded == nil)
-        #expect(form.excludedMessage != nil)
-        #expect(!form.isValid)
+        form.toggle(.powerState)
+        form.toggle(.onOff)
+        #expect(form.excluded == ["power_state", "on_off"])
+        #expect(form.isExcluded(.powerState) && form.isExcluded(.onOff) && !form.isExcluded(.battery))
+        form.toggle(.powerState)
+        #expect(form.excluded == ["on_off"])
+    }
+
+    @Test func initNormalisesAndDeduplicates() {
+        let form = DeviceLogForm(excluded: [" Power_State ", "on_off", "power_state", ""])
+        #expect(form.excluded == ["power_state", "on_off"])
+    }
+
+    @Test func nonStandardSlugsArePreservedAndRemovable() {
+        var form = DeviceLogForm(excluded: ["on_off", "custom(ABC123)", "power"])
+        #expect(form.extraExcluded == ["custom(ABC123)", "power"])
+        form.toggle(.battery)
+        form.remove(slug: "custom(ABC123)")
+        #expect(form.excluded == ["on_off", "power", "battery"])
+        #expect(form.extraExcluded == ["power"])
+        #expect(form.isValid)
     }
 }
 
@@ -351,21 +366,27 @@ struct DeviceLogSettingsRoundTripTests {
         model.deviceLog.enabled = false
         model.deviceLog.daysText = "14"
         model.deviceLog.megabytesText = "64"
-        model.deviceLog.excludedText = "power, energy"
+        model.deviceLog.toggle(.powerState)
+        model.deviceLog.toggle(.onOff)
+        model.deviceLog.remove(slug: "on_off")
+        model.deviceLog.toggle(.custom("abc"))
         try await model.saveDeviceLog()
 
         #expect(try await database.deviceLogEnabled() == false)
         #expect(try await database.deviceLogRetentionDays() == 14)
         #expect(try await database.deviceLogMaxBytes() == 64 * 1_048_576)
-        #expect(try await database.deviceLogExcludedCapabilities() == ["power", "energy"])
-        #expect(try await database.setting("device_log.excluded_capabilities") == .array(["power", "energy"]))
+        #expect(try await database.deviceLogExcludedCapabilities() == ["power_state", "custom(abc)"])
+        #expect(try await database.setting("device_log.excluded_capabilities") == .array([
+            "power_state",
+            "custom(abc)",
+        ]))
 
         let reloaded = SettingsModel(runtime: ShellPreview.runtime(), database: database)
         await reloaded.loadDeviceLog()
         #expect(reloaded.deviceLog.enabled == false)
         #expect(reloaded.deviceLog.daysText == "14")
         #expect(reloaded.deviceLog.megabytesText == "64")
-        #expect(reloaded.deviceLog.excludedText == "power, energy")
+        #expect(reloaded.deviceLog.excluded == ["power_state", "custom(abc)"])
     }
 
     @Test func saveTellsTheRecorderToReload() async throws {
