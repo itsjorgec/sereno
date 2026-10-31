@@ -6,8 +6,10 @@
 > merged the same day with an end-to-end run on Jorge's Home. Slice 6 (the UI) merged 2026-10-01 after three hands-on
 > rounds (this file, "Phase 1 — slice 6"; ADR 0027; ADR 0015 follow-up). **Slice 7b (polish) merged 2026-10-02**, hands-on items 1–6 passed 2026-10-29 (this file, "Phase 1 — slice 7b"; D-43 to D-47). **Slice 7c (hands-on fixes) merged 2026-10-29 and closed 2026-10-30** (this file, "Phase 1 — slice 7c"; D-43 to D-56 Accepted; leftovers in slice 7d). **Slice 8a (device event log) merged 2026-10-30, closed 2026-10-31** (this file, "Phase 1 — slice 8a"; ADR 0030; D-57 to D-61 Accepted; D-62 Proposed). **Slice 7d (hands-on fixes II) merged 2026-10-30, closed 2026-10-31** (this file, "Phase 1 — slice 7d"; D-58 to D-61 Accepted; open items below it). **Slice 7 merged 2026-10-02** (this file,
 > "Phase 1 — slice 7"; ADR 0028 host services / always-on, ADR 0029 import + backup + diagnostics documents; D-39 to
-> D-42 accepted after Jorge's hands-on pass; 1 513 tests). Slice 8 (dogfood) planning starts in parallel once Jorge describes his sensor → Lambda →
-> Drive pipeline. Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
+> D-42 accepted after Jorge's hands-on pass; 1 513 tests).
+> **Slice 8 (dashboards and the humidity dogfood) was designed 2026-10-31** (this file, "Phase 1 — slice 8";
+> ADR 0031, ADR 0032; D-63 to D-70 proposed), awaiting Jorge's go.
+> Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
@@ -519,6 +521,145 @@ not launch the app. Started and merged 2026-10-30 (see "Decisions needed from Jo
   awaiting owner go.
 - Resolved 2026-10-30 (7d.6, D-60): Jorge chose leading-aligned inline labels app-wide; `LabeledRow` now matches
   the footer.
+
+## Phase 1 — slice 8: dashboards and humidity dogfood (designed 2026-10-31)
+
+ADR 0031 (dashboards) and ADR 0032 (sensor history), both Proposed; D-63 to D-69 proposed below, to be appended
+to `docs/DECISIONS.md` and written into DESIGN §14 (new) and §10 by task 8.10 after this design merges. Shared
+rules as in slice 7c: agents never launch the app; the owner's Home and database are real. Wave 1 is the agreed MVP
+(≈ 2 orchestrated days); wave 2 is the Grafana-like layer (≈ 2–3 days). File lists are exclusive per task; the
+long ones are spelled out under "Exclusive file lists". Nothing starts before Jorge accepts the two ADRs and the
+PRD edits listed in ADR 0031.
+
+### Wave 1 — MVP
+
+| id | task | files (exclusive) | owner model | status |
+|---|---|---|---|---|
+| 8.1 | Model and grid math: `Dashboard`, `Panel`, `GridLayout`, tests (ADR 0031 §1) | list A | Opus | ⏸ |
+| 8.2 | Store: migration v006, `DashboardRepository`, table retention, `tablesRead`, deadline | list B | Opus | ⏸ |
+| 8.3 | Format: `DashboardDocument`, `DashboardValidator`, tests (ADR 0031 §2) | list C | Sonnet | ⏸ |
+| 8.4 | Runtime seam: `AppRuntime+Dashboards`, user-table retention in `pruneAll()` | list D | Opus | ⏸ |
+| 8.5 | Section shell: `AppSection.dashboards`, sidebar row, breadcrumb, toolbar, undo (D-63) | list E | Opus | ⏸ |
+| 8.6 | Grid view: drag, resize, keyboard, float-up preview, metrics tokens (D-64) | list F | Opus | ⏸ |
+| 8.7 | Panels: runner, `PanelData`, `ChartBucketer`, stat/table/bar/line, refresh (D-65, D-67) | list G | Opus | ⏸ |
+| 8.8 | Panel editor sheet: title, SQL + autocomplete, preview, refresh, options (D-66) | list H | Sonnet | ⏸ |
+| 8.9 | Data tab Retention… per table, overview column, Prune now text (D-68, ADR 0032 §3) | list I | Sonnet | ⏸ |
+| 8.10 | Device Event `device_id: "any"`: config, source, picker, subtitle, tests (ADR 0032 §2) | list J | Opus | ⏸ |
+| 8.11 | Sample Flow, Fixtures README, DESIGN §14/§10, D rows, CHANGELOG, approved PRD edits | list K | Sonnet | ⏸ |
+| 8.12 | Integration: merge `--no-ff`, swiftformat, Charts import rule, CI, signed build, security | — | Fable | ⏸ |
+
+### Wave 2 — Grafana-like
+
+| id | task | files (exclusive) | owner model | status |
+|---|---|---|---|---|
+| 8.13 | Time range: presets + custom, `:from`/`:to`/`:bucket_seconds` by name, picker (D-70) | list L | Opus | ⏸ |
+| 8.14 | Stat thresholds and colours, units and decimals, gauge | list G | Opus | ⏸ |
+| 8.15 | Series by column, legend, hover values, SQL-side bucketing | list G | Opus | ⏸ |
+| 8.16 | Multiple dashboards: list popup, New, Rename, Duplicate, Delete; panel duplicate | list E | Sonnet | ⏸ |
+| 8.17 | Import/export: menu items, import sheet accepts `sereno.dashboard`, backup carries it | list M | Sonnet | ⏸ |
+| 8.18 | Store-write refresh: Store `executionFinished` reloads panels reading that table | lists G, D | Opus | ⏸ |
+| 8.19 | "New Flow from sample…" in the palette and the Flows empty state (D-69) | list N | Sonnet | ⏸ |
+| 8.20 | Docs close: ADRs and D rows → Accepted after hands-on, CHANGELOG, README | docs | Sonnet | ⏸ |
+
+### Exclusive file lists
+
+- **A** (8.1): `Packages/FlowEngine/Sources/FlowEngine/Dashboard/*` (new),
+  `Packages/FlowEngine/Tests/FlowEngineTests/Dashboard*`.
+- **B** (8.2): `Packages/FlowStore/Sources/FlowStore/Migrations/{Migrator,V006Dashboards}.swift`,
+  `Packages/FlowStore/Sources/FlowStore/{DashboardRepository,UserTables+Retention}.swift` (new),
+  `Packages/FlowStore/Sources/FlowStore/Records/DashboardRecord.swift` (new),
+  `Packages/FlowStore/Sources/FlowStore/UserTables+Query.swift` (`tablesRead`, `deadline:` only),
+  `Packages/FlowStore/Tests/FlowStoreTests/Fixtures/schema-v6.sql`,
+  `Packages/FlowStore/Tests/FlowStoreTests/{SchemaFixtureTests,MigrationTests,AppDatabaseTests}.swift`,
+  `Packages/FlowStore/Tests/FlowStoreTests/{Dashboard*,UserTablesRetention*}.swift`.
+- **C** (8.3): `Packages/FlowFormat/Sources/FlowFormat/{DashboardDocument,DashboardValidator}.swift` (new),
+  `Packages/FlowFormat/Tests/FlowFormatTests/Dashboard*.swift`.
+- **D** (8.4, 8.18): `Packages/FlowServices/Sources/FlowServices/Runtime/AppRuntime+Dashboards.swift` (new),
+  `AppRuntime+UIData.swift` (`pruneAll()` and `RetentionResult` only),
+  `Packages/FlowServices/Tests/FlowServicesTests/Runtime/Dashboard*`.
+  `AppRuntime.swift` is not touched: the device-log flush signal task owns it.
+- **E** (8.5, 8.16): `Packages/FlowUI/Sources/FlowUI/App/AppModel.swift` (`AppSection` only), `Shell/SidebarView.swift`
+  (row only), `Palette/{MenuCommand,ShellMenuBindings,KeyboardMap}.swift` (dashboard commands only),
+  `Packages/FlowUI/Sources/FlowUI/Dashboards/{DashboardsView,DashboardModel,DashboardDocument,DashboardToolbar}.swift`
+  (new), `Packages/FlowUI/Tests/FlowUITests/Dashboards/Dashboard{Model,Document}Tests.swift`.
+- **F** (8.6): `Packages/FlowUI/Sources/FlowUI/Dashboards/Grid/*` (new), `Theme/DesignTokens.swift`
+  (`dashboardRowHeight`, `dashboardEditorWidth` only), `Tests/FlowUITests/DesignTokensTests.swift`,
+  `Tests/FlowUITests/Dashboards/Grid*`.
+- **G** (8.7, 8.14, 8.15, 8.18): `Packages/FlowUI/Sources/FlowUI/Dashboards/Panels/*` (new; the only files that
+  `import Charts`), `Tests/FlowUITests/Dashboards/Panel*`, `Tests/FlowUITests/Dashboards/ChartBucketerTests.swift`.
+- **H** (8.8): `Packages/FlowUI/Sources/FlowUI/Dashboards/Editor/*` (new), `Tests/FlowUITests/Dashboards/PanelEditor*`.
+  Reuses `Data/{SQLEditor,SQLAutocomplete,DataGrid}.swift` without editing them.
+- **I** (8.9): `Packages/FlowUI/Sources/FlowUI/Data/{DataOverviewView,DataTableView,DataSheets,DataModel}.swift`,
+  `Settings/AdvancedPane.swift` (Prune now text only), `Tests/FlowUITests/Data/Retention*`.
+- **J** (8.10): `Packages/FlowEngine/Sources/FlowEngine/Config/DeviceEventConfig.swift`,
+  `Packages/DeviceKit/Sources/DeviceKit/Triggers/{DeviceEventSource,DeviceTriggerRegistration}.swift`,
+  `Packages/FlowUI/Sources/FlowUI/Inspector/ActionSchemas.swift`, `Controls/Fields/PickerFields.swift`
+  ("Any device" row), `Canvas/CanvasSubtitles.swift`, the matching tests in FlowEngine, DeviceKit and FlowUI.
+- **K** (8.11): `Fixtures/samples/humidity-history.flow.json` (new), `Fixtures/README.md`, `docs/DESIGN.md` (§14 new,
+  §10 Retention…), `docs/DECISIONS.md` (D-63 to D-70), `docs/CLAUDE.md` (D counter), `CHANGELOG.md`, `README.md`,
+  `docs/PRD.md` (only the edits Jorge approves from ADR 0031).
+- **L** (8.13): `FlowEngine/Dashboard/TimeRange.swift` (new), `UserTables+Query.swift` (named binding only),
+  `Dashboards/DashboardToolbar.swift`, `Dashboards/TimeRangePicker.swift` (new), tests.
+- **M** (8.17): `Packages/FlowFormat/Sources/FlowFormat/BackupDocument.swift`, `FlowUI/Import/*`,
+  `FlowServices/Runtime/AppRuntime+{Export,Import}.swift`, `App/Sereno/MenuBar.swift`, tests.
+- **N** (8.19): `FlowUI/Palette/PaletteActions.swift`, `FlowUI/Shell/AppShellView.swift` (empty state only),
+  `FlowUI/Resources/Samples/*`,
+  tests.
+
+### Proposed decision rows (to append to `docs/DECISIONS.md`; spec text goes to DESIGN §14 unless noted)
+
+- **D-63** (2026-10-31) Dashboards is a top-level sidebar section after Data (`AppSection.dashboards`); the main
+  area shows `Dashboards › <name> ▾` like the Data tab breadcrumb; toolbar: Add panel…, Edit layout (toggle),
+  Refresh; the empty state offers "Add panel…" and, when a `user_humidity` table or humidity events exist, "Add
+  humidity panels" with the three ADR 0032 queries. Wave 1 has one dashboard, "Home" (`home`). Spec §14. Proposed.
+- **D-64** (2026-10-31) Dashboard grid: 12 columns, row height `dashboard.rowH` 60 pt, gutter `sp.3`, panel minimum
+  2×2, default 6×4, panels float up to fill gaps; in Edit layout the header grip drags (ghost at the target cell,
+  live preview) and a bottom-right `ResizeHandle` resizes in column/row steps; arrows move and ⇧-arrows resize the
+  selected panel by one cell, ↩ opens its editor, ⌫ deletes after a confirm sheet; one undo entry per drop or
+  resize. Spec §14. Proposed.
+- **D-65** (2026-10-31) Panel card: `surfaceRaised`, `r.panel`, `border` hairline; header with title (`fs.md`
+  medium, "Untitled panel" when empty), a drag grip in edit mode and a menu (Edit…, Duplicate, Delete…); body is
+  the visualization; footer `fs.sm` `textSecondary` with "Updated 12 s ago · 240 rows", a `warning` "Truncated at
+  1000 rows" chip when `isTruncated`, and inline states: loading, "No rows", the SQL error with its offset, "Took
+  longer than 2 s". Spec §14. Proposed.
+- **D-66** (2026-10-31) Panel editor is a sheet of `dashboard.editorW` 720 pt: Title; Visualization (segmented
+  stat · table · bar · line); SQL in `SQLEditor` with the Data tab autocomplete, ⌘↩ previews; a preview of the
+  chosen visualization; Refresh popup (Manual · 5 s · 30 s · 1 min · 5 min · 15 min · 1 h); per-visualization
+  options (stat: unit, decimals; bar: x, y; line: x, series) defaulting from the result's column types; footer
+  Cancel / Save. Labels follow D-47 and D-60. Spec §14. Proposed.
+- **D-67** (2026-10-31) Chart colours are existing tokens, in series order `accent`, `cat.device`, `cat.trigger`,
+  `cat.logic`, `cat.io`, `cat.data`, repeating with reduced opacity after six; axes and grid lines `border`;
+  stat values `textPrimary` (thresholds colour them in wave 2); no new colorsets. Spec §2.4 note and §14.
+  Proposed.
+- **D-68** (2026-10-31) Every user table has a retention: the Data tab table header menu and overview context menu
+  gain "Retention…" (Keep forever (default) · 30 · 90 · 365 days · custom); the overview shows a Retention column;
+  Settings › Advanced "Prune now" says it prunes runs, the device log and user tables. Spec §10. Proposed.
+- **D-69** (2026-10-31) Sample Flows: `Fixtures/samples/` holds importable samples, first `humidity-history`; wave
+  2 offers them from the Flows empty state and a ⌘K "New Flow from sample…" command; imported samples stay
+  disabled until the user enables them (ADR 0029 §1). Spec §10 Flows list. Proposed.
+- **D-70** (2026-10-31, wave 2) Time range: a toolbar picker (Last 1 h · 6 h · 24 h · 7 d · 30 d · Custom…)
+  stored per dashboard, bound into panels as `:from` and `:to`; panels that do not use them show a `textTertiary`
+  "no time range" marker in the footer. Spec §14. Proposed.
+
+### Hands-on checklist for Jorge (after wave 1)
+
+1. Sidebar shows Dashboards after Data; selecting it opens "Home" with the empty state; "Add humidity panels"
+   creates three panels (stat, bar, line) that render over `builtin_device_events` before any Flow exists.
+2. File › Import… `Fixtures/samples/humidity-history.flow.json` imports without a mapping sheet (trigger is "Any
+   device" + Humidity), enable it, breathe on a sensor: a `humidity` row appears in Data within ~2 s.
+3. Panel editor: change the stat panel's SQL to the `user_humidity` version from ADR 0032, ⌘↩ previews, Save; a
+   deliberate `UPDATE` is refused with the read-only message; a query on `flows` is refused by the allowlist.
+4. Edit layout: drag the line panel below the others, resize it to full width; ⌘Z undoes both; quit and relaunch,
+   the layout persists.
+5. Keyboard: select a panel, arrows move it, ⇧→ widens it, ↩ opens the editor, ⎋ closes it, ⌫ asks before
+   deleting.
+6. Refresh: a panel on the device log updates within ~2 s of a sensor change without touching Refresh; a 30 s
+   refresh panel shows "Updated … ago" counting.
+7. Data › humidity › Retention… set to 365 days; Settings › Advanced › Prune now reports runs, log and user
+   tables.
+8. Theme switch light/dark: chart colours, axes and the stat text stay legible (D-67); Reduce Motion: no animated
+   chart transitions.
+9. Settings › Advanced › Export everything… still succeeds (dashboards join the backup in wave 2).
 
 ### Open items surfaced in slice 7d
 
