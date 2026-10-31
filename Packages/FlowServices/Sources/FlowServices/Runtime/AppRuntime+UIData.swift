@@ -9,10 +9,18 @@ import Foundation
 public struct RetentionResult: Sendable, Hashable {
     public var runs: PruneResult
     public var deviceLog: DeviceLogPruneResult
+    /// User-facing table name → rows deleted, for every user table with a retention (ADR 0032 §3, D-68).
+    public var userTables: [String: Int]
 
-    public init(runs: PruneResult, deviceLog: DeviceLogPruneResult) {
+    public init(runs: PruneResult, deviceLog: DeviceLogPruneResult, userTables: [String: Int] = [:]) {
         self.runs = runs
         self.deviceLog = deviceLog
+        self.userTables = userTables
+    }
+
+    /// Rows deleted across every user table.
+    public var userTableRowsDeleted: Int {
+        userTables.values.reduce(0, +)
     }
 }
 
@@ -102,7 +110,13 @@ public extension AppRuntime {
         let deleted = deviceLog.rowsDeleted
         Self.logger.notice("device log pruned rows=\(deleted, privacy: .public)")
         await system.recorder.didPrune(rows: deleted)
-        return RetentionResult(runs: runs, deviceLog: deviceLog)
+        let userTables = try await UserTables(database: system.database).applyRetention(now: now)
+        let tableCount = userTables.count
+        let tableRows = userTables.values.reduce(0, +)
+        Self.logger.notice(
+            "user tables pruned tables=\(tableCount, privacy: .public) rows=\(tableRows, privacy: .public)"
+        )
+        return RetentionResult(runs: runs, deviceLog: deviceLog, userTables: userTables)
     }
 
     /// Bytes of stored run payloads, for the size readout (Settings › Advanced).

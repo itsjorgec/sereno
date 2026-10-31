@@ -28,6 +28,7 @@ struct AdvancedPane: View {
                 LabeledRow("") {
                     Button("Prune now") { Task { await settings.pruneNow() } }
                         .buttonStyle(SecondaryButtonStyle())
+                        .help("Prunes runs, the device log and user tables by their retention settings.")
                 }
                 if let note = settings.pruneNote {
                     SettingsNote(text: note)
