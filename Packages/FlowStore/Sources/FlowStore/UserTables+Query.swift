@@ -575,12 +575,18 @@ public struct QueryResult: Sendable, Hashable {
     public let isTruncated: Bool
     /// Preparation plus stepping, as measured around the read.
     public let duration: Duration
+    /// What the statement reads, from the region the allowlist checks: `user_*` names, and for the built-in view
+    /// `builtin_device_events` plus `device_state_log` and `devices_cache` (ADR 0031 §3, §6).
+    public let tablesRead: Set<String>
 
-    public init(columns: [Column], rows: [[JSONValue]], isTruncated: Bool, duration: Duration) {
+    public init(
+        columns: [Column], rows: [[JSONValue]], isTruncated: Bool, duration: Duration, tablesRead: Set<String> = []
+    ) {
         self.columns = columns
         self.rows = rows
         self.isTruncated = isTruncated
         self.duration = duration
+        self.tablesRead = tablesRead
     }
 }
 
@@ -597,6 +603,8 @@ public struct QueryError: Error, Sendable, Hashable, CustomStringConvertible {
         case forbiddenTable(String)
         /// SQLite rejected or failed the statement.
         case sqlite
+        /// Interrupted past the deadline of ``UserTables/query(sql:arguments:limit:deadline:)`` (ADR 0031 §3).
+        case timedOut(Duration)
     }
 
     public let kind: Kind
@@ -659,9 +667,9 @@ extension UserTables {
     ]
 
     static func query(
-        sql: String, arguments: [QueryArgument] = [], limit: Int, db: Database
+        sql: String, arguments: [QueryArgument] = [], limit: Int, deadline: Duration? = nil, db: Database
     ) throws -> QueryResult {
-        let start = ContinuousClock.now
+        let (start, bound) = (ContinuousClock.now, deadline.map(QueryDeadline.init))
         let keyword = leadingKeyword(of: sql)
         guard let keyword else { throw QueryError(kind: .empty, message: "Type a SELECT query.") }
         guard keyword == "SELECT" || keyword == "WITH" else {
@@ -679,7 +687,7 @@ extension UserTables {
         guard statement.isReadonly else {
             throw QueryError(kind: .notReadOnly, message: "Only read-only SELECT queries can run here.")
         }
-        try checkTables(read: statement.databaseRegion, db: db)
+        let tablesRead = try checkTables(read: statement.databaseRegion, db: db)
         do {
             try statement.setArguments(StatementArguments(arguments.map(\.databaseValue)))
         } catch {
@@ -688,13 +696,15 @@ extension UserTables {
         var rows: [[JSONValue]] = []
         var truncated = false
         do {
-            let cursor = try Row.fetchCursor(statement)
-            while let row = try cursor.next() {
-                guard rows.count < limit else {
-                    truncated = true
-                    break
+            try QueryDeadline.run(bound, db: db) {
+                let cursor = try Row.fetchCursor(statement)
+                while let row = try cursor.next() {
+                    guard rows.count < limit else {
+                        truncated = true
+                        break
+                    }
+                    rows.append(row.databaseValues.map { queryValue($0) })
                 }
-                rows.append(row.databaseValues.map { queryValue($0) })
             }
         } catch let error as DatabaseError {
             throw sqliteError(error, db: db)
@@ -703,22 +713,25 @@ extension UserTables {
             QueryResult.Column(name: name, type: inferredType(rows.lazy.map { $0[index] }))
         }
         return QueryResult(
-            columns: columns, rows: rows, isTruncated: truncated, duration: ContinuousClock.now - start
+            columns: columns, rows: rows, isTruncated: truncated, duration: ContinuousClock.now - start,
+            tablesRead: tablesRead
         )
     }
 
     /// Refuses a statement that reads any table other than a `user_*` one or the tables behind a built-in view.
     ///
-    /// GRDB's `DatabaseRegion` reports the tables a view reads, never the view, so the allowlist names the two
-    /// tables behind `builtin_device_events` (D-57) as well as the views themselves.
-    static func checkTables(read region: DatabaseRegion, db: Database) throws {
+    /// GRDB's `DatabaseRegion` reports a view and the tables it reads, so the allowlist names the two tables
+    /// behind `builtin_device_events` (D-57) as well as the views. Returns the admitted names the region reads
+    /// (``QueryResult/tablesRead``), probed per schema table since `DatabaseRegion` has no public table list.
+    static func checkTables(read region: DatabaseRegion, db: Database) throws -> Set<String> {
         guard !region.isFullDatabase else {
             throw QueryError(kind: .forbiddenTable("*"), message: forbiddenTableMessage)
         }
         let admitted = Set(builtinViews + builtinViewTables)
-        let engineTables = try String.fetchAll(db, sql: """
-        SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'user\\_%' ESCAPE '\\'
-        """).filter { !admitted.contains($0) }
+        let schema = try Row.fetchAll(db, sql: """
+        SELECT name, name LIKE 'user\\_%' ESCAPE '\\' AS is_user FROM sqlite_master WHERE type IN ('table', 'view')
+        """).map { (name: $0["name"] as String, isUser: $0["is_user"] as Bool) }
+        let engineTables = schema.filter { !$0.isUser && !admitted.contains($0.name) }.map(\.name)
         for name in engineTables + forbiddenFunctionTables
             where region.isModified(byEventsOfKind: .delete(tableName: name))
         {
@@ -727,6 +740,7 @@ extension UserTables {
                 message: "\(Self.forbiddenTableMessage.dropLast()); “\(name)” is not one."
             )
         }
+        return Set(schema.map(\.name).filter { region.isModified(byEventsOfKind: .delete(tableName: $0)) })
     }
 
     static let forbiddenTableMessage = "Queries can read only user tables (user_*) and the built-in views."
