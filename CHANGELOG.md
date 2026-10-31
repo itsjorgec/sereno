@@ -8,6 +8,18 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — slice 8 wave 1 (2026-10-31)
+
+- Dashboards section (⌘5, D-63 to D-67): a "Home" dashboard of panels, each a read-only SQL query drawn as a stat,
+  table, bar or line chart (Swift Charts). Edit layout (⌘⌥E) drags and resizes on a 12-column grid with keyboard
+  moves and undo (D-64); the panel editor sheet previews the query with ⌘↩ (D-66); panels refresh on a timer, on
+  Refresh (⌘⌥R) and when the device event log flushes; queries stop after 2 s.
+- Per-table retention for user tables: "Retention…" in the Data tab, a Retention column, applied at launch and by
+  Prune now (D-68). Migration `v006_dashboards`.
+- `sereno.dashboard` document (`DashboardDocument`, `DashboardValidator`); not yet in the menu or the backup.
+- `scripts/check-imports.sh` allows `import Charts` only in `FlowUI`.
+- D-63 to D-70 are Proposed.
+
 ### Added — slices 7d/8a close (2026-10-31)
 
 - Settings › Advanced: device event log exclusions are picked from capability chips with display names (D-62).

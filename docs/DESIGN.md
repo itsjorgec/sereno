@@ -51,7 +51,7 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 | `inspector.w` | 380 (default; user-resizable) | `drawer.h` | 260 |
 | `minimap.w` × `minimap.h` | 180 × 120 | `row.h` | 28 (inspector and source-list rows) |
 | `detailPanel.w` | 380 | `sheet.w` | 440 |
-| `settingsNav.w` | 190 | | |
+| `settingsNav.w` | 190 | `dashboard.rowH` / `dashboard.editorW` | 60 / 720 (§14) |
 
 Pane limits (PRD §11.1 "all panes remember size per window"): sidebar 200–360 pt, inspector 300–560 pt, runs
 drawer 160 pt to 60% of the window height, device detail panel 320–520 pt. Panes are resized by dragging their
@@ -109,6 +109,8 @@ becomes a static highlight.
 
 Shadows: `shadow.node` = 0 1 2 black 6% + 0 2 8 black 6% (dark: 40% / 30%); `shadow.popover` = 0 8 24 black 14% +
 1px hairline; `shadow.drag` = 0 8 24 black 18% (dark 60%). Selection ring = 2 px `accent`, no fill.
+
+Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no chart-specific colorsets (D-67).
 
 ### 2.5 Shared controls
 
@@ -231,6 +233,17 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). Addit
 | ⎋ | Deselect / close palette or menu / leave field | | ⌥+drag port | New connected node via palette |
 | ⇥ / ⇧⇥ | Next / previous node in graph order | | ⌘⇧E | Export Flow |
 | ⌘↑ / ⌘↓ | Jump upstream / downstream | | ⌘, | Settings |
+
+Dashboards (§14; D-63, D-64):
+
+| Keys | Action | | Keys | Action |
+|---|---|---|---|---|
+| ⌘5 | Dashboards section | | ↑↓←→ / ⇧↑↓←→ | Move / resize the selected panel by one cell |
+| ⌘⌥N | Add panel… | | ↩ | Open the selected panel's editor |
+| ⌘⌥E | Edit layout (toggle) | | ⌫ | Delete the selected panel, after a confirm sheet |
+| ⌘⌥R | Refresh dashboard | | ⎋ | Clear the panel selection |
+
+The arrow keys move and resize only while Edit layout is on. ⌘Z / ⇧⌘Z undo and redo layout changes.
 
 Inside the inspector: ⇥ moves between fields; `{{` opens autocomplete (↑↓ → ← ↩ ⇥ ⎋ as in §8); ⎋ returns focus to
 the canvas. While a ⌘K palette is up, ⎋ closes the palette and the shell's bare ⎋/↩ commands (Deselect, Focus
@@ -390,7 +403,15 @@ stub in mockup 01.
   autocomplete (§8): after `FROM` it offers tables, after `SELECT` / `WHERE` / `ORDER BY` / a comma it offers
   the columns of the tables in `FROM` with type badges, after a column in `WHERE` it offers operators, otherwise
   keywords and SQLite functions; ⌃Space opens it on demand. Schema comes from `PRAGMA table_info`. Saved queries
-  and Grafana-style dashboards over these tables are Phase 2 and build on this grid and query surface.
+  and Grafana-style dashboards over these tables are Phase 2 and build on this grid and query surface; the
+  first dashboards (§14) already read the same tables and `builtin_device_events`.
+  *Retention (D-68):* the table view header has "Retention…" and the overview row context menu has the same item.
+  It opens a sheet titled `Retention for “<table>”` with Keep forever (default), 30, 90, 365 days or a custom
+  number of days; Save applies it (`UserTables.setRetentionDays`). Help text: "Rows older than this are deleted
+  when retention runs, including Prune now. Keep forever never deletes." The overview has a Retention column
+  ("Forever" or "N days", "—" for built-in tables). Retention runs at launch and from Prune now
+  (`UserTables.applyRetention`). Settings › Advanced "Prune now" has the help text "Prunes runs, the device log and
+  user tables by their retention settings."; its result line counts all three.
 - **Settings (⌘,):** left tab list (190 pt) — General (Startup: "Launch at login" with an approval note and "Open Login Items…",
   "Menu-bar mode", "Show in Dock", enabled only while menu-bar mode is on (D-40); Power: "Keep awake", off by
   default (D-42); default theme system/light/dark; location), HomeKit (connection state, home name, last event time, subscription count,
@@ -457,6 +478,12 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 31 | `HomeKitHealth` | health pill + HomeKit settings pane data | DeviceKit |
 | 32 | `CredentialsView` | top-level section: Keychain-backed table, new/edit sheet, usage, delete guard | FlowStore, Keychain |
 | 33 | `FirstLaunch` ★ | permission sheet with recovery, sleep warning banner | — |
+| 34 | `DashboardsView`, `DashboardModel`, `DashboardToolbar` | section shell, breadcrumb, toolbar, undo, empty state (§14) | FlowStore |
+| 35 | `DashboardGridView`, `GridGeometry`, `GridDragController`, `GridHandles` | 12-column grid, drag, resize, keyboard, float-up preview (§14) | 34 |
+| 36 | `PanelCardView`, `PanelRunner`, `PanelData`, `PanelPalette` | card, queries and refresh, data shaping, series colours (§14) | 34 |
+| 37 | `StatPanel`, `TablePanel`, `BarChartPanel`, `LineChartPanel`, `ChartBucketer` | the four visualizations; Swift Charts for bar and line | 36 |
+| 38 | `PanelEditorSheet`, `PanelEditorModel`, `PanelOptionsForm`, `PanelPreviewPane` | editor sheet, SQL preview, options (§14) | 29, 36 |
+| 39 | `DataRetentionSheet` | per-table retention sheet (§10, D-68) | 29 |
 
 ## 13. Deviations from the PRD
 
@@ -471,6 +498,116 @@ The full, dated decision log with owners is `docs/DECISIONS.md`; this table list
 | §11.3 frames / notes | cut from MVP | PRD marks them stretch |
 | §7.2 A8 `timeout` | dropped; common `timeout_seconds` bounds wait mode | duplicate field; D-32, PRD edited 2026-09-28 |
 | §9.3 Data tab | expanded (overview table, filters, sort, columns, query mode, import, new table) | D-33, PRD edited 2026-09-28 |
+
+## 14. Dashboards (ADR 0031; D-63 to D-70)
+
+A dashboard is a grid of panels; each panel is one read-only SQL query drawn as a stat, table, bar or line chart.
+Wave 1 ships one dashboard, "Home" (`Dashboard.homeSlug`), stored in the `dashboards` table (migration v006) and
+exportable as a `sereno.dashboard` document. Wave 2 items are marked as such; nothing marked wave 2 is built.
+
+### 14.1 Layout and breadcrumb
+
+Dashboards is a sidebar row after Data (`AppSection.dashboards`, ⌘5, D-63). The main area is the breadcrumb
+`Dashboards › Home ▾` (the name is a popup like `Data › <table> ▾`, with one entry in wave 1), the toolbar, and the
+grid. Toolbar, left to right: "Add panel…" (⌘⌥N), "Edit layout" (a toggle, ⌘⌥E, filled while on), Refresh (⌘⌥R,
+`arrow.clockwise`). Tooltips read their shortcut from `MenuCommand` so they cannot drift.
+
+Empty state: "Add panel…" and, when a `user_humidity` table or humidity events exist, "Add humidity panels", which
+adds the three ADR 0032 §4 panels (stat, bar, line) as one undo entry.
+
+### 14.2 Grid (D-64)
+
+- 12 columns across the content width, minus the gutter; rows are `Metrics.dashboardRowHeight` (60 pt); the gutter
+  between panels and around the grid is `sp.3`.
+- A panel frame is `x`, `y`, `w`, `h` in cells (`GridFrame`). Minimum 2×2, default 6×4
+  (`GridLayout.minimumWidth`, `minimumHeight`, `defaultWidth`, `defaultHeight`).
+- Panels float up: after any change `GridLayout.floatUp` closes gaps, so the layout is always packed.
+- Dropping or resizing onto another panel pushes it down; the result is previewed live while dragging.
+
+### 14.3 Edit layout
+
+Edit layout off: panels are static; clicking a panel selects it (2 px `accent` ring), double-click or ↩ opens the
+editor. Edit layout on:
+
+- The header grip (`GridDragGrip`) drags the panel. A ghost outline shows the target cell, and the other panels
+  float to their previewed positions (`GridDragController`). Dropping commits one undo entry.
+- The bottom-right corner (`GridResizeCorner`) resizes in whole-cell steps. The pointer shows the column cursor on
+  hover and the dominant axis while dragging, because the macOS bridge has no diagonal resize cursor. One undo entry
+  per resize.
+- VoiceOver does not see the grip or corner; the cell exposes Move actions instead.
+- Reduce Motion: panels jump to their new cells instead of animating.
+
+### 14.4 Keyboard
+
+See the dashboard table in §7. Arrows move the selected panel by one cell and ⇧-arrows resize it by one cell
+(`GridLayout.move`, `GridLayout.resize`), only while Edit layout is on. ↩ opens the editor. ⌫ asks "Delete panel
+“Title”?" in a confirm sheet before deleting. ⎋ clears the selection. ⌘Z / ⇧⌘Z undo and redo.
+
+### 14.5 Panel card and states (D-65)
+
+Card: `surfaceRaised` fill, `r.panel` corners, `border` hairline. Header: title in `fs.md` medium ("Untitled panel" in
+`textSecondary` when blank), the drag grip in Edit layout, and a "…" menu (Edit…, Duplicate, Delete…). Body: the
+visualization. Footer: `fs.sm` `textSecondary`, "Updated 12 s ago · 240 rows", the age ticking in place
+(`PanelAgeSchedule`); when the result hit the 1000-row cap a `warning` chip reads "Truncated at 1,000 rows".
+
+| State | Body shows |
+|---|---|
+| Not run yet | "Not run yet" (`textTertiary`) |
+| Loading | a progress indicator; on a refresh the previous result stays and a mini indicator shows in the header |
+| Loaded, no rows | "No rows" |
+| SQL error | the error text from `UserTables.query`, with its offset, in `danger` |
+| Deadline | "Took longer than 2 s" |
+
+The table visualization is a read-only grid of `DataGridHeaderCell` and `DataGridCell`. `DataGrid` is not reused
+because it is bound to the Data tab's `DataModel` (ADR 0031 §4 note).
+
+### 14.6 Editor sheet (D-66)
+
+A sheet of `Metrics.dashboardEditorWidth` (720 pt), centered, `scrim` behind, opened by "Add panel…", by Edit… and
+by ↩. Rows use `LabeledRow` (D-47, D-60):
+
+1. **Title**: text field; blank is allowed.
+2. **Visualization**: segmented control, stat · table · bar · line.
+3. **SQL**: `SQLEditor` with the Data tab autocomplete (§10); ⌘↩ runs the query into the preview.
+4. **Preview**: the chosen visualization over the last result, with the same states as the card (§14.5).
+5. **Refresh**: popup, Manual · 5 s · 30 s · 1 min · 5 min · 15 min · 1 h (`Panel.refreshPresets`; default
+   60 s, minimum 5 s).
+6. **Options** per visualization, defaulted from the result's column types:
+   stat: Unit, Decimals; bar: X column, Y column; line: X column, series (Y columns); table: none.
+
+Footer: Cancel (⎋) and Save. Save is also ⌘↩ except while the SQL field has focus, where ⌘↩ previews. Save is
+disabled until the panel is valid (`PanelEditorModel.canSave`).
+
+### 14.7 Visualizations and colours (D-67)
+
+- **Stat**: the first column of the first row, `textPrimary`, large; unit suffix and decimals from the options.
+- **Table**: see §14.5.
+- **Bar**: Swift Charts `BarMark`; X is a category column, Y a numeric column.
+- **Line**: Swift Charts `LineMark` over a time or numeric X with one line per series column.
+- Charts draw at most 500 points (`ChartBucketer.maxPoints`); longer series are averaged into buckets by X.
+- Series colours: `accent`, `cat.device`, `cat.trigger`, `cat.logic`, `cat.io`, `cat.data`, then the same six at
+  reduced opacity (`PanelPalette`). Axes and grid lines use `border`. A legend and hover values arrive in wave 2.
+
+### 14.8 Refresh and the 2 s deadline
+
+Each panel refreshes: on open and on Save; on its own timer (`PanelRunner`, per the Refresh popup); when the user
+presses Refresh (⌘⌥R); and, for a panel whose query reads `device_state_log` or `devices_cache` (via
+`QueryResult.tablesRead`), when the device-log recorder flushes (`DashboardRefreshSignal`), coalesced to one
+refresh per second (`PanelRunner.signalCoalesceWindow`). A panel that reads only user tables does not refresh on
+Flow writes in wave 1 (wave 2: refresh on Store `executionFinished`). Every panel query runs with
+`Dashboard.panelDeadline` (2 s); past it the query is interrupted and the card shows "Took longer than 2 s".
+Queries are read-only `SELECT`s against the allowlist (`user_*` and `builtin_device_events`); anything else is
+refused with the Data tab's messages.
+
+### 14.9 Out of scope for wave 1, and wave 2
+
+Not in wave 1: a time-range picker, thresholds and colours on stat values, units beyond a text suffix, a gauge,
+series by column with a legend, multiple dashboards, dashboard import and export from the menu, and "New Flow from
+sample…". Wave 2 adds, in this order: time range (D-70: Last 1 h · 6 h · 24 h · 7 d · 30 d · Custom…, per
+dashboard, bound as `:from` and `:to`; panels that ignore it show a `textTertiary` "no time range" footer marker),
+stat thresholds and gauge, series by column with legend and hover values, multiple dashboards (list popup, New,
+Rename, Duplicate, Delete), import and export of `sereno.dashboard`, refresh on Store writes, and sample Flows
+from the Flows empty state and ⌘K (D-69).
 
 ## Appendix A. Review script for checkpoint (a)
 

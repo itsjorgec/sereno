@@ -21,6 +21,12 @@ against lives at `Packages/FlowFormat/Sources/FlowFormat/Schema/flow.v1.schema.j
   nodes / 800 edges, measured for 120 Hz-smooth pan/zoom). Generated, not hand-written — see
   Regenerating below.
 
+## samples/
+
+`samples/` will hold importable sample Flows (D-69). `humidity-history.flow.json`, the Flow that writes a `humidity`
+row per sensor event for the dashboards (ADR 0032), arrives with the second half of task 8.11: it needs the "Any
+device" trigger (task 8.10), which the owner has not approved yet.
+
 ## Regenerating the perf fixture
 
 ```
