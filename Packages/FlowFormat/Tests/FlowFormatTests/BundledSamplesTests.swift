@@ -27,7 +27,7 @@ struct BundledSamplesTests {
         #expect(document.deviceRefs?.isEmpty ?? true)
         #expect(document.credentialRefs?.isEmpty ?? true)
 
-        let encoded = try String(decoding: Fixtures.repoData("samples/" + name), as: UTF8.self)
+        let encoded = try #require(String(bytes: Fixtures.repoData("samples/" + name), encoding: .utf8))
         #expect(!encoded.contains("$device."), "a sample must not need the device mapping sheet")
         #expect(!encoded.contains("homekit:"))
 
