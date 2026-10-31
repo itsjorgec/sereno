@@ -673,6 +673,94 @@ PRD edits listed in ADR 0031.
 - The grid resize corner shows the column cursor: the macOS bridge has no diagonal cursor (`GridResizeCursor`).
 - A bare `dashboards` table is refused by the query allowlist (tested).
 
+## Phase 1 — slice 8b: Device Action get mode (designed 2026-10-31)
+
+ADR 0033 (Proposed): `mode: set | get` on Device Action, live reads with a stale fallback, one event per action
+(`readings[]` for several devices), Store `each` for one row per element, and the `humidity-sampler` sample Flow.
+Owner's request of 2026-10-31 ("Get state, set state … copy the functionality in a Shortcut"). Nothing starts before
+Jorge accepts ADR 0033 and the PRD edits it proposes; the D row below is numbered by the orchestrator at merge
+(two other branches are appending rows). Shared rules as in slice 8. LOE ≈ 3 orchestrated days.
+
+| id | task | files (exclusive, lists below) | owner model | status |
+|---|---|---|---|---|
+| 8b.1 | `DeviceActionConfig.mode`, config-aware shape, executor get branch (ADR 0033 §1–§3) | P | Opus | ☐ |
+| 8b.2 | Read path review: `DeviceHub.read`, HomeKit `readValue` cost, deadline seam, research note | Q | Opus | ☐ |
+| 8b.3 | Store `each`: config, a row per `item`, one transaction, cap, `row_ids` (ADR 0033 §4) | R | Opus | ☐ |
+| 8b.4 | Mode control, per-mode rows, picker, Store "For each", `item` root, subtitles, sample | S | Opus | ☐ |
+| 8b.5 | `humidity-sampler.flow.json`, Fixtures README, TEMPLATE, DESIGN §8, D row, CHANGELOG, PRD | T | Sonnet | ☐ |
+| 8b.6 | Integration: merge `--no-ff`, swiftformat, check-imports, CI, build, security, D number | — | Fable | ☐ |
+
+8b.1 and 8b.3 touch FlowEngine configs in different files; 8b.2 is read-only on DeviceKit except the adapter seam.
+
+### Exclusive file lists
+
+- **P** (8b.1): `Packages/FlowEngine/Sources/FlowEngine/Config/{DeviceActionConfig,ActionConfig,ActionConfigs}.swift`
+  (`declaredOutputShape(for config:)` default),
+  `Packages/DeviceKit/Sources/DeviceKit/Executors/DeviceActionExecutor.swift`,
+  `Packages/FlowEngine/Tests/FlowEngineTests/Config/DeviceActionConfigTests.swift` (new),
+  `Packages/DeviceKit/Tests/DeviceKitTests/Executors/{DeviceActionExecutorTests,DeviceReadExecutorTests}.swift`.
+- **Q** (8b.2): `Packages/DeviceKit/Sources/DeviceKit/DeviceHub.swift`,
+  `Packages/DeviceKit/Sources/HomeKitAdapter/{HomeKitAdapter,HomeKitBridge}.swift` (a read deadline seam only),
+  `Packages/DeviceKit/Sources/SimulatedBackend/SimulatedBackend.swift`, the matching DeviceKit tests,
+  `docs/research/2026-11-NN-homekit-read-latency.md` (new).
+- **R** (8b.3): `Packages/FlowEngine/Sources/FlowEngine/Config/StoreConfig.swift`,
+  `Packages/FlowStore/Sources/FlowStore/Executors/StoreExecutor.swift`,
+  `Packages/FlowEngine/Tests/FlowEngineTests/Config/StoreConfigTests.swift` (new),
+  `Packages/FlowStore/Tests/FlowStoreTests/StoreExecutorTests.swift`.
+- **S** (8b.4): `Packages/FlowUI/Sources/FlowUI/Inspector/{ActionSchemas,FieldSchema,InspectorFieldRow,
+  EditorDocument+Inspector}.swift`, `Controls/FieldKind.swift`,
+  `Controls/Fields/{PickerFields,CapabilityValueField}.swift`, `Canvas/CanvasSubtitles.swift`,
+  `Template/TemplateContext.swift` (`item` root),
+  `Packages/FlowServices/Sources/FlowServices/Runtime/AppRuntime+DeviceReadSample.swift` (new),
+  `Packages/FlowUI/Tests/FlowUITests/{Inspector/ActionSchemasTests,Canvas/CanvasSubtitleTests}.swift`,
+  `Packages/FlowUI/Tests/FlowUITests/Controls/AnyDevicePickerTests.swift`,
+  `Packages/FlowServices/Tests/FlowServicesTests/Runtime/AppRuntimeDeviceReadSampleTests.swift` (new).
+- **T** (8b.5): `Fixtures/samples/humidity-sampler.flow.json` (new), `Fixtures/README.md`, `docs/TEMPLATE.md`,
+  `docs/DESIGN.md` (§8 Device Action and Store rows), `docs/DECISIONS.md` (the D row), `docs/CLAUDE.md` (D counter),
+  `CHANGELOG.md`, `docs/PRD.md` (only the edits Jorge approves from ADR 0033), `docs/adr/0033-device-action-modes.md`
+  (status line).
+
+### Proposed decision row (append to `docs/DECISIONS.md`; the orchestrator assigns the number at merge)
+
+- **D-next** (2026-10-31) Device Action form: a Mode segmented control (Set state · Get state, stored as `mode`,
+  default `set`) is the first configuration row; Set state shows Device, Capability (writable only), Value,
+  Transition, Verify after write; Get state shows Device (with "Any device" first) and Capability (every capability
+  the devices report), and switching to it removes `value`, `verify` and `transition_ms` from the config. Store
+  gains an optional "For each" template row above Row; while it is set, the Row autocomplete offers `item` first,
+  sampled from the first element. Canvas subtitles: `set` unchanged (`<device> · <capability> → <value>`); `get`
+  reads `Get · <Capability name> · Any device` / `· N devices` / `· <device id>`. Spec §8. Proposed.
+
+### Hands-on checklist for Jorge (after 8b.6)
+
+1. Open any Flow, add a Device Action: the form starts in Set state and looks as before; existing Device Actions
+   show Set state and run unchanged (`verified` still reported).
+2. Switch to Get state: Value, Transition and Verify disappear; the device picker offers "Any device"; the
+   Capability popup lists Humidity and Temperature (not writable today). The canvas subtitle reads
+   `Get · Humidity · Any device`.
+3. Test this action with "Any device" + Humidity: the result lists one reading per humidity sensor with `room`,
+   `value`, `observed_at`, `stale: false`; the test takes about one read time, not one per sensor.
+4. Pull a sensor's battery (or move it out of range), test again: that reading has `stale: true`, the last value
+   and an `error.code` of `device_unreachable`; `stale_count` is 1; the run succeeds.
+5. File › Import… `Fixtures/samples/humidity-sampler.flow.json` imports without a mapping sheet, enable it, Run
+   now: Data › humidity gains one row per sensor with the same columns the `humidity-history` rows use; the three
+   dashboard panels include them.
+6. Store inspector of the sampler: the "For each" row shows `{{ get_humidity.readings }}`; typing `{{` in Row
+   offers `item` with a sampled reading; the SAMPLE EVENT of the Device Action shows the live readings.
+7. Leave the sampler running 2 hours on the always-on Mac: four runs, every one succeeded, Settings › HomeKit
+   health shows no subscription loss; HomeKit on the hub shows no "no response" tiles afterwards.
+8. Export the Flow: `device_id` stays `"any"`, `mode` is present; re-import on the same Mac without a mapping.
+9. Set state regression: Device Action on a lamp with brightness 40 still verifies within 5 s.
+
+### Open items surfaced while designing slice 8b
+
+- The canvas subtitle cannot show device names or units ("Set Brightness 40 % · Kitchen lamp"): `CanvasSubtitles`
+  has no device list by design (header comment) and shows raw ids. A name lookup injected into the subtitle is a
+  separate decision, not in 8b.
+- ADR 0032 §2's `"any"` sentinel is accepted but PRD §7.1 T1 still lists `device_id` only; ADR 0033 proposes the
+  edit.
+- `Capability.isWritable` doubles as the Devices view manual-control rule (D-31) and the Device Action `set`
+  filter; `get` needs no flag, every capability is readable.
+
 ### Open items surfaced in slice 7d
 
 - Esc root cause is a hypothesis (disabled SwiftUI shortcut still registering a `UIKeyCommand`); confirmed only by

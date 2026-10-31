@@ -64,3 +64,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0030 | Device event log: a built-in table of every HomeKit event | Accepted | 2026-10-30 |
 | 0031 | Dashboards: SQL panels on a 12-column grid, drawn with Swift Charts | Accepted | 2026-10-31 |
 | 0032 | Sensor history: capture Flow per capability, per-table retention, SQL rollups | Accepted | 2026-10-31 |
+| 0033 | Device Action modes: `set` and `get`, Store `each` | Proposed | 2026-10-31 |
