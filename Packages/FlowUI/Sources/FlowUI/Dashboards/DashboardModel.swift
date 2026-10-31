@@ -1,10 +1,11 @@
-// DashboardModel — the Dashboards section's model (D-63, ADR 0031 §5–§6): loads (or creates) the "Home" dashboard
-// through a `DashboardStore`, owns its `DashboardDocument` and the dashboard's `PanelRunner`, says whether "Add
-// humidity panels" is offered, carries the panel editor request and saves its result, and builds the editor's SQL
-// autocomplete schema. `activate()` / `deactivate()` are the section's appear / disappear: the runner runs only
-// while the section shows, follows every panel edit through `DashboardDocument.onPanelsChange` and re-runs
-// everything on Refresh (`refreshGeneration`). `AppModel.dashboards` keeps the model so undo history survives
-// switching sections and the menu commands reach it.
+// DashboardModel — the open dashboard's model (D-72, ADR 0031 §5–§6): `open(slug:)` loads one dashboard through a
+// `DashboardStore` (Home is created when missing), owns its `DashboardDocument` and the `PanelRunner`, says whether
+// "Add humidity panels" is offered, carries the panel editor request and saves its result, and builds the editor's
+// SQL autocomplete schema. Opening another dashboard flushes and closes the current one first (its undo history
+// goes with it). `activate(slug:)` / `deactivate()` are the dashboard page's appear / disappear: the runner runs
+// only while it shows, follows every panel edit through `DashboardDocument.onPanelsChange` and re-runs everything
+// on Refresh (`refreshGeneration`). `AppModel.dashboards` keeps the model so undo history survives switching
+// sections and the menu commands reach it; the list page is `DashboardListModel`.
 
 import FlowEngine
 import FlowServices
@@ -38,6 +39,8 @@ public final class DashboardModel {
     }
 
     public private(set) var phase: Phase = .idle
+    /// The dashboard this model opens (``open(slug:)``); Home until another one is opened.
+    public private(set) var slug: Slug = Dashboard.homeSlug
     /// The open dashboard's editor; `nil` until loaded.
     public private(set) var document: DashboardDocument?
     /// Where "Add humidity panels" reads from: the `user_humidity` table when it exists, else the device log
@@ -75,7 +78,7 @@ public final class DashboardModel {
         store: any DashboardStore,
         hasHumidityTable: @escaping @Sendable () async -> Bool = { false },
         hasHumidityEvents: @escaping @Sendable () async -> Bool = { false },
-        panelQuery: @escaping PanelRunner.Query = { _ in DashboardModel.emptyResult },
+        panelQuery: @escaping PanelRunner.Query = DashboardModel.emptyQuery,
         runner: PanelRunner? = nil,
         loadSchema: @escaping @Sendable () async -> [SQLSchemaTable] = { [] },
         autosaveDelay: Duration? = DashboardDocument.defaultAutosaveDelay
@@ -91,6 +94,14 @@ public final class DashboardModel {
 
     /// The result of the default `panelQuery` (previews): no columns, no rows.
     public nonisolated static let emptyResult = QueryResult(columns: [], rows: [], isTruncated: false, duration: .zero)
+
+    /// The default `panelQuery`: always ``emptyResult``. A nonisolated function, not a default-argument closure:
+    /// that closure took the initialiser's main-actor isolation and crashed when the runner called it off the main
+    /// actor (found by the first test that started a runner on the default query, D-72).
+    @Sendable
+    public nonisolated static func emptyQuery(_: Panel) async throws -> QueryResult {
+        emptyResult
+    }
 
     /// The model the app uses: the runtime store, `user_humidity` from the user tables, humidity events from the
     /// device log's capabilities, panel queries through `AppRuntime.runPanelQuery` and a runner that follows the
@@ -136,8 +147,8 @@ public final class DashboardModel {
 
     // MARK: Lifecycle
 
-    /// Loads Home once (creating it when missing), then re-checks the humidity inputs; later calls only re-check.
-    /// Concurrent calls share one load.
+    /// Loads ``slug`` once (Home is created when missing), then re-checks the humidity inputs; later calls only
+    /// re-check. Concurrent calls share one load.
     public func load() async {
         if document == nil {
             if let loadTask {
@@ -155,10 +166,18 @@ public final class DashboardModel {
     private func performLoad() async {
         phase = .loading
         do {
-            let home = try await store.ensureHome()
+            let target = slug
+            let found: Dashboard? = if target == Dashboard.homeSlug {
+                try await store.ensureHome()
+            } else {
+                try await store.load(slug: target)
+            }
+            guard let stored = found else {
+                throw DashboardStoreError("The dashboard “\(target)” no longer exists.")
+            }
             let store = store
             let document = DashboardDocument(
-                dashboard: home,
+                dashboard: stored,
                 save: { try await store.save($0) },
                 autosaveDelay: autosaveDelay
             )
@@ -176,13 +195,60 @@ public final class DashboardModel {
         await document?.flush()
     }
 
-    /// The section appeared: loads (or re-checks), then starts the runner on the dashboard's panels. A
-    /// ``deactivate()`` while the load is in flight wins, so a hidden section never starts the runner.
-    public func activate() async {
-        isActive = true
+    /// Opens the dashboard with `slug`: the open one is kept (only re-checked); another one is flushed, its runner
+    /// stopped and its document closed before `slug` loads (D-72).
+    public func open(slug: Slug) async {
+        if let loadTask {
+            await loadTask.value
+        }
+        if slug != self.slug {
+            await close()
+            self.slug = slug
+        } else if case .failed = phase {
+            phase = .idle
+        }
         await load()
-        guard isActive, !Task.isCancelled, let document, !runner.isStarted else { return }
+    }
+
+    /// Saves and closes the open dashboard: stops the runner, detaches the undo manager, drops the document.
+    public func close() async {
+        runner.stop()
+        guard let document else { return }
+        await document.flush()
+        document.detachUndoManager()
+        document.onPanelsChange = nil
+        if self.document === document {
+            self.document = nil
+            panelEditor = nil
+            phase = .idle
+        }
+    }
+
+    /// The list deleted `slug`: when it is open, its document is dropped without saving so a pending autosave
+    /// cannot write it back.
+    public func discard(slug: Slug) {
+        guard slug == self.slug, let document else { return }
+        runner.stop()
+        document.cancelAutosave()
+        document.detachUndoManager()
+        document.onPanelsChange = nil
+        self.document = nil
+        panelEditor = nil
+        phase = .idle
+    }
+
+    /// The dashboard page appeared: opens `slug` (or re-checks the open one), then starts the runner on its
+    /// panels. A ``deactivate()`` while the load is in flight wins, so a hidden page never starts the runner.
+    public func activate(slug: Slug) async {
+        isActive = true
+        await open(slug: slug)
+        guard isActive, !Task.isCancelled, self.slug == slug, let document, !runner.isStarted else { return }
         runner.start(panels: document.dashboard.panels)
+    }
+
+    /// ``activate(slug:)`` on the dashboard this model already opens.
+    public func activate() async {
+        await activate(slug: slug)
     }
 
     /// The section disappeared: stops the runner (cached results stay for the next ``activate()``).
@@ -214,7 +280,7 @@ public final class DashboardModel {
         document.addPanels(Dashboard.humidityPanels(source: humiditySource))
     }
 
-    /// "Add panel…": opens the panel editor on a new panel.
+    /// "Add panel" (D-73): opens the panel editor on a new panel.
     public func requestAddPanel() {
         guard document != nil else { return }
         panelEditor = .new

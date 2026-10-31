@@ -189,5 +189,15 @@ private actor GatedDashboardStore: DashboardStore {
         return Dashboard.makeHome()
     }
 
+    func list() async throws -> [DashboardSummary] {
+        []
+    }
+
+    func load(slug _: Slug) async throws -> Dashboard? {
+        nil
+    }
+
     func save(_: Dashboard) async throws {}
+
+    func delete(slug _: Slug) async throws {}
 }

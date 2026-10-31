@@ -1,43 +1,53 @@
-// DashboardsView — the Dashboards section (D-63, ADR 0031 §5): the strip with the breadcrumb `Dashboards › Home ▾`
-// (as the Data tab's, DESIGN §10; the popup is disabled in wave 1) and the toolbar, then the empty state or the
-// grid (`DashboardGridHost`) of panel cards. The panel editor sheet (`PanelEditorSheet`, D-66) opens from
-// `model.panelEditor`. Appearing activates the model (load, then start the panel runner); disappearing stops the
-// runner, detaches the undo manager and saves pending edits.
+// DashboardsView — the Dashboards section (D-72, ADR 0031 §5): `AppModel.dashboardRoute` picks the list page
+// (`DashboardListView`) or one open dashboard. An open dashboard shows the strip with the breadcrumb
+// `Dashboards › <name>` (the first crumb returns to the list) and the toolbar, then the empty state or the grid
+// (`DashboardGridHost`) of panel cards. The panel editor sheet (`PanelEditorSheet`, D-66) opens from
+// `model.panelEditor`. Appearing activates the model on the route's slug (open, then start the panel runner);
+// disappearing stops the runner, detaches the undo manager and saves pending edits.
 
 import FlowEngine
 import SwiftUI
 
-/// The main-area slot for the Dashboards sidebar section; the model lives on `AppModel.dashboards` so it survives
-/// switching sections.
+/// The main-area slot for the Dashboards sidebar section; both models live on `AppModel` so they survive switching
+/// sections.
 struct DashboardsView: View {
     let app: AppModel
-    @State private var model: DashboardModel?
+    @State private var section: DashboardModel?
+    @State private var list: DashboardListModel?
 
     var body: some View {
         Group {
-            if let model {
-                DashboardSectionContent(model: model)
+            if let section, let list {
+                switch app.dashboardRoute {
+                case .list:
+                    DashboardListView(model: list, onOpen: { app.openDashboard($0) })
+                case let .open(slug):
+                    DashboardSectionContent(model: section, slug: slug, onShowList: { app.showDashboardList() })
+                }
             } else {
                 Color.clear
             }
         }
         .onAppear {
-            if model == nil {
-                model = app.dashboardModel()
+            if section == nil {
+                section = app.dashboardModel()
+                list = app.dashboardListModel()
             }
         }
     }
 }
 
-/// The section's content for one `DashboardModel`.
+/// One open dashboard (`slug`) on a `DashboardModel`.
 struct DashboardSectionContent: View {
     @Bindable var model: DashboardModel
+    let slug: Slug
+    var onShowList: () -> Void = {}
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
         VStack(spacing: 0) {
             DataToolbar {
-                DashboardBreadcrumb(name: model.document?.dashboard.name ?? Dashboard.homeName)
+                DashboardBreadcrumb(name: model.document?.dashboard.name ?? "", onShowList: onShowList)
                 Spacer(minLength: DesignTokens.Spacing.sp2)
                 DashboardToolbar(model: model)
             }
@@ -63,8 +73,10 @@ struct DashboardSectionContent: View {
                 .task { await model.reloadSchema() }
             }
         }
-        .task { await model.activate() }
-        .onChange(of: model.document == nil, initial: true) { model.document?.attach(undoManager: undoManager) }
+        .task(id: slug) { await model.activate(slug: slug) }
+        .onChange(of: model.document.map(ObjectIdentifier.init), initial: true) {
+            model.document?.attach(undoManager: undoManager)
+        }
         .onDisappear {
             model.deactivate()
             model.document?.detachUndoManager()
@@ -99,8 +111,9 @@ struct DashboardSectionContent: View {
             )
             .frame(maxHeight: DesignTokens.Metrics.rowHeight * 6)
             HStack(spacing: DesignTokens.Spacing.sp2) {
-                Button("Add panel…") { model.requestAddPanel() }
-                    .buttonStyle(PrimaryButtonStyle())
+                PrimaryAddButton(noun: "panel", help: DashboardToolbar.tooltip("Add a panel", .addPanel)) {
+                    model.requestAddPanel()
+                }
                 if model.canAddHumidityPanels {
                     Button("Add humidity panels") { model.addHumidityPanels() }
                         .buttonStyle(SecondaryButtonStyle())
@@ -113,41 +126,31 @@ struct DashboardSectionContent: View {
     }
 }
 
-/// `Dashboards › Home ▾` (D-63). Wave 1 has one dashboard, so the popup is disabled with a tooltip.
+/// `Dashboards › <name>` (D-72): the first crumb is a button back to the list; the name is the open dashboard's.
 struct DashboardBreadcrumb: View {
     let name: String
-    static let morePending = "More dashboards come in a later version"
+    var onShowList: () -> Void = {}
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
-            Text(AppSection.dashboards.label)
-                .font(DesignTokens.Typography.body)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
+            Button(action: onShowList) {
+                Text(AppSection.dashboards.label)
+                    .font(DesignTokens.Typography.body)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+            }
+            .buttonStyle(.plain)
+            .help("Show all dashboards")
+            .accessibilityLabel("All dashboards")
             Text("›")
                 .font(DesignTokens.Typography.body)
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
                 .accessibilityHidden(true)
-            Menu {
-                Text(Self.morePending)
-            } label: {
-                HStack(spacing: DesignTokens.Spacing.sp1) {
-                    Text(name)
-                        .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsMD, weight: .medium))
-                        .foregroundStyle(DesignTokens.Colors.textPrimary)
-                    Image(systemName: "chevron.down")
-                        .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXS, weight: .semibold))
-                        .foregroundStyle(DesignTokens.Colors.textTertiary)
-                }
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .disabled(true)
-            .accessibilityLabel("Dashboard: \(name)")
-            .accessibilityHint(Self.morePending)
+            Text(name)
+                .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsMD, weight: .medium))
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+                .lineLimit(1)
+                .accessibilityLabel("Dashboard: \(name)")
         }
-        .help(Self.morePending)
     }
 }
 
@@ -158,7 +161,7 @@ struct DashboardBreadcrumb: View {
         autosaveDelay: nil
     )
     ControlPreviewPair {
-        DashboardSectionContent(model: model)
+        DashboardSectionContent(model: model, slug: Dashboard.homeSlug)
             .frame(height: DesignTokens.Metrics.minimumWindow.height / 2)
     }
 }
@@ -171,7 +174,7 @@ struct DashboardBreadcrumb: View {
         autosaveDelay: nil
     )
     ControlPreviewPair {
-        DashboardSectionContent(model: model)
+        DashboardSectionContent(model: model, slug: Dashboard.homeSlug)
             .frame(height: DesignTokens.Metrics.minimumWindow.height / 2)
     }
 }

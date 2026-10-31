@@ -1,4 +1,4 @@
-// DashboardModelTests — the Dashboards section model (D-63): Home is created once, the humidity shortcut follows its
+// DashboardModelTests — the open-dashboard model (D-63, D-72): Home is created once, the humidity shortcut follows its
 // two inputs, the toolbar commands, `AppModel.dashboards` keeping the model, the runtime store, and the View menu
 // bindings.
 
@@ -169,6 +169,8 @@ struct DashboardModelTests {
 
         let model = app.dashboardModel { DashboardModel(store: InMemoryDashboardStore(), autosaveDelay: nil) }
         await model.load()
+        #expect(!relay.isEnabled(.addPanel), "the list page is showing")
+        app.openDashboard(Dashboard.homeSlug)
         #expect(relay.perform(.addPanel))
         #expect(model.panelEditor == .new)
         #expect(!relay.isChecked(.toggleEditLayout))

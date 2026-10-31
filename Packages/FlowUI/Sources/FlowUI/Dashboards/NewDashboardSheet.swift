@@ -1,0 +1,185 @@
+// NewDashboardSheet — the Dashboards list page's sheets (D-72), in the Data tab's sheet chrome (`DataSheetFrame`,
+// `sheet.w` 440 pt): Add dashboard (Name, Description, Slug derived from the name until edited, uniqueness checked
+// inline; Create opens the new dashboard), Rename… (the name only; the slug stays) and the Delete… confirmation.
+
+import FlowEngine
+import FlowServices
+import SwiftUI
+
+struct DashboardListSheetView: View {
+    let model: DashboardListModel
+    let sheet: DashboardListModel.Sheet
+    var onOpen: (Slug) -> Void
+
+    var body: some View {
+        Group {
+            switch sheet {
+            case .add: NewDashboardSheet(model: model, onCreated: onOpen)
+            case let .rename(summary): RenameDashboardSheet(model: model, summary: summary)
+            case let .delete(summary): DeleteDashboardSheet(model: model, summary: summary)
+            }
+        }
+        .background(DesignTokens.Colors.surface)
+        .presentationSizing(.fitted)
+    }
+}
+
+// MARK: - Add dashboard
+
+struct NewDashboardSheet: View {
+    let model: DashboardListModel
+    var onCreated: (Slug) -> Void
+    @State private var name = ""
+    @State private var description = ""
+    @State private var slug = ""
+    /// The user typed into Slug: it stops following the name.
+    @State private var slugEdited = false
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var slugProblem: String? {
+        slug.isEmpty ? nil : model.slugProblem(slug)
+    }
+
+    var body: some View {
+        DataSheetFrame(
+            title: "Add dashboard", confirmTitle: "Create",
+            canConfirm: !trimmedName.isEmpty && !slug.isEmpty && slugProblem == nil
+        ) {
+            do {
+                let created = try await model.create(name: name, slug: slug, description: description)
+                dismiss()
+                onCreated(created)
+            } catch {
+                self.error = String(describing: error)
+            }
+        } content: {
+            LabeledRow("Name") {
+                TextField("Living room", text: $name)
+                    .textFieldStyle(.roundedBorder)
+                    .onChange(of: name) {
+                        error = nil
+                        if !slugEdited {
+                            slug = trimmedName.isEmpty ? "" : model.suggestedSlug(for: name).rawValue
+                        }
+                    }
+            }
+            LabeledRow("Description") {
+                TextField("Optional, shown in the list", text: $description)
+                    .textFieldStyle(.roundedBorder)
+            }
+            LabeledRow("Slug") {
+                TextField("living_room", text: Binding(
+                    get: { slug },
+                    set: {
+                        slug = $0
+                        slugEdited = true
+                        error = nil
+                    }
+                ))
+                .textFieldStyle(.roundedBorder)
+                .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+            }
+            if let problem = slugProblem ?? error {
+                FieldMessageText(text: problem)
+            }
+        }
+    }
+}
+
+// MARK: - Rename
+
+struct RenameDashboardSheet: View {
+    let model: DashboardListModel
+    let summary: DashboardSummary
+    @State private var newName: String
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    init(model: DashboardListModel, summary: DashboardSummary) {
+        self.model = model
+        self.summary = summary
+        _newName = State(initialValue: summary.name)
+    }
+
+    private var trimmed: String {
+        newName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        DataSheetFrame(
+            title: "Rename “\(summary.name)”", confirmTitle: "Rename",
+            canConfirm: !trimmed.isEmpty && trimmed != summary.name
+        ) {
+            do {
+                try await model.rename(summary.slug, to: newName)
+                dismiss()
+            } catch {
+                self.error = String(describing: error)
+            }
+        } content: {
+            LabeledRow("Name") {
+                TextField("Name", text: $newName)
+                    .textFieldStyle(.roundedBorder)
+            }
+            Text("The slug “\(summary.slug)” stays the same.")
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+            if let error {
+                FieldMessageText(text: error)
+            }
+        }
+    }
+}
+
+// MARK: - Delete
+
+struct DeleteDashboardSheet: View {
+    let model: DashboardListModel
+    let summary: DashboardSummary
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        DataSheetFrame(title: "Delete “\(summary.name)”?", confirmTitle: "Delete", isDestructive: true) {
+            do {
+                try await model.delete(summary.slug)
+                dismiss()
+            } catch {
+                self.error = String(describing: error)
+            }
+        } content: {
+            Text(message)
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let error {
+                FieldMessageText(text: error)
+            }
+        }
+    }
+
+    private var message: String {
+        let panels = summary.panelCount == 1 ? "its panel" : "its \(summary.panelCount) panels"
+        return "The dashboard and \(panels) are deleted. Your tables and their rows stay. This cannot be undone."
+    }
+}
+
+#Preview("Add dashboard") {
+    ControlPreviewPair {
+        NewDashboardSheet(model: DashboardListModel(store: InMemoryDashboardStore()), onCreated: { _ in })
+    }
+}
+
+#Preview("Delete dashboard") {
+    let summary = DashboardSummary(
+        slug: Dashboard.homeSlug, name: Dashboard.homeName, description: nil, panelCount: 3, updatedAt: Date()
+    )
+    ControlPreviewPair {
+        DeleteDashboardSheet(model: DashboardListModel(store: InMemoryDashboardStore()), summary: summary)
+    }
+}

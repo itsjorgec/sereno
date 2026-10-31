@@ -10,19 +10,20 @@ import os
 /// The sidebar sections that switch the main area (DESIGN §10, D-30, D-34, D-35, D-63). Runs is not a section: it
 /// opens the drawer in all-Flows mode (D-26).
 public enum AppSection: String, CaseIterable, Sendable, Hashable {
+    // The sidebar lists the sections in this order (D-72: Dashboards above Flows); Settings is not a sidebar row.
+    case dashboards
     case flows
     case devices
     case data
-    case dashboards
     case credentials
     case settings
 
     public var label: String {
         switch self {
+        case .dashboards: "Dashboards"
         case .flows: "Flows"
         case .devices: "Devices"
         case .data: "Data"
-        case .dashboards: "Dashboards"
         case .credentials: "Credentials"
         case .settings: "Settings"
         }
@@ -31,10 +32,10 @@ public enum AppSection: String, CaseIterable, Sendable, Hashable {
     /// SF Symbol for the sidebar row.
     public var symbol: String {
         switch self {
+        case .dashboards: "square.grid.2x2"
         case .flows: "point.3.connected.trianglepath.dotted"
         case .devices: "lightbulb"
         case .data: "tablecells"
-        case .dashboards: "square.grid.2x2"
         case .credentials: "key"
         case .settings: "gearshape"
         }
@@ -113,9 +114,14 @@ public final class AppModel {
     @ObservationIgnored public let hostServices: any HostServices
     /// The palette's launcher (mode requests, the help sheet); one per model so ⌘K works without an open Flow.
     public let palette = PaletteLauncher()
-    /// The Dashboards section's model (D-63), made the first time the section shows and kept so its undo history and
+    /// The open dashboard's model (D-72), made the first time the section shows and kept so its undo history and
     /// pending saves survive section switches; the View menu's dashboard commands read it (`ShellMenuBindings`).
     public internal(set) var dashboards: DashboardModel?
+    /// The Dashboards list page's model (D-72), made with `dashboards` on first use.
+    public internal(set) var dashboardList: DashboardListModel?
+    /// The list page or the open dashboard; kept in memory so leaving the section and coming back returns to the
+    /// same place (D-72). Each launch starts on the list.
+    public var dashboardRoute: DashboardRoute = .list
 
     public var sort: FlowSort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
@@ -162,6 +168,36 @@ public final class AppModel {
         let made = make?() ?? DashboardModel.live(runtime: runtime)
         dashboards = made
         return made
+    }
+
+    /// The Dashboards list model, sharing the open-dashboard model's store, made on first use.
+    @discardableResult
+    public func dashboardListModel() -> DashboardListModel {
+        if let dashboardList {
+            return dashboardList
+        }
+        let section = dashboardModel()
+        let made = DashboardListModel(store: section.store, section: section, defaults: defaults)
+        dashboardList = made
+        return made
+    }
+
+    /// A list row's click: shows the dashboard with `slug` (D-72).
+    public func openDashboard(_ slug: Slug) {
+        selectedSection = .dashboards
+        dashboardRoute = .open(slug)
+    }
+
+    /// The breadcrumb's first crumb: back to the list (D-72).
+    public func showDashboardList() {
+        dashboardRoute = .list
+    }
+
+    /// Add dashboard (D-73, ⌘⇧N): shows the list page with the Add dashboard sheet.
+    public func requestAddDashboard() {
+        selectedSection = .dashboards
+        dashboardRoute = .list
+        dashboardListModel().sheet = .add
     }
 
     public init(

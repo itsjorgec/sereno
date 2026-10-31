@@ -180,6 +180,31 @@ public struct PrimaryButton: View {
     }
 }
 
+/// A section's primary action (D-73): one accent button titled "Add <noun>" with a `plus` symbol, at the trailing end
+/// of the section toolbar (and in that section's empty state). `help` is the tooltip, with the shortcut when there is
+/// one ("Add a dashboard (⌘⇧N)").
+public struct PrimaryAddButton: View {
+    private let noun: String
+    private let help: String?
+    private let action: () -> Void
+
+    public init(noun: String, help: String? = nil, action: @escaping () -> Void) {
+        self.noun = noun
+        self.help = help
+        self.action = action
+    }
+
+    /// "Add dashboard", "Add panel": the one label shape every section uses (D-73).
+    public static func title(noun: String) -> String {
+        "Add \(noun)"
+    }
+
+    public var body: some View {
+        PrimaryButton(Self.title(noun: noun), systemImage: "plus", action: action)
+            .help(help ?? Self.title(noun: noun))
+    }
+}
+
 public struct SecondaryButton: View {
     private let title: String
     private let systemImage: String?
@@ -259,6 +284,10 @@ public struct IconButton: View {
                 TextButton("Copy JSON") {}
                 IconButton(systemImage: "plus", label: "Add") {}
                 IconButton(systemImage: "xmark", label: "Close", density: .dense) {}
+            }
+            HStack {
+                PrimaryAddButton(noun: "dashboard", help: "Add a dashboard (⌘⇧N)") {}
+                PrimaryAddButton(noun: "panel") {}.disabled(true)
             }
             HStack {
                 PrimaryButton("Disabled") {}.disabled(true)
