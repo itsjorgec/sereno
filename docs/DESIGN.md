@@ -342,9 +342,10 @@ Validated in `mockups/03-run-and-events.html`.
 Validated in `mockups/04-flows-list-and-devices.html`. This section supersedes the inline-sections sidebar
 stub in mockup 01.
 
-- **Sidebar (240 pt, source list):** navigation rows at the top — Flows, Devices, Data, Credentials, Runs —
-  then the Flows list, which is always present because Flows are the primary object. Flows / Devices / Data /
-  Credentials switch the main area; Runs opens the runs drawer (§9) in all-Flows mode. Pinned to the bottom: a
+- **Sidebar (240 pt, source list):** navigation rows at the top — Dashboards, Flows, Devices, Data, Credentials
+  (`AppSection` order) and Runs — then the Flows list, which is always present because Flows are the primary
+  object. Dashboards / Flows / Devices / Data / Credentials switch the main area; Runs is not a section: it opens
+  the runs drawer (§9) in all-Flows mode. Pinned to the bottom: a
   Settings row (highlights like any other row and shows Settings in the main area; ⌘, does the same; there is
   no gear in the toolbar) above the HomeKit health pill (green "Connected · N devices", amber "Reconnecting…",
   red "Not authorized"), which opens Settings › HomeKit. Selection is the filled accent row when the list has

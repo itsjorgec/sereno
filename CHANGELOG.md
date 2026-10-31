@@ -10,15 +10,23 @@ once it has a first release.
 
 ### Added — slice 8 wave 1 (2026-10-31)
 
-- Dashboards section (⌘5, D-63 to D-67): a "Home" dashboard of panels, each a read-only SQL query drawn as a stat,
+- Dashboards section ([ADR 0031](docs/adr/0031-dashboards.md), D-63 to D-67, D-72, D-73): a list page above Flows
+  (add, rename, duplicate, delete), and a dashboard grid of panels, each a read-only SQL query drawn as a stat,
   table, bar or line chart (Swift Charts). Edit layout (⌘⌥E) drags and resizes on a 12-column grid with keyboard
-  moves and undo (D-64); the panel editor sheet previews the query with ⌘↩ (D-66); panels refresh on a timer, on
-  Refresh (⌘⌥R) and when the device event log flushes; queries stop after 2 s.
+  moves and undo (D-64); the panel editor sheet has a preview (⌘↩) and SQL autocomplete (D-66); panels refresh
+  per panel on a timer, on Refresh (⌘⌥R) and live when the device event log flushes; queries stop after 2 s and
+  are limited to an allowlist of read-only SQL. Dashboards reopens the last open dashboard (D-72).
 - Per-table retention for user tables: "Retention…" in the Data tab, a Retention column, applied at launch and by
-  Prune now (D-68). Migration `v006_dashboards`.
+  Prune now, which now covers user tables ([ADR 0032](docs/adr/0032-sensor-history-rollups.md), D-68). Migration
+  `v006_dashboards`.
+- Device Event trigger accepts "Any device" (ADR 0032 §2); bundled `Fixtures/samples/humidity-history.flow.json`
+  (D-69).
+- Settings › Advanced: an exclusions row and picker with HomeKit characteristic names (D-62, D-71).
+- Every section's primary action is one "Add <noun>" button: Add dashboard, Add panel, Add Flow, Add table,
+  Add credential (D-73).
 - `sereno.dashboard` document (`DashboardDocument`, `DashboardValidator`); not yet in the menu or the backup.
 - `scripts/check-imports.sh` allows `import Charts` only in `FlowUI`.
-- D-63 to D-70 are Proposed.
+- D-62 to D-73 are Proposed; ADRs 0031 and 0032 are Accepted.
 
 ### Added — slices 7d/8a close (2026-10-31)
 

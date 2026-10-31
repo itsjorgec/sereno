@@ -34,6 +34,10 @@ ask a sensor for its value. `{{ history }}` and a query input are Phase 2 (ADR 0
    `value` (number), `observed_at` (datetime), so `user_humidity` has indexed generated columns for the queries
    below. The Flow ships as `Fixtures/samples/humidity-history.flow.json`, which answers PRD §18 Q6 (yes, a
    bundled sample; in-app "New Flow from sample…" is wave 2, D-69).
+   > 2026-10-31: correction to the wording above. `StoreConfig` (`FlowEngine/Config/StoreConfig.swift`) has only
+   > `table`, `row`, `mode` and `key_fields`; a Flow cannot declare columns. Generated columns come from the first
+   > row's top-level scalar keys (PRD §9.3), and declared (typed, indexed) columns are set from the Data tab
+   > (`DeclaredColumn` in FlowStore). The merged sample is `Fixtures/samples/humidity-history.flow.json`.
 2. **One trigger for every sensor of a capability.** `DeviceEventConfig.deviceID` accepts the sentinel `"any"`
    (a config value, not a new node type, ADR 0005): `DeviceEventSource` keeps such registrations keyed by
    capability and fires for every device that reports it; the inspector device picker gains an "Any device" row
