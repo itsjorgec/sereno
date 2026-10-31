@@ -40,6 +40,17 @@ struct DeviceLogRepositoryTests {
         #expect(try await log.distinctCapabilities() == ["brightness", "custom(1A2B3C4D)", "power"])
     }
 
+    @Test("distinctCapabilities reads state rows only, so the log's kind markers never appear (D-71)")
+    func distinctCapabilitiesIgnoresKindMarkers() async throws {
+        try await log.append([
+            Self.entry("plug", "custom(1A2B3C4D)", 3, at: 1),
+            Self.entry("plug", "reachable", false, at: 2, kind: .reachability),
+            Self.entry("plug", "device", "Plug", at: 3, kind: .added),
+            Self.entry("lamp", "device", "Lamp", at: 4, kind: .removed),
+        ])
+        #expect(try await log.distinctCapabilities() == ["custom(1A2B3C4D)"])
+    }
+
     @Test("append stores every field and entries reads them back newest first")
     func appendAndRead() async throws {
         try await log.append([

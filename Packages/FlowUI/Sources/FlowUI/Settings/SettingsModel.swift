@@ -227,15 +227,15 @@ final class SettingsModel {
         let bytes = await (try? database.deviceLogMaxBytes()) ?? SettingsDefault.deviceLogMaxBytes
         let excluded = await (try? database.deviceLogExcludedCapabilities()) ?? []
         var form = DeviceLogForm(enabled: enabled, days: days, maxBytes: bytes, excluded: excluded)
-        // Non-standard capabilities seen on current devices (with their names) and in the log (D-62).
-        var names: [String: [String]] = [:]
-        for device in await runtime.deviceHub?.devices() ?? [] {
-            for capability in device.capabilities where !Capability.standard.contains(capability) {
-                names[capability.stringValue, default: []].append(device.name)
-            }
+        // Non-standard capabilities on current devices (per device, D-71) and in the log's state rows (D-62).
+        let devices = await (runtime.deviceHub?.devices() ?? []).map { device in
+            ExclusionDevice(
+                id: device.id.rawValue, name: device.name, room: device.room,
+                slugs: device.capabilities.map(\.stringValue)
+            )
         }
         let logged = await (try? DeviceLogRepository(database: database).distinctCapabilities()) ?? []
-        form.setObserved(slugs: Array(names.keys) + logged, deviceNames: names)
+        form.setObserved(logged: logged, devices: devices)
         deviceLog = form
     }
 
@@ -297,8 +297,33 @@ final class SettingsModel {
     }
 }
 
-/// Settings › Advanced › Device event log (ADR 0030 §6, D-57): the four `device_log.*` keys; exclusions are picked from
-/// capability chips (D-62).
+/// A live device as the exclusion picker sees it: its non-standard capability slugs (D-71).
+struct ExclusionDevice: Sendable, Hashable {
+    var id: String
+    var name: String
+    var room: String?
+    var slugs: [String]
+
+    /// "Eve Energy · Living room", or the name alone.
+    var title: String {
+        guard let room, !room.isEmpty else { return name }
+        return "\(name) · \(room)"
+    }
+}
+
+/// A chip of the "Excluded capabilities" row.
+struct ExclusionChip: Sendable, Hashable, Identifiable {
+    let slug: String
+    let label: String
+    let help: String
+
+    var id: String {
+        slug
+    }
+}
+
+/// Settings › Advanced › Device event log (ADR 0030 §6, D-57): the four `device_log.*` keys; exclusions are
+/// picked, never typed (D-62), from the "Add exclusion…" picker (D-71).
 struct DeviceLogForm: Sendable, Hashable {
     static let bytesPerMegabyte = RetentionForm.bytesPerMegabyte
 
@@ -307,8 +332,10 @@ struct DeviceLogForm: Sendable, Hashable {
     var megabytesText = String(SettingsDefault.deviceLogMaxBytes / bytesPerMegabyte)
     /// Capability slugs never recorded: lower-cased, no duplicates, first-seen order (D-62).
     private(set) var excluded: [String] = []
-    /// Non-standard slugs seen on devices or in the log and not yet excluded, by display name (D-62).
-    private(set) var observedExtra: [String] = []
+    /// Non-standard slugs seen on live devices or in the log, excluded or not, sorted by label.
+    private(set) var observed: [String] = []
+    /// Live devices that carry non-standard slugs, sorted by name; each device's slugs sorted by label.
+    private(set) var observedDevices: [ExclusionDevice] = []
     /// Names of the current devices carrying each observed slug, for the chip tooltip.
     private(set) var observedDeviceNames: [String: [String]] = [:]
 
@@ -354,16 +381,74 @@ struct DeviceLogForm: Sendable, Hashable {
         }
     }
 
-    mutating func setObserved(slugs: [String], deviceNames: [String: [String]]) {
-        let standard = Set(Capability.standard.map(\.stringValue))
-        let unique = Set(slugs.map(Self.normalised)).subtracting(standard).subtracting(excluded).subtracting([""])
-        observedExtra = unique.sorted { Self.label($0) == Self.label($1) ? $0 < $1 : Self.label($0) < Self.label($1) }
-        observedDeviceNames = deviceNames.mapValues { Array(Set($0)).sorted() }
+    /// The capability names the log writes for reachability and added/removed rows (`DeviceLogCapability`,
+    /// FlowServices/DeviceLog/DeviceLogMapping.swift). They are not capabilities and are never offered (D-71).
+    static let kindMarkers: Set<String> = [DeviceLogCapability.reachable, DeviceLogCapability.device]
+
+    private static func byLabel(_ lhs: String, _ rhs: String) -> Bool {
+        let left = label(lhs)
+        let right = label(rhs)
+        return left == right ? lhs < rhs : left < right
     }
 
-    /// The chip label for a slug: the capability's display name, or the raw slug when it is unknown.
+    /// The non-standard slugs among `slugs`, normalised, without kind markers, unique and sorted by label.
+    private static func nonStandard(_ slugs: [String]) -> [String] {
+        let skip = Set(Capability.standard.map(\.stringValue)).union(kindMarkers).union([""])
+        return Set(slugs.map(normalised)).subtracting(skip).sorted(by: byLabel)
+    }
+
+    mutating func setObserved(logged: [String], devices: [ExclusionDevice]) {
+        observedDevices = devices
+            .map { ExclusionDevice(id: $0.id, name: $0.name, room: $0.room, slugs: Self.nonStandard($0.slugs)) }
+            .filter { !$0.slugs.isEmpty }
+            .sorted { ($0.name, $0.room ?? "", $0.id) < ($1.name, $1.room ?? "", $1.id) }
+        observed = Self.nonStandard(logged + observedDevices.flatMap(\.slugs))
+        var names: [String: [String]] = [:]
+        for device in observedDevices {
+            for slug in device.slugs {
+                names[slug, default: []].append(device.name)
+            }
+        }
+        observedDeviceNames = names.mapValues { Array(Set($0)).sorted() }
+    }
+
+    /// Non-standard slugs seen but not excluded.
+    var observedExtra: [String] {
+        observed.filter { !excluded.contains($0) }
+    }
+
+    /// Apple's HomeKit characteristic UUID family: `0000XXXX-0000-1000-8000-0026BB765291`.
+    static let appleCharacteristicSuffix = "-0000-1000-8000-0026BB765291"
+
+    /// A capability's display name; a non-standard characteristic reads "Apple characteristic 0D" for Apple's
+    /// UUID family and "Vendor characteristic 1B1515F2" otherwise (D-71). Names are never invented.
     static func label(_ slug: String) -> String {
-        Capability(string: slug)?.displayName ?? slug
+        guard let capability = Capability(string: slug) else { return slug }
+        guard case let .custom(id) = capability else { return capability.displayName }
+        let upper = id.uppercased()
+        let head = String(upper.prefix { $0 != "-" })
+        if upper.hasSuffix(appleCharacteristicSuffix), head.count == 8, head.hasPrefix("0000") {
+            let trimmed = String(head.drop { $0 == "0" })
+            let short = String(repeating: "0", count: max(0, 2 - trimmed.count)) + trimmed
+            return "Apple characteristic \(short)"
+        }
+        return "Vendor characteristic \(String(upper.prefix(8)))"
+    }
+
+    /// The row's chips, in exclusion order.
+    var excludedChips: [ExclusionChip] {
+        excluded.map { slug in
+            let standard = Capability(string: slug).map { !$0.isVendor } ?? false
+            return ExclusionChip(slug: slug, label: Self.label(slug), help: standard ? slug : deviceHelp(slug))
+        }
+    }
+
+    mutating func setExcluded(slug: String, _ isExcluded: Bool) {
+        if isExcluded {
+            add(slug: slug)
+        } else {
+            remove(slug: slug)
+        }
     }
 
     /// The chip tooltip: the names of the current devices that carry the slug, if any.
