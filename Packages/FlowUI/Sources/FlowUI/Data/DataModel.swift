@@ -11,7 +11,7 @@ import os
 
 /// The overview's sortable columns (DESIGN §10 "Name · Rows · Size · Last write · Created · Written by").
 enum OverviewColumn: String, CaseIterable, Sendable, Hashable {
-    case name, rows, size, lastWrite, created, writtenBy
+    case name, rows, size, lastWrite, retention, created, writtenBy
 
     var title: String {
         switch self {
@@ -19,6 +19,7 @@ enum OverviewColumn: String, CaseIterable, Sendable, Hashable {
         case .rows: "Rows"
         case .size: "Size"
         case .lastWrite: "Last write"
+        case .retention: "Retention"
         case .created: "Created"
         case .writtenBy: "Written by"
         }
@@ -30,6 +31,7 @@ enum DataSheet: Identifiable, Hashable {
     case newTable
     case importPreview
     case rename(String)
+    case retention(String)
     case deleteTable(String)
     case deleteRows
     case rowDetail(Int64)
@@ -39,6 +41,7 @@ enum DataSheet: Identifiable, Hashable {
         case .newTable: "new"
         case .importPreview: "import"
         case let .rename(name): "rename:\(name)"
+        case let .retention(name): "retention:\(name)"
         case let .deleteTable(name): "delete:\(name)"
         case .deleteRows: "deleteRows"
         case let .rowDetail(id): "row:\(id)"
@@ -76,6 +79,8 @@ final class DataModel {
     var overviewSort = RowSort(column: OverviewColumn.name.rawValue)
     /// Table → `flow/action` slugs of the Store actions writing it.
     private(set) var writers: [String: [String]] = [:]
+    /// Table → retention in days; a table without an entry keeps its rows forever (D-68).
+    private(set) var retentionByTable: [String: Int] = [:]
     private(set) var isAvailable = false
 
     // MARK: Table
@@ -215,6 +220,7 @@ final class DataModel {
         guard let tables else { return }
         do {
             summaries = try await tables.overview()
+            retentionByTable = try await tables.retentionDaysByTable()
             await reloadDeviceLogStats()
             await rebuildSchema()
         } catch {
@@ -238,7 +244,7 @@ final class DataModel {
         }
         let column = OverviewColumn(rawValue: overviewSort.column) ?? .name
         let sorted = matching.sorted { lhs, rhs in
-            let ordered = Self.overviewOrder(lhs, rhs, by: column, writers: writers)
+            let ordered = Self.overviewOrder(lhs, rhs, by: column, writers: writers, retention: retentionByTable)
             return ordered ?? (lhs.name < rhs.name)
         }
         return overviewSort.ascending ? sorted : sorted.reversed()
@@ -246,7 +252,8 @@ final class DataModel {
 
     /// `lhs < rhs` by `column`, or `nil` on a tie.
     static func overviewOrder(
-        _ lhs: UserTableSummary, _ rhs: UserTableSummary, by column: OverviewColumn, writers: [String: [String]]
+        _ lhs: UserTableSummary, _ rhs: UserTableSummary, by column: OverviewColumn, writers: [String: [String]],
+        retention: [String: Int] = [:]
     ) -> Bool? {
         func compare<T: Comparable>(_ left: T, _ right: T) -> Bool? {
             left == right ? nil : left < right
@@ -257,6 +264,7 @@ final class DataModel {
         case .rows: compare(lhs.info.rowCount, rhs.info.rowCount)
         case .size: compare(lhs.info.sizeBytes ?? 0, rhs.info.sizeBytes ?? 0)
         case .lastWrite: compare(lhs.lastWriteAt ?? distant, rhs.lastWriteAt ?? distant)
+        case .retention: compare(retention[lhs.name] ?? Int.max, retention[rhs.name] ?? Int.max)
         case .created: compare(lhs.tableCreatedAt ?? distant, rhs.tableCreatedAt ?? distant)
         case .writtenBy: compare(writers[lhs.name]?.first ?? "", writers[rhs.name]?.first ?? "")
         }
@@ -544,6 +552,34 @@ final class DataModel {
     private func fail(_ error: any Error, doing what: String) {
         Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
         errorMessage = "Could not \(what): \(error)"
+    }
+}
+
+extension DataModel {
+    /// The retention of a user table in days; `nil` keeps rows forever. Built-in tables have none.
+    func retentionDays(for table: String) -> Int? {
+        BuiltInTable.isBuiltIn(table) ? nil : retentionByTable[table]
+    }
+
+    /// "Forever" or "30 days" (the overview cell and the sheet summary).
+    nonisolated static func retentionLabel(_ days: Int?) -> String {
+        guard let days else { return "Forever" }
+        return days == 1 ? "1 day" : "\(days) days"
+    }
+
+    /// Sets (or with `nil` clears) a user table's retention, reloads the overview; failures land in `errorMessage`.
+    @discardableResult
+    func setRetention(table: String, days: Int?) async -> Bool {
+        guard let tables, !BuiltInTable.isBuiltIn(table) else { return false }
+        do {
+            try await tables.setRetentionDays(table: table, days: days)
+        } catch {
+            fail(error, doing: "set the retention of \(table)")
+            return false
+        }
+        errorMessage = nil
+        await reloadOverview()
+        return true
     }
 }
 

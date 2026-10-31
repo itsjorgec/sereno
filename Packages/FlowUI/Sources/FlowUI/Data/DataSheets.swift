@@ -15,6 +15,7 @@ struct DataSheetView: View {
             case .newTable: DataNewTableSheet(model: model)
             case .importPreview: DataImportSheet(model: model)
             case let .rename(name): DataRenameSheet(model: model, name: name)
+            case let .retention(name): DataRetentionSheet(model: model, name: name)
             case let .deleteTable(name): DataDeleteTableSheet(model: model, name: name)
             case .deleteRows: DataDeleteRowsSheet(model: model)
             case let .rowDetail(id): DataRowDetailSheet(model: model, rowID: id)
@@ -409,5 +410,110 @@ struct DataRowDetailSheet: View {
         }
         .padding(DesignTokens.Spacing.sp5)
         .frame(width: DesignTokens.Metrics.sheetWidth * 1.4)
+    }
+}
+
+// MARK: - Retention
+
+/// The choices of the Retention sheet (D-68).
+enum RetentionChoice: Hashable, CaseIterable {
+    case forever, d30, d90, d365, custom
+
+    var label: String {
+        switch self {
+        case .forever: "Keep forever"
+        case .d30: "30 days"
+        case .d90: "90 days"
+        case .d365: "365 days"
+        case .custom: "Custom…"
+        }
+    }
+
+    var days: Int? {
+        switch self {
+        case .d30: 30
+        case .d90: 90
+        case .d365: 365
+        case .forever, .custom: nil
+        }
+    }
+
+    /// The choice that shows a stored value.
+    static func choice(for days: Int?) -> RetentionChoice {
+        guard let days else { return .forever }
+        return allCases.first { $0.days == days } ?? .custom
+    }
+
+    /// The days to store, or `nil` meaning "forever"; `.failure` when a custom value is not a whole number >= 1.
+    func resolve(custom: String) -> Result<Int?, RetentionInputError> {
+        guard self == .custom else { return .success(days) }
+        guard let value = Int(custom.trimmingCharacters(in: .whitespaces)), value >= 1 else {
+            return .failure(RetentionInputError())
+        }
+        return .success(value)
+    }
+}
+
+struct RetentionInputError: Error, Equatable {}
+
+struct DataRetentionSheet: View {
+    let model: DataModel
+    let name: String
+    @State private var choice: RetentionChoice
+    @State private var custom: String
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    init(model: DataModel, name: String) {
+        self.model = model
+        self.name = name
+        let current = model.retentionDays(for: name)
+        let initial = RetentionChoice.choice(for: current)
+        _choice = State(initialValue: initial)
+        _custom = State(initialValue: initial == .custom ? current.map(String.init) ?? "" : "")
+    }
+
+    private var resolved: Result<Int?, RetentionInputError> {
+        choice.resolve(custom: custom)
+    }
+
+    var body: some View {
+        DataSheetFrame(
+            title: "Retention for “\(name)”", confirmTitle: "Save",
+            canConfirm: (try? resolved.get()) != nil || choice != .custom
+        ) {
+            guard case let .success(days) = resolved else { return }
+            if await model.setRetention(table: name, days: days) {
+                dismiss()
+            } else {
+                error = model.errorMessage
+            }
+        } content: {
+            LabeledRow("Keep rows") {
+                Picker("Keep rows", selection: $choice) {
+                    ForEach(RetentionChoice.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+            if choice == .custom {
+                LabeledRow("Days") {
+                    HStack(spacing: DesignTokens.Spacing.sp2) {
+                        TextFieldControl("Days", text: $custom).frame(width: 90)
+                        Text("days")
+                            .font(DesignTokens.Typography.subtitle)
+                            .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    }
+                }
+            }
+            Text(
+                "Rows older than this are deleted when retention runs, including Prune now. Keep forever never deletes."
+            )
+            .font(DesignTokens.Typography.subtitle)
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
+            if let error {
+                FieldMessageText(text: error)
+            }
+        }
     }
 }

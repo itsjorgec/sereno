@@ -132,6 +132,9 @@ struct DataTableView: View {
                     .fixedSize()
             }
             queryToggle
+            if let table = model.openTable, !model.isBuiltIn {
+                SecondaryButton("Retention…") { model.sheet = .retention(table) }
+            }
             exportMenu
         }
     }
