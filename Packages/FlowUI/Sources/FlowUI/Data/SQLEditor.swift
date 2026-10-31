@@ -204,6 +204,9 @@ import SwiftUI
         override func willMove(toWindow newWindow: UIWindow?) {
             super.willMove(toWindow: newWindow)
             if newWindow == nil {
+                // The model outlives the editor (the panel editor sheet shares `DashboardModel.autocomplete`): close
+                // it too, or the next editor starts with `isOpen` set and its ↑↓ ↩ ⇥ ⎋ key commands armed.
+                autocomplete.close()
                 popover?.view.removeFromSuperview()
             }
         }

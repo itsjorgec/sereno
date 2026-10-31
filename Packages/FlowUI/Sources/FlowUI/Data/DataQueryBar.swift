@@ -89,6 +89,17 @@ struct DataQueryBar: View {
 struct SQLAutocompleteView: View {
     static let width: CGFloat = ReferenceAutocompleteView.widthRange.lowerBound
 
+    /// The rows area's height: up to ten 28 pt rows plus the list padding, then it scrolls. A fixed height, not a
+    /// `maxHeight`: the editor measures the popover with `sizeThatFits`, and a `ScrollView` capped only by
+    /// `maxHeight` reports whatever its lazy content has realized, which before the first rows lay out is the
+    /// padding alone (2 × sp1 = 8 pt). That collapsed the list to a strip in the panel editor sheet; the `{{`
+    /// popover had the same bug and the same fix in slice 6 (`AutocompleteLayout.listHeight`).
+    static func listHeight(itemCount: Int) -> CGFloat {
+        AutocompleteLayout.listHeight(
+            itemCount: itemCount, rowHeight: DesignTokens.Metrics.rowHeight, padding: DesignTokens.Spacing.sp1
+        )
+    }
+
     let model: SQLAutocompleteModel
     let onAccept: (Int) -> Void
     @Environment(\.colorScheme) private var colorScheme
@@ -111,7 +122,6 @@ struct SQLAutocompleteView: View {
                                 item: item, term: model.context?.term ?? "", isSelected: index == model.selectedIndex,
                                 accentSoft: DesignTokens.Colors.accentSoft(for: colorScheme)
                             )
-                            .id(index)
                             .contentShape(Rectangle())
                             .onHover {
                                 if $0 {
@@ -123,11 +133,14 @@ struct SQLAutocompleteView: View {
                     }
                     .padding(DesignTokens.Spacing.sp1)
                 }
-                .frame(maxHeight: min(
-                    ReferenceAutocompleteView.maxListHeight,
-                    CGFloat(model.items.count) * DesignTokens.Metrics.rowHeight + 2 * DesignTokens.Spacing.sp1
-                ))
-                .onChange(of: model.selectedIndex) { _, index in proxy.scrollTo(index) }
+                .frame(height: Self.listHeight(itemCount: model.items.count))
+                // Scroll by the row's own identity (the ForEach id). A second, positional `.id(index)` made the lazy
+                // stack keep stale rows after the list changed (the `{{` popover's task 6.14d).
+                .onChange(of: model.selectedIndex) { _, index in
+                    if model.items.indices.contains(index) {
+                        proxy.scrollTo(model.items[index].id)
+                    }
+                }
             }
             Divider().overlay(DesignTokens.Colors.border)
             Text("↑↓ move  ↩ insert  ⎋ close  ⌃Space suggest")
