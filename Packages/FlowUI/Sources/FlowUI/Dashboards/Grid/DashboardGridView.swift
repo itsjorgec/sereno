@@ -21,6 +21,8 @@ struct DashboardGridCellContext {
     var isEditingLayout: Bool
     /// The header grip to place in the card; empty outside Edit layout.
     var dragGrip: AnyView
+    /// Asks "Delete panel “Title”?" (the card menu's Delete…), the same confirmation as ⌫.
+    var requestDelete: () -> Void = {}
 }
 
 struct DashboardGridView<Cell: View>: View {
@@ -160,6 +162,7 @@ struct DashboardGridView<Cell: View>: View {
             isSelected: isSelected,
             isEditingLayout: isEditingLayout,
             controller: controller,
+            requestDelete: { pendingDelete = GridDeleteConfirmation(panel.id, in: panels) },
             cell: cell
         )
         .equatable()
@@ -285,6 +288,7 @@ private struct GridCellSlot<Cell: View>: View, Equatable {
     let isSelected: Bool
     let isEditingLayout: Bool
     let controller: GridDragController
+    let requestDelete: () -> Void
     let cell: (Panel, DashboardGridCellContext) -> Cell
 
     var body: some View {
@@ -293,7 +297,8 @@ private struct GridCellSlot<Cell: View>: View, Equatable {
             isEditingLayout: isEditingLayout,
             dragGrip: isEditingLayout
                 ? AnyView(GridDragGrip(id: panel.id, controller: controller))
-                : AnyView(EmptyView())
+                : AnyView(EmptyView()),
+            requestDelete: requestDelete
         ))
     }
 
@@ -305,6 +310,7 @@ private struct GridCellSlot<Cell: View>: View, Equatable {
 #Preview("Dashboard grid, view and edit layout") {
     @Previewable @State var panels = Dashboard.humidityPanels()
     @Previewable @State var selection: Panel.ID?
+    @Previewable @State var runner = PanelRunner(query: { _ in DashboardModel.emptyResult }, signals: nil)
     ControlPreviewPair {
         VStack(spacing: DesignTokens.Spacing.sp3) {
             ForEach([false, true], id: \.self) { editing in
@@ -326,7 +332,11 @@ private struct GridCellSlot<Cell: View>: View, Equatable {
                     onOpen: { _ in },
                     onDelete: { id in panels.removeAll { $0.id == id } },
                     cell: { panel, context in
-                        PanelPlaceholderCell(panel: panel, context: context)
+                        PanelCardView(
+                            panel: panel, runner: runner, isEditingLayout: context.isEditingLayout,
+                            isSelected: context.isSelected, onEdit: {}, onDuplicate: {},
+                            onDelete: context.requestDelete, dragGrip: context.dragGrip
+                        )
                     }
                 )
                 .frame(height: DesignTokens.Metrics.minimumWindow.height / 2)

@@ -2,8 +2,8 @@
 // the Data tab's autocomplete, a live preview, the refresh interval and the visualization's options. The
 // sheet never writes: Save hands the edited panel to `onSave` and the shell's document saves it.
 //
-// Width: `DesignTokens.Metrics.sheetWidth` until 8.6 adds a `dashboardEditorWidth` token (the SQL editor and the
-// preview grid want more than 440 pt).
+// Width: `DesignTokens.Metrics.dashboardEditorWidth` (720 pt, D-66), wide enough for the SQL editor and the
+// preview grid.
 
 import FlowEngine
 import FlowStore
@@ -43,7 +43,7 @@ public struct PanelEditorSheet: View {
             }
             footer
         }
-        .frame(width: DesignTokens.Metrics.sheetWidth)
+        .frame(width: DesignTokens.Metrics.dashboardEditorWidth)
         .background(DesignTokens.Colors.surface)
         .task { await model.runPreview() }
     }

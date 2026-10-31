@@ -1,7 +1,6 @@
 // DashboardToolbar — the Dashboards toolbar buttons (D-63): Add panel…, Edit layout (a toggle), Refresh. The same
 // three commands are in the View menu (`MenuCommand.addPanel`, `.toggleEditLayout`, `.refreshDashboard`), so the
-// tooltips read their shortcuts from there. Also the placeholder "Add panel" sheet the panel editor (task 8.8,
-// D-66) replaces.
+// tooltips read their shortcuts from there.
 
 import FlowEngine
 import SwiftUI
@@ -47,51 +46,10 @@ struct DashboardToolbar: View {
     }
 }
 
-/// The "Add panel…" sheet until the panel editor (task 8.8, D-66) replaces it: a title, then Add creates the panel
-/// at the first free 6×4 spot as a stat panel with no SQL.
-struct AddPanelSheetPlaceholder: View {
-    let document: DashboardDocument
-    var onDone: () -> Void
-    @State private var title = DashboardDocument.untitledPanel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
-            Text("Add panel")
-                .font(DesignTokens.Typography.panelTitle)
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-            TextField("Title", text: $title, prompt: Text("Average humidity"))
-                .textFieldStyle(.roundedBorder)
-                .font(DesignTokens.Typography.body)
-            HStack(spacing: DesignTokens.Spacing.sp2) {
-                Spacer()
-                SecondaryButton("Cancel", action: onDone)
-                    .keyboardShortcut(.cancelAction)
-                Button("Add") {
-                    var panel = document.makeNewPanel()
-                    let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                    panel.title = trimmed.isEmpty ? DashboardDocument.untitledPanel : trimmed
-                    document.addPanel(panel)
-                    onDone()
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(DesignTokens.Spacing.sp5)
-        .frame(width: DesignTokens.Metrics.sheetWidth)
-    }
-}
-
 #Preview("Dashboard toolbar") {
     let model = DashboardModel(store: InMemoryDashboardStore(), autosaveDelay: nil)
     ControlPreviewPair {
         DashboardToolbar(model: model)
     }
     .task { await model.load() }
-}
-
-#Preview("Add panel sheet") {
-    ControlPreviewPair {
-        AddPanelSheetPlaceholder(document: DashboardDocument(dashboard: .makeHome(), save: nil)) {}
-    }
 }

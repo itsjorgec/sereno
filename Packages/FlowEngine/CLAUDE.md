@@ -26,6 +26,7 @@ root `CLAUDE.md`.
 | `Template/` | Lexer, parser, evaluator, filters, edit-time checks | `Template`, `FilterSignature`, `TemplateError` |
 | `Schedule/` | Cron, interval, daily, solar; injected clock | `Scheduler`, `CronExpression`, `SchedulerClock` |
 | `Runtime/` | Run execution, executor and store protocols | `RunCoordinator`, `ActionExecutor`, `RunStore`, `Run` |
+| `Dashboard/` | Dashboard and panel model, grid math, validation, humidity samples (ADR 0031) | `Dashboard`, `Panel`, `PanelOptions`, `GridLayout`, `GridFrame` |
 | `Executors/` | Executors that need no framework | `ConditionExecutor`, `TransformExecutor`, `DelayExecutor` |
 
 Executors for the other types live elsewhere: Store in FlowStore, Device Action in DeviceKit, HTTP Request and
@@ -47,6 +48,7 @@ Notify in FlowServices (ADR 0023 §5). Triggers are not executors; a trigger sou
 - Secrets: the template context holds `credentials` only as `CredentialPlaceholder` strings (`$credential:<name>`).
   Only sending executors outside this package resolve them. Never add a path that renders a real secret here.
 - Send to Flow depth is capped at 8 (`Run.maxDepth`); `RunCoordinator.maxRetainedOutcomes` is 512.
+- `GridLayout` functions are pure: they keep array order, change only frames and always return a floated-up layout.
 - Determinism: validation order, filter output (`keys` sorted) and occurrences are reproducible. Scheduling time
   comes from `SchedulerClock`, never from `Date()`.
 
@@ -105,6 +107,8 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
   `running` runs `aborted` with `app_restart`.
 - The runner swallows `RunStore` write failures on purpose so a store fault never stops automation (`docs/PLAN.md`,
   slice 3 open items).
+- `Panel.refresh_seconds`: a missing key decodes to 60 but `null` means manual, so it is always encoded. A
+  dashboard's `time_range` stays an opaque `JSONValue` until task 8.13 gives it a type.
 - Solar schedules need coordinates; `Flow.validate()` only reports `location_required` when given a
   `FlowValidationContext` (`validate(context:)`).
 
