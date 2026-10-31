@@ -234,14 +234,15 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). Addit
 | ⇥ / ⇧⇥ | Next / previous node in graph order | | ⌘⇧E | Export Flow |
 | ⌘↑ / ⌘↓ | Jump upstream / downstream | | ⌘, | Settings |
 
-Dashboards (§14; D-63, D-64):
+Dashboards (§14; D-63, D-64, D-72, D-73):
 
 | Keys | Action | | Keys | Action |
 |---|---|---|---|---|
 | ⌘5 | Dashboards section | | ↑↓←→ / ⇧↑↓←→ | Move / resize the selected panel by one cell |
-| ⌘⌥N | Add panel… | | ↩ | Open the selected panel's editor |
-| ⌘⌥E | Edit layout (toggle) | | ⌫ | Delete the selected panel, after a confirm sheet |
-| ⌘⌥R | Refresh dashboard | | ⎋ | Clear the panel selection |
+| ⌘⇧N | Add dashboard (in the section) | | ↩ | Open the selected panel's editor |
+| ⌘⌥N | Add panel | | ⌫ | Delete the selected panel, after a confirm sheet |
+| ⌘⌥E | Edit layout (toggle) | | ⎋ | Clear the panel selection |
+| ⌘⌥R | Refresh dashboard | | | |
 
 The arrow keys move and resize only while Edit layout is on. ⌘Z / ⇧⌘Z undo and redo layout changes.
 
@@ -486,11 +487,20 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 32 | `CredentialsView` | top-level section: Keychain-backed table, new/edit sheet, usage, delete guard | FlowStore, Keychain |
 | 33 | `FirstLaunch` ★ | permission sheet with recovery, sleep warning banner | — |
 | 34 | `DashboardsView`, `DashboardModel`, `DashboardToolbar` | section shell, breadcrumb, toolbar, undo, empty state (§14) | FlowStore |
+| 40 | `DashboardListView`, `DashboardListModel`, `NewDashboardSheet` | list page, sort, Add dashboard, Rename, Duplicate, Delete (§14.1, D-72) | 34 |
+| 41 | `PrimaryAddButton` ★ | a section's primary action: accent "Add <noun>" with `plus`, trailing end of the section toolbar (D-73) | SwiftUI |
 | 35 | `DashboardGridView`, `GridGeometry`, `GridDragController`, `GridHandles` | 12-column grid, drag, resize, keyboard, float-up preview (§14) | 34 |
 | 36 | `PanelCardView`, `PanelRunner`, `PanelData`, `PanelPalette` | card, queries and refresh, data shaping, series colours (§14) | 34 |
 | 37 | `StatPanel`, `TablePanel`, `BarChartPanel`, `LineChartPanel`, `ChartBucketer` | the four visualizations; Swift Charts for bar and line | 36 |
 | 38 | `PanelEditorSheet`, `PanelEditorModel`, `PanelOptionsForm`, `PanelPreviewPane` | editor sheet, SQL preview, options (§14) | 29, 36 |
 | 39 | `DataRetentionSheet` | per-table retention sheet (§10, D-68) | 29 |
+
+**Primary Add button (D-73).** Every section's primary action is one `PrimaryAddButton(noun:)`
+(`Controls/Buttons.swift`): the accent `PrimaryButton` titled "Add <noun>" (sentence case, no ellipsis, even when it
+opens a sheet) with the `plus` symbol, at the trailing end of the section toolbar, and again in that section's empty
+state. Its tooltip names the shortcut. The shortcut is ⌘N in that section where ⌘N is free; menu key equivalents
+are global, so ⌘N stays New Flow and Dashboards uses ⌘⇧N (Add dashboard) and ⌘⌥N (Add panel). Applied to Dashboards
+now; Flows, Data and Credentials follow in a separate audit.
 
 ## 13. Deviations from the PRD
 
@@ -506,20 +516,42 @@ The full, dated decision log with owners is `docs/DECISIONS.md`; this table list
 | §7.2 A8 `timeout` | dropped; common `timeout_seconds` bounds wait mode | duplicate field; D-32, PRD edited 2026-09-28 |
 | §9.3 Data tab | expanded (overview table, filters, sort, columns, query mode, import, new table) | D-33, PRD edited 2026-09-28 |
 
-## 14. Dashboards (ADR 0031; D-63 to D-70)
+## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73)
 
 A dashboard is a grid of panels; each panel is one read-only SQL query drawn as a stat, table, bar or line chart.
-Wave 1 ships one dashboard, "Home" (`Dashboard.homeSlug`), stored in the `dashboards` table (migration v006) and
-exportable as a `sereno.dashboard` document. Wave 2 items are marked as such; nothing marked wave 2 is built.
+Wave 1 ships multiple dashboards (D-72, task 8.16 brought forward), starting with "Home" (`Dashboard.homeSlug`),
+stored in the `dashboards` table (migration v006) and exportable as a `sereno.dashboard` document. Wave 2 items are
+marked as such; nothing marked wave 2 is built.
 
-### 14.1 Layout and breadcrumb
+### 14.1 Layout, list page and breadcrumb
 
-Dashboards is a sidebar row after Data (`AppSection.dashboards`, ⌘5, D-63). The main area is the breadcrumb
-`Dashboards › Home ▾` (the name is a popup like `Data › <table> ▾`, with one entry in wave 1), the toolbar, and the
-grid. Toolbar, left to right: "Add panel…" (⌘⌥N), "Edit layout" (a toggle, ⌘⌥E, filled while on), Refresh (⌘⌥R,
-`arrow.clockwise`). Tooltips read their shortcut from `MenuCommand` so they cannot drift.
+Dashboards is the first sidebar row, above Flows (`AppSection.dashboards`, ⌘5, D-72; it supersedes D-63's place
+after Data). Flows stays the section shown on first launch. The section has two pages, and `AppModel.dashboardRoute`
+remembers which one is showing (and which dashboard) while the user visits other sections; each launch starts on
+the list, and clicking the Dashboards row while the section shows returns to the list.
 
-Empty state: "Add panel…" and, when a `user_humidity` table or humidity events exist, "Add humidity panels", which
+**List page** (`DashboardListView`, the Data overview pattern of §10): the strip shows "Dashboards", the count
+("3 dashboards") and, at the trailing end, the primary "Add dashboard" button (⌘⇧N, D-73). Below it a table with a
+pinned header: Name · Panels · Last updated · Description. Headers sort (name ascending by default; a second
+click flips the direction; empty descriptions sort last); rows highlight `surfaceHover` on hover; a click on a row
+opens that dashboard. The row context menu: Open, Rename…, Duplicate, Delete…. Rename changes the name only (the
+slug stays); Duplicate saves "<name> copy" under the next free slug with new panel ids; Delete… asks in a sheet
+and deletes any dashboard, "Home" included. An empty list shows "No dashboards yet" with "Add dashboard". "Home"
+(`home`) is created once, on the first visit (`ensureHomeDashboard()`), so the list is not empty on day one; it is
+not recreated after the user deletes it.
+
+**Add dashboard sheet** (`NewDashboardSheet`, `sheet.w`): Name (required), Description (optional), Slug derived
+from the name with the `Slug` rules (`dashboard` when the name has no letter or digit, `_2`, `_3` … when taken)
+until the user edits it. A malformed or taken slug shows inline under the field, as does the store's
+`slugTaken` error. Create saves an empty dashboard and opens it.
+
+**Open dashboard**: the breadcrumb `Dashboards › <name>`, whose first crumb is a button back to the list, the
+toolbar, and the grid. Toolbar, left to right: "Edit layout" (a toggle, ⌘⌥E, filled while on), Refresh (⌘⌥R,
+`arrow.clockwise`), then the primary "Add panel" (⌘⌥N, D-73) at the trailing end. Tooltips read their shortcut from
+`MenuCommand` so they cannot drift. Opening another dashboard saves the current one, stops its panels and drops
+its undo history; undo is per open dashboard.
+
+Empty state: "Add panel" and, when a `user_humidity` table or humidity events exist, "Add humidity panels", which
 adds the three ADR 0032 §4 panels (stat, bar, line) as one undo entry.
 
 ### 14.2 Grid (D-64)

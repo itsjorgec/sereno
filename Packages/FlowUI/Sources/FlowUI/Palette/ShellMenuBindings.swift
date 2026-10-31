@@ -97,14 +97,15 @@ enum ShellMenuBindings {
         return bindings
     }
 
-    /// View › Dashboards (D-63): ⌘5 always shows the section; the rest need it showing a loaded dashboard.
+    /// View › Dashboards (D-63, D-72): ⌘5 always shows the section; ⌘⇧N (Add dashboard) works anywhere in it; the
+    /// rest need an open, loaded dashboard on screen.
     static func bindDashboards(
         into bindings: inout [MenuCommand: MenuBinding],
         model: AppModel
     ) {
         func loaded() -> DashboardModel? {
-            guard model.selectedSection == .dashboards, let section = model.dashboards,
-                  section.document != nil else { return nil }
+            guard model.selectedSection == .dashboards, case let .open(slug) = model.dashboardRoute,
+                  let section = model.dashboards, section.slug == slug, section.document != nil else { return nil }
             return section
         }
         func bind(
@@ -123,6 +124,10 @@ enum ShellMenuBindings {
             )
         }
         bindings[.dashboardsSection] = MenuBinding { model.selectedSection = .dashboards }
+        bindings[.addDashboard] = MenuBinding(
+            isEnabled: { model.selectedSection == .dashboards },
+            perform: { model.requestAddDashboard() }
+        )
         bind(.addPanel) { $0.requestAddPanel() }
         bind(.toggleEditLayout, isChecked: { $0.isEditingLayout }, perform: { $0.toggleEditLayout() })
         bind(.refreshDashboard) { $0.refresh() }

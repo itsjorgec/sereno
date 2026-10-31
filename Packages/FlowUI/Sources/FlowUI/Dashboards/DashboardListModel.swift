@@ -1,0 +1,279 @@
+// DashboardListModel — the Dashboards list page (D-72): the stored dashboards as sortable rows (Name · Panels ·
+// Last updated · Description), the Add dashboard sheet's slug rules, and Rename, Duplicate and Delete. Changes to
+// the dashboard `DashboardModel` has open go through it (rename edits its document, delete discards it), so a
+// pending autosave never writes back an old name or a deleted dashboard. Home is created on the first load only
+// (`homeSeedKey`), so a user who deletes every dashboard keeps an empty list.
+
+import FlowEngine
+import FlowServices
+import FlowStore
+import Foundation
+import Observation
+
+/// Where the Dashboards section is: the list page or one open dashboard (D-72). `AppModel.dashboardRoute` keeps it
+/// across section switches.
+public enum DashboardRoute: Sendable, Hashable {
+    case list
+    case open(Slug)
+}
+
+@MainActor
+@Observable
+public final class DashboardListModel {
+    public enum Phase: Sendable, Hashable {
+        case idle
+        case loading
+        case loaded
+        case failed(String)
+    }
+
+    /// The list's sortable columns, in display order (D-72).
+    public enum Column: String, CaseIterable, Sendable, Hashable {
+        case name
+        case panels
+        case updated
+        case description
+
+        public var title: String {
+            switch self {
+            case .name: "Name"
+            case .panels: "Panels"
+            case .updated: "Last updated"
+            case .description: "Description"
+            }
+        }
+    }
+
+    public struct Sort: Sendable, Hashable {
+        public var column: Column
+        public var ascending: Bool
+
+        public init(column: Column, ascending: Bool) {
+            self.column = column
+            self.ascending = ascending
+        }
+    }
+
+    /// The list's sheets: Add dashboard, Rename…, Delete….
+    public enum Sheet: Identifiable, Sendable, Hashable {
+        case add
+        case rename(DashboardSummary)
+        case delete(DashboardSummary)
+
+        public var id: String {
+            switch self {
+            case .add: "add"
+            case let .rename(summary): "rename:\(summary.slug)"
+            case let .delete(summary): "delete:\(summary.slug)"
+            }
+        }
+    }
+
+    public private(set) var phase: Phase = .idle
+    public private(set) var summaries: [DashboardSummary] = []
+    public var sort = Sort(column: .name, ascending: true)
+    public var sheet: Sheet?
+    /// A failed Duplicate or a failed reload, shown as a banner.
+    public var errorMessage: String?
+
+    /// The `UserDefaults` key that records Home was seeded once (D-72).
+    static let homeSeedKey = "ui.dashboards.homeSeeded"
+    /// The slug a name with no letters or digits derives to.
+    static let fallbackSlug: Slug = "dashboard"
+
+    @ObservationIgnored let store: any DashboardStore
+    @ObservationIgnored let section: DashboardModel?
+    @ObservationIgnored let defaults: UserDefaults?
+    @ObservationIgnored private var seededThisSession = false
+
+    /// `section` is the open-dashboard model whose document list changes must respect; `defaults` remembers that
+    /// Home was seeded (`nil`: once per model, for tests and previews).
+    public init(store: any DashboardStore, section: DashboardModel? = nil, defaults: UserDefaults? = nil) {
+        self.store = store
+        self.section = section
+        self.defaults = defaults
+    }
+
+    /// The rows in the current sort; ties fall back to name, then slug.
+    public var sortedSummaries: [DashboardSummary] {
+        let sort = sort
+        return summaries.sorted { lhs, rhs in
+            let order = Self.compare(lhs, rhs, by: sort.column)
+            if order != .orderedSame {
+                return sort.ascending ? order == .orderedAscending : order == .orderedDescending
+            }
+            return (lhs.name.localizedLowercase, lhs.slug) < (rhs.name.localizedLowercase, rhs.slug)
+        }
+    }
+
+    /// A header click: the same column flips direction, another column sorts ascending (Data overview, DESIGN §10).
+    public func toggleSort(_ column: Column) {
+        if sort.column == column {
+            sort.ascending.toggle()
+        } else {
+            sort = Sort(column: column, ascending: true)
+        }
+    }
+
+    static func compare(_ lhs: DashboardSummary, _ rhs: DashboardSummary, by column: Column) -> ComparisonResult {
+        switch column {
+        case .name:
+            lhs.name.localizedStandardCompare(rhs.name)
+        case .panels:
+            lhs.panelCount == rhs.panelCount ? .orderedSame
+                : lhs.panelCount < rhs.panelCount ? .orderedAscending : .orderedDescending
+        case .updated:
+            lhs.updatedAt.compare(rhs.updatedAt)
+        case .description:
+            // Empty descriptions sort after every written one, in both directions' ascending order.
+            switch (lhs.description?.nilIfBlank, rhs.description?.nilIfBlank) {
+            case (nil, nil): .orderedSame
+            case (nil, _): .orderedDescending
+            case (_, nil): .orderedAscending
+            case let (left?, right?): left.localizedStandardCompare(right)
+            }
+        }
+    }
+
+    // MARK: Load
+
+    /// Saves the open dashboard's pending edits, seeds Home the first time, then reloads the rows.
+    public func load() async {
+        if summaries.isEmpty {
+            phase = .loading
+        }
+        await section?.flush()
+        do {
+            if !homeSeeded {
+                _ = try await store.ensureHome()
+                markHomeSeeded()
+            }
+            summaries = try await store.list()
+            phase = .loaded
+        } catch is CancellationError {
+            return
+        } catch {
+            if summaries.isEmpty {
+                phase = .failed(String(describing: error))
+            } else {
+                errorMessage = "Could not reload the dashboards: \(error)"
+            }
+        }
+    }
+
+    private var homeSeeded: Bool {
+        defaults?.bool(forKey: Self.homeSeedKey) ?? seededThisSession
+    }
+
+    private func markHomeSeeded() {
+        seededThisSession = true
+        defaults?.set(true, forKey: Self.homeSeedKey)
+    }
+
+    // MARK: Slugs
+
+    /// The slug the Add dashboard sheet proposes for `name`: derived with the `Slug` rules, `dashboard` when the
+    /// name has no letter or digit, then made unique against the listed slugs (`_2`, `_3`, …).
+    public func suggestedSlug(for name: String) -> Slug {
+        let hasWord = name.lowercased().unicodeScalars
+            .contains { ("a" ... "z").contains($0) || ("0" ... "9").contains($0) }
+        let base = hasWord ? Slug.derive(from: name) : Self.fallbackSlug
+        return base.uniqued(against: summaries.map(\.slug))
+    }
+
+    /// Why `text` cannot be the new dashboard's slug, or `nil` when it can.
+    public func slugProblem(_ text: String) -> String? {
+        guard let slug = Slug(rawValue: text) else {
+            return "Use lower-case letters, digits and _; start with a letter."
+        }
+        if summaries.contains(where: { $0.slug == slug }) {
+            return "A dashboard with the slug “\(slug)” already exists."
+        }
+        return nil
+    }
+
+    // MARK: Commands
+
+    /// Add dashboard (D-72): an empty dashboard with `name`, `slug` and an optional description, saved, then listed.
+    ///
+    /// - Throws: `DashboardStoreError` for an empty name or a bad slug; `DashboardRepositoryError.slugTaken` when
+    ///   another dashboard has the slug.
+    @discardableResult
+    public func create(name: String, slug text: String, description: String?) async throws -> Slug {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw DashboardStoreError("A dashboard needs a name.") }
+        guard let slug = Slug(rawValue: text) else {
+            throw DashboardStoreError("Use lower-case letters, digits and _; start with a letter.")
+        }
+        var dashboard = Dashboard.makeEmpty(slug: slug, name: name)
+        dashboard.description = description?.nilIfBlank
+        try await store.save(dashboard)
+        await reloadQuietly()
+        return slug
+    }
+
+    /// Rename… (D-72): changes the name only; the slug stays. The open dashboard is renamed through its document.
+    public func rename(_ slug: Slug, to name: String) async throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { throw DashboardStoreError("A dashboard needs a name.") }
+        if let document = section?.document, document.dashboard.slug == slug {
+            document.update { $0.name = name }
+            await document.save()
+            if case let .failed(message) = document.saveState {
+                throw DashboardStoreError(message)
+            }
+        } else {
+            guard var dashboard = try await store.load(slug: slug) else {
+                throw DashboardStoreError("The dashboard “\(slug)” no longer exists.")
+            }
+            dashboard.name = name
+            try await store.save(dashboard)
+        }
+        await reloadQuietly()
+    }
+
+    /// Duplicate (D-72): "<name> copy" under the next free slug, with new panel ids; returns the new slug.
+    @discardableResult
+    public func duplicate(_ slug: Slug) async throws -> Slug {
+        if section?.document?.dashboard.slug == slug {
+            await section?.flush()
+        }
+        guard let source = try await store.load(slug: slug) else {
+            throw DashboardStoreError("The dashboard “\(slug)” no longer exists.")
+        }
+        let name = "\(source.name) copy"
+        var copy = source
+        copy.id = UUID()
+        copy.slug = suggestedSlug(for: name)
+        copy.name = name
+        for index in copy.panels.indices {
+            copy.panels[index].id = UUID()
+        }
+        try await store.save(copy)
+        await reloadQuietly()
+        return copy.slug
+    }
+
+    /// Delete… (D-72): any dashboard, Home included; an open one is discarded first so it is not saved back.
+    public func delete(_ slug: Slug) async throws {
+        section?.discard(slug: slug)
+        try await store.delete(slug: slug)
+        summaries.removeAll { $0.slug == slug }
+        await reloadQuietly()
+    }
+
+    private func reloadQuietly() async {
+        if let list = try? await store.list() {
+            summaries = list
+            phase = .loaded
+        }
+    }
+}
+
+private extension String {
+    /// `nil` when the text is empty after trimming whitespace.
+    var nilIfBlank: String? {
+        let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+}

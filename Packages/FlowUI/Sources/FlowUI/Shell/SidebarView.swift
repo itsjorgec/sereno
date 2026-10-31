@@ -59,10 +59,14 @@ struct SidebarView: View {
 
     private var navigation: some View {
         VStack(spacing: 0) {
-            ForEach([AppSection.flows, .devices, .data, .dashboards, .credentials], id: \.self) { section in
+            ForEach(AppSection.allCases.filter { $0 != .settings }, id: \.self) { section in
                 SidebarNavRow(
                     symbol: section.symbol, title: section.label, selected: model.selectedSection == section
                 ) {
+                    // A second click on Dashboards returns to its list page (D-72).
+                    if section == .dashboards, model.selectedSection == .dashboards {
+                        model.showDashboardList()
+                    }
                     model.selectedSection = section
                     model.sidebarActive = true
                 }

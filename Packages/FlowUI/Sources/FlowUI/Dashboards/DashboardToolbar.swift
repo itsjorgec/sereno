@@ -1,6 +1,6 @@
-// DashboardToolbar — the Dashboards toolbar buttons (D-63): Add panel…, Edit layout (a toggle), Refresh. The same
-// three commands are in the View menu (`MenuCommand.addPanel`, `.toggleEditLayout`, `.refreshDashboard`), so the
-// tooltips read their shortcuts from there.
+// DashboardToolbar — the open dashboard's toolbar buttons (D-63, D-73): Edit layout (a toggle), Refresh, then the
+// primary "Add panel" at the trailing end. The same three commands are in the View menu (`MenuCommand.addPanel`,
+// `.toggleEditLayout`, `.refreshDashboard`), so the tooltips read their shortcuts from there.
 
 import FlowEngine
 import SwiftUI
@@ -10,13 +10,13 @@ struct DashboardToolbar: View {
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
-            Button("Add panel…") { model.requestAddPanel() }
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(model.document == nil)
-                .help(Self.tooltip("Add a panel", .addPanel))
             editLayoutButton
             IconButton(systemImage: "arrow.clockwise", label: Self.tooltip("Refresh", .refreshDashboard)) {
                 model.refresh()
+            }
+            .disabled(model.document == nil)
+            PrimaryAddButton(noun: "panel", help: Self.tooltip("Add a panel", .addPanel)) {
+                model.requestAddPanel()
             }
             .disabled(model.document == nil)
         }

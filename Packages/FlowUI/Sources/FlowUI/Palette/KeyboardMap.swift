@@ -50,6 +50,7 @@ public enum KeyboardMap {
             entry(.exportFlow, "Export Flow"),
             entry(.settings, "Settings"),
             entry(.dashboardsSection, "Show Dashboards"),
+            entry(.addDashboard, "Add dashboard"),
             entry(.addPanel, "Add panel to the dashboard"),
             entry(.toggleEditLayout, "Edit dashboard layout"),
             entry(.refreshDashboard, "Refresh dashboard panels"),

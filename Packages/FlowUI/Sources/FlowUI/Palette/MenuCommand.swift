@@ -60,8 +60,8 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
     // View
     case toggleSidebar, toggleInspector, toggleDrawer, zoomIn, zoomOut, fit, actualSize
     case toggleGrid, toggleSnap, toggleMinimap
-    // View › Dashboards (D-63)
-    case dashboardsSection, addPanel, toggleEditLayout, refreshDashboard
+    // View › Dashboards (D-63, D-72, D-73)
+    case dashboardsSection, addDashboard, addPanel, toggleEditLayout, refreshDashboard
     case themeSystem, themeLight, themeDark
     // Application and Help
     case settings, keyboardShortcuts
@@ -109,6 +109,7 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .toggleSnap: "Snap to Grid"
         case .toggleMinimap: "Show Minimap"
         case .dashboardsSection: "Dashboards"
+        case .addDashboard: "Add Dashboard…"
         case .addPanel: "Add Panel…"
         case .toggleEditLayout: "Edit Layout"
         case .refreshDashboard: "Refresh Dashboard"
@@ -144,6 +145,8 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .fit: KeyShortcut("0")
         case .actualSize: KeyShortcut("0", [.command, .shift])
         case .dashboardsSection: KeyShortcut("5")
+        // ⌘N stays New Flow: a menu key equivalent cannot change owner per section (D-73).
+        case .addDashboard: KeyShortcut("n", [.command, .shift])
         case .addPanel: KeyShortcut("n", [.command, .option])
         case .toggleEditLayout: KeyShortcut("e", [.command, .option])
         case .refreshDashboard: KeyShortcut("r", [.command, .option])
@@ -202,7 +205,8 @@ public enum MenuModel {
 
     public static let view = Menu(title: "View", items: [
         .command(.toggleSidebar), .command(.toggleInspector), .command(.toggleDrawer), .separator,
-        .command(.dashboardsSection), .command(.addPanel), .command(.toggleEditLayout), .command(.refreshDashboard),
+        .command(.dashboardsSection), .command(.addDashboard), .command(.addPanel), .command(.toggleEditLayout),
+        .command(.refreshDashboard),
         .separator,
         .command(.zoomIn), .command(.zoomOut), .command(.fit), .command(.actualSize), .separator,
         .command(.toggleGrid), .command(.toggleSnap), .command(.toggleMinimap), .separator,
