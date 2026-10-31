@@ -147,6 +147,8 @@ public struct AppShellView: View {
             DevicesSection(model: model)
         case .data:
             DataSection(model: model)
+        case .dashboards:
+            DashboardsView(app: model)
         case .credentials:
             CredentialsSection(model: model)
         case .settings:

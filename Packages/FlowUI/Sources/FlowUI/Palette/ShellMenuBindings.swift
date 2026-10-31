@@ -8,7 +8,7 @@ import Foundation
 
 @MainActor
 enum ShellMenuBindings {
-    static func make(model: AppModel) -> [MenuCommand: MenuBinding] {
+    static func make(model: AppModel, dashboards: DashboardSession = .shared) -> [MenuCommand: MenuBinding] {
         let launcher = model.palette
         var bindings: [MenuCommand: MenuBinding] = [:]
 
@@ -38,6 +38,7 @@ enum ShellMenuBindings {
         always(.keyboardShortcuts) { launcher.isHelpPresented = true }
         bindings[.closeFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: { model.open(nil) })
         always(.importFlow) { model.requestImport() }
+        bindDashboards(into: &bindings, model: model, session: dashboards)
         bindings[.exportFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: {
             if let id = model.document?.flow.id {
                 Task { await model.requestExport(id) }
@@ -94,6 +95,38 @@ enum ShellMenuBindings {
             )
         }
         return bindings
+    }
+
+    /// View › Dashboards (D-63): ⌘5 always shows the section; the rest need it showing a loaded dashboard.
+    static func bindDashboards(
+        into bindings: inout [MenuCommand: MenuBinding],
+        model: AppModel,
+        session: DashboardSession
+    ) {
+        func loaded() -> DashboardModel? {
+            guard model.selectedSection == .dashboards, let section = session.current(for: model),
+                  section.document != nil else { return nil }
+            return section
+        }
+        func bind(
+            _ command: MenuCommand,
+            isChecked: (@MainActor (DashboardDocument) -> Bool)? = nil,
+            perform: @escaping @MainActor (DashboardModel) -> Void
+        ) {
+            var checkedState: (@MainActor () -> Bool)?
+            if let isChecked {
+                checkedState = { loaded()?.document.map(isChecked) ?? false }
+            }
+            bindings[command] = MenuBinding(
+                isEnabled: { loaded() != nil },
+                isChecked: checkedState,
+                perform: { loaded().map(perform) ?? () }
+            )
+        }
+        bindings[.dashboardsSection] = MenuBinding { model.selectedSection = .dashboards }
+        bind(.addPanel) { $0.requestAddPanel() }
+        bind(.toggleEditLayout, isChecked: { $0.isEditingLayout }, perform: { $0.toggleEditLayout() })
+        bind(.refreshDashboard) { $0.refresh() }
     }
 
     /// Opens the palette in `mode` (switching when it is already open).

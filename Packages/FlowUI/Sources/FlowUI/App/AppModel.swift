@@ -7,12 +7,13 @@ import Foundation
 import Observation
 import os
 
-/// The sidebar sections that switch the main area (DESIGN §10, D-30, D-34, D-35). Runs is not a section: it
+/// The sidebar sections that switch the main area (DESIGN §10, D-30, D-34, D-35, D-63). Runs is not a section: it
 /// opens the drawer in all-Flows mode (D-26).
 public enum AppSection: String, CaseIterable, Sendable, Hashable {
     case flows
     case devices
     case data
+    case dashboards
     case credentials
     case settings
 
@@ -21,6 +22,7 @@ public enum AppSection: String, CaseIterable, Sendable, Hashable {
         case .flows: "Flows"
         case .devices: "Devices"
         case .data: "Data"
+        case .dashboards: "Dashboards"
         case .credentials: "Credentials"
         case .settings: "Settings"
         }
@@ -32,6 +34,7 @@ public enum AppSection: String, CaseIterable, Sendable, Hashable {
         case .flows: "point.3.connected.trianglepath.dotted"
         case .devices: "lightbulb"
         case .data: "tablecells"
+        case .dashboards: "square.grid.2x2"
         case .credentials: "key"
         case .settings: "gearshape"
         }

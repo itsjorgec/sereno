@@ -59,7 +59,7 @@ struct SidebarView: View {
 
     private var navigation: some View {
         VStack(spacing: 0) {
-            ForEach([AppSection.flows, .devices, .data, .credentials], id: \.self) { section in
+            ForEach([AppSection.flows, .devices, .data, .dashboards, .credentials], id: \.self) { section in
                 SidebarNavRow(
                     symbol: section.symbol, title: section.label, selected: model.selectedSection == section
                 ) {
