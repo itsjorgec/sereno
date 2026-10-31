@@ -113,6 +113,9 @@ public final class AppModel {
     @ObservationIgnored public let hostServices: any HostServices
     /// The palette's launcher (mode requests, the help sheet); one per model so ⌘K works without an open Flow.
     public let palette = PaletteLauncher()
+    /// The Dashboards section's model (D-63), made the first time the section shows and kept so its undo history and
+    /// pending saves survive section switches; the View menu's dashboard commands read it (`ShellMenuBindings`).
+    public internal(set) var dashboards: DashboardModel?
 
     public var sort: FlowSort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
@@ -148,6 +151,17 @@ public final class AppModel {
         static let theme = "ui.theme"
         static let sleepBannerDismissed = "ui.sleepBannerDismissed"
         static let openFlowID = "ui.openFlowID"
+    }
+
+    /// The Dashboards model, made with `make` (the runtime-backed one by default) on first use.
+    @discardableResult
+    public func dashboardModel(make: (() -> DashboardModel)? = nil) -> DashboardModel {
+        if let dashboards {
+            return dashboards
+        }
+        let made = make?() ?? DashboardModel.live(runtime: runtime)
+        dashboards = made
+        return made
     }
 
     public init(

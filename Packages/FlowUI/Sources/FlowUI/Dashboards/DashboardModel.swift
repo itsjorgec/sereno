@@ -1,8 +1,8 @@
 // DashboardModel — the Dashboards section's model (D-63, ADR 0031 §5–§6): loads (or creates) the "Home" dashboard
 // through a `DashboardStore`, owns its `DashboardDocument`, says whether "Add humidity panels" is offered, carries
 // the panel editor request (the sheet task 8.8 fills) and the toolbar's refresh signal (the panels of task 8.7
-// observe `refreshGeneration`). `DashboardSession` keeps one model per `AppModel` so undo history and the menu
-// commands survive switching sections.
+// observe `refreshGeneration`). `AppModel.dashboards` keeps the model so undo history survives switching sections
+// and the menu commands reach it.
 
 import FlowEngine
 import FlowServices
@@ -161,34 +161,5 @@ public final class DashboardModel {
 
     public func refresh() {
         refreshGeneration += 1
-    }
-}
-
-/// Keeps the section's model for the life of the app model it belongs to, so undo history and pending saves outlive
-/// a section switch and the menu bindings (`ShellMenuBindings`) reach it.
-@MainActor
-public final class DashboardSession {
-    /// The app-wide session (one window, as `MenuActionRelay.shared`); tests make their own.
-    public static let shared = DashboardSession()
-
-    public private(set) var model: DashboardModel?
-    private weak var owner: AppModel?
-
-    public init() {}
-
-    /// The model for `app`, made with `make` the first time (or when `app` changed).
-    public func model(for app: AppModel, make: () -> DashboardModel) -> DashboardModel {
-        if let model, owner === app {
-            return model
-        }
-        let made = make()
-        model = made
-        owner = app
-        return made
-    }
-
-    /// The model, when it belongs to `app`.
-    public func current(for app: AppModel) -> DashboardModel? {
-        owner === app ? model : nil
     }
 }

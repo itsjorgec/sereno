@@ -1,5 +1,6 @@
 // DashboardModelTests — the Dashboards section model (D-63): Home is created once, the humidity shortcut follows its
-// two inputs, the toolbar commands, the session that keeps the model, and the View menu bindings.
+// two inputs, the toolbar commands, `AppModel.dashboards` keeping the model, the runtime store, and the View menu
+// bindings.
 
 import FlowEngine
 @testable import FlowUI
@@ -53,11 +54,25 @@ struct DashboardModelTests {
         #expect(model.panelEditor == nil)
     }
 
-    @Test("the runtime store reports dashboards as unavailable until the runtime seam lands")
-    func runtimeStoreStub() async {
-        let model = DashboardModel.live(runtime: UITest.runtime())
+    @Test("the runtime store waits for the runtime, creates Home once and persists saves")
+    func runtimeStore() async throws {
+        let runtime = UITest.runtime()
+        let store = RuntimeDashboardStore(runtime: runtime)
+        let early = Task { try await store.ensureHome() }
+        await runtime.start()
+        let home = try await early.value
+        #expect(home.slug == Dashboard.homeSlug)
+        #expect(try await store.ensureHome().id == home.id)
+
+        let model = DashboardModel(store: store, autosaveDelay: nil)
         await model.load()
-        #expect(model.phase == .failed(DashboardStoreError.unavailable.description))
+        let document = try #require(model.document)
+        #expect(document.dashboard.id == home.id)
+        let id = document.addNewPanel()
+        await document.save()
+        #expect(document.saveState == .saved)
+        let stored = try #require(try await runtime.loadDashboard(slug: Dashboard.homeSlug))
+        #expect(stored.panel(id)?.title == "Untitled panel")
     }
 
     @Test("Add humidity panels: the user table first, else the device log, else hidden")
@@ -124,30 +139,26 @@ struct DashboardModelTests {
         #expect(model.document?.isEditingLayout == true)
     }
 
-    @Test("the session keeps one model per app model")
-    func session() throws {
-        let session = DashboardSession()
+    @Test("AppModel makes the dashboards model once and keeps it")
+    func appKeepsModel() throws {
         let app = try AppModel(runtime: UITest.runtime(), defaults: UITest.defaults(), autosaveDelay: nil)
+        #expect(app.dashboards == nil)
         var made = 0
         let make = {
             made += 1
             return DashboardModel(store: InMemoryDashboardStore(), autosaveDelay: nil)
         }
-        let first = session.model(for: app, make: make)
-        #expect(session.model(for: app, make: make) === first)
-        #expect(session.current(for: app) === first)
-        let other = try AppModel(runtime: UITest.runtime(), defaults: UITest.defaults(), autosaveDelay: nil)
-        #expect(session.current(for: other) == nil)
-        #expect(session.model(for: other, make: make) !== first)
-        #expect(made == 2)
+        let first = app.dashboardModel(make: make)
+        #expect(app.dashboardModel(make: make) === first)
+        #expect(app.dashboards === first)
+        #expect(made == 1)
     }
 
     @Test("Dashboards commands: ⌘5 always switches; the rest need the section and a loaded dashboard")
     func menuBindings() async throws {
         let app = try AppModel(runtime: UITest.runtime(), defaults: UITest.defaults(), autosaveDelay: nil)
-        let session = DashboardSession()
         let relay = MenuActionRelay()
-        relay.install(ShellMenuBindings.make(model: app, dashboards: session))
+        relay.install(ShellMenuBindings.make(model: app))
         #expect(relay.isEnabled(.dashboardsSection))
         for command in [MenuCommand.addPanel, .toggleEditLayout, .refreshDashboard] {
             #expect(!relay.isEnabled(command))
@@ -156,7 +167,7 @@ struct DashboardModelTests {
         #expect(app.selectedSection == .dashboards)
         #expect(!relay.isEnabled(.addPanel), "no dashboard loaded yet")
 
-        let model = session.model(for: app) { DashboardModel(store: InMemoryDashboardStore(), autosaveDelay: nil) }
+        let model = app.dashboardModel { DashboardModel(store: InMemoryDashboardStore(), autosaveDelay: nil) }
         await model.load()
         #expect(relay.perform(.addPanel))
         #expect(model.panelEditor == .new)

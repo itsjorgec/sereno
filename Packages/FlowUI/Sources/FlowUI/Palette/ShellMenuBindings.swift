@@ -8,7 +8,7 @@ import Foundation
 
 @MainActor
 enum ShellMenuBindings {
-    static func make(model: AppModel, dashboards: DashboardSession = .shared) -> [MenuCommand: MenuBinding] {
+    static func make(model: AppModel) -> [MenuCommand: MenuBinding] {
         let launcher = model.palette
         var bindings: [MenuCommand: MenuBinding] = [:]
 
@@ -38,7 +38,7 @@ enum ShellMenuBindings {
         always(.keyboardShortcuts) { launcher.isHelpPresented = true }
         bindings[.closeFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: { model.open(nil) })
         always(.importFlow) { model.requestImport() }
-        bindDashboards(into: &bindings, model: model, session: dashboards)
+        bindDashboards(into: &bindings, model: model)
         bindings[.exportFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: {
             if let id = model.document?.flow.id {
                 Task { await model.requestExport(id) }
@@ -100,11 +100,10 @@ enum ShellMenuBindings {
     /// View › Dashboards (D-63): ⌘5 always shows the section; the rest need it showing a loaded dashboard.
     static func bindDashboards(
         into bindings: inout [MenuCommand: MenuBinding],
-        model: AppModel,
-        session: DashboardSession
+        model: AppModel
     ) {
         func loaded() -> DashboardModel? {
-            guard model.selectedSection == .dashboards, let section = session.current(for: model),
+            guard model.selectedSection == .dashboards, let section = model.dashboards,
                   section.document != nil else { return nil }
             return section
         }

@@ -5,11 +5,10 @@
 import FlowEngine
 import SwiftUI
 
-/// The main-area slot for the Dashboards sidebar section; the model lives in `DashboardSession` so it survives
+/// The main-area slot for the Dashboards sidebar section; the model lives on `AppModel.dashboards` so it survives
 /// switching sections.
 struct DashboardsView: View {
     let app: AppModel
-    var session: DashboardSession = .shared
     @State private var model: DashboardModel?
 
     var body: some View {
@@ -22,7 +21,7 @@ struct DashboardsView: View {
         }
         .onAppear {
             if model == nil {
-                model = session.model(for: app) { DashboardModel.live(runtime: app.runtime) }
+                model = app.dashboardModel()
             }
         }
     }

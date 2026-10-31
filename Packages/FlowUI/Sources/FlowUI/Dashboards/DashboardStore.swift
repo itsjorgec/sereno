@@ -1,6 +1,6 @@
 // DashboardStore — where the Dashboards section loads and saves dashboards (ADR 0031 §1, §5; D-63). The section
-// model and `DashboardDocument` see only this protocol, so the runtime seam (task 8.4) slots in behind
-// `RuntimeDashboardStore` without touching them, and previews and tests use `InMemoryDashboardStore`.
+// model and `DashboardDocument` see only this protocol: the app uses `RuntimeDashboardStore` (the runtime seam,
+// task 8.4), previews and tests use `InMemoryDashboardStore`.
 
 import FlowEngine
 import FlowServices
@@ -14,39 +14,37 @@ public protocol DashboardStore: Sendable {
     func save(_ dashboard: Dashboard) async throws
 }
 
-/// Why a store could not answer.
-public enum DashboardStoreError: Error, Sendable, Equatable, CustomStringConvertible {
-    /// The runtime has no dashboard storage yet.
-    case unavailable
-    /// A scripted failure (`InMemoryDashboardStore.fail(with:)`).
-    case failed(String)
+/// A scripted store failure (`InMemoryDashboardStore.fail(with:)`).
+public struct DashboardStoreError: Error, Sendable, Equatable, CustomStringConvertible {
+    public let description: String
 
-    public var description: String {
-        switch self {
-        case .unavailable: "Dashboards are not available yet."
-        case let .failed(message): message
-        }
+    public init(_ description: String) {
+        self.description = description
     }
 }
 
-/// The store the app uses: the runtime's dashboard seam (ADR 0031 §1, task 8.4).
+/// The store the app uses: the runtime's dashboard seam (`AppRuntime+Dashboards`, ADR 0031 §1). While the runtime
+/// is still starting, `ensureHome()` waits for it (as the Data tab does) rather than failing.
 public struct RuntimeDashboardStore: DashboardStore {
     public let runtime: AppRuntime
+    static let startPoll: Duration = .milliseconds(250)
 
     public init(runtime: AppRuntime) {
         self.runtime = runtime
     }
 
     public func ensureHome() async throws -> Dashboard {
-        // TODO(8.4): `try await runtime.ensureHomeDashboard()` once `AppRuntime+Dashboards` merges; the seam
-        // also brings `loadDashboard(slug:)`, `dashboards()`, `runPanelQuery(_:)` and
-        // `dashboardRefreshSignals()` (panels, task 8.7).
-        throw DashboardStoreError.unavailable
+        while true {
+            do {
+                return try await runtime.ensureHomeDashboard()
+            } catch AppRuntimeError.notRunning {
+                try await Task.sleep(for: Self.startPoll)
+            }
+        }
     }
 
-    public func save(_: Dashboard) async throws {
-        // TODO(8.4): `try await runtime.saveDashboard(dashboard)`.
-        throw DashboardStoreError.unavailable
+    public func save(_ dashboard: Dashboard) async throws {
+        try await runtime.saveDashboard(dashboard)
     }
 }
 
@@ -68,7 +66,7 @@ public actor InMemoryDashboardStore: DashboardStore {
 
     public func ensureHome() async throws -> Dashboard {
         if let failure {
-            throw DashboardStoreError.failed(failure)
+            throw DashboardStoreError(failure)
         }
         if let home = dashboards[Dashboard.homeSlug] {
             return home
@@ -81,7 +79,7 @@ public actor InMemoryDashboardStore: DashboardStore {
 
     public func save(_ dashboard: Dashboard) async throws {
         if let failure {
-            throw DashboardStoreError.failed(failure)
+            throw DashboardStoreError(failure)
         }
         dashboards[dashboard.slug] = dashboard
         saves.append(dashboard)
