@@ -2,7 +2,11 @@
 // into `MenuModel` / `ShellMenuBindings`; this view registers those bindings on `MenuActionRelay` and keeps the few
 // hidden, shortcut-bearing buttons the menu cannot own:
 //
-// - ⎋ and ↩ (no menu item can hold a bare key; the canvas binds them too when it is first responder),
+// - ⎋ and ↩ (no menu item can hold a bare key; the canvas binds them too when it is first responder). They are
+//   removed, not just disabled, while a ⌘K palette is up in either home (`isPalettePresented`): a disabled SwiftUI
+//   shortcut still registers a ⎋ `UIKeyCommand` on the window's hosting controller, which on Catalyst can match
+//   the palette field's unhandled ⎋ ahead of the field's `onKeyPress` and swallow it. The palette owns ⎋ then
+//   (`PaletteOverlay`),
 // - `?` (the help sheet; a bare key, so it stands down while a field is editing).
 //
 // ⌘K, ⌘F and ⌘⇧F are menu items; ⌘F stays disabled while the sidebar has focus so the sidebar's own ⌘F search
@@ -23,7 +27,9 @@ struct ShellKeyCommands: View {
         @Bindable var launcher = model.palette
         return ZStack {
             key("Keyboard Shortcuts", "?", [], enabled: !model.isEditingText) { model.palette.isHelpPresented = true }
-            if let document = model.document, model.selectedSection == .flows {
+            if let document = model.document, model.selectedSection == .flows,
+               !Self.isPalettePresented(document: document.paletteRequest, model: model.palette.request)
+            {
                 documentKeys(document)
             }
         }
@@ -39,10 +45,15 @@ struct ShellKeyCommands: View {
 
     @ViewBuilder
     private func documentKeys(_ document: EditorDocument) -> some View {
-        let editing = !model.isEditingText && document.paletteRequest == nil
+        let editing = !model.isEditingText
         let selection = document.selection
         key("Deselect", .escape, [], enabled: editing && !selection.isEmpty) { document.setSelection([]) }
         key("Focus Inspector", .return, [], enabled: editing && !selection.isEmpty) { document.focusInspector() }
+    }
+
+    /// Whether a ⌘K palette is up, on the open document or on the model; the bare ⎋ / ↩ buttons are then absent.
+    static func isPalettePresented(document: PaletteRequest?, model: PaletteRequest?) -> Bool {
+        document != nil || model != nil
     }
 
     private func key(
