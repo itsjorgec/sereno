@@ -204,6 +204,36 @@ struct DashboardRuntimeTests {
         await runtime.stop()
     }
 
+    @Test("the launch retention pass prunes user-table rows past their retention")
+    func launchRetentionUserTables() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "sereno-usertables-\(UUID())")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appending(path: "sereno.sqlite")
+        do {
+            let tables = try AppDatabase.open(at: url).userTables
+            try await tables.createTable("humidity", columns: [])
+            try await tables.createTable("forever", columns: [])
+            try await tables.insert(["value": 61], into: "humidity")
+            try await tables.insert(["value": 61], into: "forever")
+            try await tables.setRetentionDays(table: "humidity", days: 1)
+        }
+        // Rows are stamped with the wall clock; the runtime starts two days past it.
+        let runtime = AppRuntime(
+            configuration: AppRuntimeConfiguration(databaseURL: url, webhook: WebhookServerConfiguration(port: 0)),
+            backends: [],
+            clock: ManualClock(now: Date().addingTimeInterval(2 * 86400)),
+            notificationChannels: [],
+            transport: ScriptedTransport(),
+            secrets: { _ in InMemorySecretStore() }
+        )
+        await runtime.start()
+        let tables = try #require(await runtime.userTables)
+        #expect(try await tables.query(sql: "SELECT COUNT(*) FROM user_humidity").rows == [[0]])
+        #expect(try await tables.query(sql: "SELECT COUNT(*) FROM user_forever").rows == [[1]])
+        await runtime.stop()
+    }
+
     @Test("RetentionResult keeps its two-argument init with no user tables")
     func retentionResultDefault() {
         let result = RetentionResult(
