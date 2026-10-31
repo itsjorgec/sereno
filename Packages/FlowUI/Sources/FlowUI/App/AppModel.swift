@@ -120,7 +120,7 @@ public final class AppModel {
     /// The Dashboards list page's model (D-72), made with `dashboards` on first use.
     public internal(set) var dashboardList: DashboardListModel?
     /// The list page or the open dashboard; kept in memory so leaving the section and coming back returns to the
-    /// same place (D-72). Each launch starts on the list.
+    /// same place (D-72). A launch reopens the dashboard in `ui.dashboards.lastOpen`, else the list.
     public var dashboardRoute: DashboardRoute = .list
 
     public var sort: FlowSort {
@@ -157,6 +157,8 @@ public final class AppModel {
         static let theme = "ui.theme"
         static let sleepBannerDismissed = "ui.sleepBannerDismissed"
         static let openFlowID = "ui.openFlowID"
+        /// The slug of the dashboard the Dashboards section reopens on launch (D-72); absent means the list.
+        static let lastOpenDashboard = "ui.dashboards.lastOpen"
     }
 
     /// The Dashboards model, made with `make` (the runtime-backed one by default) on first use.
@@ -166,6 +168,7 @@ public final class AppModel {
             return dashboards
         }
         let made = make?() ?? DashboardModel.live(runtime: runtime)
+        made.onMissing = { [weak self] slug in self?.dashboardMissing(slug) }
         dashboards = made
         return made
     }
@@ -186,17 +189,25 @@ public final class AppModel {
     public func openDashboard(_ slug: Slug) {
         selectedSection = .dashboards
         dashboardRoute = .open(slug)
+        defaults.set(slug.rawValue, forKey: Keys.lastOpenDashboard)
     }
 
     /// The breadcrumb's first crumb: back to the list (D-72).
     public func showDashboardList() {
         dashboardRoute = .list
+        defaults.removeObject(forKey: Keys.lastOpenDashboard)
+    }
+
+    /// The open dashboard no longer exists (deleted elsewhere): back to the list, nothing to reopen (D-72).
+    func dashboardMissing(_ slug: Slug) {
+        guard dashboardRoute == .open(slug) else { return }
+        showDashboardList()
     }
 
     /// Add dashboard (D-73, ⌘⇧N): shows the list page with the Add dashboard sheet.
     public func requestAddDashboard() {
         selectedSection = .dashboards
-        dashboardRoute = .list
+        showDashboardList()
         dashboardListModel().sheet = .add
     }
 
@@ -223,6 +234,9 @@ public final class AppModel {
         sleepBannerDismissed = defaults.bool(forKey: Keys.sleepBannerDismissed)
         layout = PaneLayout.load(from: defaults)
         hostStatus = hostServices.status
+        if let raw = defaults.string(forKey: Keys.lastOpenDashboard), let slug = Slug(rawValue: raw) {
+            dashboardRoute = .open(slug)
+        }
         hostServices.onStatusChange = { [weak self] status in self?.hostStatus = status }
         hostServices.onSettingsRequested = { [weak self] in self?.showSettings() }
     }

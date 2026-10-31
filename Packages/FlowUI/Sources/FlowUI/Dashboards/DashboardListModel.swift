@@ -258,6 +258,9 @@ public final class DashboardListModel {
     public func delete(_ slug: Slug) async throws {
         section?.discard(slug: slug)
         try await store.delete(slug: slug)
+        if defaults?.string(forKey: AppModel.Keys.lastOpenDashboard) == slug.rawValue {
+            defaults?.removeObject(forKey: AppModel.Keys.lastOpenDashboard)
+        }
         summaries.removeAll { $0.slug == slug }
         await reloadQuietly()
     }
