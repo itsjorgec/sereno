@@ -1,0 +1,62 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "humidity_history",
+    "name": "Humidity history",
+    "description": "Stores a humidity reading for every sensor in the house each time its value changes.",
+    "tags": [
+      "sensors",
+      "humidity"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "capture_humidity",
+      "type": "device_event",
+      "name": "Capture humidity",
+      "config": {
+        "device_id": "any",
+        "capability": "humidity",
+        "condition": "changed",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": "Any device: fires for every sensor that reports humidity, including ones paired later."
+    },
+    {
+      "slug": "store_reading",
+      "type": "store",
+      "name": "Store reading",
+      "config": {
+        "table": "humidity",
+        "mode": "insert",
+        "row": {
+          "device_id": "{{ trigger.device.id }}",
+          "device": "{{ trigger.device.name }}",
+          "room": "{{ trigger.device.room }}",
+          "value": "{{ trigger.value | round: 1 }}",
+          "observed_at": "{{ trigger.changed_at }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 550,
+        "y": 200
+      },
+      "notes": "Writes user_humidity; room, value and observed_at become indexed columns from the first row (ADR 0032 section 1)."
+    }
+  ],
+  "edges": [
+    {
+      "from": "capture_humidity",
+      "port": "default",
+      "to": "store_reading"
+    }
+  ]
+}
