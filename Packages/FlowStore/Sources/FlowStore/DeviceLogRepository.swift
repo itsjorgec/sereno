@@ -96,6 +96,13 @@ public extension DeviceLogRepository {
         }
     }
 
+    /// Every capability slug the log has ever recorded, sorted; Settings offers the non-standard ones for exclusion.
+    func distinctCapabilities() async throws -> [String] {
+        try await database.read { db in
+            try String.fetchAll(db, sql: "SELECT DISTINCT capability FROM device_state_log ORDER BY capability")
+        }
+    }
+
     /// Rows matching `query`, newest first (`observed_at DESC, id DESC`), at most `query.limit`.
     func entries(matching query: DeviceLogQuery = DeviceLogQuery()) async throws -> [DeviceLogEntry] {
         try await database.read { db in

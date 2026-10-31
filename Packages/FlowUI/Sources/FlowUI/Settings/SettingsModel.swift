@@ -226,7 +226,17 @@ final class SettingsModel {
         let days = await (try? database.deviceLogRetentionDays()) ?? SettingsDefault.deviceLogRetentionDays
         let bytes = await (try? database.deviceLogMaxBytes()) ?? SettingsDefault.deviceLogMaxBytes
         let excluded = await (try? database.deviceLogExcludedCapabilities()) ?? []
-        deviceLog = DeviceLogForm(enabled: enabled, days: days, maxBytes: bytes, excluded: excluded)
+        var form = DeviceLogForm(enabled: enabled, days: days, maxBytes: bytes, excluded: excluded)
+        // Non-standard capabilities seen on current devices (with their names) and in the log (D-62).
+        var names: [String: [String]] = [:]
+        for device in await runtime.deviceHub?.devices() ?? [] {
+            for capability in device.capabilities where !Capability.standard.contains(capability) {
+                names[capability.stringValue, default: []].append(device.name)
+            }
+        }
+        let logged = await (try? DeviceLogRepository(database: database).distinctCapabilities()) ?? []
+        form.setObserved(slugs: Array(names.keys) + logged, deviceNames: names)
+        deviceLog = form
     }
 
     func saveDeviceLog() async throws {
@@ -289,6 +299,10 @@ struct DeviceLogForm: Sendable, Hashable {
     var megabytesText = String(SettingsDefault.deviceLogMaxBytes / bytesPerMegabyte)
     /// Capability slugs never recorded: lower-cased, no duplicates, first-seen order (D-62).
     private(set) var excluded: [String] = []
+    /// Non-standard slugs seen on devices or in the log and not yet excluded, by display name (D-62).
+    private(set) var observedExtra: [String] = []
+    /// Names of the current devices carrying each observed slug, for the chip tooltip.
+    private(set) var observedDeviceNames: [String: [String]] = [:]
 
     init(
         enabled: Bool = SettingsDefault.deviceLogEnabled,
@@ -325,11 +339,28 @@ struct DeviceLogForm: Sendable, Hashable {
         return trimmed.hasPrefix("custom(") ? trimmed : trimmed.lowercased()
     }
 
-    private mutating func add(slug: String) {
+    mutating func add(slug: String) {
         let slug = Self.normalised(slug)
         if !slug.isEmpty, !excluded.contains(slug) {
             excluded.append(slug)
         }
+    }
+
+    mutating func setObserved(slugs: [String], deviceNames: [String: [String]]) {
+        let standard = Set(Capability.standard.map(\.stringValue))
+        let unique = Set(slugs.map(Self.normalised)).subtracting(standard).subtracting(excluded).subtracting([""])
+        observedExtra = unique.sorted { Self.label($0) == Self.label($1) ? $0 < $1 : Self.label($0) < Self.label($1) }
+        observedDeviceNames = deviceNames.mapValues { Array(Set($0)).sorted() }
+    }
+
+    /// The chip label for a slug: the capability's display name, or the raw slug when it is unknown.
+    static func label(_ slug: String) -> String {
+        Capability(string: slug)?.displayName ?? slug
+    }
+
+    /// The chip tooltip: the names of the current devices that carry the slug, if any.
+    func deviceHelp(_ slug: String) -> String {
+        observedDeviceNames[slug]?.joined(separator: ", ") ?? "Seen in the device log"
     }
 
     func isExcluded(_ capability: Capability) -> Bool {

@@ -363,7 +363,8 @@ stub in mockup 01.
   Settings › Advanced has a "Device event log" group: a switch, retention in days, a size cap in MB and the
   excluded capabilities, picked from a wrapping row of toggle chips, one per standard capability labelled with its
   display name (selected means never recorded); saved slugs that are not standard show as removable extra chips
-  and nothing is typed (D-62).
+  and nothing is typed; non-standard capabilities seen on current devices or in the log are offered as chips under
+  "Also on your devices" (D-62).
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
   *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
   searchable, with "New table…" and "Import…" (CSV/JSON with preview and inferred types) in the toolbar and a row

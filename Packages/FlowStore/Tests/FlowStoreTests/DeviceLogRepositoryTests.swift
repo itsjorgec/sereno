@@ -28,6 +28,18 @@ struct DeviceLogRepositoryTests {
         )
     }
 
+    @Test("distinctCapabilities lists each recorded slug once, sorted")
+    func distinctCapabilities() async throws {
+        #expect(try await log.distinctCapabilities().isEmpty)
+        try await log.append([
+            Self.entry("lamp", "power", true, at: 1),
+            Self.entry("plug", "custom(1A2B3C4D)", 3, at: 2),
+            Self.entry("lamp", "power", false, at: 3),
+            Self.entry("lamp", "brightness", 40, at: 4),
+        ])
+        #expect(try await log.distinctCapabilities() == ["brightness", "custom(1A2B3C4D)", "power"])
+    }
+
     @Test("append stores every field and entries reads them back newest first")
     func appendAndRead() async throws {
         try await log.append([
