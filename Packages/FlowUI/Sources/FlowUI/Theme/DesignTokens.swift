@@ -175,6 +175,10 @@ public extension DesignTokens {
         public static let hairline: CGFloat = 1
         /// Arrow-key nudge step for a focused resize handle (DESIGN.md §2.5 "arrow keys nudge 10 pt").
         public static let resizeNudge: CGFloat = 10
+        /// `dashboard.rowH` — height of one dashboard grid row, 60 pt (ADR 0031 §5; D-64).
+        public static let dashboardRowHeight: CGFloat = 60
+        /// `dashboard.editorW` — width of the panel editor sheet, 720 pt (ADR 0031 §5; D-66).
+        public static let dashboardEditorWidth: CGFloat = 720
 
         /// Per-pane resizable size limits (DESIGN.md §2.2 "Pane limits"; D-19).
         public enum PaneLimits {
