@@ -1,6 +1,7 @@
 # 0032. Sensor history: a capture Flow per capability, per-table retention, rollups in SQL
 
-- Status: Proposed
+- Status: Accepted
+- Accepted by Jorge 2026-10-31 (PRD edits applied the same day)
 - Date: 2026-10-31
 - Deciders: Jorge (dogfood goal, 2026-10-31); orchestrator (Claude Fable 5.1)
 - PRD: §7.1 T1, §7.2 A6, §9.1, §9.3, §16 Phase 1 item 8, §18 Q6; ADR 0005, 0024, 0030, 0031
@@ -97,6 +98,10 @@ input. A scheduled snapshot (read every sensor every 30 min) stays out until an 
   for this slice and not needed for averages the dashboard can compute.
 - **A scheduled Flow that reads sensors**: impossible without a read action; rejected rather than faked.
 - **`device_ids[]` on Device Event**: works, but the sample Flow stops being importable without a mapping.
+
+## Notes
+
+2026-10-31: Jorge accepted §2 (the "any" device trigger). Task 8.10 is in progress.
 
 ## Related
 

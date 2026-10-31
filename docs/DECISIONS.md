@@ -82,4 +82,4 @@ Status: `Accepted` = approved by Jorge · `Proposed` = awaiting Jorge · `Supers
 | D-69 | 2026-10-31 | Sample Flows: `Fixtures/samples/` holds importable samples, first `humidity-history`; wave 2 offers them from the Flows empty state and a ⌘K "New Flow from sample…" command; imported samples stay disabled until the user enables them (ADR 0029 §1) | §10 | — | 1 | Proposed |
 | D-70 | 2026-10-31 | (wave 2) Time range: a toolbar picker (Last 1 h · 6 h · 24 h · 7 d · 30 d · Custom…) stored per dashboard, bound into panels as `:from` and `:to`; panels that do not use them show a `textTertiary` "no time range" marker in the footer | §14 | — | 1 | Proposed |
 
-PRD text changes (approved edits to `docs/PRD.md`, not design decisions): §3 C3 note and C4 wording, 2026-09-19.
+PRD text changes (approved edits to `docs/PRD.md`, not design decisions): §3 C3 note and C4 wording, 2026-09-19; §9.1, §9.3, §11.13, §16 for dashboards and the humidity dogfood (ADR 0031/0032), 2026-10-31.

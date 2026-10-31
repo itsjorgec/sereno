@@ -1,6 +1,7 @@
 # 0031. Dashboards: SQL panels on a 12-column grid, rendered with Swift Charts
 
-- Status: Proposed
+- Status: Accepted
+- Accepted by Jorge 2026-10-31 (PRD edits applied the same day)
 - Date: 2026-10-31
 - Deciders: Jorge (request, 2026-10-31); orchestrator (Claude Fable 5.1)
 - PRD: §5.1, §5.4, §9.1, §9.3, §16 (Phase 2 "Saved queries and dashboards"), §18 Q6; ADR 0002, 0014, 0016,
@@ -128,7 +129,7 @@ in FlowUI. Grid drag and drop on Catalyst is hand-made; budget: 20 panels at 60 
 - **A third-party charting package**: Swift Charts is first-party and accessible by default (PRD §5.4).
 - **Positional `?` for the time range**: forces every panel to take exactly two values.
 
-## PRD edits proposed (owner approval needed; `docs/PRD.md` is unchanged by this ADR)
+## PRD edits (applied 2026-10-31)
 
 - §9.1: add `dashboards(id, slug UNIQUE, name, description, definition JSON, created_at, updated_at)` and
   `meta_user_tables.retention_days` (migration `v006_dashboards`).
@@ -138,6 +139,15 @@ in FlowUI. Grid drag and drop on Catalyst is hand-made; budget: 20 panels at 60 
   → "Dogfood: capture humidity for every sensor into a user table and read it on a dashboard (ADR 0032); run for
   2 weeks; fix reliability bugs."
 - §11: new §11.13 "Dashboards view: see DESIGN §14 (D-63 to D-67)".
+
+## Notes
+
+2026-10-31, two owner decisions that change wave 1 scope:
+
+- Dashboards is a top-level sidebar section placed above Flows. It opens a table of dashboards with an "Add
+  dashboard" button at the top right; clicking a row opens that dashboard. Multiple dashboards therefore move from
+  wave 2 into wave 1 (task 8.16 brought forward).
+- Every section's primary "Add <noun>" button must look and sit the same. A new D row will follow.
 
 ## Related
 

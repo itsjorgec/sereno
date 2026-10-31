@@ -254,6 +254,7 @@ devices_cache(id, backend, name, room, type, capabilities JSON, last_seen, reach
 device_state_log(id, device_id, capability, value JSON, observed_at)  -- ring buffer, default 30 days
 credentials(name, keychain_ref)                                       -- name only; secret in Keychain
 settings(key, value JSON)
+dashboards(id, slug UNIQUE, name, description, definition JSON, created_at, updated_at)  -- ADR 0031
 ```
 Retention: `runs`/`action_executions` pruned by age (default 30 days) and size (default 500 MB). Large event payloads (>256 KB) are truncated with a marker.
 
@@ -263,11 +264,14 @@ Device log (ADR 0030, D-57): migration `v005_device_log` added `device_state_log
 `device_log.excluded_capabilities` (none) control it.
 The Data tab shows the view read-only as Built-in › Device events.
 
+Dashboards (ADR 0031): migration `v006_dashboards` adds the `dashboards` table and
+`meta_user_tables.retention_days` (per-table retention, ADR 0032).
+
 ### 9.2 Migrations
 Numbered SQL migrations in `FlowStore/Migrations`, applied at launch, tested in CI against a fixture DB from each prior release.
 
 ### 9.3 User tables (Store action)
-`user_<table>` with `(id INTEGER PK, data JSON, created_at, updated_at)` plus generated virtual columns for top-level scalar keys present in the first row (indexed). A **Data** tab in the UI (spec: `docs/DESIGN.md` §10; D-33, 2026-09-28): an overview table of user tables (rows, size, last write, created, written-by), "New table…" and "Import…" (CSV/JSON with preview and inferred types); per table a grid with per-column filters, quick search, multi-column sort, show/hide/reorder/pin columns, density, resizable columns, row detail, multi-row copy and delete, CSV/JSON export of filtered or all rows, and a query mode running read-only `SELECT` against `user_*` tables with schema-aware autocomplete. Saved queries and dashboards over these tables are phase 2.
+`user_<table>` with `(id INTEGER PK, data JSON, created_at, updated_at)` plus generated virtual columns for top-level scalar keys present in the first row (indexed). A **Data** tab in the UI (spec: `docs/DESIGN.md` §10; D-33, 2026-09-28): an overview table of user tables (rows, size, last write, created, written-by), "New table…" and "Import…" (CSV/JSON with preview and inferred types); per table a grid with per-column filters, quick search, multi-column sort, show/hide/reorder/pin columns, density, resizable columns, row detail, multi-row copy and delete, CSV/JSON export of filtered or all rows, and a query mode running read-only `SELECT` against `user_*` tables with schema-aware autocomplete. Dashboards over user tables and the built-in views ship in Phase 1 slice 8 (ADR 0031); saved queries remain Phase 2.
 
 ### 9.4 Location
 `~/Library/Application Support/Sereno/app.sqlite` (WAL mode). Backup = "Export everything" (Flows + user tables) to a folder.
@@ -395,6 +399,9 @@ All shortcuts appear in menus (Catalyst `UIMenuBuilder`) so they are discoverabl
 ### 11.12 Accessibility
 VoiceOver labels on nodes/ports, full keyboard operability (11.5), Dynamic Type in inspector, focus rings visible.
 
+### 11.13 Dashboards view
+See `docs/DESIGN.md` §14 (D-63 to D-70).
+
 ---
 
 ## 12. Device Abstraction Layer (DeviceKit)
@@ -460,7 +467,7 @@ Sereno/
 5. Canvas UI per §11 (port from mockups), inspector, autocomplete, runs drawer, devices view, data view.
 6. Export/import + mapping sheet.
 7. Launch at login, menu-bar mode, diagnostics export.
-8. Dogfood: replace the author's sensor → Lambda → Google Drive pipeline with a Flow that Stores readings; run for 2 weeks; fix reliability bugs.
+8. Dogfood: capture humidity for every sensor into a user table and read it on a dashboard (ADR 0032); run for 2 weeks; fix reliability bugs.
 9. Marketing site (static, one page: pitch, screenshots, build-from-source instructions, GitHub link).
 
 **Phase 2**
@@ -469,7 +476,7 @@ Sereno/
 - Exact "Run from here": an engine seam (`RunCoordinator.start(flow:startingAt:event:path:)`) that executes the chosen action first with the original trigger event and the last run's upstream outputs seeded, so history and `{{ }}` references match the real path. MVP re-roots a copy of the Flow at the action instead (decided 2026-09-30; see PLAN slice-6 open items).
 - Restore a backup (`sereno.backup`) through the import sheet with a multi-Flow mapping step; MVP writes backups and recognises them on import.
 - Community library: GitHub-hosted registry of `.flow.json` first; in-app browser later.
-- Saved queries and dashboards over Store tables (charts, simple panels), built on the Data tab's grid and query surface.
+- Saved queries over Store tables (dashboards moved to Phase 1, ADR 0031).
 - Home Assistant adapter.
 - **Natural-language Flow editing (Apple Intelligence).** A `FlowAssist` package turns a sentence ("add a Transform that rounds the temperature") into a validated D-09 fragment `{ actions, edges }` using Apple's on-device `FoundationModels` guided generation, with the engine's `Flow.validate(context:)` as the retry loop and the autocomplete's `TemplateContext` (upstream slugs, samples, filter signatures) as the prompt context; surfaced as an "Ask" mode in the ⌘K palette with a preview card (Apply is one undo entry), and as an App Intent so Siri can dictate the request ("Add an action in Sereno" → "What should it do?"). Requires macOS 26 on Apple silicon with Apple Intelligence enabled; the same fragment pipeline serves the MCP server's `create_or_update_flow`, so larger models get the capable path. Decided 2026-09-30 (Jorge); build after the dogfood, which supplies the evaluation prompts (~50).
 
