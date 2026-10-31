@@ -27,7 +27,7 @@ struct DeviceLogMigrationTests {
             VALUES ('lamp', 'power', 'true', '2026-10-01T08:00:00.000Z')
             """)
         }
-        try SchemaMigrator.migrator.migrate(queue)
+        try SchemaMigrator.migrator.migrate(queue, upTo: "v005_device_log")
         let database = AppDatabase(writer: queue)
         #expect(try await database.schemaVersion() == 5)
         let dump = try await database.read { db in try SchemaMigrator.canonicalSchemaDump(db) }

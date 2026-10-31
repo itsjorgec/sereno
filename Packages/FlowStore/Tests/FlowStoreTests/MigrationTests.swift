@@ -2,10 +2,10 @@
 import GRDB
 import Testing
 
-@Suite("Migrations v001 through v005")
+@Suite("Migrations v001 through v006")
 struct MigrationTests {
     /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them and v003 to
-    /// `credentials`; v005 to `devices_cache` and `device_state_log`.
+    /// `credentials`; v005 to `devices_cache` and `device_state_log`. v006 adds `dashboards` (ADR 0031 §1).
     static let expectedTables: [(name: String, columns: [String])] = [
         ("flows", [
             "id", "slug", "name", "description", "enabled", "version", "created_at", "updated_at", "tags",
@@ -30,9 +30,10 @@ struct MigrationTests {
         ("device_state_log", ["id", "device_id", "capability", "value", "observed_at", "previous", "kind"]),
         ("credentials", ["name", "keychain_ref", "kind", "created_at", "last_used_at", "note"]),
         ("settings", ["key", "value"]),
+        ("dashboards", ["id", "slug", "name", "description", "definition", "created_at", "updated_at"]),
     ]
 
-    @Test("creates all ten engine tables with the PRD §9.1 columns in order", arguments: expectedTables)
+    @Test("creates all eleven engine tables with the PRD §9.1 columns in order", arguments: expectedTables)
     func tableColumns(table: (name: String, columns: [String])) async throws {
         let database = try AppDatabase.inMemory()
         let columns = try await database.read { db -> [String] in
@@ -42,7 +43,7 @@ struct MigrationTests {
         #expect(columns == table.columns)
     }
 
-    @Test("creates exactly the ten engine tables and the two user-table metadata tables, no more")
+    @Test("creates exactly the eleven engine tables and the two user-table metadata tables, no more")
     func tableSet() async throws {
         let database = try AppDatabase.inMemory()
         let names = try await database.read { db in
@@ -53,6 +54,15 @@ struct MigrationTests {
             """)
         }
         #expect(names == (Self.expectedTables.map(\.name) + ["meta_user_tables", "meta_user_table_columns"]).sorted())
+    }
+
+    @Test("meta_user_tables gains retention_days in v006 (ADR 0032 §3)")
+    func userTableMetadataColumns() async throws {
+        let database = try AppDatabase.inMemory()
+        let columns = try await database.read { db in
+            try Row.fetchAll(db, sql: "PRAGMA table_info(meta_user_tables)").map { $0["name"] as String }
+        }
+        #expect(columns == ["table", "created_at", "retention_days"])
     }
 
     @Test("creates the indexes the run and device queries depend on")
@@ -137,6 +147,7 @@ struct MigrationTests {
             "v003_credential_metadata",
             "v004_user_table_metadata",
             "v005_device_log",
+            "v006_dashboards",
         ])
     }
 }
