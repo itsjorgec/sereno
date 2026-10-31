@@ -1,14 +1,70 @@
 // device, capability, flow and credential pickers (DESIGN §8).
 
 import DeviceKit
+import FlowEngine
 import SwiftUI
 
-/// device → a searchable picker grouped by room that shows reachability; multi-select for `device_ids`.
+/// The "Any device" choice of a Device Event picker (ADR 0032 §2): stored as `device_id: "any"`, it watches the
+/// capability on every device, so the capability popup offers the union of every device's capabilities.
+public enum AnyDeviceChoice {
+    /// The stored value, `DeviceEventConfig.anyDevice`.
+    public static let value = DeviceEventConfig.anyDevice
+    /// The row title and the collapsed summary (D-47 sentence case).
+    public static let title = "Any device"
+
+    /// Whether `selection` is the "Any device" choice.
+    public static func isAny(_ selection: [String]) -> Bool {
+        selection == [value]
+    }
+
+    /// Whether the row shows for the search `query`: always when empty, else when its title matches.
+    public static func isOffered(query: String) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return needle.isEmpty || title.localizedCaseInsensitiveContains(needle)
+    }
+
+    /// The capabilities reported by any of `devices`, each once; `Capability.standard` before the Home loads.
+    public static func capabilities(across devices: [Device], writableOnly: Bool = false) -> [Capability] {
+        var seen = Set<Capability>()
+        let union = devices.isEmpty ? Capability.standard : devices.flatMap(\.capabilities)
+        let result = union.filter { seen.insert($0).inserted }
+        return writableOnly ? result.filter(\.isWritable) : result
+    }
+
+    /// The capability popup's options for a device selection: the union for "Any device", else the chosen
+    /// devices' common capabilities (``CapabilityFilter``).
+    public static func capabilityOptions(
+        selection: [String], devices: [Device], writableOnly: Bool = false
+    ) -> [Capability] {
+        if isAny(selection) {
+            return capabilities(across: devices, writableOnly: writableOnly)
+        }
+        let chosen = devices.filter { selection.contains($0.id.rawValue) }
+        return CapabilityFilter.options(chosen: chosen, writableOnly: writableOnly)
+    }
+
+    /// The collapsed picker's summary: "Any device" for the sentinel, else the unmapped-aware summary.
+    public static func summaryText(selection: [String], devices: [Device], allowsAny: Bool) -> String {
+        allowsAny && isAny(selection) ? title : UnmappedRef.summaryText(selection: selection, devices: devices)
+    }
+
+    /// The ids the picker treats as known: the Home's devices, plus the sentinel where it is offered, so "any"
+    /// is never flagged "not in this Home" (D-43). Empty while the Home loads, as ``UnmappedRef/missing``
+    /// expects.
+    public static func known(devices: [Device], allowsAny: Bool) -> Set<String> {
+        let ids = Set(devices.map(\.id.rawValue))
+        return allowsAny && !ids.isEmpty ? ids.union([value]) : ids
+    }
+}
+
+/// device → a searchable picker grouped by room that shows reachability; multi-select for `device_ids`. With
+/// `allowsAny`, an "Any device" row comes first (Device Event, ADR 0032 §2).
 public struct DevicePickerControl: View {
     @Binding private var selection: [String]
     private let devices: [Device]
     private let label: String
     private let allowsMultiple: Bool
+    private let allowsAny: Bool
     @State private var isPresented = false
     @State private var query = ""
     @State private var hovering = false
@@ -17,16 +73,22 @@ public struct DevicePickerControl: View {
         _ label: String = "Devices",
         devices: [Device],
         selection: Binding<[String]>,
-        allowsMultiple: Bool = true
+        allowsMultiple: Bool = true,
+        allowsAny: Bool = false
     ) {
         self.label = label
         self.devices = devices
         _selection = selection
         self.allowsMultiple = allowsMultiple
+        self.allowsAny = allowsAny
     }
 
     private var known: Set<String> {
-        Set(devices.map(\.id.rawValue))
+        AnyDeviceChoice.known(devices: devices, allowsAny: allowsAny)
+    }
+
+    private var summaryText: String {
+        AnyDeviceChoice.summaryText(selection: selection, devices: devices, allowsAny: allowsAny)
     }
 
     private var summaryIsPlaceholder: Bool {
@@ -37,7 +99,7 @@ public struct DevicePickerControl: View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             Button { isPresented.toggle() } label: {
                 HStack(spacing: DesignTokens.Spacing.sp1) {
-                    Text(UnmappedRef.summaryText(selection: selection, devices: devices))
+                    Text(summaryText)
                         .font(DesignTokens.Typography.body)
                         .foregroundStyle(summaryIsPlaceholder ? DesignTokens.Colors.textTertiary : DesignTokens.Colors
                             .textPrimary)
@@ -64,10 +126,10 @@ public struct DevicePickerControl: View {
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .accessibilityLabel(label)
-            .accessibilityValue(UnmappedRef.summaryText(selection: selection, devices: devices))
+            .accessibilityValue(summaryText)
             .popover(isPresented: $isPresented, arrowEdge: .bottom) { pickerList }
 
-            if selection.count > 1 || selection.contains(where: { !known.contains($0) }) {
+            if selection.count > 1 || selection.contains(where: { !known.contains($0) && $0 != anyValue }) {
                 let missing = Set(UnmappedRef.missing(selection: selection, known: known))
                 ChipRow {
                     ForEach(selection, id: \.self) { id in
@@ -102,6 +164,10 @@ public struct DevicePickerControl: View {
             DesignTokens.Colors.border.frame(height: 1)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    let showsAny = allowsAny && AnyDeviceChoice.isOffered(query: query)
+                    if showsAny {
+                        anyRow
+                    }
                     let groups = DeviceListing.groups(devices: devices, query: query)
                     ForEach(groups) { group in
                         Section {
@@ -112,7 +178,7 @@ public struct DevicePickerControl: View {
                                 .background(DesignTokens.Colors.surfaceRaised)
                         }
                     }
-                    if groups.isEmpty {
+                    if groups.isEmpty, !showsAny {
                         Text("No devices match.")
                             .font(DesignTokens.Typography.subtitle)
                             .foregroundStyle(DesignTokens.Colors.textTertiary)
@@ -125,19 +191,48 @@ public struct DevicePickerControl: View {
         .background(DesignTokens.Colors.surfaceRaised)
     }
 
+    private var anyValue: String {
+        AnyDeviceChoice.value
+    }
+
+    /// "Any device": every device reporting the capability, current and future (ADR 0032 §2).
+    private var anyRow: some View {
+        let isSelected = AnyDeviceChoice.isAny(selection)
+        return Button { toggle(anyValue) } label: {
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                checkmark(isSelected)
+                Text(AnyDeviceChoice.title)
+                    .font(DesignTokens.Typography.body)
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DesignTokens.Spacing.sp3)
+            .frame(minHeight: DesignTokens.Metrics.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(AnyDeviceChoice.title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func checkmark(_ isSelected: Bool) -> some View {
+        Image(systemName: "checkmark")
+            .font(DesignTokens.Typography.ui(
+                DesignTokens.Typography.fsSM,
+                weight: DesignTokens.Typography.weightSemibold
+            ))
+            .foregroundStyle(DesignTokens.Colors.accent)
+            .opacity(isSelected ? 1 : 0)
+            .frame(width: 12)
+    }
+
     private func row(_ device: Device) -> some View {
         let id = device.id.rawValue
         let isSelected = selection.contains(id)
         return Button { toggle(id) } label: {
             HStack(spacing: DesignTokens.Spacing.sp2) {
-                Image(systemName: "checkmark")
-                    .font(DesignTokens.Typography.ui(
-                        DesignTokens.Typography.fsSM,
-                        weight: DesignTokens.Typography.weightSemibold
-                    ))
-                    .foregroundStyle(DesignTokens.Colors.accent)
-                    .opacity(isSelected ? 1 : 0)
-                    .frame(width: 12)
+                checkmark(isSelected)
                 Text(device.name)
                     .font(DesignTokens.Typography.body)
                     .foregroundStyle(DesignTokens.Colors.textPrimary)

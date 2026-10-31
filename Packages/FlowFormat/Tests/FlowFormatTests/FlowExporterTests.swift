@@ -85,6 +85,26 @@ struct FlowExporterTests {
         }
     }
 
+    @Test func exportKeepsTheAnyDeviceSentinel() throws {
+        let flow = Flow(
+            slug: "humidity_history",
+            name: "Humidity history",
+            actions: [
+                Action(
+                    slug: "humidity",
+                    type: .deviceEvent,
+                    name: "Humidity",
+                    config: ["device_id": "any", "capability": "humidity"]
+                ),
+            ]
+        )
+        let exported = try FlowExporter.document(from: flow) { _ in nil }
+        #expect(exported.actions.first?.config["device_id"] == "any")
+        #expect(exported.deviceRefs == nil)
+        let imported = try FlowImporter.flow(from: exported, mapping: DeviceMapping(devices: [:]))
+        #expect(imported.actions.first?.config["device_id"] == "any")
+    }
+
     @Test func exportOmitsEmptyNotesAndTrueEnabled() throws {
         let flow = Flow(
             slug: "test_flow",

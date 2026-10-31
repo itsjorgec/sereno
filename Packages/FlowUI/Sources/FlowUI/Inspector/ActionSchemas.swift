@@ -73,7 +73,7 @@ public enum ActionSchemas {
     // MARK: - Triggers (PRD §7.1)
 
     static let deviceEvent: [FieldSchema] = [
-        FieldSchema("device_id", "Device", .device, required: true),
+        FieldSchema("device_id", "Device", .device, required: true, allowsAnyDevice: true),
         FieldSchema("capability", "Capability", .capability, required: true),
         FieldSchema(
             "condition", "Fires when", options(DeviceEventConfig.Condition.self) { condition in

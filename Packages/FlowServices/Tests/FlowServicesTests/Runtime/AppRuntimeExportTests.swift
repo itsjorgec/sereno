@@ -134,6 +134,20 @@ struct AppRuntimeExportTests {
         await harness.runtime.stop()
     }
 
+    @Test("device_id \"any\" stays \"any\" in a backup (ADR 0032 §2)")
+    func backupKeepsAnyDevice() async throws {
+        let harness = try Harness()
+        try await harness.start()
+        try await harness.save(Harness.flow("humid", trigger: .deviceEvent, [
+            "device_id": "any", "capability": "humidity",
+        ]))
+        let backup = try await harness.runtime.backupDocument(appVersion: "0.1.0")
+        let document = try #require(backup.flows.first)
+        #expect(document.actions.first?.config["device_id"] == "any")
+        #expect(document.deviceRefs == nil)
+        await harness.runtime.stop()
+    }
+
     @Test("a stopped runtime refuses a backup")
     func backupNeedsRunning() async throws {
         let harness = try Harness()

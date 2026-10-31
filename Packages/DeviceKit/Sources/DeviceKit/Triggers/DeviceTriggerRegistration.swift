@@ -9,7 +9,8 @@ import Foundation
 struct DeviceTriggerRegistration: Sendable {
     let flowID: FlowID
     let slug: Slug
-    let deviceID: DeviceID
+    /// The watched device, or `nil` for `device_id: "any"`: every device reporting `capability` (ADR 0032 §2).
+    let deviceID: DeviceID?
     let capability: Capability
     let condition: DeviceEventConfig.Condition
     /// The comparison value (`nil` for `changed`), rendered once at registration: a trigger has no run
@@ -20,7 +21,7 @@ struct DeviceTriggerRegistration: Sendable {
 
     /// Decodes and validates `config`, collecting every problem as a `ConfigIssue` (the `DeviceEventConfig`
     /// issues, then a malformed device id, an unknown capability, a capability the device lacks, and a value
-    /// that cannot be rendered).
+    /// that cannot be rendered). `device_id: "any"` skips the device checks: devices paired later count too.
     static func parse(
         flowID: FlowID,
         slug: Slug,
@@ -31,8 +32,9 @@ struct DeviceTriggerRegistration: Sendable {
             throw DeviceTriggerError(issues: DeviceEventConfig.issues(in: config))
         }
         var issues: [ConfigIssue] = []
-        let deviceID = DeviceID(rawValue: decoded.deviceID)
-        if deviceID == nil {
+        let isAny = decoded.matchesAnyDevice
+        let deviceID = isAny ? nil : DeviceID(rawValue: decoded.deviceID)
+        if deviceID == nil, !isAny {
             issues.append(ConfigIssue(field: "device_id", message: "is not a device id (backend:accessory:service)."))
         }
         let capability = Capability(string: decoded.capability)
@@ -50,7 +52,9 @@ struct DeviceTriggerRegistration: Sendable {
         } catch {
             issues.append(ConfigIssue(field: "value", message: "cannot be rendered: a trigger has no run context."))
         }
-        guard issues.isEmpty, let deviceID, let capability else { throw DeviceTriggerError(issues: issues) }
+        guard issues.isEmpty, let capability, isAny || deviceID != nil else {
+            throw DeviceTriggerError(issues: issues)
+        }
         return DeviceTriggerRegistration(
             flowID: flowID,
             slug: slug,
@@ -61,6 +65,11 @@ struct DeviceTriggerRegistration: Sendable {
             debounceMs: decoded.debounceMs,
             onlyIfChanged: decoded.onlyIfChanged
         )
+    }
+
+    /// Whether a change of `capability` on `device` concerns this trigger (any device when `deviceID` is `nil`).
+    func watches(_ device: DeviceID, _ capability: Capability) -> Bool {
+        capability == self.capability && (deviceID == nil || deviceID == device)
     }
 
     /// Whether a change from `previous` (`nil` when unknown) to `value` fires this trigger (ADR 0025 §3):

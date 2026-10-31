@@ -74,14 +74,16 @@ public enum FlowExporter {
     // MARK: - Device refs
 
     /// Symbolizes the `device_id` / `device_ids` entries of one action's config, if present
-    /// (PRD §10).
+    /// (PRD §10). The Device Event sentinel `"any"` names no device and is kept as is (ADR 0032 §2).
     private static func exportingConfig(
         _ config: [String: JSONValue],
         deviceRefs: (String) -> (ref: Slug, device: FlowDocument.DeviceRef)?,
         collected: inout [Slug: FlowDocument.DeviceRef]
     ) throws -> [String: JSONValue] {
         var result = config
-        if case let .string(text)? = config["device_id"], !text.hasPrefix(DeviceReference.prefix) {
+        if case let .string(text)? = config["device_id"], !text.hasPrefix(DeviceReference.prefix),
+           text != DeviceEventConfig.anyDevice
+        {
             result["device_id"] = try symbolizing(text, deviceRefs: deviceRefs, collected: &collected)
         }
         if case let .array(elements)? = config["device_ids"] {

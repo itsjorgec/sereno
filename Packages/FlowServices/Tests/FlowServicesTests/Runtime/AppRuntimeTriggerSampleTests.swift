@@ -89,6 +89,28 @@ struct AppRuntimeTriggerSampleTests {
         await harness.runtime.stop()
     }
 
+    @Test("device_id \"any\": the sample comes from the first device by name that reports the capability")
+    func anyDeviceSample() async throws {
+        let harness = try await started()
+        try await harness.waitUntil("hub has devices") {
+            await harness.runtime.deviceHub?.device(Harness.climateID) != nil
+        }
+        let devices = await harness.runtime.deviceHub?.devices() ?? []
+        let expected = try #require(devices.filter { $0.capabilities.contains(.temperature) }
+            .min { ($0.name, $0.id.rawValue) < ($1.name, $1.id.rawValue) })
+        let result = try await test(harness, deviceFlow(["device_id": "any", "capability": "temperature"]), "start")
+        #expect(result.inputSource == .liveSample)
+        #expect(result.inputUsed["device"]?["id"]?.stringValue == expected.id.rawValue)
+        #expect(result.inputUsed["device"]?["name"]?.stringValue == expected.name)
+        #expect(result.inputUsed["capability"] == "temperature")
+        #expect(result.inputUsed["live_sample"] == true)
+
+        let nobody = Harness.flow("nobody", trigger: .deviceEvent, ["device_id": "any", "capability": "custom(nobody)"])
+        let none = try await test(harness, nobody, "start")
+        #expect(none.inputSource == .declaredShape, "no device reports it yet")
+        await harness.runtime.stop()
+    }
+
     @Test("Schedule cron trigger: fired_at is in the future, with the real keys")
     func scheduleCronSample() async throws {
         let harness = try await started()

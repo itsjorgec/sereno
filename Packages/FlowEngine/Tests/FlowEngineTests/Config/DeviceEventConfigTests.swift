@@ -28,4 +28,25 @@ struct DeviceEventConfigTests {
         }
         #expect(Template.validate("{{ lamp.value_text.x }}", scope: scope).count == 1)
     }
+
+    // MARK: - device_id "any" (ADR 0032 §2)
+
+    @Test("device_id \"any\" decodes with no issues and matches any device")
+    func anyDeviceDecodes() throws {
+        let config: [String: JSONValue] = ["device_id": "any", "capability": "humidity"]
+        #expect(DeviceEventConfig.issues(in: config).isEmpty)
+        let decoded = try #require(DeviceEventConfig(config: config))
+        #expect(decoded.deviceID == DeviceEventConfig.anyDevice)
+        #expect(decoded.matchesAnyDevice)
+        #expect(DeviceEventConfig(config: ["device_id": "homekit:A:B", "capability": "humidity"])?
+            .matchesAnyDevice == false)
+    }
+
+    @Test("\"any\" still requires a capability; an empty device id is still rejected")
+    func anyDeviceStillValidates() {
+        #expect(DeviceEventConfig.issues(in: ["device_id": "any"]).map(\.field) == ["capability"])
+        #expect(DeviceEventConfig.issues(in: ["device_id": "", "capability": "humidity"]).map(\.field) == ["device_id"])
+        #expect(DeviceEventConfig.issues(in: ["capability": "humidity"]).map(\.field) == ["device_id"])
+        #expect(DeviceEventConfig(config: ["device_id": "", "capability": "humidity"]) == nil)
+    }
 }

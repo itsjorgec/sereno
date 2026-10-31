@@ -58,6 +58,8 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
     public var writableOnly: Bool
     /// A device field that accepts several devices (`device_id` or `device_ids[]`, PRD §7.2 A2).
     public var allowsMultiple: Bool
+    /// A device field that offers "Any device" first, stored as `"any"` (Device Event, ADR 0032 §2).
+    public var allowsAnyDevice: Bool
     /// Other keys the control writes besides `key` (`device_ids` for a multi-device field).
     public var relatedKeys: [String]
     /// Muted text shown while the field is empty.
@@ -88,6 +90,7 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         warnsWhenOn: Bool = false,
         writableOnly: Bool = false,
         allowsMultiple: Bool = false,
+        allowsAnyDevice: Bool = false,
         relatedKeys: [String] = [],
         placeholder: String? = nil,
         variant: String = "",
@@ -108,6 +111,7 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         self.warnsWhenOn = warnsWhenOn
         self.writableOnly = writableOnly
         self.allowsMultiple = allowsMultiple
+        self.allowsAnyDevice = allowsAnyDevice
         self.relatedKeys = relatedKeys
         self.placeholder = placeholder
         self.variant = variant
