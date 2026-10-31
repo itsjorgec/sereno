@@ -9,7 +9,8 @@
 > D-42 accepted after Jorge's hands-on pass; 1 513 tests).
 > **Slice 8 (dashboards and the humidity dogfood) was designed 2026-10-31** (this file, "Phase 1 — slice 8";
 > ADR 0031, ADR 0032; D-63 to D-70 proposed). **Slice 8 wave 1 code merged 2026-10-31, integration and hands-on
-> pending.**
+> pending.** **Next: slice 8 wave 2 (8.13 to 8.19, then the 8.20 docs close) and slice 8b (ADR 0033, awaiting the
+> owner's answers); main is `7bda826`.**
 > Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
@@ -548,6 +549,7 @@ PRD edits listed in ADR 0031.
 | 8.10 | Device Event `device_id: "any"`: config, source, picker, subtitle, tests (ADR 0032 §2) | list J | Opus | ☑ `2c35654` |
 | 8.11 | Sample Flow, Fixtures README, DESIGN §14/§10, D rows, CHANGELOG, approved PRD edits | list K | Sonnet | ☑ docs `96b96ac`, PRD `23ebc51`, sample Flow this commit |
 | 8.12 | Integration: merge `--no-ff`, swiftformat, Charts import rule, CI, signed build, security | — | Fable | ☑ `0157da1` |
+| 8.12b | Dashboards list page above Flows, Add dashboard sheet, primary Add button (D-72, D-73); reopen last dashboard | list E | Opus/Sonnet | ☑ `1b5400e`, `d34950e`, `238c347` |
 
 ### Wave 2 — Grafana-like
 
@@ -556,7 +558,7 @@ PRD edits listed in ADR 0031.
 | 8.13 | Time range: presets + custom, `:from`/`:to`/`:bucket_seconds` by name, picker (D-70) | list L | Opus | ⏸ |
 | 8.14 | Stat thresholds and colours, units and decimals, gauge | list G | Opus | ⏸ |
 | 8.15 | Series by column, legend, hover values, SQL-side bucketing | list G | Opus | ⏸ |
-| 8.16 | Multiple dashboards: list popup, New, Rename, Duplicate, Delete; panel duplicate | list E | Sonnet | ⏸ |
+| 8.16 | Multiple dashboards: list popup, New, Rename, Duplicate, Delete; panel duplicate | list E | Sonnet | ☑ `1b5400e` (pulled into wave 1 as the list page, D-72; the panel-duplicate half landed in 8.12 `0157da1`) |
 | 8.17 | Import/export: menu items, import sheet accepts `sereno.dashboard`, backup carries it | list M | Sonnet | ⏸ |
 | 8.18 | Store-write refresh: Store `executionFinished` reloads panels reading that table | lists G, D | Opus | ⏸ |
 | 8.19 | "New Flow from sample…" in the palette and the Flows empty state (D-69) | list N | Sonnet | ⏸ |
@@ -677,6 +679,13 @@ PRD edits listed in ADR 0031.
   (outside list J, accepted).
 - FlowEngine's "10 000 parse + render passes under 2 s" timing test fails under full-suite load and passes alone
   (flaky, not a regression).
+- `DashboardModel` keeps its own `SQLAutocompleteModel` schema builder that duplicates `DataModel.rebuildSchema()`;
+  a shared factory in `Data/` would remove the drift risk.
+- The panel card ⋯ menu sits inside a grid slot with tap gestures; unverified by eye.
+- The exclusion picker popover placement and the `.help` tooltips on Catalyst are unverified.
+- Which HomeKit characteristic names the owner's Home returns is unknown until hands-on.
+- ADR 0033 (Device Action `get`/`set`) is Proposed, the slice 8b table is added, and it awaits the owner's seven
+  answers.
 
 ## Phase 1 — slice 8b: Device Action get mode (designed 2026-10-31)
 

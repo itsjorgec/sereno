@@ -28,7 +28,7 @@ All under `Sources/FlowUI/`.
 | `Template/` | `{{ }}` editor, pills, autocomplete | `TemplateEditor`, `AutocompleteModel`, `PillSegmenter` |
 | `Palette/` | Command palette, menu model, keymap | `MenuCommand`, `ShellMenuBindings`, `KeyboardMap` |
 | `Runs/` | Runs drawer | `RunsDrawerView`, `RunsModel`, `RunStepsPane` |
-| `Dashboards/` | Dashboards section (D-63–D-67, ADR 0031): shell, `Grid/`, `Panels/` (the only `import Charts`), `Editor/` | `DashboardModel` (owns `PanelRunner`, `activate`/`deactivate`), `DashboardDocument`, `DashboardGridView`, `PanelCardView`, `PanelEditorSheet` |
+| `Dashboards/` | Dashboards section (D-63 (superseded by D-72), D-64–D-68, D-72, D-73, ADR 0031): shell, `Grid/`, `Panels/` (the only `import Charts`), `Editor/` | `DashboardModel` (owns `PanelRunner`, `activate`/`deactivate`), `DashboardListModel`, `DashboardListView`, `NewDashboardSheet`, `DashboardDocument`, `DashboardGridView`, `PanelCardView`, `PanelEditorSheet` |
 | `Devices/`, `Data/`, `Credentials/` | Section views and models | `DevicesModel`, `DataModel`, `CredentialsModel`; `Data/BuiltInTable.swift` + `DataModel.isBuiltIn` are the one switch for the read-only Built-in group (D-57) |
 | `Import/` | Import plan and mapping sheet | `ImportPlan`, `ImportModel`, `ImportSheet` |
 | `Settings/` | Settings panes | `SettingsView`, `SettingsPane`, `SettingsModel` (`DeviceLogForm` = the four `device_log.*` keys) |
@@ -102,6 +102,8 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   its own body, never through values captured in the cell closure, or it will not update.
 - The tray shows the D-52 hover card (`Canvas/Tray/TrayHoverCard.swift`, schedule in `TrayHoverSchedule`); only
   the ⌘K Add Action rows still use a system `.help` tooltip.
+- Two branches that both append to `docs/DECISIONS.md` conflict at merge; the orchestrator resolves by keeping the
+  newer row text and the new rows in number order.
 
 ## Read next
 
