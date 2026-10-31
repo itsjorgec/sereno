@@ -27,8 +27,8 @@ Usage: scripts/check-imports.sh
 
 Enforces the PRD §5.1 / ADR 0016 import-layering rules across Packages/ and App/:
   - only DeviceKit/Sources/HomeKitAdapter may `import HomeKit`
-  - FlowEngine and FlowFormat stay pure Swift (no UI/HomeKit/GRDB/Combine imports)
-  - only FlowUI (of the packages) may `import SwiftUI`/`UIKit`/`AppKit`
+  - FlowEngine and FlowFormat stay pure Swift (no UI/Charts/HomeKit/GRDB/Combine imports)
+  - only FlowUI (of the packages) may `import SwiftUI`/`UIKit`/`AppKit`/`Charts`
   - FlowServices may import Network/UserNotifications/Security but never GRDB (use FlowStore) or HomeKit
   - only App/ may `import HomeKitAdapter`
   - no `Process(`/`NSTask` (no shelling out) anywhere under Packages/ or App/
@@ -64,8 +64,8 @@ for dir in Packages/FlowEngine/Sources Packages/FlowFormat/Sources; do
   [[ -d "$dir" ]] || continue
   while IFS= read -r line; do
     [[ -z "$line" ]] && continue
-    report "$line: purity violation — $dir must stay pure Swift (no UIKit/AppKit/SwiftUI/HomeKit/GRDB/Combine) (PRD §5.1)"
-  done < <(grep -rn --include='*.swift' -E '^[[:space:]]*import[[:space:]]+(UIKit|AppKit|SwiftUI|HomeKit|GRDB|Combine)\b' "$dir" 2>/dev/null || true)
+    report "$line: purity violation — $dir must stay pure Swift (no UIKit/AppKit/SwiftUI/Charts/HomeKit/GRDB/Combine) (PRD §5.1)"
+  done < <(grep -rn --include='*.swift' -E '^[[:space:]]*import[[:space:]]+(UIKit|AppKit|SwiftUI|Charts|HomeKit|GRDB|Combine)\b' "$dir" 2>/dev/null || true)
 done
 
 # --- (iii) only FlowUI may import SwiftUI/UIKit/AppKit among the packages ---
@@ -80,8 +80,8 @@ while IFS= read -r line; do
   case "$file" in
     Packages/FlowUI/Sources/*) continue ;;
   esac
-  report "$line: only Packages/FlowUI (and App/) may import SwiftUI/UIKit/AppKit (PRD §5.1)"
-done < <(grep -rn --include='*.swift' -E '^[[:space:]]*import[[:space:]]+(SwiftUI|UIKit|AppKit)\b' Packages/*/Sources 2>/dev/null || true)
+  report "$line: only Packages/FlowUI (and App/) may import SwiftUI/UIKit/AppKit/Charts (PRD §5.1, ADR 0031 §4)"
+done < <(grep -rn --include='*.swift' -E '^[[:space:]]*import[[:space:]]+(SwiftUI|UIKit|AppKit|Charts)\b' Packages/*/Sources 2>/dev/null || true)
 
 # --- (iv) `import HomeKitAdapter` only under App/ ----------------------------
 while IFS= read -r line; do
