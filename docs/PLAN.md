@@ -545,9 +545,9 @@ PRD edits listed in ADR 0031.
 | 8.7 | Panels: runner, `PanelData`, `ChartBucketer`, stat/table/bar/line, refresh (D-65, D-67) | list G | Opus | ☑ `6031a41` |
 | 8.8 | Panel editor sheet: title, SQL + autocomplete, preview, refresh, options (D-66) | list H | Sonnet | ☑ `5a6475d`+`2e640ef` |
 | 8.9 | Data tab Retention… per table, overview column, Prune now text (D-68, ADR 0032 §3) | list I | Sonnet | ☑ `76dde22` |
-| 8.10 | Device Event `device_id: "any"`: config, source, picker, subtitle, tests (ADR 0032 §2) | list J | Opus | ⏸ awaiting the owner's "Any device" decision |
-| 8.11 | Sample Flow, Fixtures README, DESIGN §14/§10, D rows, CHANGELOG, approved PRD edits | list K | Sonnet | ◐ docs merged; sample Flow and PRD edits wait on the owner |
-| 8.12 | Integration: merge `--no-ff`, swiftformat, Charts import rule, CI, signed build, security | — | Fable | ◐ integration in progress |
+| 8.10 | Device Event `device_id: "any"`: config, source, picker, subtitle, tests (ADR 0032 §2) | list J | Opus | ☑ `2c35654` |
+| 8.11 | Sample Flow, Fixtures README, DESIGN §14/§10, D rows, CHANGELOG, approved PRD edits | list K | Sonnet | ☑ docs `96b96ac`, PRD `23ebc51`, sample Flow this commit |
+| 8.12 | Integration: merge `--no-ff`, swiftformat, Charts import rule, CI, signed build, security | — | Fable | ☑ `0157da1` |
 
 ### Wave 2 — Grafana-like
 
@@ -672,6 +672,11 @@ PRD edits listed in ADR 0031.
   (ADR 0031 §4 note).
 - The grid resize corner shows the column cursor: the macOS bridge has no diagonal cursor (`GridResizeCursor`).
 - A bare `dashboards` table is refused by the query allowlist (tested).
+- Debounce windows are keyed by trigger and device since 8.10.
+- `AppRuntime+TriggerSamples`, `FlowExporter` and `SymbolicFlowExport` needed guards for the `any` sentinel
+  (outside list J, accepted).
+- FlowEngine's "10 000 parse + render passes under 2 s" timing test fails under full-suite load and passes alone
+  (flaky, not a regression).
 
 ### Open items surfaced in slice 7d
 

@@ -23,9 +23,19 @@ against lives at `Packages/FlowFormat/Sources/FlowFormat/Schema/flow.v1.schema.j
 
 ## samples/
 
-`samples/` will hold importable sample Flows (D-69). `humidity-history.flow.json`, the Flow that writes a `humidity`
-row per sensor event for the dashboards (ADR 0032), arrives with the second half of task 8.11: it needs the "Any
-device" trigger (task 8.10), which the owner has not approved yet.
+`samples/` holds importable sample Flows (D-69). Each one imports with no device mapping sheet and, like every import,
+starts disabled (`FlowImporter` sets `enabled: false`; it is importer behaviour, not a document field).
+
+- **`humidity-history.flow.json`** — "Humidity history": `capture_humidity` (Device Event, `device_id: "any"`,
+  `humidity`, changed) → `store_reading` (Store, table `humidity`, one row per event with `device_id`, `device`,
+  `room`, `value` rounded to one decimal and `observed_at`). It captures every humidity sensor in the house, including
+  ones paired later. The Store config has no column declaration key: `room`, `value` and `observed_at` become indexed
+  generated columns of `user_humidity` from the first row (PRD §9.3).
+
+To use it: File › Import… (or drop the file on the window), review, then enable the Flow. It serves the three
+dashboard queries in [ADR 0032 §4](../docs/adr/0032-sensor-history-rollups.md) (whole-home average, average per
+room, hourly average per room over `user_humidity`).
+`BundledSamplesTests` loads every file here through the importer and validator.
 
 ## Regenerating the perf fixture
 
