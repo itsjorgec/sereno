@@ -71,6 +71,30 @@ enum SQLAutocompletePlacement {
         )
     }
 
+    /// The caret's whole line, in the text view's coordinates: the caret's x, and the vertical extent of the caret
+    /// united with the line's own rect (`line`, the text input's rect for the line around the caret), at least
+    /// `minimumHeight` (the font's line height) tall. `caretRect(for:)` at the end of the text can come back with
+    /// no height or a height short of the line; anchoring the list to that put its top on the caret line instead of
+    /// under it. A `line` that does not touch the caret (a wrong tokenizer answer) or is not finite is ignored.
+    static func caretLine(caret: CGRect, line: CGRect?, minimumHeight: CGFloat) -> CGRect {
+        let caret = caret.standardized
+        var minY = caret.minY
+        var maxY = caret.maxY
+        if let line = line?.standardized, isFinite(line), line.height > 0,
+           caret.minY >= line.minY - 1, caret.minY <= line.maxY + 1
+        {
+            minY = min(minY, line.minY)
+            maxY = max(maxY, line.maxY)
+        }
+        maxY = max(maxY, minY + minimumHeight)
+        return CGRect(x: caret.minX, y: minY, width: caret.width, height: maxY - minY)
+    }
+
+    private static func isFinite(_ rect: CGRect) -> Bool {
+        !rect.isNull && !rect.isInfinite && rect.minX.isFinite && rect.minY.isFinite
+            && rect.width.isFinite && rect.height.isFinite
+    }
+
     private static func height(rows: Int, _ metrics: Metrics) -> CGFloat {
         metrics.chromeHeight + CGFloat(rows) * metrics.rowHeight
     }

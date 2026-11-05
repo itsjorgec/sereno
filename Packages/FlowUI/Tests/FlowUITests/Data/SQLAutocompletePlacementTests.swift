@@ -107,4 +107,101 @@ struct SQLAutocompletePlacementTests {
         #expect(placement.visibleRows == 0)
         #expect(placement.frame.height == 60)
     }
+
+    // MARK: The list never sits on the caret line
+
+    private static let carets: [CGFloat] = [12, 40, 90, 150, 290, 300, 420, 560, 700, 770]
+
+    @Test("placed below, the list's top is at or under the caret line's bottom", arguments: carets)
+    func belowNeverCoversLine(caretY: CGFloat) {
+        let caret = caret(y: caretY)
+        for count in [0, 1, 3, 10, 30] {
+            let placement = SQLAutocompletePlacement.place(
+                caret: caret, itemCount: count, metrics: metrics, container: window
+            )
+            if placement.direction == .below {
+                #expect(placement.frame.minY >= caret.maxY)
+                #expect(placement.frame.minY == caret.maxY + metrics.gap)
+            }
+        }
+    }
+
+    @Test("placed above, the list's bottom is at or over the caret line's top", arguments: carets)
+    func aboveNeverCoversLine(caretY: CGFloat) {
+        let caret = caret(y: caretY)
+        for count in [0, 1, 3, 10, 30] {
+            let placement = SQLAutocompletePlacement.place(
+                caret: caret, itemCount: count, metrics: metrics, container: window
+            )
+            if placement.direction == .above {
+                #expect(placement.frame.maxY <= caret.minY)
+                #expect(placement.frame.maxY == caret.minY - metrics.gap)
+            }
+        }
+    }
+
+    @Test("the first line of the panel editor's SQL field opens under the line, not on it (2026-11-04 screenshot)")
+    func panelEditorFirstLine() {
+        // Window points from the screenshot: editor top 290, 4 pt inset, a 15 pt line. The caret rect came back
+        // with no height at the top of the line; the anchor is the whole line.
+        let bare = CGRect(x: 360, y: 294, width: 2, height: 0)
+        let line = CGRect(x: 294, y: 294, width: 66, height: 15)
+        let anchor = SQLAutocompletePlacement.caretLine(caret: bare, line: line, minimumHeight: 15)
+        let placement = SQLAutocompletePlacement.place(
+            caret: anchor, itemCount: 30, metrics: metrics, container: window
+        )
+        #expect(placement.direction == .below)
+        #expect(placement.frame.minY == 313)
+        #expect(placement.frame.minY >= line.maxY)
+        #expect(placement.frame.minX == 360)
+    }
+
+    // MARK: Caret line
+
+    @Test("a full-height caret is its own line")
+    func caretLineFullHeight() {
+        let caret = CGRect(x: 80, y: 4, width: 2, height: 15)
+        #expect(SQLAutocompletePlacement.caretLine(caret: caret, line: caret, minimumHeight: 15) == caret)
+        #expect(SQLAutocompletePlacement.caretLine(caret: caret, line: nil, minimumHeight: 15) == caret)
+    }
+
+    @Test("a zero-height caret takes the line's vertical extent and keeps its own x")
+    func caretLineZeroHeight() {
+        let rect = SQLAutocompletePlacement.caretLine(
+            caret: CGRect(x: 80, y: 4, width: 2, height: 0),
+            line: CGRect(x: 4, y: 4, width: 76, height: 15),
+            minimumHeight: 15
+        )
+        #expect(rect == CGRect(x: 80, y: 4, width: 2, height: 15))
+    }
+
+    @Test("a short caret inside a taller line grows to the line")
+    func caretLineShort() {
+        let rect = SQLAutocompletePlacement.caretLine(
+            caret: CGRect(x: 80, y: 6, width: 2, height: 10),
+            line: CGRect(x: 4, y: 4, width: 76, height: 15),
+            minimumHeight: 15
+        )
+        #expect(rect.minY == 4)
+        #expect(rect.maxY == 19)
+        #expect(rect.minX == 80)
+    }
+
+    @Test("without a line rect, the caret is at least one font line tall")
+    func caretLineMinimum() {
+        let rect = SQLAutocompletePlacement.caretLine(
+            caret: CGRect(x: 80, y: 4, width: 2, height: 0), line: nil, minimumHeight: 15
+        )
+        #expect(rect == CGRect(x: 80, y: 4, width: 2, height: 15))
+    }
+
+    @Test("a line rect that does not touch the caret, or is not finite, is ignored")
+    func caretLineIgnoresStrayLine() {
+        let caret = CGRect(x: 80, y: 40, width: 2, height: 15)
+        let far = CGRect(x: 4, y: 4, width: 76, height: 15)
+        #expect(SQLAutocompletePlacement.caretLine(caret: caret, line: far, minimumHeight: 15) == caret)
+        #expect(SQLAutocompletePlacement.caretLine(caret: caret, line: .null, minimumHeight: 15) == caret)
+        #expect(SQLAutocompletePlacement.caretLine(caret: caret, line: .infinite, minimumHeight: 15) == caret)
+        #expect(SQLAutocompletePlacement.caretLine(caret: caret, line: .zero, minimumHeight: 15) == caret)
+    }
 }

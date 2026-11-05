@@ -35,7 +35,7 @@ import SwiftUI
         var onTextChange: (String) -> Void = { _ in }
         var onRun: () -> Void = {}
         var onEditingChanged: (Bool) -> Void = { _ in }
-        private var popover: UIHostingController<SQLAutocompleteView>?
+        private var popover: UIHostingController<SQLAutocompletePopover>?
         private var lastCaret = 0
 
         init(autocomplete: SQLAutocompleteModel) {
@@ -74,6 +74,8 @@ import SwiftUI
             lastCaret = caret
             autocomplete.update(text: text, caret: lastCaret)
             refreshPopover()
+            // The text binding re-renders the SwiftUI parent after this returns; re-check the anchor once it has.
+            Task { @MainActor [weak self] in self?.repositionPopoverIfMoved() }
         }
 
         func textViewDidChangeSelection(_: UITextView) {
@@ -173,14 +175,20 @@ import SwiftUI
 
         /// Places the suggestion list below the caret line (above only when there is no room below), inside the
         /// window less its safe area, capping the rows so it never covers the line or runs past an edge
-        /// (`SQLAutocompletePlacement`).
+        /// (`SQLAutocompletePlacement`). The anchor is the caret's whole line (`caretLineRect`), not the bare caret
+        /// rect, and the hosted content is pinned to the edge that faces the caret (`SQLAutocompletePopover`), so
+        /// the list's top (below) or bottom (above) is exactly where the placement says even if the hosted view's
+        /// measured size and its rendered size disagree.
         private func refreshPopover() {
             guard autocomplete.isOpen, isFirstResponder, let window, let end = selectedTextRange?.end else {
                 popover?.view.removeFromSuperview()
+                lastPlacementKey = nil
                 return
             }
-            let host = popover ?? UIHostingController(rootView: SQLAutocompleteView(model: autocomplete) { _ in })
-            host.rootView = SQLAutocompleteView(model: autocomplete) { [weak self] index in self?.accept(at: index) }
+            let onAccept: (Int) -> Void = { [weak self] index in self?.accept(at: index) }
+            let natural = SQLAutocompletePopover(content: SQLAutocompleteView(model: autocomplete, onAccept: onAccept))
+            let host = popover ?? UIHostingController(rootView: natural)
+            host.rootView = natural
             host.view.backgroundColor = .clear
             host.sizingOptions = [.intrinsicContentSize]
             // The popover is a free-floating view at an arbitrary spot in the window: without this, the part of it
@@ -190,29 +198,79 @@ import SwiftUI
             if host.view.superview !== window {
                 window.addSubview(host.view)
             }
-            let caret = convert(caretRect(for: end), to: window)
+            // `convert(_:to:)` from the text view maps its bounds space, so `contentOffset` and the
+            // `textContainerInset` (already inside `caretRect(for:)` and `firstRect(for:)`) are accounted for.
+            let caret = convert(caretLineRect(at: end), to: window)
             let container = window.bounds.inset(by: window.safeAreaInsets)
-            let natural = host.sizeThatFits(in: CGSize(width: SQLAutocompleteView.width, height: container.height))
+            let size = host.sizeThatFits(in: CGSize(width: SQLAutocompleteView.width, height: container.height))
             let rowHeight = DesignTokens.Metrics.rowHeight
             let naturalRows = AutocompleteLayout.visibleRows(itemCount: autocomplete.items.count)
             let placement = SQLAutocompletePlacement.place(
                 caret: caret, itemCount: autocomplete.items.count,
                 metrics: SQLAutocompletePlacement.Metrics(
-                    width: natural.width,
-                    chromeHeight: max(0, natural.height - CGFloat(naturalRows) * rowHeight),
+                    width: size.width,
+                    chromeHeight: max(0, size.height - CGFloat(naturalRows) * rowHeight),
                     rowHeight: rowHeight, maxRows: AutocompleteLayout.maxVisibleRows,
                     gap: AutocompleteLayout.caretGap, margin: AutocompleteLayout.edgeMargin
                 ),
                 container: container
             )
-            if placement.visibleRows < naturalRows {
-                let onAccept: (Int) -> Void = { [weak self] index in self?.accept(at: index) }
-                host.rootView = SQLAutocompleteView(
+            host.rootView = SQLAutocompletePopover(
+                content: SQLAutocompleteView(
                     model: autocomplete, maxVisibleRows: placement.visibleRows, onAccept: onAccept
-                )
-            }
+                ),
+                height: placement.frame.height,
+                alignment: placement.direction == .below ? .top : .bottom
+            )
             host.view.frame = placement.frame
             window.bringSubviewToFront(host.view)
+            lastPlacementKey = PlacementKey(caret: caret, container: container, items: autocomplete.items.count)
+        }
+
+        /// The caret's whole line in this view's coordinates: `caretRect(for:)` united with the text input's rect
+        /// for the line around the caret, at least one font line tall (`SQLAutocompletePlacement.caretLine`).
+        private func caretLineRect(at position: UITextPosition) -> CGRect {
+            let backward = UITextDirection(rawValue: UITextStorageDirection.backward.rawValue)
+            let line = tokenizer.rangeEnclosingPosition(position, with: .line, inDirection: backward)
+                ?? tokenizer.rangeEnclosingPosition(
+                    position, with: .line,
+                    inDirection: UITextDirection(rawValue: UITextStorageDirection.forward.rawValue)
+                )
+            return SQLAutocompletePlacement.caretLine(
+                caret: caretRect(for: position),
+                line: line.map { firstRect(for: $0) },
+                minimumHeight: font?.lineHeight ?? 0
+            )
+        }
+
+        /// What the last placement was computed from, so a layout pass re-places the list only when the caret line
+        /// moved in the window (the editor scrolled, or the sheet laid out after the keystroke that opened it).
+        private struct PlacementKey: Equatable {
+            var caret: CGRect
+            var container: CGRect
+            var items: Int
+        }
+
+        private var lastPlacementKey: PlacementKey?
+
+        /// Re-places an open list after the editor's own layout (scrolling, resizing) and after the SwiftUI update
+        /// that a keystroke triggers, when the caret line is no longer where the list was anchored.
+        private func repositionPopoverIfMoved() {
+            guard let key = lastPlacementKey, popover?.view.superview != nil, autocomplete.isOpen,
+                  let window, let end = selectedTextRange?.end
+            else { return }
+            let caret = convert(caretLineRect(at: end), to: window)
+            let container = window.bounds.inset(by: window.safeAreaInsets)
+            if key != PlacementKey(caret: caret, container: container, items: autocomplete.items.count) {
+                refreshPopover()
+            }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard lastPlacementKey != nil else { return }
+            repositionPopoverIfMoved()
+            Task { @MainActor [weak self] in self?.repositionPopoverIfMoved() }
         }
 
         override func willMove(toWindow newWindow: UIWindow?) {
@@ -222,6 +280,23 @@ import SwiftUI
                 // it too, or the next editor starts with `isOpen` set and its ↑↓ ↩ ⇥ ⎋ key commands armed.
                 autocomplete.close()
                 popover?.view.removeFromSuperview()
+            }
+        }
+    }
+
+    /// The hosted popover: the list pinned to the edge that faces the caret inside a frame of the placed height, so
+    /// a mismatch between the measured and the rendered size grows away from the caret line instead of being
+    /// centred over it. `height == nil` is the natural size, used to measure.
+    struct SQLAutocompletePopover: View {
+        let content: SQLAutocompleteView
+        var height: CGFloat?
+        var alignment: Alignment = .top
+
+        var body: some View {
+            if let height {
+                content.frame(height: height, alignment: alignment)
+            } else {
+                content
             }
         }
     }
