@@ -63,7 +63,8 @@ struct PanelPreviewPane: View {
 }
 
 /// A read-only grid of a `QueryResult`: header, then rows, scrolling both ways. Not `DataGrid`, which is bound to
-/// `DataModel`'s paging, sorting and selection.
+/// `DataModel`'s paging, sorting and selection. `TopLeadingScrollView` keeps a small result at the top-leading
+/// corner rather than centred.
 private struct PreviewGrid: View {
     let result: QueryResult
 
@@ -72,7 +73,7 @@ private struct PreviewGrid: View {
     }
 
     var body: some View {
-        ScrollView([.horizontal, .vertical]) {
+        TopLeadingScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
                     ForEach(result.rows.indices, id: \.self) { index in
