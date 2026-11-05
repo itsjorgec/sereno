@@ -1,5 +1,6 @@
 // DataPopovers — the Filter editor (column · operator per type · value) and the Columns popover (show/hide,
-// reorder, pin id, Promote to column) of the Data table view (DESIGN §10; mockup 04 `.popover`).
+// reorder, pin id, Promote to column) of the Data table view (DESIGN §10; mockup 04 `.popover`). One ⎋ closes either
+// popover from a focused field (`.escapeAction`).
 
 import FlowStore
 import SwiftUI
@@ -9,6 +10,7 @@ struct DataFilterEditor: View {
     let columns: [GridColumn]
     var onApply: (RowFilter) -> Void
     @State private var draft: RowFilter
+    @Environment(\.dismiss) private var dismiss
 
     init(columns: [GridColumn], filter: RowFilter?, onApply: @escaping (RowFilter) -> Void) {
         self.columns = columns
@@ -70,13 +72,11 @@ struct DataFilterEditor: View {
         .padding(DesignTokens.Spacing.sp3)
         .frame(width: DesignTokens.Metrics.detailPanelWidth)
         .background(DesignTokens.Colors.surfaceRaised)
+        .escapeAction { dismiss() }
     }
 
     private func valueField(_ text: Binding<String>) -> some View {
-        TextField(placeholder, text: text)
-            .textFieldStyle(.roundedBorder)
-            .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
-            .onSubmit { onApply(draft) }
+        RoundedTextField(placeholder, text: text, monospaced: true) { onApply(draft) }
     }
 
     private var placeholder: String {
@@ -111,6 +111,7 @@ struct DataColumnsPopover: View {
     @State private var promoteKey = ""
     @State private var promoteType: ColumnType = .text
     @State private var promoteError: String?
+    @Environment(\.dismiss) private var dismiss
 
     private var columns: [GridColumn] {
         let all = model.columns.map(GridColumn.init)
@@ -134,6 +135,7 @@ struct DataColumnsPopover: View {
         .padding(DesignTokens.Spacing.sp3)
         .frame(width: DesignTokens.Metrics.detailPanelWidth)
         .background(DesignTokens.Colors.surfaceRaised)
+        .escapeAction { dismiss() }
     }
 
     private var promoteSection: some View {
@@ -145,9 +147,7 @@ struct DataColumnsPopover: View {
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: DesignTokens.Spacing.sp2) {
-                TextField("key", text: $promoteKey)
-                    .textFieldStyle(.roundedBorder)
-                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+                RoundedTextField("key", text: $promoteKey, monospaced: true)
                 PopupButton(
                     selection: Binding(get: { promoteType }, set: {
                         if let type = $0 {

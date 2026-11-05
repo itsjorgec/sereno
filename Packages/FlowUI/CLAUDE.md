@@ -108,8 +108,11 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   `DataSheetLayout.previewHeight`); a sheet that must fit the window clamps with `WindowMetrics.windowHeight`.
 - On Catalyst a focused SwiftUI `TextField` consumes the first ⎋ (it ends editing); `onKeyPress(.escape)` and
   `.cancelAction` only see the second. Never rely on either for a focused field: use `EscapeAwareTextField`
-  (`onEscape`, two-way `focused: Binding<Bool>`; palette, sidebar search, Flow rename) or `TextFieldControl` /
-  `FieldTextInput` inside a container that sets `.escapeAction { cancel }` (sheet frames, picker popovers).
+  (`onEscape`, two-way `focused: Binding<Bool>`, `bordered`, `isSecure`; palette, sidebar search, Flow rename) or
+  `TextFieldControl` / `FieldTextInput` / `RoundedTextField` (the `.roundedBorder` look) / `SecretFieldInput`
+  inside a container that sets `.escapeAction { cancel }` (sheet frames, picker and Data popovers). Such a field
+  takes ↩ through its delegate, so a sheet with a default action also sets `.submitAction { confirm }` and its
+  confirm ignores a second report of the same press (`guard canConfirm, !working`).
 - Two branches that both append to `docs/DECISIONS.md` conflict at merge; the orchestrator resolves by keeping the
   newer row text and the new rows in number order.
 - A `ScrollView` centres content smaller than its viewport; any grid or table in a two-axis scroll view uses
