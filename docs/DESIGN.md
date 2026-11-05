@@ -51,7 +51,8 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 | `inspector.w` | 380 (default; user-resizable) | `drawer.h` | 260 |
 | `minimap.w` × `minimap.h` | 180 × 120 | `row.h` | 28 (inspector and source-list rows) |
 | `detailPanel.w` | 380 | `sheet.w` | 440 |
-| `settingsNav.w` | 190 | `dashboard.rowH` / `dashboard.editorW` | 60 / 720 (§14) |
+| `settingsNav.w` | 190 | `dashboard.rowH` / `dashboard.editorW` | 60 / 960 (§14) |
+| `dashboard.editorH` / `dashboard.sqlRows` | 720 / 10 rows | `dashboard.previewRows` | 8 rows min (§14.6) |
 
 Pane limits (PRD §11.1 "all panes remember size per window"): sidebar 200–360 pt, inspector 300–560 pt, runs
 drawer 160 pt to 60% of the window height, device detail panel 320–520 pt. Panes are resized by dragging their
@@ -607,13 +608,16 @@ because it is bound to the Data tab's `DataModel` (ADR 0031 §4 note).
 
 ### 14.6 Editor sheet (D-66)
 
-A sheet of `Metrics.dashboardEditorWidth` (720 pt), centered, `scrim` behind, opened by "Add panel…", by Edit… and
-by ↩. Rows use `LabeledRow` (D-47, D-60):
+A sheet of `Metrics.dashboardEditorWidth` × `dashboardEditorHeight` (960 × 720 pt; taller and wider at the owner's
+request, 2026-11-04), centered, `scrim` behind, opened by "Add panel…", by Edit… and by ↩. The height is clamped to
+the window height less `sp6` above and below (`PanelEditorSheet.height(for:)`) so the footer never clips; the form
+scrolls only on overflow. Rows use `LabeledRow` (D-47, D-60):
 
-1. **Title**: text field; blank is allowed.
-2. **Visualization**: segmented control, stat · table · bar · line.
-3. **SQL**: `SQLEditor` with the Data tab autocomplete (§10); ⌘↩ runs the query into the preview.
-4. **Preview**: the chosen visualization over the last result, with the same states as the card (§14.5).
+1. **Title** and 2. **Visualization** share one row: the text field takes the remaining width, the segmented
+   control (stat · table · bar · line) its natural width. Blank title is allowed.
+3. **SQL**: `SQLEditor`, ten rows tall, with the Data tab autocomplete (§10); ⌘↩ runs the query into the preview.
+4. **Preview**: the chosen visualization over the last result, with the same states as the card (§14.5); at least
+   eight rows tall, growing to fill the sheet.
 5. **Refresh**: popup, Manual · 5 s · 30 s · 1 min · 5 min · 15 min · 1 h (`Panel.refreshPresets`; default
    60 s, minimum 5 s).
 6. **Options** per visualization, defaulted from the result's column types:

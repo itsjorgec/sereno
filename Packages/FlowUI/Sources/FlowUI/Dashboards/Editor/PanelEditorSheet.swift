@@ -8,6 +8,9 @@
 import FlowEngine
 import FlowStore
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 public struct PanelEditorSheet: View {
     @State private var model: PanelEditorModel
@@ -33,34 +36,62 @@ public struct PanelEditorSheet: View {
         self.onCancel = onCancel
     }
 
+    /// The sheet's height in a window `windowHeight` tall: the preferred 720 pt, never taller than the window less
+    /// `sp6` above and below, so the footer is never clipped (D-66).
+    static func height(for windowHeight: CGFloat) -> CGFloat {
+        min(
+            DesignTokens.Metrics.dashboardEditorHeight,
+            max(0, windowHeight - 2 * DesignTokens.Spacing.sp6)
+        )
+    }
+
+    /// The height of the app's window: the foreground scene's key window (a SwiftUI sheet proposes its own
+    /// form-sheet size, not the window's), else the minimum window height; 720 pt where UIKit is absent.
+    static var windowHeight: CGFloat {
+        #if canImport(UIKit)
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+            let window = scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first
+            return window?.bounds.height ?? DesignTokens.Metrics.minimumWindow.height
+        #else
+            return DesignTokens.Metrics.dashboardEditorHeight
+        #endif
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
-                    fields
+            GeometryReader { viewport in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+                        fields
+                    }
+                    .padding(DesignTokens.Spacing.sp4)
+                    .frame(minHeight: viewport.size.height, alignment: .top)
                 }
-                .padding(DesignTokens.Spacing.sp4)
             }
             footer
         }
-        .frame(width: DesignTokens.Metrics.dashboardEditorWidth)
+        .frame(width: DesignTokens.Metrics.dashboardEditorWidth, height: Self.height(for: Self.windowHeight))
         .background(DesignTokens.Colors.surface)
         .task { await model.runPreview() }
     }
 
     @ViewBuilder
     private var fields: some View {
-        LabeledRow("Title") {
-            TextFieldControl(
-                "Title", text: Binding(get: { model.title }, set: { model.title = $0 }),
-                placeholder: "Untitled panel"
-            )
-        }
-        LabeledRow("Visualization") {
-            SegmentedControl(
-                selection: Binding(get: { model.visualization }, set: { model.setVisualization($0) }),
-                options: Visualization.allCases, accessibilityLabel: "Visualization", title: Self.title(of:)
-            )
+        HStack(alignment: .center, spacing: DesignTokens.Spacing.sp4) {
+            LabeledRow("Title") {
+                TextFieldControl(
+                    "Title", text: Binding(get: { model.title }, set: { model.title = $0 }),
+                    placeholder: "Untitled panel"
+                )
+            }
+            LabeledRow("Visualization") {
+                SegmentedControl(
+                    selection: Binding(get: { model.visualization }, set: { model.setVisualization($0) }),
+                    options: Visualization.allCases, accessibilityLabel: "Visualization", title: Self.title(of:)
+                )
+            }
+            .fixedSize(horizontal: true, vertical: false)
         }
         StackedRow("SQL") {
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
@@ -70,7 +101,7 @@ public struct PanelEditorSheet: View {
                     onRun: { Task { await model.runPreview() } },
                     onEditingChanged: { model.isEditingSQL = $0 }
                 )
-                .frame(height: DesignTokens.Metrics.rowHeight * 5)
+                .frame(height: DesignTokens.Metrics.rowHeight * CGFloat(DesignTokens.Metrics.dashboardSQLEditorRows))
                 .background(
                     DesignTokens.Colors.surface,
                     in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
@@ -95,6 +126,7 @@ public struct PanelEditorSheet: View {
             }
         }
         StackedRow("Preview") { PanelPreviewPane(state: model.previewState) }
+            .frame(maxHeight: .infinity, alignment: .top)
         LabeledRow("Refresh") {
             PopupButton(
                 selection: Binding(

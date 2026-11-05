@@ -38,7 +38,7 @@ struct PanelPreviewPane: View {
                     .foregroundStyle(DesignTokens.Colors.warning)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Preview")
     }
@@ -67,8 +67,8 @@ struct PanelPreviewPane: View {
 private struct PreviewGrid: View {
     let result: QueryResult
 
-    private var gridHeight: CGFloat {
-        DesignTokens.Metrics.rowHeight * CGFloat(PanelPreviewPane.visibleRows + 1)
+    private var minHeight: CGFloat {
+        DesignTokens.Metrics.rowHeight * CGFloat(DesignTokens.Metrics.dashboardPreviewMinRows)
     }
 
     var body: some View {
@@ -105,7 +105,7 @@ private struct PreviewGrid: View {
                 }
             }
         }
-        .frame(height: gridHeight)
+        .frame(minHeight: minHeight, maxHeight: .infinity)
         .background(DesignTokens.Colors.surface)
         .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
         .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.control).strokeBorder(DesignTokens.Colors.border))
