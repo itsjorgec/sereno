@@ -19,7 +19,7 @@ button { appearance: none; -webkit-appearance: none; border: 0; margin: 0; paddi
 /* ---------------------------------------------------------------- page */
 html, body { height: auto; min-height: 100%; }
 body { background: var(--surface-sunken); overflow: auto; }
-.page { padding: var(--sp-8) var(--sp-8) var(--sp-10); min-width: 1464px; }
+.page { padding: var(--sp-8) var(--sp-8) var(--sp-10); min-width: 1504px; }
 .page-head { display: flex; align-items: flex-start; gap: var(--sp-4); margin-bottom: var(--sp-6); }
 .page-head h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
 .page-head p { margin: var(--sp-1) 0 0; color: var(--text-secondary); max-width: 880px; }
@@ -35,6 +35,7 @@ body { background: var(--surface-sunken); overflow: auto; }
   text-transform: uppercase; letter-spacing: 0.04em; display: flex; align-items: center; gap: var(--sp-2); }
 .badge { font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 1px 6px; border-radius: var(--r-pill);
   background: var(--accent-soft); color: var(--accent); letter-spacing: 0; text-transform: none; }
+.badge.is-plain { background: var(--surface-hover); color: var(--text-secondary); }
 .opt-head h2 { margin: 2px 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
 .opt-head p { margin: 0; color: var(--text-secondary); }
 .sub-head { margin: var(--sp-8) 0 var(--sp-3); }
@@ -400,20 +401,117 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
 .doc .lede { font-size: var(--fs-lg); max-width: 860px; }
 .doc .muted { color: var(--text-secondary); }
 [hidden] { display: none !important; }
+
+/* ---------------------------------------------------------------- chosen design: the board */
+.page-head p a, .opt-head p a, .note a { color: var(--accent); text-decoration: none; }
+.decided { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--sp-3); width: 1440px;
+  margin: var(--sp-3) 0 0; padding: 0; list-style: none; -webkit-user-select: text; user-select: text; }
+.decided li { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel);
+  padding: var(--sp-3); }
+.decided b { display: block; margin-bottom: var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+.frame-cap { margin: var(--sp-5) 0 var(--sp-2); font-size: var(--fs-sm); color: var(--text-secondary); max-width: 1100px;
+  -webkit-user-select: text; user-select: text; }
+.frame-cap b { color: var(--text-primary); font-weight: var(--fw-semibold); margin-right: var(--sp-2); }
+.ask { width: 1100px; margin: var(--sp-8) 0 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-panel);
+  background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  font-size: var(--fs-lg); -webkit-user-select: text; user-select: text; }
+.ask .k { display: block; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--accent);
+  text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 2px; }
+.ask p { margin: var(--sp-2) 0 0; font-size: var(--fs-md); color: var(--text-primary); }
+.cmp { width: 1100px; border-collapse: collapse; margin-top: var(--sp-4); background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-panel); -webkit-user-select: text; user-select: text; }
+.cmp th { text-align: left; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  padding: 7px var(--sp-3); border-bottom: 1px solid var(--border-strong); }
+.cmp td { padding: 7px var(--sp-3); border-bottom: 1px solid var(--border); vertical-align: top; }
+.cmp tr:last-child td { border-bottom: 0; }
+.cmp td:first-child { color: var(--text-secondary); width: 220px; }
+.stack { display: flex; flex-direction: column; gap: var(--sp-5); align-items: flex-start; }
+
+/* ---------------------------------------------------------------- chosen design: the device page */
+.crumb { display: flex; align-items: center; gap: 5px; height: 28px; padding: 0 var(--sp-2); margin-left: -6px;
+  border-radius: var(--r-control); font-size: var(--fs-lg); font-weight: var(--fw-semibold);
+  color: var(--text-secondary); }
+.crumb:hover, .crumb.is-hover { background: var(--surface-hover); color: var(--text-primary); }
+.crumb-sep { color: var(--text-tertiary); font-size: var(--fs-lg); }
+.pg-step { display: flex; align-items: center; gap: 2px; margin-right: var(--sp-2); }
+.pg-step .count-label { margin-right: var(--sp-1); }
+.pg-step .icon-btn svg { width: 10px; height: 10px; }
+.pg-step .up svg { transform: rotate(-90deg); }
+.pg-step .down svg { transform: rotate(90deg); }
+.pg { flex: 1; min-height: 0; overflow: hidden; padding: var(--sp-5) var(--sp-6) var(--sp-6); }
+.pg-id { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.pg-id .sub { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); color: var(--text-secondary); }
+.pg-id .sub b { font-weight: var(--fw-medium); color: var(--text-primary); }
+.pg-banner { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-5); border-radius: var(--r-panel); background: var(--danger-soft); font-size: var(--fs-md); }
+.pg-banner svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--danger); }
+.pg-cols { display: grid; grid-template-columns: minmax(0, 1fr) 312px; column-gap: var(--sp-8); align-items: start; }
+.pg.is-mid .pg-cols { grid-template-columns: minmax(0, 1fr); }
+.pg-card { border: 1px solid var(--border); border-radius: var(--r-panel); overflow: hidden; margin-bottom: var(--sp-5); }
+.pg-head, .pg-row { display: grid; grid-template-columns: 18px 184px minmax(0, 1fr) 136px 72px 24px;
+  column-gap: var(--sp-3); align-items: center; padding: 0 var(--sp-3); }
+.pg.is-mid .pg-head, .pg.is-mid .pg-row { grid-template-columns: 18px 178px minmax(0, 1fr) 116px 56px 24px;
+  column-gap: var(--sp-2); }
+.pg-head { height: 28px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  background: var(--surface-hover); border-bottom: 1px solid var(--border); }
+.pg-head > :first-child { grid-column: 1 / 3; }
+.pg-group { display: flex; align-items: baseline; gap: var(--sp-2); padding: 6px var(--sp-3);
+  font-size: var(--fs-sm); color: var(--text-secondary); background: var(--surface-sunken);
+  border-bottom: 1px solid var(--border); }
+.pg-group b { font-weight: var(--fw-semibold); color: var(--text-primary); white-space: nowrap; }
+.pg-group .n { color: var(--text-tertiary); }
+.pg-row { min-height: 44px; border-bottom: 1px solid var(--border); font-size: var(--fs-md); }
+.pg-card > :last-child { border-bottom: 0; }
+.pg-row.is-target { background: var(--accent-soft); }
+.pg-ic { display: grid; place-items: center; color: var(--text-secondary); }
+.pg-ic svg { width: 15px; height: 15px; }
+.pg-nm { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pg-nm .id { margin-left: 6px; font-family: var(--font-mono); font-size: 11px; color: var(--text-tertiary); }
+.pg-now { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; white-space: nowrap; }
+.pg-now .val.mono { font-family: var(--font-mono); font-size: 11px; overflow: hidden; text-overflow: ellipsis; }
+.pg-row.is-off .pg-now { opacity: 0.5; }
+.is-stale .pg-now { color: var(--text-secondary); }
+.pg-chg, .pg-used { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; }
+.pg-chg.is-busy { color: var(--warning); }
+.pg-chg.is-none { color: var(--text-tertiary); }
+.pg-menu { position: absolute; z-index: var(--z-popover); }
+.pg-side .cap-sec { margin-bottom: var(--sp-5); }
+.pg-side .section-title { margin-bottom: 6px; }
+.kv { display: grid; grid-template-columns: 76px minmax(0, 1fr); column-gap: var(--sp-2); row-gap: 6px; margin: 0;
+  font-size: var(--fs-md); align-items: center; }
+.kv dt { font-size: var(--fs-sm); color: var(--text-secondary); }
+.kv dd { margin: 0; min-width: 0; }
+.pg.is-mid .pg-side { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--sp-6); }
+/* The alternative: the same rows in a pane docked beside a narrowed table. Changed and Used in move to a second line. */
+.pane .detail-body { padding: 0; }
+.pane .pg-card { border: 0; border-radius: 0; margin: 0; border-bottom: 1px solid var(--border); }
+.pane .pg-row { grid-template-columns: 18px 166px minmax(0, 1fr) 24px; column-gap: var(--sp-2); row-gap: 0;
+  padding: 7px var(--sp-3) 6px; min-height: 50px; }
+.pane .pg-meta { grid-column: 3 / 5; font-size: var(--fs-xs); color: var(--text-secondary); }
+.pane .pg-meta .pg-chg { font-size: inherit; }
+.pane .pg-group { flex-wrap: wrap; row-gap: 0; }
+.pane .pane-rest { padding: var(--sp-3); }
+.pane .info-note { margin: var(--sp-3); }
+.dt-row .unr-mini { color: var(--danger); display: grid; flex: none; }
+.dt-row .unr-mini svg { width: 12px; height: 12px; }
 </style>
 </head>
 <body>
 <div class="page">
   <header class="page-head">
     <div>
-      <h1>Device capabilities: three options</h1>
+      <h1>Device capabilities: the chosen design, and the three options considered</h1>
       <p>Mockup 05, a sibling of 04. The windows are static pictures of states drawn from one device list modelled on
-        the owner's Home (67 devices). Hover works; clicks do nothing. The recommendation and the cost are at the end.</p>
+        the owner's Home (67 devices). Hover works; clicks do nothing. The owner has chosen the table of option A with
+        the drill-down of option C: it is drawn in full under <a href="#chosen">Chosen design</a>, with the one point
+        still open. The three options are kept below it as they were drawn; the cost is at the end.</p>
     </div>
     <div class="spacer"></div>
     <nav class="page-nav" aria-label="On this page">
-      <a href="#today">Today</a><a href="#option-a">A · Readings table</a><a href="#option-b">B · Rooms board</a>
-      <a href="#option-c">C · Two panes</a><a href="#recommended">A in detail</a><a href="#proposal">Proposal</a>
+      <a href="#today">Today</a><a href="#chosen"><b>Chosen design</b></a><a href="#option-a">A · Readings table</a>
+      <a href="#option-b">B · Rooms board</a><a href="#option-c">C · Two panes</a><a href="#recommended">A in detail</a>
+      <a href="#proposal">Proposal</a>
       <button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button>
     </nav>
   </header>
@@ -429,9 +527,127 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
     <div id="todayCrop"></div>
   </section>
 
+  <section class="block" id="chosen">
+    <div class="opt-head">
+      <div class="eyebrow">Chosen design <span class="badge">Decided 2026-11-05</span></div>
+      <h2>The table of option A, the drill-down of option C</h2>
+      <p>“I like the overall table of option A, but I like the drill down details page of option C.” This section
+        puts the two together, with the answers the owner gave to the five questions of the proposal. One thing is
+        still open and is asked in one sentence below the table.</p>
+    </div>
+    <ul class="decided">
+      <li><b>The list</b>Option A’s table: every capability is a reading, in Controls (a Flow can set it) or
+        Readings (read only).</li>
+      <li><b>The detail</b>Option C’s drill-down: one row per capability with its control or value, when it last
+        changed, where it is used and what can be done with it.</li>
+      <li><b>One word</b>“Other” everywhere for what has no standard capability. It replaces “Unmapped”, “Vendor”
+        and “non-standard”.</li>
+      <li><b>Hubs and the like</b>Collected under “Other accessories” at the end of the list, collapsed until
+        opened or until a search matches inside.</li>
+      <li><b>Changed and used</b>“Changed … ago” per capability, absent while the device event log is off. “Used
+        in Flows” is built now, not later.</li>
+    </ul>
+
+    <div class="sub-head"><h3>The table</h3>
+      <p>Option A’s table as decided: Controls and Readings, “Last seen” with the unreachable state, the “2
+        unreachable” chip, the Capability filter, and “Other accessories” closed at the end. Nothing in it writes
+        to a device. ↑ ↓ move, and ↩, Space or a click opens the device; a click on one reading opens the device
+        on that capability. The keyboard is on Dining Lights.</p></div>
+    <div id="chTable"></div>
+
+    <div class="ask"><span class="k">The open point</span>
+      When a device is opened from this table, does it take over the Devices section as a full page, or open as a
+      wide pane docked beside a narrowed table? <b>Full page</b> / Docked pane
+      <p>Both are drawn below at full size with the same rows, so they can be judged against each other. The page
+        comes first because it is the recommendation; the reasons follow the frames.</p></div>
+
+    <div class="sub-head"><h3>Recommended: the device page, at 1 440 pt</h3>
+      <p>The table is replaced by one device’s page. The header reads “Devices › Dining Lights”, the way an open
+        dashboard reads “Dashboards › name”. “Devices” goes back to the table, which is
+        exactly as it was left (sort, filters, scroll position, the row still selected); Esc does the same. The
+        arrows beside “12 of 67” step to the previous and next device in the table’s current order and filters,
+        without going back. The capabilities take the wide column, in option C’s row: capability, its control or
+        value now, when it last changed, how many Flows use it, and a menu. Manual control stays here, on an
+        explicit control, with the Verifying state.</p></div>
+    <div class="frame-cap"><b>A rich device</b>Dining Lights: four Controls and one Other characteristic. The
+      menu of the Color row is open. Color temperature was just changed by hand, so its row says Verifying… where
+      the time would be.</div>
+    <div id="chPageLight"></div>
+    <div class="frame-cap"><b>A sparse device</b>One of the three “Aqara Hub” entries: nothing standard, three
+      Other characteristics, shown as HomeKit sends them and never in orange. The menu of the Volume row is open;
+      on an Other characteristic its last item copies the characteristic’s ID. Most of the page is empty, which
+      is what a sparse device honestly looks like on a page.</div>
+    <div id="chPageHub"></div>
+
+    <div class="sub-head"><h3>The device page at 1 000 pt</h3>
+      <p>Below about 1 100 pt the side column moves under the capabilities and the columns tighten. Every row
+        still fits on one line and no control is cut.</p></div>
+    <div class="frame-cap"><b>The same light</b>Used in Flows and Details sit side by side under the
+      capabilities.</div>
+    <div id="chPageLightN"></div>
+    <div class="frame-cap"><b>The same hub</b></div>
+    <div id="chPageHubN"></div>
+
+    <div class="sub-head"><h3>More states of the page</h3>
+      <p>The page without the sidebar, at the width it has in a 1 000 pt window.</p></div>
+    <div class="frame-cap"><b>Controls and Readings together</b>Back Door, the lock. It was opened by clicking
+      its battery reading in the table, so the Battery row is the one highlighted.</div>
+    <div id="chPageLock"></div>
+    <div class="frame-cap"><b>Unreachable</b>The Office ceiling fan. The header and a banner say so in words;
+      the values are the last ones reported, in quieter text, and the control is off until the device is back.
+      Where it is used stays visible, because those Flows are the ones that will fail.</div>
+    <div id="chPageFan"></div>
+    <p class="note">While the device event log is off, or leaves a capability out, the Changed cell of that row
+      is simply empty; there is no placeholder. A row that has never changed since the log was turned on says “No
+      change recorded”.</p>
+
+    <div class="sub-head"><h3>The alternative: a docked pane</h3>
+      <p>The table stays and narrows; the device opens in a pane beside it. The pane is drawn at 520 pt, the widest
+        the design allows a pane today, and at 440 pt in the 1 000 pt window. The rows are the same as on the
+        page; Changed and Used in move to a second line because one line no longer holds them.</p></div>
+    <div class="frame-cap"><b>At 1 440 pt</b>The table keeps four of its six columns: Room and Type leave, and
+      the readings fold further into “+N”.</div>
+    <div id="chDockLight"></div>
+    <div class="frame-cap"><b>At 1 000 pt, the light</b>The table is down to the name and the Controls.</div>
+    <div id="chDockLightN"></div>
+    <div class="frame-cap"><b>At 1 000 pt, the hub</b>A sparse device suits a pane: nothing is left empty. Its
+      row in the table, with no Controls and no room for Readings, is a name and a dash.</div>
+    <div id="chDockHubN"></div>
+
+    <div class="ask"><span class="k">Recommendation</span>
+      <b>The full page.</b>
+      <p>Option C’s detail was chosen for its depth: a control, a time, a usage count and a menu on every
+        capability. That row needs about 700 pt to stay on one line. A pane that wide leaves the table four
+        columns at 1 440 pt and two at 1 000 pt, so the owner would be looking at a weak table and a cramped
+        detail at once; and every time the pane opens or closes, the table’s readings re-fold. As a page, the row
+        has the width it was designed for and the table is never anything but whole. Sereno already works this
+        way in two places: Dashboards opens a dashboard with “Dashboards › name”, and Data opens a table with
+        “Data › table”. What the page gives up is seeing the list and one device together. Two things cover most
+        of that: the table already shows every reading of every device, and the arrows step through devices
+        without going back. The pane is the better answer only for a sparse device, and for someone who mostly
+        peeks at one device after another on a wide screen.</p></div>
+    <table class="cmp">
+      <thead><tr><th></th><th>Full page (recommended)</th><th>Docked pane</th></tr></thead>
+      <tbody>
+        <tr><td>Width one capability row gets</td><td>About 800 pt at 1 440, 700 pt at 1 000: one line</td>
+          <td>About 500 pt at 1 440, 420 pt at 1 000: two lines</td></tr>
+        <tr><td>What happens to the table</td><td>Replaced while a device is open; comes back as it was
+          left</td><td>Narrows to four columns at 1 440 and two at 1 000; its readings re-fold on every open and
+          close</td></tr>
+        <tr><td>Going to another device</td><td>The arrows (previous, next), or back and pick</td><td>Click
+          another row</td></tr>
+        <tr><td>The list and a device together</td><td>No</td><td>Yes</td></tr>
+        <tr><td>A device with little to show</td><td>Most of the page is empty</td><td>Fits naturally</td></tr>
+        <tr><td>Same pattern elsewhere in Sereno</td><td>Dashboards › name, Data › table</td><td>Today’s 380 pt
+          device panel, which covers the table’s last columns</td></tr>
+        <tr><td>Build</td><td>About one and a quarter days</td><td>About one day</td></tr>
+      </tbody>
+    </table>
+  </section>
+
   <section class="block" id="option-a">
     <div class="opt-head">
-      <div class="eyebrow">Option A <span class="badge">Recommended</span></div>
+      <div class="eyebrow">Options considered · A <span class="badge">Table chosen</span></div>
       <h2>Readings table</h2>
       <p>Keep the table. Every capability becomes a reading (its glyph and its live value), placed in one of two
         columns named for what a Flow can do with it: Controls can be set, Readings can only be watched. Capabilities,
@@ -444,7 +660,7 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
 
   <section class="block" id="option-b">
     <div class="opt-head">
-      <div class="eyebrow">Option B</div>
+      <div class="eyebrow">Options considered · B <span class="badge is-plain">Not chosen</span></div>
       <h2>Rooms board</h2>
       <p>Group by room, one line per device, and give the common capabilities fixed columns so values line up down the
         page: a status board of the Home. The column header names the capability, so cells are bare values.</p>
@@ -455,7 +671,7 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
 
   <section class="block" id="option-c">
     <div class="opt-head">
-      <div class="eyebrow">Option C</div>
+      <div class="eyebrow">Options considered · C <span class="badge">Detail chosen</span></div>
       <h2>Two panes</h2>
       <p>A minimal list on the left (name, room, one line of state) and a permanent detail pane on the right where each
         capability is a row with its control or value, its last change, the Flows that use it and a "Use in a Flow"
@@ -467,9 +683,12 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
 
   <section class="block" id="recommended">
     <div class="opt-head">
-      <div class="eyebrow">Option A in detail</div>
+      <div class="eyebrow">Options considered · A in detail</div>
       <h2>Narrow window, detail panel, states</h2>
-      <p>The remaining states of the recommended option.</p>
+      <p>The remaining states of option A, as first drawn. The narrow table, the row states and the Capability
+        filter stand as decided. The 380 pt detail panel in the middle is option A’s own detail, which the owner
+        set aside for option C’s; what replaces it is under <a href="#chosen">Chosen design</a>. These frames still
+        use the earlier wording for unnamed characteristics.</p>
     </div>
     <div class="sub-head"><h3>Narrow window (1 000 pt)</h3>
       <p>Type leaves as a column (the glyph before the name and the Type filter stay). Readings fold to "+N" a whole
@@ -497,6 +716,11 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
       <h2>Proposal</h2>
       <p class="lede">Build option A: keep the Devices table, turn every capability into a reading, and split the
         readings by what a Flow can do with them.</p>
+      <p><b>Decided on 2026-11-05:</b> the table of option A, with the drill-down of option C in place of A’s own
+        detail panel. The table is recorded as D-80 to D-84 and D-86 and is built. The detail is D-85, with one
+        point open: whether it opens as a full page or as a docked pane (see <a href="#chosen"
+        style="color:var(--accent);text-decoration:none">Chosen design</a>). The text below is the original
+        proposal, brought up to date where an answer changed it.</p>
 
       <h3>Why A</h3>
       <ol>
@@ -516,9 +740,10 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
           are no longer orange, yet they are one click away, found by search and usable in a Flow (PRD §12: nothing
           is inaccessible).</li>
       </ol>
-      <p>C’s best idea, a row per capability that says what can be done with it, is taken into A’s detail panel. B’s
-        best idea, values that line up down the page, is covered by the Capability filter, which lines up one
-        capability on demand.</p>
+      <p>C’s best idea, a row per capability that says what can be done with it, was first taken into A’s detail
+        panel. The owner went further and chose C’s detail whole, so the panel gives way to it. B’s best idea, values
+        that line up down the page, is covered by the Capability filter, which lines up one capability on
+        demand.</p>
 
       <h3>Trade-offs</h3>
       <table>
@@ -542,7 +767,9 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
       <h3>What it costs to build</h3>
       <p>Everything is in <code>Packages/FlowUI/Sources/FlowUI/Devices/</code> unless noted. No change to
         <code>Device</code>, <code>Capability</code> or the HomeKit mapping, no new action type, no PRD §12 change.
-        About five orchestrated days in all; the first three rows (about two days) are the visible win on their own.</p>
+        About five and a half orchestrated days in all with the device page (five and a quarter with a docked
+        pane). The first four rows, two and a quarter days, are the table: built and merged on 2026-11-05. About
+        three and a quarter days remain.</p>
       <table class="is-cost">
         <thead><tr><th>Piece</th><th>Existing views that change</th><th>Size</th></tr></thead>
         <tbody>
@@ -558,11 +785,14 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
           <tr><td>Capability filter</td><td><code>DeviceTableListing.swift</code> (<code>DeviceQuery</code> gains a
             capability; sort by its value), <code>DevicesView.swift</code> (a third popup built from
             <code>CapabilityPickerItems</code>)</td><td>0.5 day</td></tr>
-          <tr><td>Panel sections and the row menu</td><td><code>DevicesView.swift</code> (the panel sits beside the
-            table rather than in an overlay), <code>DeviceDetailPanel.swift</code>,
-            <code>DeviceControls.swift</code> (<code>CapabilityRow</code> gains the glyph and the menu; the controls
-            do not change). “Create Flow when … changes” needs nothing new:
-            <code>DeviceFlowDraft(device:capability:)</code> already takes the capability</td><td>0.75 day</td></tr>
+          <tr><td>The device page and the row menu</td><td><code>DevicesView.swift</code> (the page takes the
+            table’s place inside the section: “Devices › name”, back, previous and next; the table keeps its sort,
+            filters, scroll position and selection), <code>DeviceDetailPanel.swift</code> (its content becomes the
+            page: one row per capability under Controls, Readings and Other characteristics; two columns above
+            1 100 pt, one below), <code>DeviceControls.swift</code> (<code>CapabilityRow</code> gains the glyph,
+            the Changed and Used in cells and the menu; the controls do not change). “Create Flow when …
+            changes” needs nothing new: <code>DeviceFlowDraft(device:capability:)</code> already takes the
+            capability. As a docked pane instead: 1 day</td><td>1.25 days</td></tr>
           <tr><td>“Changed … ago” per capability</td><td><code>DevicesModel.swift</code> and a FlowStore read of the
             latest <code>device_state_log</code> row per capability. Shown only while the device event log is on and
             the capability is not excluded; otherwise the line is absent</td><td>0.5 day</td></tr>
@@ -573,12 +803,16 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
             Action configs for this device. No such lookup exists yet</td><td>0.5 day</td></tr>
           <tr><td>Documents and tests</td><td>DESIGN §10 (the Devices view paragraph), a DESIGN §13 row for the PRD
             §11.9 column list, the rows below, <code>DeviceTableListing</code> tests, previews</td><td>0.5 day</td></tr>
+          <tr><td><b>Total</b></td><td>Built: the first four rows, 2.25 days. Remaining: 3.25 days</td>
+            <td><b>5.5 days</b></td></tr>
         </tbody>
       </table>
 
       <h3>Decisions it needs</h3>
-      <p class="muted">Drafts only; <code>docs/DECISIONS.md</code> is not edited. The last row is D-79, so
-        these would take D-80 onward at merge.</p>
+      <p class="muted">These drafts were recorded on 2026-11-05 as D-80 to D-86, in this order, with the two
+        changes the owner’s answers made: D-next-4 says “Other”, and D-next-6 became the drill-down of option C.
+        The last row below is a new draft for the point D-85 leaves open; <code>docs/DECISIONS.md</code> is not
+        edited from here.</p>
       <table>
         <tbody>
           <tr><td>D-next-1</td><td>Devices table columns are Name (type glyph, then name) · Room · Type · Controls ·
@@ -594,23 +828,33 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
             unreachable row shows a warning glyph and “Unreachable · 2 d ago” in <code>danger</code>, with its last
             known values in <code>textSecondary</code>. The header shows an “N unreachable” chip, which filters, only
             while N is above zero. Below 1 100 pt the Type column leaves and the chip shortens to the glyph and N.</td></tr>
-          <tr><td>D-next-4</td><td>Characteristics with no standard capability are “other characteristics” in Devices,
-            in neutral text, never the <code>warning</code> chip “Unmapped”. HomeKit’s name is used when it gives one
+          <tr><td>D-next-4<br><span class="muted">now D-83</span></td><td>One word everywhere for characteristics
+            with no standard capability: “Other” (“Other characteristics” for the group). In Devices they are in
+            neutral text, never the <code>warning</code> chip “Unmapped”. HomeKit’s name is used when it gives one
             (D-71) and reads “Name value”; the rest are counted (“+2 other”). A named one that does not fit is
-            counted too, never cut.</td></tr>
+            counted too, never cut. The same word replaces “Vendor” in the capability picker and “non-standard” in
+            Settings.</td></tr>
           <tr><td>D-next-5</td><td>Accessories of type unknown with no standard capability are listed under “Other
             accessories (N)”, a group that closes the table and is collapsed by default. Search and filters include
             it and open it on a match.</td></tr>
-          <tr><td>D-next-6</td><td>The device detail panel docks beside the table instead of covering its columns
-            (the table takes its narrow layout), and groups its rows as Controls, Readings and Other
-            characteristics, each with one line saying what a Flow can do with them, then Used in Flows and Details
+          <tr><td>D-next-6<br><span class="muted">now D-85</span></td><td>The device detail follows the drill-down
+            of option C: one row per capability under Controls, Readings and Other characteristics, each group with
+            one line saying what a Flow can do with them; then Used in Flows (each opens that Flow) and Details
             (device ID with copy). Each capability row ends in a menu: Create Flow when this changes…, View history
-            in Data, Leave out of the device event log, Copy slug (Copy characteristic ID on an other
-            characteristic). The row’s second line shows “Changed … ago” from the device event log, or the Verifying
-            state.</td></tr>
+            in Data, Leave out of the device event log, Copy slug (Copy characteristic ID on an Other
+            characteristic). Each row shows “Changed … ago” from the device event log, or the Verifying state.
+            Manual control stays in the detail.</td></tr>
           <tr><td>D-next-7</td><td>The Devices header gains a Capability filter after Type: the standard capabilities
             present in the Home, then Other characteristics. While it is set, that capability’s reading leads its
             cell and the column sorts by its value.</td></tr>
+          <tr><td>D-next-8<br><span class="muted">new draft,<br>completes D-85</span></td><td>A device opens as a
+            page that takes the table’s place inside Devices. The header reads “Devices › name”; “Devices” and Esc
+            go back to the table, which keeps its sort, filters, scroll position and selected row. Two arrows with
+            “N of M” step to the previous and next device in the table’s current order and filters. Opening from a
+            reading highlights that capability’s row. Above 1 100 pt the capabilities take the wide column and
+            Used in Flows and Details a side column; below, they sit under the capabilities. An unreachable
+            device says so in the header and in a banner, shows its last known values in
+            <code>textSecondary</code> and turns its controls off. Replaces the 380 pt panel of DESIGN §10.</td></tr>
         </tbody>
       </table>
 
@@ -630,22 +874,31 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
           the word.</li>
         <li>“Changed … ago” is not in the device model (<code>Device.lastSeen</code> is per device). It comes from the
           device event log (ADR 0030), which can be off or exclude a capability.</li>
-        <li>Three words are in use for one thing: “Unmapped” in Devices, “Vendor” in the capability picker (D-43) and
-          “non-standard” in Settings (D-71). “Unmapped” also names an import’s unresolved device (D-46). See
-          question 2.</li>
+        <li>Three words were in use for one thing: “Unmapped” in Devices, “Vendor” in the capability picker (D-43)
+          and “non-standard” in Settings (D-71). The owner chose “Other” for all three (D-83). “Unmapped” still names
+          an import’s unresolved device (D-46); mockup 06 proposes retiring it there too.</li>
+        <li>DESIGN §10 describes the detail as a panel sliding in from the right, 380 pt wide, and DESIGN §2 lets a
+          pane be 320 to 520 pt. A full page replaces that paragraph; the docked alternative stays inside it at
+          520 pt. A page is still “click → detail” in the words of PRD §11.9, and it follows the pattern DESIGN
+          §14.1 set for dashboards (“Dashboards › name”, the first part a button back to the list).</li>
       </ul>
 
       <h3>Open questions for the owner</h3>
       <ol>
-        <li>Which option? <b>A</b> / B / C</li>
+        <li>Which option? <b>A’s table with C’s detail</b> (answered: the table of A, the drill-down page of
+          C)</li>
         <li>One word for characteristics without a standard capability, used everywhere: <b>Other</b> / Vendor /
-          Unmapped</li>
-        <li>Hubs and other unrecognised accessories collapsed at the end of the list by default? <b>Yes</b> / No</li>
+          Unmapped (answered)</li>
+        <li>Hubs and other unrecognised accessories collapsed at the end of the list by default? <b>Yes</b> / No
+          (answered)</li>
         <li>Show “Changed … ago” per capability, knowing it disappears while the device event log is off?
-          <b>Yes</b> / No</li>
-        <li>“Used in Flows” in the panel with this work, or later? Now / <b>Later</b></li>
+          <b>Yes</b> / No (answered)</li>
+        <li>“Used in Flows” in the detail with this work, or later? <b>Now</b> / Later (answered; the proposal had
+          assumed Later)</li>
+        <li>Still open: a device opens as a <b>Full page</b> / Docked pane</li>
       </ol>
-      <p class="muted">Bold is the answer this proposal assumes.</p>
+      <p class="muted">Bold is the owner’s answer for questions 1 to 5, and the answer this proposal assumes for
+        question 6.</p>
     </div>
   </section>
 </div>
@@ -884,7 +1137,7 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
   function tableA(opts) {
     opts = opts || {};
     return '<div class="dt' + (opts.narrow ? ' is-narrow' : '') + '" role="table" aria-label="Devices" style="--cols:' + (opts.narrow ? COLS_A_NARROW : COLS_A) + '">' + headA(opts.narrow) +
-      '<div class="dt-body">' + DEV.map(function (x) { return rowA(x, { noType: opts.narrow, cls: x === opts.selected ? 'is-selected' : '' }); }).join('') + '</div>' +
+      '<div class="dt-body">' + DEV.map(function (x) { return rowA(x, { noType: opts.narrow, cls: x === opts.selected ? 'is-selected' : (x === opts.focus ? 'is-hover is-kbd' : '') }); }).join('') + '</div>' +
       band(opts.band, { noType: opts.narrow }) + '</div>';
   }
   /* As many whole readings as fit, then "+N" (the D-79 rule, applied to readings). */
@@ -1132,7 +1385,177 @@ input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; ma
       '<div class="dt" style="--cols:' + COLS_A + '">' + headA(false, true) + list.map(function (x) { return rowA(x, { lead: 'battery' }); }).join('') + '</div></div>';
   })();
 
+  /* ============================================================ chosen design: A's table, C's drill-down */
+  var chosenMenus = [];
+  (function () {
+    var HUB = HUBS[1], LOCK = DEV[0], FAN = byName('Ceiling Fan', 'Office');
+    function oid(x) { return x.type.replace(/^(Apple|Vendor) characteristic /, ''); }
+    function oname(x) { return x.name || 'Characteristic ' + oid(x); }
+    /* What the device event log and the Flows say about each device: when a capability last changed, how many
+       Flows use it, and which Flows use the device. */
+    var INFO = new Map();
+    INFO.set(LIGHT, { pos: 12, id: DEVICE_ID, state: 'Reachable, last seen just now', seen: 'Just now',
+      chg: { on_off: '2 min ago', brightness: '2 min ago', color_temperature: 'Verifying…', color_hsb: 'Yesterday' },
+      used: { on_off: '2 Flows', brightness: '1 Flow' }, other: [''],
+      flows: [['running', 'Evening motion lights', 'sets On / off and Brightness'], ['error', 'Away mode', 'sets On / off · Flow is off', true]] });
+    INFO.set(HUB, { pos: 60, id: 'homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000031:9715BF53-AB63-4449-8DC7-2785D617390A',
+      state: 'Reachable, last seen 10 min ago', seen: '10 min ago', chg: {}, used: {}, other: ['', '3 d ago', ''], flows: [] });
+    INFO.set(LOCK, { pos: 1, id: 'homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000004:00000045-0000-1000-8000-0026BB765291',
+      state: 'Reachable, last seen 10 min ago', seen: '10 min ago', chg: { lock: '10 min ago', battery: '3 d ago' },
+      used: { lock: '1 Flow' }, other: [], flows: [['error', 'Away mode', 'sets Lock · Flow is off', true]] });
+    INFO.set(FAN, { pos: 10, id: 'homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000019:00000040-0000-1000-8000-0026BB765291',
+      state: '', seen: '2 d ago', chg: { on_off: '2 d ago' }, used: { on_off: '1 Flow' }, other: [''],
+      flows: [['running', 'Evening motion lights', 'sets On / off']] });
+
+    function segmented(items, on) {
+      return '<span class="segmented" role="radiogroup">' + items.map(function (t, i) { return '<span' + (i === on ? ' class="is-active"' : '') + '>' + t + '</span>'; }).join('') + '</span>';
+    }
+    /* Manual control stays in the detail (PRD §11.9): a control for what can be set, a value for the rest. */
+    function control(dev, c) {
+      var v = dev.state[c], t = esc(fmt(c, v));
+      if (c === 'on_off') return '<button class="switch' + (v ? ' is-on' : '') + '" aria-label="On / off"></button><span>' + t + '</span>';
+      if (c === 'brightness') return range(0, 100, v, 'Brightness') + '<span class="slider-val">' + t + '</span>';
+      if (c === 'color_temperature') return range(2000, 6500, v, 'Color temperature') + '<span class="slider-val">' + t + '</span>';
+      if (c === 'color_hsb') return '<span>' + t + '</span><button class="text-btn">Adjust…</button>';
+      if (c === 'lock') return segmented(['Secured', 'Unsecured'], v === 'secured' ? 0 : 1);
+      if (c === 'target_position') return segmented(['Open', 'Closed'], v === 'open' ? 0 : 1);
+      return '<span>' + t + '</span>';
+    }
+    function prow(icon, name, plain, now, chg, used, o) {
+      var busy = chg === 'Verifying…';
+      var cls = 'pg-row' + (o.target ? ' is-target' : '') + (o.off ? ' is-off' : '');
+      var btn = '<button class="icon-btn' + (o.hot ? ' is-hot' : '') + '" aria-label="More for ' + esc(plain) + '" title="Create a Flow, history, copy">' + G.more + '</button>';
+      var head = '<span class="pg-ic">' + icon + '</span><div class="pg-nm">' + name + '</div><div class="pg-now">' + now + '</div>';
+      if (o.pane) {
+        var line = chg === null ? '' : '<span class="pg-chg' + (busy ? ' is-busy' : '') + '">' + (busy ? chg : (chg ? 'Changed ' + chg.toLowerCase() : 'No change recorded')) + '</span>';
+        return '<div class="' + cls + '">' + head + btn + '<div class="pg-meta">' + line + (used ? ' · used in ' + used : '') + '</div></div>';
+      }
+      return '<div class="' + cls + '">' + head +
+        '<div class="pg-chg' + (busy ? ' is-busy' : (chg ? '' : ' is-none')) + '">' + (chg === null ? '' : (chg || 'No change recorded')) + '</div>' +
+        '<div class="pg-used">' + (used || '<span class="dash">—</span>') + '</div>' + btn + '</div>';
+    }
+    function group(title, n, help) { return '<div class="pg-group"><b>' + title + '</b><span class="n">' + n + '</span><span>' + help + '</span></div>'; }
+    function sections(dev, o) {
+      var inf = INFO.get(dev), ctl = capsOf(dev, true), rd = capsOf(dev, false), out = '';
+      function rows(list) {
+        return list.map(function (c) {
+          var icon = c === 'color_hsb' ? '<span class="sw" style="background:' + hsl(dev.state[c]) + '"></span>' : capIcon(c, dev.state[c]);
+          return prow(icon, CAP[c].name, CAP[c].name, control(dev, c), inf.chg[c] || '', inf.used[c], { pane: o.pane, hot: o.hot === c, target: o.target === c, off: !dev.reachable && CAP[c].set });
+        }).join('');
+      }
+      if (ctl.length) out += group('Controls', ctl.length, 'A Flow can set these, and can start when they change.') + rows(ctl);
+      if (rd.length) out += group('Readings', rd.length, 'A Flow can start when these change.') + rows(rd);
+      if (dev.others.length) out += group('Other characteristics', dev.others.length, 'Not standard capabilities, shown as HomeKit sends them. A Flow can start when one changes.') +
+        dev.others.map(function (x, i) {
+          return prow(G.cube, esc(oname(x)) + (x.name ? '<span class="id">' + oid(x) + '</span>' : ''), oname(x), '<span class="val mono">' + esc(x.value) + '</span>', inf.other[i] || '', '', { pane: o.pane, hot: o.hot === 'o' + i });
+        }).join('');
+      return out;
+    }
+    function flows(dev) {
+      var list = INFO.get(dev).flows;
+      if (!list.length) return '<div class="empty-line">Not used in any Flow yet.</div>';
+      return list.map(function (f) {
+        return '<div class="use-row' + (f[3] ? ' is-disabled' : '') + '"><span class="status-dot" data-status="' + f[0] + '"></span><span class="fn">' + f[1] + '</span><span class="what">' + f[2] + '</span></div>';
+      }).join('');
+    }
+    function reach(dev) {
+      return dev.reachable ? INFO.get(dev).state : '<span class="unr">' + G.warn + 'Unreachable · last seen ' + dev.seen + '</span>';
+    }
+    function side(dev) {
+      var inf = INFO.get(dev);
+      return '<aside class="pg-side">' +
+        sec('Used in Flows', inf.flows.length || '', '', flows(dev)) +
+        '<section class="cap-sec"><h4 class="section-title">Details</h4><dl class="kv"><dt>Room</dt><dd>' + esc(dev.room) + '</dd><dt>Type</dt><dd>' + typeName(dev.type) + '</dd>' +
+        '<dt>Last seen</dt><dd>' + inf.seen + '</dd><dt>Device ID</dt><dd>' + idRow(inf.id) + '</dd></dl>' +
+        (dev.other ? '<div style="margin-top: var(--sp-2)"><button class="text-btn" style="margin-left:-6px">Copy accessory details</button><div class="sec-help">Types and names only, no values. Paste it into a request for a standard capability.</div></div>' : '') +
+        '</section></aside>';
+    }
+    /* The device page: what the Devices section shows in place of the table while one device is open. */
+    function page(dev, o) {
+      o = o || {};
+      var inf = INFO.get(dev);
+      return '<div class="view-toolbar"><button class="crumb" title="Back to the table (Esc)">Devices</button><span class="crumb-sep">›</span><span class="view-title">' + esc(dev.name) + '</span>' +
+        '<div class="spacer"></div><div class="pg-step"><span class="count-label">' + inf.pos + ' of ' + TOTAL + '</span>' +
+        '<button class="icon-btn up" aria-label="Previous device" title="Previous device">' + I.chevron + '</button><button class="icon-btn down" aria-label="Next device" title="Next device">' + I.chevron + '</button></div>' +
+        '<button class="btn btn-primary">' + I.plus + 'Create Flow from this device</button></div>' +
+        '<div class="pg' + (o.mid ? ' is-mid' : '') + (dev.reachable ? '' : ' is-stale') + '">' +
+        '<div class="pg-id"><div class="detail-icon' + (dev.other ? ' is-plain' : '') + '">' + TYPE_ICON[dev.type] + '</div>' +
+        '<div class="sub"><b>' + (dev.other ? 'Unknown type' : typeName(dev.type)) + '</b> in ' + esc(dev.room) + ' · ' + reach(dev) + '</div></div>' +
+        (dev.reachable ? '' : '<div class="pg-banner">' + G.warn + '<span>Sereno cannot reach this device. The values below are the last ones it reported, and the control is off until it is back. A Flow that sets it will fail at that step.</span></div>') +
+        (dev.other ? '<div class="info-note">' + G.info + '<span>HomeKit reports ' + dev.others.length + ' characteristics here that Sereno has no standard capability for. They are shown exactly as HomeKit sends them. A Flow can start when one changes; Sereno cannot set them.</span></div>' : '') +
+        '<div class="pg-cols"><div><div class="pg-card" role="table" aria-label="Capabilities of ' + esc(dev.name) + '">' +
+        '<div class="pg-head"><div>Capability</div><div>Now</div><div>Changed</div><div>Used in</div><div></div></div>' + sections(dev, o) + '</div></div>' + side(dev) + '</div></div>';
+    }
+    function menuFor(name, code, other) {
+      return '<div class="menu pg-menu" role="menu" aria-label="' + esc(name) + '"><div class="menu-item is-active" role="menuitem">Create Flow when ' + esc(name) + ' changes…</div>' +
+        '<div class="menu-item" role="menuitem">View history in Data</div><div class="menu-sep"></div>' +
+        '<div class="menu-item" role="menuitem">Leave out of the device event log</div>' +
+        '<div class="menu-item" role="menuitem">' + (other ? 'Copy characteristic ID' : 'Copy slug') + '<span class="kbd mono">' + code + '</span></div></div>';
+    }
+    /* The alternative: the same rows in a pane beside a table that keeps what fits. */
+    function pane(dev, w) {
+      var inf = INFO.get(dev);
+      return '<aside class="detail-panel is-docked pane" style="width:' + w + 'px" aria-label="' + esc(dev.name) + '">' +
+        panelHead(TYPE_ICON[dev.type], dev.other, esc(dev.name), esc(dev.room) + ' · ' + (dev.other ? 'Unknown type' : typeName(dev.type)), reach(dev)) +
+        '<div class="detail-body">' +
+        (dev.other ? '<div class="info-note">' + G.info + '<span>HomeKit reports ' + dev.others.length + ' characteristics here that Sereno has no standard capability for. A Flow can start when one changes; Sereno cannot set them.</span></div>' : '') +
+        '<div class="pg-card">' + sections(dev, { pane: true }) + '</div>' +
+        '<div class="pane-rest">' + sec('Used in Flows', inf.flows.length || '', '', flows(dev)) + sec('Details', 0, '', idRow(inf.id)) + '</div>' +
+        '</div><div class="detail-footer"><button class="btn btn-block">Create Flow from this device</button></div></aside>';
+    }
+    function tableDock(min, selected, withHubs) {
+      function r(dev) {
+        var controls = capsOf(dev, true).map(function (c) { return reading(dev, c); });
+        var reads = capsOf(dev, false).map(function (c) { return reading(dev, c); }).concat(otherReadings(dev));
+        return '<div class="dt-row' + (dev.reachable ? '' : ' is-unreachable') + (dev.other ? ' is-other' : '') + (dev === selected ? ' is-selected' : '') + '" role="row">' +
+          '<div class="c-name"><span class="ti">' + TYPE_ICON[dev.type] + '</span><span class="nm">' + esc(dev.name) + '</span>' + (min && !dev.reachable ? '<span class="unr-mini" title="Unreachable">' + G.warn + '</span>' : '') + '</div>' +
+          '<div class="rds" data-fit>' + (controls.join('') || '<span class="dash">—</span>') + '</div>' +
+          (min ? '' : '<div class="rds" data-fit>' + (reads.join('') || '<span class="dash">—</span>') + '</div><div class="c-seen">' + seenCell(dev, true) + '</div>') + '</div>';
+      }
+      var list = withHubs ? DEV.slice(13) : DEV;
+      return '<div class="dt is-narrow" role="table" aria-label="Devices" style="--cols:' + (min ? '156px minmax(0, 1fr)' : '168px 150px minmax(0, 1fr) 156px') + '">' +
+        '<div class="dt-head" role="row"><div>Name<span class="sort">▲</span></div><div>Controls</div>' + (min ? '' : '<div>Readings</div><div>Last seen</div>') + '</div>' +
+        '<div class="dt-body">' + list.map(r).join('') + '</div>' +
+        '<div class="dt-band"><button class="band-head" aria-expanded="' + !!withHubs + '"><span class="chev">' + I.chevron + '</span><b>Other accessories</b><span class="n">' + OTHER_N + '</span></button>' +
+        (withHubs ? HUBS.map(r).join('') : '') + '</div></div>';
+    }
+    function narrowHeader() { return header({ capability: '', unreachable: true, searchW: 150 }); }
+    function shortChip(sel) {
+      var chip = $(sel + ' .alert-chip');
+      chip.innerHTML = G.warn + UNREACHABLE_N; chip.setAttribute('aria-label', UNREACHABLE_N + ' unreachable');
+    }
+
+    $('#chTable').innerHTML = win(1440, 900, 'Chosen design, Devices at 1440 points',
+      header({ capability: '', count: TOTAL + ' devices', unreachable: true }) + tableA({ band: false, focus: LIGHT }));
+    $('#chPageLight').innerHTML = win(1440, 900, 'Device page for Dining Lights at 1440 points', page(LIGHT, { hot: 'color_hsb' }));
+    $('#chPageHub').innerHTML = win(1440, 900, 'Device page for an Aqara Hub at 1440 points', page(HUB, { hot: 'o1' }));
+    $('#chPageLightN').innerHTML = win(1000, 760, 'Device page for Dining Lights at 1000 points', page(LIGHT, { mid: true }));
+    $('#chPageHubN').innerHTML = win(1000, 760, 'Device page for an Aqara Hub at 1000 points', page(HUB, { mid: true }));
+    $('#chPageLock').innerHTML = '<div class="crop" style="width:760px">' + page(LOCK, { mid: true, target: 'battery' }) + '</div>';
+    $('#chPageFan').innerHTML = '<div class="crop" style="width:760px">' + page(FAN, { mid: true }) + '</div>';
+    $('#chDockLight').innerHTML = win(1440, 900, 'Docked pane for Dining Lights at 1440 points',
+      header({ capability: '', count: TOTAL + ' devices', unreachable: true }) + '<div class="dock">' + tableDock(false, LIGHT) + pane(LIGHT, 520) + '</div>');
+    $('#chDockLightN').innerHTML = win(1000, 760, 'Docked pane for Dining Lights at 1000 points',
+      narrowHeader() + '<div class="dock">' + tableDock(true, LIGHT) + pane(LIGHT, 440) + '</div>');
+    $('#chDockHubN').innerHTML = win(1000, 760, 'Docked pane for an Aqara Hub at 1000 points',
+      narrowHeader() + '<div class="dock">' + tableDock(true, HUB, true) + pane(HUB, 440) + '</div>');
+    shortChip('#chDockLightN'); shortChip('#chDockHubN');
+
+    chosenMenus.push(['#chPageLight', menuFor('Color', 'color_hsb', false)], ['#chPageHub', menuFor('Volume', oid(HUB.others[1]), true)]);
+  })();
+
   fit(document);
+
+  /* The open row menus of the chosen design, placed under their buttons. */
+  chosenMenus.forEach(function (m) {
+    var host = $(m[0] + ' .win'), a = host && $('.icon-btn.is-hot', host);
+    if (!a) return;
+    var holder = document.createElement('div'); holder.innerHTML = m[1];
+    var el = holder.firstChild; host.appendChild(el);
+    var r = a.getBoundingClientRect(), h = host.getBoundingClientRect();
+    el.style.top = (r.bottom - h.top + 4) + 'px';
+    el.style.left = (r.right - h.left - el.offsetWidth) + 'px';
+  });
 
   /* Anchored extras for the states board (after fit, so "+N" exists). */
   (function () {
