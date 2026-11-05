@@ -75,6 +75,8 @@ public final class DashboardListModel {
     public var sheet: Sheet?
     /// A failed Duplicate or a failed reload, shown as a banner.
     public var errorMessage: String?
+    /// The header's search: matches the name or description, case-insensitively (D-78).
+    public var search = ""
 
     /// The `UserDefaults` key that records Home was seeded once (D-72).
     static let homeSeedKey = "ui.dashboards.homeSeeded"
@@ -94,10 +96,20 @@ public final class DashboardListModel {
         self.defaults = defaults
     }
 
-    /// The rows in the current sort; ties fall back to name, then slug.
+    /// `summaries` whose name or description contains `search` (trimmed, case-insensitive); all of them when empty.
+    nonisolated static func filter(_ summaries: [DashboardSummary], search: String) -> [DashboardSummary] {
+        let term = search.trimmingCharacters(in: .whitespaces)
+        guard !term.isEmpty else { return summaries }
+        return summaries.filter {
+            $0.name.localizedCaseInsensitiveContains(term)
+                || ($0.description?.localizedCaseInsensitiveContains(term) ?? false)
+        }
+    }
+
+    /// The rows after the search, in the current sort; ties fall back to name, then slug.
     public var sortedSummaries: [DashboardSummary] {
         let sort = sort
-        return summaries.sorted { lhs, rhs in
+        return Self.filter(summaries, search: search).sorted { lhs, rhs in
             let order = Self.compare(lhs, rhs, by: sort.column)
             if order != .orderedSame {
                 return sort.ascending ? order == .orderedAscending : order == .orderedDescending

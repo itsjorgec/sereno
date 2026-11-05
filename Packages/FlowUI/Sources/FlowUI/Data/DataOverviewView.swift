@@ -17,24 +17,15 @@ struct DataOverviewView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DataToolbar {
-                Text("Data")
-                    .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsMD, weight: .medium))
-                    .foregroundStyle(DesignTokens.Colors.textPrimary)
-                DataSearchField(
-                    placeholder: "Search tables", text: $model.overviewSearch,
-                    onFocusChange: { model.isEditingText = $0 }
-                )
-                Spacer(minLength: DesignTokens.Spacing.sp2)
-                Text(countLabel)
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    .monospacedDigit()
-                SecondaryButton("Import…") { model.isImporting = true }
-                    .disabled(!model.isAvailable)
-                PrimaryAddButton(noun: "table", help: "Add a table") { model.sheet = .newTable }
-                    .disabled(!model.isAvailable)
-            }
+            SectionListHeader(
+                title: "Data", search: $model.overviewSearch, searchPlaceholder: "Search tables",
+                count: countLabel, addNoun: "table", addHelp: "Add a table", addEnabled: model.isAvailable,
+                onAdd: { model.sheet = .newTable }, onSearchFocusChange: { model.isEditingText = $0 },
+                secondary: {
+                    SecondaryButton("Import…") { model.isImporting = true }
+                        .disabled(!model.isAvailable)
+                }
+            )
             if let message = model.errorMessage {
                 DataErrorBanner(message: message) { model.errorMessage = nil }
             }
@@ -59,8 +50,10 @@ struct DataOverviewView: View {
     }
 
     private var countLabel: String {
-        let count = model.summaries.count + model.builtInSummaries.count
-        return count == 1 ? "1 table" : "\(count) tables"
+        SectionCount.text(
+            shown: visibleRows.count, total: model.summaries.count + model.builtInSummaries.count,
+            singular: "table", plural: "tables", filtered: SectionCount.isSearching(model.overviewSearch)
+        )
     }
 
     /// Built-in and user tables as one list, sorted together by the active column (D-75).

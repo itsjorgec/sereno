@@ -23,19 +23,12 @@ struct DashboardListView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DataToolbar {
-                Text(AppSection.dashboards.label)
-                    .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsMD, weight: .medium))
-                    .foregroundStyle(DesignTokens.Colors.textPrimary)
-                Spacer(minLength: DesignTokens.Spacing.sp2)
-                if model.phase == .loaded {
-                    Text(countLabel)
-                        .font(DesignTokens.Typography.subtitle)
-                        .foregroundStyle(DesignTokens.Colors.textSecondary)
-                        .monospacedDigit()
-                }
-                addButton
-            }
+            SectionListHeader(
+                title: AppSection.dashboards.label, search: $model.search, searchPlaceholder: "Search dashboards",
+                count: model.phase == .loaded ? countLabel : nil, addNoun: "dashboard",
+                addHelp: DashboardToolbar.tooltip("Add a dashboard", .addDashboard),
+                addEnabled: model.phase == .loaded, onAdd: { model.sheet = .add }
+            )
             if let message = model.errorMessage {
                 DataErrorBanner(message: message) { model.errorMessage = nil }
             }
@@ -57,7 +50,10 @@ struct DashboardListView: View {
     }
 
     private var countLabel: String {
-        model.summaries.count == 1 ? "1 dashboard" : "\(model.summaries.count) dashboards"
+        SectionCount.text(
+            shown: model.sortedSummaries.count, total: model.summaries.count, singular: "dashboard",
+            plural: "dashboards", filtered: SectionCount.isSearching(model.search)
+        )
     }
 
     @ViewBuilder
@@ -72,6 +68,11 @@ struct DashboardListView: View {
         case .loaded:
             if model.summaries.isEmpty {
                 emptyState
+            } else if model.sortedSummaries.isEmpty {
+                SectionPlaceholder(
+                    symbol: "magnifyingglass", title: "No dashboards match “\(model.search)”",
+                    message: "Try a different search."
+                )
             } else {
                 table
             }

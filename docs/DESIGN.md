@@ -352,6 +352,11 @@ Validated in `mockups/03-run-and-events.html`.
 Validated in `mockups/04-flows-list-and-devices.html`. This section supersedes the inline-sections sidebar
 stub in mockup 01.
 
+**Section list-page header (D-78).** Dashboards, Devices, Data and Credentials share one header row (`SectionListHeader`), left to
+right: title · search field (fixed width, magnifier, "Search <plural>") · filter popups at natural width, if any · flexible
+space · count ("No <plural>", "1 <singular>", "N <plural>", "M of N <plural>" only while narrowed) · secondary actions ·
+the primary "Add <noun>" button.
+
 - **Sidebar (240 pt, source list):** navigation rows at the top — Dashboards, Flows, Devices, Data, Credentials
   (`AppSection` order) and Runs — then the Flows list, which is always present because Flows are the primary
   object. Dashboards / Flows / Devices / Data / Credentials switch the main area; Runs is not a section: it switches
@@ -364,7 +369,7 @@ stub in mockup 01.
   "+" (⌘N). Row: status dot (last run: ok / error / running / never), name (dimmed when disabled), relative time
   or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6.
 - **Devices view (§11.9):** table with Name · Room · Type · Capabilities (chips; unmapped characteristics as a
-  `warning` chip "Unmapped") · Reachable (dot) · Last value · Last seen; search; Room and Type popups; sortable
+  `warning` chip "Unmapped") · Reachable (dot) · Last value · Last seen; header row per D-78 (title "Devices", search, Room and Type popups at natural width, count); sortable
   columns; values update live. Row click → detail panel sliding in from the right (380 pt): current values per
   capability rendered by type (switch for boolean, slider with unit for numbers, segmented for enums, HSB swatch),
   manual controls for writable capabilities (`on_off`, `brightness`, `color_temperature`, `color_hsb`, `lock`,
@@ -377,7 +382,7 @@ stub in mockup 01.
   succeeds, this sheet becomes the pairing entry point.)
 - **Credentials view (§5.5):** a top-level section, not a Settings pane, because every HTTP action depends on it.
   Table: Name (mono) · Kind (API key / Bearer token / Basic auth / Custom, where Custom is any secret value) · Created · Last used · Referenced by (N
-  actions, click to list them). Toolbar: "Add credential" (D-73; sheet: name with slug validation, kind, secret field
+  actions, click to list them). Header row per D-78 (title, search, count, then "Add credential" (D-73); sheet: name with slug validation, kind, secret field
   that is write-only and never shown again, optional note); row menu: Edit · Reveal usage · Delete… (blocked
   with an explanation while referenced). Secrets live in Keychain and never appear in exports, logs, or the UI.
 - **Data tab, Built-in tables (D-57, D-75, ADR 0030, shipped 2026-10-30):** the overview is one flat table (D-75): built-in
@@ -406,7 +411,7 @@ stub in mockup 01.
   `device`) are not capabilities and never appear.
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
   *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
-  searchable, with "Import…" (CSV/JSON with preview and inferred types) in the toolbar, then the primary "Add table" (D-73), and a row
+  searchable, with the header row of D-78 ("Import…" (CSV/JSON with preview and inferred types) as the secondary action, then the primary "Add table" (D-73)), and a row
   context menu (Open · Export… · Rename · Delete…).
   *Add table*: name plus optional typed columns (text / number / boolean / datetime / json). A user table is
   `user_<name>(id, data JSON, created_at, updated_at)`; each declared column becomes a generated column extracted
@@ -556,8 +561,8 @@ remembers which one is showing (and which dashboard) while the user visits other
 open dashboard (`ui.dashboards.lastOpen`), the list one crumb away, and a deleted or missing dashboard falls back to
 the list; clicking the Dashboards row while the section shows returns to the list.
 
-**List page** (`DashboardListView`, the Data overview pattern of §10): the strip shows "Dashboards", the count
-("3 dashboards") and, at the trailing end, the primary "Add dashboard" button (⌘⇧N, D-73). Below it a table with a
+**List page** (`DashboardListView`, the Data overview pattern of §10): the strip is the header row of D-78: "Dashboards", a search
+field (name and description), the count ("3 dashboards", "1 of 3 dashboards" while searching) and, at the trailing end, the primary "Add dashboard" button (⌘⇧N, D-73). Below it a table with a
 pinned header: Name · Panels · Last updated · Description. Headers sort (name ascending by default; a second
 click flips the direction; empty descriptions sort last); rows highlight `surfaceHover` on hover; a click on a row
 opens that dashboard. The row context menu: Open, Rename…, Duplicate, Delete…. Rename changes the name only (the
