@@ -53,6 +53,7 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 | `detailPanel.w` | 380 | `sheet.w` | 440 |
 | `settingsNav.w` | 190 | `dashboard.rowH` / `dashboard.editorW` | 60 / 960 (§14) |
 | `dashboard.editorH` / `dashboard.sqlRows` | 720 / 10 rows | `dashboard.previewRows` | 8 rows min (§14.6) |
+| `sectionSearchWidth` | 200 (section list headers, D-78) | `capabilityColumn.min` / `.ideal` / `.max` | 200 / 300 / 480 (D-79) |
 
 Pane limits (PRD §11.1 "all panes remember size per window"): sidebar 200–360 pt, inspector 300–560 pt, runs
 drawer 160 pt to 60% of the window height, device detail panel 320–520 pt. Panes are resized by dragging their

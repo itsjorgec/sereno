@@ -145,6 +145,13 @@ public extension DesignTokens {
         public static let toolbarHeight: CGFloat = 44
         /// The search field's width in every section list-page header (D-78).
         public static let sectionSearchWidth: CGFloat = 200
+        /// Devices table Capabilities column minimum width (D-79): fits two typical chips ("On / off",
+        /// "Brightness") and "+N".
+        public static let capabilityColumnMinWidth: CGFloat = 200
+        /// Devices table Capabilities column ideal width (D-79).
+        public static let capabilityColumnIdealWidth: CGFloat = 300
+        /// Devices table Capabilities column maximum width (D-79).
+        public static let capabilityColumnMaxWidth: CGFloat = 480
         /// `sidebar.w` default width (DESIGN.md §2.2, §10).
         public static let sidebarWidth: CGFloat = 240
         /// `inspector.w` default width (DESIGN.md §2.2, §8).
