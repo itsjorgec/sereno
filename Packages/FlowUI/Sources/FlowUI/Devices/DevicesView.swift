@@ -1,7 +1,6 @@
-// DevicesView — the Devices section (DESIGN §10, §11.9, D-36): toolbar (search, Room and Type popups, the
-// "N unreachable" chip of D-82, Add device…), the table, the detail panel sliding in from the right with a D-28 resize
-// handle, and the two sheets
-// as overlays.
+// DevicesView — the Devices section (DESIGN §10, §11.9, D-36): toolbar (search, Room, Type and Capability (D-86)
+// popups, the "N unreachable" chip of D-82, Add device…), the table, the detail panel sliding in from the right
+// with a D-28 resize handle, and the two sheets as overlays.
 
 import DeviceKit
 import SwiftUI
@@ -82,6 +81,14 @@ public struct DevicesView: View {
                     placeholder: "All types",
                     actions: devices.typeFilter == nil ? [] : [PopupAction("All types") { devices.typeFilter = nil }],
                     accessibilityLabel: "Type"
+                )
+                PopupButton(
+                    selection: $devices.capabilityFilter,
+                    items: devices.capabilityChoices.map { PopupItem($0, title: DeviceTableListing.title(of: $0)) },
+                    placeholder: "All capabilities",
+                    actions: devices.capabilityFilter == nil ? []
+                        : [PopupAction("All capabilities") { devices.capabilityFilter = nil }],
+                    accessibilityLabel: "Capability"
                 )
             },
             secondary: {

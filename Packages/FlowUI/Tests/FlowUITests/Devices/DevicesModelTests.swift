@@ -97,6 +97,26 @@ struct DevicesModelTests {
         #expect(model.otherAccessoriesExpanded)
     }
 
+    @Test func capabilityFilterNarrowsAndSortsItsColumn() async {
+        let model = await model(backend: SimulatedBackend(
+            id: "homekit",
+            devices: DeviceFixtures.all + [DeviceFixtures.hub]
+        ))
+        #expect(model.capabilityChoices.last == .other)
+        model.capabilityFilter = .capability(.brightness)
+        #expect(model.sortColumn == .controls && model.sortAscending)
+        #expect(model.visibleDevices.map(\.name) == ["Living Room Lamp"])
+        #expect(model.isNarrowed)
+        model.capabilityFilter = .other
+        #expect(model.sortColumn == .readings)
+        // The hub has other characteristics, so the group opens on the match.
+        #expect(model.otherAccessoriesExpanded)
+        #expect(Set(model.visibleDevices.map(\.name)) == ["Bedroom Climate", "Aqara Hub"])
+        model.capabilityFilter = nil
+        #expect(model.sortColumn == .readings)
+        #expect(model.visibleDevices.count == 5)
+    }
+
     @Test func narrowLayoutFollowsTheMeasuredWidth() {
         let model = DevicesModel(hubProvider: { nil }, defaults: defaults())
         #expect(!model.isNarrow)

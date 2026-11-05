@@ -99,13 +99,17 @@ struct DevicesTable: View {
         }
         TableColumn("Controls", value: \.controlsKey) { row in
             if let device = row.device {
-                ReadingCellView(cell: DeviceReadings.controls(of: device), dimmed: !device.reachable)
+                ReadingCellView(
+                    cell: DeviceReadings.controls(of: device, lead: devices.capabilityFilter), dimmed: !device.reachable
+                )
             }
         }
         .width(min: Columns.controlsMin, ideal: Columns.controlsIdeal)
         TableColumn("Readings", value: \.readingsKey) { row in
             if let device = row.device {
-                ReadingCellView(cell: DeviceReadings.readings(of: device), dimmed: !device.reachable)
+                ReadingCellView(
+                    cell: DeviceReadings.readings(of: device, lead: devices.capabilityFilter), dimmed: !device.reachable
+                )
             } else {
                 OtherAccessoriesHeader.Hint()
             }

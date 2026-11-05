@@ -21,17 +21,20 @@ public struct DeviceQuery: Sendable, Hashable {
     public var type: DeviceType?
     /// The "N unreachable" chip (D-82): only the unreachable devices.
     public var unreachableOnly = false
+    /// The Capability filter (D-86): devices with that capability, which leads its cell and sorts its column.
+    public var capability: DeviceCapabilityFilter?
     public var sortColumn: DeviceSortColumn = .name
     public var ascending = true
 
     public init(
         search: String = "", room: String? = nil, type: DeviceType? = nil, unreachableOnly: Bool = false,
-        sortColumn: DeviceSortColumn = .name, ascending: Bool = true
+        capability: DeviceCapabilityFilter? = nil, sortColumn: DeviceSortColumn = .name, ascending: Bool = true
     ) {
         self.search = search
         self.room = room
         self.type = type
         self.unreachableOnly = unreachableOnly
+        self.capability = capability
         self.sortColumn = sortColumn
         self.ascending = ascending
     }
@@ -42,17 +45,21 @@ public enum DeviceTableListing {
     public static let noRoom = "Unassigned"
 
     /// Devices matching `search` (case-insensitive over name, room, type and capability names), the optional
-    /// room and type filters and, with `unreachableOnly`, only the unreachable ones (D-82).
+    /// room, type and capability filters and, with `unreachableOnly`, only the unreachable ones (D-82, D-86).
     public static func filter(
         _ devices: [Device],
         search: String = "",
         room: String? = nil,
         type: DeviceType? = nil,
-        unreachableOnly: Bool = false
+        unreachableOnly: Bool = false,
+        capability: DeviceCapabilityFilter? = nil
     ) -> [Device] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return devices.filter { device in
             if unreachableOnly, device.reachable {
+                return false
+            }
+            if let capability, !has(device, capability) {
                 return false
             }
             if let room, roomName(of: device) != room {
@@ -68,14 +75,16 @@ public enum DeviceTableListing {
         }
     }
 
-    /// `devices` ordered by `column`; ties fall back to name then id so the order is stable.
+    /// `devices` ordered by `column`; ties fall back to name then id so the order is stable. With a Capability
+    /// filter, the column holding it sorts by its value (D-86).
     public static func sort(
         _ devices: [Device],
         by column: DeviceSortColumn,
-        ascending: Bool = true
+        ascending: Bool = true,
+        capability: DeviceCapabilityFilter? = nil
     ) -> [Device] {
         devices.sorted { lhs, rhs in
-            let result = compare(lhs, rhs, by: column)
+            let result = compare(lhs, rhs, by: column, capability: capability)
             if result != .orderedSame {
                 return ascending ? result == .orderedAscending : result == .orderedDescending
             }
@@ -93,9 +102,9 @@ public enum DeviceTableListing {
         sort(
             filter(
                 devices, search: query.search, room: query.room, type: query.type,
-                unreachableOnly: query.unreachableOnly
+                unreachableOnly: query.unreachableOnly, capability: query.capability
             ),
-            by: query.sortColumn, ascending: query.ascending
+            by: query.sortColumn, ascending: query.ascending, capability: query.capability
         )
     }
 
@@ -136,12 +145,37 @@ public enum DeviceTableListing {
         }
     }
 
+    /// The Capability filter's choices (D-86): the standard capabilities present in the Home in
+    /// `Capability.standard` order, then "Other characteristics" when any device has one.
+    public static func capabilities(in devices: [Device]) -> [DeviceCapabilityFilter] {
+        let present = Set(devices.flatMap(\.capabilities))
+        let standard = Capability.standard.filter(present.contains).map(DeviceCapabilityFilter.capability)
+        return standard + (present.contains(where: \.isVendor) ? [.other] : [])
+    }
+
+    /// The popup's title for a choice: the capability's name, or "Other characteristics" (D-83, D-86).
+    public static func title(of filter: DeviceCapabilityFilter) -> String {
+        switch filter {
+        case let .capability(capability): DeviceLabels.name(of: capability)
+        case .other: "Other characteristics"
+        }
+    }
+
+    static func has(_ device: Device, _ filter: DeviceCapabilityFilter) -> Bool {
+        switch filter {
+        case let .capability(capability): device.capabilities.contains(capability)
+        case .other: device.capabilities.contains(where: \.isVendor)
+        }
+    }
+
     static func roomName(of device: Device) -> String {
         guard let room = device.room, !room.isEmpty else { return noRoom }
         return room
     }
 
-    private static func compare(_ lhs: Device, _ rhs: Device, by column: DeviceSortColumn) -> ComparisonResult {
+    private static func compare(
+        _ lhs: Device, _ rhs: Device, by column: DeviceSortColumn, capability: DeviceCapabilityFilter?
+    ) -> ComparisonResult {
         switch column {
         case .name:
             lhs.name.localizedStandardCompare(rhs.name)
@@ -150,7 +184,7 @@ public enum DeviceTableListing {
         case .type:
             DeviceLabels.typeName(lhs.type).localizedStandardCompare(DeviceLabels.typeName(rhs.type))
         case .controls, .readings:
-            DeviceReadingSort.compare(lhs, rhs, column: column)
+            DeviceReadingSort.compare(lhs, rhs, column: column, filter: capability)
         case .lastSeen:
             compare(lhs.lastSeen?.timeIntervalSince1970 ?? 0, rhs.lastSeen?.timeIntervalSince1970 ?? 0)
         }

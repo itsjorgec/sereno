@@ -94,6 +94,71 @@ struct DeviceTableListingTests {
         #expect(split.other.map(\.name) == ["Aqara Hub"])
     }
 
+    @Test func capabilityChoicesAreStandardInOrderThenOther() {
+        let choices = DeviceTableListing.capabilities(in: all)
+        #expect(choices == [
+            .capability(.onOff), .capability(.brightness), .capability(.colorTemperature),
+            .capability(.temperature), .capability(.humidity), .capability(.motion), .capability(.lock),
+            .capability(.battery), .other,
+        ])
+        #expect(DeviceTableListing.title(of: .other) == "Other characteristics")
+        #expect(DeviceTableListing.title(of: .capability(.co2)) == "CO₂")
+        #expect(DeviceTableListing.capabilities(in: [DeviceFixtures.lamp]).last == .capability(.colorTemperature))
+    }
+
+    @Test func capabilityFilterKeepsDevicesThatHaveIt() {
+        #expect(DeviceTableListing.filter(all, capability: .capability(.battery)).map(\.name) == ["Hall Motion"])
+        #expect(DeviceTableListing.filter(all, capability: .other).map(\.name) == ["Bedroom Climate"])
+        #expect(DeviceTableListing.filter(all, capability: .capability(.co2)).isEmpty)
+    }
+
+    @Test func aFilteredCapabilitySortsItsColumnByValue() {
+        func sensor(_ n: Int, _ name: String, battery: JSONValue?) -> Device {
+            Device(
+                id: DeviceFixtures.id(n), backend: "homekit", name: name, room: nil, type: .sensor,
+                capabilities: [.temperature, .battery], reachable: true, lastSeen: nil,
+                state: ["temperature": .number(Double(30 - n))].merging(
+                    battery.map { ["battery": $0] } ?? [:]
+                ) { $1 }
+            )
+        }
+        let devices = [
+            sensor(1, "A", battery: 90),
+            sensor(2, "B", battery: 8),
+            sensor(3, "C", battery: 28),
+            sensor(4, "D", battery: nil),
+        ]
+        let query = DeviceQuery(capability: .capability(.battery), sortColumn: .readings)
+        #expect(DeviceTableListing.visible(devices, query: query).map(\.name) == ["B", "C", "A", "D"])
+        var descending = query
+        descending.ascending = false
+        #expect(DeviceTableListing.visible(devices, query: descending).map(\.name) == ["D", "A", "C", "B"])
+        // Without the filter the column sorts by its leading reading, Temperature.
+        #expect(DeviceTableListing.sort(devices, by: .readings).map(\.name) == ["D", "C", "B", "A"])
+    }
+
+    @Test func readingValuesCompareByKind() {
+        typealias Value = DeviceReadingSort.Value
+        #expect(DeviceReadingSort.compare(Value.number(2), .number(10)) == .orderedAscending)
+        #expect(DeviceReadingSort.compare(Value.text("Room 2"), .text("Room 10")) == .orderedAscending)
+        #expect(DeviceReadingSort.compare(Value.number(99), .text("a")) == .orderedAscending)
+        #expect(DeviceReadingSort.compare(Value.text("a"), .missing) == .orderedAscending)
+        #expect(DeviceReadingSort.compare(Value.missing, .number(1)) == .orderedDescending)
+        #expect(DeviceReadingSort.compare(Value.missing, .missing) == .orderedSame)
+        #expect(Value(.bool(true), text: "On") == .number(1))
+        #expect(Value(.object(["h": 1]), text: "H 1") == .text("H 1"))
+        #expect(Value(.null, text: "—") == .missing)
+    }
+
+    @Test func aFilterBelongsToTheColumnThatHoldsIt() {
+        #expect(DeviceReadingSort.column(for: .capability(.brightness)) == .controls)
+        #expect(DeviceReadingSort.column(for: .capability(.battery)) == .readings)
+        #expect(DeviceReadingSort.column(for: .other) == .readings)
+        // A filter in the other column leaves this one sorting by its lead.
+        let key = DeviceReadingSort.key(DeviceFixtures.lamp, column: .controls, filter: .capability(.battery))
+        #expect(key.rank == 0 && key.value == .number(1))
+    }
+
     @Test func visibleSearchesThenSorts() {
         let result = DeviceTableListing.visible(
             all, query: DeviceQuery(search: "o", sortColumn: .name, ascending: false)

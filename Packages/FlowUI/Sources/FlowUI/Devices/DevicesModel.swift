@@ -1,5 +1,6 @@
 // DevicesModel — the Devices view's state (DESIGN §10, task 6.9): the hub's devices, kept live from
-// `DeviceHub.events()`, search / Room / Type filters, sort, selection, the detail panel's width, manual writes with
+// `DeviceHub.events()`, search / Room / Type / Capability filters and the unreachable chip (the derived listing is in
+// DevicesModel+Listing.swift), sort, selection, the detail panel's width, manual writes with
 // the "Verifying…" state machine, and the HomeKit health for the pill and Settings › HomeKit.
 
 import DeviceKit
@@ -34,6 +35,17 @@ public final class DevicesModel {
     /// The "N unreachable" chip is on: only unreachable devices are listed (D-82). Ignored while none is.
     public var unreachableOnly = false {
         didSet { revealOtherAccessoriesOnMatch() }
+    }
+
+    /// The Capability filter (D-86). Setting it sorts the column that holds it by its value, ascending.
+    public var capabilityFilter: DeviceCapabilityFilter? {
+        didSet {
+            if let capabilityFilter, capabilityFilter != oldValue {
+                sortColumn = DeviceReadingSort.column(for: capabilityFilter)
+                sortAscending = true
+            }
+            revealOtherAccessoriesOnMatch()
+        }
     }
 
     /// Whether the closing "Other accessories" group is open (D-84): collapsed by default, kept for as long as this
@@ -224,53 +236,6 @@ public final class DevicesModel {
     }
 
     // MARK: - Derived
-
-    public var visibleDevices: [Device] {
-        DeviceTableListing.visible(devices, query: DeviceQuery(
-            search: searchText, room: roomFilter, type: typeFilter, unreachableOnly: showsOnlyUnreachable,
-            sortColumn: sortColumn, ascending: sortAscending
-        ))
-    }
-
-    /// The visible devices outside the "Other accessories" group, and the group's (D-84).
-    public var visibleGroups: (main: [Device], other: [Device]) {
-        DeviceTableListing.split(visibleDevices)
-    }
-
-    /// Search and filters include the "Other accessories" group and open it on a match (D-84).
-    private func revealOtherAccessoriesOnMatch() {
-        if isNarrowed, !otherAccessoriesExpanded, !visibleGroups.other.isEmpty {
-            otherAccessoriesExpanded = true
-        }
-    }
-
-    /// How many devices are unreachable; the header shows its chip only above zero (D-82).
-    public var unreachableCount: Int {
-        DeviceTableListing.unreachableCount(in: devices)
-    }
-
-    /// Whether the unreachable chip narrows the list: on, and something to show.
-    public var showsOnlyUnreachable: Bool {
-        unreachableOnly && unreachableCount > 0
-    }
-
-    /// Whether a search or a filter narrows the list (the count reads "M of N").
-    public var isNarrowed: Bool {
-        SectionCount.isSearching(searchText) || roomFilter != nil || typeFilter != nil || showsOnlyUnreachable
-    }
-
-    /// The table's narrow layout (D-82).
-    public var isNarrow: Bool {
-        DeviceTableListing.isNarrow(tableWidth: tableWidth)
-    }
-
-    public var rooms: [String] {
-        DeviceTableListing.rooms(in: devices)
-    }
-
-    public var types: [DeviceType] {
-        DeviceTableListing.types(in: devices)
-    }
 
     public var selectedDevice: Device? {
         selectedID.flatMap { id in devices.first { $0.id == id } }
