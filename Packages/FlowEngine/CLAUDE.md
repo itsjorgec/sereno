@@ -99,6 +99,9 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
   `null` and `item` are reserved slugs (`docs/TEMPLATE.md` §8).
 - `format_date` uses the `env.timezone` root for its zone and falls back to `TimeZone.current`; a test that
   formats dates must set the zone explicitly.
+- A string that is exactly one `{{ … }}` (no text, not even a space, around it) renders to the expression's
+  JSON value, through `render` and `renderValue` alike: `"{{ trigger.value }}"` is a number, `"{{ trigger.value }} "`
+  is text. Store rows rely on it for `REAL` columns (ADR 0022 §2).
 - A filter argument is not an operator expression: `default: a + b` means `(x | default: a) + b`.
 - Cron combines day-of-month and day-of-week with OR when both are restricted; no seconds field, no `@` macros
   (ADR 0024). A `daily_at` in a skipped DST hour fires at the next valid instant.

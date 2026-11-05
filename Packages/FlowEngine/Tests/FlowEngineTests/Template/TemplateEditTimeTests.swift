@@ -37,6 +37,39 @@ struct TemplateEditTimeTests {
         ])
     }
 
+    @Test("renderValue keeps the JSON type of a field that is one lone expression (ADR 0022 §2)")
+    func renderValueLoneExpressionTypes() throws {
+        let config: JSONValue = [
+            "number": "{{ trigger.value | round: 1 }}",
+            "flag": "{{ trigger.value > 10 }}",
+            "missing": "{{ trigger.missing }}",
+            "object": "{{ trigger.device }}",
+            "array": "{{ nums }}",
+            "string": "{{ trigger.state }}",
+            "text_filter": "{{ trigger.value | to_string }}",
+            "with_text": "{{ trigger.value }} %",
+            "leading_space": " {{ trigger.value }}",
+            "trailing_space": "{{ trigger.value }} ",
+            "two_expressions": "{{ trigger.value }}{{ trigger.value }}",
+            "rows": [["value": "{{ trigger.value }}", "room": "{{ trigger.device.room }}"], "{{ trigger.value > 99 }}"],
+        ]
+        let rendered = try Template.renderValue(config, context: Fixture.context)
+        #expect(rendered == [
+            "number": 18.4,
+            "flag": true,
+            "missing": nil,
+            "object": ["room": "Living room"],
+            "array": [3, 1, 2],
+            "string": "on",
+            "text_filter": "18.44",
+            "with_text": "18.44 %",
+            "leading_space": " 18.44",
+            "trailing_space": "18.44 ",
+            "two_expressions": "18.4418.44",
+            "rows": [["value": 18.44, "room": "Living room"], false],
+        ])
+    }
+
     @Test("renderValue propagates the first error")
     func renderValueErrors() {
         #expect(throws: TemplateError.self) {
