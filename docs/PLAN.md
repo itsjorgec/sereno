@@ -555,9 +555,21 @@ PRD edits listed in ADR 0031.
 
 | id | task | files (exclusive) | owner model | status |
 |---|---|---|---|---|
-| 8.21 | Larger panel editor sheet (960 × 720, ten-row SQL editor, taller preview) (D-66 amended) | list F (editor files), tokens | Sonnet | ◐ |
-| 8.22 | Add table from CSV: RFC 4180 decode, column type inference, 20-row preview, bulk insert in one transaction (D-74) | FlowStore transfer + inference, Data sheets | Opus | ◐ |
+| 8.21 | Larger panel editor sheet (960 × 720, ten-row SQL editor, taller preview) (D-66 amended) | list F (editor files), tokens | Sonnet | ☑ `ab2a847`, merge `000c0c3` |
+| 8.22 | Add table from CSV: RFC 4180 decode, column type inference, 20-row preview, bulk insert in one transaction (D-74) | FlowStore transfer + inference, Data sheets | Opus | ☑ `18dd4ac`, merge `4f0d8a9`; fix `6e3da86`, merge `d15c41f` |
 | 8.23 | Run now uses the live trigger sample (proposal in the open items below) | AppRuntime+UI | Opus | ⏸ owner |
+
+Also landed 2026-11-04 (no table row):
+
+- User table column growth (`b379b40`, merge `ba129c7`): a generated column and index are added when a key first
+  arrives with a scalar value; PRD §9.3 updated (`597afc2`, merge `acd26ec`).
+- Data overview is one flat list with a Built-in pill (D-75; `b278a1a`, merge `10f3adc`).
+- SQL autocomplete popover height fix: it no longer collapses to a strip in the panel editor sheet (`ed37256`,
+  merge `7620ed1`).
+- UI pass consistency batch (`439c733`, merge `d8b9d57`): Add device, relative times, HomeKit button, picker
+  titles, credentials count.
+- Table panel content pinned top-leading (`f74a6fb`, merge `e2280b7`).
+- One Esc closes the command palette (`3b05923`, merge `c4e4e43`; `EscapeAwareTextField`).
 
 ### Wave 2 — Grafana-like
 
@@ -683,8 +695,8 @@ uses the house relative time (`DataFormat.relative`, "2 min ago", no period); th
 button reads "Open HomeKit privacy settings…" on one line (full path in the tooltip); the exclusion picker
 disambiguates device sections that share a title (device type, else " · 2", " · 3"); the Credentials count reads
 "No credentials", "1 credential", "N credentials" and "M of N credentials" only while searching. The Devices table
-header is the native SwiftUI `Table` header, which cannot take the Data header tokens, so it is left as is. Another
-agent is fixing table panel content being centred instead of top-leading. Open design questions for the owner:
+header is the native SwiftUI `Table` header, which cannot take the Data header tokens, so it is left as is. Table
+panel content is pinned top-leading (`e2280b7`). Open design questions for the owner:
 
 - (a) the shell toolbar shows the "Flows ▾" Flow chooser in every section, next to the section title; proposal: show
   it only in the Flows section.
@@ -701,6 +713,26 @@ agent is fixing table panel content being centred instead of top-leading. Open d
   accessibility-press test (may be a test artefact; verify by hand).
 - (g) automated UI tests (XCUITest target against the simulated Home with screenshot attachments) proposed as a
   slice task.
+
+**UI pass, round 2 (2026-11-04, same day, Sereno in front: keyboard, canvas, sheets).**
+
+- Found and fixed: the command palette needed two Esc presses (`c4e4e43`).
+- Found, fix in progress (branches `p1/ui-pass-grid-popover`, `p1/esc-fields`):
+  - Data table view grid is centred vertically, with a blank band above the header.
+  - The second column is cut off at its left edge in the Data table view.
+  - The SQL suggestion list covers the line being typed and is clipped by the top of the panel editor sheet.
+  - "Table" is truncated to "Ta…" in the Visualization control.
+  - Esc in the Flow rename field probably commits instead of cancelling.
+  - Esc in the sidebar search, the exclusion picker and sheets with a focused field probably needs two presses.
+- Observed, open:
+  - Clicking the current section in the sidebar while inside a table or a dashboard does not return to that
+    section's list (the breadcrumb does).
+  - Column headers in the Data grid truncate ("hea…", "occupa…") while their columns have room to grow.
+  - The Add table sheet's Name field has no visible field background.
+  - The light theme was not covered in this pass.
+- Verified working: Add table from a CSV file on the owner's sample file (60 rows; number, boolean, date and text
+  types inferred; blanks as NULL); canvas node selection and inspector; runs drawer run, steps and output; the SQL
+  suggestions list renders with rows after the height fix.
 
 Working rule: hands-on steps are written as outcomes a user can recognise ("Add a dashboard and open it"), one action
 per line, no slugs or internal names; the orchestrator keeps the detailed verification for itself. The owner found
@@ -734,12 +766,20 @@ the Dashboards page and panel editor steps above "so confusing".
   sample (`AppRuntime+TriggerSamples`, the same sample autocomplete shows, real device values when the Home has one)
   and keeps the `synthetic: true` marker; fall back to the declared shape only with no device. Needs the owner's yes;
   small Opus task (8.23).
+- The toolbar Import… and Add table › From CSV file… are two paths that both create a table from a CSV; decide
+  whether to merge them.
+- Column growth edge (`UserTables.addMissingScalarColumns`): only top-level scalar keys (string, number, boolean)
+  get a generated column. A key first seen as null, an array or a nested object gets none and stays in `data`;
+  when a scalar later arrives for the same key, the column is added then, typed by that first scalar. Existing
+  columns are never altered.
+- Proposed slice task: an XCUITest target against the simulated Home with screenshot attachments, so UI passes do
+  not depend on the owner's running app (see (g) above).
 
 ### Future (post Phase 1)
 
 - LLM-assisted SQL in the panel editor and Data query bar (owner, 2026-11-04: "write a SQL query that will do xyz").
-  Constraint: PRD §5 says nothing leaves the Mac unless a Flow says so, so this is either an on-device model or an
-  explicit opt-in with a Credential, behind an ADR. Not scheduled.
+  Decided by the owner on 2026-11-04: any LLM feature runs on an on-device model with a SKILL package, nothing
+  leaves the Mac (PRD §5), and it needs an ADR before any code. Not scheduled.
 
 ## Phase 1 — slice 8b: Device Action get mode (designed 2026-10-31)
 

@@ -8,6 +8,29 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — slice 8 follow-ups (2026-11-04)
+
+- Add table from a CSV file (D-74, 8.22): RFC 4180 decode, column types inferred (number, boolean, date, text;
+  blanks as NULL), a 20-row preview and a bulk insert in one transaction.
+- Larger panel editor sheet, 960 × 720, with a ten-row SQL editor and a taller preview (8.21, D-66 amended).
+- Data overview is one flat list with a Built-in pill for built-in tables (D-75).
+- UI pass consistency batch: Add device is the primary Add button, relative times in Settings › HomeKit, a
+  one-line "Open HomeKit privacy settings…" button, exclusion picker sections disambiguated, a credentials count
+  that reads "No credentials" / "1 credential" / "N credentials".
+
+### Changed — 2026-11-04
+
+- User tables grow: a generated column and index are added the first time a top-level scalar key arrives in a
+  later row, not only from the first row (PRD §9.3 updated).
+- Table panel content is pinned top-leading instead of centred in the card body.
+
+### Fixed — 2026-11-04
+
+- One Esc closes the command palette (`EscapeAwareTextField`); the focused field swallowed the first press.
+- The SQL autocomplete popover no longer collapses to a strip in the panel editor sheet.
+- CSV columns and preview rendered empty in the Add table sheet; sheet lists now have explicit heights and share
+  `WindowMetrics`.
+
 ### Added — slice 8 wave 1 (2026-10-31)
 
 - Dashboards section ([ADR 0031](docs/adr/0031-dashboards.md), D-63 to D-67, D-72, D-73): a list page above Flows
