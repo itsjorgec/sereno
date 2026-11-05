@@ -1,0 +1,1157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sereno — Device capabilities, options</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<script src="shared/theme.js"></script>
+<script src="shared/sample-flow.js"></script>
+<style>
+/* Mockup 05: options for how the Devices section shows capabilities. A design board, not an app: each
+   "window" below is a static picture of one state, built from one device list so the options can be compared.
+   Colours, type sizes, radii and spacing come from shared/tokens.css (DESIGN §2). Window sizes and column
+   widths are layout constants of this page, not tokens. No proposed tokens.
+   Device data is local to this file: APP.DEVICES (14 tidy devices) has none of the awkward cases the owner's
+   real Home shows (67 devices, hubs with nothing standard, duplicate names). */
+button { appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 0;
+  background: transparent; font: inherit; color: inherit; cursor: default; text-align: inherit; }
+
+/* ---------------------------------------------------------------- page */
+html, body { height: auto; min-height: 100%; }
+body { background: var(--surface-sunken); overflow: auto; }
+.page { padding: var(--sp-8) var(--sp-8) var(--sp-10); min-width: 1464px; }
+.page-head { display: flex; align-items: flex-start; gap: var(--sp-4); margin-bottom: var(--sp-6); }
+.page-head h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.page-head p { margin: var(--sp-1) 0 0; color: var(--text-secondary); max-width: 880px; }
+.page-head .spacer { flex: 1; }
+.page-nav { display: flex; gap: var(--sp-1); align-items: center; }
+.page-nav a { font-size: var(--fs-sm); color: var(--accent); text-decoration: none; padding: 4px 8px; white-space: nowrap;
+  border-radius: var(--r-control); }
+.page-nav a:hover { background: var(--surface-hover); }
+.doc, .page-head, .opt-head, .answers, .note { -webkit-user-select: text; user-select: text; }
+.block { margin-bottom: var(--sp-10); }
+.opt-head { margin-bottom: var(--sp-3); max-width: 1100px; }
+.eyebrow { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em; display: flex; align-items: center; gap: var(--sp-2); }
+.badge { font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 1px 6px; border-radius: var(--r-pill);
+  background: var(--accent-soft); color: var(--accent); letter-spacing: 0; text-transform: none; }
+.opt-head h2 { margin: 2px 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.opt-head p { margin: 0; color: var(--text-secondary); }
+.sub-head { margin: var(--sp-8) 0 var(--sp-3); }
+.sub-head h3 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.sub-head p { margin: 2px 0 0; color: var(--text-secondary); max-width: 1000px; -webkit-user-select: text; user-select: text; }
+.answers { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp-3); width: 1400px; margin-top: var(--sp-3); }
+.answers > div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel);
+  padding: var(--sp-3); }
+.answers h4 { margin: 0 0 var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+.answers p { margin: 0; font-size: var(--fs-md); }
+.side-by-side { display: flex; gap: var(--sp-6); align-items: flex-start; }
+.note { font-size: var(--fs-sm); color: var(--text-secondary); margin-top: var(--sp-2); max-width: 1000px; }
+
+/* ---------------------------------------------------------------- window shell (as mockup 04) */
+.win { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-node); box-shadow: var(--shadow-popover); overflow: hidden; position: relative; flex: none; }
+.toolbar { height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--sp-1);
+  padding: 0 var(--sp-2); border-bottom: 1px solid var(--border); background: var(--surface); }
+.toolbar .spacer { flex: 1; }
+.lights { display: flex; gap: 8px; padding: 0 var(--sp-2) 0 var(--sp-1); }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: var(--border-strong); }
+.toolbar-menu-btn { height: 28px; padding: 0 10px; display: flex; align-items: center; gap: 6px;
+  border-radius: var(--r-control); font-size: var(--fs-md); font-weight: var(--fw-medium); color: var(--text-primary); }
+.toolbar-menu-btn:hover { background: var(--surface-hover); }
+.toolbar-menu-btn svg { width: 10px; height: 10px; color: var(--text-secondary); transform: rotate(90deg); }
+.toolbar-btn { width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+  border-radius: var(--r-control); color: var(--text-secondary); }
+.toolbar-btn svg { width: 15px; height: 15px; }
+.toolbar-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.body { flex: 1; display: flex; min-height: 0; }
+.sidebar { width: var(--sidebar-w); flex: none; display: flex; flex-direction: column;
+  border-right: 1px solid var(--border); background: var(--surface-sunken); min-height: 0; }
+.main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative;
+  background: var(--surface); overflow: hidden; }
+.nav-list { padding: var(--sp-2) var(--sp-2) 0; flex: none; }
+.nav-item { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: 0 var(--sp-2);
+  border-radius: var(--r-control); font-size: var(--fs-md); color: var(--text-primary); }
+.nav-item svg { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
+.nav-item:hover { background: var(--surface-hover); }
+.nav-item.is-active { background: var(--accent-soft); color: var(--accent); }
+.nav-item.is-active svg { color: var(--accent); }
+.flow-list { flex: 1; overflow: hidden; padding: var(--sp-2) var(--sp-1); margin-top: var(--sp-2);
+  border-top: 1px solid var(--border); }
+.flow-row { display: flex; flex-direction: column; gap: 3px; padding: 6px var(--sp-2); margin: 1px 0;
+  border-radius: var(--r-control); }
+.flow-row.is-disabled { opacity: 0.5; }
+.flow-row-top { display: flex; align-items: center; gap: 6px; }
+.status-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; flex: none; border: 1.5px solid var(--border-strong); }
+.status-dot[data-status="success"] { background: var(--success); border-color: var(--success); }
+.status-dot[data-status="error"] { background: var(--danger); border-color: var(--danger); }
+.status-dot[data-status="running"] { background: var(--accent); border-color: var(--accent); }
+.flow-name { font-size: var(--fs-md); font-weight: var(--fw-medium); flex: 1; min-width: 0; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.flow-time { font-size: var(--fs-xs); color: var(--text-tertiary); flex: none; }
+.flow-tags { display: flex; gap: 4px; padding-left: 13px; }
+.chip { font-size: var(--fs-xs); padding: 1px 6px; border-radius: var(--r-full); background: var(--surface-hover);
+  color: var(--text-secondary); white-space: nowrap; }
+.chip.is-unmapped { background: var(--warning-soft); color: var(--warning); }
+.sidebar-footer { margin-top: auto; flex: none; padding: var(--sp-2); border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 6px; }
+.sidebar-footer .nav-list { padding: 0; }
+.hk-pill { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: var(--r-full);
+  font-size: var(--fs-sm); background: var(--surface); border: 1px solid var(--border); width: 100%;
+  color: var(--success); }
+.hk-pill .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--success); }
+
+/* ---------------------------------------------------------------- section header (D-78) and controls */
+.view-toolbar { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: var(--toolbar-h);
+  padding: 0 var(--sp-3); border-bottom: 1px solid var(--border); }
+.view-toolbar .spacer { flex: 1; }
+.view-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); margin-right: var(--sp-1); }
+.search-field { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; width: 220px; flex: none;
+  border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--border); min-width: 0; }
+.search-field svg { width: 12px; height: 12px; color: var(--text-tertiary); flex: none; }
+.search-field span { font-size: var(--fs-sm); color: var(--text-tertiary); }
+.popup-btn { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; flex: none;
+  border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface);
+  font-size: var(--fs-sm); color: var(--text-primary); white-space: nowrap; }
+.popup-btn:hover { background: var(--surface-hover); }
+.popup-btn svg { width: 9px; height: 9px; color: var(--text-tertiary); transform: rotate(90deg); }
+.popup-btn.is-set { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.popup-btn.is-set svg { color: var(--accent); }
+.count-label { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; }
+.alert-chip { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; flex: none;
+  border-radius: var(--r-full); background: var(--danger-soft); color: var(--danger); font-size: var(--fs-sm);
+  white-space: nowrap; }
+.alert-chip svg { width: 12px; height: 12px; }
+.btn { height: 28px; padding: 0 var(--sp-3); border-radius: var(--r-control); border: 1px solid var(--border);
+  background: var(--surface-raised); font-size: var(--fs-md); color: var(--text-primary); display: inline-flex;
+  align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none; }
+.btn:hover { background: var(--surface-hover); }
+.btn svg { width: 12px; height: 12px; }
+.btn.btn-block { width: 100%; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.btn-primary:hover { background: var(--accent); opacity: 0.9; }
+.btn-dense { height: 22px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+.text-btn { color: var(--accent); font-size: var(--fs-sm); padding: 2px 6px; border-radius: var(--r-control); }
+.text-btn:hover { background: var(--surface-hover); }
+.icon-btn { width: 24px; height: 24px; flex: none; display: grid; place-items: center;
+  border-radius: var(--r-control); color: var(--text-secondary); }
+.icon-btn svg { width: 13px; height: 13px; }
+.icon-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.icon-btn.is-hot { background: var(--surface-active); color: var(--text-primary); }
+
+/* ---------------------------------------------------------------- device table (grid rows) */
+.dt { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dt-head, .dt-row { display: grid; grid-template-columns: var(--cols); align-items: center; }
+.dt-head { flex: none; height: 28px; font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  color: var(--text-secondary); border-bottom: 1px solid var(--border); background: var(--surface); }
+.dt-head > div, .dt-row > div { padding: 0 var(--sp-3); min-width: 0; white-space: nowrap; }
+.dt.is-narrow .dt-head > div, .dt.is-narrow .dt-row > div { padding: 0 var(--sp-2); }
+.dt.is-narrow .dt-head > div:first-child, .dt.is-narrow .dt-row > div:first-child { padding-left: var(--sp-3); }
+.dt-head .sort { margin-left: 4px; font-size: 9px; opacity: 0.7; }
+.dt-head .th-help { font-weight: var(--fw-regular); color: var(--text-secondary); margin-left: 6px; }
+.dt-body { flex: 1; min-height: 0; overflow: hidden; }
+.dt-row { height: 32px; border-bottom: 1px solid var(--border); font-size: var(--fs-md); }
+.dt-row:hover, .dt-row.is-hover { background: var(--surface-hover); }
+.dt-row.is-selected { background: var(--accent-soft); }
+.dt-row.is-kbd { box-shadow: inset 0 0 0 1px var(--accent); }
+.c-name { display: flex; align-items: center; gap: var(--sp-2); }
+.c-name .ti { flex: none; width: 15px; height: 15px; color: var(--text-secondary); display: grid; place-items: center; }
+.c-name .ti svg { width: 15px; height: 15px; }
+.c-name .nm { overflow: hidden; text-overflow: ellipsis; }
+.c-dim { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; }
+.c-seen { color: var(--text-secondary); }
+.unr { display: inline-flex; align-items: center; gap: 5px; color: var(--danger); }
+.unr svg { width: 13px; height: 13px; flex: none; }
+.dash { color: var(--text-tertiary); }
+
+/* A reading: the capability's glyph and its value. Whole readings only; the rest fold into "+N". */
+.rds { display: flex; align-items: center; gap: 14px; overflow: hidden; }
+.rd { display: inline-flex; align-items: center; gap: 5px; flex: none; border-radius: var(--r-pill); }
+.rd svg { width: 13px; height: 13px; color: var(--text-secondary); flex: none; }
+.rd.is-on span { font-weight: var(--fw-medium); }
+.rd.is-off span { color: var(--text-secondary); }
+.rd .k { color: var(--text-secondary); }
+.rd.is-hot { background: var(--surface-active); box-shadow: 0 0 0 3px var(--surface-active); }
+.sw { width: 12px; height: 12px; border-radius: 3px; border: 1px solid var(--border-strong); flex: none; }
+.rd-count { color: var(--text-secondary); flex: none; }
+.rd-more { flex: none; font-size: var(--fs-sm); color: var(--text-secondary); padding: 1px 6px;
+  border-radius: var(--r-pill); background: var(--surface-hover); }
+.rd-more.is-hot { background: var(--surface-active); color: var(--text-primary); }
+/* Stale values step down to secondary, never tertiary: they are still text to be read (DESIGN §11 contrast). */
+.is-unreachable .rd span, .is-unreachable .rd .k, .is-unreachable .rd-count { color: var(--text-secondary); }
+.is-unreachable .rd svg { color: var(--text-tertiary); }
+.is-unreachable .rd span { font-weight: var(--fw-regular); }
+.is-other .c-name .nm, .is-other .rd span { color: var(--text-secondary); }
+.rd .mono { font-size: 11px; }
+
+/* "Other accessories": pinned to the end of the table, collapsed by default. */
+.dt-band { flex: none; border-top: 1px solid var(--border-strong); }
+.band-head { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: 0 var(--sp-3);
+  font-size: var(--fs-sm); background: var(--surface-hover); border-bottom: 1px solid var(--border); width: 100%; }
+.band-head .chev { width: 9px; height: 9px; color: var(--text-secondary); display: grid; }
+.band-head .chev svg { width: 9px; height: 9px; }
+.band-head[aria-expanded="true"] .chev { transform: rotate(90deg); }
+.band-head b { font-weight: var(--fw-semibold); white-space: nowrap; }
+.band-head .n { color: var(--text-tertiary); }
+.band-head .hint { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dt-band .dt-row:last-child { border-bottom: 0; }
+
+/* ---------------------------------------------------------------- popovers, tooltips, menus */
+.tip, .pop { position: absolute; background: var(--surface-raised); border: 1px solid var(--border);
+  box-shadow: var(--shadow-popover); z-index: var(--z-popover); }
+.tip { border-radius: var(--r-control); padding: 4px 8px; font-size: var(--fs-sm); white-space: nowrap; }
+.tip b { font-weight: var(--fw-semibold); }
+.tip .t2 { color: var(--text-secondary); }
+.pop { border-radius: var(--r-panel); padding: var(--sp-2); min-width: 220px; }
+.pop-row { display: flex; align-items: center; gap: var(--sp-2); height: 24px; font-size: var(--fs-sm); }
+.pop-row svg { width: 13px; height: 13px; color: var(--text-secondary); flex: none; }
+.pop-row .k { color: var(--text-secondary); flex: 1; }
+.menu { background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-panel);
+  box-shadow: var(--shadow-popover); padding: 4px; min-width: 250px; }
+.menu-item { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; border-radius: 4px;
+  font-size: var(--fs-sm); color: var(--text-primary); white-space: nowrap; }
+.menu-item.is-active { background: var(--accent); color: var(--text-on-accent); }
+.menu-item .kbd { margin-left: auto; padding-left: var(--sp-4); font-size: var(--fs-xs); color: var(--text-tertiary); }
+.menu-sep { height: 1px; background: var(--border); margin: 4px 2px; }
+
+/* ---------------------------------------------------------------- device detail panel */
+.detail-panel { position: absolute; top: 0; right: 0; bottom: 0; width: var(--detail-panel-w);
+  background: var(--surface-raised); border-left: 1px solid var(--border); box-shadow: var(--shadow-popover);
+  display: flex; flex-direction: column; z-index: var(--z-overlay); }
+.detail-panel.is-standalone { position: relative; height: 700px; border: 1px solid var(--border);
+  border-radius: var(--r-node); overflow: hidden; flex: none; }
+/* Proposed: the panel docks beside the table (which takes its narrow layout) instead of covering its columns. */
+.detail-panel.is-docked { position: relative; flex: none; box-shadow: none; }
+.dock { flex: 1; min-height: 0; display: flex; }
+.dock .dt { min-width: 0; }
+.detail-header { flex: none; display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-3);
+  border-bottom: 1px solid var(--border); }
+.detail-icon { width: 30px; height: 30px; border-radius: var(--r-control); display: grid; place-items: center;
+  background: color-mix(in srgb, var(--cat-device) 16%, transparent); color: var(--cat-device); flex: none; }
+.detail-icon.is-plain { background: var(--surface-hover); color: var(--text-secondary); }
+.detail-icon svg { width: 16px; height: 16px; }
+.detail-title { flex: 1; min-width: 0; }
+.detail-title h3 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.detail-title .sub { font-size: var(--fs-sm); color: var(--text-secondary); margin-top: 2px; }
+.detail-body { flex: 1; overflow: hidden; padding: var(--sp-3); }
+.detail-footer { flex: none; padding: var(--sp-3); border-top: 1px solid var(--border); }
+.info-note { display: flex; gap: var(--sp-2); padding: var(--sp-2); border-radius: var(--r-control);
+  background: var(--surface-hover); color: var(--text-secondary); font-size: var(--fs-sm); margin-bottom: var(--sp-4); }
+.info-note svg { width: 14px; height: 14px; flex: none; margin-top: 1px; }
+.cap-sec { margin-bottom: var(--sp-4); }
+.section-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em; margin: 0; display: flex; align-items: center; gap: 6px; }
+.section-title .n { color: var(--text-tertiary); font-weight: var(--fw-regular); }
+.section-title .chev svg { width: 9px; height: 9px; }
+.sec-help { font-size: var(--fs-sm); color: var(--text-secondary); margin: 2px 0 var(--sp-1); }
+.cap-row { display: grid; grid-template-columns: 16px 104px minmax(0, 1fr) 24px; column-gap: var(--sp-2);
+  row-gap: 2px; align-items: center; padding: 5px 0; min-height: 34px; border-bottom: 1px solid var(--border); }
+.cap-row:last-child { border-bottom: 0; }
+.cap-row.is-wide { grid-template-columns: 16px minmax(0, 1fr) 24px; }
+.cap-row.is-wide .cap-ic { grid-area: 1 / 1; }
+.cap-row.is-wide .cap-label { grid-area: 1 / 2; }
+.cap-row.is-wide .icon-btn { grid-area: 1 / 3; }
+.cap-row.is-wide .cap-ctl { grid-area: 2 / 2; }
+.cap-row.is-wide .cap-meta { grid-area: 3 / 2; }
+.cap-row.is-wide .cap-label .t { display: inline; margin-left: 6px; }
+.cap-ic { color: var(--text-secondary); display: grid; place-items: center; }
+.cap-ic svg { width: 14px; height: 14px; }
+.cap-label { font-size: var(--fs-sm); color: var(--text-secondary); min-width: 0; }
+.cap-label .t { color: var(--text-tertiary); font-size: var(--fs-xs); display: block; }
+.cap-label.is-name { font-size: var(--fs-md); color: var(--text-primary); }
+.cap-ctl { min-width: 0; display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-md); }
+.cap-meta { grid-column: 3; font-size: var(--fs-xs); color: var(--text-secondary); }
+.cap-meta.is-busy { color: var(--warning); }
+.cap-val { font-size: var(--fs-md); }
+.cap-val.mono { font-family: var(--font-mono); font-size: 11px; }
+.switch { position: relative; width: 34px; height: 20px; border-radius: var(--r-full); background: var(--border-strong);
+  flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--text-on-accent); box-shadow: var(--shadow-node); }
+.switch.is-on { background: var(--accent); }
+.switch.is-on::after { transform: translateX(14px); }
+input[type="range"] { accent-color: var(--accent); width: 100%; min-width: 0; margin: 0; }
+.slider-val { width: 48px; flex: none; text-align: right; font-size: var(--fs-sm); color: var(--text-secondary); }
+.hsb-swatch { width: 34px; height: 34px; border-radius: var(--r-control); border: 1px solid var(--border); flex: none; }
+.hsb-control { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.hsb-row { display: flex; align-items: center; gap: 6px; }
+.hsb-row span { width: 10px; font-size: var(--fs-xs); color: var(--text-tertiary); flex: none; }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; }
+.segmented span { padding: 3px 10px; font-size: var(--fs-sm); border-right: 1px solid var(--border); }
+.segmented span:last-child { border-right: 0; }
+.segmented .is-active { background: var(--accent-soft); color: var(--accent); }
+.use-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 28px; font-size: var(--fs-md);
+  border-bottom: 1px solid var(--border); }
+.use-row:last-child { border-bottom: 0; }
+.use-row .fn { white-space: nowrap; }
+.use-row .what { color: var(--text-secondary); font-size: var(--fs-sm); margin-left: auto; white-space: nowrap; }
+.use-row.is-disabled .fn { color: var(--text-secondary); }
+.id-row { display: flex; align-items: center; gap: 6px; }
+.id-row .mono { flex: 1; min-width: 0; font-size: 11px; color: var(--text-secondary); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.empty-line { font-size: var(--fs-sm); color: var(--text-tertiary); padding: 4px 0; }
+
+/* ---------------------------------------------------------------- option B: rooms board */
+.bd-super { display: grid; grid-template-columns: var(--cols); height: 22px; align-items: end; flex: none;
+  font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-tertiary); text-transform: uppercase;
+  letter-spacing: 0.04em; }
+.bd-super > div { padding: 0 var(--sp-3); }
+.bd-super .grp { border-bottom: 1px solid var(--border-strong); margin: 0 var(--sp-1); padding: 0 var(--sp-2) 3px; }
+.bd-group { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: 0 var(--sp-3);
+  background: var(--surface-sunken); border-bottom: 1px solid var(--border); font-size: var(--fs-sm); }
+.bd-group .chev { display: grid; color: var(--text-secondary); }
+.bd-group .chev svg { width: 9px; height: 9px; }
+.bd-group.is-open .chev { transform: rotate(90deg); }
+.bd-group b { font-weight: var(--fw-semibold); font-size: var(--fs-md); }
+.bd-group .n { color: var(--text-secondary); }
+.bd-group .flag { margin-left: auto; color: var(--text-secondary); }
+.bd-cell { overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.bd-cell.is-set-edge { border-left: 1px solid var(--border); height: 100%; }
+.bd-cell svg { width: 13px; height: 13px; color: var(--text-secondary); flex: none; }
+.bd-cell .k { color: var(--text-secondary); }
+.bd-cell .ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bd-cell.is-off { color: var(--text-secondary); }
+.bd-cell.is-on { font-weight: var(--fw-medium); }
+.is-unreachable .bd-cell { color: var(--text-secondary); font-weight: var(--fw-regular); }
+
+/* ---------------------------------------------------------------- option C: two panes */
+.tp { flex: 1; min-height: 0; display: flex; }
+.tp-list { width: 320px; flex: none; border-right: 1px solid var(--border); display: flex; flex-direction: column;
+  min-height: 0; }
+.tp-tools { flex: none; padding: var(--sp-2) var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2);
+  border-bottom: 1px solid var(--border); }
+.tp-tools .search-field { width: 100%; }
+.tp-tools .r { display: flex; align-items: center; gap: var(--sp-2); }
+.tp-rows { flex: 1; overflow: hidden; }
+.tp-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: var(--sp-2); align-items: center;
+  height: 46px; padding: 0 var(--sp-3); border-bottom: 1px solid var(--border); }
+.tp-row:hover { background: var(--surface-hover); }
+.tp-row.is-selected { background: var(--accent-soft); }
+.tp-row .ti { color: var(--text-secondary); display: grid; }
+.tp-row .ti svg { width: 15px; height: 15px; }
+.tp-row .nm { font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-row .sm { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
+.tp-row .sm svg { width: 11px; height: 11px; flex: none; }
+.tp-row .sm.is-bad { color: var(--danger); }
+.tp-row .rm { font-size: var(--fs-xs); color: var(--text-tertiary); white-space: nowrap; }
+.tp-row.is-other .nm { color: var(--text-secondary); }
+.tp-row.is-other .sm { color: var(--text-tertiary); }
+.tp-pane { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tp-head { flex: none; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4);
+  border-bottom: 1px solid var(--border); }
+.tp-head h3 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.tp-head .sub { font-size: var(--fs-sm); color: var(--text-secondary); margin-top: 2px; }
+.tp-head .spacer { flex: 1; }
+.tp-body { flex: 1; overflow: hidden; padding: var(--sp-4); }
+.ct { border: 1px solid var(--border); border-radius: var(--r-panel); overflow: hidden; margin-bottom: var(--sp-5); }
+.ct-head, .ct-row { display: grid; grid-template-columns: 250px minmax(0, 1fr) 140px 90px 138px; align-items: center; }
+.ct-head { height: 28px; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  border-bottom: 1px solid var(--border); background: var(--surface-hover); }
+.ct-head > div, .ct-row > div { padding: 0 var(--sp-3); min-width: 0; }
+.ct-row { min-height: 48px; border-bottom: 1px solid var(--border); }
+.ct-row:last-child { border-bottom: 0; }
+.ct-cap { display: flex; align-items: center; gap: var(--sp-2); }
+.ct-cap svg { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
+.ct-cap .k { display: block; font-size: var(--fs-xs); color: var(--text-tertiary); }
+.ct-cap > div { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ct-now { display: flex; align-items: center; gap: var(--sp-2); white-space: nowrap; }
+.ct-dim { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; }
+.ct-group { padding: 6px var(--sp-3); font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  color: var(--text-secondary); background: var(--surface-sunken); border-bottom: 1px solid var(--border); }
+.ct-group span { font-weight: var(--fw-regular); }
+.tp-cols { display: grid; grid-template-columns: 1fr; gap: var(--sp-5); max-width: 560px; }
+
+/* ---------------------------------------------------------------- states board */
+.states { width: 1400px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-node);
+  padding: var(--sp-3) 0 var(--sp-4); }
+.state { position: relative; }
+.state .lbl { padding: var(--sp-4) var(--sp-4) 6px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.state .lbl:empty { padding: 0; }
+.state .lbl b { color: var(--text-primary); font-weight: var(--fw-semibold); margin-right: var(--sp-2); }
+.state .dt { width: 1160px; }
+.state .dt-row { border-top: 1px solid var(--border); }
+.state.has-pop { padding-bottom: 116px; }
+.state.has-tip { padding-bottom: 28px; }
+.cap-demo { display: flex; gap: var(--sp-4); align-items: flex-start; width: 760px; background: var(--surface-raised);
+  border: 1px solid var(--border); border-radius: var(--r-node); padding: var(--sp-3); }
+.cap-demo .cap-row { width: 356px; flex: none; border-bottom: 0; }
+.crop { width: 1160px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-node);
+  overflow: hidden; display: flex; flex-direction: column; }
+
+/* ---------------------------------------------------------------- written proposal */
+.doc { width: 1100px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-node);
+  padding: var(--sp-6) var(--sp-8); }
+.doc h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.doc h3 { margin: var(--sp-6) 0 var(--sp-2); font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.doc p { margin: 0 0 var(--sp-2); max-width: 860px; }
+.doc ol, .doc ul { margin: 0 0 var(--sp-2); padding-left: var(--sp-5); max-width: 860px; }
+.doc li { margin-bottom: var(--sp-1); }
+.doc table { border-collapse: collapse; width: 100%; margin: var(--sp-2) 0 var(--sp-3); }
+.doc th { text-align: left; font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  padding: 6px var(--sp-3) 6px 0; border-bottom: 1px solid var(--border-strong); vertical-align: bottom; }
+.doc td { padding: 6px var(--sp-3) 6px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+.doc td:first-child { white-space: nowrap; font-weight: var(--fw-medium); }
+.doc table.is-cost td:first-child { white-space: normal; width: 230px; }
+.doc table.is-cost td:last-child { white-space: nowrap; }
+.doc code { background: var(--code-bg); padding: 1px 4px; border-radius: var(--r-pill); font-size: 11px; }
+.doc .lede { font-size: var(--fs-lg); max-width: 860px; }
+.doc .muted { color: var(--text-secondary); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Device capabilities: three options</h1>
+      <p>Mockup 05, a sibling of 04. The windows are static pictures of states drawn from one device list modelled on
+        the owner's Home (67 devices). Hover works; clicks do nothing. The recommendation and the cost are at the end.</p>
+    </div>
+    <div class="spacer"></div>
+    <nav class="page-nav" aria-label="On this page">
+      <a href="#today">Today</a><a href="#option-a">A · Readings table</a><a href="#option-b">B · Rooms board</a>
+      <a href="#option-c">C · Two panes</a><a href="#recommended">A in detail</a><a href="#proposal">Proposal</a>
+      <button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button>
+    </nav>
+  </header>
+
+  <section class="block" id="today">
+    <div class="opt-head">
+      <div class="eyebrow">Baseline</div>
+      <h2>Today, after D-78 and D-79</h2>
+      <p>Chips no longer truncate, but the screen still splits one fact in two: the capability's name sits in one column
+        and one of the device's values in another, so "28%" does not say it is the battery. Hubs with nothing standard
+        lead the list, the orange chip reads as a fault, and nothing says which capabilities a Flow can set.</p>
+    </div>
+    <div id="todayCrop"></div>
+  </section>
+
+  <section class="block" id="option-a">
+    <div class="opt-head">
+      <div class="eyebrow">Option A <span class="badge">Recommended</span></div>
+      <h2>Readings table</h2>
+      <p>Keep the table. Every capability becomes a reading (its glyph and its live value), placed in one of two
+        columns named for what a Flow can do with it: Controls can be set, Readings can only be watched. Capabilities,
+        Last value and the Reachable dot fold into these and into Last seen. Accessories Sereno does not recognise
+        collect in a group pinned to the end.</p>
+    </div>
+    <div id="frameA"></div>
+    <div class="answers" id="answersA"></div>
+  </section>
+
+  <section class="block" id="option-b">
+    <div class="opt-head">
+      <div class="eyebrow">Option B</div>
+      <h2>Rooms board</h2>
+      <p>Group by room, one line per device, and give the common capabilities fixed columns so values line up down the
+        page: a status board of the Home. The column header names the capability, so cells are bare values.</p>
+    </div>
+    <div id="frameB"></div>
+    <div class="answers" id="answersB"></div>
+  </section>
+
+  <section class="block" id="option-c">
+    <div class="opt-head">
+      <div class="eyebrow">Option C</div>
+      <h2>Two panes</h2>
+      <p>A minimal list on the left (name, room, one line of state) and a permanent detail pane on the right where each
+        capability is a row with its control or value, its last change, the Flows that use it and a "Use in a Flow"
+        button.</p>
+    </div>
+    <div id="frameC"></div>
+    <div class="answers" id="answersC"></div>
+  </section>
+
+  <section class="block" id="recommended">
+    <div class="opt-head">
+      <div class="eyebrow">Option A in detail</div>
+      <h2>Narrow window, detail panel, states</h2>
+      <p>The remaining states of the recommended option.</p>
+    </div>
+    <div class="sub-head"><h3>Narrow window (1 000 pt)</h3>
+      <p>Type leaves as a column (the glyph before the name and the Type filter stay). Readings fold to "+N" a whole
+        reading at a time; nothing is cut mid-word. The count gives way to the unreachable chip.</p></div>
+    <div id="frameNarrow"></div>
+    <div class="sub-head"><h3>Detail panel: a light, and a hub with nothing standard</h3>
+      <p>The panel keeps its width (380 pt, resizable) and now docks beside the table instead of covering its last
+        columns; the table takes its narrow layout. Its rows are regrouped the way the table is: Controls, Readings,
+        Other characteristics, then where the device is used. Writes still happen only here, on an explicit control,
+        with the Verifying state.</p></div>
+    <div id="frameDetail"></div>
+    <div class="side-by-side" style="margin-top: var(--sp-6);" id="panels"></div>
+    <div class="sub-head"><h3>Row and reading states</h3>
+      <p>Hover, selection and keyboard focus reuse the table states of mockup 04. Two additions: a reading under the
+        pointer names itself, and "+N" opens the rest.</p></div>
+    <div id="statesBoard"></div>
+    <div class="sub-head"><h3>Filter by capability</h3>
+      <p>A third filter beside Room and Type. While it is set, that capability's reading leads its cell and the column
+        sorts by its value, so "which batteries are low" is one click at 150 devices.</p></div>
+    <div id="filterCrop"></div>
+  </section>
+
+  <section class="block" id="proposal">
+    <div class="doc" id="doc">
+      <h2>Proposal</h2>
+      <p class="lede">Build option A: keep the Devices table, turn every capability into a reading, and split the
+        readings by what a Flow can do with them.</p>
+
+      <h3>Why A</h3>
+      <ol>
+        <li><b>It shows the fact people come for.</b> The question at this screen is “what is this device reporting,
+          and can I use it?”. Today the capability’s name is in one column and a single value, chosen by a priority
+          list, is in another. A puts every value beside its capability, so “Last value” stops being a guess and
+          “28%” is visibly the battery.</li>
+        <li><b>Controls and Readings are the Flow’s own distinction.</b> A capability shown here is the thing picked
+          later in a Flow. A Device Action can set six of them (D-31); a Device Event can watch all of them. Two
+          headed columns say so without a colour, a border style or a legend.</li>
+        <li><b>It stays the list page the other sections use.</b> Sort, search, filters, one row per device, about 21
+          rows a screen. That is what keeps 67 devices workable and will keep 150 workable. B gives up sorting; C
+          gives up comparing.</li>
+        <li><b>Nothing new can write to a device.</b> The table is read-only. The switch, slider and segmented control
+          stay in the detail panel with the Verifying state, where PRD §11.9 and §7.2 A2 put them.</li>
+        <li><b>The noise moves aside without being hidden.</b> The three “Aqara Hub” rows no longer lead the list and
+          are no longer orange, yet they are one click away, found by search and usable in a Flow (PRD §12: nothing
+          is inaccessible).</li>
+      </ol>
+      <p>C’s best idea, a row per capability that says what can be done with it, is taken into A’s detail panel. B’s
+        best idea, values that line up down the page, is covered by the Capability filter, which lines up one
+        capability on demand.</p>
+
+      <h3>Trade-offs</h3>
+      <table>
+        <thead><tr><th>Option</th><th>Best at</th><th>Weakest at</th><th>Change to the app</th><th>Risk</th></tr></thead>
+        <tbody>
+          <tr><td>A · Readings table</td><td>Reading state across many devices; telling what can be set from what can
+            only be watched</td><td>Rooms are a column, not a grouping; the glyphs of the rarer capabilities have to
+            be learned (the name is in the tooltip and the spoken label)</td><td>Table columns and panel sections; no
+            model change</td><td>Low</td></tr>
+          <tr><td>B · Rooms board</td><td>Scanning one room; comparing one capability down a column</td><td>Irregular
+            devices: twenty capabilities do not fit eight columns, so the long tail lands in “More”; hubs become
+            empty rows; needs about 1 150 pt of width</td><td>A new grouped grid; sorting across the Home is lost</td>
+            <td>Medium: a second kind of list page to maintain</td></tr>
+          <tr><td>C · Two panes</td><td>One device in depth; room for last change, usage and actions on every
+            capability</td><td>Overview: one line of state per device, no sorting, no comparing; needs about
+            1 100 pt</td><td>List and pane rebuilt; “click → detail” in PRD §11.9 becomes a permanent pane</td>
+            <td>Medium to high</td></tr>
+        </tbody>
+      </table>
+
+      <h3>What it costs to build</h3>
+      <p>Everything is in <code>Packages/FlowUI/Sources/FlowUI/Devices/</code> unless noted. No change to
+        <code>Device</code>, <code>Capability</code> or the HomeKit mapping, no new action type, no PRD §12 change.
+        About five orchestrated days in all; the first three rows (about two days) are the visible win on their own.</p>
+      <table class="is-cost">
+        <thead><tr><th>Piece</th><th>Existing views that change</th><th>Size</th></tr></thead>
+        <tbody>
+          <tr><td>Readings in the table</td><td><code>DevicesTable.swift</code> (columns; <code>CapabilityChips</code>
+            gives way to a readings view that keeps D-79’s fit-then-“+N” layout), <code>DeviceLabels.swift</code> (one
+            SF Symbol per standard capability), <code>DeviceTableListing.swift</code> (<code>DeviceSortColumn</code>:
+            controls and readings replace capabilities, reachable and lastValue)</td><td>1 day</td></tr>
+          <tr><td>Last seen with the unreachable state; the “N unreachable” chip</td><td><code>DevicesTable.swift</code>,
+            <code>DevicesView.swift</code>, <code>DevicesModel.swift</code></td><td>0.25 day</td></tr>
+          <tr><td>Other accessories group</td><td><code>DeviceTableListing.swift</code> (the split: type unknown and
+            nothing standard), <code>DevicesTable.swift</code> (a closing section; pinning it to the bottom edge is
+            optional polish), <code>DevicesModel.swift</code> (open or closed)</td><td>0.5 day</td></tr>
+          <tr><td>Capability filter</td><td><code>DeviceTableListing.swift</code> (<code>DeviceQuery</code> gains a
+            capability; sort by its value), <code>DevicesView.swift</code> (a third popup built from
+            <code>CapabilityPickerItems</code>)</td><td>0.5 day</td></tr>
+          <tr><td>Panel sections and the row menu</td><td><code>DevicesView.swift</code> (the panel sits beside the
+            table rather than in an overlay), <code>DeviceDetailPanel.swift</code>,
+            <code>DeviceControls.swift</code> (<code>CapabilityRow</code> gains the glyph and the menu; the controls
+            do not change). “Create Flow when … changes” needs nothing new:
+            <code>DeviceFlowDraft(device:capability:)</code> already takes the capability</td><td>0.75 day</td></tr>
+          <tr><td>“Changed … ago” per capability</td><td><code>DevicesModel.swift</code> and a FlowStore read of the
+            latest <code>device_state_log</code> row per capability. Shown only while the device event log is on and
+            the capability is not excluded; otherwise the line is absent</td><td>0.5 day</td></tr>
+          <tr><td>View history in Data; Leave out of the device event log</td><td>A route from Devices to Data ›
+            Device events with two filters set; a write to the existing <code>device_log.excluded_capabilities</code>
+            setting</td><td>0.5 day</td></tr>
+          <tr><td>Used in Flows</td><td><code>DevicesModel.swift</code>: read the Flows’ Device Event and Device
+            Action configs for this device. No such lookup exists yet</td><td>0.5 day</td></tr>
+          <tr><td>Documents and tests</td><td>DESIGN §10 (the Devices view paragraph), a DESIGN §13 row for the PRD
+            §11.9 column list, the rows below, <code>DeviceTableListing</code> tests, previews</td><td>0.5 day</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Decisions it needs</h3>
+      <p class="muted">Drafts only; <code>docs/DECISIONS.md</code> is not edited. The last row is D-79, so
+        these would take D-80 onward at merge.</p>
+      <table>
+        <tbody>
+          <tr><td>D-next-1</td><td>Devices table columns are Name (type glyph, then name) · Room · Type · Controls ·
+            Readings · Last seen. Every capability is a reading: its glyph and its value as
+            <code>CapabilityValueFormatter</code> writes it, with the name in the tooltip and the spoken label.
+            Controls holds the writable capabilities of D-31, Readings the rest, Battery last. Supersedes the
+            Capabilities, Reachable and Last value columns of §10 and the chips of D-79; the PRD §11.9 column list is
+            regrouped, not reduced (DESIGN §13).</td></tr>
+          <tr><td>D-next-2</td><td>A cell shows whole readings only: as many as fit, then “+N”, which lists every
+            reading with its name on hover or Space. Clicking a reading opens the detail panel on that capability.
+            The table never writes to a device.</td></tr>
+          <tr><td>D-next-3</td><td>Reachability is never a bare dot. A reachable row shows its last-seen time; an
+            unreachable row shows a warning glyph and “Unreachable · 2 d ago” in <code>danger</code>, with its last
+            known values in <code>textSecondary</code>. The header shows an “N unreachable” chip, which filters, only
+            while N is above zero. Below 1 100 pt the Type column leaves and the chip shortens to the glyph and N.</td></tr>
+          <tr><td>D-next-4</td><td>Characteristics with no standard capability are “other characteristics” in Devices,
+            in neutral text, never the <code>warning</code> chip “Unmapped”. HomeKit’s name is used when it gives one
+            (D-71) and reads “Name value”; the rest are counted (“+2 other”). A named one that does not fit is
+            counted too, never cut.</td></tr>
+          <tr><td>D-next-5</td><td>Accessories of type unknown with no standard capability are listed under “Other
+            accessories (N)”, a group that closes the table and is collapsed by default. Search and filters include
+            it and open it on a match.</td></tr>
+          <tr><td>D-next-6</td><td>The device detail panel docks beside the table instead of covering its columns
+            (the table takes its narrow layout), and groups its rows as Controls, Readings and Other
+            characteristics, each with one line saying what a Flow can do with them, then Used in Flows and Details
+            (device ID with copy). Each capability row ends in a menu: Create Flow when this changes…, View history
+            in Data, Leave out of the device event log, Copy slug (Copy characteristic ID on an other
+            characteristic). The row’s second line shows “Changed … ago” from the device event log, or the Verifying
+            state.</td></tr>
+          <tr><td>D-next-7</td><td>The Devices header gains a Capability filter after Type: the standard capabilities
+            present in the Home, then Other characteristics. While it is set, that capability’s reading leads its
+            cell and the column sorts by its value.</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Where PRD and DESIGN constrain it</h3>
+      <ul>
+        <li>PRD §11.9 lists the table as “name, room, type, capabilities, reachable, last value”. A keeps all six
+          pieces of information and regroups three of them. That deviates in letter, so it needs a DESIGN §13 row and
+          the owner’s yes; no PRD text has to change.</li>
+        <li>DESIGN §10 specifies capability chips and a <code>warning</code> chip “Unmapped”, and D-79 has just refined
+          them. A supersedes both.</li>
+        <li>PRD §11.9 puts manual control in the detail, “for testing”. A leaves it there. C’s “Use in a Flow” would
+          add a Device Action to an existing Flow from this screen, which is new behaviour.</li>
+        <li>PRD §12 keeps unmapped characteristics “so nothing is inaccessible”. A collapsed group honours that only
+          if search reaches it and one click opens it; D-next-5 requires both.</li>
+        <li>The copy says a Flow can “set” a capability or “start when it changes”. It does not say “read”: reading a
+          value on demand is ADR 0033 (Device Action get), still Proposed. If it is accepted, the section help gains
+          the word.</li>
+        <li>“Changed … ago” is not in the device model (<code>Device.lastSeen</code> is per device). It comes from the
+          device event log (ADR 0030), which can be off or exclude a capability.</li>
+        <li>Three words are in use for one thing: “Unmapped” in Devices, “Vendor” in the capability picker (D-43) and
+          “non-standard” in Settings (D-71). “Unmapped” also names an import’s unresolved device (D-46). See
+          question 2.</li>
+      </ul>
+
+      <h3>Open questions for the owner</h3>
+      <ol>
+        <li>Which option? <b>A</b> / B / C</li>
+        <li>One word for characteristics without a standard capability, used everywhere: <b>Other</b> / Vendor /
+          Unmapped</li>
+        <li>Hubs and other unrecognised accessories collapsed at the end of the list by default? <b>Yes</b> / No</li>
+        <li>Show “Changed … ago” per capability, knowing it disappears while the device event log is off?
+          <b>Yes</b> / No</li>
+        <li>“Used in Flows” in the panel with this work, or later? Now / <b>Later</b></li>
+      </ol>
+      <p class="muted">Bold is the answer this proposal assumes.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  /* Dark first (the brief); a stored choice from another mockup wins; ?theme=light|dark overrides for screenshots. */
+  try { if (!localStorage.getItem('sereno.theme')) Theme.set('dark', false); } catch (_) { Theme.set('dark', false); }
+  var forced = new URLSearchParams(location.search).get('theme');
+  if (forced === 'light' || forced === 'dark') Theme.set(forced, false);
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function svg(inner) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>'; }
+  var I = APP.ICONS;
+
+  /* ============================================================ glyphs (stand-ins for SF Symbols) */
+  var G = {
+    power: svg('<path d="M12 3v9"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/>'),
+    sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+    warmth: svg('<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none"/>'),
+    thermo: svg('<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>'),
+    drop: svg('<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/>'),
+    waves: svg('<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/>'),
+    contact: svg('<rect x="4" y="5" width="8" height="14" rx="1.5"/><rect x="15" y="8" width="5" height="8" rx="1.5"/>'),
+    person: svg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>'),
+    lock: svg('<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
+    garage: svg('<path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8M7 17h10"/>'),
+    plug: svg('<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>'),
+    wind: svg('<path d="M3 8h10a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h7"/>'),
+    cloud: svg('<path d="M7 18a4 4 0 0 1-.5-8 5.5 5.5 0 0 1 10.6-1.3A4.5 4.5 0 0 1 17 18z"/>'),
+    horizon: svg('<path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 6v3M5.6 9.6l2 2M18.4 9.6l-2 2"/>'),
+    leak: svg('<path d="M12 3s5 5.5 5 9.5a5 5 0 0 1-10 0C7 8.5 12 3 12 3z"/><path d="M5 21h14"/>'),
+    flame: svg('<path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-6 1-9z"/>'),
+    button: svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'),
+    cube: svg('<path d="M12 3 4 7.5v9L12 21l8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>'),
+    fan: svg('<circle cx="12" cy="12" r="2"/><path d="M12 10c-1-4 0-7 2-7s3 3 1 6M14 12c4-1 7 0 7 2s-3 3-6 1M12 14c1 4 0 7-2 7s-3-3-1-6M10 12c-4 1-7 0-7-2s3-3 6-1"/>'),
+    blinds: svg('<path d="M4 4h16M6 4v14h12V4M6 9h12M6 13h12M12 18v3"/>'),
+    dash: svg('<rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/>'),
+    warn: svg('<path d="M12 4 2.5 20h19z"/><path d="M12 10v4M12 17h.01"/>'),
+    info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'),
+    more: svg('<circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/>'),
+    copy: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>'),
+    bulb: I.device_action
+  };
+  function battery(level) {
+    var w = Math.max(1.5, Math.round(level / 100 * 12));
+    return svg('<rect x="2" y="8" width="17" height="8" rx="2"/><path d="M22 11v2"/><rect x="4.5" y="10.5" width="' + w + '" height="3" rx="0.5" fill="currentColor" stroke="none"/>');
+  }
+  var TYPE_ICON = { light: G.bulb, sensor: G.waves, outlet: G.plug, lock: G.lock, fan: G.fan, button: G.button,
+    garage_door: G.garage, window_covering: G.blinds, unknown: G.cube };
+
+  /* ============================================================ capabilities (names D-43, values D-44, writable D-31) */
+  var STD = ['on_off', 'brightness', 'color_temperature', 'color_hsb', 'temperature', 'humidity', 'motion', 'contact',
+    'occupancy', 'lock', 'target_position', 'current_position', 'battery', 'power_state', 'air_quality', 'co2',
+    'light_level', 'leak', 'smoke', 'button'];
+  var CAP = {
+    on_off: { name: 'On / off', icon: G.power, set: true, bool: ['On', 'Off'] },
+    brightness: { name: 'Brightness', icon: G.sun, set: true, unit: '%' },
+    color_temperature: { name: 'Color temperature', icon: G.warmth, set: true, unit: ' K' },
+    color_hsb: { name: 'Color', icon: G.warmth, set: true },
+    temperature: { name: 'Temperature', icon: G.thermo, unit: ' °C' },
+    humidity: { name: 'Humidity', icon: G.drop, unit: '%' },
+    motion: { name: 'Motion', icon: G.waves, bool: ['Motion', 'Clear'] },
+    contact: { name: 'Contact', icon: G.contact },
+    occupancy: { name: 'Occupancy', icon: G.person, bool: ['Occupied', 'Vacant'] },
+    lock: { name: 'Lock', icon: G.lock, set: true },
+    target_position: { name: 'Target position', icon: G.garage, set: true },
+    current_position: { name: 'Current position', icon: G.garage },
+    battery: { name: 'Battery', icon: null, unit: '%' },
+    power_state: { name: 'Power state', icon: G.plug },
+    air_quality: { name: 'Air quality', icon: G.wind },
+    co2: { name: 'CO₂', icon: G.cloud, unit: ' ppm' },
+    light_level: { name: 'Light level', icon: G.horizon, unit: ' lux' },
+    leak: { name: 'Leak', icon: G.leak, bool: ['Leak', 'Dry'] },
+    smoke: { name: 'Smoke', icon: G.flame, bool: ['Smoke', 'Clear'] },
+    button: { name: 'Button', icon: G.button }
+  };
+  function cap1(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  /* Mirrors CapabilityValueFormatter: "On", "72%", "21.3 °C", "Secured", "H 30 · S 20 · B 100", "—". */
+  function fmt(c, v) {
+    var m = CAP[c];
+    if (v === null || v === undefined) return '—';
+    if (m.bool) return v ? m.bool[0] : m.bool[1];
+    if (c === 'color_hsb') return 'H ' + v.h + ' · S ' + v.s + ' · B ' + v.b;
+    if (typeof v === 'number') return (Math.round(v * 10) / 10) + m.unit;
+    return cap1(String(v));
+  }
+  function hsl(v) {
+    var s = v.s / 100, b = v.b / 100, l = b * (1 - s / 2);
+    var sl = (l === 0 || l === 1) ? 0 : (b - l) / Math.min(l, 1 - l);
+    return 'hsl(' + v.h + ' ' + Math.round(sl * 100) + '% ' + Math.round(l * 100) + '%)';
+  }
+  function capIcon(c, v) { return c === 'battery' ? battery(typeof v === 'number' ? v : 0) : CAP[c].icon; }
+
+  /* ============================================================ the Home (a visible slice of 67 devices) */
+  function o(name, value, type) { return { name: name, value: value, type: type }; }
+  function d(name, room, type, state, seen, others, reachable) {
+    return { name: name, room: room, type: type, state: state, seen: seen, others: others || [], reachable: reachable !== false };
+  }
+  var DEV = [
+    d('Back Door', 'Kitchen', 'lock', { lock: 'secured', battery: 28 }, '10 min ago'),
+    d('Back Door', 'Kitchen', 'sensor', { contact: 'closed', battery: 91 }, '10 min ago'),
+    d('Basement Leak', 'Basement', 'sensor', { leak: false, battery: 64 }, '3 h ago'),
+    d('Bathroom Climate', 'Bathroom', 'sensor', { temperature: 21.3, humidity: 48, battery: 92 }, '4 min ago'),
+    d('Bedroom Blinds', 'Bedroom', 'window_covering', {}, '1 h ago', [o('Current Position', '100', 'Apple characteristic 6D'), o('Target Position', '100', 'Apple characteristic 7C'), o('Position State', '2', 'Apple characteristic 72')]),
+    d('Button', 'Bedroom', 'button', { button: null, battery: 100 }, '—'),
+    d('Button', 'Office', 'button', { button: 'single press', battery: 45 }, '2 h ago'),
+    d('Ceiling Fan', 'Bedroom', 'fan', { on_off: false }, '10 min ago', [o('Rotation Speed', '0', 'Apple characteristic 29')]),
+    d('Ceiling Fan', 'Living Room', 'fan', { on_off: true }, 'just now', [o('Rotation Speed', '66', 'Apple characteristic 29')]),
+    d('Ceiling Fan', 'Office', 'fan', { on_off: false }, '2 d ago', [o('Rotation Speed', '33', 'Apple characteristic 29')], false),
+    d('Desk Lamp', 'Office', 'light', { on_off: true, brightness: 40 }, '25 min ago'),
+    d('Dining Lights', 'Dining Room', 'light', { on_off: true, brightness: 75, color_temperature: 2700, color_hsb: { h: 30, s: 20, b: 100 } }, 'just now', [o(null, '0', 'Vendor characteristic 1B1515F2')]),
+    d('Entry Motion', 'Entry', 'sensor', { motion: false, light_level: 12.5, battery: 55 }, '10 min ago'),
+    d('Front Door', 'Entry', 'lock', { lock: 'secured', battery: 64 }, '1 h ago'),
+    d('Garage Door', 'Garage', 'garage_door', { target_position: 'closed', current_position: 'closed' }, '5 h ago', [o('Obstruction Detected', 'false', 'Apple characteristic 24')]),
+    d('Kitchen Lights', 'Kitchen', 'light', { on_off: false, brightness: 0 }, '8 h ago'),
+    d('Living Room Lamp', 'Living Room', 'light', { on_off: true, brightness: 60, color_temperature: 2700 }, '10 min ago'),
+    d('Office Air Monitor', 'Office', 'sensor', { temperature: 22.8, humidity: 41, air_quality: 'good', co2: 612 }, '1 min ago'),
+    d('Patio Lights', 'Patio', 'light', { on_off: false, brightness: 0 }, '6 h ago'),
+    d('TV Plug', 'Living Room', 'outlet', { on_off: true, power_state: 'on' }, '10 min ago'),
+    d('Utility Leak', 'Basement', 'sensor', { leak: false, battery: 83 }, '3 h ago'),
+    d('Window Sensor', 'Bathroom', 'sensor', { contact: 'open', battery: 58 }, '20 min ago')
+  ];
+  /* Type "unknown" and nothing standard: three services of one Aqara hub (real last values 3,
+     lumi.gateway.agl001, aiot-coap-usa.aqara.com). HomeKit names two of them; names are never invented (D-71). */
+  var HUBS = [
+    d('Aqara Hub', 'Living Room', 'unknown', {}, '10 min ago', [o('Security System Current State', '3', 'Apple characteristic 66'), o('Security System Target State', '3', 'Apple characteristic 67')]),
+    d('Aqara Hub', 'Living Room', 'unknown', {}, '10 min ago', [o(null, 'lumi.gateway.agl001', 'Vendor characteristic 9715BF53'), o('Volume', '40', 'Apple characteristic 119'), o(null, '1', 'Vendor characteristic 7D943F6A')]),
+    d('Aqara Hub', 'Living Room', 'unknown', {}, '—', [o(null, 'aiot-coap-usa.aqara.com', 'Vendor characteristic 96BF5F20'), o(null, '0', 'Vendor characteristic 4A1C02E8')])
+  ];
+  HUBS.forEach(function (h) { h.other = true; });
+  var TOTAL = 67, OTHER_N = 9, UNREACHABLE_N = 2;
+
+  function typeName(t) { return t === 'unknown' ? 'Unknown' : cap1(t.replace(/_/g, ' ')); }
+  /* Capability.standard order, except Battery, which always closes the Readings (housekeeping, not the point). */
+  function capsOf(dev, settable) {
+    var list = STD.filter(function (c) { return (c in dev.state) && !!CAP[c].set === settable; });
+    return list.sort(function (a, b) { return (a === 'battery') - (b === 'battery'); });
+  }
+  function byName(name, room) { return DEV.filter(function (x) { return x.name === name && (!room || x.room === room); })[0]; }
+
+  /* ============================================================ shell */
+  function sidebar() {
+    var nav = [['Dashboards', G.dash], ['Flows', I.flow], ['Devices', I.device, true], ['Data', I.data], ['Credentials', G.lock], ['Runs', I.run]];
+    var times = { running: 'Running…', success: '42 min ago', never: 'Never run', error: '2 d ago' };
+    return '<nav class="sidebar" aria-label="Sections"><div class="nav-list">' +
+      nav.map(function (n) { return '<div class="nav-item' + (n[2] ? ' is-active' : '') + '">' + n[1] + '<span>' + n[0] + '</span></div>'; }).join('') +
+      '</div><div class="flow-list">' +
+      APP.FLOWS.map(function (f) {
+        var st = (f.last_run && f.last_run.status) || 'never';
+        return '<div class="flow-row' + (f.enabled ? '' : ' is-disabled') + '"><div class="flow-row-top"><span class="status-dot" data-status="' + st + '"></span><span class="flow-name">' + esc(f.name) + '</span><span class="flow-time">' + (times[st] || '') + '</span></div>' +
+          '<div class="flow-tags">' + f.tags.map(function (t) { return '<span class="chip">' + esc(t) + '</span>'; }).join('') + '</div></div>';
+      }).join('') +
+      '</div><div class="sidebar-footer"><div class="nav-list"><div class="nav-item">' + I.settings + '<span>Settings</span></div></div>' +
+      '<div class="hk-pill"><span class="dot"></span><span>Connected · ' + TOTAL + ' devices</span></div></div></nav>';
+  }
+  function win(w, h, label, main) {
+    return '<div class="win" style="width:' + w + 'px;height:' + h + 'px" aria-label="' + esc(label) + '">' +
+      '<header class="toolbar"><span class="lights"><i></i><i></i><i></i></span><button class="toolbar-menu-btn"><span>Flows</span>' + I.chevron + '</button><div class="spacer"></div><button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button></header>' +
+      '<div class="body">' + sidebar() + '<main class="main">' + main + '</main></div></div>';
+  }
+  function popup(label, set) { return '<button class="popup-btn' + (set ? ' is-set' : '') + '"><span>' + label + '</span>' + I.chevron + '</button>'; }
+  /* The D-78 header: title · search · filters · count · Add device. `opts.capability` adds the proposed filter. */
+  function header(opts) {
+    opts = opts || {};
+    return '<div class="view-toolbar"><span class="view-title">Devices</span>' +
+      '<div class="search-field"' + (opts.searchW ? ' style="width:' + opts.searchW + 'px"' : '') + '>' + I.search + '<span>Search devices</span></div>' +
+      popup('All rooms') + popup('All types') +
+      (opts.capability === undefined ? '' : popup(opts.capability || 'All capabilities', !!opts.capability)) +
+      (opts.count ? '<span class="count-label">' + opts.count + '</span>' : '') +
+      (opts.unreachable ? '<button class="alert-chip" title="Show only unreachable devices">' + G.warn + UNREACHABLE_N + ' unreachable</button>' : '') +
+      '<div class="spacer"></div><button class="btn btn-primary">' + I.plus + 'Add device</button></div>';
+  }
+
+  /* ============================================================ option A: readings */
+  function reading(dev, c) {
+    var v = dev.state[c], m = CAP[c], t = fmt(c, v);
+    var tip = m.name + ' · ' + t + (m.set ? ' · A Flow can set it' : ' · Read only');
+    if (c === 'color_hsb') return '<span class="rd" data-cap="' + c + '" title="' + esc(tip) + '" role="img" aria-label="' + esc(m.name + ' ' + t) + '"><span class="sw" style="background:' + hsl(v) + '"></span></span>';
+    var cls = c === 'on_off' ? (v ? ' is-on' : ' is-off') : '';
+    return '<span class="rd' + cls + '" data-cap="' + c + '" title="' + esc(tip) + '">' + capIcon(c, v) + '<span>' + esc(t) + '</span></span>';
+  }
+  /* Other characteristics: HomeKit-named ones read "Name value"; unnamed ones are counted. */
+  function otherReadings(dev) {
+    var named = dev.others.filter(function (x) { return x.name; }), rest = dev.others.length - named.length;
+    var out = named.map(function (x) {
+      return '<span class="rd" title="' + esc(x.name + ' · ' + x.value + ' · ' + x.type + ' · Not a standard capability, shown as HomeKit sends it') + '" data-other="1"><span class="k">' + esc(x.name) + '</span><span>' + esc(x.value) + '</span></span>';
+    });
+    if (dev.other && !named.length) {
+      return ['<span class="rd" title="' + esc(dev.others.map(function (x) { return x.type + ' · ' + x.value; }).join('\n')) + '"><span class="k">' + rest + ' characteristics, not named by HomeKit</span></span>'];
+    }
+    if (rest > 0) out.push('<span class="rd-count" data-n="' + rest + '" title="' + rest + ' more characteristic' + (rest > 1 ? 's' : '') + ' without a standard capability">+' + rest + ' other</span>');
+    return out;
+  }
+  function seenCell(dev, short) {
+    if (!dev.reachable) return '<span class="unr">' + G.warn + 'Unreachable · ' + (short ? dev.seen.replace(' ago', '') : dev.seen) + '</span>';
+    return dev.seen === '—' ? '<span class="dash">—</span>' : esc(dev.seen);
+  }
+  function rowLabel(dev) {
+    var cs = capsOf(dev, true).map(function (c) { return CAP[c].name + ' ' + fmt(c, dev.state[c]); });
+    var rs = capsOf(dev, false).map(function (c) { return CAP[c].name + ' ' + fmt(c, dev.state[c]); });
+    return dev.name + ', ' + typeName(dev.type) + ', ' + dev.room + '. Controls: ' + (cs.join(', ') || 'none') + '. Readings: ' + (rs.join(', ') || 'none') + '. ' +
+      (dev.others.length ? dev.others.length + ' other characteristic' + (dev.others.length > 1 ? 's' : '') + '. ' : '') +
+      (dev.reachable ? 'Reachable' : 'Unreachable') + ', last seen ' + dev.seen + '.';
+  }
+  function rowA(dev, opts) {
+    opts = opts || {};
+    var controls = capsOf(dev, true).map(function (c) { return reading(dev, c); });
+    var reads = capsOf(dev, false);
+    if (opts.lead) reads.sort(function (a, b) { return (b === opts.lead) - (a === opts.lead); });
+    reads = reads.map(function (c) { return reading(dev, c); }).concat(otherReadings(dev));
+    var cls = 'dt-row' + (dev.reachable ? '' : ' is-unreachable') + (dev.other ? ' is-other' : '') + (opts.cls ? ' ' + opts.cls : '');
+    return '<div class="' + cls + '" role="row" tabindex="-1" aria-label="' + esc(rowLabel(dev)) + '">' +
+      '<div class="c-name"><span class="ti" title="' + typeName(dev.type) + '">' + TYPE_ICON[dev.type] + '</span><span class="nm">' + esc(dev.name) + '</span></div>' +
+      '<div class="c-dim">' + esc(dev.room) + '</div>' +
+      (opts.noType ? '' : '<div class="c-dim">' + (dev.other ? '<span class="dash">—</span>' : typeName(dev.type)) + '</div>') +
+      '<div class="rds" data-fit>' + (controls.join('') || '<span class="dash">—</span>') + '</div>' +
+      '<div class="rds" data-fit>' + (reads.join('') || '<span class="dash">—</span>') + '</div>' +
+      '<div class="c-seen">' + seenCell(dev, opts.noType) + '</div></div>';
+  }
+  var COLS_A = '212px 116px 128px 240px minmax(0, 1fr) 184px';
+  var COLS_A_NARROW = '172px 100px 184px minmax(0, 1fr) 148px';
+  function headA(narrow, sortReadings) {
+    return '<div class="dt-head" role="row"><div>Name' + (sortReadings ? '' : '<span class="sort">▲</span>') + '</div><div>Room</div>' + (narrow ? '' : '<div>Type</div>') +
+      '<div title="Capabilities a Flow can set">Controls' + (narrow ? '' : '<span class="th-help">a Flow can set</span>') + '</div>' +
+      '<div title="Capabilities a Flow can only watch">Readings' + (sortReadings ? '<span class="sort">▲</span>' : (narrow ? '' : '<span class="th-help">read only</span>')) + '</div><div>Last seen</div></div>';
+  }
+  function band(open, opts) {
+    return '<div class="dt-band"><button class="band-head" aria-expanded="' + open + '"><span class="chev">' + I.chevron + '</span><b>Other accessories</b><span class="n">' + OTHER_N + '</span>' +
+      '<span class="hint">HomeKit lists these, but they report nothing Sereno has a standard capability for. A Flow can still start when one changes.</span></button>' +
+      (open ? HUBS.map(function (h) { return rowA(h, opts); }).join('') : '') + '</div>';
+  }
+  function tableA(opts) {
+    opts = opts || {};
+    return '<div class="dt' + (opts.narrow ? ' is-narrow' : '') + '" role="table" aria-label="Devices" style="--cols:' + (opts.narrow ? COLS_A_NARROW : COLS_A) + '">' + headA(opts.narrow) +
+      '<div class="dt-body">' + DEV.map(function (x) { return rowA(x, { noType: opts.narrow, cls: x === opts.selected ? 'is-selected' : '' }); }).join('') + '</div>' +
+      band(opts.band, { noType: opts.narrow }) + '</div>';
+  }
+  /* As many whole readings as fit, then "+N" (the D-79 rule, applied to readings). */
+  function fit(root) {
+    $all('[data-fit]', root).forEach(function (cell) {
+      var kids = Array.prototype.slice.call(cell.children), hidden = 0, names = [], more = null, onlyOther = true;
+      while (cell.scrollWidth > cell.clientWidth && (kids.length > 1 || (kids.length === 1 && kids[0].dataset.other))) {
+        var last = kids.pop();
+        hidden += last.dataset.n ? +last.dataset.n : 1;
+        if (!last.dataset.n && !last.dataset.other) onlyOther = false;
+        names.unshift(last.title || last.textContent);
+        cell.removeChild(last);
+        if (!more) { more = document.createElement('span'); cell.appendChild(more); }
+        /* Standard readings folded: "+2". Only other characteristics folded: "+2 other" (or "2 other" alone). */
+        more.className = onlyOther ? 'rd-count' : 'rd-more';
+        more.textContent = (kids.length ? '+' : '') + hidden + (onlyOther ? ' other' : '');
+        more.title = names.join('\n');
+      }
+    });
+  }
+
+  $('#frameA').innerHTML = win(1400, 900, 'Option A, Devices at 1400 points',
+    header({ capability: '', count: TOTAL + ' devices', unreachable: true }) + tableA({ band: true }));
+
+  /* ============================================================ baseline: today's table (D-78 header, D-79 chips) */
+  (function () {
+    function chips(list, unmapped) {
+      var shown = list.slice(0, 3), extra = list.length - shown.length;
+      return shown.map(function (c) { return '<span class="chip">' + c + '</span>'; }).join('') +
+        (extra > 0 ? '<span class="chip">+' + extra + '</span>' : '') +
+        (unmapped ? '<span class="chip is-unmapped">Unmapped</span>' : '');
+    }
+    function dot(ok) { return '<span class="status-dot" data-status="' + (ok ? 'success' : 'error') + '" role="img" aria-label="' + (ok ? 'Reachable' : 'Unreachable') + '"></span>'; }
+    var rows = [
+      ['Aqara Hub', 'Living Room', 'Unknown', chips([], true), true, '3', '10 min ago'],
+      ['Aqara Hub', 'Living Room', 'Unknown', chips([], true), true, 'lumi.gateway.agl001', '10 min ago'],
+      ['Back Door', 'Kitchen', 'Lock', chips(['Lock', 'Battery']), true, 'Secured', '10 min ago'],
+      ['Back Door', 'Kitchen', 'Sensor', chips(['Contact', 'Battery']), true, 'Closed', '10 min ago'],
+      ['Ceiling Fan', 'Office', 'Fan', chips(['On / off'], true), false, 'Off', '2 d ago'],
+      ['Dining Lights', 'Dining Room', 'Light', chips(['On / off', 'Brightness', 'Color temperature', 'Color'], true), true, 'On · 75%', 'just now']
+    ];
+    $('#todayCrop').innerHTML = '<div class="crop">' + header({ count: TOTAL + ' devices' }) +
+      '<div class="dt" style="--cols: 200px 130px 100px 350px 90px 150px minmax(0, 1fr)"><div class="dt-head"><div>Name<span class="sort">▲</span></div><div>Room</div><div>Type</div><div>Capabilities</div><div>Reachable</div><div>Last value</div><div>Last seen</div></div>' +
+      rows.map(function (r) {
+        return '<div class="dt-row"><div>' + r[0] + '</div><div class="c-dim">' + r[1] + '</div><div class="c-dim">' + r[2] + '</div><div class="rds" style="gap:4px">' + r[3] + '</div><div>' + dot(r[4]) + '</div><div class="c-dim">' + r[5] + '</div><div class="c-dim">' + r[6] + '</div></div>';
+      }).join('') + '</div></div>';
+  })();
+
+  /* ============================================================ the four questions, per option */
+  function answers(id, a) {
+    var q = ['Unmapped characteristics', 'Read-only or controllable', 'From 5 to 150 devices', 'Keyboard and accessibility'];
+    $(id).innerHTML = a.map(function (t, i) { return '<div><h4>' + q[i] + '</h4><p>' + t + '</p></div>'; }).join('');
+  }
+  answers('#answersA', [
+    'Called “other characteristics” and set in neutral text, never orange: nothing is wrong with them. HomeKit’s own name is used where it gives one (“Rotation Speed 66”); the rest are counted (“+1 other”). Accessories of unknown type with nothing standard sit in “Other accessories”, collapsed by default and still found by search. In the panel each one can start a Flow, show its history, be left out of the device log, or have its ID copied.',
+    'Two columns with plain headers: Controls holds the six capabilities a Flow can set, Readings everything else. There is no colour or shape code to learn, and it is the same split the Device Action picker already applies.',
+    'One 32 pt row per device, about 21 a screen. Sort by any column; search; Room, Type and a new Capability filter; an “N unreachable” chip that appears only when there is something to report. With 5 devices it is a short plain table with no group and no chip.',
+    '↑ ↓ move, ↩ or Space opens the panel, ⎋ closes it and returns to the row, ⌘F searches; right-click gives Create Flow from this device…, View history and Copy ID. A row is read as one sentence: “Dining Lights, Light, Dining Room. Controls: On / off On, Brightness 75%… Reachable, last seen just now.” Unreachable is a glyph and the word, never a bare dot.'
+  ]);
+  answers('#answersB', [
+    'A “More” column at the end: HomeKit-named ones as text, the rest as “N other”. Hubs stay in their room as nearly empty rows, which is where this layout is weakest. The panel treats them as in option A.',
+    'A second header tier groups the columns: “A Flow can set” over Power, Level, Color and Lock / door; “Read only” over Climate, Sensing, Battery and More.',
+    'Rooms collapse to one line with a count and a flag. Inside a room, values line up for scanning. There is no sorting across the Home, 150 devices means a long page of groups, and ten columns cannot narrow gracefully. With 5 devices most of the grid is empty.',
+    '↑ ↓ move through rows and room headers, ← → collapse and expand a room, ↩ opens the panel. Cells are bare values, so the spoken row label has to carry every column name; empty cells are skipped.'
+  ]);
+  answers('#answersC', [
+    'In the list they are dimmed, with “No standard capabilities” as their one line. In the pane they form an “Other characteristics” group with the same row layout and the same “Use in a Flow” button.',
+    'A line under each capability name says “Can be set” or “Read only”. Rows that can be set carry a control; read-only rows carry a value.',
+    'The list shows about 17 devices a screen and one line of state each; there are no columns to sort or compare, so search and filters do all the work at 150. With 5 devices the pane keeps the screen from looking empty.',
+    '↑ ↓ change the device and the pane follows at once; ⇥ moves into the pane; ⎋ returns to the list. One device at a time suits VoiceOver; comparing devices is not possible.'
+  ]);
+
+  /* ============================================================ option B: rooms board */
+  (function () {
+    var COLS = '214px 64px 72px 112px 104px 128px 116px 70px minmax(0, 1fr) 128px';
+    var rooms = [['Basement', 4], ['Bathroom', 5], ['Bedroom', 3, true, ''], ['Dining Room', 1, true, '1 on'], ['Entry', 6], ['Garage', 3],
+      ['Kitchen', 3, true, ''], ['Living Room', 6, true, '3 on'], ['Office', 4, true, '1 on'], ['Patio', 5]];
+    function cell(html, cls) { return '<div class="bd-cell' + (cls ? ' ' + cls : '') + '">' + (html || '') + '</div>'; }
+    function val(dev, c) { return (c in dev.state) ? esc(fmt(c, dev.state[c])) : ''; }
+    function row(dev) {
+      var s = dev.state;
+      var colour = ('color_hsb' in s ? '<span class="sw" style="background:' + hsl(s.color_hsb) + '"></span>' : '') + val(dev, 'color_temperature');
+      var door = val(dev, 'lock') || val(dev, 'target_position');
+      var climate = [val(dev, 'temperature'), val(dev, 'humidity')].filter(Boolean).join(' · ');
+      var sense = ['motion', 'contact', 'occupancy', 'leak', 'smoke', 'current_position'].filter(function (c) { return c in s; })[0];
+      var more = ['power_state', 'air_quality', 'co2', 'light_level', 'button'].filter(function (c) { return c in s; }).map(function (c) { return val(dev, c); });
+      var named = dev.others.filter(function (x) { return x.name; }), rest = dev.others.length - named.length;
+      if (dev.other) { named = []; rest = dev.others.length; }
+      named.slice(0, 1).forEach(function (x) { more.push('<span class="k">' + esc(x.name) + '</span> ' + esc(x.value)); });
+      rest += Math.max(0, named.length - 1);
+      if (rest) more.push('<span class="k">' + rest + ' other</span>');
+      return '<div class="dt-row' + (dev.reachable ? '' : ' is-unreachable') + (dev.other ? ' is-other' : '') + '">' +
+        '<div class="c-name"><span class="ti">' + TYPE_ICON[dev.type] + '</span><span class="nm">' + esc(dev.name) + '</span></div>' +
+        cell(val(dev, 'on_off'), 'is-set-edge ' + (s.on_off ? 'is-on' : 'is-off')) + cell(val(dev, 'brightness')) + cell(colour) + cell(door) +
+        cell(climate, 'is-set-edge') + cell(sense ? CAP[sense].icon + esc(fmt(sense, s[sense])) : '') + cell(val(dev, 'battery')) + cell('<span class="ell" title="' + esc(dev.others.map(function (x) { return (x.name || x.type) + ' ' + x.value; }).join('\n')) + '">' + more.join(' · ') + '</span>') +
+        '<div class="c-seen">' + (dev.reachable ? (dev.seen === '—' ? '<span class="dash">—</span>' : dev.seen) : '<span class="unr" title="Last seen ' + dev.seen + '">' + G.warn + 'Unreachable</span>') + '</div></div>';
+    }
+    var all = DEV.concat(HUBS);
+    var body = rooms.map(function (r) {
+      var list = r[2] ? all.filter(function (x) { return x.room === r[0]; }) : [];
+      var bad = list.filter(function (x) { return !x.reachable; }).length;
+      return '<div class="bd-group' + (r[2] ? ' is-open' : '') + '"><span class="chev">' + I.chevron + '</span><b>' + r[0] + '</b><span class="n">' + r[1] + (r[1] === 1 ? ' device' : ' devices') + (r[3] ? ' · ' + r[3] : '') + '</span>' +
+        (bad ? '<span class="flag unr">' + G.warn + bad + ' unreachable</span>' : '') + '</div>' + list.map(row).join('');
+    }).join('');
+    $('#frameB').innerHTML = win(1400, 964, 'Option B, Devices at 1400 points',
+      header({ count: TOTAL + ' devices' }) +
+      '<div class="dt" style="--cols:' + COLS + '">' +
+      '<div class="bd-super"><div></div><div class="grp" style="grid-column: 2 / 6">A Flow can set</div><div class="grp" style="grid-column: 6 / 10">Read only</div><div></div></div>' +
+      '<div class="dt-head"><div>Device</div><div>Power</div><div>Level</div><div>Color</div><div>Lock / door</div><div>Climate</div><div>Sensing</div><div>Battery</div><div>More</div><div>Last seen</div></div>' +
+      '<div class="dt-body">' + body + '</div></div>');
+  })();
+
+  /* ============================================================ option C: two panes */
+  var LIGHT = byName('Dining Lights');
+  var DEVICE_ID = 'homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000011:00000043-0000-1000-8000-0026BB765291';
+  function range(min, max, value, label) { return '<input type="range" min="' + min + '" max="' + max + '" value="' + value + '" aria-label="' + label + '">'; }
+  (function () {
+    function summary(dev) {
+      if (!dev.reachable) return '<span class="sm is-bad">' + G.warn + 'Unreachable · ' + dev.seen + '</span>';
+      if (dev.other) return '<span class="sm">No standard capabilities</span>';
+      var parts = capsOf(dev, true).concat(capsOf(dev, false)).filter(function (c) { return c !== 'color_hsb'; }).map(function (c) { return fmt(c, dev.state[c]); });
+      dev.others.filter(function (x) { return x.name; }).forEach(function (x) { parts.push(x.name + ' ' + x.value); });
+      return '<span class="sm">' + esc(parts.slice(0, 3).join(' · ')) + '</span>';
+    }
+    var list = HUBS.concat(DEV).map(function (dev) {
+      return '<div class="tp-row' + (dev === LIGHT ? ' is-selected' : '') + (dev.other ? ' is-other' : '') + '"><span class="ti">' + TYPE_ICON[dev.type] + '</span>' +
+        '<div style="min-width:0"><div class="nm">' + esc(dev.name) + '</div>' + summary(dev) + '</div><span class="rm">' + esc(dev.room) + '</span></div>';
+    }).join('');
+    function crow(icon, name, kind, now, changed, used) {
+      return '<div class="ct-row"><div class="ct-cap">' + icon + '<div>' + name + '<span class="k">' + kind + '</span></div></div><div class="ct-now">' + now + '</div>' +
+        '<div class="ct-dim">' + changed + '</div><div class="ct-dim">' + used + '</div><div><button class="btn btn-dense">Use in a Flow' + I.chevron.replace('<svg', '<svg style="width:9px;height:9px;transform:rotate(90deg)"') + '</button></div></div>';
+    }
+    var s = LIGHT.state;
+    var pane = '<div class="tp-head"><div class="detail-icon">' + G.bulb + '</div><div><h3>Dining Lights</h3><div class="sub">Dining Room · Light · Reachable, last seen just now</div></div>' +
+      '<div class="spacer"></div><button class="btn">Create Flow from this device</button></div>' +
+      '<div class="tp-body"><div class="ct"><div class="ct-head"><div>Capability</div><div>Now</div><div>Last change</div><div>Used in</div><div></div></div>' +
+      crow(G.power, 'On / off', 'Can be set', '<button class="switch is-on" aria-label="On / off"></button><span>On</span>', '2 min ago', '2 Flows') +
+      crow(G.sun, 'Brightness', 'Can be set', range(0, 100, s.brightness, 'Brightness') + '<span class="slider-val">75%</span>', '2 min ago', '1 Flow') +
+      crow(G.warmth, 'Color temperature', 'Can be set', range(2000, 6500, s.color_temperature, 'Color temperature') + '<span class="slider-val">2700 K</span>', 'Yesterday', '<span class="dash">—</span>') +
+      crow('<span class="sw" style="background:' + hsl(s.color_hsb) + '"></span>', 'Color', 'Can be set', '<span>' + fmt('color_hsb', s.color_hsb) + '</span><button class="text-btn">Adjust…</button>', 'Yesterday', '<span class="dash">—</span>') +
+      '<div class="ct-group">Other characteristics <span>· 1 · not standard, shown as HomeKit sends it</span></div>' +
+      crow(G.cube, 'Vendor characteristic 1B1515F2', 'Read only', '<span class="cap-val mono">0</span>', 'No change recorded', '<span class="dash">—</span>') +
+      '</div><div class="tp-cols"><div><h4 class="section-title">Used in Flows <span class="n">2</span></h4>' + usedIn() + '</div>' +
+      '<div><h4 class="section-title">Details</h4><div class="id-row" style="margin-top:6px"><span class="mono">' + DEVICE_ID + '</span><button class="icon-btn" aria-label="Copy device ID">' + G.copy + '</button></div></div></div></div>';
+    $('#frameC').innerHTML = win(1400, 900, 'Option C, Devices at 1400 points',
+      header({ count: TOTAL + ' devices' }) + '<div class="tp"><div class="tp-list" role="listbox" aria-label="Devices"><div class="tp-rows">' + list + '</div></div><div class="tp-pane">' + pane + '</div></div>');
+  })();
+  function usedIn() {
+    return '<div class="use-row"><span class="status-dot" data-status="running"></span><span class="fn">Evening motion lights</span><span class="what">sets On / off and Brightness</span></div>' +
+      '<div class="use-row is-disabled"><span class="status-dot" data-status="error"></span><span class="fn">Away mode</span><span class="what">sets On / off · Flow is off</span></div>';
+  }
+
+  /* ============================================================ option A in detail */
+  $('#frameNarrow').innerHTML = win(1000, 640, 'Option A, Devices at 1000 points',
+    header({ capability: '', unreachable: true, searchW: 150 }) + tableA({ narrow: true, band: false }));
+  $('#frameNarrow .alert-chip').innerHTML = G.warn + UNREACHABLE_N;
+  $('#frameNarrow .alert-chip').setAttribute('aria-label', UNREACHABLE_N + ' unreachable');
+
+  /* One capability row of the panel: glyph, name, control or value, a "more" button, and a second line that
+     carries "Changed …" or the Verifying state. */
+  function capRow(icon, label, ctl, meta, opts) {
+    opts = opts || {};
+    return '<div class="cap-row' + (opts.wide ? ' is-wide' : '') + '"><span class="cap-ic">' + icon + '</span>' +
+      '<div class="cap-label' + (opts.wide ? ' is-name' : '') + '">' + label + (opts.sub ? '<span class="t">' + opts.sub + '</span>' : '') + '</div>' +
+      '<div class="cap-ctl">' + ctl + '</div>' +
+      '<button class="icon-btn' + (opts.hot ? ' is-hot' : '') + '" aria-label="More for ' + esc(opts.plain || label) + '" title="Use in a Flow, history, copy">' + G.more + '</button>' +
+      (meta ? '<div class="cap-meta' + (opts.busy ? ' is-busy' : '') + '">' + meta + '</div>' : '') + '</div>';
+  }
+  function sec(title, n, help, rows, collapsed) {
+    return '<section class="cap-sec"><h4 class="section-title">' + (collapsed === undefined ? '' : '<span class="chev"' + (collapsed ? '' : ' style="transform:rotate(90deg)"') + '>' + I.chevron + '</span>') +
+      title + (n ? ' <span class="n">' + n + '</span>' : '') + '</h4>' + (help ? '<div class="sec-help">' + help + '</div>' : '') + (rows || '') + '</section>';
+  }
+  function panelHead(icon, plain, name, line1, line2) {
+    return '<div class="detail-header"><div class="detail-icon' + (plain ? ' is-plain' : '') + '">' + icon + '</div><div class="detail-title"><h3>' + name + '</h3>' +
+      '<div class="sub">' + line1 + '</div><div class="sub">' + line2 + '</div></div><button class="icon-btn" aria-label="Close device panel">' + I.x + '</button></div>';
+  }
+  function idRow(id) { return '<div class="id-row"><span class="mono">' + id + '</span><button class="icon-btn" aria-label="Copy device ID">' + G.copy + '</button></div>'; }
+  function lightPanel(standalone) {
+    var s = LIGHT.state;
+    return '<aside class="detail-panel' + (standalone ? ' is-standalone' : ' is-docked') + '" aria-label="Dining Lights">' +
+      panelHead(G.bulb, false, 'Dining Lights', 'Dining Room · Light', 'Reachable · last seen just now') +
+      '<div class="detail-body">' +
+      sec('Controls', 4, 'A Flow can set these, and can start when they change.',
+        capRow(G.power, 'On / off', '<button class="switch is-on" aria-label="On / off"></button><span>On</span>', 'Changed 2 min ago') +
+        capRow(G.sun, 'Brightness', range(0, 100, s.brightness, 'Brightness') + '<span class="slider-val">75%</span>', 'Changed 2 min ago') +
+        capRow(G.warmth, 'Color temperature', range(2000, 6500, s.color_temperature, 'Color temperature') + '<span class="slider-val">2700 K</span>', 'Verifying…', { busy: true }) +
+        capRow('<span class="sw" style="background:' + hsl(s.color_hsb) + '"></span>', 'Color',
+          '<div class="hsb-control">' + [['H', 360, s.color_hsb.h], ['S', 100, s.color_hsb.s], ['B', 100, s.color_hsb.b]].map(function (c) {
+            return '<div class="hsb-row"><span>' + c[0] + '</span>' + range(0, c[1], c[2], c[0]) + '</div>'; }).join('') + '</div>', 'Changed yesterday')) +
+      sec('Other characteristics', 1, '', '', true) +
+      sec('Used in Flows', 2, '', usedIn()) +
+      sec('Details', 0, '', idRow(DEVICE_ID)) +
+      '</div><div class="detail-footer"><button class="btn btn-block">Create Flow from this device</button></div></aside>';
+  }
+  function hubPanel() {
+    var hub = HUBS[1];
+    var changed = ['No change recorded', 'Changed 3 d ago', 'No change recorded'];
+    return '<aside class="detail-panel is-standalone" aria-label="Aqara Hub">' +
+      panelHead(G.cube, true, 'Aqara Hub', 'Living Room · Unknown type', 'Reachable · last seen 10 min ago') +
+      '<div class="detail-body">' +
+      '<div class="info-note">' + G.info + '<span>HomeKit reports 3 characteristics here that Sereno has no standard capability for. They are shown exactly as HomeKit sends them. A Flow can start when one changes; Sereno cannot set them.</span></div>' +
+      sec('Other characteristics', 3, '', hub.others.map(function (x, i) {
+        return capRow(G.cube, x.name || x.type, '<span class="cap-val mono">' + esc(x.value) + '</span>', changed[i], { wide: true, sub: x.name ? x.type : '' });
+      }).join(''), false) +
+      sec('Used in Flows', 0, '', '<div class="empty-line">Not used in any Flow yet.</div>') +
+      sec('Details', 0, '', idRow('homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000031:9715BF53-AB63-4449-8DC7-2785D617390A') +
+        '<div style="margin-top: var(--sp-2)"><button class="text-btn" style="margin-left:-6px">Copy accessory details</button>' +
+        '<div class="sec-help">Types and names only, no values. Paste it into a request for a standard capability.</div></div>') +
+      '</div><div class="detail-footer"><button class="btn btn-block">Create Flow from this device</button></div></aside>';
+  }
+  $('#frameDetail').innerHTML = win(1400, 900, 'Option A with the detail panel open on a light',
+    header({ capability: '', count: TOTAL + ' devices', unreachable: true }) + '<div class="dock">' + tableA({ narrow: true, band: false, selected: LIGHT }) + lightPanel(false) + '</div>');
+
+  $('#panels').innerHTML = hubPanel() +
+    '<div><div class="cap-demo">' +
+    capRow(G.sun, 'Brightness', range(0, 100, 75, 'Brightness') + '<span class="slider-val">75%</span>', 'Changed 2 min ago', { hot: true }) +
+    '<div class="menu" role="menu" aria-label="Brightness"><div class="menu-item is-active" role="menuitem">Create Flow when Brightness changes…</div>' +
+    '<div class="menu-item" role="menuitem">View history in Data</div><div class="menu-sep"></div>' +
+    '<div class="menu-item" role="menuitem">Leave out of the device event log</div>' +
+    '<div class="menu-item" role="menuitem">Copy slug<span class="kbd mono">brightness</span></div></div></div>' +
+    '<p class="note" style="width:760px">Every capability row ends in the same button, always visible and reachable with ⇥. Its menu is where “what can I do with this” lives: start a Flow from it (the existing Create Flow sheet, opened on this capability), open its history in Data › Device events, leave it out of the device log, copy its slug. On an other characteristic the last item is “Copy characteristic ID”. The second line of a row shows “Changed 2 min ago”, or Verifying… / Verified / Not verified after a manual change, as today.</p>' +
+    '<p class="note" style="width:760px">The hub on the left is one of the three “Aqara Hub” rows. Nothing here is orange and nothing says “Unmapped”: the accessory works, Sereno just has no standard name for what it reports. HomeKit’s own name is used where there is one (“Volume”), with the short type under it; the others keep the D-71 fallback.</p></div>';
+
+  /* ---- row and reading states */
+  (function () {
+    function st(title, text, dev, cls, extra) {
+      return '<div class="state' + (extra ? ' ' + extra : '') + '" data-state="' + title + '"><div class="lbl"><b>' + title + '</b>' + text + '</div><div class="dt" style="--cols:' + COLS_A + '">' + rowA(dev, { cls: cls }) + '</div></div>';
+    }
+    $('#statesBoard').innerHTML = '<div class="states">' +
+      '<div class="state"><div class="lbl"></div><div class="dt" style="--cols:' + COLS_A + '">' + headA(false) + '</div></div>' +
+      st('Rest', 'Values in primary text, glyphs in secondary. “Off” is secondary, “On” medium weight.', LIGHT, '') +
+      st('Pointer over the row', 'surfaceHover, as every table.', byName('Living Room Lamp'), 'is-hover') +
+      st('Pointer over a reading', 'The reading names itself, says what a Flow can do with it and when it last changed. Click opens the panel on that capability.', LIGHT, 'is-hover', 'has-tip') +
+      st('Selected', 'accentSoft while the panel is open.', byName('Front Door'), 'is-selected') +
+      st('Keyboard focus', 'A 1 pt accent ring inside the row; ↩ opens the panel.', byName('Entry Motion'), 'is-kbd') +
+      st('“+N” opened', 'Hover or Space on “+N” lists every reading with its name.', byName('Office Air Monitor'), 'is-hover', 'has-pop') +
+      st('Unreachable', 'Last known values step down to secondary text; a warning glyph and the word in danger.', byName('Ceiling Fan', 'Office'), '') +
+      '</div>';
+  })();
+
+  /* ---- capability filter */
+  (function () {
+    var list = DEV.filter(function (x) { return 'battery' in x.state; }).sort(function (a, b) { return a.state.battery - b.state.battery; }).slice(0, 6);
+    $('#filterCrop').innerHTML = '<div class="crop">' + header({ capability: 'Battery', count: '31 of ' + TOTAL }) +
+      '<div class="dt" style="--cols:' + COLS_A + '">' + headA(false, true) + list.map(function (x) { return rowA(x, { lead: 'battery' }); }).join('') + '</div></div>';
+  })();
+
+  fit(document);
+
+  /* Anchored extras for the states board (after fit, so "+N" exists). */
+  (function () {
+    function anchor(state, sel, html, cls) {
+      var host = $('.state[data-state="' + state + '"]'), a = host && $(sel, host);
+      if (!a) return;
+      a.classList.add('is-hot');
+      var r = a.getBoundingClientRect(), h = host.getBoundingClientRect();
+      var el = document.createElement('div'); el.className = cls; el.innerHTML = html;
+      el.style.left = (r.left - h.left) + 'px'; el.style.top = (r.bottom - h.top + 6) + 'px';
+      host.appendChild(el);
+    }
+    anchor('Pointer over a reading', '.rd[data-cap="brightness"]', '<b>Brightness</b> 75% <span class="t2">· A Flow can set it · Changed 2 min ago</span>', 'tip');
+    var air = byName('Office Air Monitor');
+    anchor('“+N” opened', '.rd-more', capsOf(air, false).map(function (c) {
+      return '<div class="pop-row">' + capIcon(c, air.state[c]) + '<span class="k">' + CAP[c].name + '</span><span>' + esc(fmt(c, air.state[c])) + '</span></div>';
+    }).join(''), 'pop');
+  })();
+})();
+</script>
+</body>
+</html>
