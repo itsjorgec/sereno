@@ -1,9 +1,11 @@
-// DataSheets — the Data tab's sheets (DESIGN §10, §2.2 `sheet.w` 440 pt): Add table, Import preview, Rename,
+// DataSheets — the Data tab's sheets (DESIGN §10, §2.2 `sheet.w` 440 pt): Add table (by hand or from a CSV file,
+// D-74), Import preview, Rename,
 // Delete table / Delete rows confirmations, and the row-detail sheet (JSONViewer with Copy JSON).
 
 import FlowEngine
 import FlowStore
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct DataSheetView: View {
     @Bindable var model: DataModel
@@ -71,8 +73,11 @@ struct DataNewTableSheet: View {
     let model: DataModel
     @State private var name = ""
     @State private var columns: [DraftColumn] = []
+    @State private var csv = CSVImportModel()
+    @State private var pickingFile = false
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(ToastCenter.self) private var toasts: ToastCenter?
 
     struct DraftColumn: Identifiable, Hashable {
         let id = UUID()
@@ -93,17 +98,21 @@ struct DataNewTableSheet: View {
         return nil
     }
 
+    private var canCreate: Bool {
+        guard !name.isEmpty, nameProblem == nil else { return false }
+        switch csv.phase {
+        case .idle: return columns.allSatisfy { SQLIdentifier.isValid($0.name) }
+        case .loaded: return csv.canCreate
+        case .loading, .failed: return false
+        }
+    }
+
     var body: some View {
         DataSheetFrame(
-            title: "Add table", confirmTitle: "Create",
-            canConfirm: !name.isEmpty && nameProblem == nil && columns.allSatisfy { SQLIdentifier.isValid($0.name) }
+            title: "Add table", confirmTitle: "Create", canConfirm: canCreate,
+            width: DesignTokens.Metrics.sheetWidth * (csv.phase == .idle ? 1 : 2)
         ) {
-            do {
-                try await model.createTable(name, columns: columns.map { DeclaredColumn(name: $0.name, type: $0.type) })
-                dismiss()
-            } catch {
-                self.error = String(describing: error)
-            }
+            await create()
         } content: {
             LabeledRow("Name") {
                 TextField("readings", text: $name)
@@ -113,37 +122,215 @@ struct DataNewTableSheet: View {
             if let nameProblem {
                 FieldMessageText(text: nameProblem)
             }
-            DataPopoverTitle("Columns")
-            Text("Each column is computed from a key in data and indexed. json keeps a key nested; every key can be "
-                + "promoted later.")
-                .font(DesignTokens.Typography.subtitle)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-            ForEach($columns) { $column in
-                HStack(spacing: DesignTokens.Spacing.sp2) {
-                    TextField("column", text: $column.name)
-                        .textFieldStyle(.roundedBorder)
-                        .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
-                    PopupButton(
-                        selection: Binding(get: { column.type }, set: {
-                            if let type = $0 {
-                                column.type = type
-                            }
-                        }),
-                        items: ColumnType.allCases.map { PopupItem($0, title: $0.rawValue) },
-                        accessibilityLabel: "Type of \(column.name)"
-                    )
-                    .frame(width: DesignTokens.Metrics.rowHeight * 4)
-                    IconButton(systemImage: "minus.circle", label: "Remove \(column.name)", density: .dense) {
-                        columns.removeAll { $0.id == column.id }
-                    }
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                SecondaryButton(
+                    csv.phase == .idle ? "From CSV file…" : "Choose another file…",
+                    systemImage: "tablecells"
+                ) {
+                    pickingFile = true
+                }
+                .disabled(csv.isLoading)
+                if csv.phase != .idle, !csv.isLoading {
+                    TextButton("Remove file", systemImage: "xmark") { csv.reset() }
                 }
             }
-            TextButton("Add column", systemImage: "plus") { columns.append(DraftColumn()) }
+            switch csv.phase {
+            case .idle: manualColumns
+            case .loading: loading
+            case let .failed(message): FieldMessageText(
+                    text: "Could not read \(csv.fileName ?? "the file"): \(message)"
+                )
+            case .loaded: DataCSVDraft(csv: csv)
+            }
             if let error {
                 FieldMessageText(text: error)
             }
         }
+        .fileImporter(isPresented: $pickingFile, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
+            switch result {
+            case let .success(url): csv.load(url: url)
+            case let .failure(failure): error = "Could not open the file: \(failure.localizedDescription)"
+            }
+        }
+        .onChange(of: csv.phase) { previous, phase in
+            guard phase == .loaded, previous == .loading, let suggested = csv.suggestedTableName else { return }
+            if name.isEmpty || name == fileSuggestion {
+                name = suggested
+            }
+            fileSuggestion = suggested
+        }
+        .onDisappear { csv.cancel() }
+    }
+
+    /// The last name taken from a file, replaced again when another file is chosen unless the user edited it.
+    @State private var fileSuggestion: String?
+
+    private var loading: some View {
+        HStack(spacing: DesignTokens.Spacing.sp2) {
+            ProgressView().controlSize(.small)
+            Text("Reading \(csv.fileName ?? "the file")…")
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+            Spacer()
+            TextButton("Cancel") { csv.cancel() }
+        }
+    }
+
+    @ViewBuilder private var manualColumns: some View {
+        DataPopoverTitle("Columns")
+        Text("Each column is computed from a key in data and indexed. json keeps a key nested; every key can be "
+            + "promoted later.")
+            .font(DesignTokens.Typography.subtitle)
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+        ForEach($columns) { $column in
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                TextField("column", text: $column.name)
+                    .textFieldStyle(.roundedBorder)
+                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+                PopupButton(
+                    selection: Binding(get: { column.type }, set: {
+                        if let type = $0 {
+                            column.type = type
+                        }
+                    }),
+                    items: ColumnType.allCases.map { PopupItem($0, title: $0.rawValue) },
+                    accessibilityLabel: "Type of \(column.name)"
+                )
+                .frame(width: DesignTokens.Metrics.rowHeight * 4)
+                IconButton(systemImage: "minus.circle", label: "Remove \(column.name)", density: .dense) {
+                    columns.removeAll { $0.id == column.id }
+                }
+            }
+        }
+        TextButton("Add column", systemImage: "plus") { columns.append(DraftColumn()) }
+    }
+
+    private func create() async {
+        do {
+            if csv.isLoaded {
+                let count = try await csv.create(named: name, in: model)
+                dismiss()
+                toasts?.show("Added \(name) with \(count == 1 ? "1 row" : "\(DataFormat.count(count)) rows")")
+            } else {
+                try await model.createTable(name, columns: columns.map { DeclaredColumn(name: $0.name, type: $0.type) })
+                dismiss()
+            }
+        } catch {
+            self.error = String(describing: error)
+        }
+    }
+}
+
+/// The CSV half of Add table (D-74): row and column counts, the inferred columns with editable names and types,
+/// a 20-row preview and the cells that block Create.
+struct DataCSVDraft: View {
+    @Bindable var csv: CSVImportModel
+
+    var body: some View {
+        Text(csv.isValidating ? "\(csv.summary) · checking…" : csv.summary)
+            .font(DesignTokens.Typography.subtitle)
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
+        DataPopoverTitle("Columns")
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                ForEach($csv.columns) { $column in
+                    HStack(spacing: DesignTokens.Spacing.sp2) {
+                        TextField("column", text: $column.name)
+                            .textFieldStyle(.roundedBorder)
+                            .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+                            .frame(width: DesignTokens.Metrics.sheetWidth * 0.45)
+                        PopupButton(
+                            selection: Binding(get: { column.type }, set: {
+                                if let type = $0 {
+                                    csv.setType(type, for: column.id)
+                                }
+                            }),
+                            items: ColumnType.allCases.map { PopupItem($0, title: $0.rawValue) },
+                            accessibilityLabel: "Type of \(column.name)"
+                        )
+                        .frame(width: DesignTokens.Metrics.rowHeight * 4)
+                        Text(examples(column))
+                            .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                            .foregroundStyle(DesignTokens.Colors.textTertiary)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    if let problem = csv.nameProblem(of: column) {
+                        FieldMessageText(text: problem)
+                    }
+                }
+            }
+        }
+        .frame(maxHeight: DesignTokens.Metrics.sheetWidth * 0.6)
+        DataPopoverTitle("Preview")
+        DataCSVPreviewGrid(columns: csv.columns, rows: csv.previewRows)
+        if csv.problemCount > 0 {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                FieldMessageText(text: csv.problemCount == 1
+                    ? "1 cell does not match its column type. Change the type back, or fix the file."
+                    : "\(DataFormat.count(csv.problemCount)) cells do not match their column type. Change the type "
+                    + "back, or fix the file.")
+                ForEach(csv.problems, id: \.self) { FieldMessageText(text: $0.description) }
+                if csv.problemCount > csv.problems.count {
+                    FieldMessageText(text: "…and \(DataFormat.count(csv.problemCount - csv.problems.count)) more.")
+                }
+            }
+        }
+    }
+
+    private func examples(_ column: InferredColumn) -> String {
+        var text = column.examples.isEmpty ? "all empty" : "e.g. " + column.examples.joined(separator: ", ")
+        if column.nullable, !column.examples.isEmpty {
+            text += " · some empty"
+        }
+        return text
+    }
+}
+
+/// The first rows of a CSV file as written, one monospaced cell per column; empty cells read NULL.
+struct DataCSVPreviewGrid: View {
+    let columns: [InferredColumn]
+    let rows: [[String]]
+
+    private var cellWidth: CGFloat {
+        DataMetrics.defaultWidth(for: .text, name: "")
+    }
+
+    var body: some View {
+        ScrollView([.horizontal, .vertical]) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 0) {
+                    ForEach(columns) { column in
+                        Text(column.name)
+                            .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM).weight(.semibold))
+                            .lineLimit(1)
+                            .padding(DesignTokens.Spacing.sp1)
+                            .frame(width: cellWidth, alignment: .leading)
+                    }
+                }
+                .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
+                ForEach(rows.indices, id: \.self) { row in
+                    HStack(spacing: 0) {
+                        ForEach(columns) { column in
+                            let cell = column.index < rows[row].count ? rows[row][column.index] : ""
+                            let empty = cell.trimmingCharacters(in: .whitespaces).isEmpty
+                            Text(empty ? "NULL" : cell.replacingOccurrences(of: "\n", with: " "))
+                                .font(DesignTokens.Typography.mono(DataMetrics.monoSize))
+                                .foregroundStyle(empty ? DesignTokens.Colors.textTertiary : DesignTokens.Colors
+                                    .textPrimary)
+                                .lineLimit(1)
+                                .padding(.horizontal, DesignTokens.Spacing.sp1)
+                                .padding(.vertical, DataDensity.compact.verticalPadding)
+                                .frame(width: cellWidth, alignment: .leading)
+                        }
+                    }
+                    .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
+                }
+            }
+        }
+        .frame(maxHeight: DesignTokens.Metrics.sheetWidth * 0.6)
+        .background(DesignTokens.Colors.surfaceSunken, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
     }
 }
 
@@ -516,4 +703,13 @@ struct DataRetentionSheet: View {
             }
         }
     }
+}
+
+#Preview("Add table — from CSV") {
+    let csv = CSVImportModel()
+    csv.load(text: "room,humidity,open\nattic,41.5,yes\nhall,,no\ncellar,63,no\n", fileName: "Humidity Log.csv")
+    return VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) { DataCSVDraft(csv: csv) }
+        .padding(DesignTokens.Spacing.sp5)
+        .frame(width: DesignTokens.Metrics.sheetWidth * 2)
+        .background(DesignTokens.Colors.surface)
 }

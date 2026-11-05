@@ -400,6 +400,13 @@ stub in mockup 01.
   from `data` (`json_extract`) with that type affinity and an index, so filters and sorts on it are fast and it
   shows as a first-class grid column. Undeclared keys still live in `data` and are inferred from the first row
   written (PRD §9.3); rows missing a declared key read NULL. `json` type means "keep nested, no generated column".
+  *From CSV file…* (D-74), a secondary button under the name, opens a CSV or plain-text file and fills the sheet from it: the name from the file name, one column per header cell (snake_case,
+  repeats `_2`, reserved names `_value`) with its type inferred from the first 1 000 non-empty cells (all
+  true/false/yes/no/0/1 → boolean, all numbers → number, all ISO 8601 → datetime, else text; leading-zero codes
+  stay text), editable like any column, plus "N rows · M columns" and a 20-row preview. Reading runs off the main
+  actor with a spinner and Cancel. Ragged rows and cells that fail an overridden type are listed with row numbers
+  and disable Create; Create makes the table and inserts every row in one transaction (at most 50 MB and 200 000
+  rows), opens it and toasts "Added <table> with N rows".
   "Promote to column" on any key inside a JSON cell (or in the Columns popover) performs the same operation after
   the fact: declare type, add the generated column and index, keep the data in place.
   *Table view*: breadcrumb `Data › <table> ▾` (the name is a popup to switch tables) with row count, size and last
