@@ -144,7 +144,8 @@ struct DesignTokensTests {
         #expect(DesignTokens.Metrics.dotSize == DesignTokens.Spacing.sp2)
         #expect(DesignTokens.Metrics.hairline == 1)
         #expect(DesignTokens.Metrics.dashboardRowHeight == 60)
-        #expect(DesignTokens.Metrics.dashboardEditorWidth == 720)
+        #expect(DesignTokens.Metrics.dashboardEditorWidth == 960)
+        #expect(DesignTokens.Metrics.dashboardEditorHeight == 720)
     }
 
     @Test func paneLimitsMatchDesignSpec() {

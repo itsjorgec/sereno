@@ -177,8 +177,14 @@ public extension DesignTokens {
         public static let resizeNudge: CGFloat = 10
         /// `dashboard.rowH` — height of one dashboard grid row, 60 pt (ADR 0031 §5; D-64).
         public static let dashboardRowHeight: CGFloat = 60
-        /// `dashboard.editorW` — width of the panel editor sheet, 720 pt (ADR 0031 §5; D-66).
-        public static let dashboardEditorWidth: CGFloat = 720
+        /// `dashboard.editorW` — width of the panel editor sheet, 960 pt (ADR 0031 §5; D-66).
+        public static let dashboardEditorWidth: CGFloat = 960
+        /// `dashboard.editorH` — preferred height of the panel editor sheet, 720 pt; clamped to the window (D-66).
+        public static let dashboardEditorHeight: CGFloat = 720
+        /// `dashboard.sqlRows` — the panel editor's SQL editor height in `rowHeight` rows (D-66).
+        public static let dashboardSQLEditorRows = 10
+        /// `dashboard.previewRows` — minimum height of the panel editor's preview, in `rowHeight` rows (D-66).
+        public static let dashboardPreviewMinRows = 8
 
         /// Per-pane resizable size limits (DESIGN.md §2.2 "Pane limits"; D-19).
         public enum PaneLimits {
