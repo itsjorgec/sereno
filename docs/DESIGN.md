@@ -251,7 +251,9 @@ Inside the inspector: ⇥ moves between fields; `{{` opens autocomplete (↑↓ 
 the canvas. While a ⌘K palette is up, ⎋ closes the palette and the shell's bare ⎋/↩ commands (Deselect, Focus
 Inspector) are absent (`ShellKeyCommands.isPalettePresented`); a second ⎋ then deselects. One ⎋ is enough with
 the search field focused because it is an `EscapeAwareTextField` whose own ⎋ key command beats the text system
-(a focused SwiftUI `TextField` on Catalyst spends the first ⎋ on ending editing).
+(a focused SwiftUI `TextField` on Catalyst spends the first ⎋ on ending editing). The same holds for every focused
+field: in the sidebar search ⎋ clears the text, then leaves the empty field; in an inline rename it cancels; in a
+sheet or picker popover it is the Cancel (`.escapeAction`).
 All shortcuts also appear in the menu bar via `UIMenuBuilder`. Browser-swallowed keys in the mockups
 (⌘N ⌘W ⌘Q ⌘,) use ⌃ as a stand-in there only.
 

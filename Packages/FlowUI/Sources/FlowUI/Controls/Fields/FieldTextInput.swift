@@ -1,5 +1,7 @@
 // FieldTextInput — the shared single-line input chrome of the field controls (mockup 02 `.inp`): 24 pt,
-// `surfaceRaised`, `border` hairline, `accent` ring on focus, `warning`/`danger` ring when invalid.
+// `surfaceRaised`, `border` hairline, `accent` ring on focus, `warning`/`danger` ring when invalid. Inside a
+// container that sets `.escapeAction` a single-line input is an `EscapeAwareTextField`, so one ⎋ runs that action
+// while the field is focused (a focused SwiftUI `TextField` on Catalyst spends the first ⎋ on ending editing).
 
 import SwiftUI
 
@@ -12,8 +14,14 @@ struct FieldTextInput: View {
     var severity: FieldMessage.Severity?
     var axis: Axis = .horizontal
     var onSubmit: () -> Void = {}
-    @FocusState private var focused: Bool
+    @FocusState private var focusState: Bool
+    @State private var editing = false
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.escapeAction) private var escapeAction
+
+    private var focused: Bool {
+        focusState || editing
+    }
 
     private var ring: Color {
         switch severity {
@@ -24,14 +32,7 @@ struct FieldTextInput: View {
     }
 
     var body: some View {
-        TextField(prompt, text: $text, axis: axis)
-            .textFieldStyle(.plain)
-            .font(monospaced ? DesignTokens.Typography.template : DesignTokens.Typography.body)
-            .foregroundStyle(DesignTokens.Colors.textPrimary)
-            .multilineTextAlignment(alignment)
-            .lineLimit(axis == .vertical ? 1 ... 6 : 1 ... 1)
-            .focused($focused)
-            .onSubmit(onSubmit)
+        input
             .padding(.horizontal, DesignTokens.Spacing.sp2)
             .frame(minHeight: 24)
             .background(
@@ -46,7 +47,33 @@ struct FieldTextInput: View {
                         .padding(-3)
                 }
             }
-            .accessibilityLabel(accessibilityName)
+    }
+
+    @ViewBuilder
+    private var input: some View {
+        if let escapeAction, axis == .horizontal {
+            EscapeAwareTextField(
+                placeholder: prompt,
+                text: $text,
+                fontSize: monospaced ? DesignTokens.Typography.fsMD - 1 : DesignTokens.Typography.fsMD,
+                monospaced: monospaced,
+                alignment: alignment,
+                accessibilityName: accessibilityName,
+                focused: $editing,
+                onEscape: { escapeAction() },
+                onSubmit: onSubmit
+            )
+        } else {
+            TextField(prompt, text: $text, axis: axis)
+                .textFieldStyle(.plain)
+                .font(monospaced ? DesignTokens.Typography.template : DesignTokens.Typography.body)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+                .multilineTextAlignment(alignment)
+                .lineLimit(axis == .vertical ? 1 ... 6 : 1 ... 1)
+                .focused($focusState)
+                .onSubmit(onSubmit)
+                .accessibilityLabel(accessibilityName)
+        }
     }
 
     private var ringSoft: Color {

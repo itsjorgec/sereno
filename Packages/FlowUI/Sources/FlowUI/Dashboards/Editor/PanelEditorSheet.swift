@@ -58,6 +58,7 @@ public struct PanelEditorSheet: View {
         .frame(width: DesignTokens.Metrics.dashboardEditorWidth, height: Self.height(for: WindowMetrics.windowHeight))
         .background(DesignTokens.Colors.surface)
         .task { await model.runPreview() }
+        .escapeAction(onCancel)
     }
 
     @ViewBuilder

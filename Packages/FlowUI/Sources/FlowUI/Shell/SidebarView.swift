@@ -7,7 +7,9 @@ import SwiftUI
 
 struct SidebarView: View {
     @Bindable var model: AppModel
-    @FocusState private var focus: Focus?
+    /// Which sidebar field has focus. Plain state, not `@FocusState`: both fields are `EscapeAwareTextField`s
+    /// (one ⎋ must reach them on Catalyst) and mirror first-responder status through a `Binding<Bool>`.
+    @State private var focus: Focus?
     @State private var pendingDelete: Flow?
 
     enum Focus: Hashable {
@@ -88,15 +90,22 @@ struct SidebarView: View {
                         .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM))
                         .foregroundStyle(DesignTokens.Colors.textTertiary)
                         .accessibilityHidden(true)
-                    TextField("Search Flows", text: $model.searchText)
-                        .textFieldStyle(.plain)
-                        .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM))
-                        .focused($focus, equals: .search)
-                        .onKeyPress(.escape) {
-                            model.searchText = ""
-                            focus = nil
-                            return .handled
-                        }
+                    EscapeAwareTextField(
+                        placeholder: "Search Flows",
+                        text: $model.searchText,
+                        fontSize: DesignTokens.Typography.fsSM,
+                        focused: Binding(
+                            get: { focus == .search },
+                            set: { isFocused in
+                                if isFocused {
+                                    focus = .search
+                                } else if focus == .search {
+                                    focus = nil
+                                }
+                            }
+                        ),
+                        onEscape: escapeSearch
+                    )
                 }
                 .padding(.horizontal, DesignTokens.Spacing.sp2)
                 .frame(height: DesignTokens.Spacing.sp6)
@@ -134,6 +143,14 @@ struct SidebarView: View {
             }
         }
         .padding(DesignTokens.Spacing.sp2)
+    }
+
+    /// ⎋ in the search field: clears the query, or leaves the field when it is already empty (DESIGN §7).
+    private func escapeSearch() {
+        switch SearchFieldEscape.action(for: model.searchText) {
+        case .clear: model.searchText = ""
+        case .leave: focus = nil
+        }
     }
 
     private var sortMenu: some View {

@@ -160,6 +160,7 @@ struct CredentialFormSheet: View {
         }
         .onAppear(perform: seedIfEditing)
         .onDisappear { secret = "" }
+        .escapeAction { finish(nil) }
     }
 
     private func seedIfEditing() {

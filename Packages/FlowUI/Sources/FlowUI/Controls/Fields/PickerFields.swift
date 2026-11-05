@@ -189,6 +189,7 @@ public struct DevicePickerControl: View {
         }
         .frame(width: 280, height: 320)
         .background(DesignTokens.Colors.surfaceRaised)
+        .escapeAction { isPresented = false }
     }
 
     private var anyValue: String {
