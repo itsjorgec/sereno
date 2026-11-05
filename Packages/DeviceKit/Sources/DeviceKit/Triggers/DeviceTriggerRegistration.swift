@@ -73,8 +73,11 @@ struct DeviceTriggerRegistration: Sendable {
     }
 
     /// Whether a change from `previous` (`nil` when unknown) to `value` fires this trigger (ADR 0025 §3):
-    /// `only_if_changed` drops a value equal to a known previous one, then the condition decides.
+    /// `only_if_changed` drops a value equal to a known previous one, then the condition decides. An event-like
+    /// capability (`button`) has no state to compare: every press counts, even one equal to the last, so its
+    /// previous value is ignored here (`changed` holds, `only_if_changed` never drops it).
     func fires(previous: JSONValue?, value: JSONValue) -> Bool {
+        let previous = capability.valueKind == .event ? nil : previous
         if onlyIfChanged, let previous, LooseValue.equal(previous, value) {
             return false
         }
