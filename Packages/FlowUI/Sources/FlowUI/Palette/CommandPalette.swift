@@ -3,11 +3,11 @@
 // for ⌘F / ⌘⇧F, ↑↓ ↩ ⎋. `PaletteOverlay` owns the request semantics (document or model); `PaletteOverlaySlot`
 // is the shell's mount point.
 //
-// ⎋ closes the palette two ways, both ending in the idempotent `PaletteOverlay.dismiss`: the search field's
-// `onKeyPress(.escape)`, and a hidden zero-size `.cancelAction` button in the overlay (a `UIKeyCommand` on
-// Catalyst, the path the app's sheets use), because `onKeyPress` alone did not see ⎋ on Catalyst. Neither has
-// priority over the text system, so ⎋ during IME composition still cancels the composition first.
-// `ShellKeyCommands` removes its own bare ⎋ while a palette is up so this is the window's only ⎋ command.
+// ⎋ closes the palette with one press, focused or not, through the idempotent `PaletteOverlay.dismiss`: the
+// search field is an `EscapeAwareTextField` (on Catalyst a focused SwiftUI `TextField` lets its `UITextField`
+// consume the first ⎋ to end editing, so the palette needed two presses), whose priority ⎋ key command fires
+// while the field is focused (standing down during IME composition), and a hidden zero-size `.cancelAction`
+// button covers the unfocused case. `ShellKeyCommands` removes its own bare ⎋ while a palette is up.
 
 import DeviceKit
 import FlowEngine
@@ -19,7 +19,6 @@ struct CommandPalette: View {
     let onChoose: (PaletteItem) -> Void
     let onDismiss: () -> Void
 
-    @FocusState private var searchFocused: Bool
     /// The row the pointer last highlighted (D-56); the auto-scroll skips it so hovering never scrolls the list.
     @State private var pointerRow: PaletteItem.ID?
     @Environment(\.colorScheme) private var colorScheme
@@ -44,7 +43,6 @@ struct CommandPalette: View {
                 .strokeBorder(DesignTokens.Colors.border, lineWidth: DesignTokens.Metrics.hairline)
         )
         .tokenShadow(.popover)
-        .onAppear { searchFocused = true }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(model.effectiveMode.placeholder)
     }
@@ -55,17 +53,15 @@ struct CommandPalette: View {
             Image(systemName: "magnifyingglass")
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
                 .accessibilityHidden(true)
-            TextField(model.effectiveMode.placeholder, text: $model.query)
-                .textFieldStyle(.plain)
-                .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsLG))
-                .focused($searchFocused)
-                .onSubmit { model.highlightedItem.map(onChoose) }
-                .onKeyPress(.downArrow) { move(1) }
-                .onKeyPress(.upArrow) { move(-1) }
-                .onKeyPress(.escape) {
-                    onDismiss()
-                    return .handled
-                }
+            EscapeAwareTextField(
+                placeholder: model.effectiveMode.placeholder,
+                text: $model.query,
+                fontSize: DesignTokens.Typography.fsLG,
+                focusOnAppear: true,
+                onEscape: onDismiss,
+                onMove: move,
+                onSubmit: { model.highlightedItem.map(onChoose) }
+            )
         }
         .padding(DesignTokens.Spacing.sp3)
     }
@@ -178,10 +174,9 @@ struct CommandPalette: View {
     /// The leading column's width and the action tile's side: 20 pt in the 28 pt row.
     static let leadingSize = DesignTokens.Spacing.sp5
 
-    private func move(_ delta: Int) -> KeyPress.Result {
+    private func move(_ delta: Int) {
         pointerRow = nil
         model.move(delta)
-        return .handled
     }
 }
 
