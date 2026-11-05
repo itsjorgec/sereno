@@ -1,7 +1,8 @@
 // FieldTextInput — the shared single-line input chrome of the field controls (mockup 02 `.inp`): 24 pt,
 // `surfaceRaised`, `border` hairline, `accent` ring on focus, `warning`/`danger` ring when invalid. Inside a
 // container that sets `.escapeAction` a single-line input is an `EscapeAwareTextField`, so one ⎋ runs that action
-// while the field is focused (a focused SwiftUI `TextField` on Catalyst spends the first ⎋ on ending editing).
+// while the field is focused (a focused SwiftUI `TextField` on Catalyst spends the first ⎋ on ending editing), and
+// ↩ runs the field's own `onSubmit`, else the container's `.submitAction`.
 
 import SwiftUI
 
@@ -13,11 +14,13 @@ struct FieldTextInput: View {
     var alignment: TextAlignment = .leading
     var severity: FieldMessage.Severity?
     var axis: Axis = .horizontal
-    var onSubmit: () -> Void = {}
+    /// ↩ in the field; nil leaves ↩ to the container (its `.submitAction`, or the SwiftUI default).
+    var onSubmit: (@MainActor () -> Void)?
     @FocusState private var focusState: Bool
     @State private var editing = false
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.escapeAction) private var escapeAction
+    @Environment(\.submitAction) private var submitAction
 
     private var focused: Bool {
         focusState || editing
@@ -61,7 +64,7 @@ struct FieldTextInput: View {
                 accessibilityName: accessibilityName,
                 focused: $editing,
                 onEscape: { escapeAction() },
-                onSubmit: onSubmit
+                onSubmit: { FieldSubmit.resolve(own: onSubmit, container: submitAction)?() }
             )
         } else {
             TextField(prompt, text: $text, axis: axis)
@@ -71,7 +74,7 @@ struct FieldTextInput: View {
                 .multilineTextAlignment(alignment)
                 .lineLimit(axis == .vertical ? 1 ... 6 : 1 ... 1)
                 .focused($focusState)
-                .onSubmit(onSubmit)
+                .onSubmit { onSubmit?() }
                 .accessibilityLabel(accessibilityName)
         }
     }

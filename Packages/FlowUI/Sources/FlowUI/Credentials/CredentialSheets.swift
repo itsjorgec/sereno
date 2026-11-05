@@ -1,5 +1,7 @@
 // The Credentials view's sheets (DESIGN §10): New/Edit, Replace secret, Delete. The secret text exists only in
-// the sheet's `@State`; it is cleared when the sheet saves, cancels or disappears (ADR 0019).
+// the sheet's `@State`; it is cleared when the sheet saves, cancels or disappears (ADR 0019). Each sheet with a
+// field routes one ⎋ to Cancel and ↩ to its primary action from any single-line field (`.escapeAction`,
+// `.submitAction`), the secret field included.
 
 import FlowEngine
 import FlowStore
@@ -30,17 +32,44 @@ struct SheetFrame<Content: View, Buttons: View>: View {
 }
 
 /// A password field that matches `FieldTextInput`; write-only by construction (nothing reads it back for display).
+/// Inside a container that sets `.escapeAction` it is a masked `EscapeAwareTextField`, so one ⎋ cancels the sheet.
 struct SecretFieldInput: View {
     @Binding var text: String
     let label: String
-    @FocusState private var focused: Bool
+    @FocusState private var focusState: Bool
+    @State private var editing = false
+    @Environment(\.escapeAction) private var escapeAction
+    @Environment(\.submitAction) private var submitAction
+
+    private var focused: Bool {
+        focusState || editing
+    }
+
+    @ViewBuilder private var input: some View {
+        if let escapeAction {
+            EscapeAwareTextField(
+                placeholder: "",
+                text: $text,
+                fontSize: DesignTokens.Typography.fsMD - 1,
+                monospaced: true,
+                isSecure: true,
+                accessibilityName: label,
+                focused: $editing,
+                onEscape: { escapeAction() },
+                onSubmit: { submitAction?() }
+            )
+        } else {
+            SecureField("", text: $text)
+                .textFieldStyle(.plain)
+                .font(DesignTokens.Typography.template)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+                .focused($focusState)
+                .accessibilityLabel(label)
+        }
+    }
 
     var body: some View {
-        SecureField("", text: $text)
-            .textFieldStyle(.plain)
-            .font(DesignTokens.Typography.template)
-            .foregroundStyle(DesignTokens.Colors.textPrimary)
-            .focused($focused)
+        input
             .padding(.horizontal, DesignTokens.Spacing.sp2)
             .frame(minHeight: 24)
             .background(
@@ -51,7 +80,6 @@ struct SecretFieldInput: View {
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
                     .strokeBorder(focused ? DesignTokens.Colors.accent : DesignTokens.Colors.border, lineWidth: 1)
             )
-            .accessibilityLabel(label)
     }
 }
 
@@ -161,6 +189,7 @@ struct CredentialFormSheet: View {
         .onAppear(perform: seedIfEditing)
         .onDisappear { secret = "" }
         .escapeAction { finish(nil) }
+        .submitAction { save() }
     }
 
     private func seedIfEditing() {
@@ -171,6 +200,8 @@ struct CredentialFormSheet: View {
     }
 
     private func save() {
+        // ↩ in a field and the `.defaultAction` shortcut may both report one press; the second sees `busy`.
+        guard canSave else { return }
         busy = true
         let chosenKind = kind ?? .custom
         let value = secret
@@ -220,12 +251,20 @@ struct ReplaceSecretSheet: View {
                 .keyboardShortcut(.cancelAction)
             PrimaryButton("Replace") { save() }
                 .keyboardShortcut(.defaultAction)
-                .disabled(secret.isEmpty || busy)
+                .disabled(!canSave)
         }
         .onDisappear { secret = "" }
+        .escapeAction { finish(nil) }
+        .submitAction { save() }
+    }
+
+    private var canSave: Bool {
+        !secret.isEmpty && !busy
     }
 
     private func save() {
+        // ↩ in the field and the `.defaultAction` shortcut may both report one press; the second sees `busy`.
+        guard canSave else { return }
         busy = true
         let value = secret
         secret = ""

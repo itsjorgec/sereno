@@ -59,8 +59,7 @@ struct NewDashboardSheet: View {
             }
         } content: {
             LabeledRow("Name") {
-                TextField("Living room", text: $name)
-                    .textFieldStyle(.roundedBorder)
+                RoundedTextField("Living room", text: $name)
                     .onChange(of: name) {
                         error = nil
                         if !slugEdited {
@@ -69,20 +68,17 @@ struct NewDashboardSheet: View {
                     }
             }
             LabeledRow("Description") {
-                TextField("Optional, shown in the list", text: $description)
-                    .textFieldStyle(.roundedBorder)
+                RoundedTextField("Optional, shown in the list", text: $description)
             }
             LabeledRow("Slug") {
-                TextField("living_room", text: Binding(
+                RoundedTextField("living_room", text: Binding(
                     get: { slug },
                     set: {
                         slug = $0
                         slugEdited = true
                         error = nil
                     }
-                ))
-                .textFieldStyle(.roundedBorder)
-                .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+                ), monospaced: true)
             }
             if let problem = slugProblem ?? error {
                 FieldMessageText(text: problem)
@@ -123,8 +119,7 @@ struct RenameDashboardSheet: View {
             }
         } content: {
             LabeledRow("Name") {
-                TextField("Name", text: $newName)
-                    .textFieldStyle(.roundedBorder)
+                RoundedTextField("Name", text: $newName)
             }
             Text("The slug “\(summary.slug)” stays the same.")
                 .font(DesignTokens.Typography.subtitle)

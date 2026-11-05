@@ -5,7 +5,10 @@
 // `.cancelAction` shortcut sees it; this field is a `UITextField` subclass with priority key commands (as
 // `SQLTextView` claims ⎋ for its popover) that stand down while IME text is being composed. ↩ goes through
 // `textFieldShouldReturn` so a composition commits first. `focused` mirrors first-responder status both ways (a
-// representable cannot take part in `@FocusState`). Plain macOS (`swift build`) gets a SwiftUI `TextField`.
+// representable cannot take part in `@FocusState`). `bordered` draws the system rounded bezel (the look of
+// `.textFieldStyle(.roundedBorder)`); `isSecure` masks the text like a `SecureField` (write-only: the field never
+// logs or echoes it, and UIKit reports only bullets to accessibility). Plain macOS (`swift build`) gets a SwiftUI
+// `TextField` / `SecureField`.
 
 import SwiftUI
 
@@ -59,12 +62,34 @@ extension EnvironmentValues {
     /// with `.escapeAction { … }`; while it is set the field is an `EscapeAwareTextField`, so one ⎋ cancels even
     /// with the field focused. Unset, the field stays a SwiftUI `TextField` and ⎋ only leaves it.
     @Entry var escapeAction: (@MainActor () -> Void)?
+
+    /// What ↩ in an escape-aware single-line field does when the field has no ↩ of its own: a sheet sets it to its
+    /// default action with `.submitAction { … }` (the `UITextField` takes ↩ through its delegate, so the sheet's
+    /// `.defaultAction` shortcut cannot be relied on to see it). The action must ignore a press it cannot honour
+    /// (disabled, already working): the shortcut may fire for the same press too.
+    @Entry var submitAction: (@MainActor () -> Void)?
+}
+
+/// Which ↩ action an escape-aware field runs: its own, else the container's, else nothing.
+enum FieldSubmit {
+    static func resolve(
+        own: (@MainActor () -> Void)?,
+        container: (@MainActor () -> Void)?
+    ) -> (@MainActor () -> Void)? {
+        own ?? container
+    }
 }
 
 extension View {
     /// Routes ⎋ from the single-line fields inside this view to `action` (normally the container's Cancel).
     func escapeAction(_ action: @escaping @MainActor () -> Void) -> some View {
         environment(\.escapeAction, action)
+    }
+
+    /// Routes ↩ from the escape-aware single-line fields inside this view to `action` (normally the container's
+    /// default action); fields with their own ↩ keep it.
+    func submitAction(_ action: (@MainActor () -> Void)?) -> some View {
+        environment(\.submitAction, action)
     }
 }
 
@@ -78,6 +103,10 @@ extension View {
         var fontWeight: Font.Weight = DesignTokens.Typography.weightRegular
         var monospaced = false
         var alignment: TextAlignment = .leading
+        /// The system rounded bezel (`.roundedBorder`) instead of no border on a clear background.
+        var bordered = false
+        /// Masked entry, as a `SecureField`.
+        var isSecure = false
         /// The VoiceOver label; the placeholder when nil.
         var accessibilityName: String?
         /// Two-way: first-responder changes write it, and setting it focuses or unfocuses the field.
@@ -90,8 +119,13 @@ extension View {
 
         func makeUIView(context _: Context) -> EscapeAwareUITextField {
             let field = EscapeAwareUITextField()
-            field.borderStyle = .none
-            field.backgroundColor = .clear
+            if bordered {
+                field.borderStyle = .roundedRect
+            } else {
+                field.borderStyle = .none
+                field.backgroundColor = .clear
+            }
+            field.isSecureTextEntry = isSecure
             field.font = Self.font(size: fontSize, weight: fontWeight, monospaced: monospaced)
             field.textAlignment = Self.textAlignment(alignment)
             field.textColor = TemplatePalette.textPrimary
@@ -282,6 +316,8 @@ extension View {
         var fontWeight: Font.Weight = DesignTokens.Typography.weightRegular
         var monospaced = false
         var alignment: TextAlignment = .leading
+        var bordered = false
+        var isSecure = false
         var accessibilityName: String?
         var focused: Binding<Bool>?
         var focusOnAppear = false
@@ -291,9 +327,24 @@ extension View {
 
         @FocusState private var isFocused: Bool
 
+        @ViewBuilder private var entry: some View {
+            if isSecure {
+                SecureField(placeholder, text: $text)
+            } else {
+                TextField(placeholder, text: $text)
+            }
+        }
+
+        @ViewBuilder private var input: some View {
+            if bordered {
+                entry.textFieldStyle(.roundedBorder)
+            } else {
+                entry.textFieldStyle(.plain)
+            }
+        }
+
         var body: some View {
-            TextField(placeholder, text: $text)
-                .textFieldStyle(.plain)
+            input
                 .font(monospaced ? DesignTokens.Typography.mono(fontSize) : DesignTokens.Typography.ui(
                     fontSize, weight: fontWeight
                 ))
