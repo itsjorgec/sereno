@@ -677,6 +677,31 @@ drag, resize and undo "work like a charm"; the Add buttons look good; the humidi
 imports, and enabled it writes real rows). Not yet tested: refresh cadence, retention and Prune now, the exclusions
 picker, and the carry-overs (Esc, Data stats, themes, export).
 
+**UI pass by the orchestrator (2026-11-04, accessibility-driven, screenshots).** Fixed on `p1/ui-pass-consistency`:
+Devices "Add device…" is now the D-73 `PrimaryAddButton` ("Add device", no ellipsis); Settings › HomeKit "Last event"
+uses the house relative time (`DataFormat.relative`, "2 min ago", no period); the HomeKit pane's System Settings
+button reads "Open HomeKit privacy settings…" on one line (full path in the tooltip); the exclusion picker
+disambiguates device sections that share a title (device type, else " · 2", " · 3"); the Credentials count reads
+"No credentials", "1 credential", "N credentials" and "M of N credentials" only while searching. The Devices table
+header is the native SwiftUI `Table` header, which cannot take the Data header tokens, so it is left as is. Another
+agent is fixing table panel content being centred instead of top-leading. Open design questions for the owner:
+
+- (a) the shell toolbar shows the "Flows ▾" Flow chooser in every section, next to the section title; proposal: show
+  it only in the Flows section.
+- (b) the Runs & events drawer stays open across sections and takes about a third of the window in Dashboards, Data,
+  Devices, Credentials and Settings; proposal: the drawer shows only in Flows and remembers its open state there.
+- (c) the sidebar lists Flows (search, sort, Add Flow, rows) under every section; proposal: keep, since Flows are
+  the app's objects, or collapse it outside Flows.
+- (d) Devices capability chips truncate to "On /…", "Brig…", "Colo…", "+1", "Unm…"; proposal: show at most three
+  full chips then "+N".
+- (e) section toolbars differ: Data and Credentials have a title and a search field, Devices has search and two very
+  wide filter popups and no title, Dashboards has a title and no search; proposal: one toolbar pattern (title,
+  search, filters at natural width, count, Add button).
+- (f) clicking a Flow row in the sidebar while Settings is showing did not switch to that Flow in an
+  accessibility-press test (may be a test artefact; verify by hand).
+- (g) automated UI tests (XCUITest target against the simulated Home with screenshot attachments) proposed as a
+  slice task.
+
 Working rule: hands-on steps are written as outcomes a user can recognise ("Add a dashboard and open it"), one action
 per line, no slugs or internal names; the orchestrator keeps the detailed verification for itself. The owner found
 the Dashboards page and panel editor steps above "so confusing".

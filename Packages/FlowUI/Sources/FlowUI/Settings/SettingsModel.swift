@@ -233,7 +233,7 @@ final class SettingsModel {
         let devices = live.map { device in
             ExclusionDevice(
                 id: device.id.rawValue, name: device.name, room: device.room,
-                slugs: device.capabilities.map(\.stringValue)
+                slugs: device.capabilities.map(\.stringValue), type: DeviceLabels.typeName(device.type)
             )
         }
         let repository = DeviceLogRepository(database: database)
@@ -310,11 +310,44 @@ struct ExclusionDevice: Sendable, Hashable {
     var name: String
     var room: String?
     var slugs: [String]
+    /// The device type's display name, used only to tell apart devices that share a title.
+    var type: String?
+
+    init(id: String, name: String, room: String?, slugs: [String], type: String? = nil) {
+        self.id = id
+        self.name = name
+        self.room = room
+        self.slugs = slugs
+        self.type = type
+    }
 
     /// "Eve Energy · Living room", or the name alone.
     var title: String {
         guard let room, !room.isEmpty else { return name }
         return "\(name) · \(room)"
+    }
+
+    /// Section titles by device id. Devices that share a ``title`` get a disambiguator: the device type when the
+    /// types of the group are all known and differ, else " · 2", " · 3" in id order (the first keeps its title).
+    static func uniqueTitles(_ devices: [ExclusionDevice]) -> [String: String] {
+        var result: [String: String] = [:]
+        for group in Dictionary(grouping: devices, by: \.title).values {
+            let ordered = group.sorted { $0.id < $1.id }
+            let types = ordered.compactMap { $0.type.flatMap { $0.isEmpty ? nil : $0 } }
+            let byType = ordered.count > 1 && types.count == ordered.count && Set(types).count == types.count
+            for (index, device) in ordered.enumerated() {
+                if ordered.count == 1 {
+                    result[device.id] = device.title
+                } else if byType {
+                    result[device.id] = "\(device.title) · \(types[index])"
+                } else if index == 0 {
+                    result[device.id] = device.title
+                } else {
+                    result[device.id] = "\(device.title) · \(index + 1)"
+                }
+            }
+        }
+        return result
     }
 }
 
@@ -414,7 +447,9 @@ struct DeviceLogForm: Sendable, Hashable {
             return trimmed.isEmpty ? nil : trimmed
         }
         observedDevices = devices
-            .map { ExclusionDevice(id: $0.id, name: $0.name, room: $0.room, slugs: nonStandard($0.slugs)) }
+            .map {
+                ExclusionDevice(id: $0.id, name: $0.name, room: $0.room, slugs: nonStandard($0.slugs), type: $0.type)
+            }
             .filter { !$0.slugs.isEmpty }
             .sorted { ($0.name, $0.room ?? "", $0.id) < ($1.name, $1.room ?? "", $1.id) }
         observed = nonStandard(logged + observedDevices.flatMap(\.slugs))

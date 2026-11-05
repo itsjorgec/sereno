@@ -60,6 +60,7 @@ enum ExclusionPickerModel {
         }
 
         var onDevices: Set<String> = []
+        let titles = ExclusionDevice.uniqueTitles(form.observedDevices)
         for device in form.observedDevices {
             onDevices.formUnion(device.slugs)
             let all = device.slugs.map { row($0, in: form) }
@@ -67,7 +68,11 @@ enum ExclusionPickerModel {
                 ? all
                 : all.filter { matches(query, $0.label, $0.slug, $0.detail ?? "") }
             if !rows.isEmpty {
-                sections.append(ExclusionPickerSection(kind: .device(id: device.id), title: device.title, rows: rows))
+                sections.append(ExclusionPickerSection(
+                    kind: .device(id: device.id),
+                    title: titles[device.id] ?? device.title,
+                    rows: rows
+                ))
             }
         }
 

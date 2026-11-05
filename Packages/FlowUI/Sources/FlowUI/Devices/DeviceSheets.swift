@@ -1,4 +1,4 @@
-// DeviceSheets — the Add device… sheet (D-36) and the Create Flow sheet (DESIGN §10). Both are presented by
+// DeviceSheets — the Add device sheet (D-36) and the Create Flow sheet (DESIGN §10). Both are presented by
 // `DevicesView` as an overlay with a scrim, not as `.sheet`s over the live table.
 
 import DeviceKit

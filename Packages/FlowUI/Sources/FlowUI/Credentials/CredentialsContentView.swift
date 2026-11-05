@@ -60,7 +60,7 @@ struct CredentialsContentView: View {
                 .frame(maxWidth: 220)
             Spacer(minLength: 0)
             if model.isLoaded {
-                Text("\(model.visibleItems.count) of \(model.items.count) credentials")
+                Text(countLabel)
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
             }
@@ -68,6 +68,15 @@ struct CredentialsContentView: View {
         }
         .padding(.horizontal, DesignTokens.Spacing.sp3)
         .frame(height: DesignTokens.Metrics.toolbarHeight)
+    }
+
+    private var countLabel: String {
+        let total = model.items.count
+        let shown = model.visibleItems.count
+        if !model.search.trimmingCharacters(in: .whitespaces).isEmpty {
+            return "\(shown) of \(total) credentials"
+        }
+        return total == 0 ? "No credentials" : total == 1 ? "1 credential" : "\(total) credentials"
     }
 
     // MARK: Table
