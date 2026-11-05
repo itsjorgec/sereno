@@ -19,11 +19,26 @@ public final class DevicesModel {
     /// Every device as last listed, with live updates applied.
     public private(set) var devices: [Device] = []
     public private(set) var loadState: LoadState = .idle
-    public var searchText = ""
-    public var roomFilter: String?
-    public var typeFilter: DeviceType?
+    public var searchText = "" {
+        didSet { revealOtherAccessoriesOnMatch() }
+    }
+
+    public var roomFilter: String? {
+        didSet { revealOtherAccessoriesOnMatch() }
+    }
+
+    public var typeFilter: DeviceType? {
+        didSet { revealOtherAccessoriesOnMatch() }
+    }
+
     /// The "N unreachable" chip is on: only unreachable devices are listed (D-82). Ignored while none is.
-    public var unreachableOnly = false
+    public var unreachableOnly = false {
+        didSet { revealOtherAccessoriesOnMatch() }
+    }
+
+    /// Whether the closing "Other accessories" group is open (D-84): collapsed by default, kept for as long as this
+    /// model lives (not persisted), and opened by a search or filter that matches one of its devices.
+    public var otherAccessoriesExpanded = false
     /// The table's measured width; below `Metrics.devicesNarrowWidth` it takes its narrow layout (D-82).
     public var tableWidth: CGFloat = 0
     public var sortColumn: DeviceSortColumn = .name
@@ -215,6 +230,18 @@ public final class DevicesModel {
             search: searchText, room: roomFilter, type: typeFilter, unreachableOnly: showsOnlyUnreachable,
             sortColumn: sortColumn, ascending: sortAscending
         ))
+    }
+
+    /// The visible devices outside the "Other accessories" group, and the group's (D-84).
+    public var visibleGroups: (main: [Device], other: [Device]) {
+        DeviceTableListing.split(visibleDevices)
+    }
+
+    /// Search and filters include the "Other accessories" group and open it on a match (D-84).
+    private func revealOtherAccessoriesOnMatch() {
+        if isNarrowed, !otherAccessoriesExpanded, !visibleGroups.other.isEmpty {
+            otherAccessoriesExpanded = true
+        }
     }
 
     /// How many devices are unreachable; the header shows its chip only above zero (D-82).

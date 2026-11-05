@@ -75,6 +75,25 @@ struct DeviceTableListingTests {
         #expect(!DeviceTableListing.isNarrow(tableWidth: 1400))
     }
 
+    @Test func otherAccessoriesAreUnknownWithNothingStandard() {
+        #expect(DeviceTableListing.isOtherAccessory(DeviceFixtures.hub))
+        var typed = DeviceFixtures.hub
+        typed.type = .sensor
+        #expect(!DeviceTableListing.isOtherAccessory(typed))
+        var standard = DeviceFixtures.hub
+        standard.capabilities.append(.battery)
+        #expect(!DeviceTableListing.isOtherAccessory(standard))
+        #expect(!DeviceTableListing.isOtherAccessory(DeviceFixtures.climate))
+    }
+
+    @Test func splitKeepsOrderAndPutsTheGroupLast() {
+        let sorted = DeviceTableListing.sort(all + [DeviceFixtures.hub], by: .name)
+        #expect(sorted.first?.name == "Aqara Hub")
+        let split = DeviceTableListing.split(sorted)
+        #expect(split.main.map(\.name) == ["Bedroom Climate", "Front Door", "Hall Motion", "Living Room Lamp"])
+        #expect(split.other.map(\.name) == ["Aqara Hub"])
+    }
+
     @Test func visibleSearchesThenSorts() {
         let result = DeviceTableListing.visible(
             all, query: DeviceQuery(search: "o", sortColumn: .name, ascending: false)

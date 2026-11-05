@@ -28,6 +28,13 @@ enum DeviceFixtures {
         capabilities: [.lock], reachable: true, lastSeen: nil, state: ["lock": "secured"]
     )
     static let all = [lamp, motion, climate, lock]
+    /// A hub service with nothing standard (D-84): type unknown, one characteristic HomeKit names.
+    static let hub = Device(
+        id: id(5), backend: "homekit", name: "Aqara Hub", room: "Living Room", type: .unknown,
+        capabilities: [.custom("66"), .custom("9715BF53")], reachable: true, lastSeen: Date(timeIntervalSince1970: 900),
+        state: ["custom(66)": 3, "custom(9715BF53)": "lumi.gateway.agl001"],
+        capabilityNames: ["custom(66)": "Security System Current State"]
+    )
 }
 
 /// A backend that records writes and emits nothing, so only the read-back can confirm.

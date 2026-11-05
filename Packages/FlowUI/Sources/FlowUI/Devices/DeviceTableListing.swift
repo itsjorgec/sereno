@@ -99,6 +99,18 @@ public enum DeviceTableListing {
         )
     }
 
+    /// Whether `device` belongs in the closing "Other accessories" group (D-84): type unknown and nothing with a
+    /// standard capability.
+    public static func isOtherAccessory(_ device: Device) -> Bool {
+        device.type == .unknown && DeviceReadings.hasNoStandardCapability(device)
+    }
+
+    /// `devices` (already filtered and sorted) split into the table's body and the "Other accessories" group,
+    /// each keeping its order (D-84).
+    public static func split(_ devices: [Device]) -> (main: [Device], other: [Device]) {
+        (devices.filter { !isOtherAccessory($0) }, devices.filter(isOtherAccessory))
+    }
+
     /// How many devices are unreachable: the header's "N unreachable" chip, shown only above zero (D-82).
     public static func unreachableCount(in devices: [Device]) -> Int {
         devices.count { !$0.reachable }

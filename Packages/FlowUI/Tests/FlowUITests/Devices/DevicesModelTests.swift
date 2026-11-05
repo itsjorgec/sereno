@@ -76,6 +76,27 @@ struct DevicesModelTests {
         #expect(model.visibleDevices.count == 4)
     }
 
+    @Test func otherAccessoriesCloseTheTableCollapsedAndOpenOnAMatch() async {
+        let model = await model(backend: SimulatedBackend(
+            id: "homekit",
+            devices: DeviceFixtures.all + [DeviceFixtures.hub]
+        ))
+        #expect(!model.otherAccessoriesExpanded)
+        #expect(model.visibleGroups.main.count == 4)
+        #expect(model.visibleGroups.other.map(\.name) == ["Aqara Hub"])
+        model.searchText = "lamp"
+        #expect(!model.otherAccessoriesExpanded)
+        // HomeKit's name for one of its characteristics finds it.
+        model.searchText = "security system"
+        #expect(model.otherAccessoriesExpanded)
+        #expect(model.visibleGroups.main.isEmpty && model.visibleGroups.other.count == 1)
+        model.otherAccessoriesExpanded = false
+        model.searchText = ""
+        #expect(!model.otherAccessoriesExpanded)
+        model.roomFilter = "Living Room"
+        #expect(model.otherAccessoriesExpanded)
+    }
+
     @Test func narrowLayoutFollowsTheMeasuredWidth() {
         let model = DevicesModel(hubProvider: { nil }, defaults: defaults())
         #expect(!model.isNarrow)
