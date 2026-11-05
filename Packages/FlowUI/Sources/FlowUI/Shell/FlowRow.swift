@@ -11,12 +11,13 @@ struct FlowRow: View {
     let sidebarActive: Bool
     let now: Date
     let renaming: Bool
-    var focus: FocusState<SidebarView.Focus?>.Binding
+    @Binding var focus: SidebarView.Focus?
     let onCommitRename: (String) -> Void
     let onCancelRename: () -> Void
     let onTag: (String) -> Void
 
     @State private var draft = ""
+    @State private var session = RenameSession()
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
 
@@ -68,31 +69,49 @@ struct FlowRow: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
+    /// ↩ and leaving the field commit, ⎋ cancels; `RenameSession` lets only the first of them count, so the blur
+    /// that follows ⎋ (the field leaves the hierarchy) cannot commit the draft.
     private var renameField: some View {
-        TextField("Flow name", text: $draft)
-            .textFieldStyle(.plain)
-            .font(DesignTokens.Typography.ui(
-                DesignTokens.Typography.fsMD,
-                weight: DesignTokens.Typography.weightMedium
-            ))
-            .padding(.horizontal, DesignTokens.Metrics.hairline * 2)
-            .background(DesignTokens.Colors.surface, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.pill))
-            .overlay(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.pill)
-                    .strokeBorder(DesignTokens.Colors.accent, lineWidth: DesignTokens.Metrics.hairline * 2)
-            )
-            .focused(focus, equals: .rename(flow.id))
-            .onAppear { draft = flow.name }
-            .onSubmit { onCommitRename(draft) }
-            .onKeyPress(.escape) {
-                onCancelRename()
-                return .handled
-            }
-            .onChange(of: focus.wrappedValue) { old, new in
-                if old == .rename(flow.id), new != .rename(flow.id), renaming {
-                    onCommitRename(draft)
+        EscapeAwareTextField(
+            placeholder: "Flow name",
+            text: $draft,
+            fontWeight: DesignTokens.Typography.weightMedium,
+            focused: Binding(
+                get: { focus == .rename(flow.id) },
+                set: { isFocused in
+                    if isFocused {
+                        focus = .rename(flow.id)
+                    } else if focus == .rename(flow.id) {
+                        focus = nil
+                    }
                 }
+            ),
+            onEscape: { end(.escape) },
+            onSubmit: { end(.submit) }
+        )
+        .padding(.horizontal, DesignTokens.Metrics.hairline * 2)
+        .background(DesignTokens.Colors.surface, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.pill))
+        .overlay(
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.pill)
+                .strokeBorder(DesignTokens.Colors.accent, lineWidth: DesignTokens.Metrics.hairline * 2)
+        )
+        .onAppear {
+            draft = flow.name
+            session = RenameSession()
+        }
+        .onChange(of: focus) { old, new in
+            if old == .rename(flow.id), new != .rename(flow.id), renaming {
+                end(.blur)
             }
+        }
+    }
+
+    private func end(_ ending: RenameSession.Ending) {
+        switch session.end(ending, draft: draft) {
+        case let .commit(name): onCommitRename(name)
+        case .cancel: onCancelRename()
+        case nil: break
+        }
     }
 
     private var background: Color {
@@ -110,6 +129,27 @@ struct FlowRow: View {
 
 /// The last-run dot (mockup 04 `.status-dot`): hollow when never run, `warning` for aborted — five states, one
 /// more than the shared `StatusDot` (DESIGN §3 badge), which is why it stays separate.
+/// One inline rename (DESIGN §5 "Rename"): ↩ and blur commit the draft, ⎋ cancels it, and only the first ending
+/// counts. ⎋ removes the field, which then resigns and reports a blur; that blur must not commit.
+struct RenameSession: Equatable {
+    enum Ending: Equatable {
+        case submit, escape, blur
+    }
+
+    enum Outcome: Equatable {
+        case commit(String)
+        case cancel
+    }
+
+    private(set) var isFinished = false
+
+    mutating func end(_ ending: Ending, draft: String) -> Outcome? {
+        guard !isFinished else { return nil }
+        isFinished = true
+        return ending == .escape ? .cancel : .commit(draft)
+    }
+}
+
 struct FlowStatusDot: View {
     let dot: FlowRunSummary.Dot
 
@@ -137,7 +177,7 @@ struct FlowStatusDot: View {
 }
 
 #Preview("Flow rows") {
-    @Previewable @FocusState var focus: SidebarView.Focus?
+    @Previewable @State var focus: SidebarView.Focus?
     let flow = ShellPreview.flow
     VStack(spacing: 0) {
         FlowRow(

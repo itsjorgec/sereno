@@ -128,11 +128,13 @@ struct ExcludedCapabilitiesRow: View {
 
 // MARK: - Picker
 
-/// The "Add exclusion…" popover: a search field over collapsible checklist sections.
+/// The "Add exclusion…" popover: a search field over collapsible checklist sections; one ⎋ closes it, focused
+/// field or not.
 struct ExclusionPicker: View {
     @Binding var form: DeviceLogForm
     @State private var query = ""
     @State private var expanded: Set<String> = [ExclusionPickerSection.standardID]
+    @Environment(\.dismiss) private var dismiss
 
     private var sections: [ExclusionPickerSection] {
         ExclusionPickerModel.sections(for: form, query: query)
@@ -159,6 +161,7 @@ struct ExclusionPicker: View {
         .padding(DesignTokens.Spacing.sp3)
         .frame(width: DesignTokens.Metrics.detailPanelWidth, height: DesignTokens.Metrics.rowHeight * 16)
         .background(DesignTokens.Colors.surfaceRaised)
+        .escapeAction { dismiss() }
     }
 
     private func isExpanded(_ section: ExclusionPickerSection) -> Bool {

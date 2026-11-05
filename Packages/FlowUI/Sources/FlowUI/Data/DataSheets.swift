@@ -78,7 +78,7 @@ struct DataSheetFrame<Content: View>: View {
             }
         }
         .padding(DesignTokens.Spacing.sp5)
-        .frame(width: width)
+        .frame(width: width).escapeAction { dismiss() }
     }
 }
 

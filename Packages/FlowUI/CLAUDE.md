@@ -107,8 +107,9 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   `.frame(height:)` computed from the item count (`SQLAutocompleteView.listHeight`, `CSVColumnsList.height`,
   `DataSheetLayout.previewHeight`); a sheet that must fit the window clamps with `WindowMetrics.windowHeight`.
 - On Catalyst a focused SwiftUI `TextField` consumes the first ⎋ (it ends editing); `onKeyPress(.escape)` and
-  `.cancelAction` only see the second. A field that must close its container on ⎋ needs a UIKit field with its
-  own key command (`Controls/Fields/EscapeAwareTextField.swift`, used by the ⌘K palette).
+  `.cancelAction` only see the second. Never rely on either for a focused field: use `EscapeAwareTextField`
+  (`onEscape`, two-way `focused: Binding<Bool>`; palette, sidebar search, Flow rename) or `TextFieldControl` /
+  `FieldTextInput` inside a container that sets `.escapeAction { cancel }` (sheet frames, picker popovers).
 - Two branches that both append to `docs/DECISIONS.md` conflict at merge; the orchestrator resolves by keeping the
   newer row text and the new rows in number order.
 

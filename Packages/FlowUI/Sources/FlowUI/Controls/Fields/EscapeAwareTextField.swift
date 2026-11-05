@@ -1,9 +1,11 @@
 // EscapeAwareTextField — a plain single-line field that owns ⎋ (and, when asked, ↑ ↓) while it is focused, for
-// containers that must close on one ⎋ (the ⌘K palette). On Catalyst a focused SwiftUI `TextField` is a
+// containers that must react to one ⎋ (the ⌘K palette, the sidebar search and inline rename, and every
+// `TextFieldControl` inside a container that sets `.escapeAction`). On Catalyst a focused SwiftUI `TextField` is a
 // `UITextField` whose text system consumes the first ⎋ to end editing, so neither `onKeyPress(.escape)` nor a
 // `.cancelAction` shortcut sees it; this field is a `UITextField` subclass with priority key commands (as
 // `SQLTextView` claims ⎋ for its popover) that stand down while IME text is being composed. ↩ goes through
-// `textFieldShouldReturn` so a composition commits first. Plain macOS (`swift build`) gets a SwiftUI `TextField`.
+// `textFieldShouldReturn` so a composition commits first. `focused` mirrors first-responder status both ways (a
+// representable cannot take part in `@FocusState`). Plain macOS (`swift build`) gets a SwiftUI `TextField`.
 
 import SwiftUI
 
@@ -43,6 +45,29 @@ enum FieldKeyAction: Equatable, Sendable {
     }
 }
 
+/// What ⎋ does in a search field: a press with text clears it, a press on an empty field leaves the field.
+enum SearchFieldEscape: Equatable, Sendable {
+    case clear, leave
+
+    static func action(for text: String) -> Self {
+        text.isEmpty ? .leave : .clear
+    }
+}
+
+extension EnvironmentValues {
+    /// What ⎋ in a `FieldTextInput` (so every `TextFieldControl`) does. A sheet or popover sets it to its Cancel
+    /// with `.escapeAction { … }`; while it is set the field is an `EscapeAwareTextField`, so one ⎋ cancels even
+    /// with the field focused. Unset, the field stays a SwiftUI `TextField` and ⎋ only leaves it.
+    @Entry var escapeAction: (@MainActor () -> Void)?
+}
+
+extension View {
+    /// Routes ⎋ from the single-line fields inside this view to `action` (normally the container's Cancel).
+    func escapeAction(_ action: @escaping @MainActor () -> Void) -> some View {
+        environment(\.escapeAction, action)
+    }
+}
+
 #if canImport(UIKit)
     import UIKit
 
@@ -50,7 +75,14 @@ enum FieldKeyAction: Equatable, Sendable {
         let placeholder: String
         @Binding var text: String
         var fontSize: CGFloat = DesignTokens.Typography.fsMD
-        /// Becomes first responder when the field enters a window.
+        var fontWeight: Font.Weight = DesignTokens.Typography.weightRegular
+        var monospaced = false
+        var alignment: TextAlignment = .leading
+        /// The VoiceOver label; the placeholder when nil.
+        var accessibilityName: String?
+        /// Two-way: first-responder changes write it, and setting it focuses or unfocuses the field.
+        var focused: Binding<Bool>?
+        /// Becomes first responder once, when the field enters a window.
         var focusOnAppear = false
         var onEscape: () -> Void
         var onMove: ((Int) -> Void)?
@@ -60,7 +92,8 @@ enum FieldKeyAction: Equatable, Sendable {
             let field = EscapeAwareUITextField()
             field.borderStyle = .none
             field.backgroundColor = .clear
-            field.font = UIFont.systemFont(ofSize: fontSize)
+            field.font = Self.font(size: fontSize, weight: fontWeight, monospaced: monospaced)
+            field.textAlignment = Self.textAlignment(alignment)
             field.textColor = TemplatePalette.textPrimary
             field.autocorrectionType = .no
             field.autocapitalizationType = .none
@@ -83,9 +116,14 @@ enum FieldKeyAction: Equatable, Sendable {
                     string: placeholder,
                     attributes: [.foregroundColor: TemplatePalette.textTertiary]
                 )
-                field.accessibilityLabel = placeholder
             }
+            field.accessibilityLabel = accessibilityName ?? placeholder
             field.onTextChange = { text = $0 }
+            field.onFocusChange = { isFocused in
+                if let focused, focused.wrappedValue != isFocused {
+                    focused.wrappedValue = isFocused
+                }
+            }
             field.onAction = { action in
                 switch action {
                 case .dismiss: onEscape()
@@ -94,15 +132,46 @@ enum FieldKeyAction: Equatable, Sendable {
                 }
             }
             field.handlesMove = onMove != nil
+            field.desiredFocus = focused?.wrappedValue
+            field.applyDesiredFocusSoon()
+        }
+
+        func sizeThatFits(_ proposal: ProposedViewSize, uiView: EscapeAwareUITextField, context _: Context) -> CGSize? {
+            let natural = uiView.intrinsicContentSize
+            return CGSize(width: proposal.width ?? natural.width, height: natural.height)
+        }
+
+        static func font(size: CGFloat, weight: Font.Weight, monospaced: Bool) -> UIFont {
+            let uiWeight: UIFont.Weight = switch weight {
+            case .medium: .medium
+            case .semibold: .semibold
+            case .bold: .bold
+            default: .regular
+            }
+            return monospaced
+                ? UIFont.monospacedSystemFont(ofSize: size, weight: uiWeight)
+                : UIFont.systemFont(ofSize: size, weight: uiWeight)
+        }
+
+        static func textAlignment(_ alignment: TextAlignment) -> NSTextAlignment {
+            switch alignment {
+            case .leading: .natural
+            case .center: .center
+            case .trailing: .right
+            }
         }
     }
 
     final class EscapeAwareUITextField: UITextField, UITextFieldDelegate {
         var onTextChange: (String) -> Void = { _ in }
+        var onFocusChange: (Bool) -> Void = { _ in }
         var onAction: (FieldKeyAction) -> Void = { _ in }
         var handlesMove = false
         var focusOnAppear = false
+        /// The `focused` binding's value (nil without a binding), applied after the SwiftUI update that set it.
+        var desiredFocus: Bool?
         private var didAutofocus = false
+        private var focusPending = false
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -120,11 +189,41 @@ enum FieldKeyAction: Equatable, Sendable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            guard window != nil, focusOnAppear, !didAutofocus else { return }
-            didAutofocus = true
-            Task { @MainActor [weak self] in
-                self?.becomeFirstResponder()
+            guard window != nil else { return }
+            if focusOnAppear, !didAutofocus {
+                didAutofocus = true
+                Task { @MainActor [weak self] in
+                    self?.becomeFirstResponder()
+                }
             }
+            applyDesiredFocusSoon()
+        }
+
+        // MARK: Focus
+
+        /// Becomes or resigns first responder to match `desiredFocus`, on the next main-actor turn (never inside
+        /// the SwiftUI update that asked for it); re-reads the wish then, so only the latest one counts.
+        func applyDesiredFocusSoon() {
+            guard let desiredFocus, desiredFocus != isFirstResponder, window != nil, !focusPending else { return }
+            focusPending = true
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                focusPending = false
+                guard window != nil, let wish = self.desiredFocus, wish != isFirstResponder else { return }
+                if wish {
+                    becomeFirstResponder()
+                } else {
+                    resignFirstResponder()
+                }
+            }
+        }
+
+        func textFieldDidBeginEditing(_: UITextField) {
+            onFocusChange(true)
+        }
+
+        func textFieldDidEndEditing(_: UITextField) {
+            onFocusChange(false)
         }
 
         // MARK: Keys
@@ -180,19 +279,38 @@ enum FieldKeyAction: Equatable, Sendable {
         let placeholder: String
         @Binding var text: String
         var fontSize: CGFloat = DesignTokens.Typography.fsMD
+        var fontWeight: Font.Weight = DesignTokens.Typography.weightRegular
+        var monospaced = false
+        var alignment: TextAlignment = .leading
+        var accessibilityName: String?
+        var focused: Binding<Bool>?
         var focusOnAppear = false
         var onEscape: () -> Void
         var onMove: ((Int) -> Void)?
         var onSubmit: () -> Void = {}
 
-        @FocusState private var focused: Bool
+        @FocusState private var isFocused: Bool
 
         var body: some View {
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
-                .font(DesignTokens.Typography.ui(fontSize))
-                .focused($focused)
-                .onAppear { focused = focusOnAppear }
+                .font(monospaced ? DesignTokens.Typography.mono(fontSize) : DesignTokens.Typography.ui(
+                    fontSize, weight: fontWeight
+                ))
+                .multilineTextAlignment(alignment)
+                .accessibilityLabel(accessibilityName ?? placeholder)
+                .focused($isFocused)
+                .onAppear { isFocused = focusOnAppear || focused?.wrappedValue == true }
+                .onChange(of: isFocused) { _, new in
+                    if let focused, focused.wrappedValue != new {
+                        focused.wrappedValue = new
+                    }
+                }
+                .onChange(of: focused?.wrappedValue) { _, new in
+                    if let new, new != isFocused {
+                        isFocused = new
+                    }
+                }
                 .onSubmit(onSubmit)
                 .onKeyPress(.escape) {
                     onEscape()
