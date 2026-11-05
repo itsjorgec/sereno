@@ -1,6 +1,7 @@
 // StoreExecutor — the Store action: write one row to a user table (PRD §7.2 A6, §9.3; ADR 0023 §2, §5).
 import FlowEngine
 import GRDB
+import Synchronization
 
 /// Executes `store` actions (PRD §7.2 A6). Lives in FlowStore because it needs the database (ADR 0023 §5).
 ///
@@ -17,6 +18,9 @@ import GRDB
 public struct StoreExecutor: ActionExecutor {
     /// The database holding the user tables.
     public let database: AppDatabase
+
+    /// Column names per user table, so a row whose scalar keys are all known costs a Set lookup (see ``write``).
+    let columnCache = ColumnCache()
 
     /// Codes this executor throws, besides the runner's `invalid_config` (ADR 0023 §3).
     public enum Code {
@@ -62,15 +66,16 @@ public struct StoreExecutor: ActionExecutor {
         ])
     }
 
-    /// Creates the table on first write, writes the row and reads back its `updated_at`, in one transaction.
+    /// Creates the table on first write, adds columns for new scalar keys, writes the row and reads back its
+    /// `updated_at`, in one transaction.
     private func write(
         _ request: StoreConfig,
         row: JSONValue,
         members: [String: JSONValue]
     ) async throws -> (rowID: Int64, timestamp: String) {
         do {
-            return try await database.write { db in
-                let physical = try UserTables.physicalName(of: request.table)
+            let physical = try UserTables.physicalName(of: request.table)
+            let written = try await database.write { db in
                 if try !db.tableExists(physical.rawValue) {
                     try UserTables.createTable(
                         request.table,
@@ -78,6 +83,14 @@ public struct StoreExecutor: ActionExecutor {
                         db: db
                     )
                 }
+                // Grow the table by any scalar key this row brings that has no column yet (a key null in the first
+                // row, or new in a later one), in this transaction. The cache is keyed by the schema cookie, so a
+                // drop, recreate, rename or promote anywhere invalidates it without a hook in those paths.
+                let schemaVersion = try Self.schemaVersion(db)
+                let known = columnCache.columns(of: physical.rawValue, schemaVersion: schemaVersion)
+                let columns = try UserTables.addMissingScalarColumns(
+                    for: members, to: request.table, known: known, db: db
+                )
                 let rowID = switch request.mode {
                 case .insert: try UserTables.insert(row, into: request.table, db: db)
                 case .upsert: try UserTables.upsert(row, into: request.table, keyFields: request.keyFields, db: db)
@@ -87,14 +100,24 @@ public struct StoreExecutor: ActionExecutor {
                     sql: "SELECT updated_at FROM \(physical.quoted) WHERE id = ?",
                     arguments: [rowID]
                 )
-                return (rowID, stamp ?? "")
+                // Growth and a first upsert's unique index both bump the cookie; tag the cache with the final one.
+                let changedSchema = columns != known || request.mode == .upsert
+                let finalVersion = changedSchema ? try Self.schemaVersion(db) : schemaVersion
+                return (rowID: rowID, stamp: stamp ?? "", columns: columns, schemaVersion: finalVersion)
             }
+            // Only after commit: a rolled-back ALTER must never reach the cache.
+            columnCache.store(written.columns, for: physical.rawValue, schemaVersion: written.schemaVersion)
+            return (written.rowID, written.stamp)
         } catch let error as UserTableError {
             throw Self.actionError(for: error)
         }
     }
 
     /// Maps a table-API failure onto the action error the run records (ADR 0023 §3).
+    static func schemaVersion(_ db: Database) throws -> Int {
+        try Int.fetchOne(db, sql: "PRAGMA schema_version") ?? 0
+    }
+
     static func actionError(for error: UserTableError) -> ActionError {
         switch error {
         case let .keyFieldNotAColumn(table, field):
@@ -116,6 +139,33 @@ public struct StoreExecutor: ActionExecutor {
 // MARK: - Credential scan
 
 /// Finds `$credential:` placeholders in a rendered value (ADR 0023 §2).
+/// The executor's per-table column sets, valid for one SQLite schema cookie (`PRAGMA schema_version`). Every DDL
+/// statement bumps the cookie, so an entry from before any drop, recreate, rename or promote is never served.
+final class ColumnCache: Sendable {
+    private struct State {
+        var schemaVersion = -1
+        var tables: [String: Set<String>] = [:]
+    }
+
+    private let state = Mutex(State())
+
+    /// The cached columns of `table`, or an empty set when nothing is cached for this schema version.
+    func columns(of table: String, schemaVersion: Int) -> Set<String> {
+        state.withLock { state in
+            state.schemaVersion == schemaVersion ? state.tables[table] ?? [] : []
+        }
+    }
+
+    func store(_ columns: Set<String>, for table: String, schemaVersion: Int) {
+        state.withLock { state in
+            if state.schemaVersion != schemaVersion {
+                state = State(schemaVersion: schemaVersion)
+            }
+            state.tables[table] = columns
+        }
+    }
+}
+
 enum CredentialScan {
     /// The field path of the first string (or object key) containing a placeholder, or `nil`. Matches the
     /// prefix anywhere in a string, because a template like `"k={{ credentials.x }}"` embeds it.
