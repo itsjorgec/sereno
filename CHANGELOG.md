@@ -18,6 +18,24 @@ once it has a first release.
   one-line "Open HomeKit privacy settings…" button, exclusion picker sections disambiguated, a credentials count
   that reads "No credentials" / "1 credential" / "N credentials".
 
+### Changed — 2026-11-05
+
+- The Runs & events drawer shows only in Flows; the sidebar "Runs" row switches to Flows first, and the selected run
+  is not kept across a section switch (D-76).
+- The toolbar's Flow chooser shows only while the sidebar is collapsed (D-77).
+- Every section list page has one header row, `SectionListHeader`: title, search, filters, count, actions, Add
+  button; Dashboards gains a search (D-78).
+
+### Fixed — 2026-11-05
+
+- Devices capability chips never truncate: as many full chips as fit, then "+N"; hover shows all (D-79). The column
+  widths are `DesignTokens.Metrics` tokens.
+- One Esc cancels the Add table, Rename table, Add dashboard and credential sheets from any field, including the
+  secret field; Return confirms through `\.submitAction`.
+- SQL suggestions open below the caret line instead of covering it.
+- The Data table view grid is pinned top-leading with the second column in full, and the "Table" segment in the
+  Visualization control is no longer truncated.
+
 ### Changed — 2026-11-04
 
 - User tables grow: a generated column and index are added the first time a top-level scalar key arrives in a

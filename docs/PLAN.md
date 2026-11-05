@@ -699,18 +699,20 @@ header is the native SwiftUI `Table` header, which cannot take the Data header t
 panel content is pinned top-leading (`e2280b7`). Open design questions for the owner:
 
 - (a) the shell toolbar shows the "Flows ▾" Flow chooser in every section, next to the section title; proposal: show
-  it only in the Flows section.
+  it only in the Flows section. Decided 2026-11-05 (D-77): it shows only while the sidebar is collapsed; the owner
+  asked whether it is redundant, removal pending his word.
 - (b) the Runs & events drawer stays open across sections and takes about a third of the window in Dashboards, Data,
   Devices, Credentials and Settings; proposal: the drawer shows only in Flows and remembers its open state there.
 - (c) the sidebar lists Flows (search, sort, Add Flow, rows) under every section; proposal: keep, since Flows are
-  the app's objects, or collapse it outside Flows.
+  the app's objects, or collapse it outside Flows. Decided 2026-11-05: keep it in every section as today.
 - (d) Devices capability chips truncate to "On /…", "Brig…", "Colo…", "+1", "Unm…"; proposal: show at most three
-  full chips then "+N".
+  full chips then "+N". Decided 2026-11-05 (D-79, agreed); a design pass on the capabilities display follows.
 - (e) section toolbars differ: Data and Credentials have a title and a search field, Devices has search and two very
   wide filter popups and no title, Dashboards has a title and no search; proposal: one toolbar pattern (title,
-  search, filters at natural width, count, Add button).
+  search, filters at natural width, count, Add button). Decided 2026-11-05 (D-78, agreed).
 - (f) clicking a Flow row in the sidebar while Settings is showing did not switch to that Flow in an
-  accessibility-press test (may be a test artefact; verify by hand).
+  accessibility-press test (may be a test artefact; verify by hand). Still open; the D-76 change makes the sidebar
+  "Runs" row switch to Flows first.
 - (g) automated UI tests (XCUITest target against the simulated Home with screenshot attachments) proposed as a
   slice task.
 
@@ -733,6 +735,42 @@ panel content is pinned top-leading (`e2280b7`). Open design questions for the o
 - Verified working: Add table from a CSV file on the owner's sample file (60 rows; number, boolean, date and text
   types inferred; blanks as NULL); canvas node selection and inspector; runs drawer run, steps and output; the SQL
   suggestions list renders with rows after the height fix.
+
+**UI pass follow-ups (2026-11-05).**
+
+- Verified on the running app (build of `cf9c1ac`): one Esc closes the command palette; one Esc clears the sidebar
+  search; Esc from the panel editor's SQL field cancels the sheet; the Data table view is pinned top-leading with
+  the second column in full; dashboard table panels are pinned top-leading; "Add device"; distinct exclusion picker
+  headings; the "Table" segment shows in full.
+- Merged after that, not yet verified on the app:
+  - One Esc in the Add table, Rename table, Add dashboard and credential sheets, including the secret field, plus a
+    `\.submitAction` path for Return (`DataSheets.swift` split, `RoundedTextField`): `741e336`, merge `1406f71`.
+  - SQL suggestions placed below the caret line: `114e3a9`, merge `0873099`. Three candidate causes were addressed;
+    the root cause is not proven.
+  - D-76 runs drawer only in Flows (the sidebar "Runs" row now switches to Flows first; the selected run is not kept
+    across a section switch) and D-77 Flow chooser only when the sidebar is collapsed: `3c08970`, merge `5d1c853`.
+  - D-78 one header pattern for section list pages (`SectionListHeader`, Dashboards search): `d309b9f`, merge
+    `fa3bc05`.
+  - D-79 capability chips never truncate: `cd53cd2`, merge `8682b26`; the column widths are tokens
+    (`p1/cleanup-1105`).
+- Owner answers (2026-11-05):
+  - Drawer only in Flows: agreed. The sidebar Flows list stays in every section as today.
+  - Capability chips: agreed, and the capabilities display needs a design pass ("top tier"); mockup
+    `mockups/05-device-capabilities.html` is in progress on `p1/mock-device-capabilities`.
+  - One toolbar pattern: agreed.
+  - Flow chooser: the owner asked whether it is redundant. Orchestrator's answer: yes while the sidebar is open, so
+    it shows only when collapsed; pending the owner's word on removing it entirely.
+- Open: PRD §11.1 wireframe still shows `[Flows ▾]` permanently in the toolbar and lists ⌘J for the drawer (stale
+  since D-55); the PRD is not edited, awaiting the owner.
+- Hand checks owed on the next build: Flow rename Esc cancels; Return in a sheet field confirms exactly once;
+  exclusion picker and device picker close on one Esc; Filter and Columns popovers in the Data table view.
+- Not covered: light theme, canvas drag.
+- Observed:
+  - The window reopened at 1024 × 768 instead of its last size; at that size dashboard panel titles truncate and the
+    sidebar Flows list is pushed out.
+  - Two near-identical search fields: `SectionListHeader`'s and `Data/DataView.swift` `DataSearchField`.
+  - Inline fields that still take two Esc presses, by design scope: toolbar Flow name, inspector inline fields,
+    JSON editor and viewer, Data table search.
 
 Working rule: hands-on steps are written as outcomes a user can recognise ("Add a dashboard and open it"), one action
 per line, no slugs or internal names; the orchestrator keeps the detailed verification for itself. The owner found

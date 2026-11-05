@@ -134,13 +134,6 @@ struct CapabilityChips: View {
     }
 }
 
-/// Capabilities column widths (D-79): the minimum fits two typical chips ("On / off", "Brightness") and "+N".
-private enum CapabilityColumn {
-    static let minWidth: CGFloat = 200
-    static let idealWidth: CGFloat = 300
-    static let maxWidth: CGFloat = 480
-}
-
 struct DevicesTable: View {
     @Bindable var devices: DevicesModel
     @State private var sortOrder = [KeyPathComparator(\DeviceRow.name)]
@@ -169,7 +162,11 @@ struct DevicesTable: View {
             TableColumn("Capabilities", value: \.capabilityCount) { row in
                 CapabilityChips(capabilities: row.device.capabilities)
             }
-            .width(min: CapabilityColumn.minWidth, ideal: CapabilityColumn.idealWidth, max: CapabilityColumn.maxWidth)
+            .width(
+                min: DesignTokens.Metrics.capabilityColumnMinWidth,
+                ideal: DesignTokens.Metrics.capabilityColumnIdealWidth,
+                max: DesignTokens.Metrics.capabilityColumnMaxWidth
+            )
             TableColumn("Reachable", value: \.reachableKey) { row in
                 StatusDot(row.device.reachable ? .ok : .error)
                     .accessibilityLabel(row.device.reachable ? "Reachable" : "Unreachable")
