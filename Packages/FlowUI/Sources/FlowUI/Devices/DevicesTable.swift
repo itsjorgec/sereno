@@ -40,10 +40,48 @@ struct DeviceRow: Identifiable, Hashable {
     }
 }
 
-/// The capability chips of a row: up to three, "+N" for the rest, one warning chip for unmapped characteristics.
+/// The pure part of the Capabilities cell (D-79): how many capability chips a row may show, which ones, the "+N"
+/// value and the tooltip. No SwiftUI, so it is tested directly.
+enum CapabilityChipPlan: Equatable {
+    /// At most three capability chips; the "Unmapped" chip takes the third slot when present.
+    static func maxVisible(unmapped: Bool) -> Int {
+        unmapped ? 2 : 3
+    }
+
+    /// The labels shown for `visible` chips (clamped to what exists and to the maximum) and the "+N" value
+    /// (0 means no "+N" chip). Order is the device's own order, the same as the detail panel.
+    static func plan(names: [String], unmapped: Bool, visible: Int) -> (shown: [String], overflow: Int) {
+        let count = max(0, min(visible, names.count, maxVisible(unmapped: unmapped)))
+        return (Array(names.prefix(count)), names.count - count)
+    }
+
+    /// The distinct visible-chip counts to try, widest first: 3 (or 2 with "Unmapped"), …, 0 (only "+N").
+    static func candidates(mappedCount: Int, unmapped: Bool) -> [Int] {
+        Array((0 ... min(mappedCount, maxVisible(unmapped: unmapped))).reversed())
+    }
+
+    /// The tooltip: every capability in device order, unmapped characteristics as "Unmapped" (once).
+    static func tooltip(for capabilities: [Capability]) -> String {
+        var parts: [String] = []
+        var sawUnmapped = false
+        for capability in capabilities {
+            if case .custom = capability {
+                if !sawUnmapped {
+                    parts.append("Unmapped")
+                }
+                sawUnmapped = true
+            } else {
+                parts.append(DeviceLabels.name(of: capability))
+            }
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// The capability chips of a row (D-79): never truncated; as many as fit (at most three), then one "+N" chip.
+/// The "Unmapped" warning chip is always shown in full and outranks the third capability chip.
 struct CapabilityChips: View {
     let capabilities: [Capability]
-    var limit = 3
 
     private var unmapped: Bool {
         capabilities.contains {
@@ -55,29 +93,52 @@ struct CapabilityChips: View {
         }
     }
 
-    private var mapped: [Capability] {
-        capabilities.filter {
+    private var names: [String] {
+        capabilities.compactMap {
             if case .custom = $0 {
-                false
+                nil
             } else {
-                true
+                DeviceLabels.name(of: $0)
             }
         }
     }
 
     var body: some View {
-        HStack(spacing: DesignTokens.Spacing.sp1) {
-            ForEach(Array(mapped.prefix(limit)), id: \.stringValue) { capability in
-                Chip(DeviceLabels.name(of: capability))
-            }
-            if mapped.count > limit {
-                Chip("+\(mapped.count - limit)")
-            }
-            if unmapped {
-                Chip("Unmapped", style: .warning)
+        let names = names
+        let unmapped = unmapped
+        ViewThatFits(in: .horizontal) {
+            ForEach(
+                CapabilityChipPlan.candidates(mappedCount: names.count, unmapped: unmapped),
+                id: \.self
+            ) { visible in
+                row(CapabilityChipPlan.plan(names: names, unmapped: unmapped, visible: visible), unmapped: unmapped)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(CapabilityChipPlan.tooltip(for: capabilities))
     }
+
+    private func row(_ plan: (shown: [String], overflow: Int), unmapped: Bool) -> some View {
+        HStack(spacing: DesignTokens.Spacing.sp1) {
+            ForEach(plan.shown, id: \.self) { name in
+                Chip(name).fixedSize()
+            }
+            if plan.overflow > 0 {
+                Chip("+\(plan.overflow)").fixedSize()
+            }
+            if unmapped {
+                Chip("Unmapped", style: .warning).fixedSize()
+            }
+        }
+        .fixedSize()
+    }
+}
+
+/// Capabilities column widths (D-79): the minimum fits two typical chips ("On / off", "Brightness") and "+N".
+private enum CapabilityColumn {
+    static let minWidth: CGFloat = 200
+    static let idealWidth: CGFloat = 300
+    static let maxWidth: CGFloat = 480
 }
 
 struct DevicesTable: View {
@@ -108,7 +169,7 @@ struct DevicesTable: View {
             TableColumn("Capabilities", value: \.capabilityCount) { row in
                 CapabilityChips(capabilities: row.device.capabilities)
             }
-            .width(min: 160, ideal: 260)
+            .width(min: CapabilityColumn.minWidth, ideal: CapabilityColumn.idealWidth, max: CapabilityColumn.maxWidth)
             TableColumn("Reachable", value: \.reachableKey) { row in
                 StatusDot(row.device.reachable ? .ok : .error)
                     .accessibilityLabel(row.device.reachable ? "Reachable" : "Unreachable")
@@ -172,6 +233,23 @@ struct DevicesTable: View {
         case \DeviceRow.valueText: .lastValue
         case \DeviceRow.seenKey: .lastSeen
         default: nil
+        }
+    }
+}
+
+#Preview("Capability chips") {
+    let light: [Capability] = [.onOff, .brightness, .colorTemperature, .colorHSB, .custom("vendor.x")]
+    let lock: [Capability] = [.lock, .battery, .custom("vendor.y")]
+    ControlPreviewPair {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp4) {
+            ForEach([320, 240, 170], id: \.self) { width in
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+                    CapabilityChips(capabilities: light)
+                    CapabilityChips(capabilities: lock)
+                    CapabilityChips(capabilities: [.onOff, .brightness])
+                }
+                .frame(width: CGFloat(width), alignment: .leading)
+            }
         }
     }
 }

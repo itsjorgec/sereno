@@ -358,8 +358,9 @@ stub in mockup 01.
 - **Flows list:** search field (⌘F when the sidebar has focus), sort menu (name · updated · last run; default name),
   "+" (⌘N). Row: status dot (last run: ok / error / running / never), name (dimmed when disabled), relative time
   or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6.
-- **Devices view (§11.9):** table with Name · Room · Type · Capabilities (chips; unmapped characteristics as a
-  `warning` chip "Unmapped") · Reachable (dot) · Last value · Last seen; search; Room and Type popups; sortable
+- **Devices view (§11.9):** table with Name · Room · Type · Capabilities (chips that never truncate: as many as fit,
+  at most three, then "+N"; unmapped characteristics as a `warning` chip "Unmapped" that always shows and outranks
+  the third chip; the tooltip lists all, D-79) · Reachable (dot) · Last value · Last seen; search; Room and Type popups; sortable
   columns; values update live. Row click → detail panel sliding in from the right (380 pt): current values per
   capability rendered by type (switch for boolean, slider with unit for numbers, segmented for enums, HSB swatch),
   manual controls for writable capabilities (`on_off`, `brightness`, `color_temperature`, `color_hsb`, `lock`,
