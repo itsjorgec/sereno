@@ -48,6 +48,26 @@ struct BuiltInTableTests {
         #expect(model.visibleBuiltInSummaries.isEmpty)
     }
 
+    @Test("the overview is one list: Device events sorts between user tables, in both directions (D-75)")
+    func combinedSortInterleaves() async throws {
+        let (model, _) = try await makeModel()
+        let summaries = ["alpha", "readings", "zulu"].map {
+            UserTableSummary(
+                info: UserTableInfo(name: $0, rowCount: 1, declaredColumns: [], sizeBytes: 1),
+                createdAt: nil, lastWriteAt: nil
+            )
+        }
+        func names(_ ascending: Bool) -> [String] {
+            DataOverviewView.combined(
+                builtIn: model.visibleBuiltInSummaries, user: summaries,
+                sort: RowSort(column: OverviewColumn.name.rawValue, ascending: ascending),
+                writers: [:], retention: [:]
+            ).map(\.name)
+        }
+        #expect(names(true) == ["alpha", BuiltInTable.deviceEvents, "readings", "zulu"])
+        #expect(names(false) == ["zulu", "readings", BuiltInTable.deviceEvents, "alpha"])
+    }
+
     @Test("isBuiltIn is the one switch: true only while a built-in is open")
     func singleSwitch() async throws {
         let (model, _) = try await makeModel()

@@ -41,16 +41,7 @@ struct DataOverviewView: View {
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     Section {
-                        if !model.visibleBuiltInSummaries.isEmpty {
-                            groupLabel("Built-in")
-                            ForEach(model.visibleBuiltInSummaries) { summary in
-                                row(summary)
-                            }
-                            if !model.visibleSummaries.isEmpty {
-                                groupLabel("Your tables")
-                            }
-                        }
-                        ForEach(model.visibleSummaries) { summary in
+                        ForEach(visibleRows) { summary in
                             row(summary)
                         }
                     } header: {
@@ -60,7 +51,7 @@ struct DataOverviewView: View {
                 .frame(minWidth: 0, alignment: .leading)
             }
             .overlay {
-                if model.visibleSummaries.isEmpty, model.visibleBuiltInSummaries.isEmpty {
+                if visibleRows.isEmpty {
                     emptyState
                 }
             }
@@ -72,19 +63,39 @@ struct DataOverviewView: View {
         return count == 1 ? "1 table" : "\(count) tables"
     }
 
-    // MARK: Header
-
-    private func groupLabel(_ text: String) -> some View {
-        Text(text.uppercased())
-            .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM, weight: .semibold))
-            .foregroundStyle(DesignTokens.Colors.textTertiary)
-            .padding(.horizontal, DesignTokens.Spacing.sp3)
-            .padding(.vertical, DesignTokens.Spacing.sp1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(DesignTokens.Colors.surfaceSunken)
-            .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
-            .accessibilityAddTraits(.isHeader)
+    /// Built-in and user tables as one list, sorted together by the active column (D-75).
+    private var visibleRows: [UserTableSummary] {
+        Self.combined(
+            builtIn: model.visibleBuiltInSummaries, user: model.visibleSummaries, sort: model.overviewSort,
+            writers: model.writers, retention: model.retentionByTable
+        )
     }
+
+    /// `builtIn` and `user` merged and ordered by `sort` exactly as `DataModel.visibleSummaries` orders alone.
+    static func combined(
+        builtIn: [UserTableSummary], user: [UserTableSummary], sort: RowSort, writers: [String: [String]],
+        retention: [String: Int]
+    ) -> [UserTableSummary] {
+        let column = OverviewColumn(rawValue: sort.column) ?? .name
+        /// The Name column orders by what the row shows ("Device events"), not by the internal table name.
+        func title(_ summary: UserTableSummary) -> String {
+            BuiltInTable.title(of: summary.name)
+        }
+        let sorted = (builtIn + user).sorted { lhs, rhs in
+            if column == .name {
+                let order = title(lhs).caseInsensitiveCompare(title(rhs))
+                if order != .orderedSame {
+                    return order == .orderedAscending
+                }
+                return lhs.name < rhs.name
+            }
+            return DataModel.overviewOrder(lhs, rhs, by: column, writers: writers, retention: retention)
+                ?? (lhs.name < rhs.name)
+        }
+        return sort.ascending ? sorted : sorted.reversed()
+    }
+
+    // MARK: Header
 
     private var header: some View {
         HStack(spacing: 0) {
@@ -127,11 +138,16 @@ struct DataOverviewView: View {
         let writers = model.writers[summary.name] ?? []
         return HStack(spacing: 0) {
             cell(.name) {
-                Text(model.title(of: summary.name))
-                    .font(BuiltInTable.isBuiltIn(summary.name)
-                        ? DesignTokens.Typography.ui(DesignTokens.Typography.fsMD)
-                        : DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
-                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+                HStack(spacing: DesignTokens.Spacing.sp2) {
+                    Text(model.title(of: summary.name))
+                        .font(BuiltInTable.isBuiltIn(summary.name)
+                            ? DesignTokens.Typography.ui(DesignTokens.Typography.fsMD)
+                            : DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+                        .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    if BuiltInTable.isBuiltIn(summary.name) {
+                        BadgePill("Built-in")
+                    }
+                }
             }
             cell(.rows) { secondary(DataFormat.count(summary.info.rowCount)).monospacedDigit() }
             cell(.size) { secondary(DataFormat.bytes(summary.info.sizeBytes)).monospacedDigit() }
