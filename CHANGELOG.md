@@ -26,6 +26,11 @@ once it has a first release.
 - Every section list page has one header row, `SectionListHeader`: title, search, filters, count, actions, Add
   button; Dashboards gains a search (D-78).
 
+### Added — 2026-11-05
+
+- Docs: decisions D-80 to D-86 recorded for the Devices readings table (columns, readings, unreachable chip, "Other"
+  wording, Other accessories group, drill-down detail, Capability filter); D-79 is superseded by D-80.
+
 ### Fixed — 2026-11-05
 
 - Devices capability chips never truncate: as many full chips as fit, then "+N"; hover shows all (D-79). The column
