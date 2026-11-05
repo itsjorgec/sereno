@@ -34,7 +34,8 @@ enum ShellMenuBindings {
         always(.settings) { model.showSettings() }
         always(.toggleSidebar) { model.toggleSidebar() }
         always(.toggleInspector) { model.toggleInspector() }
-        always(.toggleDrawer) { model.toggleDrawer() }
+        // D-76: the drawer belongs to Flows; elsewhere ⌘3 is disabled and the palette hides the command.
+        bindings[.toggleDrawer] = MenuBinding(isEnabled: { model.drawerAvailable }, perform: { model.toggleDrawer() })
         always(.keyboardShortcuts) { launcher.isHelpPresented = true }
         bindings[.closeFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: { model.open(nil) })
         always(.importFlow) { model.requestImport() }

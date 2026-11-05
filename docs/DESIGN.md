@@ -60,6 +60,10 @@ inner edge (6 pt hit area, `col-resize`/`row-resize` cursor), double-click reset
 collapse them entirely. Sizes persist per window. The toolbar carries a third pane toggle for the runs & events
 drawer (symbol `rectangle.bottomthird.inset.filled`, tooltip "Hide Runs & Events (⌘3)" / "Show Runs & Events (⌘3)"),
 built like the sidebar and inspector ones and sharing ⌘3's state; right side order: theme, drawer, inspector (D-58).
+The drawer belongs to the Flows section (D-76): it shows only while Flows is selected and its remembered open flag is
+set; other sections hide it without changing what is remembered, and there its toolbar toggle is hidden and ⌘3 is
+disabled. The toolbar's "Flows ▾" chooser shows only while the sidebar is collapsed (D-77); with the sidebar showing,
+the toolbar starts with the sidebar toggle and then the title.
 
 ### 2.3 Motion
 
@@ -321,7 +325,8 @@ Validated in `mockups/02-inspector-autocomplete.html`.
 Validated in `mockups/03-run-and-events.html`.
 
 - **Drawer:** bottom, default 260 pt, resizable by dragging its top edge, ⌘3 toggles, height remembered. Three
-  panes: Runs (300 pt) · Steps (260 pt) · Event (flexible).
+  panes: Runs (300 pt) · Steps (260 pt) · Event (flexible). Shown only in the Flows section (D-76): other sections
+  hide it and keep its remembered open state and height; ⌘3 and the toolbar toggle are unavailable there.
 - **Run row:** status glyph (✓ success `success`, ✕ error `danger`, spinner running `accent`, ⚠ aborted
   `warning`), primary line = start time ("7:42 PM", "Yesterday 10:10 PM", "Sep 15, 10:03 PM"), secondary line =
   trigger name · duration. The running run's duration ticks live. Filters: status chips (multi), date (Today / 7
@@ -349,8 +354,8 @@ stub in mockup 01.
 
 - **Sidebar (240 pt, source list):** navigation rows at the top — Dashboards, Flows, Devices, Data, Credentials
   (`AppSection` order) and Runs — then the Flows list, which is always present because Flows are the primary
-  object. Dashboards / Flows / Devices / Data / Credentials switch the main area; Runs is not a section: it opens
-  the runs drawer (§9) in all-Flows mode. Pinned to the bottom: a
+  object. Dashboards / Flows / Devices / Data / Credentials switch the main area; Runs is not a section: it switches
+  to Flows and opens the runs drawer (§9) in all-Flows mode (D-26, D-76). Pinned to the bottom: a
   Settings row (highlights like any other row and shows Settings in the main area; ⌘, does the same; there is
   no gear in the toolbar) above the HomeKit health pill (green "Connected · N devices", amber "Reconnecting…",
   red "Not authorized"), which opens Settings › HomeKit. Selection is the filled accent row when the list has
@@ -482,7 +487,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 9 | `CommandPalette` ★ | ⌘K: fuzzy search over actions, Flows, devices, commands; find mode | SwiftUI |
 | 10 | `ContextMenus` ★ | node / edge / canvas / port / sidebar Flow menus (§6) via `UIContextMenuInteraction` | 1 |
 | 11 | `ActionTray` ★ | left rail of 11 types, drag to canvas | 1 |
-| 12 | `Toolbar` ★ | Flows popover, name, enabled, Run/Test/Share, zoom menu, theme | SwiftUI |
+| 12 | `Toolbar` ★ | Flows popover (if sidebar hidden, D-77), name, enabled, Run/Test/Share, zoom, theme | SwiftUI |
 | 13 | `Sidebar` ★ | source list: Flows (search, tags, status), Devices, Data, Credentials, Runs, Settings row, health pill | SwiftUI |
 | 14 | `Inspector` | header, slug validation, schema-generated form, footer (§8) | 15–18 |
 | 15 | `FieldControls` ★ | text, number+unit, switch, popup, chips, duration, device/capability/flow/credential pickers | SwiftUI |

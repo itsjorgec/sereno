@@ -34,6 +34,24 @@ public struct PaneLayout: Sendable, Hashable {
         min(max(value, range.lowerBound), range.upperBound)
     }
 
+    // MARK: Visibility rules
+
+    /// The drawer belongs to the Flows section (D-76): its toggle, ⌘3 and the drawer itself exist only there.
+    public static func drawerAvailable(in section: AppSection) -> Bool {
+        section == .flows
+    }
+
+    /// The drawer is on screen in `section` (D-76): Flows is selected and the remembered `drawerOpen` is set.
+    /// Other sections hide it without touching `drawerOpen`, so returning to Flows restores it.
+    public func showsDrawer(in section: AppSection) -> Bool {
+        Self.drawerAvailable(in: section) && drawerOpen
+    }
+
+    /// The toolbar's "Flows ▾" chooser shows only while the sidebar (and its Flows list) is collapsed (D-77).
+    public var showsFlowChooser: Bool {
+        sidebarCollapsed
+    }
+
     // MARK: Persistence
 
     enum Key {

@@ -43,7 +43,8 @@ public struct AppShellView: View {
                     }
                 }
                 .frame(maxHeight: .infinity)
-                if model.layout.drawerOpen {
+                // D-76: the drawer belongs to Flows; other sections hide it and keep `layout.drawerOpen`.
+                if model.showsDrawer {
                     drawer(windowHeight: proxy.size.height)
                 }
             }

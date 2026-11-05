@@ -8,7 +8,7 @@ import Observation
 import os
 
 /// The sidebar sections that switch the main area (DESIGN §10, D-30, D-34, D-35, D-63). Runs is not a section: it
-/// opens the drawer in all-Flows mode (D-26).
+/// switches to Flows and opens the drawer in all-Flows mode (D-26, D-76).
 public enum AppSection: String, CaseIterable, Sendable, Hashable {
     // The sidebar lists the sections in this order (D-72: Dashboards above Flows); Settings is not a sidebar row.
     case dashboards
@@ -436,16 +436,35 @@ public final class AppModel {
         layout.inspectorCollapsed.toggle()
     }
 
-    /// ⌘3: toggles the drawer, scoped to the open Flow.
+    /// ⌘3, the toolbar toggle and the View menu exist only in the Flows section (D-76).
+    public var drawerAvailable: Bool {
+        PaneLayout.drawerAvailable(in: selectedSection)
+    }
+
+    /// The drawer is on screen: Flows is selected and the remembered open flag is set (D-76).
+    public var showsDrawer: Bool {
+        layout.showsDrawer(in: selectedSection)
+    }
+
+    /// The toolbar's "Flows ▾" chooser: only while the sidebar is collapsed (D-77).
+    public var showsFlowChooser: Bool {
+        layout.showsFlowChooser
+    }
+
+    /// ⌘3: toggles the drawer, scoped to the open Flow. Does nothing outside Flows (D-76), where the drawer is
+    /// hidden and its remembered state must not change.
     public func toggleDrawer() {
+        guard drawerAvailable else { return }
         if !layout.drawerOpen {
             drawerScope = .openFlow
         }
         layout.drawerOpen.toggle()
     }
 
-    /// The Runs sidebar row: the drawer in all-Flows mode (D-26).
+    /// The Runs sidebar row: switches to Flows (the drawer lives there, D-76), then opens the drawer in all-Flows
+    /// mode (D-26).
     public func openRunsDrawer() {
+        selectedSection = .flows
         drawerScope = .allFlows
         layout.drawerOpen = true
     }
