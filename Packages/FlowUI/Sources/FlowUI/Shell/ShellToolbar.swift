@@ -1,5 +1,6 @@
-// ShellToolbar — the window toolbar (DESIGN §12 #12, mockup 01 `.toolbar`): Flows popover, inline-editable Flow
-// name, enabled switch, Run ▶ / Test / Share, zoom percentage menu, theme menu, pane toggles (D-49, D-58).
+// ShellToolbar — the window toolbar (DESIGN §12 #12, mockup 01 `.toolbar`): Flows popover (only while the sidebar is
+// collapsed, D-77), inline-editable Flow name, enabled switch, Run ▶ / Test / Share, zoom percentage menu, theme menu,
+// pane toggles (D-49, D-58; the drawer toggle only in Flows, D-76).
 // 44 pt tall.
 
 import FlowEngine
@@ -14,8 +15,11 @@ struct ShellToolbar: View {
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
             paneToggle(.sidebar)
-            flowsButton
-            separator
+            // D-77: the chooser repeats the sidebar's Flows list, so it shows only while the sidebar is collapsed.
+            if model.showsFlowChooser {
+                flowsButton
+                separator
+            }
             if let document = model.document, model.selectedSection == .flows {
                 nameField(document)
                 saveStateLabel(document.saveState)
@@ -33,7 +37,10 @@ struct ShellToolbar: View {
                 zoomMenu(document)
             }
             themeMenu
-            paneToggle(.drawer)
+            // D-76: the drawer toggle exists only in Flows (hidden, not disabled, elsewhere).
+            if model.drawerAvailable {
+                paneToggle(.drawer)
+            }
             paneToggle(.inspector)
         }
         .padding(.horizontal, DesignTokens.Spacing.sp3)
