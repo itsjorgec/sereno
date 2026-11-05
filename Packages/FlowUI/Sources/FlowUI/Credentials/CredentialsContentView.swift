@@ -36,7 +36,6 @@ struct CredentialsContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            Divider().overlay(DesignTokens.Colors.border)
             if model.items.isEmpty, model.isLoaded {
                 emptyState
             } else {
@@ -52,31 +51,18 @@ struct CredentialsContentView: View {
     // MARK: Toolbar
 
     private var toolbar: some View {
-        HStack(spacing: DesignTokens.Spacing.sp2) {
-            Text("Credentials")
-                .font(DesignTokens.Typography.panelTitle)
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-            TextFieldControl("Search credentials", text: $model.search, placeholder: "Search credentials")
-                .frame(maxWidth: 220)
-            Spacer(minLength: 0)
-            if model.isLoaded {
-                Text(countLabel)
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textTertiary)
-            }
-            PrimaryAddButton(noun: "credential", help: "Add a credential") { sheet = .create }
-        }
-        .padding(.horizontal, DesignTokens.Spacing.sp3)
-        .frame(height: DesignTokens.Metrics.toolbarHeight)
+        SectionListHeader(
+            title: "Credentials", search: $model.search, searchPlaceholder: "Search credentials",
+            count: model.isLoaded ? countLabel : nil, addNoun: "credential", addHelp: "Add a credential",
+            onAdd: { sheet = .create }
+        )
     }
 
     private var countLabel: String {
-        let total = model.items.count
-        let shown = model.visibleItems.count
-        if !model.search.trimmingCharacters(in: .whitespaces).isEmpty {
-            return "\(shown) of \(total) credentials"
-        }
-        return total == 0 ? "No credentials" : total == 1 ? "1 credential" : "\(total) credentials"
+        SectionCount.text(
+            shown: model.visibleItems.count, total: model.items.count, singular: "credential",
+            plural: "credentials", filtered: SectionCount.isSearching(model.search)
+        )
     }
 
     // MARK: Table

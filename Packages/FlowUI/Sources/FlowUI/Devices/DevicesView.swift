@@ -23,7 +23,6 @@ public struct DevicesView: View {
         ZStack {
             VStack(spacing: 0) {
                 toolbar
-                DesignTokens.Colors.border.frame(height: 1)
                 DevicesTable(devices: devices)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -65,40 +64,35 @@ public struct DevicesView: View {
     // MARK: Toolbar
 
     private var toolbar: some View {
-        HStack(spacing: DesignTokens.Spacing.sp2) {
-            TextFieldControl("Search devices", text: $devices.searchText, placeholder: "Search devices")
-                .frame(width: 220)
-            PopupButton(
-                selection: $devices.roomFilter,
-                items: devices.rooms.map { PopupItem($0, title: $0) },
-                placeholder: "All rooms",
-                actions: devices.roomFilter == nil ? [] : [PopupAction("All rooms") { devices.roomFilter = nil }],
-                accessibilityLabel: "Room"
-            )
-            PopupButton(
-                selection: $devices.typeFilter,
-                items: devices.types.map { PopupItem($0, title: DeviceLabels.typeName($0)) },
-                placeholder: "All types",
-                actions: devices.typeFilter == nil ? [] : [PopupAction("All types") { devices.typeFilter = nil }],
-                accessibilityLabel: "Type"
-            )
-            Text(countLabel)
-                .font(DesignTokens.Typography.subtitle)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-            Spacer()
-            PrimaryAddButton(noun: "device", help: "Add a device") { devices.showsAddDevice = true }
-        }
-        .padding(.horizontal, DesignTokens.Spacing.sp3)
-        .frame(height: DesignTokens.Metrics.toolbarHeight)
+        SectionListHeader(
+            title: "Devices", search: $devices.searchText, searchPlaceholder: "Search devices", count: countLabel,
+            addNoun: "device", addHelp: "Add a device", onAdd: { devices.showsAddDevice = true },
+            filters: {
+                PopupButton(
+                    selection: $devices.roomFilter,
+                    items: devices.rooms.map { PopupItem($0, title: $0) },
+                    placeholder: "All rooms",
+                    actions: devices.roomFilter == nil ? [] : [PopupAction("All rooms") { devices.roomFilter = nil }],
+                    accessibilityLabel: "Room"
+                )
+                PopupButton(
+                    selection: $devices.typeFilter,
+                    items: devices.types.map { PopupItem($0, title: DeviceLabels.typeName($0)) },
+                    placeholder: "All types",
+                    actions: devices.typeFilter == nil ? [] : [PopupAction("All types") { devices.typeFilter = nil }],
+                    accessibilityLabel: "Type"
+                )
+            }
+        )
     }
 
     private var countLabel: String {
-        let shown = devices.visibleDevices.count
-        let total = devices.devices.count
-        return shown == total ? "\(total) devices" : "\(shown) of \(total)"
+        SectionCount.text(
+            shown: devices.visibleDevices.count, total: devices.devices.count, singular: "device", plural: "devices",
+            filtered: SectionCount.isSearching(devices.searchText) || devices.roomFilter != nil
+                || devices.typeFilter != nil
+        )
     }
-
-    // MARK: Detail panel
 
     @ViewBuilder
     private var detail: some View {

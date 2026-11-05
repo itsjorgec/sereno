@@ -143,6 +143,8 @@ public extension DesignTokens {
         public static let zoomMax: CGFloat = 3.00
         /// `toolbar.h` (DESIGN.md §2.2).
         public static let toolbarHeight: CGFloat = 44
+        /// The search field's width in every section list-page header (D-78).
+        public static let sectionSearchWidth: CGFloat = 200
         /// `sidebar.w` default width (DESIGN.md §2.2, §10).
         public static let sidebarWidth: CGFloat = 240
         /// `inspector.w` default width (DESIGN.md §2.2, §8).
