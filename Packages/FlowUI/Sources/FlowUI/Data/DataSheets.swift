@@ -35,17 +35,32 @@ struct DataSheetFrame<Content: View>: View {
     var isDestructive = false
     var canConfirm = true
     var width: CGFloat = DesignTokens.Metrics.sheetWidth
+    /// The body scrolls at its measured height, clamped to the window (Add table from CSV, Import).
+    var scrollsInWindow = false
     var onConfirm: () async -> Void
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
     @State private var working = false
+    @State private var bodyHeight: CGFloat = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
             Text(title)
                 .font(DesignTokens.Typography.panelTitle)
                 .foregroundStyle(DesignTokens.Colors.textPrimary)
-            content()
+            if scrollsInWindow {
+                // An explicit height, not `maxHeight` (FlowUI CLAUDE.md gotchas).
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) { content() }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+                }
+                .frame(height: min(
+                    bodyHeight, DataSheetLayout.bodyMaxHeight(windowHeight: WindowMetrics.windowHeight)
+                ))
+            } else {
+                content()
+            }
             HStack(spacing: DesignTokens.Spacing.sp2) {
                 Spacer()
                 SecondaryButton("Cancel") { dismiss() }
@@ -110,7 +125,7 @@ struct DataNewTableSheet: View {
     var body: some View {
         DataSheetFrame(
             title: "Add table", confirmTitle: "Create", canConfirm: canCreate,
-            width: DesignTokens.Metrics.sheetWidth * (csv.phase == .idle ? 1 : 2)
+            width: DesignTokens.Metrics.sheetWidth * (csv.phase == .idle ? 1 : 2), scrollsInWindow: true
         ) {
             await create()
         } content: {
@@ -232,37 +247,7 @@ struct DataCSVDraft: View {
             .font(DesignTokens.Typography.subtitle)
             .foregroundStyle(DesignTokens.Colors.textSecondary)
         DataPopoverTitle("Columns")
-        ScrollView(.vertical) {
-            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-                ForEach($csv.columns) { $column in
-                    HStack(spacing: DesignTokens.Spacing.sp2) {
-                        TextField("column", text: $column.name)
-                            .textFieldStyle(.roundedBorder)
-                            .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
-                            .frame(width: DesignTokens.Metrics.sheetWidth * 0.45)
-                        PopupButton(
-                            selection: Binding(get: { column.type }, set: {
-                                if let type = $0 {
-                                    csv.setType(type, for: column.id)
-                                }
-                            }),
-                            items: ColumnType.allCases.map { PopupItem($0, title: $0.rawValue) },
-                            accessibilityLabel: "Type of \(column.name)"
-                        )
-                        .frame(width: DesignTokens.Metrics.rowHeight * 4)
-                        Text(examples(column))
-                            .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
-                            .foregroundStyle(DesignTokens.Colors.textTertiary)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    if let problem = csv.nameProblem(of: column) {
-                        FieldMessageText(text: problem)
-                    }
-                }
-            }
-        }
-        .frame(maxHeight: DesignTokens.Metrics.sheetWidth * 0.6)
+        CSVColumnsList(csv: csv)
         DataPopoverTitle("Preview")
         DataCSVPreviewGrid(columns: csv.columns, rows: csv.previewRows)
         if csv.problemCount > 0 {
@@ -278,8 +263,95 @@ struct DataCSVDraft: View {
             }
         }
     }
+}
 
-    private func examples(_ column: InferredColumn) -> String {
+/// Heights of the Add table and Import sheets' lists and bodies. Every list gets an explicit height from its item
+/// count: a `ScrollView` or lazy stack capped only by `maxHeight` inside a sheet measures as its padding and
+/// renders empty (CSV sheet, 2026-11-04; the SQL popover's `listHeight`, 2026-10-31).
+enum DataSheetLayout {
+    /// Column rows shown in the CSV columns list before it scrolls.
+    static let maxColumnRows = 12
+    /// One preview row, header or cell: `table.dgrid th { height: 26px }`.
+    static let previewRowHeight = DataMetrics.headerHeight
+    /// The Import preview's header: the column name over its type popup.
+    static let importHeaderHeight = DataMetrics.headerHeight + DesignTokens.Metrics.rowHeight
+
+    /// A preview grid's height: the header plus up to ``DataMetrics/importPreviewRows`` rows; hairlines are
+    /// overlays and add nothing. The grid scrolls only horizontally.
+    static func previewHeight(rows: Int, headerHeight: CGFloat = previewRowHeight) -> CGFloat {
+        headerHeight + CGFloat(min(max(rows, 0), DataMetrics.importPreviewRows)) * previewRowHeight
+    }
+
+    /// The tallest a sheet body may be in a window `windowHeight` tall: the window less `sp6` above and below,
+    /// the sheet's padding, its title and footer rows and the gaps between them; never negative.
+    static func bodyMaxHeight(windowHeight: CGFloat) -> CGFloat {
+        let chrome = 2 * DesignTokens.Spacing.sp6 + 2 * DesignTokens.Spacing.sp5 + 2 * DesignTokens.Spacing.sp3
+            + 2 * DesignTokens.Metrics.rowHeight
+        return max(0, windowHeight - chrome)
+    }
+}
+
+/// The CSV file's inferred columns: name field, type popup and examples, one fixed-height row each, with a
+/// one-line row under a column whose name is unusable. Up to ``DataSheetLayout/maxColumnRows`` rows show in a
+/// plain stack; past that the list scrolls inside an explicit height.
+struct CSVColumnsList: View {
+    @Bindable var csv: CSVImportModel
+
+    /// The height for `count` rows (columns plus name-problem lines), `sp1` apart, at most the visible maximum.
+    static func height(count: Int) -> CGFloat {
+        let visible = CGFloat(min(max(count, 0), DataSheetLayout.maxColumnRows))
+        return visible * DesignTokens.Metrics.rowHeight + max(visible - 1, 0) * DesignTokens.Spacing.sp1
+    }
+
+    private var rowCount: Int {
+        csv.columns.count + csv.columns.count { csv.nameProblem(of: $0) != nil }
+    }
+
+    var body: some View {
+        if rowCount <= DataSheetLayout.maxColumnRows {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) { rows }
+                .frame(height: Self.height(count: rowCount), alignment: .top)
+        } else {
+            ScrollView(.vertical) {
+                LazyVStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) { rows }
+            }
+            .frame(height: Self.height(count: rowCount))
+        }
+    }
+
+    private var rows: some View {
+        ForEach($csv.columns) { $column in
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                TextField("column", text: $column.name)
+                    .textFieldStyle(.roundedBorder)
+                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+                    .frame(width: DesignTokens.Metrics.sheetWidth * 0.45)
+                PopupButton(
+                    selection: Binding(get: { column.type }, set: {
+                        if let type = $0 {
+                            csv.setType(type, for: column.id)
+                        }
+                    }),
+                    items: ColumnType.allCases.map { PopupItem($0, title: $0.rawValue) },
+                    accessibilityLabel: "Type of \(column.name)"
+                )
+                .frame(width: DesignTokens.Metrics.rowHeight * 4)
+                Text(Self.examples(column))
+                    .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .frame(height: DesignTokens.Metrics.rowHeight)
+            if let problem = csv.nameProblem(of: column) {
+                FieldMessageText(text: problem)
+                    .lineLimit(1)
+                    .frame(height: DesignTokens.Metrics.rowHeight, alignment: .leading)
+            }
+        }
+    }
+
+    private static func examples(_ column: InferredColumn) -> String {
         var text = column.examples.isEmpty ? "all empty" : "e.g. " + column.examples.joined(separator: ", ")
         if column.nullable, !column.examples.isEmpty {
             text += " · some empty"
@@ -293,13 +365,18 @@ struct DataCSVPreviewGrid: View {
     let columns: [InferredColumn]
     let rows: [[String]]
 
+    /// The grid's height for `rows` preview rows, header included.
+    static func height(rows: Int) -> CGFloat {
+        DataSheetLayout.previewHeight(rows: rows)
+    }
+
     private var cellWidth: CGFloat {
         DataMetrics.defaultWidth(for: .text, name: "")
     }
 
     var body: some View {
-        ScrollView([.horizontal, .vertical]) {
-            LazyVStack(alignment: .leading, spacing: 0) {
+        ScrollView(.horizontal) {
+            VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
                     ForEach(columns) { column in
                         Text(column.name)
@@ -309,8 +386,9 @@ struct DataCSVPreviewGrid: View {
                             .frame(width: cellWidth, alignment: .leading)
                     }
                 }
+                .frame(height: DataSheetLayout.previewRowHeight)
                 .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
-                ForEach(rows.indices, id: \.self) { row in
+                ForEach(rows.prefix(DataMetrics.importPreviewRows).indices, id: \.self) { row in
                     HStack(spacing: 0) {
                         ForEach(columns) { column in
                             let cell = column.index < rows[row].count ? rows[row][column.index] : ""
@@ -325,11 +403,13 @@ struct DataCSVPreviewGrid: View {
                                 .frame(width: cellWidth, alignment: .leading)
                         }
                     }
+                    .frame(height: DataSheetLayout.previewRowHeight)
                     .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
                 }
+                Spacer(minLength: 0)
             }
         }
-        .frame(maxHeight: DesignTokens.Metrics.sheetWidth * 0.6)
+        .frame(height: Self.height(rows: rows.count))
         .background(DesignTokens.Colors.surfaceSunken, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
     }
 }
@@ -346,7 +426,7 @@ struct DataImportSheet: View {
             title: "Import rows", confirmTitle: "Import",
             canConfirm: SQLIdentifier.isValid(model.importTableName) && model.importPreview?.sourceRows
                 .isEmpty == false,
-            width: DesignTokens.Metrics.sheetWidth * 2
+            width: DesignTokens.Metrics.sheetWidth * 2, scrollsInWindow: true
         ) {
             do {
                 if let result = try await model.commitImport() {
@@ -392,7 +472,7 @@ struct DataImportSheet: View {
 
     private func previewGrid(_ preview: ImportPreview) -> some View {
         let rows = Array(preview.typedRows.prefix(DataMetrics.importPreviewRows))
-        return ScrollView([.horizontal, .vertical]) {
+        return ScrollView(.horizontal) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 0) {
                     ForEach(preview.columns.indices, id: \.self) { index in
@@ -417,6 +497,7 @@ struct DataImportSheet: View {
                         .frame(width: DataMetrics.defaultWidth(for: .text, name: ""), alignment: .leading)
                     }
                 }
+                .frame(height: DataSheetLayout.importHeaderHeight)
                 .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
                 ForEach(rows.indices, id: \.self) { row in
                     HStack(spacing: 0) {
@@ -431,11 +512,15 @@ struct DataImportSheet: View {
                                 .frame(width: DataMetrics.defaultWidth(for: .text, name: ""), alignment: .leading)
                         }
                     }
+                    .frame(height: DataSheetLayout.previewRowHeight)
                     .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
                 }
+                Spacer(minLength: 0)
             }
         }
-        .frame(maxHeight: DesignTokens.Metrics.sheetWidth * 0.8)
+        .frame(height: DataSheetLayout.previewHeight(
+            rows: rows.count, headerHeight: DataSheetLayout.importHeaderHeight
+        ))
         .background(DesignTokens.Colors.surfaceSunken, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
     }
 }

@@ -8,9 +8,6 @@
 import FlowEngine
 import FlowStore
 import SwiftUI
-#if canImport(UIKit)
-    import UIKit
-#endif
 
 public struct PanelEditorSheet: View {
     @State private var model: PanelEditorModel
@@ -45,19 +42,6 @@ public struct PanelEditorSheet: View {
         )
     }
 
-    /// The height of the app's window: the foreground scene's key window (a SwiftUI sheet proposes its own
-    /// form-sheet size, not the window's), else the minimum window height; 720 pt where UIKit is absent.
-    static var windowHeight: CGFloat {
-        #if canImport(UIKit)
-            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-            let window = scene?.windows.first { $0.isKeyWindow } ?? scene?.windows.first
-            return window?.bounds.height ?? DesignTokens.Metrics.minimumWindow.height
-        #else
-            return DesignTokens.Metrics.dashboardEditorHeight
-        #endif
-    }
-
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             GeometryReader { viewport in
@@ -71,7 +55,7 @@ public struct PanelEditorSheet: View {
             }
             footer
         }
-        .frame(width: DesignTokens.Metrics.dashboardEditorWidth, height: Self.height(for: Self.windowHeight))
+        .frame(width: DesignTokens.Metrics.dashboardEditorWidth, height: Self.height(for: WindowMetrics.windowHeight))
         .background(DesignTokens.Colors.surface)
         .task { await model.runPreview() }
     }

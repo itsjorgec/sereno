@@ -102,6 +102,10 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   its own body, never through values captured in the cell closure, or it will not update.
 - The tray shows the D-52 hover card (`Canvas/Tray/TrayHoverCard.swift`, schedule in `TrayHoverSchedule`); only
   the ⌘K Add Action rows still use a system `.help` tooltip.
+- Inside a sheet or a hosted popover, a `ScrollView`/`LazyVStack` capped only by `maxHeight` measures as its
+  padding and renders empty (SQL popover 2026-10-31, CSV sheet 2026-11-04). Give lists an explicit
+  `.frame(height:)` computed from the item count (`SQLAutocompleteView.listHeight`, `CSVColumnsList.height`,
+  `DataSheetLayout.previewHeight`); a sheet that must fit the window clamps with `WindowMetrics.windowHeight`.
 - Two branches that both append to `docs/DECISIONS.md` conflict at merge; the orchestrator resolves by keeping the
   newer row text and the new rows in number order.
 
