@@ -33,7 +33,7 @@ public final class DevicesModel {
         }
     }
 
-    /// The Add device… sheet.
+    /// The Add device sheet.
     public var showsAddDevice = false
     /// The Create Flow sheet's draft; `nil` when closed.
     public var flowDraft: DeviceFlowDraft?

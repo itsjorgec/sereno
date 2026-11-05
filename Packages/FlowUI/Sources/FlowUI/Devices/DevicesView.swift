@@ -86,7 +86,7 @@ public struct DevicesView: View {
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
             Spacer()
-            PrimaryButton("Add device…", systemImage: "plus") { devices.showsAddDevice = true }
+            PrimaryAddButton(noun: "device", help: "Add a device") { devices.showsAddDevice = true }
         }
         .padding(.horizontal, DesignTokens.Spacing.sp3)
         .frame(height: DesignTokens.Metrics.toolbarHeight)

@@ -65,9 +65,10 @@ struct HomeKitPane: View {
                         }
                         .buttonStyle(SecondaryButtonStyle())
                         OpenSystemSettingsButton(
-                            title: "Open System Settings › Privacy & Security › HomeKit",
+                            title: "Open HomeKit privacy settings…",
                             link: SettingsLinks.homeKit
                         )
+                        .help("Open System Settings › Privacy & Security › HomeKit")
                     }
                 }
                 if resubscribed {
@@ -104,7 +105,7 @@ enum HomeKitPaneText {
 
     static func lastEvent(_ date: Date?, now: Date = Date()) -> String {
         guard let date else { return "No events yet" }
-        return date.formatted(.relative(presentation: .named, unitsStyle: .abbreviated))
+        return DataFormat.relative(date, now: now)
     }
 }
 

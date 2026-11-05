@@ -163,6 +163,36 @@ struct ExclusionPickerTests {
         #expect(ExclusionDevice(id: "a", name: "Plug", room: nil, slugs: []).title == "Plug")
     }
 
+    @Test("unique titles: untouched when distinct, type when types differ, else numbered in id order")
+    func uniqueTitles() {
+        func hub(_ id: String, _ type: String?) -> ExclusionDevice {
+            ExclusionDevice(id: id, name: "Aqara Hub", room: "Master Bedroom", slugs: [], type: type)
+        }
+        let lone = ExclusionDevice(id: "l", name: "Lamp", room: nil, slugs: [])
+        #expect(ExclusionDevice.uniqueTitles([lone]) == ["l": "Lamp"])
+
+        let typed = ExclusionDevice.uniqueTitles([hub("b", "Sensor"), hub("a", "Hub")])
+        #expect(typed == ["a": "Aqara Hub · Master Bedroom · Hub", "b": "Aqara Hub · Master Bedroom · Sensor"])
+
+        let same = ExclusionDevice.uniqueTitles([hub("c", "Hub"), hub("a", "Hub"), hub("b", nil)])
+        #expect(same == [
+            "a": "Aqara Hub · Master Bedroom",
+            "b": "Aqara Hub · Master Bedroom · 2",
+            "c": "Aqara Hub · Master Bedroom · 3",
+        ])
+    }
+
+    @Test("sections: devices that share a title get distinct headers")
+    func duplicateHeaders() {
+        var form = DeviceLogForm()
+        form.setObserved(logged: [], devices: [
+            ExclusionDevice(id: "1", name: "Hub", room: "Bed", slugs: [Self.vendor]),
+            ExclusionDevice(id: "2", name: "Hub", room: "Bed", slugs: [Self.vendor]),
+        ])
+        let titles = ExclusionPickerModel.sections(for: form).filter { $0.kind != .standard }.map(\.title)
+        #expect(Set(titles).count == 2)
+    }
+
     @Test("the preview sample spreads about forty characteristics over six devices")
     func previewSample() {
         let form = DeviceLogForm.previewSample()
