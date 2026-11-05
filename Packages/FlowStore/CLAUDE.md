@@ -89,6 +89,11 @@ cd Packages/FlowStore && swift test --parallel   # first resolve needs network f
   (PLAN open item, task 7.7).
 - A TEXT generated column is `datetime` only via `meta_user_table_columns`; tables without a row fall back to
   guessing from sampled ISO-8601 values.
+- 2026-11-04: generated columns grow as new scalar keys arrive; PRD §9.3 edit proposed to the owner. The Store
+  executor calls `UserTables.addMissingScalarColumns` before each insert/upsert, in the same transaction, so a key
+  null in (or absent from) the first row becomes an indexed column the first time a scalar arrives. The type is
+  fixed by that first scalar; existing (declared) columns are never altered. Its `ColumnCache` is keyed by
+  `PRAGMA schema_version`, so any DDL invalidates it. Data-tab `insert` and import do not grow tables.
 - `AppDatabase(writer:)` does not migrate; use `open(at:)` or `inMemory()`.
 - SQLite does not shrink the file after pruning without a `VACUUM`; the byte count is a payload proxy.
 - No binary `app-v<N>.sqlite` fixture exists yet because no release has shipped (`Migrator.swift` comment).

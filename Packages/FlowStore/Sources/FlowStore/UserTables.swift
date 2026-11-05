@@ -319,6 +319,37 @@ extension UserTables {
     }
 
     /// Every column name of `table`, generated columns included (`PRAGMA table_xinfo`).
+    /// Grows `table` by one indexed generated column per top-level scalar key of `members` it does not have yet,
+    /// so a key that was null in (or absent from) the first row becomes a column the first time a scalar arrives.
+    ///
+    /// The keys and their types follow the first-row rule exactly (``inferredColumns(from:)``: strings `text`,
+    /// numbers `number`, booleans `boolean`; nulls, arrays, objects, reserved and invalid names skipped). Any
+    /// existing column of that name — generated, declared from the Data tab or built in — wins and is never altered.
+    /// The column's affinity is fixed by the first scalar seen; a later row of another type still stores its value
+    /// in `data` and reads through the column under SQLite's affinity rules, as for first-row columns.
+    ///
+    /// `known` is the caller's cached column set; when it already covers every scalar key this returns it without
+    /// touching the schema. Otherwise it reads `PRAGMA table_xinfo` once and returns the table's column set after
+    /// growth. Runs inside the caller's write transaction, so the `ALTER TABLE` commits or rolls back with the row.
+    static func addMissingScalarColumns(
+        for members: [String: JSONValue],
+        to table: String,
+        known: Set<String>,
+        db: Database
+    ) throws -> Set<String> {
+        let candidates = inferredColumns(from: members).filter { !known.contains($0.name) }
+        guard !candidates.isEmpty else { return known }
+        let physical = try physicalName(of: table)
+        var columns = try existingColumnNames(of: physical, db: db)
+        let now = StoreTimestamp.string(from: Date())
+        for column in candidates where !columns.contains(column.name) {
+            try addGeneratedColumn(SQLIdentifier(column.name), type: column.type, to: physical, db: db)
+            try recordColumn(column.name, type: column.type, table: table, now: now, db: db)
+            columns.insert(column.name)
+        }
+        return columns
+    }
+
     static func existingColumnNames(of table: SQLIdentifier, db: Database) throws -> Set<String> {
         let rows = try Row.fetchAll(db, sql: "PRAGMA table_xinfo(\(table.quoted))")
         return Set(rows.compactMap { $0["name"] as String? })
