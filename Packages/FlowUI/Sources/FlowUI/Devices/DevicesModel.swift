@@ -1,5 +1,6 @@
 // DevicesModel — the Devices view's state (DESIGN §10, task 6.9): the hub's devices, kept live from
-// `DeviceHub.events()`, search / Room / Type filters, sort, selection, the detail panel's width, manual writes with
+// `DeviceHub.events()`, search / Room / Type / Capability filters and the unreachable chip (the derived listing is in
+// DevicesModel+Listing.swift), sort, selection, the detail panel's width, manual writes with
 // the "Verifying…" state machine, and the HomeKit health for the pill and Settings › HomeKit.
 
 import DeviceKit
@@ -19,9 +20,39 @@ public final class DevicesModel {
     /// Every device as last listed, with live updates applied.
     public private(set) var devices: [Device] = []
     public private(set) var loadState: LoadState = .idle
-    public var searchText = ""
-    public var roomFilter: String?
-    public var typeFilter: DeviceType?
+    public var searchText = "" {
+        didSet { revealOtherAccessoriesOnMatch() }
+    }
+
+    public var roomFilter: String? {
+        didSet { revealOtherAccessoriesOnMatch() }
+    }
+
+    public var typeFilter: DeviceType? {
+        didSet { revealOtherAccessoriesOnMatch() }
+    }
+
+    /// The "N unreachable" chip is on: only unreachable devices are listed (D-82). Ignored while none is.
+    public var unreachableOnly = false {
+        didSet { revealOtherAccessoriesOnMatch() }
+    }
+
+    /// The Capability filter (D-86). Setting it sorts the column that holds it by its value, ascending.
+    public var capabilityFilter: DeviceCapabilityFilter? {
+        didSet {
+            if let capabilityFilter, capabilityFilter != oldValue {
+                sortColumn = DeviceReadingSort.column(for: capabilityFilter)
+                sortAscending = true
+            }
+            revealOtherAccessoriesOnMatch()
+        }
+    }
+
+    /// Whether the closing "Other accessories" group is open (D-84): collapsed by default, kept for as long as this
+    /// model lives (not persisted), and opened by a search or filter that matches one of its devices.
+    public var otherAccessoriesExpanded = false
+    /// The table's measured width; below `Metrics.devicesNarrowWidth` it takes its narrow layout (D-82).
+    public var tableWidth: CGFloat = 0
     public var sortColumn: DeviceSortColumn = .name
     public var sortAscending = true
     /// The device whose detail panel is open.
@@ -185,6 +216,10 @@ public final class DevicesModel {
         case .backendStateChanged:
             break
         }
+        if unreachableCount == 0 {
+            // The chip leaves at zero (D-82); it comes back off, not still filtering.
+            unreachableOnly = false
+        }
     }
 
     private func applyState(_ id: DeviceID, _ capability: Capability, _ value: JSONValue, at date: Date) {
@@ -201,20 +236,6 @@ public final class DevicesModel {
     }
 
     // MARK: - Derived
-
-    public var visibleDevices: [Device] {
-        DeviceTableListing.visible(devices, query: DeviceQuery(
-            search: searchText, room: roomFilter, type: typeFilter, sortColumn: sortColumn, ascending: sortAscending
-        ))
-    }
-
-    public var rooms: [String] {
-        DeviceTableListing.rooms(in: devices)
-    }
-
-    public var types: [DeviceType] {
-        DeviceTableListing.types(in: devices)
-    }
 
     public var selectedDevice: Device? {
         selectedID.flatMap { id in devices.first { $0.id == id } }

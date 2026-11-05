@@ -59,6 +59,73 @@ struct DevicesModelTests {
         #expect(model.devices.count == 3)
     }
 
+    @Test func unreachableChipFiltersOnlyWhileSomethingIsUnreachable() async {
+        let model = await model(backend: simulated())
+        #expect(model.unreachableCount == 1)
+        #expect(!model.isNarrowed)
+        model.unreachableOnly = true
+        #expect(model.showsOnlyUnreachable && model.isNarrowed)
+        #expect(model.visibleDevices.map(\.name) == ["Bedroom Climate"])
+        let when = Date(timeIntervalSince1970: 9999)
+        model.handle(.reachabilityChanged(device: DeviceFixtures.lamp.id, reachable: false, at: when))
+        #expect(model.unreachableCount == 2 && model.visibleDevices.count == 2)
+        model.handle(.reachabilityChanged(device: DeviceFixtures.lamp.id, reachable: true, at: when))
+        model.handle(.reachabilityChanged(device: DeviceFixtures.climate.id, reachable: true, at: when))
+        // At zero the chip leaves and comes back off.
+        #expect(model.unreachableCount == 0 && !model.unreachableOnly)
+        #expect(model.visibleDevices.count == 4)
+    }
+
+    @Test func otherAccessoriesCloseTheTableCollapsedAndOpenOnAMatch() async {
+        let model = await model(backend: SimulatedBackend(
+            id: "homekit",
+            devices: DeviceFixtures.all + [DeviceFixtures.hub]
+        ))
+        #expect(!model.otherAccessoriesExpanded)
+        #expect(model.visibleGroups.main.count == 4)
+        #expect(model.visibleGroups.other.map(\.name) == ["Aqara Hub"])
+        model.searchText = "lamp"
+        #expect(!model.otherAccessoriesExpanded)
+        // HomeKit's name for one of its characteristics finds it.
+        model.searchText = "security system"
+        #expect(model.otherAccessoriesExpanded)
+        #expect(model.visibleGroups.main.isEmpty && model.visibleGroups.other.count == 1)
+        model.otherAccessoriesExpanded = false
+        model.searchText = ""
+        #expect(!model.otherAccessoriesExpanded)
+        model.roomFilter = "Living Room"
+        #expect(model.otherAccessoriesExpanded)
+    }
+
+    @Test func capabilityFilterNarrowsAndSortsItsColumn() async {
+        let model = await model(backend: SimulatedBackend(
+            id: "homekit",
+            devices: DeviceFixtures.all + [DeviceFixtures.hub]
+        ))
+        #expect(model.capabilityChoices.last == .other)
+        model.capabilityFilter = .capability(.brightness)
+        #expect(model.sortColumn == .controls && model.sortAscending)
+        #expect(model.visibleDevices.map(\.name) == ["Living Room Lamp"])
+        #expect(model.isNarrowed)
+        model.capabilityFilter = .other
+        #expect(model.sortColumn == .readings)
+        // The hub has other characteristics, so the group opens on the match.
+        #expect(model.otherAccessoriesExpanded)
+        #expect(Set(model.visibleDevices.map(\.name)) == ["Bedroom Climate", "Aqara Hub"])
+        model.capabilityFilter = nil
+        #expect(model.sortColumn == .readings)
+        #expect(model.visibleDevices.count == 5)
+    }
+
+    @Test func narrowLayoutFollowsTheMeasuredWidth() {
+        let model = DevicesModel(hubProvider: { nil }, defaults: defaults())
+        #expect(!model.isNarrow)
+        model.tableWidth = 1000
+        #expect(model.isNarrow)
+        model.tableWidth = 1300
+        #expect(!model.isNarrow)
+    }
+
     @Test func selectionClearsWhenTheDeviceIsRemoved() async {
         let model = await model(backend: simulated())
         model.selectedID = DeviceFixtures.motion.id

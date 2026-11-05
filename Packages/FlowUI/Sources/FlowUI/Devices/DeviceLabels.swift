@@ -1,5 +1,5 @@
-// DeviceLabels and DeviceValueFormatter — display names for capabilities and types, and the "Last value" column
-// (the most informative capability's value formatted by `valueKind`).
+// DeviceLabels and DeviceValueFormatter — display names and SF Symbols for capabilities and types (D-80), and
+// values formatted by `valueKind` (D-44).
 
 import DeviceKit
 import FlowEngine
@@ -31,9 +31,30 @@ public enum DeviceLabels {
         "window_covering": "blinds.horizontal.closed",
     ]
 
-    /// SF Symbol for the detail header's icon tile.
+    /// SF Symbol for a device type: the detail header's icon tile and the glyph before a row's name (D-80).
     public static func symbol(for type: DeviceType) -> String {
         typeSymbols[type.rawValue] ?? "cube"
+    }
+
+    /// The reading glyph of a standard capability (D-80): one SF Symbol each, Battery by its level. `nil` for
+    /// Color (drawn as a swatch) and for other characteristics (they read "Name value", D-83).
+    public static func symbol(for capability: Capability, value: JSONValue? = nil) -> String? {
+        capability == .battery ? batterySymbol(value?.doubleValue) : capabilitySymbols[capability.stringValue]
+    }
+
+    private static let capabilitySymbols: [String: String] = [
+        "on_off": "power", "brightness": "sun.max", "color_temperature": "circle.lefthalf.filled",
+        "temperature": "thermometer.medium", "humidity": "humidity", "motion": "figure.walk.motion",
+        "contact": "door.left.hand.closed", "occupancy": "person", "lock": "lock",
+        "target_position": "door.garage.closed", "current_position": "door.garage.open",
+        "power_state": "powerplug", "air_quality": "aqi.medium", "co2": "carbon.dioxide.cloud",
+        "light_level": "sun.horizon", "leak": "drop.triangle", "smoke": "smoke", "button": "button.programmable",
+    ]
+
+    /// "battery.0percent" … "battery.100percent" by the nearest quarter; an unknown level reads as empty.
+    static func batterySymbol(_ level: Double?) -> String {
+        let quarter = Int((max(0, min(100, level ?? 0)) / 25).rounded())
+        return "battery.\(quarter * 25)percent"
     }
 }
 
@@ -44,29 +65,6 @@ public enum DeviceValueFormatter {
     /// (D-44); see ``CapabilityValueFormatter/text(_:for:)`` in DeviceKit.
     public static func format(_ value: JSONValue, for capability: Capability) -> String {
         CapabilityValueFormatter.text(value, for: capability)
-    }
-
-    /// The Last value cell: lights read "On · 72%"; otherwise the first present capability in `priority`.
-    public static func summary(of device: Device) -> String {
-        guard !device.state.isEmpty else { return placeholder }
-        if let on = device.value(of: .onOff), !on.isNull {
-            var text = format(on, for: .onOff)
-            if on.boolValue == true, let level = device.value(of: .brightness), !level.isNull {
-                text += " · " + format(level, for: .brightness)
-            }
-            return text
-        }
-        for capability in priority {
-            if let value = device.value(of: capability), !value.isNull {
-                return format(value, for: capability)
-            }
-        }
-        for capability in device.capabilities {
-            if let value = device.value(of: capability), !value.isNull {
-                return format(value, for: capability)
-            }
-        }
-        return placeholder
     }
 
     /// "5 min ago"; `nil` is "—".
@@ -81,11 +79,14 @@ public enum DeviceValueFormatter {
         }
     }
 
-    static let priority: [Capability] = [
-        .lock, .targetPosition, .currentPosition, .temperature, .humidity, .motion, .contact, .occupancy,
-        .leak, .smoke, .co2, .airQuality, .lightLevel, .powerState, .brightness, .colorHSB, .colorTemperature,
-        .battery, .button,
-    ]
+    /// The Last seen cell (D-82): a reachable device's relative time ("5 min ago", "—" when never seen); an
+    /// unreachable one reads "Unreachable · 2 d ago", or "Unreachable · 2 d" in the narrow layout.
+    public static func lastSeen(of device: Device, now: Date, short: Bool = false) -> String {
+        guard !device.reachable else { return relative(device.lastSeen, now: now) }
+        guard device.lastSeen != nil else { return "Unreachable" }
+        let time = relative(device.lastSeen, now: now)
+        return "Unreachable · " + (short && time.hasSuffix(" ago") ? String(time.dropLast(" ago".count)) : time)
+    }
 
     /// Up to one decimal, no trailing ".0".
     static func numberText(_ number: Double) -> String {
