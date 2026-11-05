@@ -61,6 +61,10 @@ value equals the previous; `debounce_ms` coalesces to the last event in the wind
 `SchedulerClock`. Emits `{ device: { id, name, room, type }, capability, value, previous_value, changed_at }`
 to `RunCoordinator.start`.
 
+*Note 2026-11-05:* an event-like capability (`button`, `Capability.ValueKind.event`) has no state, so every press
+counts: `only_if_changed` never drops it and `changed` holds even when it equals the last press. `previous_value`
+still carries the last press, and a debounce window still closes on its last press with at most one fire.
+
 ### 4. Device Action (`DeviceActionExecutor`, PRD §7.2 A2)
 
 Decodes `DeviceActionConfig`; for each target device: the capability must be in `Capability.isWritable`
