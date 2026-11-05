@@ -6,17 +6,58 @@ import GRDB
 
 // MARK: - CSV
 
+/// A decoded CSV file: the header row and the data rows, each as wide as the header (``CSVFormat/decode(_:maxRows:)``).
+public struct CSVTable: Sendable, Hashable {
+    public let header: [String]
+    public let rows: [[String]]
+
+    public init(header: [String], rows: [[String]]) {
+        self.header = header
+        self.rows = rows
+    }
+}
+
 /// RFC 4180 CSV: comma-separated, `"`-quoted when a field holds a comma, quote, line break or edge whitespace.
 public enum CSVFormat {
+    /// The largest text ``decode(_:maxRows:)`` accepts: 50 MB (D-74).
+    public static let maxDecodeBytes = 50 * 1024 * 1024
+
     /// Why a CSV text could not be read.
     public enum ParseError: Error, Equatable, Sendable, CustomStringConvertible {
         case unterminatedQuote(line: Int)
+        /// No header row: the text is empty or only blank lines.
+        case empty
+        /// Data row `row` (1-based, header not counted), starting on file line `line`, has `found` fields.
+        case raggedRow(row: Int, line: Int, expected: Int, found: Int)
+        case tooLarge(bytes: Int, limit: Int)
+        case tooManyRows(limit: Int)
 
         public var description: String {
             switch self {
             case let .unterminatedQuote(line): "A quoted field that starts on line \(line) never ends."
+            case .empty: "The file is empty: there is no header row."
+            case let .raggedRow(row, line, expected, found):
+                "Row \(row) (line \(line)) has \(found) \(found == 1 ? "field" : "fields"); the header has \(expected)."
+            case let .tooLarge(bytes, limit):
+                "The file is \(bytes / 1_048_576) MB; the limit is \(limit / 1_048_576) MB."
+            case let .tooManyRows(limit): "The file has more than \(limit) rows, the most one import takes."
             }
         }
+    }
+
+    /// RFC 4180 decode for Add table from CSV (D-74): quoted fields with doubled quotes and embedded line breaks;
+    /// CRLF, LF or CR line ends; the final line end optional; a leading byte-order mark dropped; blank lines
+    /// skipped. The first row is the header, and a data row of another width is an error naming it. Scans UTF-8
+    /// bytes (every delimiter is ASCII), checks for task cancellation as it goes and stops past `maxRows`.
+    public static func decode(_ text: String, maxRows: Int = UserTables.bulkInsertRowLimit) throws -> CSVTable {
+        let bytes = Array(text.utf8)
+        guard bytes.count <= maxDecodeBytes else {
+            throw ParseError.tooLarge(bytes: bytes.count, limit: maxDecodeBytes)
+        }
+        var decoder = CSVByteDecoder(maxRows: maxRows)
+        try decoder.run(bytes)
+        guard let header = decoder.header else { throw ParseError.empty }
+        return CSVTable(header: header, rows: decoder.rows)
     }
 
     /// One field, quoted only when it has to be.
@@ -96,6 +137,99 @@ public enum CSVFormat {
 // MARK: - Type inference
 
 /// Infers a column type from imported values and converts values to it (DESIGN §10 "inferred types").
+/// The state machine behind ``CSVFormat/decode(_:maxRows:)``.
+struct CSVByteDecoder {
+    private static let quote = UInt8(ascii: "\""), comma = UInt8(ascii: ","), lf = UInt8(ascii: "\n")
+    private static let cr = UInt8(ascii: "\r")
+
+    let maxRows: Int
+    private(set) var header: [String]?
+    private(set) var rows: [[String]] = []
+    private var record: [String] = []
+    private var field: [UInt8] = []
+    private var line = 1
+    private var recordLine = 1
+
+    init(maxRows: Int) {
+        self.maxRows = maxRows
+    }
+
+    mutating func run(_ bytes: [UInt8]) throws {
+        var index = bytes.starts(with: [0xEF, 0xBB, 0xBF]) ? 3 : 0
+        var inQuotes = false
+        var quoteLine = 1
+        while index < bytes.count {
+            let byte = bytes[index]
+            let next: UInt8? = index + 1 < bytes.count ? bytes[index + 1] : nil
+            if inQuotes {
+                let step = quoted(byte, next: next)
+                inQuotes = !step.closes
+                index += step.skipsNext ? 1 : 0
+            } else if byte == Self.quote, field.isEmpty {
+                inQuotes = true
+                quoteLine = line
+            } else if byte == Self.comma {
+                endField()
+            } else if byte == Self.lf || byte == Self.cr {
+                if byte == Self.cr, next == Self.lf {
+                    index += 1
+                }
+                try endRecord()
+                line += 1
+                recordLine = line
+            } else {
+                field.append(byte)
+            }
+            index += 1
+        }
+        guard !inQuotes else { throw CSVFormat.ParseError.unterminatedQuote(line: quoteLine) }
+        if !field.isEmpty || !record.isEmpty {
+            try endRecord()
+        }
+    }
+
+    /// One byte inside quotes: `""` is a literal quote (the next byte is consumed), a lone `"` closes the field.
+    private mutating func quoted(_ byte: UInt8, next: UInt8?) -> (closes: Bool, skipsNext: Bool) {
+        if byte == Self.quote {
+            guard next == Self.quote else { return (true, false) }
+            field.append(byte)
+            return (false, true)
+        }
+        if byte == Self.lf || (byte == Self.cr && next != Self.lf) {
+            line += 1
+        }
+        field.append(byte)
+        return (false, false)
+    }
+
+    private mutating func endField() {
+        // Fields split at ASCII delimiters of valid UTF-8 are valid UTF-8.
+        record.append(String(bytes: field, encoding: .utf8) ?? "")
+        field.removeAll(keepingCapacity: true)
+    }
+
+    private mutating func endRecord() throws {
+        endField()
+        let finished = record
+        record = []
+        guard !(finished.count == 1 && finished[0].isEmpty) else { return }
+        guard let header else {
+            header = finished
+            return
+        }
+        guard finished.count == header.count else {
+            throw CSVFormat.ParseError.raggedRow(
+                row: rows.count + 1, line: recordLine, expected: header.count, found: finished.count
+            )
+        }
+        guard rows.count < maxRows else { throw CSVFormat.ParseError.tooManyRows(limit: maxRows) }
+        rows.append(finished)
+        if rows.count.isMultiple(of: 4096) {
+            try Task.checkCancellation()
+        }
+    }
+}
+
 public enum TypeInference {
     /// Whether `text` is an ISO-8601 timestamp or a `yyyy-MM-dd` date.
     public static func isTimestamp(_ text: String) -> Bool {
@@ -411,6 +545,37 @@ extension UserTables {
 }
 
 // MARK: - Import
+
+// MARK: - Add table from CSV (D-74)
+
+public extension UserTables {
+    /// The most rows one bulk insert (``insert(rows:into:)``, Add table from CSV) writes.
+    static let bulkInsertRowLimit = 200_000
+
+    /// Creates `name` with `columns` and inserts `rows` in one transaction: either the table exists with every
+    /// row or nothing changed. Returns the number of rows inserted.
+    @discardableResult
+    func createTable(_ name: String, columns: [DeclaredColumn], rows: [JSONValue]) async throws -> Int {
+        try await database.write { db in
+            try UserTables.createTable(name, columns: columns, db: db)
+            return try UserTables.insert(rows: rows, into: name, db: db)
+        }
+    }
+}
+
+/// A bulk insert refused before or while it wrote; the transaction rolls back (D-74).
+public enum BulkInsertError: Error, Equatable, Sendable, CustomStringConvertible {
+    case tooManyRows(count: Int, limit: Int)
+    /// Row `row` (1-based) is not a JSON object.
+    case rowIsNotAnObject(row: Int, type: String)
+
+    public var description: String {
+        switch self {
+        case let .tooManyRows(count, limit): "\(count) rows is more than one import takes (\(limit))."
+        case let .rowIsNotAnObject(row, type): "Row \(row) must be a JSON object; got \(type)."
+        }
+    }
+}
 
 public extension UserTables {
     /// Writes a preview's rows into `table`, creating it (with the preview's typed columns) when it is missing.

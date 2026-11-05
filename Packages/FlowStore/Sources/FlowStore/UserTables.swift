@@ -159,6 +159,15 @@ public extension UserTables {
         }
     }
 
+    /// Appends every row in one transaction, exactly as ``insert(_:into:)`` would one by one, and returns the
+    /// count (D-74). Refuses more than ``bulkInsertRowLimit`` rows; any row that is not an object rolls back all.
+    @discardableResult
+    func insert(rows: [JSONValue], into table: String) async throws -> Int {
+        try await database.write { db in
+            try UserTables.insert(rows: rows, into: table, db: db)
+        }
+    }
+
     /// Every user table, for the Data tab overview (DESIGN §10).
     func listTables() async throws -> [UserTableInfo] {
         try await database.read { db in
@@ -229,6 +238,25 @@ public extension UserTables {
         // The row is a bound parameter; only the validated table name is spliced into the statement.
         try db.execute(sql: "INSERT INTO \(physical.quoted) (data) VALUES (?)", arguments: [row.description])
         return db.lastInsertedRowID
+    }
+
+    /// ``insert(rows:into:)`` inside a caller-owned transaction: the single-row statement, prepared once, so the
+    /// generated columns follow `data` exactly as for a Store action's row.
+    @discardableResult
+    static func insert(rows: [JSONValue], into table: String, db: Database) throws -> Int {
+        guard rows.count <= bulkInsertRowLimit else {
+            throw BulkInsertError.tooManyRows(count: rows.count, limit: bulkInsertRowLimit)
+        }
+        let physical = try physicalName(of: table)
+        guard try db.tableExists(physical.rawValue) else { throw UserTableError.tableNotFound(table) }
+        let statement = try db.makeStatement(sql: "INSERT INTO \(physical.quoted) (data) VALUES (?)")
+        for (offset, row) in rows.enumerated() {
+            guard row.objectValue != nil else {
+                throw BulkInsertError.rowIsNotAnObject(row: offset + 1, type: row.typeName)
+            }
+            try statement.execute(arguments: [row.description])
+        }
+        return rows.count
     }
 
     /// ``listTables()`` inside a caller-owned transaction.
