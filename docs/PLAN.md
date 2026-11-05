@@ -736,6 +736,22 @@ panel content is pinned top-leading (`e2280b7`). Open design questions for the o
   types inferred; blanks as NULL); canvas node selection and inspector; runs drawer run, steps and output; the SQL
   suggestions list renders with rows after the height fix.
 
+**Devices readings (agreed 2026-11-05, D-80 to D-86).** The owner chose the table of option A with the drill-down
+detail of option C from `mockups/05-device-capabilities.html`. The first four items are in progress on
+`p1/devices-readings-table`; the detail waits for the owner's word on how it is presented from the table (wide docked
+pane or full page, D-85). A second mockup, `mockups/06-flow-device-config.html` (device configuration inside a Flow,
+same system), is being drawn.
+
+- [ ] Readings in the table (Controls and Readings columns, "+N", D-80, D-81)
+- [ ] Last seen and the "N unreachable" chip (D-82)
+- [ ] Other accessories group (D-84), with the "Other" wording (D-83)
+- [ ] Capability filter (D-86)
+- [ ] Detail (option C drill-down) and the row menu (D-85)
+- [ ] "Changed … ago" from the device event log
+- [ ] View history in Data and Leave out of the device event log
+- [ ] Used in Flows
+- [ ] Documents and tests (DESIGN §10, PRD-facing text, DeviceTableListing tests, previews)
+
 **UI pass follow-ups (2026-11-05).**
 
 - Verified on the running app (build of `cf9c1ac`): one Esc closes the command palette; one Esc clears the sidebar

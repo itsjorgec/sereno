@@ -369,7 +369,7 @@ the primary "Add <noun>" button.
 - **Flows list:** search field (⌘F when the sidebar has focus), sort menu (name · updated · last run; default name),
   "+" (⌘N). Row: status dot (last run: ok / error / running / never), name (dimmed when disabled), relative time
   or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6.
-- **Devices view (§11.9):** table with Name · Room · Type · Capabilities (chips that never truncate: as many as fit,
+- **Devices view (§11.9):** (D-80 to D-86 are the agreed direction that will replace this paragraph: readings table, Other accessories group, Capability filter, drill-down detail.) Table with Name · Room · Type · Capabilities (chips that never truncate: as many as fit,
   at most three, then "+N"; unmapped characteristics as a `warning` chip "Unmapped" that always shows and outranks
   the third chip; the tooltip lists all, D-79) · Reachable (dot) · Last value · Last seen; header row per D-78 (title
   "Devices", search, Room and Type popups at natural width, count); sortable
@@ -548,6 +548,7 @@ The full, dated decision log with owners is `docs/DECISIONS.md`; this table list
 | §11.3 frames / notes | cut from MVP | PRD marks them stretch |
 | §7.2 A8 `timeout` | dropped; common `timeout_seconds` bounds wait mode | duplicate field; D-32, PRD edited 2026-09-28 |
 | §9.3 Data tab | expanded (overview table, filters, sort, columns, query mode, import, new table) | D-33, PRD edited 2026-09-28 |
+| §11.9 Devices columns "name, room, type, capabilities, reachable, last value" | regrouped as Name · Room · Type · Controls · Readings · Last seen; nothing is lost (reachable shows with last seen, the last value is a reading) | D-80 to D-86; approved by the owner 2026-11-05 |
 
 ## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73)
 
