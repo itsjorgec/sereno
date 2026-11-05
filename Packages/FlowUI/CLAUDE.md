@@ -111,6 +111,10 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   own key command (`Controls/Fields/EscapeAwareTextField.swift`, used by the ⌘K palette).
 - Two branches that both append to `docs/DECISIONS.md` conflict at merge; the orchestrator resolves by keeping the
   newer row text and the new rows in number order.
+- A `ScrollView` centres content smaller than its viewport; any grid or table in a two-axis scroll view uses
+  `Controls/TopLeadingScrollView.swift` (Data grid, table panel, preview grid). Equal-width `maxWidth: .infinity`
+  segments under `.fixedSize()` each get the average label width and truncate the longest; size the control from
+  its widest label (`VisualizationPicker` in `PanelEditorSheet.swift`).
 
 ## Read next
 

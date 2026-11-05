@@ -171,6 +171,9 @@ import SwiftUI
 
         // MARK: Popover
 
+        /// Places the suggestion list below the caret line (above only when there is no room below), inside the
+        /// window less its safe area, capping the rows so it never covers the line or runs past an edge
+        /// (`SQLAutocompletePlacement`).
         private func refreshPopover() {
             guard autocomplete.isOpen, isFirstResponder, let window, let end = selectedTextRange?.end else {
                 popover?.view.removeFromSuperview()
@@ -180,25 +183,36 @@ import SwiftUI
             host.rootView = SQLAutocompleteView(model: autocomplete) { [weak self] index in self?.accept(at: index) }
             host.view.backgroundColor = .clear
             host.sizingOptions = [.intrinsicContentSize]
+            // The popover is a free-floating view at an arbitrary spot in the window: without this, the part of it
+            // that overlaps the window's safe area (the title bar region) is inset and its first rows are pushed out.
+            host.safeAreaRegions = []
             popover = host
             if host.view.superview !== window {
                 window.addSubview(host.view)
             }
-            let caretRect = convert(caretRect(for: end), to: window)
-            let bounds = window.bounds
-            let size = host.sizeThatFits(in: CGSize(width: SQLAutocompleteView.width, height: bounds.height))
-            var origin = CGPoint(
-                x: caretRect.minX - DesignTokens.Spacing.sp1,
-                y: caretRect.maxY + DesignTokens.Spacing.sp1
+            let caret = convert(caretRect(for: end), to: window)
+            let container = window.bounds.inset(by: window.safeAreaInsets)
+            let natural = host.sizeThatFits(in: CGSize(width: SQLAutocompleteView.width, height: container.height))
+            let rowHeight = DesignTokens.Metrics.rowHeight
+            let naturalRows = AutocompleteLayout.visibleRows(itemCount: autocomplete.items.count)
+            let placement = SQLAutocompletePlacement.place(
+                caret: caret, itemCount: autocomplete.items.count,
+                metrics: SQLAutocompletePlacement.Metrics(
+                    width: natural.width,
+                    chromeHeight: max(0, natural.height - CGFloat(naturalRows) * rowHeight),
+                    rowHeight: rowHeight, maxRows: AutocompleteLayout.maxVisibleRows,
+                    gap: AutocompleteLayout.caretGap, margin: AutocompleteLayout.edgeMargin
+                ),
+                container: container
             )
-            origin.x = min(
-                max(DesignTokens.Spacing.sp2, origin.x),
-                bounds.width - size.width - DesignTokens.Spacing.sp2
-            )
-            if origin.y + size.height > bounds.height - DesignTokens.Spacing.sp2 {
-                origin.y = max(DesignTokens.Spacing.sp2, caretRect.minY - size.height - DesignTokens.Spacing.sp1)
+            if placement.visibleRows < naturalRows {
+                let onAccept: (Int) -> Void = { [weak self] index in self?.accept(at: index) }
+                host.rootView = SQLAutocompleteView(
+                    model: autocomplete, maxVisibleRows: placement.visibleRows, onAccept: onAccept
+                )
             }
-            host.view.frame = CGRect(origin: origin, size: size)
+            host.view.frame = placement.frame
+            window.bringSubviewToFront(host.view)
         }
 
         override func willMove(toWindow newWindow: UIWindow?) {

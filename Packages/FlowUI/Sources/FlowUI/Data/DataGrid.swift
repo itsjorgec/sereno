@@ -4,9 +4,13 @@
 //
 // Why a custom grid and not SwiftUI `Table`: on Catalyst `Table` cannot freeze a column, draw custom header
 // content (type tag, sort-order badges), take ⇧-click as a secondary sort, or grow a row for an expanded JSON cell.
-// A two-axis `ScrollView` over a `LazyVStack` with a pinned section header gives the sticky header; the frozen
-// `id` column is offset by the horizontal scroll position (`onScrollGeometryChange`), so it stays at the leading
-// edge while the rest scrolls under it. Rows are lazy, so a 500-row page only builds what is on screen.
+// A two-axis `TopLeadingScrollView` over a `LazyVStack` with a pinned section header gives the sticky header; the
+// frozen `id` column is offset by the horizontal scroll position, so it stays at the leading edge while the rest
+// scrolls under it. Rows are lazy, so a 500-row page only builds what is on screen.
+//
+// The scroll view pins its content top-leading (UI pass 2026-11-04): a plain `ScrollView` centred a page shorter
+// than the pane, leaving a blank band above the header. It is rebuilt per table and per mode, so a new table never
+// opens at the previous one's scroll offset with columns already slid under the frozen `id`.
 
 import FlowEngine
 import FlowStore
@@ -19,7 +23,7 @@ struct DataGrid: View {
 
     var body: some View {
         let content = model.content
-        ScrollView([.horizontal, .vertical]) {
+        TopLeadingScrollView(onHorizontalScroll: { scrollX = $0 }, content: {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
                     ForEach(content.values.indices, id: \.self) { index in
@@ -32,14 +36,15 @@ struct DataGrid: View {
                     header(content)
                 }
             }
-        }
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.contentOffset.x + geometry.contentInsets.leading
-        } action: { _, offset in
-            scrollX = max(0, offset)
-        }
+        })
+        .id(scrollIdentity)
+        .onChange(of: scrollIdentity) { scrollX = 0 }
         .background(DesignTokens.Colors.surface)
         .accessibilityLabel(model.isQueryMode ? "Query results" : "Table rows")
+    }
+
+    private var scrollIdentity: ScrollIdentity {
+        ScrollIdentity(table: model.openTable, isQueryMode: model.isQueryMode)
     }
 
     private func width(_ column: GridColumn) -> CGFloat {
@@ -193,6 +198,12 @@ struct DataGrid: View {
             .padding(.vertical, DesignTokens.Spacing.sp6)
             .offset(x: scrollX)
     }
+}
+
+/// The grid's scroll view identity: a new table or a mode switch starts at the top-leading corner.
+private struct ScrollIdentity: Hashable {
+    let table: String?
+    let isQueryMode: Bool
 }
 
 /// Click selects, ⌘-click toggles, ⇧-click extends; double-click opens the row detail.
@@ -376,4 +387,9 @@ struct DataGridCell: View {
                 .opacity(showsCopy || isExpanded ? 1 : 0)
         }
     }
+}
+
+#Preview("Grid, few rows in a tall pane") {
+    // `door_events` has 12 rows: the header must sit right under the toolbar, not centred in the pane.
+    DataPreviewHost(openTable: "door_events")
 }

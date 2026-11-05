@@ -101,6 +101,9 @@ struct SQLAutocompleteView: View {
     }
 
     let model: SQLAutocompleteModel
+    /// Rows shown before the list scrolls; the editor lowers it when the window has no room for ten
+    /// (`SQLAutocompletePlacement`).
+    var maxVisibleRows = AutocompleteLayout.maxVisibleRows
     let onAccept: (Int) -> Void
     @Environment(\.colorScheme) private var colorScheme
 
@@ -133,7 +136,7 @@ struct SQLAutocompleteView: View {
                     }
                     .padding(DesignTokens.Spacing.sp1)
                 }
-                .frame(height: Self.listHeight(itemCount: model.items.count))
+                .frame(height: Self.listHeight(itemCount: min(model.items.count, maxVisibleRows)))
                 // Scroll by the row's own identity (the ForEach id). A second, positional `.id(index)` made the lazy
                 // stack keep stale rows after the list changed (the `{{` popover's task 6.14d).
                 .onChange(of: model.selectedIndex) { _, index in
