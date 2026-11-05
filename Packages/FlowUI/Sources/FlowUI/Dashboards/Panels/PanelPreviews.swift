@@ -55,6 +55,30 @@ enum PanelPreviewData {
         PanelData.Table(columns: byRoom.columns, rows: byRoom.rows)
     }
 
+    /// Nine columns like the built-in device events table, enough rows to scroll vertically in a short card.
+    static let allEvents: QueryResult = {
+        let devices = ["Porch light", "Hall sensor", "Kitchen plug", "Bedroom fan"]
+        var rows: [[JSONValue]] = []
+        for index in 0 ..< 40 {
+            let stamp = StoreTimestamp.string(from: anchor.addingTimeInterval(Double(-index) * 60))
+            let device: JSONValue = .string(devices[index % devices.count])
+            let id: JSONValue = .number(Double(1000 - index))
+            let value: JSONValue = .number(Double(index % 2))
+            let fixed: [JSONValue] = [.string("Home"), .string("power")]
+            let tail: [JSONValue] = [.string("homekit"), .string("event"), .string("{}"), .string(stamp)]
+            rows.append([id, device] + fixed + [value] + tail)
+        }
+        return QueryResult(
+            columns: [
+                .init(name: "id", type: .number), .init(name: "device", type: .text), .init(name: "home", type: .text),
+                .init(name: "characteristic", type: .text), .init(name: "value", type: .number),
+                .init(name: "source", type: .text), .init(name: "kind", type: .text),
+                .init(name: "data", type: .json), .init(name: "created_at", type: .datetime),
+            ],
+            rows: rows, isTruncated: false, duration: .milliseconds(4), tablesRead: ["builtin_device_events"]
+        )
+    }()
+
     static func panel(_ title: String, _ options: PanelOptions, sql: String = "SELECT 1") -> Panel {
         Panel(title: title, frame: GridFrame(x: 0, y: 0, width: 6, height: 4), options: options, sql: sql)
     }
@@ -92,6 +116,46 @@ private struct PanelCardPreview: View {
 }
 
 private let previewNow = Date()
+
+/// One table card at a fixed size, for the top-leading pinning previews (UI pass 2026-11-04).
+@MainActor
+private struct TableCardPreview: View {
+    let title: String
+    let result: QueryResult
+    let size: CGSize
+
+    var body: some View {
+        let panel = PanelPreviewData.panel(title, .table)
+        let runner = PanelPreviewData.runner([(
+            panel,
+            .loaded(
+                PanelData.make(result, options: .table), updatedAt: previewNow.addingTimeInterval(-30),
+                isTruncated: false
+            )
+        )])
+        PanelCardView(
+            panel: panel, runner: runner, isEditingLayout: false, isSelected: false,
+            onEdit: {}, onDuplicate: {}, onDelete: {}
+        )
+        .frame(width: size.width, height: size.height)
+    }
+}
+
+#Preview("Table card — narrow and tall") {
+    ControlPreviewPair {
+        TableCardPreview(title: "Humidity", result: PanelPreviewData.byRoom, size: CGSize(width: 215, height: 330))
+    }
+}
+
+#Preview("Table card — wide, nine columns") {
+    ScrollView(.horizontal) {
+        ControlPreviewPair {
+            TableCardPreview(
+                title: "All Events", result: PanelPreviewData.allEvents, size: CGSize(width: 1345, height: 330)
+            )
+        }
+    }
+}
 
 #Preview("Panel card — visualizations") {
     ScrollView {
