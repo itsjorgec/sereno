@@ -68,6 +68,28 @@ public struct Chip: View {
     }
 }
 
+/// A small non-interactive label next to a name, e.g. "Built-in" (D-75): raised fill, secondary text, pill radius.
+public struct BadgePill: View {
+    private let text: String
+
+    public init(_ text: String) {
+        self.text = text
+    }
+
+    public var body: some View {
+        Text(text)
+            .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXS))
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, DesignTokens.Spacing.sp1)
+            .background(
+                DesignTokens.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.pill)
+            )
+            .accessibilityLabel("Built-in table")
+    }
+}
+
 /// A chip that toggles: accent when on, neutral when off; a keyboard-reachable button (D-62).
 public struct ToggleChip: View {
     private let text: String

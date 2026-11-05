@@ -370,9 +370,12 @@ stub in mockup 01.
   actions, click to list them). Toolbar: "Add credential" (D-73; sheet: name with slug validation, kind, secret field
   that is write-only and never shown again, optional note); row menu: Edit · Reveal usage · Delete… (blocked
   with an explanation while referenced). Secrets live in Keychain and never appear in exports, logs, or the UI.
-- **Data tab, Built-in group (D-57, ADR 0030, shipped 2026-10-30):** above the user tables the overview lists a
-  "Built-in" group whose first member is "Device events" (`builtin_device_events`; columns: observed at, device,
-  room, capability, value, previous, kind). Its header carries a read-only chip. Grid, filters, sort, CSV/JSON
+- **Data tab, Built-in tables (D-57, D-75, ADR 0030, shipped 2026-10-30):** the overview is one flat table (D-75): built-in
+  and user tables are sorted together by the active column (name ascending by default; the Name column orders by the
+  shown title), under one pinned column header with no section headers. A built-in row carries a small "Built-in"
+  pill (`BadgePill`: `surfaceRaised` fill, `textSecondary` text, `r.pill`) after its name. The first built-in is
+  "Device events" (`builtin_device_events`; columns: observed at, device, room, capability, value, previous, kind).
+  Its table view header carries a read-only chip. Grid, filters, sort, CSV/JSON
   export and query mode work on it; New table, Import, Rename, Delete, row edits and "promote to column" are hidden.
   Query mode also reads `builtin_device_events`. While the tab is open, row counts, size and an open
   built-in page (outside query mode) reload when the recorder flushes a batch or a prune deletes rows (bursts
@@ -491,6 +494,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 33 | `FirstLaunch` ★ | permission sheet with recovery, sleep warning banner | — |
 | 34 | `DashboardsView`, `DashboardModel`, `DashboardToolbar` | section shell, breadcrumb, toolbar, undo, empty state (§14) | FlowStore |
 | 40 | `DashboardListView`, `DashboardListModel`, `NewDashboardSheet` | list page, sort, Add dashboard, Rename, Duplicate, Delete (§14.1, D-72) | 34 |
+| 42 | `BadgePill` | small non-interactive pill after a name, e.g. "Built-in" on Data overview rows (D-75) | 26 |
 | 41 | `PrimaryAddButton` ★ | a section's primary action: accent "Add <noun>" with `plus`, trailing end of the section toolbar (D-73) | SwiftUI |
 | 35 | `DashboardGridView`, `GridGeometry`, `GridDragController`, `GridHandles` | 12-column grid, drag, resize, keyboard, float-up preview (§14) | 34 |
 | 36 | `PanelCardView`, `PanelRunner`, `PanelData`, `PanelPalette` | card, queries and refresh, data shaping, series colours (§14) | 34 |
