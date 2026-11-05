@@ -70,9 +70,8 @@ public struct PanelEditorSheet: View {
                 )
             }
             LabeledRow("Visualization") {
-                SegmentedControl(
-                    selection: Binding(get: { model.visualization }, set: { model.setVisualization($0) }),
-                    options: Visualization.allCases, accessibilityLabel: "Visualization", title: Self.title(of:)
+                VisualizationPicker(
+                    selection: Binding(get: { model.visualization }, set: { model.setVisualization($0) })
                 )
             }
             .fixedSize(horizontal: true, vertical: false)
@@ -157,6 +156,48 @@ public struct PanelEditorSheet: View {
     }
 }
 
+/// The Stat / Table / Bar / Line segmented control at a width where every segment shows its label in full.
+///
+/// `SegmentedControl` gives its segments equal widths (each is `maxWidth: .infinity`), so at its ideal width, the
+/// sum of the labels' natural widths, every segment gets the average and the longest label ("Table") was truncated
+/// to "Ta…" (UI pass 2026-11-04). A hidden sizer row, one slot per option, each as wide as the widest label in the
+/// selected weight plus the segment padding, sets the width; the control is then laid out in it.
+private struct VisualizationPicker: View {
+    @Binding var selection: Visualization
+
+    var body: some View {
+        sizer
+            .hidden()
+            .overlay {
+                SegmentedControl(
+                    selection: $selection, options: Visualization.allCases, accessibilityLabel: "Visualization",
+                    title: PanelEditorSheet.title(of:)
+                )
+            }
+            .fixedSize()
+    }
+
+    /// Mirrors `SegmentButton`'s font and padding and `SegmentedControl`'s dividers.
+    private var sizer: some View {
+        HStack(spacing: DesignTokens.Metrics.hairline) {
+            ForEach(Visualization.allCases, id: \.self) { _ in
+                ZStack {
+                    ForEach(Visualization.allCases, id: \.self) { option in
+                        Text(PanelEditorSheet.title(of: option))
+                            .font(DesignTokens.Typography.ui(
+                                DesignTokens.Typography.fsMD, weight: DesignTokens.Typography.weightMedium
+                            ))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, DesignTokens.Spacing.sp3)
+                .frame(minHeight: ControlDensity.regular.height)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 extension PanelPreviewState {
     var isFailure: Bool {
         if case .failed = self {
@@ -186,5 +227,12 @@ extension PanelPreviewState {
             },
             onSave: { _ in }, onCancel: {}
         )
+    }
+}
+
+#Preview("Visualization picker") {
+    // Every label, "Table" included, shows in full.
+    ControlPreviewPair {
+        VisualizationPicker(selection: .constant(.table))
     }
 }
