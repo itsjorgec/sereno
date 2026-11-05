@@ -1,5 +1,6 @@
-// DevicesView — the Devices section (DESIGN §10, §11.9, D-36): toolbar (search, Room and Type popups, Add
-// device…), the table, the detail panel sliding in from the right with a D-28 resize handle, and the two sheets
+// DevicesView — the Devices section (DESIGN §10, §11.9, D-36): toolbar (search, Room and Type popups, the
+// "N unreachable" chip of D-82, Add device…), the table, the detail panel sliding in from the right with a D-28 resize
+// handle, and the two sheets
 // as overlays.
 
 import DeviceKit
@@ -82,6 +83,14 @@ public struct DevicesView: View {
                     actions: devices.typeFilter == nil ? [] : [PopupAction("All types") { devices.typeFilter = nil }],
                     accessibilityLabel: "Type"
                 )
+            },
+            secondary: {
+                if devices.unreachableCount > 0 {
+                    UnreachableChip(
+                        count: devices.unreachableCount, isOn: devices.showsOnlyUnreachable, short: devices.isNarrow,
+                        action: { devices.unreachableOnly.toggle() }
+                    )
+                }
             }
         )
     }
@@ -89,8 +98,7 @@ public struct DevicesView: View {
     private var countLabel: String {
         SectionCount.text(
             shown: devices.visibleDevices.count, total: devices.devices.count, singular: "device", plural: "devices",
-            filtered: SectionCount.isSearching(devices.searchText) || devices.roomFilter != nil
-                || devices.typeFilter != nil
+            filtered: devices.isNarrowed
         )
     }
 

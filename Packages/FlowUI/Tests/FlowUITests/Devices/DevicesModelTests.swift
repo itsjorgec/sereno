@@ -59,6 +59,32 @@ struct DevicesModelTests {
         #expect(model.devices.count == 3)
     }
 
+    @Test func unreachableChipFiltersOnlyWhileSomethingIsUnreachable() async {
+        let model = await model(backend: simulated())
+        #expect(model.unreachableCount == 1)
+        #expect(!model.isNarrowed)
+        model.unreachableOnly = true
+        #expect(model.showsOnlyUnreachable && model.isNarrowed)
+        #expect(model.visibleDevices.map(\.name) == ["Bedroom Climate"])
+        let when = Date(timeIntervalSince1970: 9999)
+        model.handle(.reachabilityChanged(device: DeviceFixtures.lamp.id, reachable: false, at: when))
+        #expect(model.unreachableCount == 2 && model.visibleDevices.count == 2)
+        model.handle(.reachabilityChanged(device: DeviceFixtures.lamp.id, reachable: true, at: when))
+        model.handle(.reachabilityChanged(device: DeviceFixtures.climate.id, reachable: true, at: when))
+        // At zero the chip leaves and comes back off.
+        #expect(model.unreachableCount == 0 && !model.unreachableOnly)
+        #expect(model.visibleDevices.count == 4)
+    }
+
+    @Test func narrowLayoutFollowsTheMeasuredWidth() {
+        let model = DevicesModel(hubProvider: { nil }, defaults: defaults())
+        #expect(!model.isNarrow)
+        model.tableWidth = 1000
+        #expect(model.isNarrow)
+        model.tableWidth = 1300
+        #expect(!model.isNarrow)
+    }
+
     @Test func selectionClearsWhenTheDeviceIsRemoved() async {
         let model = await model(backend: simulated())
         model.selectedID = DeviceFixtures.motion.id

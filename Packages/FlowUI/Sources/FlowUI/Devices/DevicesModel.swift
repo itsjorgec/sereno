@@ -22,6 +22,10 @@ public final class DevicesModel {
     public var searchText = ""
     public var roomFilter: String?
     public var typeFilter: DeviceType?
+    /// The "N unreachable" chip is on: only unreachable devices are listed (D-82). Ignored while none is.
+    public var unreachableOnly = false
+    /// The table's measured width; below `Metrics.devicesNarrowWidth` it takes its narrow layout (D-82).
+    public var tableWidth: CGFloat = 0
     public var sortColumn: DeviceSortColumn = .name
     public var sortAscending = true
     /// The device whose detail panel is open.
@@ -185,6 +189,10 @@ public final class DevicesModel {
         case .backendStateChanged:
             break
         }
+        if unreachableCount == 0 {
+            // The chip leaves at zero (D-82); it comes back off, not still filtering.
+            unreachableOnly = false
+        }
     }
 
     private func applyState(_ id: DeviceID, _ capability: Capability, _ value: JSONValue, at date: Date) {
@@ -204,8 +212,29 @@ public final class DevicesModel {
 
     public var visibleDevices: [Device] {
         DeviceTableListing.visible(devices, query: DeviceQuery(
-            search: searchText, room: roomFilter, type: typeFilter, sortColumn: sortColumn, ascending: sortAscending
+            search: searchText, room: roomFilter, type: typeFilter, unreachableOnly: showsOnlyUnreachable,
+            sortColumn: sortColumn, ascending: sortAscending
         ))
+    }
+
+    /// How many devices are unreachable; the header shows its chip only above zero (D-82).
+    public var unreachableCount: Int {
+        DeviceTableListing.unreachableCount(in: devices)
+    }
+
+    /// Whether the unreachable chip narrows the list: on, and something to show.
+    public var showsOnlyUnreachable: Bool {
+        unreachableOnly && unreachableCount > 0
+    }
+
+    /// Whether a search or a filter narrows the list (the count reads "M of N").
+    public var isNarrowed: Bool {
+        SectionCount.isSearching(searchText) || roomFilter != nil || typeFilter != nil || showsOnlyUnreachable
+    }
+
+    /// The table's narrow layout (D-82).
+    public var isNarrow: Bool {
+        DeviceTableListing.isNarrow(tableWidth: tableWidth)
     }
 
     public var rooms: [String] {

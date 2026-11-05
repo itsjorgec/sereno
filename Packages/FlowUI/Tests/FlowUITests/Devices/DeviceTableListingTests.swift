@@ -60,6 +60,21 @@ struct DeviceTableListingTests {
         #expect(sorted == ["Bedroom Climate", "Hall Motion", "Front Door", "Living Room Lamp"])
     }
 
+    @Test func unreachableCountAndFilter() {
+        #expect(DeviceTableListing.unreachableCount(in: all) == 1)
+        #expect(DeviceTableListing.filter(all, unreachableOnly: true).map(\.name) == ["Bedroom Climate"])
+        #expect(DeviceTableListing.filter(all, room: "Hallway", unreachableOnly: true).isEmpty)
+        #expect(DeviceTableListing.visible(all, query: DeviceQuery(unreachableOnly: true)).count == 1)
+    }
+
+    @Test func narrowLayoutBelowElevenHundredPoints() {
+        #expect(!DeviceTableListing.isNarrow(tableWidth: 0))
+        #expect(DeviceTableListing.isNarrow(tableWidth: 1000))
+        #expect(DeviceTableListing.isNarrow(tableWidth: 1099))
+        #expect(!DeviceTableListing.isNarrow(tableWidth: 1100))
+        #expect(!DeviceTableListing.isNarrow(tableWidth: 1400))
+    }
+
     @Test func visibleSearchesThenSorts() {
         let result = DeviceTableListing.visible(
             all, query: DeviceQuery(search: "o", sortColumn: .name, ascending: false)

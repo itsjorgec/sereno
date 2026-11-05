@@ -1,6 +1,7 @@
 // DevicesTable — the Devices table (DESIGN §10, mockup 05 option A, D-80): Name (type glyph, then name) · Room ·
-// Type · Controls · Readings · Last seen, sortable, live; a row click (a reading included) selects the device and
-// opens the detail panel beside it. The table never writes to a device (D-81).
+// Type · Controls · Readings · Last seen, sortable, live. An unreachable row says so in Last seen (D-82); below
+// 1 100 pt the Type column leaves. A row click (a reading included) selects the device and opens the detail panel
+// beside it. The table never writes to a device (D-81).
 
 import DeviceKit
 import SwiftUI
@@ -67,23 +68,27 @@ struct DevicesTable: View {
                 cellText(row.room)
             }
             .width(min: Columns.roomMin, ideal: Columns.roomIdeal)
-            TableColumn("Type", value: \.typeName) { row in
-                cellText(row.typeName)
+            if !devices.isNarrow {
+                // Below `devicesNarrowWidth` Type leaves; the glyph before the name and the Type filter stay (D-82).
+                TableColumn("Type", value: \.typeName) { row in
+                    cellText(row.typeName)
+                }
+                .width(min: Columns.typeMin, ideal: Columns.typeIdeal)
             }
-            .width(min: Columns.typeMin, ideal: Columns.typeIdeal)
             TableColumn("Controls", value: \.controlsKey) { row in
-                ReadingCellView(cell: DeviceReadings.controls(of: row.device))
+                ReadingCellView(cell: DeviceReadings.controls(of: row.device), dimmed: !row.device.reachable)
             }
             .width(min: Columns.controlsMin, ideal: Columns.controlsIdeal)
             TableColumn("Readings", value: \.readingsKey) { row in
-                ReadingCellView(cell: DeviceReadings.readings(of: row.device))
+                ReadingCellView(cell: DeviceReadings.readings(of: row.device), dimmed: !row.device.reachable)
             }
             .width(min: Columns.readingsMin, ideal: Columns.readingsIdeal)
             TableColumn("Last seen", value: \.seenKey) { row in
-                cellText(DeviceValueFormatter.relative(row.device.lastSeen, now: devices.now))
+                LastSeenCell(device: row.device, now: devices.now, short: devices.isNarrow)
             }
             .width(min: Columns.lastSeenMin, ideal: Columns.lastSeenIdeal)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { devices.tableWidth = $0 }
         .overlay {
             if rows.isEmpty {
                 emptyState
@@ -142,6 +147,30 @@ struct DevicesTable: View {
         case .readings: KeyPathComparator(\DeviceRow.readingsKey, order: order)
         case .lastSeen: KeyPathComparator(\DeviceRow.seenKey, order: order)
         }
+    }
+}
+
+/// The Last seen cell (D-82): the relative time; an unreachable device shows a warning glyph and
+/// "Unreachable · 2 d ago" in `danger`. Reachability is never a bare dot.
+struct LastSeenCell: View {
+    let device: Device
+    let now: Date
+    var short = false
+
+    var body: some View {
+        let text = DeviceValueFormatter.lastSeen(of: device, now: now, short: short)
+        HStack(spacing: DesignTokens.Spacing.sp1) {
+            if !device.reachable {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(DesignTokens.Typography.subtitle)
+                    .accessibilityHidden(true)
+            }
+            Text(text).lineLimit(1)
+        }
+        .font(DesignTokens.Typography.body)
+        .foregroundStyle(device.reachable ? DesignTokens.Colors.textSecondary : DesignTokens.Colors.danger)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(device.reachable ? "Reachable, last seen \(text)" : text)
     }
 }
 

@@ -19,16 +19,19 @@ public struct DeviceQuery: Sendable, Hashable {
     public var search = ""
     public var room: String?
     public var type: DeviceType?
+    /// The "N unreachable" chip (D-82): only the unreachable devices.
+    public var unreachableOnly = false
     public var sortColumn: DeviceSortColumn = .name
     public var ascending = true
 
     public init(
-        search: String = "", room: String? = nil, type: DeviceType? = nil,
+        search: String = "", room: String? = nil, type: DeviceType? = nil, unreachableOnly: Bool = false,
         sortColumn: DeviceSortColumn = .name, ascending: Bool = true
     ) {
         self.search = search
         self.room = room
         self.type = type
+        self.unreachableOnly = unreachableOnly
         self.sortColumn = sortColumn
         self.ascending = ascending
     }
@@ -38,16 +41,20 @@ public enum DeviceTableListing {
     /// The room filter's "Unassigned" bucket (devices with no room).
     public static let noRoom = "Unassigned"
 
-    /// Devices matching `search` (case-insensitive over name, room, type and capability names) and the optional
-    /// room and type filters.
+    /// Devices matching `search` (case-insensitive over name, room, type and capability names), the optional
+    /// room and type filters and, with `unreachableOnly`, only the unreachable ones (D-82).
     public static func filter(
         _ devices: [Device],
         search: String = "",
         room: String? = nil,
-        type: DeviceType? = nil
+        type: DeviceType? = nil,
+        unreachableOnly: Bool = false
     ) -> [Device] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return devices.filter { device in
+            if unreachableOnly, device.reachable {
+                return false
+            }
             if let room, roomName(of: device) != room {
                 return false
             }
@@ -84,9 +91,23 @@ public enum DeviceTableListing {
     /// Search, filter, then sort.
     public static func visible(_ devices: [Device], query: DeviceQuery) -> [Device] {
         sort(
-            filter(devices, search: query.search, room: query.room, type: query.type),
+            filter(
+                devices, search: query.search, room: query.room, type: query.type,
+                unreachableOnly: query.unreachableOnly
+            ),
             by: query.sortColumn, ascending: query.ascending
         )
+    }
+
+    /// How many devices are unreachable: the header's "N unreachable" chip, shown only above zero (D-82).
+    public static func unreachableCount(in devices: [Device]) -> Int {
+        devices.count { !$0.reachable }
+    }
+
+    /// Whether the table takes its narrow layout (D-82): below `Metrics.devicesNarrowWidth` the Type column
+    /// leaves and the unreachable chip shortens. A width of zero (not measured yet) is wide.
+    public static func isNarrow(tableWidth: CGFloat) -> Bool {
+        tableWidth > 0 && tableWidth < DesignTokens.Metrics.devicesNarrowWidth
     }
 
     /// Distinct rooms, sorted, with "Unassigned" last when a device has none.

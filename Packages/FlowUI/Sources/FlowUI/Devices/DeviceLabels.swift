@@ -79,6 +79,15 @@ public enum DeviceValueFormatter {
         }
     }
 
+    /// The Last seen cell (D-82): a reachable device's relative time ("5 min ago", "—" when never seen); an
+    /// unreachable one reads "Unreachable · 2 d ago", or "Unreachable · 2 d" in the narrow layout.
+    public static func lastSeen(of device: Device, now: Date, short: Bool = false) -> String {
+        guard !device.reachable else { return relative(device.lastSeen, now: now) }
+        guard device.lastSeen != nil else { return "Unreachable" }
+        let time = relative(device.lastSeen, now: now)
+        return "Unreachable · " + (short && time.hasSuffix(" ago") ? String(time.dropLast(" ago".count)) : time)
+    }
+
     /// Up to one decimal, no trailing ".0".
     static func numberText(_ number: Double) -> String {
         CapabilityValueFormatter.numberText(number)

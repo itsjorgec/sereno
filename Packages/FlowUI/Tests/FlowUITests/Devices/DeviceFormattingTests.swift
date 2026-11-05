@@ -50,6 +50,25 @@ struct DeviceFormattingTests {
         #expect(DeviceValueFormatter.relative(now.addingTimeInterval(-172_800), now: now) == "2 d ago")
     }
 
+    @Test func lastSeenSaysUnreachableInWords() {
+        let now = Date(timeIntervalSince1970: 1000 + 172_800)
+        #expect(DeviceValueFormatter.lastSeen(of: DeviceFixtures.motion, now: Date(timeIntervalSince1970: 2300))
+            == "5 min ago")
+        #expect(DeviceValueFormatter.lastSeen(of: DeviceFixtures.lock, now: now) == "—")
+        // Bedroom Climate is unreachable, last seen at 500.
+        #expect(DeviceValueFormatter.lastSeen(of: DeviceFixtures.climate, now: now) == "Unreachable · 2 d ago")
+        #expect(DeviceValueFormatter.lastSeen(of: DeviceFixtures.climate, now: now, short: true)
+            == "Unreachable · 2 d")
+        var never = DeviceFixtures.climate
+        never.lastSeen = nil
+        #expect(DeviceValueFormatter.lastSeen(of: never, now: now) == "Unreachable")
+        #expect(DeviceValueFormatter.lastSeen(
+            of: DeviceFixtures.climate,
+            now: Date(timeIntervalSince1970: 510),
+            short: true
+        ) == "Unreachable · just now")
+    }
+
     @Test func typeNamesAreReadable() {
         #expect(DeviceLabels.typeName(.garageDoor) == "Garage door")
         #expect(DeviceLabels.typeName(.light) == "Light")
