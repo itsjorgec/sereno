@@ -152,6 +152,29 @@ public extension DesignTokens {
         public static let capabilityColumnIdealWidth: CGFloat = 300
         /// Devices table Capabilities column maximum width (D-79).
         public static let capabilityColumnMaxWidth: CGFloat = 480
+        /// The colour swatch that stands for a Color reading in the Devices table (D-80).
+        public static let readingSwatchSize: CGFloat = 12
+        /// Below this table width the Devices table drops its Type column and the "N unreachable" chip shortens to
+        /// the glyph and N (D-82; mockup 05 "Narrow window").
+        public static let devicesNarrowWidth: CGFloat = 1100
+
+        /// Devices table column widths (D-80; mockup 05 option A at 1 400 pt). `min` keeps the header readable;
+        /// Controls fits a light's four readings at `ideal`; Readings takes what is left.
+        public enum DeviceColumns {
+            public static let nameMin: CGFloat = 140
+            public static let nameIdeal: CGFloat = 212
+            public static let roomMin: CGFloat = 90
+            public static let roomIdeal: CGFloat = 116
+            public static let typeMin: CGFloat = 80
+            public static let typeIdeal: CGFloat = 128
+            public static let controlsMin: CGFloat = 120
+            public static let controlsIdeal: CGFloat = 240
+            public static let readingsMin: CGFloat = 160
+            public static let readingsIdeal: CGFloat = 360
+            public static let lastSeenMin: CGFloat = 100
+            public static let lastSeenIdeal: CGFloat = 184
+        }
+
         /// `sidebar.w` default width (DESIGN.md §2.2, §10).
         public static let sidebarWidth: CGFloat = 240
         /// `inspector.w` default width (DESIGN.md §2.2, §8).

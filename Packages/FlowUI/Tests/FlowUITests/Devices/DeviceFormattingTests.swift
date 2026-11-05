@@ -24,20 +24,21 @@ struct DeviceFormattingTests {
         #expect(DeviceValueFormatter.format(value, for: capability) == expected)
     }
 
-    @Test func lightSummaryJoinsPowerAndBrightness() {
-        #expect(DeviceValueFormatter.summary(of: DeviceFixtures.lamp) == "On · 60%")
-        var off = DeviceFixtures.lamp
-        off.state["on_off"] = false
-        #expect(DeviceValueFormatter.summary(of: off) == "Off")
+    @Test func everyStandardCapabilityHasOneGlyph() {
+        for capability in Capability.standard where capability != .colorHSB {
+            #expect(DeviceLabels.symbol(for: capability) != nil, "\(capability)")
+        }
+        #expect(DeviceLabels.symbol(for: .colorHSB) == nil)
+        #expect(DeviceLabels.symbol(for: .custom("x")) == nil)
     }
 
-    @Test func summaryPicksTheMostInformativeCapability() {
-        #expect(DeviceValueFormatter.summary(of: DeviceFixtures.motion) == "Clear")
-        #expect(DeviceValueFormatter.summary(of: DeviceFixtures.climate) == "21.3 °C")
-        #expect(DeviceValueFormatter.summary(of: DeviceFixtures.lock) == "Secured")
-        var empty = DeviceFixtures.lamp
-        empty.state = [:]
-        #expect(DeviceValueFormatter.summary(of: empty) == "—")
+    @Test(arguments: [
+        (JSONValue.number(100), "battery.100percent"), (.number(58), "battery.50percent"),
+        (.number(28), "battery.25percent"), (.number(5), "battery.0percent"), (.null, "battery.0percent"),
+        (.number(140), "battery.100percent"),
+    ])
+    func batteryGlyphFollowsTheLevel(level: JSONValue, symbol: String) {
+        #expect(DeviceLabels.symbol(for: .battery, value: level) == symbol)
     }
 
     @Test func relativeTime() {

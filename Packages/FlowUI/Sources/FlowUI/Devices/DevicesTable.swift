@@ -1,10 +1,12 @@
-// DevicesTable — the Devices table (DESIGN §10, mockup 04): Name · Room · Type · Capabilities · Reachable ·
-// Last value · Last seen, sortable, live, row click selects (the detail panel opens beside it).
+// DevicesTable — the Devices table (DESIGN §10, mockup 05 option A, D-80): Name (type glyph, then name) · Room ·
+// Type · Controls · Readings · Last seen, sortable, live; a row click (a reading included) selects the device and
+// opens the detail panel beside it. The table never writes to a device (D-81).
 
 import DeviceKit
 import SwiftUI
 
-/// One table row: precomputed sort keys so `Table` can sort by key path.
+/// One table row. `Table` only reports which column header was clicked; `DeviceTableListing` does the sorting, so
+/// the Controls and Readings keys are column markers, not values.
 struct DeviceRow: Identifiable, Hashable {
     let device: Device
     var id: DeviceID {
@@ -23,16 +25,12 @@ struct DeviceRow: Identifiable, Hashable {
         DeviceLabels.typeName(device.type)
     }
 
-    var capabilityCount: Int {
-        device.capabilities.count
+    var controlsKey: Int {
+        0
     }
 
-    var reachableKey: Int {
-        device.reachable ? 1 : 0
-    }
-
-    var valueText: String {
-        DeviceValueFormatter.summary(of: device)
+    var readingsKey: Int {
+        0
     }
 
     var seenKey: Double {
@@ -40,151 +38,51 @@ struct DeviceRow: Identifiable, Hashable {
     }
 }
 
-/// The pure part of the Capabilities cell (D-79): how many capability chips a row may show, which ones, the "+N"
-/// value and the tooltip. No SwiftUI, so it is tested directly.
-enum CapabilityChipPlan: Equatable {
-    /// At most three capability chips; the "Unmapped" chip takes the third slot when present.
-    static func maxVisible(unmapped: Bool) -> Int {
-        unmapped ? 2 : 3
-    }
-
-    /// The labels shown for `visible` chips (clamped to what exists and to the maximum) and the "+N" value
-    /// (0 means no "+N" chip). Order is the device's own order, the same as the detail panel.
-    static func plan(names: [String], unmapped: Bool, visible: Int) -> (shown: [String], overflow: Int) {
-        let count = max(0, min(visible, names.count, maxVisible(unmapped: unmapped)))
-        return (Array(names.prefix(count)), names.count - count)
-    }
-
-    /// The distinct visible-chip counts to try, widest first: 3 (or 2 with "Unmapped"), …, 0 (only "+N").
-    static func candidates(mappedCount: Int, unmapped: Bool) -> [Int] {
-        Array((0 ... min(mappedCount, maxVisible(unmapped: unmapped))).reversed())
-    }
-
-    /// The tooltip: every capability in device order, unmapped characteristics as "Unmapped" (once).
-    static func tooltip(for capabilities: [Capability]) -> String {
-        var parts: [String] = []
-        var sawUnmapped = false
-        for capability in capabilities {
-            if case .custom = capability {
-                if !sawUnmapped {
-                    parts.append("Unmapped")
-                }
-                sawUnmapped = true
-            } else {
-                parts.append(DeviceLabels.name(of: capability))
-            }
-        }
-        return parts.joined(separator: ", ")
-    }
-}
-
-/// The capability chips of a row (D-79): never truncated; as many as fit (at most three), then one "+N" chip.
-/// The "Unmapped" warning chip is always shown in full and outranks the third capability chip.
-struct CapabilityChips: View {
-    let capabilities: [Capability]
-
-    private var unmapped: Bool {
-        capabilities.contains {
-            if case .custom = $0 {
-                true
-            } else {
-                false
-            }
-        }
-    }
-
-    private var names: [String] {
-        capabilities.compactMap {
-            if case .custom = $0 {
-                nil
-            } else {
-                DeviceLabels.name(of: $0)
-            }
-        }
-    }
-
-    var body: some View {
-        let names = names
-        let unmapped = unmapped
-        ViewThatFits(in: .horizontal) {
-            ForEach(
-                CapabilityChipPlan.candidates(mappedCount: names.count, unmapped: unmapped),
-                id: \.self
-            ) { visible in
-                row(CapabilityChipPlan.plan(names: names, unmapped: unmapped, visible: visible), unmapped: unmapped)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .help(CapabilityChipPlan.tooltip(for: capabilities))
-    }
-
-    private func row(_ plan: (shown: [String], overflow: Int), unmapped: Bool) -> some View {
-        HStack(spacing: DesignTokens.Spacing.sp1) {
-            ForEach(plan.shown, id: \.self) { name in
-                Chip(name).fixedSize()
-            }
-            if plan.overflow > 0 {
-                Chip("+\(plan.overflow)").fixedSize()
-            }
-            if unmapped {
-                Chip("Unmapped", style: .warning).fixedSize()
-            }
-        }
-        .fixedSize()
-    }
-}
-
 struct DevicesTable: View {
     @Bindable var devices: DevicesModel
-    @State private var sortOrder = [KeyPathComparator(\DeviceRow.name)]
 
     private var rows: [DeviceRow] {
         devices.visibleDevices.map(DeviceRow.init)
     }
 
-    var body: some View {
-        Table(rows, selection: $devices.selectedID, sortOrder: $sortOrder) {
-            TableColumn("Name", value: \.name) { row in
-                Text(row.name)
-                    .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.textPrimary)
-                    .lineLimit(1)
+    /// The header's sort indicator follows the model, so a sort set elsewhere (the Capability filter) shows.
+    private var sortOrder: Binding<[KeyPathComparator<DeviceRow>]> {
+        Binding(
+            get: { [Self.comparator(for: devices.sortColumn, ascending: devices.sortAscending)] },
+            set: { order in
+                guard let first = order.first, let column = Self.column(for: first.keyPath) else { return }
+                devices.sortColumn = column
+                devices.sortAscending = first.order == .forward
             }
-            .width(min: 140, ideal: 200)
+        )
+    }
+
+    var body: some View {
+        Table(rows, selection: $devices.selectedID, sortOrder: sortOrder) {
+            TableColumn("Name", value: \.name) { row in
+                NameCell(device: row.device)
+            }
+            .width(min: Columns.nameMin, ideal: Columns.nameIdeal)
             TableColumn("Room", value: \.room) { row in
                 cellText(row.room)
             }
-            .width(min: 90, ideal: 130)
+            .width(min: Columns.roomMin, ideal: Columns.roomIdeal)
             TableColumn("Type", value: \.typeName) { row in
                 cellText(row.typeName)
             }
-            .width(min: 80, ideal: 110)
-            TableColumn("Capabilities", value: \.capabilityCount) { row in
-                CapabilityChips(capabilities: row.device.capabilities)
+            .width(min: Columns.typeMin, ideal: Columns.typeIdeal)
+            TableColumn("Controls", value: \.controlsKey) { row in
+                ReadingCellView(cell: DeviceReadings.controls(of: row.device))
             }
-            .width(
-                min: DesignTokens.Metrics.capabilityColumnMinWidth,
-                ideal: DesignTokens.Metrics.capabilityColumnIdealWidth,
-                max: DesignTokens.Metrics.capabilityColumnMaxWidth
-            )
-            TableColumn("Reachable", value: \.reachableKey) { row in
-                StatusDot(row.device.reachable ? .ok : .error)
-                    .accessibilityLabel(row.device.reachable ? "Reachable" : "Unreachable")
+            .width(min: Columns.controlsMin, ideal: Columns.controlsIdeal)
+            TableColumn("Readings", value: \.readingsKey) { row in
+                ReadingCellView(cell: DeviceReadings.readings(of: row.device))
             }
-            .width(min: 70, ideal: 80)
-            TableColumn("Last value", value: \.valueText) { row in
-                cellText(row.valueText)
-            }
-            .width(min: 100, ideal: 140)
+            .width(min: Columns.readingsMin, ideal: Columns.readingsIdeal)
             TableColumn("Last seen", value: \.seenKey) { row in
                 cellText(DeviceValueFormatter.relative(row.device.lastSeen, now: devices.now))
             }
-            .width(min: 90, ideal: 110)
-        }
-        .onChange(of: sortOrder) { _, order in
-            guard let first = order.first, let column = Self.column(for: first.keyPath) else { return }
-            devices.sortColumn = column
-            devices.sortAscending = first.order == .forward
+            .width(min: Columns.lastSeenMin, ideal: Columns.lastSeenIdeal)
         }
         .overlay {
             if rows.isEmpty {
@@ -193,6 +91,8 @@ struct DevicesTable: View {
         }
         .accessibilityLabel("Devices")
     }
+
+    private typealias Columns = DesignTokens.Metrics.DeviceColumns
 
     private func cellText(_ text: String) -> some View {
         Text(text)
@@ -225,28 +125,50 @@ struct DevicesTable: View {
         case \DeviceRow.name: .name
         case \DeviceRow.room: .room
         case \DeviceRow.typeName: .type
-        case \DeviceRow.capabilityCount: .capabilities
-        case \DeviceRow.reachableKey: .reachable
-        case \DeviceRow.valueText: .lastValue
+        case \DeviceRow.controlsKey: .controls
+        case \DeviceRow.readingsKey: .readings
         case \DeviceRow.seenKey: .lastSeen
         default: nil
         }
     }
-}
 
-#Preview("Capability chips") {
-    let light: [Capability] = [.onOff, .brightness, .colorTemperature, .colorHSB, .custom("vendor.x")]
-    let lock: [Capability] = [.lock, .battery, .custom("vendor.y")]
-    ControlPreviewPair {
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp4) {
-            ForEach([320, 240, 170], id: \.self) { width in
-                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
-                    CapabilityChips(capabilities: light)
-                    CapabilityChips(capabilities: lock)
-                    CapabilityChips(capabilities: [.onOff, .brightness])
-                }
-                .frame(width: CGFloat(width), alignment: .leading)
-            }
+    static func comparator(for column: DeviceSortColumn, ascending: Bool) -> KeyPathComparator<DeviceRow> {
+        let order: SortOrder = ascending ? .forward : .reverse
+        return switch column {
+        case .name: KeyPathComparator(\DeviceRow.name, order: order)
+        case .room: KeyPathComparator(\DeviceRow.room, order: order)
+        case .type: KeyPathComparator(\DeviceRow.typeName, order: order)
+        case .controls: KeyPathComparator(\DeviceRow.controlsKey, order: order)
+        case .readings: KeyPathComparator(\DeviceRow.readingsKey, order: order)
+        case .lastSeen: KeyPathComparator(\DeviceRow.seenKey, order: order)
         }
     }
+}
+
+/// The Name cell: the type's glyph (named in the tooltip), then the device's name (D-80).
+struct NameCell: View {
+    let device: Device
+
+    var body: some View {
+        HStack(spacing: DesignTokens.Spacing.sp2) {
+            Image(systemName: DeviceLabels.symbol(for: device.type))
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .frame(width: DesignTokens.Spacing.sp4)
+                .help(DeviceLabels.typeName(device.type))
+                .accessibilityHidden(true)
+            Text(device.name)
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+                .lineLimit(1)
+        }
+    }
+}
+
+#Preview("Devices table") {
+    DevicesTable(devices: DevicesPreview.model())
+        .frame(
+            width: DesignTokens.Metrics.minimumWindow.width * 1.3,
+            height: DesignTokens.Metrics.minimumWindow.height
+        )
 }

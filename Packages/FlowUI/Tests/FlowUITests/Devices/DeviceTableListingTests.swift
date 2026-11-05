@@ -45,8 +45,10 @@ struct DeviceTableListingTests {
         (DeviceSortColumn.name, ["Bedroom Climate", "Front Door", "Hall Motion", "Living Room Lamp"]),
         (.room, ["Bedroom Climate", "Hall Motion", "Living Room Lamp", "Front Door"]),
         (.type, ["Living Room Lamp", "Front Door", "Bedroom Climate", "Hall Motion"]),
-        (.capabilities, ["Front Door", "Hall Motion", "Bedroom Climate", "Living Room Lamp"]),
-        (.reachable, ["Bedroom Climate", "Front Door", "Hall Motion", "Living Room Lamp"]),
+        // Controls: the lamp's On / off, then nothing (lock's Lock ranks after On / off by capability order).
+        (.controls, ["Living Room Lamp", "Front Door", "Bedroom Climate", "Hall Motion"]),
+        // Readings: Temperature (index 4) before Motion (6); the lamp and the lock have none.
+        (.readings, ["Bedroom Climate", "Hall Motion", "Front Door", "Living Room Lamp"]),
         (.lastSeen, ["Front Door", "Bedroom Climate", "Living Room Lamp", "Hall Motion"]),
     ])
     func sortsAscending(column: DeviceSortColumn, expected: [String]) {
@@ -56,12 +58,6 @@ struct DeviceTableListingTests {
     @Test func descendingReversesThePrimaryKeyOnly() {
         let sorted = DeviceTableListing.sort(all, by: .type, ascending: false).map(\.name)
         #expect(sorted == ["Bedroom Climate", "Hall Motion", "Front Door", "Living Room Lamp"])
-    }
-
-    @Test func lastValueSortsByTheFormattedSummary() {
-        let sorted = DeviceTableListing.sort(all, by: .lastValue).map(\.name)
-        // "21.3 °C" < "Clear" < "On · 60%" < "Secured"
-        #expect(sorted == ["Bedroom Climate", "Hall Motion", "Living Room Lamp", "Front Door"])
     }
 
     @Test func visibleSearchesThenSorts() {

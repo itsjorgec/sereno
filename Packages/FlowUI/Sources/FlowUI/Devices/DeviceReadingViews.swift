@@ -1,0 +1,154 @@
+// DeviceReadingViews — the Controls and Readings cells of the Devices table (D-80, D-81, D-83): each reading is its
+// glyph and its value, named in the tooltip and the spoken label; a cell shows whole readings only, as many as fit
+// (`ViewThatFits`, D-79's approach), then "+N" whose tooltip lists every reading with its name. Read-only: nothing
+// here writes to a device.
+
+import DeviceKit
+import SwiftUI
+
+/// One Controls or Readings cell.
+struct ReadingCellView: View {
+    let cell: DeviceReadingCell
+    /// An unreachable device's last known values step down to secondary text (D-82).
+    var dimmed = false
+
+    var body: some View {
+        Group {
+            if cell.isEmpty {
+                Text(DeviceValueFormatter.placeholder)
+                    .font(DesignTokens.Typography.body)
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .accessibilityLabel("None")
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    ForEach(ReadingFitPlan.candidates(for: cell), id: \.self) { visible in
+                        line(ReadingFitPlan.plan(cell, visible: visible))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func line(_ plan: (shown: [DeviceReading], overflow: ReadingFitPlan.Overflow?)) -> some View {
+        HStack(spacing: DesignTokens.Spacing.sp3) {
+            ForEach(plan.shown) { reading in
+                ReadingView(reading: reading, dimmed: dimmed)
+            }
+            if let overflow = plan.overflow {
+                OverflowView(overflow: overflow, tooltip: cell.tooltip)
+            }
+        }
+        .fixedSize()
+    }
+}
+
+/// One reading: glyph (or swatch) and value; an other characteristic reads "Name value" in neutral text (D-83).
+struct ReadingView: View {
+    let reading: DeviceReading
+    var dimmed = false
+
+    var body: some View {
+        HStack(spacing: DesignTokens.Spacing.sp1) {
+            if reading.isOther {
+                Text(reading.name)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                Text(reading.text)
+                    .foregroundStyle(dimmed ? DesignTokens.Colors.textSecondary : DesignTokens.Colors.textPrimary)
+            } else if reading.capability == .colorHSB {
+                swatch
+            } else {
+                if let symbol = DeviceLabels.symbol(for: reading.capability, value: reading.value) {
+                    Image(systemName: symbol)
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                }
+                Text(reading.text)
+                    .fontWeight(isOn ? DesignTokens.Typography.weightMedium : DesignTokens.Typography.weightRegular)
+                    .foregroundStyle(valueColor)
+            }
+        }
+        .font(DesignTokens.Typography.body)
+        .lineLimit(1)
+        .fixedSize()
+        .contentShape(Rectangle())
+        .help(reading.tooltip)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(reading.label)
+    }
+
+    /// "On" reads in medium weight, "Off" in secondary text (mockup 05 "Rest").
+    private var isOn: Bool {
+        reading.capability == .onOff && reading.value?.boolValue == true && !dimmed
+    }
+
+    private var valueColor: Color {
+        if dimmed || (reading.capability == .onOff && reading.value?.boolValue != true) {
+            return DesignTokens.Colors.textSecondary
+        }
+        return DesignTokens.Colors.textPrimary
+    }
+
+    @ViewBuilder
+    private var swatch: some View {
+        if let color = HSBColor(reading.value) {
+            Circle()
+                .fill(color.color)
+                .overlay(Circle().strokeBorder(DesignTokens.Colors.border, lineWidth: DesignTokens.Metrics.hairline))
+                .frame(width: DesignTokens.Metrics.readingSwatchSize, height: DesignTokens.Metrics.readingSwatchSize)
+        } else {
+            Text(reading.text).foregroundStyle(DesignTokens.Colors.textSecondary)
+        }
+    }
+}
+
+/// The trailing "+N" (a neutral chip) or "+N other" (neutral text); its tooltip lists every reading of the cell.
+private struct OverflowView: View {
+    let overflow: ReadingFitPlan.Overflow
+    let tooltip: String
+
+    var body: some View {
+        Group {
+            if overflow.isOtherOnly {
+                Text(overflow.label)
+                    .font(DesignTokens.Typography.body)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+            } else {
+                Chip(overflow.label)
+            }
+        }
+        .fixedSize()
+        .help(tooltip)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tooltip.replacingOccurrences(of: "\n", with: ", "))
+    }
+}
+
+#Preview("Readings") {
+    let light = Device(
+        id: DeviceID(backend: "homekit", accessory: "A", service: "S"), backend: "homekit", name: "Dining Lights",
+        room: "Dining Room", type: .light, capabilities: [.onOff, .brightness, .colorTemperature, .colorHSB],
+        reachable: true, lastSeen: nil,
+        state: ["on_off": true, "brightness": 75, "color_temperature": 2700, "color_hsb": ["h": 30, "s": 20, "b": 100]]
+    )
+    let air = Device(
+        id: DeviceID(backend: "homekit", accessory: "B", service: "S"), backend: "homekit", name: "Office Air",
+        room: "Office", type: .sensor,
+        capabilities: [.temperature, .humidity, .airQuality, .co2, .battery, .custom("1"), .custom("2")],
+        reachable: true, lastSeen: nil,
+        state: ["temperature": 22.8, "humidity": 41, "air_quality": "good", "co2": 612, "battery": 58],
+        capabilityNames: ["custom(1)": "Rotation Speed"]
+    )
+    ControlPreviewPair {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
+            ForEach([480, 300, 160], id: \.self) { width in
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                    ReadingCellView(cell: DeviceReadings.controls(of: light))
+                    ReadingCellView(cell: DeviceReadings.readings(of: air))
+                    ReadingCellView(cell: DeviceReadings.readings(of: air), dimmed: true)
+                }
+                .frame(width: CGFloat(width), alignment: .leading)
+            }
+        }
+    }
+}

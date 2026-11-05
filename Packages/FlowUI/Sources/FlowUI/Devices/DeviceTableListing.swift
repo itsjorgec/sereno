@@ -4,14 +4,13 @@
 import DeviceKit
 import Foundation
 
-/// The sortable table columns.
+/// The sortable table columns (D-80).
 public enum DeviceSortColumn: String, CaseIterable, Sendable, Hashable {
     case name
     case room
     case type
-    case capabilities
-    case reachable
-    case lastValue
+    case controls
+    case readings
     case lastSeen
 }
 
@@ -117,12 +116,8 @@ public enum DeviceTableListing {
             roomName(of: lhs).localizedStandardCompare(roomName(of: rhs))
         case .type:
             DeviceLabels.typeName(lhs.type).localizedStandardCompare(DeviceLabels.typeName(rhs.type))
-        case .capabilities:
-            compare(lhs.capabilities.count, rhs.capabilities.count)
-        case .reachable:
-            compare(lhs.reachable ? 1 : 0, rhs.reachable ? 1 : 0)
-        case .lastValue:
-            DeviceValueFormatter.summary(of: lhs).localizedStandardCompare(DeviceValueFormatter.summary(of: rhs))
+        case .controls, .readings:
+            DeviceReadingSort.compare(lhs, rhs, column: column)
         case .lastSeen:
             compare(lhs.lastSeen?.timeIntervalSince1970 ?? 0, rhs.lastSeen?.timeIntervalSince1970 ?? 0)
         }
