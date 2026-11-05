@@ -551,6 +551,14 @@ PRD edits listed in ADR 0031.
 | 8.12 | Integration: merge `--no-ff`, swiftformat, Charts import rule, CI, signed build, security | — | Fable | ☑ `0157da1` |
 | 8.12b | Dashboards list page above Flows, Add dashboard sheet, primary Add button (D-72, D-73); reopen last dashboard | list E | Opus/Sonnet | ☑ `1b5400e`, `d34950e`, `238c347` |
 
+**Wave 1 follow-ups (2026-11-04)**
+
+| id | task | files (exclusive) | owner model | status |
+|---|---|---|---|---|
+| 8.21 | Larger panel editor sheet (960 × 720, ten-row SQL editor, taller preview) (D-66 amended) | list F (editor files), tokens | Sonnet | ◐ |
+| 8.22 | Add table from CSV: RFC 4180 decode, column type inference, 20-row preview, bulk insert in one transaction (D-74) | FlowStore transfer + inference, Data sheets | Opus | ◐ |
+| 8.23 | Run now uses the live trigger sample (proposal in the open items below) | AppRuntime+UI | Opus | ⏸ owner |
+
 ### Wave 2 — Grafana-like
 
 | id | task | files (exclusive) | owner model | status |
@@ -664,6 +672,15 @@ PRD edits listed in ADR 0031.
    chart transitions.
 9. Settings › Advanced › Export everything… still succeeds (dashboards join the backup in wave 2).
 
+**Hands-on round 2 (Jorge, 2026-11-04).** Confirmed: the SQL autocomplete popover fix (rows render); layout edit,
+drag, resize and undo "work like a charm"; the Add buttons look good; the humidity pipeline works (the sample Flow
+imports, and enabled it writes real rows). Not yet tested: refresh cadence, retention and Prune now, the exclusions
+picker, and the carry-overs (Esc, Data stats, themes, export).
+
+Working rule: hands-on steps are written as outcomes a user can recognise ("Add a dashboard and open it"), one action
+per line, no slugs or internal names; the orchestrator keeps the detailed verification for itself. The owner found
+the Dashboards page and panel editor steps above "so confusing".
+
 ### Open items surfaced in slice 8 wave 1
 
 - Launch-time user-table retention was added in 8.4 (`AppRuntime.swift`); ADR 0032 §3 covered only Prune now.
@@ -686,6 +703,18 @@ PRD edits listed in ADR 0031.
 - Which HomeKit characteristic names the owner's Home returns is unknown until hands-on.
 - ADR 0033 (Device Action `get`/`set`) is Proposed, the slice 8b table is added, and it awaits the owner's seven
   answers.
+- Run now with a Store action writes placeholder rows into a user table. By design, Run now uses the declared output
+  shape as the trigger event (`AppRuntime+UI.swift`, `sample(of:marker: "synthetic")`), so the owner's first run wrote
+  a row of `"string"` placeholders and `value: null` into `user_humidity`. Proposal: Run now uses the live trigger
+  sample (`AppRuntime+TriggerSamples`, the same sample autocomplete shows, real device values when the Home has one)
+  and keeps the `synthetic: true` marker; fall back to the declared shape only with no device. Needs the owner's yes;
+  small Opus task (8.23).
+
+### Future (post Phase 1)
+
+- LLM-assisted SQL in the panel editor and Data query bar (owner, 2026-11-04: "write a SQL query that will do xyz").
+  Constraint: PRD §5 says nothing leaves the Mac unless a Flow says so, so this is either an on-device model or an
+  explicit opt-in with a Credential, behind an ADR. Not scheduled.
 
 ## Phase 1 — slice 8b: Device Action get mode (designed 2026-10-31)
 
