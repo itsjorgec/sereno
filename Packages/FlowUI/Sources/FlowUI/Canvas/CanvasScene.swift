@@ -23,8 +23,15 @@ public struct CanvasNode: Sendable, Hashable, Identifiable {
 
     public var slug: Slug
     public var name: String
-    /// One-line summary under the name; derived from type and config (DESIGN §3).
-    public var subtitle: String
+    /// One-line summary under the name; derived from type and config (DESIGN §3), with its full form and
+    /// warning part (D-93).
+    public var subtitleLine: CanvasSubtitle
+    /// The summary as drawn. Setting it replaces the line with plain text.
+    public var subtitle: String {
+        get { subtitleLine.text }
+        set { subtitleLine = CanvasSubtitle(text: newValue) }
+    }
+
     public var type: ActionType
     public var category: ActionCategory
     /// Footer line when present (a note and/or "Flow return" — D-06).
@@ -61,7 +68,7 @@ public struct CanvasNode: Sendable, Hashable, Identifiable {
     ) {
         self.slug = slug
         self.name = name
-        self.subtitle = subtitle
+        subtitleLine = CanvasSubtitle(text: subtitle)
         self.type = type
         category = type.category
         self.footer = footer
@@ -153,8 +160,14 @@ public struct CanvasScene: Sendable, Hashable {
     /// with the error message (DESIGN §9); dimming and edge styles are the renderer's (`CanvasRunStyle`).
     ///
     /// `devices` gives device nodes their names (D-93); a node's text depends only on names, rooms and types,
-    /// never on live values, so a state change in the Home does not rebuild the scene.
-    public init(flow: Flow, overlay: CanvasRunOverlay? = nil, devices: CanvasDeviceNames = .notLoaded) {
+    /// never on live values, so a state change in the Home does not rebuild the scene. `measure` fits each
+    /// subtitle to the node (cached per string, D-93).
+    public init(
+        flow: Flow,
+        overlay: CanvasRunOverlay? = nil,
+        devices: CanvasDeviceNames = .notLoaded,
+        measure: CanvasTextMeasure = .subtitle
+    ) {
         var errorPortUsers: Set<Slug> = []
         for edge in flow.edges where edge.port == .error {
             errorPortUsers.insert(edge.from)
@@ -168,10 +181,11 @@ public struct CanvasScene: Sendable, Hashable {
             if action.type.hasErrorPort, errorPortUsers.contains(action.slug) {
                 ports.append(.error)
             }
-            return CanvasNode(
+            let subtitle = CanvasSubtitles.subtitle(for: action, devices: devices, measure: measure)
+            var node = CanvasNode(
                 slug: action.slug,
                 name: action.name,
-                subtitle: CanvasSubtitles.summary(for: action, devices: devices),
+                subtitle: subtitle.text,
                 type: action.type,
                 footer: footer,
                 notes: action.notes,
@@ -183,6 +197,8 @@ public struct CanvasScene: Sendable, Hashable {
                 inputPort: action.type.hasInputPort ? CanvasGeometry.inputPortCenter(in: frame) : nil,
                 outputPorts: CanvasGeometry.outputPortCenters(for: ports, in: frame)
             )
+            node.subtitleLine = subtitle
+            return node
         }
         let bySlug = Dictionary(nodes.map { ($0.slug, $0) }, uniquingKeysWith: { first, _ in first })
         let edges = flow.edges.compactMap { edge -> CanvasEdge? in

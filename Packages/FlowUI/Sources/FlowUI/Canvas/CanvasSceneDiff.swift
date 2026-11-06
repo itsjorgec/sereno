@@ -9,7 +9,8 @@ import FlowEngine
 /// The plan for moving the canvas from one scene to the next.
 ///
 /// Node buckets are disjoint: a node is added, removed, rebuilt (its layer structure changed: type, height,
-/// or port set), or kept — and a kept node may be `moved` and/or `updated` (text, badge, enabled). Edges are
+/// or port set), or kept — and a kept node may be `moved` and/or `updated` (text, subtitle warning, badge, enabled).
+/// Edges are
 /// added, removed or `rerouted` (same identity, different endpoints). `connectedChanged` lists the kept
 /// nodes whose connected-port set changed, so only their port fills are restyled.
 public struct CanvasSceneDiff: Sendable, Equatable {
@@ -95,10 +96,11 @@ public struct CanvasSceneDiff: Sendable, Equatable {
             (new.inputPort == nil)
     }
 
-    /// Text, badge or enabled state differ (an in-place restyle).
+    /// Text (with the subtitle's warning part and full form, D-93), badge or enabled state differ (an
+    /// in-place restyle).
     static func contentDiffers(_ old: CanvasNode, _ new: CanvasNode) -> Bool {
-        old.name != new.name || old.subtitle != new.subtitle || old.footer != new.footer || old.badge != new.badge
-            || old.enabled != new.enabled || old.errorMessage != new.errorMessage
+        old.name != new.name || old.subtitleLine != new.subtitleLine || old.footer != new.footer
+            || old.badge != new.badge || old.enabled != new.enabled || old.errorMessage != new.errorMessage
     }
 
     /// Connected ports per node: `.input` when an edge arrives, the output port when one leaves.
