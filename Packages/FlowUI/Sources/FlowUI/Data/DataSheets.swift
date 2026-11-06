@@ -29,6 +29,19 @@ struct DataSheetView: View {
     }
 }
 
+/// Accent for a confirmation, red (`DangerButtonStyle`, D-105) when it deletes or discards for good.
+private struct ConfirmButtonStyle: ButtonStyle {
+    let isDestructive: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        if isDestructive {
+            DangerButtonStyle().makeBody(configuration: configuration)
+        } else {
+            PrimaryButtonStyle().makeBody(configuration: configuration)
+        }
+    }
+}
+
 /// Sheet chrome: title, body, Cancel + primary/destructive action (mockup 04 `.sheet`).
 struct DataSheetFrame<Content: View>: View {
     let title: String
@@ -67,7 +80,7 @@ struct DataSheetFrame<Content: View>: View {
                 SecondaryButton("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button(confirmTitle, role: isDestructive ? .destructive : nil) { confirm() }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(ConfirmButtonStyle(isDestructive: isDestructive))
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canConfirm || working)
             }

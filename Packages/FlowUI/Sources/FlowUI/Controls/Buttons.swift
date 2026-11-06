@@ -77,6 +77,23 @@ public struct PrimaryButtonStyle: ButtonStyle {
 }
 
 /// `surfaceRaised` with a `border` hairline.
+/// The confirming button of a confirmation that deletes or discards something that cannot be undone (D-105):
+/// `danger` fill, `textOnAccent` label; hover, pressed and disabled as `PrimaryButtonStyle`.
+public struct DangerButtonStyle: ButtonStyle {
+    public var density: ControlDensity
+    public init(density: ControlDensity = .regular) {
+        self.density = density
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        ButtonChrome(
+            configuration: configuration, density: density, foreground: DesignTokens.Colors.textOnAccent,
+            background: DesignTokens.Colors.danger, hoverFill: DesignTokens.Colors.textPrimary.opacity(0.12),
+            border: nil
+        )
+    }
+}
+
 public struct SecondaryButtonStyle: ButtonStyle {
     public var density: ControlDensity
     public init(density: ControlDensity = .regular) {
@@ -293,6 +310,11 @@ public struct IconButton: View {
                 PrimaryButton("Disabled") {}.disabled(true)
                 PrimaryButton("Dense", density: .dense) {}
                 SecondaryButton("Dense", density: .dense) {}
+            }
+            HStack {
+                Button("Delete") {}.buttonStyle(DangerButtonStyle())
+                Button("Delete") {}.buttonStyle(DangerButtonStyle()).disabled(true)
+                Button("Dense") {}.buttonStyle(DangerButtonStyle(density: .dense))
             }
         }
     }
