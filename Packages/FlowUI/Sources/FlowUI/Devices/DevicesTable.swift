@@ -1,150 +1,167 @@
-// DevicesTable — the Devices table (DESIGN §10, mockup 05 option A, D-80): Name (type glyph, then name) · Room ·
-// Type · Controls · Readings · Last seen, sortable, live. An unreachable row says so in Last seen (D-82); below
-// 1 100 pt the Type column leaves. A click on a row (or ↩) opens the device's page in place of the table; a click
-// on one reading opens it on that capability (D-81, D-85). Accessories of type unknown with nothing standard close the
-// table under "Other accessories" (D-84).
+// DevicesTable — the Devices table (DESIGN §10, mockup 05 option A, D-80), drawn by `SectionGrid` (D-106) in the
+// system table's look (D-102): Name (type glyph, then name) · Room · Type · Controls · Readings · Last seen, sortable
+// on
+// every column, live. An unreachable row says so in Last seen (D-82); below 1 100 pt the Type column leaves. One click
+// on a row (or ↩) opens the device's page in place of the table; a click on one reading opens it on that capability
+// (D-81, D-85). Accessories of type unknown with nothing standard close the table under "Other accessories" (D-84).
 // The table never writes to a device (D-81).
+//
+// Live cells: a row is one `Device` value, so one device reporting redraws its row only; the lead capability and the
+// narrow layout are the grid's `context`; Last seen reads the model's clock in its own cell (`LiveLastSeenCell`).
 
 import DeviceKit
 import SwiftUI
 
 struct DevicesTable: View {
     @Bindable var devices: DevicesModel
+    /// The header hover state; tests pass their own to drive it (`DevicesTableHostedTests`).
+    var hover: SectionGridHeaderHover?
 
-    /// The table body, then the closing "Other accessories" group (D-84).
-    private var groups: (main: [DeviceRow], other: [DeviceRow]) {
-        let groups = devices.visibleGroups
-        return (groups.main.map(DeviceRow.init), groups.other.map(DeviceRow.init))
-    }
-
-    /// The table's selection; the group header selects no device. While a page is open the hidden table never
-    /// moves the selection (the page's device is the selected row).
-    private var selection: Binding<DeviceRowID?> {
+    /// The table's selection. While a page is open the hidden table never moves the selection (the page's device is
+    /// the selected row).
+    private var selection: Binding<DeviceID?> {
         Binding(
-            get: { devices.selectedID.map(DeviceRowID.device) },
+            get: { devices.selectedID },
             set: { id in
                 guard devices.openedID == nil else { return }
-                if case let .device(deviceID) = id {
-                    devices.selectedID = deviceID
-                } else {
-                    devices.selectedID = nil
-                }
+                devices.selectedID = id
             }
         )
     }
 
-    /// The header's sort indicator follows the model, so a sort set outside the header shows.
-    private var sortOrder: Binding<[KeyPathComparator<DeviceRow>]> {
+    /// The header's chevron follows the model, so a sort set outside the header shows.
+    private var sort: Binding<SectionGridSort> {
         Binding(
-            get: { [Self.comparator(for: devices.sortColumn, ascending: devices.sortAscending)] },
-            set: { order in
-                guard let first = order.first, let column = Self.column(for: first.keyPath) else { return }
+            get: { SectionGridSort(column: devices.sortColumn.rawValue, ascending: devices.sortAscending) },
+            set: { grid in
+                guard let column = Self.header(grid.column)?.sort else { return }
                 devices.sortColumn = column
-                devices.sortAscending = first.order == .forward
+                devices.sortAscending = grid.ascending
             }
         )
     }
 
     var body: some View {
-        let groups = groups
-        Table(of: DeviceRow.self, selection: selection, sortOrder: sortOrder) {
-            columns
-        } rows: {
-            ForEach(groups.main) { row in
-                TableRow(row)
-            }
-            if !groups.other.isEmpty {
-                // A closing disclosure row rather than a `Section`: it collapses, keeps ↑ ↓ selection and → ←
-                // to open and close, and sorts with the table while staying last (D-84).
-                DisclosureTableRow(
-                    DeviceRow(otherAccessories: groups.other.count),
-                    isExpanded: $devices.otherAccessoriesExpanded
-                ) {
-                    ForEach(groups.other) { row in
-                        TableRow(row)
-                    }
-                }
-            }
-        }
-        .contextMenu(forSelectionType: DeviceRowID.self, menu: { _ in EmptyView() }, primaryAction: { ids in
-            // A click (or ↩) on a device row opens its page at the top (D-85).
-            if case let .device(id)? = ids.first {
+        let rows = DeviceTableRow.rows(devices.visibleGroups)
+        let context = DeviceTableContext(lead: devices.leadCapability, isNarrow: devices.isNarrow)
+        let isEmpty = rows.main.isEmpty && rows.other.isEmpty
+        SectionGrid(
+            "Devices",
+            rows: rows.main,
+            columns: columns(context),
+            sort: sort,
+            selection: selection,
+            // D-85: a drill-down list; one click on a row opens its page, ↩ opens the selected row.
+            activation: .singleClick,
+            onOpen: { id in
+                // The hidden table (a page is open) may still hold the keyboard: it opens nothing then.
+                guard devices.openedID == nil else { return }
                 devices.open(id)
-            }
-        })
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { devices.tableWidth = $0 }
-        .overlay {
-            if groups.main.isEmpty, groups.other.isEmpty {
-                emptyState
-            }
-        }
-        .accessibilityLabel("Devices")
+            },
+            group: rows.other.isEmpty ? nil : SectionGridGroup(
+                title: OtherAccessoriesHeader.title, count: rows.other.count,
+                isExpanded: $devices.otherAccessoriesExpanded, rows: rows.other
+            ) { column in
+                switch Self.header(column)?.sort {
+                case .name: OtherAccessoriesHeader.Name(count: rows.other.count)
+                case .readings: OtherAccessoriesHeader.Hint()
+                default: EmptyView()
+                }
+            },
+            context: context,
+            columnWidths: $devices.columnWidths,
+            // WAVE-3(D-106): headerAccessory — pass `{ id, hovered in AnyView(TableHeaderMenuButton(column:
+            // Self.header(id)!.filter, …)) }`; `Self.headers` maps each header to its sort and filter column.
+            headerAccessory: nil,
+            onWidthChange: { devices.tableWidth = $0 },
+            emptyState: isEmpty ? AnyView(emptyState) : nil,
+            hover: hover
+        )
     }
 
-    @TableColumnBuilder<DeviceRow, KeyPathComparator<DeviceRow>>
-    private var columns: some TableColumnContent<DeviceRow, KeyPathComparator<DeviceRow>> {
-        TableColumn("Name", value: \.name) { row in
-            if let device = row.device {
-                NameCell(device: device)
-            } else if case let .otherAccessories(count) = row.kind {
-                OtherAccessoriesHeader.Name(count: count)
-            }
+    // MARK: Columns
+
+    /// One header of the table: its column id (the grid's, the sort's raw value and the `TableFilterColumn.id`, one
+    /// string), the sort column a click sets and the filter column D-106's header menu edits.
+    struct Header: Equatable {
+        let sort: DeviceSortColumn
+        let filter: TableFilterColumn
+
+        var id: String {
+            sort.rawValue
         }
-        .width(min: Columns.nameMin, ideal: Columns.nameIdeal)
-        TableColumn("Room", value: \.room) { row in
-            cellText(row.room)
+
+        var title: String {
+            filter.title
         }
-        .width(min: Columns.roomMin, ideal: Columns.roomIdeal)
-        if !devices.isNarrow {
-            // Below `devicesNarrowWidth` Type leaves; the glyph before the name stays, and Type stays filterable
-            // through Filter (D-82, D-104).
-            TableColumn("Type", value: \.typeName) { row in
-                if let device = row.device {
-                    // An other accessory's type says nothing ("Unknown"), so it reads "—" (mockup 05).
-                    cellText(DeviceTableListing.isOtherAccessory(device) ? DeviceValueFormatter.placeholder
-                        : row.typeName)
-                }
-            }
-            .width(min: Columns.typeMin, ideal: Columns.typeIdeal)
-        }
-        TableColumn("Controls", value: \.controlsKey) { row in
-            if let device = row.device {
-                ReadingCellView(
-                    cell: DeviceReadings.controls(of: device, lead: devices.leadCapability),
-                    dimmed: !device.reachable,
-                    onSelect: { devices.open(device.id, focusing: $0) }
-                )
-            }
-        }
-        .width(min: Columns.controlsMin, ideal: Columns.controlsIdeal)
-        TableColumn("Readings", value: \.readingsKey) { row in
-            if let device = row.device {
-                ReadingCellView(
-                    cell: DeviceReadings.readings(of: device, lead: devices.leadCapability),
-                    dimmed: !device.reachable,
-                    onSelect: { devices.open(device.id, focusing: $0) }
-                )
-            } else {
-                OtherAccessoriesHeader.Hint()
-            }
-        }
-        .width(min: Columns.readingsMin, ideal: Columns.readingsIdeal)
-        TableColumn("Last seen", value: \.seenKey) { row in
-            if let device = row.device {
-                LastSeenCell(device: device, now: devices.now, short: devices.isNarrow)
-            }
-        }
-        .width(min: Columns.lastSeenMin, ideal: Columns.lastSeenIdeal)
+    }
+
+    /// The headers in the table's order: the one mapping of column id ↔ sort column ↔ filter column (D-103, D-106).
+    static let headers: [Header] = [.name, .room, .type, .controls, .readings, .lastSeen].compactMap { sort in
+        DeviceTableListing.filterColumns.first { $0.id == sort.rawValue }.map { Header(sort: sort, filter: $0) }
+    }
+
+    /// The header of column `id`, `nil` for an id the table does not have.
+    static func header(_ id: String) -> Header? {
+        headers.first { $0.id == id }
     }
 
     private typealias Columns = DesignTokens.Metrics.DeviceColumns
 
-    private func cellText(_ text: String) -> some View {
-        Text(text)
-            .font(DesignTokens.Typography.body)
-            .foregroundStyle(DesignTokens.Colors.textSecondary)
-            .lineLimit(1)
+    /// Min / ideal widths per sort column (`Metrics.DeviceColumns`).
+    private static func width(_ column: DeviceSortColumn) -> (min: CGFloat, ideal: CGFloat) {
+        switch column {
+        case .name: (Columns.nameMin, Columns.nameIdeal)
+        case .room: (Columns.roomMin, Columns.roomIdeal)
+        case .type: (Columns.typeMin, Columns.typeIdeal)
+        case .controls: (Columns.controlsMin, Columns.controlsIdeal)
+        case .readings: (Columns.readingsMin, Columns.readingsIdeal)
+        case .lastSeen: (Columns.lastSeenMin, Columns.lastSeenIdeal)
+        }
     }
+
+    private func columns(_ context: DeviceTableContext) -> [SectionGridColumn<DeviceTableRow>] {
+        let devices = devices
+        return Self.headers.map { header in
+            SectionGridColumn(header.title, id: header.id, width: Self.width(header.sort)) { row in
+                Self.cell(header.sort, row: row, context: context, devices: devices)
+            }
+            // Below `devicesNarrowWidth` Type leaves; the glyph before the name stays (and speaks the type), and Type
+            // stays filterable through Filter (D-82, D-104).
+            .hidden(header.sort == .type && context.isNarrow)
+        }
+    }
+
+    @ViewBuilder
+    private static func cell(
+        _ column: DeviceSortColumn, row: DeviceTableRow, context: DeviceTableContext, devices: DevicesModel
+    ) -> some View {
+        let device = row.device
+        switch column {
+        case .name:
+            NameCell(device: device, speaksType: context.isNarrow)
+        case .room:
+            SectionGridText(DeviceTableListing.roomName(of: device))
+        case .type:
+            // An other accessory's type says nothing ("Unknown"), so it reads "—" (mockup 05).
+            SectionGridText(DeviceTableListing.isOtherAccessory(device) ? DeviceValueFormatter.placeholder
+                : DeviceLabels.typeName(device.type))
+        case .controls:
+            ReadingCellView(
+                cell: DeviceReadings.controls(of: device, lead: context.lead), dimmed: !device.reachable,
+                onSelect: { devices.open(device.id, focusing: $0) }
+            )
+        case .readings:
+            ReadingCellView(
+                cell: DeviceReadings.readings(of: device, lead: context.lead), dimmed: !device.reachable,
+                onSelect: { devices.open(device.id, focusing: $0) }
+            )
+        case .lastSeen:
+            LiveLastSeenCell(device: device, devices: devices, short: context.isNarrow)
+        }
+    }
+
+    // MARK: Empty state
 
     @ViewBuilder
     private var emptyState: some View {
@@ -162,30 +179,6 @@ struct DevicesTable: View {
                     symbol: "magnifyingglass", title: "No matches", message: "No device matches the search and filters."
                 )
             }
-        }
-    }
-
-    static func column(for keyPath: PartialKeyPath<DeviceRow>) -> DeviceSortColumn? {
-        switch keyPath {
-        case \DeviceRow.name: .name
-        case \DeviceRow.room: .room
-        case \DeviceRow.typeName: .type
-        case \DeviceRow.controlsKey: .controls
-        case \DeviceRow.readingsKey: .readings
-        case \DeviceRow.seenKey: .lastSeen
-        default: nil
-        }
-    }
-
-    static func comparator(for column: DeviceSortColumn, ascending: Bool) -> KeyPathComparator<DeviceRow> {
-        let order: SortOrder = ascending ? .forward : .reverse
-        return switch column {
-        case .name: KeyPathComparator(\DeviceRow.name, order: order)
-        case .room: KeyPathComparator(\DeviceRow.room, order: order)
-        case .type: KeyPathComparator(\DeviceRow.typeName, order: order)
-        case .controls: KeyPathComparator(\DeviceRow.controlsKey, order: order)
-        case .readings: KeyPathComparator(\DeviceRow.readingsKey, order: order)
-        case .lastSeen: KeyPathComparator(\DeviceRow.seenKey, order: order)
         }
     }
 }
