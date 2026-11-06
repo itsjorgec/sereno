@@ -31,9 +31,11 @@ struct CapabilityRow: View {
     let device: Device
     let capability: Capability
     var columns: DevicePageColumns = .wide
-    /// "Changed 2 min ago" from the device event log; `nil` leaves the cell empty (the log is off, or the model does
-    /// not supply it yet: `DevicesModel.changedText(of:on:)`). A write's state always takes its place.
+    /// "Changed 2 min ago" or "No change recorded" from the device event log (`DevicesModel.changedText(of:on:)`);
+    /// `nil` leaves the cell empty (the log is off or leaves the capability out). A write's state takes its place.
     var changedText: String?
+    /// The device event log's state for the row menu's log items (D-85).
+    var logMenu = DeviceLogMenuState()
     /// "2 Flows"; `nil` reads "—".
     var usedText: String?
     /// Opened from this capability's reading in the table (D-81): highlighted.
@@ -155,6 +157,7 @@ struct CapabilityRow: View {
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
                 .lineLimit(1)
+                .help(changedText)
         } else {
             Color.clear.frame(height: 0)
         }
@@ -170,11 +173,11 @@ struct CapabilityRow: View {
 
     private var menu: some View {
         Menu {
-            ForEach(DeviceCapabilityMenuItem.shown, id: \.self) { item in
+            ForEach(DeviceCapabilityMenuItem.shown(in: logMenu), id: \.self) { item in
                 if item.startsGroup {
                     Divider()
                 }
-                Button(item.title(for: capability, on: device)) { onMenu(item) }
+                Button(item.title(for: capability, on: device, log: logMenu)) { onMenu(item) }
             }
         } label: {
             Image(systemName: "ellipsis")
@@ -183,7 +186,8 @@ struct CapabilityRow: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Create a Flow, copy")
+        .help(DeviceCapabilityMenuItem.viewHistory.isAvailable(in: logMenu) ? "Create a Flow, history, copy"
+            : "Create a Flow, copy")
         .accessibilityLabel("More for \(name)")
     }
 
@@ -263,6 +267,16 @@ struct CapabilityRow: View {
     // MARK: Status line
 
     private var statusText: String? {
+        Self.statusText(verify, for: capability)
+    }
+
+    /// What the Changed cell reads: a write's Writing… / Verifying… / outcome first, else the log's "Changed … ago"
+    /// or "No change recorded", else nothing.
+    static func changedCellText(_ verify: VerifyState, changed: String?, for capability: Capability) -> String? {
+        statusText(verify, for: capability) ?? changed
+    }
+
+    static func statusText(_ verify: VerifyState, for capability: Capability) -> String? {
         switch verify {
         case .idle, .writing: verify.text
         case .verifying: "Verifying…"

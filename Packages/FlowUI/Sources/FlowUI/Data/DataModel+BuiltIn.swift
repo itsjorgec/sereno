@@ -144,15 +144,16 @@ extension DataModel {
     func exportBuiltIn(
         _ view: String, format: DataExportFormat, query: RowQuery, tables: UserTables
     ) async throws -> String {
-        let columns = BuiltInTable.columns(of: view).filter { $0.name != "id" }
         let all = BuiltInTable.columns(of: view)
+        let columns = all.filter { !BuiltInTable.hiddenByDefault.contains($0.name) }
+        let indices = columns.compactMap { column in all.firstIndex(of: column) }
         var rows: [[JSONValue]] = []
         var offset = 0
         while true {
             let request = PageRequest(offset: offset, limit: UserTables.defaultQueryLimit)
             let statement = try BuiltInTable.pageSQL(view: view, columns: all, query: query, page: request, now: now())
             let result = try await tables.query(sql: statement.sql, arguments: statement.arguments)
-            rows += result.rows.map { Array($0.prefix(columns.count)) }
+            rows += result.rows.map { row in indices.map { row[$0] } }
             guard result.rows.count == request.limit else { break }
             offset += request.limit
         }

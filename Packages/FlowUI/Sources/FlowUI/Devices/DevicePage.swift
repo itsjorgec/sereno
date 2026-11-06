@@ -242,24 +242,29 @@ struct DevicePageFocus: Hashable, Sendable {
 
 // MARK: - Per-capability menu
 
-/// The menu at the end of each capability row (D-85), in mockup order. Items that are not available yet are hidden,
-/// never shown disabled.
+/// What the row menu's two device-event-log items depend on (D-85): whether the log is on, whether this capability
+/// is left out of it (on every device, ADR 0030 §4), and whether the log holds rows of it on this device.
+struct DeviceLogMenuState: Hashable, Sendable {
+    var logEnabled = false
+    var isExcluded = false
+    var hasHistory = false
+}
+
+/// The menu at the end of each capability row (D-85), in mockup order. Items that do not apply are hidden, never
+/// shown disabled.
 enum DeviceCapabilityMenuItem: CaseIterable, Hashable, Sendable {
     case createFlow
     case viewHistory
     case leaveOutOfLog
     case copyID
 
-    /// Whether the item is wired. The two device-event-log items wait for their own change.
-    var isAvailable: Bool {
+    /// Whether the item applies: "View history in Data" while the log is on or holds rows of the capability on this
+    /// device; the log item while the log is on.
+    func isAvailable(in log: DeviceLogMenuState) -> Bool {
         switch self {
         case .createFlow, .copyID: true
-        // HOOK(view-history): route Devices → Data › Device events with this device and capability as filters,
-        // then return true here and handle `.viewHistory` in `DevicePageView.perform(_:on:)`.
-        case .viewHistory: false
-        // HOOK(leave-out-of-log): add the capability to `device_log.excluded_capabilities`, then return true here and
-        // handle `.leaveOutOfLog` in `DevicePageView.perform(_:on:)`.
-        case .leaveOutOfLog: false
+        case .viewHistory: log.logEnabled || log.hasHistory
+        case .leaveOutOfLog: log.logEnabled
         }
     }
 
@@ -268,11 +273,17 @@ enum DeviceCapabilityMenuItem: CaseIterable, Hashable, Sendable {
         self == .leaveOutOfLog
     }
 
-    func title(for capability: Capability, on device: Device) -> String {
-        switch self {
-        case .createFlow: "Create Flow when \(DevicePageLayout.name(of: capability, on: device)) changes…"
+    /// The item's title. The log item asks first (the exclusion applies to every device), so it ends in "…"; once
+    /// the capability is left out it reads "Record <Capability> in the device event log" and applies at once.
+    func title(
+        for capability: Capability, on device: Device, log: DeviceLogMenuState = DeviceLogMenuState()
+    ) -> String {
+        let name = DevicePageLayout.name(of: capability, on: device)
+        return switch self {
+        case .createFlow: "Create Flow when \(name) changes…"
         case .viewHistory: "View history in Data"
-        case .leaveOutOfLog: "Leave out of the device event log"
+        case .leaveOutOfLog:
+            log.isExcluded ? "Record \(name) in the device event log" : "Leave out of the device event log…"
         case .copyID: capability.isVendor ? "Copy characteristic ID" : "Copy slug"
         }
     }
@@ -283,7 +294,22 @@ enum DeviceCapabilityMenuItem: CaseIterable, Hashable, Sendable {
     }
 
     /// The items the menu shows: the available ones, in order.
-    static var shown: [DeviceCapabilityMenuItem] {
-        allCases.filter(\.isAvailable)
+    static func shown(in log: DeviceLogMenuState) -> [DeviceCapabilityMenuItem] {
+        allCases.filter { $0.isAvailable(in: log) }
     }
+}
+
+/// The confirmation "Leave out of the device event log…" opens (D-85): the setting is global, so it says so.
+enum DeviceLogExclusionWording {
+    static func title(_ name: String) -> String {
+        "Leave \(name) out of the device event log?"
+    }
+
+    static func message(_ name: String, device: String) -> String {
+        "This applies to \(name) on every device, not only \(device). Sereno stops recording its changes at once. "
+            + "History already recorded stays until retention removes it. You can record it again from this menu "
+            + "or in Settings › Advanced."
+    }
+
+    static let confirm = "Leave out"
 }

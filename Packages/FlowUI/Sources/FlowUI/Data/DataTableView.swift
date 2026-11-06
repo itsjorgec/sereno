@@ -202,7 +202,7 @@ struct DataTableView: View {
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
             ChipRow {
                 ForEach(model.grid.filters) { filter in
-                    DataFilterChip(filter: filter) {
+                    DataFilterChip(filter: filter, caption: model.caption(for: filter)) {
                         editingFilter = filter
                         showsFilterEditor = true
                     } onRemove: {
@@ -307,6 +307,8 @@ struct AnyButtonStyle: ButtonStyle {
 /// One `column · operator · value` chip (mockup 04 `.fchip`).
 struct DataFilterChip: View {
     let filter: RowFilter
+    /// Product words set with the filter ("device is Dining Lights"); the raw column and value otherwise.
+    var caption: DataFilterCaption?
     var onEdit: () -> Void
     var onRemove: () -> Void
     @Environment(\.colorScheme) private var colorScheme
@@ -315,24 +317,25 @@ struct DataFilterChip: View {
         HStack(spacing: DesignTokens.Spacing.sp1) {
             Button(action: onEdit) {
                 HStack(spacing: DesignTokens.Spacing.sp1) {
-                    Text(filter.column).font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                    Text(columnText).font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
                     Text(filter.op.label).font(DesignTokens.Typography.subtitle).opacity(0.7)
                     if filter.op.valueCount > 0 {
                         Text(valueText)
-                            .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                            .font(caption == nil ? DesignTokens.Typography.mono(DesignTokens.Typography.fsSM)
+                                : DesignTokens.Typography.subtitle)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Edit filter \(filter.column) \(filter.op.label) \(valueText)")
+            .accessibilityLabel("Edit filter \(columnText) \(filter.op.label) \(valueText)")
             Button(action: onRemove) {
                 Image(systemName: "xmark")
                     .font(DesignTokens.Typography.ui(DataMetrics.badgeSize, weight: .semibold))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Remove filter on \(filter.column)")
+            .accessibilityLabel("Remove filter on \(columnText)")
         }
         .foregroundStyle(DesignTokens.Colors.accent)
         .padding(.leading, DesignTokens.Spacing.sp2)
@@ -341,7 +344,14 @@ struct DataFilterChip: View {
         .background(DesignTokens.Colors.accentSoft(for: colorScheme), in: Capsule())
     }
 
+    private var columnText: String {
+        caption?.column ?? filter.column
+    }
+
     private var valueText: String {
-        filter.op.valueCount == 2 ? "\(filter.value) – \(filter.secondValue)" : filter.value
+        if let caption {
+            return caption.value
+        }
+        return filter.op.valueCount == 2 ? "\(filter.value) – \(filter.secondValue)" : filter.value
     }
 }

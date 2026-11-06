@@ -28,6 +28,9 @@ once it has a first release.
   returns to the table as it was left. The sliding detail panel is gone; "Other accessories" remembers open/closed.
 - Device nodes on the canvas read as a sentence with the device's name, the capability's name and the formatted
   value ("Dining Lights · Brightness → 40%"); they follow renames and never show a device identifier (D-93).
+- The device page reads the device event log (D-85): "Changed 2 min ago" / "No change recorded" per capability;
+  "Leave out of the device event log…" (asks first: it applies on every device) and "View history in Data", which opens
+  Device events filtered to that device (by id, chips by name) and capability, newest first.
 - The Runs & events drawer shows only in Flows; the sidebar "Runs" row switches to Flows first, and the selected run
   is not kept across a section switch (D-76).
 - The toolbar's Flow chooser shows only while the sidebar is collapsed (D-77).

@@ -44,6 +44,7 @@ enum BuiltInTable {
         Column(name: "value", type: .text, expression: "value"),
         Column(name: "previous", type: .text, expression: "previous"),
         Column(name: "kind", type: .text, expression: "kind"),
+        Column(name: "device_id", type: .text, expression: "device_id"),
         Column(name: "id", type: .number, expression: "id"),
     ]
 
@@ -64,7 +65,9 @@ enum BuiltInTable {
     }
 
     /// Columns hidden when the table first opens.
-    static let hiddenByDefault: Set<String> = ["id"]
+    /// `device_id` is the exact device filter "View history in Data" sets (the visible `device` column falls back
+    /// to the id and is ambiguous when two devices share a name); neither is searched or exported.
+    static let hiddenByDefault: Set<String> = ["id", "device_id"]
 
     // MARK: SQL
 
@@ -89,7 +92,7 @@ enum BuiltInTable {
         }
         let term = query.search.trimmingCharacters(in: .whitespaces)
         if !term.isEmpty {
-            let searched = columns.filter { $0.name != "id" }
+            let searched = columns.filter { !hiddenByDefault.contains($0.name) }
             let parts = searched.map { "instr(lower(COALESCE(CAST(\($0.expression) AS TEXT), '')), ?) > 0" }
             conditions.append(Statement(
                 sql: "(" + (parts + ["CAST(id AS TEXT) = ?"]).joined(separator: " OR ") + ")",

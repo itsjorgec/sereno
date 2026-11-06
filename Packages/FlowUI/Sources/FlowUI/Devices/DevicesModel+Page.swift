@@ -42,6 +42,7 @@ public extension DevicesModel {
         focusTokens += 1
         pageFocus = capability.flatMap { device.capabilities.contains($0) ? $0 : nil }
             .map { DevicePageFocus(capability: $0, token: focusTokens) }
+        refreshPageLog()
     }
 
     /// Back to the table ("Devices" crumb, Esc): exactly as it was left, with the row of the last device viewed
@@ -49,6 +50,8 @@ public extension DevicesModel {
     func closePage() {
         openedID = nil
         pageFocus = nil
+        exclusionPrompt = nil
+        refreshPageLog()
     }
 
     func showPreviousDevice() {
@@ -85,14 +88,6 @@ public extension DevicesModel {
         case .notAuthorized:
             "Sereno has no access to HomeKit. Allow it in System Settings › Privacy & Security › HomeKit."
         }
-    }
-
-    // HOOK(changed-ago): the device event log's latest change per capability arrives here (a FlowStore read of the
-    // latest `device_state_log` row per capability, PLAN "Changed … ago"). Return `nil` while the log is off or
-    // leaves the capability out, "No change recorded" when nothing changed since it was turned on.
-    /// "Changed 2 min ago" for one capability row (D-85), from the device event log; `nil` leaves the cell empty.
-    func changedText(of _: Capability, on _: DeviceID) -> String? {
-        nil
     }
 
     /// The open page's device left the Home (or a re-sync no longer lists it): back to the table with a notice.

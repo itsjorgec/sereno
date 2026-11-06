@@ -153,7 +153,6 @@ struct DesignTokensTests {
         #expect(DesignTokens.Metrics.PaneLimits.inspector == 300 ... 560)
         #expect(DesignTokens.Metrics.PaneLimits.drawerMin == 160)
         #expect(DesignTokens.Metrics.PaneLimits.drawerMaxFraction == 0.6)
-        #expect(DesignTokens.Metrics.PaneLimits.detailPanel == 320 ... 520)
     }
 
     // MARK: Motion (DESIGN.md §2.3)
