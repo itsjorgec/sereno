@@ -41,6 +41,8 @@ struct CredentialsContentView: View {
         .background(DesignTokens.Colors.surface)
         .sheet(item: $sheet) { sheet in
             sheetContent(sheet)
+                .background(DesignTokens.Colors.surface)
+                .presentationSizing(.fitted)
         }
         .onChange(of: sheet != nil, initial: true) { _, presented in
             model.isPresentingSheet = presented

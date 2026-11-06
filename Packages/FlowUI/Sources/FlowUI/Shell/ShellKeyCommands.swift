@@ -40,6 +40,7 @@ struct ShellKeyCommands: View {
         .onDisappear { MenuActionRelay.shared.removeAll() }
         .sheet(isPresented: $launcher.isHelpPresented) {
             HelpOverlay { model.palette.isHelpPresented = false }
+                .presentationSizing(.fitted)
         }
     }
 

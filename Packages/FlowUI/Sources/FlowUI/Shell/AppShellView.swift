@@ -60,6 +60,7 @@ public struct AppShellView: View {
         .importSlot(model: model)
         .sheet(isPresented: $model.showsHomeKitPermission) {
             FirstLaunchView { model.homeKitSheetDismissed = true }
+                .presentationSizing(.fitted)
         }
         .fileExporter(
             isPresented: Binding(get: { model.pendingExport != nil }, set: {

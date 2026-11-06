@@ -840,6 +840,7 @@ the running Catalyst app yet.
 
 **Tables (2026-11-06, D-102).**
 
+- Credentials sheets fit their content (they opened in a page-sized sheet); on-app check owed.
 - BUILT and merged: Credentials, the Data overview and the Dashboards list are system tables like Devices; the Data
   grid and the table panel draw the same look; query results and table panels sort on a header click in memory
   (`DataGridResultSort`).
