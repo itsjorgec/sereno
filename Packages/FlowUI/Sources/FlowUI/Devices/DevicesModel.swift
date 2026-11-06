@@ -113,6 +113,10 @@ public final class DevicesModel {
     @ObservationIgnored private var hub: DeviceHub?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var eventTask: Task<Void, Never>?
+    /// Follows the device event log's flushes while the section is showing (`deviceLogFlushed()`).
+    @ObservationIgnored private var flushTask: Task<Void, Never>?
+    /// Flushes handled since this model was made (tests).
+    @ObservationIgnored var logFlushesSeen = 0
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var generations: [VerifyKey: Int] = [:]
     @ObservationIgnored private var earlyValues: [VerifyKey: JSONValue] = [:]
@@ -188,11 +192,13 @@ public final class DevicesModel {
     public func stop() {
         loadTask?.cancel()
         eventTask?.cancel()
+        flushTask?.cancel()
         tickTask?.cancel()
         logTask?.cancel()
         stopWrites()
         loadTask = nil
         eventTask = nil
+        flushTask = nil
         tickTask = nil
     }
 
@@ -218,12 +224,16 @@ public final class DevicesModel {
         guard !Task.isCancelled, let hub else { return }
         // Subscribe before listing so no change between the two is lost.
         let stream = await hub.events()
+        // `stop()` may have run during that await: a task started now would outlive it and the next `start()`.
+        guard !Task.isCancelled else { return }
         eventTask = Task { [weak self] in
             for await event in stream {
                 self?.handle(event)
             }
         }
+        flushTask = followLogFlushes()
         devices = await hub.devices()
+        guard !Task.isCancelled else { return }
         loadState = .loaded
         reconcilePage()
         refreshPageLog()
