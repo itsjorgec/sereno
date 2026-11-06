@@ -78,6 +78,21 @@ enum CredentialTableListing {
         }
     }
 
+    /// `items` the toolbar search leaves: the term (trimmed, lowercased) in the name or the note. Never a secret.
+    static func searched(_ items: [CredentialItem], for search: String) -> [CredentialItem] {
+        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !query.isEmpty else { return items }
+        return items.filter { $0.name.contains(query) || ($0.note?.lowercased().contains(query) ?? false) }
+    }
+
+    /// A header menu's value list over `items` (already searched), under the query's other filters, worked out off
+    /// the main actor (D-106). Its entries come from `filterValue(of:column:)`: names, kinds, dates, use counts.
+    static func values(_ items: [CredentialItem], query: TableValueQuery, now: Date) async -> TableValueList {
+        await SectionTableHeaderMenu.values(
+            items, query: query, now: now, columns: filterColumns, value: { filterValue(of: $0, column: $1) }
+        )
+    }
+
     /// `items` that pass every filter (D-103), matched at `now`, in their order.
     static func filtered(_ items: [CredentialItem], by filters: [RowFilter], now: Date) -> [CredentialItem] {
         TableFilterMatcher.filter(items, by: filters, columns: filterColumns, now: now, value: filterValue(of:column:))

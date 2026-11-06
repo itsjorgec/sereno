@@ -70,13 +70,33 @@ struct DevicesTable: View {
             },
             context: context,
             columnWidths: $devices.columnWidths,
-            // WAVE-3(D-106): headerAccessory — pass `{ id, hovered in AnyView(TableHeaderMenuButton(column:
-            // Self.header(id)!.filter, …)) }`; `Self.headers` maps each header to its sort and filter column.
-            headerAccessory: nil,
+            headerAccessory: headerMenu,
             onWidthChange: { devices.tableWidth = $0 },
             emptyState: isEmpty ? AnyView(emptyState) : nil,
             hover: hover
         )
+    }
+
+    // MARK: Header menus (D-106)
+
+    /// Every header's menu: sort by the column, filter by its value checklist or a condition. Capability and Reachable
+    /// have no header and filter through Filter only. The button reads the model in the header cell's own body, so a
+    /// filter or sort change redraws the header cells, never a row.
+    private var headerMenu: (String, Bool) -> AnyView {
+        let devices = devices
+        return { id, hovered in
+            guard let header = Self.header(id) else { return AnyView(EmptyView()) }
+            return AnyView(TableHeaderMenuButton(
+                column: header.filter, isHeaderHovered: hovered,
+                sort: SectionTableHeaderMenu.sort(
+                    column: header.id, sortedColumn: devices.sortColumn.rawValue, ascending: devices.sortAscending
+                ),
+                filters: devices.tableFilters,
+                values: { [devices] in await devices.headerValues($0) },
+                onSort: { [devices] in devices.sort(by: header.sort, ascending: $0) },
+                onApply: { [devices] in devices.replaceFilters(on: header.id, with: $0) }
+            ))
+        }
     }
 
     // MARK: Columns

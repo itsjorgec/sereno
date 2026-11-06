@@ -1,7 +1,9 @@
 // SectionGridHeader — `SectionGrid`'s column headers in the D-102 look, as `DataGridHeaderCell` draws them: the
 // title in small semibold accent, a chevron after the sorted column's title, no fill and no rule. A click on the title
 // area sorts by the column; the trailing 6 pt strip resizes it (double-click resets). Each cell has a trailing slot
-// for the D-106 header menu (`headerAccessory`, the contract in the header-menu spec).
+// for the D-106 header menu (`headerAccessory`, the contract in the header-menu spec): the button sits after the title
+// area, inside the trailing padding the 6 pt grip covers, so the two never overlap; a click on the button opens the
+// menu, a click anywhere else in the title area still sorts.
 //
 // Hover is per header cell and lives in `SectionGridHeaderHover`, read only by the header cells, so moving the pointer
 // along the header never re-evaluates the grid or a row.
@@ -75,6 +77,9 @@ struct SectionGridHeaderCell: View {
         .frame(width: width, height: Look.headerHeight)
         .background(DesignTokens.Colors.surface)
         .onHover { [hover, columnID] in hover.pointer($0, over: columnID) }
+        // The menu opens under this cell and, flipped, at its leading edge (D-106).
+        .tableHeaderColumnAnchor()
+        // Outermost, as in the Data grid: the grip covers the trailing padding, never the menu button before it.
         .overlay(alignment: .trailing) { grip }
     }
 

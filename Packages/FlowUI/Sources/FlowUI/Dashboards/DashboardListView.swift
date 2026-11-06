@@ -29,8 +29,12 @@ struct DashboardListView: View {
             table
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The header menus draw over the toolbar, chips and table, never clipped by its scroll view (D-106); opening a
+        // dashboard or leaving the section takes the list away and closes the open one.
+        .tableHeaderMenuHost(model.headerMenus)
         .background(DesignTokens.Colors.surface)
         .task { await model.load() }
+        .onChange(of: model.sheet != nil) { model.headerMenus.dismiss() }
         .sheet(item: $model.sheet) { sheet in
             DashboardListSheetView(model: model, sheet: sheet, onOpen: onOpen)
         }
@@ -50,11 +54,40 @@ struct DashboardListView: View {
         )
     }
 
-    /// The Filter button and the "Where" chips (D-103).
+    /// The Filter button and the "Where" chips (D-103): the editor's "is any of" / "is none of" show the value
+    /// checklist, and a chip reopens its column's header menu (D-106).
     private var tableFilters: SectionTableFilters {
         SectionTableFilters(
-            columns: DashboardListModel.filterColumns, filters: $model.filters, presentation: $filterPresentation
+            columns: DashboardListModel.filterColumns, filters: $model.filters, presentation: $filterPresentation,
+            values: { [model] in await model.headerValues($0) },
+            reopen: { [model] in model.headerMenus.requestOpen($0.column) }
         )
+    }
+
+    /// Every header's menu (D-106): sort, and filter by the column's values or a condition. The button reads the model
+    /// in the header cell's own body, so a filter or sort change redraws no row.
+    private var headerMenu: (String, Bool) -> AnyView {
+        let model = model
+        return { id, hovered in
+            guard let column = DashboardListModel.Column(rawValue: id),
+                  let filter = DashboardListGrid.filterColumn(for: id)
+            else { return AnyView(EmptyView()) }
+            return AnyView(TableHeaderMenuButton(
+                column: filter, isHeaderHovered: hovered,
+                sort: SectionTableHeaderMenu.sort(
+                    column: id, sortedColumn: model.sort.column.rawValue, ascending: model.sort.ascending
+                ),
+                filters: model.filters,
+                values: { [model] in await model.headerValues($0) },
+                onSort: { [model] ascending in
+                    let sort = DashboardListModel.Sort(column: column, ascending: ascending)
+                    if sort != model.sort {
+                        model.sort = sort
+                    }
+                },
+                onApply: { [model] in model.replaceFilters(on: id, with: $0) }
+            ))
+        }
     }
 
     /// The header's sort follows the model (D-102); the mapping is `DashboardListGrid`'s.
@@ -83,9 +116,7 @@ struct DashboardListView: View {
             activation: .singleClick,
             onOpen: onOpen,
             columnWidths: $model.columnWidths,
-            // WAVE-3(D-106): headerAccessory — pass the header menu here; column id → filter column through
-            // `DashboardListGrid.filterColumn(for:)`, sort through `DashboardListGrid.gridSort` / `listSort`.
-            headerAccessory: nil,
+            headerAccessory: headerMenu,
             rowMenu: { AnyView(menu($0.summary)) },
             emptyState: rows.isEmpty ? AnyView(placeholder) : nil
         )

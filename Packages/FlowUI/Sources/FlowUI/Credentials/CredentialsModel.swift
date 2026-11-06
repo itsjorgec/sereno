@@ -79,6 +79,8 @@ public final class CredentialsModel {
     /// One of the section's sheets (add, edit, replace secret, delete) is up; the view sets it. Back and Forward
     /// stand down while it is (D-101).
     public internal(set) var isPresentingSheet = false
+    /// The table's open header menu (D-106); `CredentialsContentView` hosts it, the header buttons and chips use it.
+    @ObservationIgnored let headerMenus = TableHeaderMenuCenter()
 
     @ObservationIgnored private let secretStore: any SecretStore
     @ObservationIgnored private let repository: CredentialRepository
@@ -108,12 +110,27 @@ public final class CredentialsModel {
 
     /// The table rows after the search and the Filter chips, in the table's sort.
     public var visibleItems: [CredentialItem] {
-        let query = search.trimmingCharacters(in: .whitespaces).lowercased()
-        let matching = query.isEmpty ? items
-            : items.filter { $0.name.contains(query) || ($0.note?.lowercased().contains(query) ?? false) }
-        return CredentialTableListing.sorted(
-            CredentialTableListing.filtered(matching, by: filters, now: now()), by: sort
+        CredentialTableListing.sorted(
+            CredentialTableListing.filtered(
+                CredentialTableListing.searched(items, for: search), by: filters, now: now()
+            ),
+            by: sort
         )
+    }
+
+    // MARK: - Header menus (D-106)
+
+    /// A header menu's (or the Filter editor's) value list: names, kinds, dates and use counts of the credentials the
+    /// search leaves, under the query's other filters. Never a secret (ADR 0019): no column holds one.
+    func headerValues(_ query: TableValueQuery) async -> TableValueList {
+        await CredentialTableListing.values(
+            CredentialTableListing.searched(items, for: search), query: query, now: now()
+        )
+    }
+
+    /// A header menu's Apply: `replacements` replace every filter on `column` (the chips show the result).
+    func replaceFilters(on column: String, with replacements: [RowFilter]) {
+        filters = SectionTableHeaderMenu.replacing(filters, on: column, with: replacements)
     }
 
     /// Whether a search or a filter narrows the table (the count reads "M of N").

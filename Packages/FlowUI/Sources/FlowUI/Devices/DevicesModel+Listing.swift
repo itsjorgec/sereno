@@ -3,6 +3,7 @@
 // unreachable count (D-82), the capability the Filter chips lead with (D-104) and the narrow layout (D-82).
 
 import DeviceKit
+import FlowStore
 import Foundation
 
 public extension DevicesModel {
@@ -39,9 +40,29 @@ public extension DevicesModel {
         DeviceTableListing.isNarrow(tableWidth: tableWidth)
     }
 
-    /// The capability that leads the Controls and Readings cells: the one a Capability filter names (D-104).
+    /// The capability that leads the Controls and Readings cells: the one a Capability filter or a header menu's
+    /// "is any of" on Controls / Readings names (D-104, D-106; `DeviceTableListing.lead(for:in:)`).
     var leadCapability: Capability? {
-        DeviceReadings.lead(for: tableFilters, in: devices)
+        DeviceTableListing.lead(for: tableFilters, in: devices)
+    }
+
+    /// A header menu's (or the Filter editor's) value list (D-106): over the devices the search and the unreachable
+    /// chip leave, under the query's other filters.
+    internal func headerValues(_ query: TableValueQuery) async -> TableValueList {
+        await DeviceTableListing.values(
+            devices, search: searchText, unreachableOnly: showsOnlyUnreachable, query: query, now: now
+        )
+    }
+
+    /// A header menu's Apply: `filters` replace every filter on `column` (the chips show the result).
+    internal func replaceFilters(on column: String, with filters: [RowFilter]) {
+        tableFilters = SectionTableHeaderMenu.replacing(tableFilters, on: column, with: filters)
+    }
+
+    /// A header menu's sort row: that column, that direction (the same sort a header click sets).
+    internal func sort(by column: DeviceSortColumn, ascending: Bool) {
+        sortColumn = column
+        sortAscending = ascending
     }
 
     /// Search and filters include the "Other accessories" group and open it on a match (D-84).

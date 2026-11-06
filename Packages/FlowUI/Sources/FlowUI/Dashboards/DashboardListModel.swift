@@ -87,6 +87,8 @@ public final class DashboardListModel {
     public var columnWidths: [String: CGFloat] = [:]
     /// The clock the "Last updated" text and the date filters read (tests fix it).
     @ObservationIgnored var now: @MainActor () -> Date = { Date() }
+    /// The list's open header menu (D-106); `DashboardListView` hosts it, the header buttons and chips use it.
+    @ObservationIgnored let headerMenus = TableHeaderMenuCenter()
 
     /// The `UserDefaults` key that records Home was seeded once (D-72).
     static let homeSeedKey = "ui.dashboards.homeSeeded"
@@ -160,6 +162,27 @@ public final class DashboardListModel {
         _ summaries: [DashboardSummary], by filters: [RowFilter], now: Date
     ) -> [DashboardSummary] {
         TableFilterMatcher.filter(summaries, by: filters, columns: filterColumns, now: now, value: filterValue)
+    }
+
+    // MARK: Header menus (D-106)
+
+    /// A header menu's (or the Filter editor's) value list: over the dashboards the search leaves, under the query's
+    /// other filters, worked out off the main actor.
+    func headerValues(_ query: TableValueQuery) async -> TableValueList {
+        await Self.values(Self.filter(summaries, search: search), query: query, now: now())
+    }
+
+    nonisolated static func values(
+        _ summaries: [DashboardSummary], query: TableValueQuery, now: Date
+    ) async -> TableValueList {
+        await SectionTableHeaderMenu.values(
+            summaries, query: query, now: now, columns: filterColumns, value: { filterValue(of: $0, column: $1) }
+        )
+    }
+
+    /// A header menu's Apply: `replacements` replace every filter on `column` (the chips show the result).
+    func replaceFilters(on column: String, with replacements: [RowFilter]) {
+        filters = SectionTableHeaderMenu.replacing(filters, on: column, with: replacements)
     }
 
     /// `summaries` ordered by `sort` (D-102); ties fall back to the name, then the slug, ascending in both directions.

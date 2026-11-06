@@ -84,6 +84,8 @@ final class DataModel {
     var overviewSelection: String?
     /// Overview column widths the user dragged, by column id (D-106); kept for the window's life.
     var overviewColumnWidths: [String: CGFloat] = [:]
+    /// The overview's open header menu (D-106); `DataOverviewView` hosts it (`DataModel+Overview`).
+    @ObservationIgnored let overviewHeaderMenus = TableHeaderMenuCenter()
     /// Table → `flow/action` slugs of the Store actions writing it.
     private(set) var writers: [String: [String]] = [:]
     /// Table → retention in days; a table without an entry keeps its rows forever (D-68).

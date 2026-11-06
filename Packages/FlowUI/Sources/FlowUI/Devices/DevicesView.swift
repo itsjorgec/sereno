@@ -34,6 +34,9 @@ public struct DevicesView: View {
                     .disabled(devices.openedID != nil)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            // The header menus draw over the toolbar, chips and table, never clipped by the table's scroll view
+            // (D-106); a click anywhere here outside the menu closes it.
+            .tableHeaderMenuHost(devices.headerMenus)
             .opacity(devices.openedID == nil ? 1 : 0)
             .allowsHitTesting(devices.openedID == nil)
             .accessibilityHidden(devices.openedID != nil)
@@ -70,6 +73,9 @@ public struct DevicesView: View {
             devices.start()
         }
         .onDisappear { devices.stop() }
+        // A page opening (a row, a reading, Back / Forward) or a sheet coming up closes the header menu (D-106).
+        .onChange(of: devices.openedID) { devices.headerMenus.dismiss() }
+        .onChange(of: devices.showsAddDevice || devices.flowDraft != nil) { devices.headerMenus.dismiss() }
         .onChange(of: devices.notice) { _, notice in
             guard let notice else { return }
             model.message = notice
@@ -97,11 +103,15 @@ public struct DevicesView: View {
         )
     }
 
-    /// The Filter button and the "Where" chips (D-103, D-104).
+    /// The Filter button and the "Where" chips (D-103, D-104): the editor's "is any of" / "is none of" show the value
+    /// checklist, and a chip reopens its column's header menu, or the editor for Capability, Reachable and a Type
+    /// column the narrow layout hides (D-106).
     private var tableFilters: SectionTableFilters {
         SectionTableFilters(
             columns: DeviceTableListing.filterColumns, filters: $devices.tableFilters,
-            presentation: $filterPresentation
+            presentation: $filterPresentation,
+            values: { [devices] in await devices.headerValues($0) },
+            reopen: { [devices] in devices.headerMenus.requestOpen($0.column) }
         )
     }
 
