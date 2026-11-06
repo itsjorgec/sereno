@@ -30,7 +30,7 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 | `DashboardRepository.swift` | Dashboards, one row per dashboard, panels as JSON (ADR 0031 §1) | `DashboardRepository`, `DashboardRecord` |
 | `UserTables*.swift`, `SQLIdentifier` | `user_*` tables, Data tab and panel queries; `UserTables+Retention` (per-table retention), `UserTables+QueryDeadline` (panel query deadline, `tablesRead`) | `UserTables`, `ColumnType`, `QueryResult` |
 | `CSVColumnInference.swift`, `CSVFormat.decode` | Add table from CSV (D-74): RFC 4180 decode to `CSVTable` (ragged rows, 50 MB and 200 000-row caps), column names and types inferred, cells converted; `UserTables.insert(rows:into:)` and `createTable(_:columns:rows:)` write in one transaction | `CSVTable`, `InferredColumn`, `CSVColumnInference`, `BulkInsertError` |
-| `Executors/StoreExecutor.swift` | The Store action | `StoreExecutor` |
+| `Executors/StoreExecutor.swift` | The Store action; with `each` (ADR 0033 §4) one row per element in one transaction, codes `each_not_array` / `each_too_long` | `StoreExecutor` |
 | `PayloadTruncation`, `StoreTimestamp` | 256 KB payload cap; UTC timestamps | `PayloadTruncation`, `StoreTimestamp` |
 
 ## Invariants

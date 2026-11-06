@@ -50,6 +50,14 @@ Keep the engine table `device_state_log` and record every device event into it f
    `sereno.backup` does not include the log in Phase 1; export from the Data tab instead.
 6. **Templates.** No new filter. A `{{ history }}` surface is Phase 2, alongside saved queries.
 
+Note, 2026-11-05: DeviceKit treats a device's first reading after a launch as a silent baseline (no
+`stateChanged`), so a value changed while Sereno was not running left no row and "Changed … ago" (D-85) dated the old
+value. The recorder now compares, once per device and run, each capability's current value with its newest logged
+`state` row (`DeviceLogCatchUp`, `DeviceLogRepository.latestStates`): a value that differs gets one ordinary `state`
+row at first sight, `previous` being the logged value; no logged row means no row (the baseline stays silent). Never
+for button presses. The row is log-only: it does not go to the hub, so no Device Event trigger fires from it. It
+respects the log switch and the exclusions of item 4.
+
 ## Consequences
 
 ### Positive

@@ -21,10 +21,10 @@ All under `Sources/FlowUI/`.
 
 | Folder | Responsibility | Key types |
 |---|---|---|
-| `App/` | Root state, editor document, undo, clipboard | `AppModel`, `EditorDocument`, `UndoStack`, `HostServices` |
+| `App/` | Root state, editor document, undo, clipboard, Back / Forward | `AppModel`, `AppModel+Navigation`, `NavigationHistory`, `EditorDocument`, `UndoStack`, `HostServices` |
 | `Shell/` | Window layout, toolbar, sidebar, panes | `AppShellView`, `SidebarView`, `ResizeHandle` |
 | `Inspector/` | Generated config forms, footer, test; `InspectorData` is the Home as the form sees it (devices, live `feed` while a picker is open, `knownNames` for devices that left) | `ActionSchemas`, `FieldSchema`, `InspectorFieldRow`, `InspectorData` (`isHomeLoaded`, `InspectorNowFeed`), `DeviceEventValueStyle` |
-| `Controls/` | Shared controls and field kinds. `Fields/` holds the device configuration: `DeviceFieldDisplay` (closed Device field and its state line), `DevicePickerPopover` + `DevicePickerKeys`, `CapabilityListing` + `CapabilityPickerPopover` (capability list), `CapabilityNowLine`, `CapabilityValueField` + `SetToControls` ("Set to"), `DeviceConditionField` + `Controls/DeviceConditionWording` ("Fires when", also the canvas wording), `CapabilityChoice` (the one rule for a capability pick and a device pick: what resets, what is cleared, what is kept). Pure parts are UIKit-free and tested directly | `FieldKind`, `Buttons`, `Chips`, `Toast` |
+| `Controls/` | Shared controls and field kinds. `Fields/` holds the device configuration: `DeviceFieldDisplay` (closed Device field and its state line), `DevicePickerPopover` + `DevicePickerModel` (listing and highlight state), `DevicePickerRows`, `DevicePickerHighlight`, `DevicePickerReadingFit` and `DevicePickerKeys` (the pure key rules: Space, the "Other accessories" header stop, ← / →), `CapabilityListing` + `CapabilityPickerPopover` (capability list), `CapabilityNowLine`, `CapabilityValueField` + `SetToControls` ("Set to"), `DeviceConditionField` + `Controls/DeviceConditionWording` ("Fires when", also the canvas wording), `CapabilityChoice` (the one rule for a capability pick and a device pick: what resets, what is cleared, what is kept). Pure parts are UIKit-free and tested directly | `FieldKind`, `Buttons`, `Chips`, `Toast` |
 | `Template/` | `{{ }}` editor, pills, autocomplete | `TemplateEditor`, `AutocompleteModel`, `PillSegmenter` |
 | `Palette/` | Command palette, menu model, keymap | `MenuCommand`, `ShellMenuBindings`, `KeyboardMap` |
 | `Runs/` | Runs drawer | `RunsDrawerView`, `RunsModel`, `RunStepsPane` |
@@ -92,11 +92,19 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   sheet or the exclusion confirmation is up (a registered ⎋ would take the sheet's).
 - Back / Forward (D-101): `AppModel+Navigation` derives `currentPlace` from the sections' own state and one
   `withObservationTracking` loop records it a turn later, so navigation code never touches `NavigationHistory`
-  (pure, `App/NavigationHistory.swift`). A new place type or a new way to open one only has to show up in
+  (pure, `App/NavigationHistory.swift`; the model side is
+  `App/AppModel+Navigation.swift`). A new place type or a new way to open one only has to show up in
   `currentPlace` and `restore(_:)`; anything that sets a place across two turns records a stray entry, which is why
   the Data section takes a request with the synchronous `DataModel.begin(_:)`. `AppModel.devicesModel` and
-  `dataModel` live for the window (sections keep their place); `isNavigationBlocked` lists the sheets that stand the
-  arrows down, and a new sheet must be added there. ⌘[ / ⌘] are menu items (`MenuCommand.back` / `.forward`).
+  `dataModel` live for the window (sections keep their place) but are started and stopped per visit
+  (`DevicesView` / `DataView` `onAppear`/`task` and `onDisappear`), so `start()` must be safe after `stop()`;
+  `isNavigationBlocked` lists what stands the arrows down (the ⌘K palette and help sheet, the HomeKit sheet,
+  `pendingImport` and the import picker and export, and per section the Devices add-device / Flow draft / exclusion
+  prompt, the Data sheet / import / export, the Dashboards sheet and panel editor), and a new sheet must be added
+  there;
+  `CredentialsModel.isPresentingSheet` exists but the list does not read it yet. ⌘[ / ⌘] are menu items (`MenuCommand.back` / `.forward`).
+- The open device page and Devices follow `runtime.deviceLogFlushes()` (`DevicesModel.flushTask`, started in
+  `start()`, cancelled in `stop()`) and re-read the log after each flush; do not add a second timer for it.
 - `Metrics.detailPanelWidth` is no longer the device panel (there is none); popovers still use it as a width (the
   `capabilityColumn*` tokens are gone).
 - `LatestWinsWriter` is for controls that write to a device (the device page); the inspector's "Set to" slider edits the
@@ -106,7 +114,9 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   `release`, not `set`, for them. The 100 ms spacing is kept across bursts (`lastStarts`).
 - Inspector: `CapabilityChoice` is the only place a capability or device pick becomes config edits (one `setConfig`, one
   undo step); `InspectorNowFeed` is the one live feed for "Now", the "Set to" mark and the "now" clause;
-  `InspectorData.isHomeLoaded` (hub has answered: connected, reconnecting, access refused or failed connect) gives the
+  `InspectorData.isHomeLoaded` (hub has answered: connected, reconnecting, access refused or failed connect;
+  a refused connect reads `notAuthorized`, `DeviceHub.state(afterFailedConnect:reported:)`, so the permission sheet
+  shows) gives the
   device picker its empty state; the rule is `Controls/Fields/HomeAnswer`, one rule shared with the canvas; `DeviceEventValueStyle` decides text or number for the trigger's value per step,
   capability and condition, never per keystroke.
 - Device-log exclusion is global: the page's menu item asks first (`DeviceLogExclusionWording`) and the setting is shared

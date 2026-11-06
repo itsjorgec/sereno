@@ -328,6 +328,21 @@ produces `{"rows":[{"level":72,"limit":50},{"level":35,"limit":50}]}`, and then
 For a list of unknown size there is no way to compare each element to an outer value yet; write the constant
 into the expression.
 
+### `item` in a Store row
+
+When a Store action has "For each" (`each`) set, its Row is rendered once per element of the array that `each`
+renders to, with `item` bound to that element: `{{ item.value }}`, `{{ item.device.name }}`. Unlike `map` and
+`filter`, the Row also sees the rest of the Flow's values (`trigger`, other slugs, `env`). `item` exists only inside
+that Row and is not visible to later actions. A `each` that is not an array fails with `each_not_array`, one with
+more than 1 000 elements with `each_too_long`; nothing is written in either case.
+
+### Trigger thresholds
+
+A Device Event trigger's threshold (or value) can be a template, but it is worked out once, when Sereno starts
+watching the device, before any event exists. It cannot refer to `trigger`, to another action's slug or to anything
+else that has a value only during a Run: that renders `null` and the trigger never fires. Validation warns with
+`trigger_value_reference`. Only constants, literals and filters of them (`{{ 50 + 10 }}`) are useful there.
+
 ### Number filters
 
 `round` takes 0 or 1 argument: the number of decimals, a whole number of at least 0. It rounds half away from

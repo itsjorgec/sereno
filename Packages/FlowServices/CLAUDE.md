@@ -24,11 +24,12 @@ HomeKit backend; FlowUI observes `AppRuntime` through `RuntimeObserver`. See the
 | `Notify/` | Notify action | `NotifyExecutor`, `NotificationChannel`, `MacNotificationChannel` |
 | `Secrets/` | Credential values | `SecretStore`, `KeychainSecretStore`, `InMemorySecretStore` |
 | `Diagnostics/` | `sereno.diagnostics` v1 | `DiagnosticsReport`, `RuntimeStatusReport`, `LogCollector` |
-| `DeviceLog/` | Device event log and `devices_cache` writer (ADR 0030); `DeviceLogLastChange.swift` is what the UI reads back: recording state, exclusions, last change per capability | `DeviceEventRecorder`, `DeviceLogSink`, `DeviceLogRecording`, `DeviceLastChanges` |
+| `DeviceLog/` | Device event log and `devices_cache` writer (ADR 0030); `DeviceLogLastChange.swift` is what the UI reads back: recording state, exclusions, last change per capability; `DeviceLogCatchUp.swift` writes one log-only `state` row at a device's first reading when it differs from the newest logged one (ADR 0030 note) | `DeviceEventRecorder`, `DeviceLogSink`, `DeviceLogRecording`, `DeviceLastChanges` |
 
 Test doubles live in the same folders: `ScriptedTransport`, `RecordingNotificationChannel`. `CredentialResolver` and
 `SymbolicFlowExport` sit in `Secrets/` and `Diagnostics/`. `AppRuntime` is split by extension: `+Triggers`, `+UI`,
-`+UIData`, `+Export`, `+Import`, `+TriggerSamples`. The device-log accessors for the UI are in `+UIData`:
+`+UIData`, `+Export`, `+Import`, `+TriggerSamples`, `+DeviceReadSample` (the live sample of a Get state step
+for Test: values the hub already holds, never a read). The device-log accessors for the UI are in `+UIData`:
 `deviceLogRecording()`, `isDeviceLogEnabled()`, `isCapabilityExcluded(_:)`, `setCapabilityExcluded(_:excluded:)`
 (global: one setting for every device; throws `notRunning` while stopped), `lastChanges(for:)` for one device or a
 batch (`nil` while the log is off or the runtime is stopped; excluded capabilities are not in the result) and

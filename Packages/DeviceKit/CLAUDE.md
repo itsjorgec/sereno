@@ -27,7 +27,7 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
 | `DeviceBackend.swift`, `DeviceHub.swift` | Backend protocol; registry and fan-out | `DeviceBackend`, `DeviceHub` |
 | `DeviceKit/HomeKit/` | Pure HomeKit logic over snapshots | `HomeKitMapping`, `HomeKitSession`, `HomeKitStateTracker` |
 | `DeviceKit/HAPTypes.swift` | HAP UUIDs, service to `DeviceType` | `HAPService`, `HAPCharacteristic` |
-| `DeviceKit/Executors/` | Device Action (write, verify, emit) | `DeviceActionExecutor` |
+| `DeviceKit/Executors/` | Device Action (set: write, verify, emit; get, ADR 0033: live reads, `DeviceActionExecutor+Get.swift`) | `DeviceActionExecutor` |
 | `DeviceKit/Triggers/` | Device Event trigger matching, debounce | `DeviceEventSource` |
 | `HomeKitAdapter/` | `HMHomeManager` owner, value coding, probe | `HomeKitAdapter`, `HomeKitBridge`, `HomeKitProbe` |
 | `SimulatedBackend/` | In-memory backend driven by `Fixtures/devices.json` | `SimulatedBackend` |
@@ -58,6 +58,11 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
   internal; FlowUI keeps its own copy.
 - Device Action: unreachable device is an error (`device_unreachable`); a value that does not match after the
   verify window is NOT an error, it emits `verified: false` so a Flow can branch (ADR 0025 §4).
+- Device Action in `get` mode (ADR 0033): a failed read is `device_unreachable`, `backend_unavailable`,
+  `backend_not_found` or `timeout`; one device fails the step, a list gives that reading `value: null` with an
+  `error`; `previous_value` falls back to the cached state; `observed_at` is when that read finished.
+- A trigger's `value` is rendered once at registration with an empty context (`DeviceTriggerRegistration.parse`), so
+  a template that refers to anything renders to null; validation warns with `trigger_value_reference`.
 - Errors: `DeviceError` (hub and backends), `DeviceTriggerError`, `HomeKitMappingError`, and the codes in
   `DeviceActionExecutor.Code`.
 - Privacy: adapter logs go through `os.Logger` (subsystem `sereno.devicekit`, category `homekit`) with accessory
