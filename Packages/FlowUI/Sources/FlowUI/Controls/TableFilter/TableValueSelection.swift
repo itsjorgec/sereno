@@ -8,7 +8,11 @@
 // - a value search that starts from "everything" is scoped: Apply keeps only the ticked search results ("is any of"
 //   those), with the hint "Apply keeps only the ticked results."; a search over a selection already made only helps
 //   to find values to tick;
-// - a value the other filters have since removed, but which the selection names, stays listed with 0 rows.
+// - a value the other filters have since removed, but which the selection names, stays listed with 0 rows (only
+//   while the list is whole: past a cap such a value may simply not be shown, so it is not listed as gone).
+// A scoped search stages what its answer lists, so until the answer to the current search arrives the menu waits
+// (`awaitsList`), and a scoped search whose answer is capped cannot apply (`isCappedScope`): rows of the matching
+// values past the cap would silently drop out.
 // In the Filter editor (`isPlain`) the condition is already chosen, so the list is a set of ticks that starts empty.
 //
 // A source caps its list (200): while a list is capped, or narrowed by a search, a selection never collapses to
@@ -51,6 +55,8 @@ struct TableValueSelection: Equatable {
     private(set) var list: TableValueList = .empty
     /// A first answer has arrived (until then the menu says it is loading, not "No values.").
     private(set) var isLoaded = false
+    /// The value search the current list answers (`nil` before the first answer).
+    private(set) var answeredTerm: String?
 
     /// A header menu over the column's current list filter (`nil`: everything ticked).
     init(type: ColumnType, filter: RowFilter?) {
@@ -91,7 +97,7 @@ struct TableValueSelection: Equatable {
     /// selection names that the source no longer lists, with 0 rows.
     var entries: [TableValueItem] {
         var items = list.items
-        guard !isSearching, mode != .all || isPlain else { return items }
+        guard !isSearching, !list.isCapped, mode != .all || isPlain else { return items }
         let listed = Set(items.map(\.key))
         let gone = TableValueOrder.sorted(set.filter { !listed.contains($0) }.map(\.value), type: type)
         items += gone.map { TableValueItem(value: $0, count: 0) }
@@ -117,9 +123,23 @@ struct TableValueSelection: Equatable {
 
     // MARK: Gestures
 
-    mutating func setList(_ list: TableValueList) {
+    /// Takes the source's answer to the search `term` (the current search when `nil`).
+    mutating func setList(_ list: TableValueList, for term: String? = nil) {
         self.list = list
         isLoaded = true
+        answeredTerm = term ?? self.term
+    }
+
+    /// A scoped search whose answer has not arrived: what is shown answers an earlier search, so Apply would stage
+    /// the wrong values. The menu applies once the answer lands.
+    var awaitsList: Bool {
+        isScoped && isSearching && answeredTerm != term
+    }
+
+    /// A scoped search whose answer the source capped: Apply would keep only the values shown and drop the rows of
+    /// the matching values past the cap, so it is refused until the search is narrowed.
+    var isCappedScope: Bool {
+        isScoped && isSearching && list.isCapped
     }
 
     /// The value search changed. Starting a search from "everything" scopes Apply to the ticked results.
@@ -198,6 +218,12 @@ struct TableValueSelection: Equatable {
 
     var allCheck: Check {
         let scope = keys
+        // Past a cap, values not shown may be ticked or not: only an empty "is any of" is known to be all off.
+        if list.isCapped, !isSearching, isPlain || mode != .all {
+            let shownKeys = Set(scope.map(TableValueKey.init))
+            let hiddenOn = mode == .except || set.contains { !shownKeys.contains($0) }
+            return scope.contains(where: isOn) || hiddenOn ? .mixed : .off
+        }
         let ticked = mode == .all && !isPlain ? scope.count : scope.count(where: isOn)
         if ticked == 0 {
             return mode == .all && !isPlain ? .on : .off
@@ -226,14 +252,18 @@ struct TableValueSelection: Equatable {
         guard list.isCapped else { return nil }
         let shown = list.items.count.formatted()
         let total = list.distinctCount.formatted()
+        if isCappedScope {
+            return "Showing \(shown) of \(total) matching values. Type more to narrow them before you apply."
+        }
         return isSearching
             ? "Showing \(shown) of \(total) matching values. Type more to narrow them."
             : "Showing \(shown) of \(total) values. Search to find others."
     }
 
-    /// The hint under a scoped search.
+    /// The hint under a scoped search; "Searching…" while its answer is on the way.
     var scopeHint: String? {
-        isScoped && isSearching ? "Apply keeps only the ticked results." : nil
+        guard isScoped, isSearching else { return nil }
+        return awaitsList ? "Searching…" : "Apply keeps only the ticked results."
     }
 
     /// "Loading values…" until the first answer.

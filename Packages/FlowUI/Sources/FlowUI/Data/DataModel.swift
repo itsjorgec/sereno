@@ -594,9 +594,13 @@ extension DataModel {
             let result = try await tables.query(sql: statement.sql, arguments: statement.arguments, limit: query.limit)
             return TableValueList(RowListSQL.values(from: result.rows, type: type))
         } catch {
-            return .failed("Could not list the values: \(error)")
+            // Product words only: no raw error text in the menu, and nothing logged (it could name the table).
+            return .failed(Self.valueListFailure)
         }
     }
+
+    /// What a header menu (or the Filter editor's checklist) says when the values cannot be listed.
+    static let valueListFailure = "Could not list this column’s values."
 
     /// A header menu's Apply: `filters` replace every filter on `column`, and the page reads again.
     func replaceFilters(on column: String, with filters: [RowFilter]) async {

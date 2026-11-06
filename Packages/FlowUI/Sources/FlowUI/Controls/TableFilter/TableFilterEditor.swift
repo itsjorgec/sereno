@@ -106,6 +106,21 @@ struct TableFilterEditor: View {
         return TableFilterMatcher.problem(with: staged, column: column)
     }
 
+    /// `filter` with the operator `op`, dropping what the new operator does not take: a list's ticked values when it
+    /// is not a list operator (an "is any of" chip switched to "is" must not carry its list on), the typed values
+    /// when it is one.
+    nonisolated static func changing(_ filter: RowFilter, to op: RowFilter.Operator) -> RowFilter {
+        var result = filter
+        result.op = op
+        if op.takesValueList {
+            result.value = ""
+            result.secondValue = ""
+        } else {
+            result.values = []
+        }
+        return result
+    }
+
     /// "before" / "after" / "between" on a date column with each typed day as its key ("11/6/2026" → "2026-11-06");
     /// a timestamp, or text that is neither, is kept as typed.
     nonisolated static func boundFilter(_ draft: RowFilter, locale: Locale = .current) -> RowFilter {
@@ -155,7 +170,7 @@ struct TableFilterEditor: View {
                 PopupButton(
                     selection: Binding(get: { draft.op }, set: {
                         if let op = $0 {
-                            draft.op = op
+                            draft = Self.changing(draft, to: op)
                         }
                     }),
                     items: operators.map { PopupItem($0, title: $0.label) },

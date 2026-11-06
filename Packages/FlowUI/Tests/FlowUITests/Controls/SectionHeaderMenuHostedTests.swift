@@ -89,9 +89,51 @@
             return counts
         }
 
+        func resize(to size: CGSize) {
+            window.setContentSize(size)
+            host.frame = CGRect(origin: .zero, size: size)
+            host.layoutSubtreeIfNeeded()
+        }
+
         func close() {
             window.contentView = nil
             window.close()
+        }
+    }
+
+    /// The columns each menu asked for values of.
+    @MainActor
+    private final class MenuSwapLog {
+        var queries: [String] = []
+    }
+
+    /// Two header buttons under one host (the reviewer's probe H1).
+    private struct TwoHeaderButtons: View {
+        let center: TableHeaderMenuCenter
+        let log: MenuSwapLog
+
+        var body: some View {
+            VStack {
+                HStack {
+                    ForEach(["a", "b"], id: \.self) { id in
+                        TableHeaderMenuButton(
+                            column: TableFilterColumn(id: id, title: id, type: .text), isHeaderHovered: true,
+                            sort: TableHeaderSort.none, filters: [],
+                            values: { [log] query in
+                                await MainActor.run { log.queries.append(query.column) }
+                                return TableValueList(
+                                    items: [TableValueItem(value: "\(id)-value", count: 1)], distinctCount: 1,
+                                    isCapped: false, rowCount: 1
+                                )
+                            },
+                            onSort: { _ in }, onApply: { _ in }
+                        )
+                    }
+                }
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .tableHeaderMenuHost(center)
         }
     }
 
@@ -135,9 +177,9 @@
             defer { harness.close() }
             let counts = await harness.count { hover.pointer(true, over: "room") }
             #expect(counts.grids == 0 && counts.rows == 0, "\(counts)")
-            #expect(counts.headerCells <= 1, "\(counts)")
+            #expect(counts.headerCells == 1, "the hovered cell, once: \(counts)")
             let left = await harness.count { hover.pointer(false, over: "room") }
-            #expect(left.grids == 0 && left.rows == 0 && left.headerCells <= 1, "\(left)")
+            #expect(left.grids == 0 && left.rows == 0 && left.headerCells == 1, "\(left)")
         }
 
         @Test("Devices header menu: opening and closing a menu redraws no grid and no row")
@@ -150,10 +192,55 @@
             #expect(asked, "the Room button is on screen and answers a chip's request")
             let isOpen = await harness.wait { model.headerMenus.openColumn == "room" }
             #expect(isOpen, "the Room menu opened")
-            #expect(opened.grids == 0 && opened.rows == 0, "\(opened)")
+            #expect(opened.grids == 0 && opened.rows == 0 && opened.headerCells == 0, "\(opened)")
             let closed = await harness.count { model.headerMenus.dismiss() }
             #expect(model.headerMenus.openColumn == nil)
-            #expect(closed.grids == 0 && closed.rows == 0, "\(closed)")
+            #expect(closed.grids == 0 && closed.rows == 0 && closed.headerCells == 0, "\(closed)")
+        }
+
+        @Test("Devices header menu: a window resize closes the open menu (it was placed in the old frame)")
+        func devicesMenuWindowResize() async {
+            let hosted = await devicesWithMenus()
+            let (model, harness) = (hosted.model, hosted.harness)
+            defer { harness.close() }
+            #expect(model.headerMenus.requestOpen("room"))
+            let isOpen = await harness.wait { model.headerMenus.openColumn == "room" }
+            #expect(isOpen, "the Room menu opened")
+            harness.resize(to: CGSize(width: 1300, height: 600))
+            let closed = await harness.wait { model.headerMenus.openColumn == nil }
+            #expect(closed, "the resize closed the menu")
+        }
+
+        @Test("Devices header menu: the open menu closes when its column leaves the table")
+        func devicesMenuColumnLeaves() async {
+            let hosted = await devicesWithMenus()
+            let (model, harness) = (hosted.model, hosted.harness)
+            defer { harness.close() }
+            #expect(model.headerMenus.requestOpen("type"))
+            let isOpen = await harness.wait { model.headerMenus.openColumn == "type" }
+            #expect(isOpen, "the Type menu opened")
+            model.tableWidth = DesignTokens.Metrics.devicesNarrowWidth - 1
+            let closed = await harness.wait { model.headerMenus.openColumn == nil }
+            #expect(closed, "Type left the table and its menu closed")
+        }
+
+        @Test("review H1: a menu opened over another column's starts from its own column, not the previous menu's")
+        func menuSwap() async {
+            let center = TableHeaderMenuCenter()
+            let log = MenuSwapLog()
+            let harness = await HeaderMenuHarness(
+                TwoHeaderButtons(center: center, log: log), size: CGSize(width: 700, height: 600)
+            )
+            defer { harness.close() }
+            #expect(center.requestOpen("a"))
+            let askedA = await harness.wait { log.queries.contains("a") }
+            #expect(askedA, "column a's menu asked for a's values: \(log.queries)")
+            log.queries = []
+            #expect(center.requestOpen("b"), "b's button answers without a's menu closing first")
+            let askedB = await harness.wait { log.queries.contains("b") }
+            #expect(center.openColumn == "b")
+            #expect(askedB, "the menu now is b's own (it asks for b's values): \(log.queries)")
+            #expect(!log.queries.contains("a"))
         }
 
         @Test("Devices header menu: a hidden column's chip falls back to the Filter editor")

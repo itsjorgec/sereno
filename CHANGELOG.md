@@ -51,6 +51,12 @@ once it has a first release.
 
 ### Fixed — 2026-11-06
 
+- Header menus (review of D-106): ⌫ and ↩ typed in a Data table's header menu can no longer delete or open rows; Apply
+  during a value search waits for that search's answer; a capped search refuses Apply instead of dropping rows; a menu
+  opened over another starts from its own column; the menu never covers its header (the list shrinks to the room left)
+  and closes on a window resize, a sideways scroll or its column leaving.
+- Smaller header-menu fixes: a capped list no longer shows ticked values past the cap as 0 rows, the Filter editor drops
+  a list when its operator changes, and a failed value list says so in product words.
 - A Data table showing 500 rows (Device events with new rows arriving) stays smooth: hovering, scrolling sideways,
   selecting and a live reload now redraw only the rows that changed, and a reload that found nothing new redraws nothing.
 - Credentials sheets (Add, Edit, Replace secret, Delete), Test action, the shortcuts help and the first-launch HomeKit

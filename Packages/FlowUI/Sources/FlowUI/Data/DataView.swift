@@ -94,14 +94,32 @@ struct DataExportFile: FileDocument {
 }
 
 /// The grid's keys as hidden shortcut buttons (DESIGN §10): ⌘C copies the selection as CSV, ↩ opens the row
-/// detail, ⌫ asks to delete, ⌘A selects the page, ⌘↩ runs the query. They stand down while a field is editing
-/// or a sheet is up.
+/// detail, ⌫ asks to delete, ⌘A selects the page, ⌘↩ runs the query. They stand down while a field is editing,
+/// a sheet is up or a header menu is open (D-106: the menu's fields own ⌫ and ↩, whichever field had focus before;
+/// see `areLive`).
 struct DataKeyCommands: View {
     let model: DataModel
     let toasts: ToastCenter
 
+    /// Whether the grid's key commands are live: a table is open, no Data field is editing, no sheet is up and no
+    /// header menu is open. The open menu is read from its own center, never mirrored into `isEditingText`: a field
+    /// that loses focus to the menu's search clears that flag, and ⌫ typed in the menu would then ask to delete rows.
+    static func areLive(
+        hasOpenTable: Bool, isEditingText: Bool, hasSheet: Bool, isHeaderMenuOpen: Bool
+    ) -> Bool {
+        hasOpenTable && !isEditingText && !hasSheet && !isHeaderMenuOpen
+    }
+
+    /// `areLive` over `model`.
+    static func areLive(_ model: DataModel) -> Bool {
+        areLive(
+            hasOpenTable: model.openTable != nil, isEditingText: model.isEditingText, hasSheet: model.sheet != nil,
+            isHeaderMenuOpen: model.headerMenus.openColumn != nil
+        )
+    }
+
     var body: some View {
-        let idle = model.openTable != nil && !model.isEditingText && model.sheet == nil
+        let idle = Self.areLive(model)
         let rows = model.isQueryMode ? 0 : model.selection.count
         ZStack {
             key("Copy Rows", "c", enabled: idle && rows > 0) { copySelection() }
@@ -114,7 +132,10 @@ struct DataKeyCommands: View {
             key("Select All Rows", "a", enabled: idle && !model.isQueryMode) {
                 model.selection = Set(model.page?.rows.map(\.id) ?? [])
             }
-            key("Run Query", .return, .command, enabled: model.isQueryMode && model.sheet == nil) {
+            key(
+                "Run Query", .return, .command,
+                enabled: model.isQueryMode && model.sheet == nil && model.headerMenus.openColumn == nil
+            ) {
                 Task { await model.runQuery() }
             }
         }

@@ -162,7 +162,9 @@ struct TableValueSelectionTests {
         selection.setList(TableValueList(
             items: [TableValueItem(value: "a", count: 1)], distinctCount: 300, isCapped: true
         ))
-        #expect(selection.capNote == "Showing 1 of 300 matching values. Type more to narrow them.")
+        // A scoped search (it started from everything) cannot apply while capped (review finding 4), and says so.
+        #expect(selection.capNote
+            == "Showing 1 of 300 matching values. Type more to narrow them before you apply.")
         var days = TableValueSelection(type: .datetime, filter: nil)
         days.setList(TableValueList(
             items: [TableValueItem(value: "2026-11-06", count: 3)], distinctCount: 1, isCapped: false

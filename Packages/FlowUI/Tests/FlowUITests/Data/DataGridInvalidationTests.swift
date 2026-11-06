@@ -151,9 +151,11 @@
             }
             #expect(center.openColumn == "room", "the button answered the request")
             #expect(opened.grids == 0 && opened.rows == 0 && opened.cells == 0, "\(opened)")
+            #expect(opened.headers == 0, "the header row is not rebuilt: \(opened)")
             let closed = await harness.count { center.dismiss() }
             #expect(center.openColumn == nil)
             #expect(closed.grids == 0 && closed.rows == 0 && closed.cells == 0, "\(closed)")
+            #expect(closed.headers == 0, "the header row is not rebuilt: \(closed)")
         }
 
         @Test("query mode draws its result rows and a selection change there redraws none")
