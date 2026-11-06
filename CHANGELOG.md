@@ -14,6 +14,8 @@ once it has a first release.
   objects and arrays, text in a date column, integers past 2^53); the value search on numbers reads the label shown;
   "between" an instant and the day it falls on keeps that day whole on the day's side; the quick search folds Unicode
   case ("é" finds "École"). CI runs the date suites again under `TZ=America/Chicago` and `TZ=Pacific/Auckland`.
+- Searching a header menu's value list is cheaper: the list groups first and searches the grouped values, so a day
+  search ("nov") on 40,000 rows takes about 19 ms instead of 150, and number lists key each distinct value once.
 - Date filters "before", "after" and "between" read a bare date as the user's local day ("before 6 Nov" is earlier
   than 6 Nov local, "between 1 Nov and 6 Nov" includes all of 6 Nov), accept the header menu's typed day forms in
   the Filter editor and read as days on their chips; a full timestamp is an instant, as before.

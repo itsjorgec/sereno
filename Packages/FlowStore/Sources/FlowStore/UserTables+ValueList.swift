@@ -378,8 +378,8 @@ public enum RowListSQL {
     // MARK: Value lists
 
     /// The list's grouped query over `source` (`FROM … WHERE …`, its own arguments first):
-    /// `SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total, SUM(COUNT(*)) OVER () AS rows … GROUP BY k … ORDER BY …
-    /// LIMIT limit` (the window sums run over every group, before the limit). `k` is the
+    /// `SELECT k, n, COUNT(*) OVER () AS total, SUM(n) OVER () AS rows FROM (… GROUP BY k) WHERE <search> ORDER BY …
+    /// LIMIT limit` (the window sums run over every matching group, before the limit). `k` is the
     /// value's key expression (empty text and NULL are one entry; a date is its local day); `valueSearch` keeps the
     /// keys containing it (case-insensitive in Unicode, `sereno_lower`, as the quick search), and "(Empty)" when its
     /// label does; a day also when the label the checklist shows for it does ("Fri 6 Nov", `dayLabels`). Text orders
@@ -389,26 +389,43 @@ public enum RowListSQL {
         expression: String, type: ColumnType, source: Fragment, valueSearch: String, limit: Int,
         dayLabels: DayLabelFormat = .current
     ) -> Fragment {
+        // Numbers are keyed per distinct stored value, not per row: the rows are first grouped by what they hold
+        // (`v`, with `c` rows each), and values SQLite groups as equal (`12` and `12.0`, the same text) have the same
+        // key, `''` and NULL both NULL. Every other key is computed per row, over the column itself.
+        let (value, rows, count) = type == .number
+            ? (
+                "v",
+                "FROM (SELECT v, COUNT(*) AS c FROM (SELECT \(expression) AS v \(source.sql)) GROUP BY v)",
+                "SUM(c)"
+            )
+            : (expression, source.sql, "COUNT(*)")
         let key = switch type {
-        case .datetime: dayListKeySQL(expression)
+        case .datetime: dayListKeySQL(value)
         // Booleans list, order and search as the words their keys are, not as the stored 1 / 0.
         case .boolean:
-            "CASE WHEN \(expression) IS NULL OR \(expression) = '' THEN NULL"
-                + " WHEN \(expression) THEN 'true' ELSE 'false' END"
+            "CASE WHEN \(value) IS NULL OR \(value) = '' THEN NULL WHEN \(value) THEN 'true' ELSE 'false' END"
         // Numbers list as their keys, computed by the same Swift as every other key (`numberKey`): the value search
-        // then reads the label the menu shows ("12", "1e+16"), and an integer past 2^53 keeps its digits.
-        case .number: "\(Functions.numberKey)(NULLIF(\(expression), ''))"
-        default: "NULLIF(\(expression), '')"
+        // then reads the label the menu shows ("12", "1e+16"), and an integer past 2^53 keeps its digits; the
+        // group's smallest value orders it (`m`).
+        case .number: "\(Functions.numberKey)(NULLIF(\(value), ''))"
+        default: "NULLIF(\(value), '')"
         }
-        var sql = "SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total, SUM(COUNT(*)) OVER () AS rows"
-            + " FROM (SELECT \(key) AS k, \(expression) AS v \(source.sql)) GROUP BY k"
+        // Group first, search after: the search reads only the grouped keys, so `sereno_lower` and a day's label run
+        // once per distinct value. As a `HAVING` on the grouped query, SQLite moved the search into the row scan
+        // (it names only the grouped column) and spliced the key expression into it, so a day's label rebuilt the
+        // key about twenty times per ROW. `LIMIT -1` keeps the grouped subquery whole (SQLite pushes no condition
+        // into a subquery with a LIMIT); the window sums then run over the matching groups, as before.
+        let smallest = type == .number ? ", MIN(v) AS m" : ""
+        let grouped = "SELECT k, \(count) AS n\(smallest) FROM (SELECT \(key) AS k\(type == .number ? ", v, c" : "")"
+            + " \(rows)) GROUP BY k LIMIT -1"
+        var sql = "SELECT k, n, COUNT(*) OVER () AS total, SUM(n) OVER () AS rows FROM (\(grouped))"
         var arguments = source.arguments
         // Unicode case folding on both sides, as the quick search: `sereno_lower` is Swift's `lowercased()`, the
         // term is lowercased by the same, and the in-memory lists fold the same way, so "é" finds "É" everywhere.
         let term = valueSearch.trimmingCharacters(in: .whitespaces).lowercased()
         if !term.isEmpty {
             let lower = Functions.lower
-            sql += " HAVING ((k IS NULL AND ? = 1) OR instr(\(lower)(CAST(k AS TEXT)), ?) > 0"
+            sql += " WHERE ((k IS NULL AND ? = 1) OR instr(\(lower)(CAST(k AS TEXT)), ?) > 0"
             // "(Empty)" is matched as SQLite's `instr` matches, by Unicode scalars.
             let findsEmpty = emptyLabel.lowercased().unicodeScalars.contains(term.unicodeScalars)
             arguments += [.number(findsEmpty ? 1 : 0), .text(term)]
@@ -423,7 +440,7 @@ public enum RowListSQL {
         case .text, .json: "k IS NULL, lower(k), k"
         case .datetime: "k IS NULL, k DESC"
         // A number's key is text; its group's value orders it (numbers before stray text, as SQLite orders).
-        case .number: "k IS NULL, MIN(v), k"
+        case .number: "k IS NULL, m, k"
         case .boolean: "k IS NULL, k"
         }
         sql += " ORDER BY \(order) LIMIT \(min(max(1, limit), maxValues))"
