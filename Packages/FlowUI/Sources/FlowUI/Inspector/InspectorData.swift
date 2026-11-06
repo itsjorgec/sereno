@@ -271,7 +271,11 @@ final class InspectorData {
         for (change, date) in liveChangedAt where change.capability == key.capability {
             changed[change.device] = date
         }
-        return CapabilityNowSnapshot.make(key: key, devices: list, liveChangedAt: changed)
+        // `liveHomeLoaded`, not `isHomeLoaded`: the published flag lags until the next flush, the live one is the
+        // same `HomeAnswer` rule the device picker and the canvas use.
+        return CapabilityNowSnapshot.make(
+            key: key, devices: list, liveChangedAt: changed, homeAnswered: liveHomeLoaded
+        )
     }
 
     /// A "Now" line started showing `key`: its snapshot at once, then the log's answer.
