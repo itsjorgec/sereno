@@ -90,26 +90,30 @@ public struct HAPServiceSnapshot: Sendable, Hashable {
     }
 }
 
-/// One `HMAccessory`: `uuid` is its `uniqueIdentifier`, `room` its room's name.
+/// One `HMAccessory`: `uuid` is its `uniqueIdentifier`, `room` its room's name, `hardware` its cached
+/// manufacturer, model and firmware version (no serial number).
 public struct HAPAccessorySnapshot: Sendable, Hashable {
     public var uuid: String
     public var name: String
     public var room: String?
     public var isReachable: Bool
     public var services: [HAPServiceSnapshot]
+    public var hardware: Device.Hardware?
 
     public init(
         uuid: String,
         name: String,
         room: String? = nil,
         isReachable: Bool = true,
-        services: [HAPServiceSnapshot]
+        services: [HAPServiceSnapshot],
+        hardware: Device.Hardware? = nil
     ) {
         self.uuid = uuid
         self.name = name
         self.room = room
         self.isReachable = isReachable
         self.services = services
+        self.hardware = hardware
     }
 
     /// The service with the given instance UUID.

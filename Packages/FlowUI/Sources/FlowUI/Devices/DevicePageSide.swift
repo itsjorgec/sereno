@@ -1,6 +1,6 @@
 // DevicePageSide — the device page's side column (D-85, mockup 05 "Chosen design" `.pg-side`): Used in Flows, each
-// row opening that Flow, and Details with the device ID in monospace and copy. Beside the card at full width, side
-// by side under it below `Metrics.devicesNarrowWidth`.
+// row opening that Flow, and Details (manufacturer, model and firmware where known, the device ID in monospace and
+// copy). Beside the card at full width, side by side under it below `Metrics.devicesNarrowWidth`.
 
 import DeviceKit
 import FlowEngine
@@ -65,8 +65,8 @@ struct DeviceUsedInFlows: View {
     }
 }
 
-/// Room, Type, Last seen and the device ID (monospace, copy); an other accessory adds "Copy accessory details".
-/// Manufacturer, model and firmware are not shown: `Device` does not carry them.
+/// Room, Type, Last seen, then Manufacturer, Model and Firmware where the backend reported them (no row otherwise),
+/// and the device ID (monospace, copy); an other accessory adds "Copy accessory details".
 struct DevicePageDetails: View {
     let device: Device
     let now: Date
@@ -83,6 +83,9 @@ struct DevicePageDetails: View {
                 isOtherAccessory || device.type == .unknown ? "Unknown type" : DeviceLabels.typeName(device.type)
             )
             line("Last seen", DeviceValueFormatter.relative(device.lastSeen, now: now))
+            ForEach(DevicePageLayout.hardwareRows(of: device)) { row in
+                hardwareLine(row)
+            }
             HStack(spacing: DesignTokens.Spacing.sp2) {
                 label("Device ID")
                 Text(device.id.rawValue)
@@ -116,6 +119,22 @@ struct DevicePageDetails: View {
                 .lineLimit(1)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// Selectable, since a model or firmware string is what people paste into a support request.
+    private func hardwareLine(_ row: DevicePageDetailRow) -> some View {
+        HStack(spacing: DesignTokens.Spacing.sp2) {
+            label(row.title)
+            Text(row.value)
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+                .help(row.value)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.accessibilityLabel)
     }
 
     private func label(_ text: String) -> some View {

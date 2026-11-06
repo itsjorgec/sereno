@@ -23,14 +23,28 @@ public actor SimulatedBackend: DeviceBackend {
     }
 
     /// Decodes `{ "devices": [ … ] }` — the shape of `Fixtures/devices.json` (PRD §14) — and builds
-    /// the backend from it.
+    /// the backend from it. Devices named in `sampleHardware` get those invented hardware facts (the fixture
+    /// does not carry them, as `Device`'s coding never does); the others have none, so both cases show.
     public init(id: String = SimulatedBackend.defaultID, snapshotData: Data) throws {
         struct Snapshot: Decodable {
             let devices: [Device]
         }
         let snapshot = try JSONDecoder().decode(Snapshot.self, from: snapshotData)
-        self.init(id: id, devices: snapshot.devices)
+        self.init(id: id, devices: snapshot.devices.map { device in
+            var device = device
+            device.hardware = device.hardware ?? Self.sampleHardware[device.name]
+            return device
+        })
     }
+
+    /// Invented manufacturer, model and firmware for some fixture devices, by name. The Front Door has no firmware
+    /// and the Office Air Monitor only a manufacturer, so partial facts show too; every other device has none.
+    public static let sampleHardware: [String: Device.Hardware] = [
+        "Living Room Motion": Device.Hardware(manufacturer: "Aqara", model: "Motion Sensor P1", firmware: "1.0.0_0025"),
+        "Living Room Lamp": Device.Hardware(manufacturer: "Nanoleaf", model: "Essentials A19", firmware: "3.5.10"),
+        "Front Door": Device.Hardware(manufacturer: "Yale", model: "Assure Lock 2"),
+        "Office Air Monitor": Device.Hardware(manufacturer: "Eve Systems"),
+    ]
 
     public func connect() async throws {
         subscribers.emit(.backendStateChanged(backend: id, state: .connected))

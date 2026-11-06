@@ -64,17 +64,19 @@ enum DevicesPreview {
         state: [
             "on_off": true, "brightness": 75, "color_temperature": 2700, "color_hsb": ["h": 30, "s": 20, "b": 100],
             "custom(E863F10D)": 0.4,
-        ]
+        ],
+        hardware: Device.Hardware(manufacturer: "Signify", model: "Hue White and Color A19", firmware: "1.116.3")
     )
-    /// Nothing standard: three Other characteristics, one named.
+    /// Nothing standard: three Other characteristics, one named; a manufacturer and model but no firmware.
     static let aqaraHub = Device(
         id: id(2), backend: DeviceKit.homeKitBackendID, name: "Aqara Hub", room: "Living Room", type: .unknown,
         capabilities: [.custom("9715BF53-AB63"), .custom("66"), .custom("00000220")], reachable: true,
         lastSeen: Date().addingTimeInterval(-600),
         state: ["custom(9715BF53-AB63)": "lumi.gateway.agl001", "custom(66)": 3, "custom(00000220)": 50],
-        capabilityNames: ["custom(66)": "Volume"]
+        capabilityNames: ["custom(66)": "Volume"],
+        hardware: Device.Hardware(manufacturer: "Aqara", model: "Hub M2")
     )
-    /// Controls and Readings together.
+    /// Controls and Readings together; no hardware facts, so Details has no Manufacturer, Model or Firmware.
     static let backDoor = Device(
         id: id(3), backend: DeviceKit.homeKitBackendID, name: "Back Door", room: "Kitchen", type: .lock,
         capabilities: [.lock, .battery], reachable: true, lastSeen: Date().addingTimeInterval(-600),

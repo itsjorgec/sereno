@@ -9,8 +9,9 @@ import Foundation
 ///   adapter throws it from `connect()`).
 /// - Home reload (`homesUpdated`, first or later): re-map every accessory, emit `deviceAdded` /
 ///   `deviceRemoved` / `reachabilityChanged` for the diff against the previous set (a device whose name, room,
-///   type or capabilities changed is re-emitted as `deviceAdded`, an upsert in `DeviceHub`), `subscribeAll`,
-///   and `reconcile` the devices that survived the reload (missed transitions, PRD §7.1 T1).
+///   type, capabilities or hardware (manufacturer, model, firmware) changed is re-emitted as `deviceAdded`, an
+///   upsert in `DeviceHub`, never a `stateChanged`), `subscribeAll`, and `reconcile` the devices
+///   that survived the reload (missed transitions, PRD §7.1 T1).
 /// - Read/subscribe failures back off per accessory: 1, 2, 4 … 60 s; a success resets the accessory.
 /// - `wake` (the app forwards `NSWorkspace.didWakeNotification`): `reconnecting`, `subscribeAll`, reconcile all;
 ///   the next `subscribed` or `homesUpdated` returns to `connected`.
@@ -215,7 +216,9 @@ private extension HomeKitSession {
                 continue
             }
             let described = { (device: Device) in [device.name, device.room ?? "", device.type.rawValue] }
-            if described(before) != described(device) || before.capabilities != device.capabilities {
+            if described(before) != described(device) || before.capabilities != device.capabilities
+                || before.hardware != device.hardware
+            {
                 events.append(.deviceAdded(device))
             }
             if before.reachable != device.reachable {

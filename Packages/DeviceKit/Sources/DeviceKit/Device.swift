@@ -22,6 +22,11 @@ public struct Device: Identifiable, Sendable, Hashable {
     /// `localizedDescription` or the metadata's manufacturer description (D-71). Empty when none is known;
     /// read through `Capability.displayName(in:)`.
     public var capabilityNames: [String: String]
+    /// What the backend says about the hardware (manufacturer, model, firmware), shown only on the device page.
+    /// `nil` when the backend reported none. It is deliberately not part of `Codable` (see `CodingKeys`), so it never
+    /// reaches the device cache, exports, backups, diagnostics or Flow events; it is part of `Hashable`, so a firmware
+    /// update makes the device differ (a structural `deviceAdded` upsert, never a `stateChanged`).
+    public var hardware: Hardware?
 
     public init(
         id: DeviceID,
@@ -33,7 +38,8 @@ public struct Device: Identifiable, Sendable, Hashable {
         reachable: Bool,
         lastSeen: Date?,
         state: [String: JSONValue],
-        capabilityNames: [String: String] = [:]
+        capabilityNames: [String: String] = [:],
+        hardware: Hardware? = nil
     ) {
         self.id = id
         self.backend = backend
@@ -45,6 +51,7 @@ public struct Device: Identifiable, Sendable, Hashable {
         self.lastSeen = lastSeen
         self.state = state
         self.capabilityNames = capabilityNames
+        self.hardware = hardware.flatMap { $0.isEmpty ? nil : $0 }
     }
 
     /// The device's last-known value for `capability`, if it has reported one.
@@ -59,8 +66,46 @@ public struct Device: Identifiable, Sendable, Hashable {
     }
 }
 
+// MARK: - Hardware
+
+public extension Device {
+    /// The accessory's own description of itself, as HomeKit caches it (`HMAccessory.manufacturer`, `model`,
+    /// `firmwareVersion`). Each part is optional; empty or whitespace-only strings become `nil`. There is no serial
+    /// number on purpose: it is an identifier Sereno has no use for.
+    struct Hardware: Sendable, Hashable {
+        public let manufacturer: String?
+        public let model: String?
+        public let firmware: String?
+
+        public init(manufacturer: String? = nil, model: String? = nil, firmware: String? = nil) {
+            self.manufacturer = Self.clean(manufacturer)
+            self.model = Self.clean(model)
+            self.firmware = Self.clean(firmware)
+        }
+
+        /// No part is known.
+        public var isEmpty: Bool {
+            manufacturer == nil && model == nil && firmware == nil
+        }
+
+        /// `nil` when every part is missing, else the value: what a backend stores on `Device.hardware`.
+        public static func make(manufacturer: String?, model: String?, firmware: String?) -> Hardware? {
+            let hardware = Hardware(manufacturer: manufacturer, model: model, firmware: firmware)
+            return hardware.isEmpty ? nil : hardware
+        }
+
+        private static func clean(_ value: String?) -> String? {
+            guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+                return nil
+            }
+            return trimmed
+        }
+    }
+}
+
 // MARK: - Codable
 
+/// `hardware` is not coded: decoding leaves it `nil` and encoding never writes it.
 extension Device: Codable {
     enum CodingKeys: String, CodingKey {
         case id, backend, name, room, type, capabilities, reachable, state
