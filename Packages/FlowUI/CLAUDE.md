@@ -147,7 +147,18 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   `Dashboards/DashboardListView` + `DashboardListGrid`. The header menu (D-106) is hosted outside the scroll view
   (`.tableHeaderMenuHost(_:)` in `Controls/TableFilter/`), so opening it redraws no row, and keyboard focus lives in
   `SectionGridFocus`, which takes focus back when a menu closes
-  (`.tableHeaderMenuReturnsFocus`). Hosted count tests extend the one `.serialized` suite
+  (`.tableHeaderMenuReturnsFocus`). Header-menu gotchas: the Data grid's key commands read
+  `DataKeyCommands.areLive` (`Data/DataView.swift`), which looks at the menu center's open column, so never mirror
+  the menu into `DataModel.isEditingText` (the old `HeaderMenuKeyGuard` is gone). Each presentation
+  (`TableHeaderMenuCenter.Presentation`) has its own `.id`, so a menu opened over another starts from its own
+  column's state. Header buttons register by count per column (`register` / `unregister`), because a rebuilt header
+  registers before the old one leaves. A search field or an open menu holds `TextEntryFocus.shared` with
+  `.holdsTextEntry(_:)` (`Shell/ShellKeyCommands.swift`) so the bare "?" stands down; the Filter editor, the picker
+  searches and Settings fields do not hold it yet. `DataModel.valueList` answers `.empty` for a cancelled read and
+  callers drop the answers of cancelled tasks; any other failure reads `DataModel.valueListFailure`. A capped
+  scoped search refuses Apply (`TableValueSelection`). CI runs the date suites of FlowStore and FlowUI again under
+  `TZ=America/Chicago` and `TZ=Pacific/Auckland` (`.github/workflows/ci.yml`): a new local-day test belongs in its
+  `DATE_SUITES` list. Hosted count tests extend the one `.serialized` suite
   `SectionGridInvalidationTests` (the probe is global) and wait with `HostedSettle.wait`
   (`Tests/FlowUITests/Controls/SectionGridHarness.swift`) until redraws go quiet, never a fixed sleep. A disabled
   grid (`.disabled`) takes no focus, keys or clicks (the Devices table under a device page). The Data grid is

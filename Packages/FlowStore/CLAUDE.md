@@ -64,7 +64,20 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   `.current`. "before" / "after" / "between" with a bare date mean that local day; a full timestamp with a zone is an
   instant; one without a zone is refused. Changing the Mac's time zone while the app runs can leave Swift on the old
   zone until relaunch while SQLite follows the new one. A bare-date VALUE in a cell is read as midnight UTC (open).
-- Value-list timing: on an invented 40 000-row table a list takes 10 to 40 ms; no index or migration was added.
+- SQL functions: `RowListSQL.Functions` (`UserTables+ValueList.swift`) defines `sereno_number_key` and
+  `sereno_lower`; `AppDatabase.makeConfiguration` registers them on every connection (writer and pool readers) in
+  `prepareDatabase`, so any new connection path must go through it. Number list keys come from `numberKey`, and
+  integers beyond 2^53 stay exact (`RowListSQL.integerKey`, `QueryArgument.integer`). A JSON value's list key is its
+  stored text (`JSONValue.description`), so ticking one selects exactly its rows. The quick search and "Search
+  values" fold case with Unicode rules (`sereno_lower` is Swift's `lowercased()`, matching the in-memory tables);
+  list ORDER still uses ASCII `lower`. Text in a date column that is not a date is listed as written
+  (`dayListKeySQL`), so a day key on a date column may be such text. `RowListSQL.dateBounds` orders "between" ends:
+  a bare day is its whole local day, a timestamp one instant, the order typed is kept and the ends swap only when the
+  first lies wholly after the second; `TableFilterMatcher` shares it. A cancelled read is interrupted by GRDB and
+  surfaces as `CancellationError` (`ValueListCancelTests`).
+- Value-list timing: on an invented 40 000-row table; no index or migration was added.
+  Measured 2026-11-06: unsearched lists 10 to 55 ms (number lists about 55 ms), searched text lists 30 to 50 ms; for
+  the day-label search see the timing probe.
   `VALUE_LIST_PROBE_PRINT=1 swift test --filter ValueListTiming` prints every measurement (`ValueListTimingTests`).
 - Errors: `FlowStoreError` for repositories, `UserTableError` and `RowQueryError` for user tables.
 
