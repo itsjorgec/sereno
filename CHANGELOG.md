@@ -10,6 +10,9 @@ once it has a first release.
 
 ### Changed — 2026-11-06
 
+- An open Data table has Excel-style header menus (D-106): sort, a condition, and a checklist of the column's values
+  with row counts under the other filters (200 shown, search for more); new conditions "is any of", "is none of",
+  "today", "last 30 days"; chips reopen their column's menu. The Filter editor offers the checklist too.
 - The confirming button of every delete confirmation is red (D-105): Data (table, rows) and Dashboards (dashboard)
   sheets join Credentials; `DangerButtonStyle` moves to `Controls/Buttons.swift`.
 - Every section table filters like an open Data table (D-103): Devices, Credentials, the Data overview and the
