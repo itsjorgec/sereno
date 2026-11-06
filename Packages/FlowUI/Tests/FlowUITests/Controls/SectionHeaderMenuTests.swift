@@ -69,8 +69,10 @@ struct SectionHeaderMenuTests {
         #expect(deviceValue(DeviceFixtures.lock, "room") == .text(DeviceTableListing.noRoom))
         #expect(deviceValue(lamp, "type") == .text("Light"))
         #expect(deviceValue(DeviceFixtures.lock, "lastSeen") == .none, "never seen lists as (Empty)")
-        #expect(deviceValue(climate, "lastSeen") == .date(Date(timeIntervalSince1970: 500)),
-                "unreachable still lists by the day it was last seen")
+        #expect(
+            deviceValue(climate, "lastSeen") == .date(Date(timeIntervalSince1970: 500)),
+            "unreachable still lists by the day it was last seen"
+        )
         guard case let .list(texts, keys) = deviceValue(lamp, "controls") else {
             Issue.record("Controls is a list cell")
             return
@@ -81,8 +83,10 @@ struct SectionHeaderMenuTests {
             Issue.record("Readings is a list cell")
             return
         }
-        #expect(readingKeys == ["Temperature", "Humidity", "Characteristic VENDOR.X"],
-                "an unnamed characteristic ticks by the name the page gives it")
+        #expect(
+            readingKeys == ["Temperature", "Humidity", "Characteristic VENDOR.X"],
+            "an unnamed characteristic ticks by the name the page gives it"
+        )
         #expect(deviceValue(DeviceFixtures.lock, "readings").listKeys(type: .text) == [nil], "nothing is (Empty)")
     }
 

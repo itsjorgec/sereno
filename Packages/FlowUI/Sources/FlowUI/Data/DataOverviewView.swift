@@ -32,7 +32,8 @@ struct DataOverviewView: View {
             table(rows)
         }
         // The Data key commands act on an open table only, so the overview needs no key guard: the grid stands down
-        // by itself while a menu is open (`SectionGrid`). The header menus draw over the toolbar, chips and table, never clipped by its scroll view (D-106); leaving
+        // by itself while a menu is open (`SectionGrid`). The header menus draw over the toolbar, chips and table,
+        // never clipped by its scroll view (D-106); leaving
         // the overview (a table opens, the section goes) closes the open one.
         .tableHeaderMenuHost(model.overviewHeaderMenus)
         .onChange(of: model.sheet != nil || model.isImporting) { model.overviewHeaderMenus.dismiss() }
