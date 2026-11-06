@@ -126,6 +126,76 @@ public enum RowListSQL {
     /// its local day (offsets reach ±14 h), so four leaves room.
     private static let dayMargin: TimeInterval = 4
 
+    /// One value of "before", "after" or "between" on a date column: a bare date (`2026-11-06`) is that local
+    /// day, anything else that reads as a timestamp is an instant (stored text, UTC).
+    public enum DateBound: Sendable, Hashable {
+        case day(String)
+        case instant(String)
+
+        /// The text the two ends of "between" are ordered by.
+        var sortKey: String {
+            switch self {
+            case let .day(key): key
+            case let .instant(text): text
+            }
+        }
+    }
+
+    public static func dateBound(_ text: String, column: String) throws -> DateBound {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if isDayKey(trimmed) {
+            return .day(trimmed)
+        }
+        guard let stamp = TypeInference.timestamp(from: trimmed) else {
+            throw RowQueryError.invalidValue(column: column, value: text, expected: "a date (2026-09-30 or ISO-8601)")
+        }
+        return .instant(stamp)
+    }
+
+    /// The two ends of a "between" on a date column, earlier first.
+    public static func dateBounds(_ filter: RowFilter, column: String) throws -> (DateBound, DateBound) {
+        let first = try dateBound(filter.value, column: column)
+        let second = try dateBound(filter.secondValue, column: column)
+        return first.sortKey <= second.sortKey ? (first, second) : (second, first)
+    }
+
+    /// "before", "after" and "between" on a date column. A bare date is a whole local day, by the same two
+    /// conditions as "on" (a ±4-day range over the raw text that an index can use, then the local day):
+    /// "before D" is earlier than local day D, "after D" later than local day D, "between A and B" from the start of
+    /// local day A to the end of local day B. A timestamp keeps its meaning as an instant (`<`, `>`, `BETWEEN`).
+    public static func dateCondition(_ filter: RowFilter, expression: String, column: String) throws -> Fragment {
+        let key = dayKeySQL(expression)
+        let margin = Int(dayMargin)
+        switch filter.op {
+        case .before, .after:
+            let isBefore = filter.op == .before
+            switch try dateBound(filter.value, column: column) {
+            case let .instant(stamp):
+                return ("\(expression) \(isBefore ? "<" : ">") ?", [.text(stamp)])
+            case let .day(day) where isBefore:
+                return ("(\(expression) < ? AND \(key) < ?)", [.text(Self.day(day, plus: margin)), .text(day)])
+            case let .day(day):
+                return ("(\(expression) >= ? AND \(key) > ?)", [.text(Self.day(day, plus: -margin)), .text(day)])
+            }
+        default:
+            let (low, high) = try dateBounds(filter, column: column)
+            if case let .instant(start) = low, case let .instant(end) = high {
+                return ("\(expression) BETWEEN ? AND ?", [.text(start), .text(end)])
+            }
+            let lower: Fragment = switch low {
+            case let .instant(stamp): ("\(expression) >= ?", [.text(stamp)])
+            case let .day(day):
+                ("\(expression) >= ? AND \(key) >= ?", [.text(Self.day(day, plus: -margin)), .text(day)])
+            }
+            let upper: Fragment = switch high {
+            case let .instant(stamp): ("\(expression) <= ?", [.text(stamp)])
+            case let .day(day):
+                ("\(expression) < ? AND \(key) <= ?", [.text(Self.day(day, plus: margin + 1)), .text(day)])
+            }
+            return ("(\(lower.sql) AND \(upper.sql))", lower.arguments + upper.arguments)
+        }
+    }
+
     private static func listCondition(
         _ filter: RowFilter, expression: String, type: ColumnType, column: String
     ) throws -> Fragment {

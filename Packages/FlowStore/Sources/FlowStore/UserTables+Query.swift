@@ -434,12 +434,10 @@ extension UserTables {
         case .last24Hours, .last7Days:
             let span: TimeInterval = filter.op == .last24Hours ? 86400 : 7 * 86400
             return SQL(sql: "\(col) >= ?", arguments: [StoreTimestamp.string(from: now.addingTimeInterval(-span))])
-        case .between:
-            let bounds = try [timestamp(filter.value, column: column), timestamp(filter.secondValue, column: column)]
-            return SQL(sql: "\(col) BETWEEN ? AND ?", arguments: [bounds.min(), bounds.max()])
         default:
-            let symbol = filter.op == .before ? "<" : ">"
-            return try SQL(sql: "\(col) \(symbol) ?", arguments: [timestamp(filter.value, column: column)])
+            // "before", "after", "between": a bare date is a local day, a timestamp an instant (RowListSQL).
+            let (sql, arguments) = try RowListSQL.dateCondition(filter, expression: col, column: column)
+            return SQL(sql: sql, arguments: StatementArguments(arguments.map(\.databaseValue)))
         }
     }
 
@@ -452,13 +450,6 @@ extension UserTables {
     static func number(_ text: String, column: String) throws -> Double {
         guard let value = Double(text.trimmingCharacters(in: .whitespaces)), value.isFinite else {
             throw RowQueryError.invalidValue(column: column, value: text, expected: "a number")
-        }
-        return value
-    }
-
-    static func timestamp(_ text: String, column: String) throws -> String {
-        guard let value = TypeInference.timestamp(from: text) else {
-            throw RowQueryError.invalidValue(column: column, value: text, expected: "a date (2026-09-30 or ISO-8601)")
         }
         return value
     }
