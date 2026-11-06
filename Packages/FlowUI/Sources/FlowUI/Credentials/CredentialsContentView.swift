@@ -1,5 +1,5 @@
-// CredentialsContentView — the Credentials toolbar, table (`CredentialsTable`, D-102) and sheets (DESIGN §10,
-// mockup 04). Takes the model and two closures so previews and tests need no AppModel.
+// CredentialsContentView — the Credentials toolbar, table (`CredentialsTable` on `SectionGrid`, D-102, D-106) and
+// sheets (DESIGN §10, mockup 04). Takes the model and two closures so previews and tests need no AppModel.
 
 import FlowEngine
 import FlowServices
@@ -24,7 +24,6 @@ struct CredentialsContentView: View {
     let announce: (String) -> Void
 
     @State private var sheet: CredentialSheet?
-    @State private var usagePopover: String?
     @State private var filterPresentation = TableFilterPresentation()
 
     var body: some View {
@@ -32,7 +31,7 @@ struct CredentialsContentView: View {
             toolbar
             tableFilters.bar
             CredentialsTable(
-                model: model, now: now, usagePopover: $usagePopover,
+                model: model, now: now,
                 onEdit: { sheet = .edit($0) }, onDelete: { sheet = .delete($0) }, onAdd: { sheet = .create },
                 onOpenUse: onOpenUse
             )

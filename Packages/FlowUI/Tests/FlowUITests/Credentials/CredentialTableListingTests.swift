@@ -1,4 +1,4 @@
-// CredentialTableListingTests — the Credentials table's order and its header mapping (D-102).
+// CredentialTableListingTests — the Credentials table's order and its header sort mapping (D-102, D-106).
 
 import FlowStore
 @testable import FlowUI
@@ -66,15 +66,16 @@ struct CredentialTableListingTests {
         #expect(names(.referencedBy, ascending: false) == ["Bearer2", "bearer10", "owm_key", "zeta", "alpha"])
     }
 
-    @Test("every column maps to its header comparator and back, in both directions")
-    func comparatorMapping() {
+    @Test("every column maps to its grid sort and back, in both directions; the id is the filter column's")
+    func gridSortMapping() {
         for column in CredentialSortColumn.allCases {
             for ascending in [true, false] {
-                let comparator = CredentialsTable.comparator(for: column, ascending: ascending)
-                #expect(CredentialsTable.column(for: comparator.keyPath) == column)
-                #expect(comparator.order == (ascending ? .forward : .reverse))
+                let sort = CredentialSort(column: column, ascending: ascending)
+                #expect(sort.grid == SectionGridSort(column: column.rawValue, ascending: ascending))
+                #expect(CredentialSort(grid: sort.grid) == sort)
+                #expect(CredentialTableListing.filterColumns.contains { $0.id == sort.grid.column })
             }
         }
-        #expect(CredentialsTable.column(for: \CredentialItem.note) == nil)
+        #expect(CredentialSort(grid: SectionGridSort(column: "note")) == nil)
     }
 }
