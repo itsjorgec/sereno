@@ -91,6 +91,9 @@ once it has a first release.
 - Docs: ADR 0033 accepted (Device Action `get`, Store `each`) with its failure policy changed: one device asked for
   and not answering fails the action, a list gives that reading a null value and an error, never the last known value;
   PRD §7.1 T1, §7.2 A2 and A6 edited to match; PLAN slice 8b started.
+- Device Action "Get state", engine side (ADR 0033 §1–§3, 8b.1): `mode: "get"` reads a capability live from one
+  device (fails the step like a failed write) or from several or `"any"` (one `readings[]` event; a device that does
+  not answer within 5 s gives a `null` value with its `error`, never the last value); a get never writes.
 
 ### Fixed — 2026-11-05
 

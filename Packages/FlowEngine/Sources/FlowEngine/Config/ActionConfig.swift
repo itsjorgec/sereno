@@ -29,4 +29,14 @@ public protocol ActionConfig: Sendable, Hashable {
     /// The shape of the event this action emits (PRD §7 "Emits"), used by the autocomplete as the
     /// "declared shape" before any run exists (DESIGN §8). A `.string("any")` leaf admits any sub-path.
     static var declaredOutputShape: JSONValue { get }
+    /// The shape of the event this action emits with `config`, for a type whose output depends on its config
+    /// (Device Action `mode`, ADR 0033 §3). Must accept any config, also one with issues. Defaults to
+    /// ``declaredOutputShape``.
+    static func declaredOutputShape(for config: [String: JSONValue]) -> JSONValue
+}
+
+public extension ActionConfig {
+    static func declaredOutputShape(for _: [String: JSONValue]) -> JSONValue {
+        declaredOutputShape
+    }
 }

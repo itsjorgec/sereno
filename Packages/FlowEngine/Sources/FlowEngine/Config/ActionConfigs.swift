@@ -13,6 +13,12 @@ public enum ActionConfigs {
     public static func declaredOutputShape(for type: ActionType) -> JSONValue {
         type.configType.declaredOutputShape
     }
+
+    /// The declared event shape of `action` with its config (ADR 0033 §3): a Device Action in `get` mode emits
+    /// readings, not the write result. For every other type it is the type's static shape.
+    public static func declaredOutputShape(for action: Action) -> JSONValue {
+        action.type.configType.declaredOutputShape(for: action.config)
+    }
 }
 
 public extension ActionType {
