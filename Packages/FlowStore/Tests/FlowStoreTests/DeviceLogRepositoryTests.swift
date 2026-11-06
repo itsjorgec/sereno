@@ -146,6 +146,20 @@ struct DeviceLogRepositoryTests {
         #expect(latest.observedAt == instant(2))
     }
 
+    @Test("lastKnownName reads the cached name, removed or present; nil for unknown or blank (D-94)")
+    func lastKnownName() async throws {
+        #expect(try await log.lastKnownName(of: "lamp") == nil)
+        try await log.upsertDevices([
+            DeviceCacheRow(id: "lamp", backend: "homekit", name: "Hall Lamp", type: "light"),
+            DeviceCacheRow(id: "blank", backend: "homekit", name: "  ", type: "light"),
+        ])
+        #expect(try await log.lastKnownName(of: "lamp") == "Hall Lamp")
+        #expect(try await log.markRemoved("lamp", at: instant(3)))
+        #expect(try await log.lastKnownName(of: "lamp") == "Hall Lamp")
+        #expect(try await log.lastKnownName(of: "blank") == nil)
+        #expect(try await log.lastKnownName(of: "nobody") == nil)
+    }
+
     @Test("upsert writes the cache; markRemoved keeps the row and the history keeps its name")
     func cacheAndRemoval() async throws {
         try await log.upsertDevices([

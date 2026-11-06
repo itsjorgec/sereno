@@ -79,9 +79,9 @@ public enum Capability: Sendable, Hashable {
     /// The shape of values this capability reads and (when writable) accepts, from
     /// `CAPABILITY_META` in `mockups/shared/sample-flow.js`, extended with `.event`/`.any` for
     /// `button`/`custom` (not present in the mockup metadata, which only covers UI-rendered types).
-    /// The capability's name as people read it ("On / off", "Color temperature", "CO₂"); a vendor
-    /// characteristic reads "Vendor characteristic · " and the first 8 characters of its id, upper-cased
-    /// (D-43). Every layer — pickers, payloads, notifications — uses this one table.
+    /// The capability's name as people read it ("On / off", "Color temperature", "CO₂"); an unnamed
+    /// characteristic reads "Characteristic " and the first 8 characters of its id, upper-cased
+    /// ("Characteristic 1B1515F2", D-89). Every layer — pickers, payloads, notifications — uses this one table.
     public var displayName: String {
         switch self {
         case .onOff: "On / off"
@@ -104,7 +104,7 @@ public enum Capability: Sendable, Hashable {
         case .leak: "Leak"
         case .smoke: "Smoke"
         case .button: "Button"
-        case let .custom(id): "Vendor characteristic · " + id.prefix(8).uppercased()
+        case let .custom(id): "Characteristic " + id.prefix(8).uppercased()
         }
     }
 

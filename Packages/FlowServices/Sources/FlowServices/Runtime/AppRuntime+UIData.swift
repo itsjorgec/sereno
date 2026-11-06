@@ -230,6 +230,14 @@ public extension AppRuntime {
         }
         return result
     }
+
+    /// The last name the device cache saw for `device` (D-94: a device no longer in this Home keeps its name in
+    /// the Flow's inspector). The recorder keeps `devices_cache` even while the log is off. `nil` while stopped,
+    /// when the cache never saw the device, or when the read fails (the field then reads without a name).
+    func lastKnownDeviceName(_ device: DeviceID) async -> String? {
+        guard let system else { return nil }
+        return try? await system.deviceLog.lastKnownName(of: device.rawValue)
+    }
 }
 
 // MARK: - Webhook server

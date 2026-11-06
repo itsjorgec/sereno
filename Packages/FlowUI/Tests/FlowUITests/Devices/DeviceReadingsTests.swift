@@ -44,8 +44,8 @@ struct DeviceReadingsTests {
         let cell = DeviceReadings.readings(of: fan)
         #expect(cell.readings.map(\.label) == ["Battery 90%", "Rotation Speed 66"])
         #expect(cell.readings.last?.isOther == true)
-        #expect(cell.unnamedOthers == ["Vendor characteristic · 1B1515F2 0"])
-        #expect(cell.tooltip == "Battery 90%\nRotation Speed 66\nVendor characteristic · 1B1515F2 0")
+        #expect(cell.unnamedOthers == ["Characteristic 1B1515F2 0"])
+        #expect(cell.tooltip == "Battery 90%\nRotation Speed 66\nCharacteristic 1B1515F2 0")
         #expect(!DeviceReadings.controls(of: fan).readings.contains { $0.isOther })
     }
 

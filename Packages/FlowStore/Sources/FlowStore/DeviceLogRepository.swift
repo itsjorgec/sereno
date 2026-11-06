@@ -235,6 +235,16 @@ public extension DeviceLogRepository {
         }
     }
 
+    /// The name the cache last saw for the device `id`, removed or not (D-94 "No longer in this Home" with its
+    /// last known name); `nil` when the cache never saw it or the name is blank. One primary-key read.
+    func lastKnownName(of id: String) async throws -> String? {
+        try await database.read { db in
+            let name = try String.fetchOne(db, sql: "SELECT name FROM devices_cache WHERE id = ?", arguments: [id])
+            let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? nil : trimmed
+        }
+    }
+
     /// HomeKit's characteristic names across every cached device, removed ones included, keyed by capability
     /// slug (D-71). A slug two devices name differently keeps the name of the device present in the home, then
     /// the one seen most recently. Callers holding live devices let those names win over this map.

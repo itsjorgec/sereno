@@ -37,7 +37,7 @@ struct CapabilityNamingTests {
         let custom = Capability.custom(Self.elevation)
         let names = ["custom(\(Self.elevation))": "Elevation", "brightness": "Level", "custom(X)": "  "]
         #expect(custom.displayName(in: names) == "Elevation")
-        #expect(custom.displayName(in: [:]) == "Vendor characteristic · 0000000D")
+        #expect(custom.displayName(in: [:]) == "Characteristic 0000000D")
         #expect(Capability.custom("X").displayName(in: names) == Capability.custom("X").displayName)
         #expect(Capability.brightness.displayName(in: names) == "Level")
         #expect(Capability.onOff.displayName(in: names) == "On / off")
@@ -85,7 +85,7 @@ struct CapabilityNamingTests {
             "custom(\(Self.voltage))": "Voltage",
         ])
         #expect(device?.displayName(of: Capability.custom("E863F10B-079E-48FF-8F27-9C2605A29F52")) ==
-            "Vendor characteristic · E863F10B")
+            "Characteristic E863F10B")
     }
 
     @Test("a battery's named custom characteristic folds in with its name")
