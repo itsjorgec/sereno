@@ -80,9 +80,16 @@ struct AppRuntimeTests {
         #expect(status.lastRun?.runID == run.id)
         #expect(status.lastRun?.status == .succeeded)
         #expect(status.runningRuns == 0)
-        let lines = await harness.events.events.map(\.consoleLine)
-        #expect(lines
-            .contains { $0.hasPrefix("run finished flow=runner_condition_branches") && $0.contains("succeeded") })
+        /// The recorder appends from a `Task` per event, so the last event can land after the run is visible.
+        func finishedLine(_ events: [RuntimeEvent]) -> Bool {
+            events.map(\.consoleLine).contains {
+                $0.hasPrefix("run finished flow=runner_condition_branches") && $0.contains("succeeded")
+            }
+        }
+        try await harness.waitUntil("the run finished event to be recorded") {
+            await finishedLine(harness.events.events)
+        }
+        #expect(await finishedLine(harness.events.events))
         await harness.runtime.stop()
     }
 
@@ -249,19 +256,24 @@ struct AppRuntimeTests {
         try await harness.waitUntil("the run to finish") {
             await harness.runtime.status.lastRun?.status == .succeeded
         }
-        // run started + 2 executions started/finished + run finished. `lastRun` is updated before the final write
-        // fails, so wait for the counter rather than read it at once.
-        try await harness.waitUntil("the write failures to be counted") {
-            await harness.runtime.status.storeWriteFailures == 6
+        /// run started + 2 executions started/finished + run finished. `lastRun` is updated before the final write
+        /// fails, so wait for the counter rather than read it at once. The counter moves before the event is
+        /// published, and the recorder appends from a `Task` per event, so wait for the events too.
+        func failureCount() async -> Int {
+            await harness.events.events.count(where: {
+                if case .storeWriteFailed = $0 {
+                    return true
+                }
+                return false
+            })
+        }
+        try await harness.waitUntil("the write failures to be counted and recorded") {
+            let counted = await harness.runtime.status.storeWriteFailures
+            let recorded = await failureCount()
+            return counted == 6 && recorded == 6
         }
         #expect(await harness.runtime.status.storeWriteFailures == 6)
-        let failures = await harness.events.events.filter {
-            if case .storeWriteFailed = $0 {
-                return true
-            }
-            return false
-        }
-        #expect(failures.count == 6)
+        #expect(await failureCount() == 6)
         await harness.runtime.stop()
     }
 
