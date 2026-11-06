@@ -75,6 +75,8 @@ public final class AppModel {
     /// Every stored Flow, as last loaded or saved.
     public internal(set) var flows: [Flow] = []
     public var selectedSection: AppSection = .flows
+    /// A table to open in Data with filters set, taken by the Data section when it shows (D-85 "View history").
+    var pendingDataOpen: DataOpenRequest?
     public private(set) var openFlowID: FlowID?
     /// The open Flow's editor; `nil` when no Flow is open.
     public private(set) var document: EditorDocument?
@@ -473,6 +475,12 @@ public final class AppModel {
     public func showSettings(pane: String? = nil) {
         settingsPane = pane
         selectedSection = .settings
+    }
+
+    /// Switches to Data and opens `request` there ("View history in Data" on a device page, D-85).
+    func showData(_ request: DataOpenRequest) {
+        pendingDataOpen = request
+        selectedSection = .data
     }
 
     func report(_ error: any Error, doing what: String) {

@@ -15,6 +15,8 @@ struct DevicePageActions {
     /// Copies the text and says so.
     var copy: (String) -> Void = { _ in }
     var openFlow: (FlowID) -> Void = { _ in }
+    /// "View history in Data": Data › Device events filtered to this device and capability.
+    var viewHistory: (Capability) -> Void = { _ in }
 }
 
 struct DevicePageView: View {
@@ -29,6 +31,11 @@ struct DevicePageView: View {
     @State private var width: CGFloat = 0
 
     private typealias Tokens = DesignTokens.Metrics.DevicePage
+
+    /// The page's own keys stand down while the log confirmation is up (one ⎋ cancels it, not the page).
+    private var keys: Bool {
+        keysEnabled && devices.exclusionPrompt == nil
+    }
 
     private var isMid: Bool {
         width > 0 && width < DesignTokens.Metrics.devicesNarrowWidth
@@ -63,6 +70,23 @@ struct DevicePageView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DesignTokens.Colors.surface)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .overlay { exclusionConfirmation }
+        .tokenAnimation(DesignTokens.Motion.base, value: devices.exclusionPrompt)
+    }
+
+    @ViewBuilder
+    private var exclusionConfirmation: some View {
+        if let capability = devices.exclusionPrompt {
+            SheetOverlay(dismiss: { devices.cancelLogExclusion() }, content: {
+                DeviceLogExclusionSheet(
+                    capabilityName: DevicePageLayout.name(of: capability, on: device),
+                    deviceName: device.name,
+                    onConfirm: { Task { await devices.confirmLogExclusion() } },
+                    onCancel: { devices.cancelLogExclusion() }
+                )
+            })
+            .transition(.opacity)
+        }
     }
 
     /// Scrolls to the capability a table reading asked for and keeps it highlighted for `focusHighlight` (D-81).
@@ -84,7 +108,7 @@ struct DevicePageView: View {
     private var header: some View {
         DataToolbar {
             DevicePageBreadcrumb(name: device.name, onBack: actions.back)
-                .keyboardShortcut(keysEnabled ? KeyboardShortcut(.escape, modifiers: []) : nil)
+                .keyboardShortcut(keys ? KeyboardShortcut(.escape, modifiers: []) : nil)
             Spacer(minLength: DesignTokens.Spacing.sp2)
             if let position = devices.pagePosition {
                 Text("\(position.index) of \(position.count)")
@@ -98,12 +122,12 @@ struct DevicePageView: View {
                     devices.showPreviousDevice()
                 }
                 .disabled(devices.previousDeviceID == nil)
-                .keyboardShortcut(keysEnabled ? KeyboardShortcut("[", modifiers: .command) : nil)
+                .keyboardShortcut(keys ? KeyboardShortcut("[", modifiers: .command) : nil)
                 IconButton(systemImage: "chevron.down", label: "Next device (⌘])", density: .dense) {
                     devices.showNextDevice()
                 }
                 .disabled(devices.nextDeviceID == nil)
-                .keyboardShortcut(keysEnabled ? KeyboardShortcut("]", modifiers: .command) : nil)
+                .keyboardShortcut(keys ? KeyboardShortcut("]", modifiers: .command) : nil)
             }
             .padding(.trailing, DesignTokens.Spacing.sp2)
             PrimaryButton("Create Flow from this device", systemImage: "plus") { actions.createFlow(nil) }
@@ -228,6 +252,7 @@ struct DevicePageView: View {
         CapabilityRow(
             devices: devices, device: device, capability: capability, columns: columns,
             changedText: devices.changedText(of: capability, on: device.id),
+            logMenu: devices.logMenuState(of: capability, on: device.id),
             usedText: DeviceUsage.usedText(DeviceUsage.flowCount(using: capability, in: uses)),
             isTarget: devices.pageFocus?.capability == capability,
             offReason: offReason,
@@ -249,9 +274,10 @@ struct DevicePageView: View {
             actions.createFlow(capability)
         case .copyID:
             actions.copy(DeviceCapabilityMenuItem.copyText(for: capability))
-        case .viewHistory, .leaveOutOfLog:
-            // Not shown yet (`isAvailable` is false); see the HOOK notes in DevicePage.swift.
-            break
+        case .viewHistory:
+            actions.viewHistory(capability)
+        case .leaveOutOfLog:
+            devices.toggleLogExclusion(capability)
         }
     }
 

@@ -229,8 +229,6 @@ public extension DesignTokens {
             public static let drawerMin: CGFloat = 160
             /// Runs drawer maximum height as a fraction of the window height, 60% (DESIGN.md §2.2; D-19).
             public static let drawerMaxFraction: CGFloat = 0.6
-            /// Device detail panel width range, 320–520 pt (DESIGN.md §2.2; D-19).
-            public static let detailPanel: ClosedRange<CGFloat> = 320 ... 520
         }
 
         /// The device page (D-85; mockup 05 "Chosen design", `.pg-*`): the capability card's columns at full width

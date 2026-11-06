@@ -136,7 +136,8 @@ public struct DevicesView: View {
                         CopyJSON.copyToPasteboard(text)
                         model.message = "Copied"
                     },
-                    openFlow: { model.open($0) }
+                    openFlow: { model.open($0) },
+                    viewHistory: { model.showHistory(of: $0, on: device) }
                 )
             )
             .id(device.id)

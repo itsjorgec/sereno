@@ -87,6 +87,15 @@ public final class DevicesModel {
     /// The value a control asked for and the device has not settled yet (D-96): what the control shows, so it
     /// follows the drag and an echo of an earlier write never moves the thumb backwards.
     public private(set) var pending: [VerifyKey: JSONValue] = [:]
+    /// What the device event log records, as last read; `nil` until read or while the runtime is stopped (D-85).
+    var logRecording: DeviceLogRecording?
+    /// The open page's newest logged change per capability ("Changed … ago"); `nil` while the log is off, before
+    /// the read finishes, or after it failed.
+    var pageChanges: DeviceLastChanges?
+    /// While the log is off: the capabilities the log holds rows of for the open page's device ("View history").
+    var pageLogged: LoggedCapabilities?
+    /// The capability whose "Leave out of the device event log…" confirmation is up.
+    var exclusionPrompt: Capability?
 
     @ObservationIgnored private let hubProvider: @Sendable () async -> DeviceHub?
     @ObservationIgnored private let isRunning: @Sendable () async -> Bool
@@ -96,6 +105,9 @@ public final class DevicesModel {
     @ObservationIgnored private let clock: @MainActor () -> Date
     @ObservationIgnored private let pollInterval: Duration
     @ObservationIgnored private let verifyDelay: Duration
+    @ObservationIgnored let deviceLog: DeviceLogAccess
+    @ObservationIgnored var logTask: Task<Void, Never>?
+    @ObservationIgnored var logGeneration = 0
     @ObservationIgnored private var hub: DeviceHub?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var eventTask: Task<Void, Never>?
@@ -120,7 +132,8 @@ public final class DevicesModel {
             status: { [observer = appModel.observer] in observer.status },
             defaults: appModel.defaults,
             clock: appModel.now,
-            verifyDelay: verifyDelay
+            verifyDelay: verifyDelay,
+            deviceLog: .runtime(runtime)
         )
     }
 
@@ -133,7 +146,8 @@ public final class DevicesModel {
         clock: @escaping @MainActor () -> Date = { Date() },
         pollInterval: Duration = .milliseconds(100),
         verifyDelay: Duration = .seconds(1),
-        writeInterval: Duration = DesignTokens.Motion.continuousWriteInterval
+        writeInterval: Duration = DesignTokens.Motion.continuousWriteInterval,
+        deviceLog: DeviceLogAccess = .off
     ) {
         self.hubProvider = hubProvider
         self.isRunning = isRunning
@@ -143,6 +157,7 @@ public final class DevicesModel {
         self.clock = clock
         self.pollInterval = pollInterval
         self.verifyDelay = verifyDelay
+        self.deviceLog = deviceLog
         writer = LatestWinsWriter(interval: writeInterval)
         now = clock()
         otherAccessoriesExpanded = defaults.bool(forKey: Self.otherAccessoriesKey)
@@ -172,6 +187,7 @@ public final class DevicesModel {
         loadTask?.cancel()
         eventTask?.cancel()
         tickTask?.cancel()
+        logTask?.cancel()
         stopWrites()
         loadTask = nil
         eventTask = nil
@@ -203,6 +219,7 @@ public final class DevicesModel {
         devices = await hub.devices()
         loadState = .loaded
         reconcilePage()
+        refreshPageLog()
     }
 
     /// "Re-sync now" (D-36): the runtime's wake path reconciles by state diff and re-subscribes.
@@ -220,6 +237,7 @@ public final class DevicesModel {
         switch event {
         case let .stateChanged(id, capability, value, _, at):
             applyState(id, capability, value, at: at)
+            noteLoggedChange(of: capability, on: id, at: at)
         case let .reachabilityChanged(id, reachable, at):
             guard let index = devices.firstIndex(where: { $0.id == id }) else { return }
             devices[index].reachable = reachable

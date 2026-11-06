@@ -89,6 +89,8 @@ final class DataModel {
     private(set) var columns: [ColumnInfo] = []
     private(set) var page: RowPage?
     var grid = GridState()
+    /// Product words for filters another section set ("device is Dining Lights"), by filter id (``open(_:filters:)``).
+    private(set) var filterCaptions: [UUID: DataFilterCaption] = [:]
     var selection: Set<Int64> = []
     /// Expanded JSON cells, as `rowKey:column`.
     var expandedCells: Set<String> = []
@@ -172,6 +174,10 @@ final class DataModel {
             deviceLog = await runtime.deviceLog
         }
         await reloadOverview()
+        if openTable != nil, page == nil, !isQueryMode {
+            // Opened (with filters, from another section) before the tables were resolved.
+            await reloadPage()
+        }
         if let runtime, eventTask == nil {
             let stream = runtime.events()
             eventTask = Task { [weak self] in
@@ -284,6 +290,11 @@ final class DataModel {
 
     func open(_ table: String?) async {
         guard table != openTable else { return }
+        await reset(to: table, filters: [])
+    }
+
+    /// Opens `table` and sets `filters` (``open(_:filters:)``), or with none clears the grid; always resets.
+    func reset(to table: String?, filters: [DataFilterPreset]) async {
         openTable = table
         autocomplete.openTable = table
         let density = grid.density
@@ -294,6 +305,11 @@ final class DataModel {
         if BuiltInTable.isBuiltIn(table) {
             grid.hidden = BuiltInTable.hiddenByDefault
         }
+        grid.filters = filters.map(\.filter)
+        filterCaptions = Dictionary(
+            filters.compactMap { preset in preset.caption.map { (preset.filter.id, $0) } },
+            uniquingKeysWith: { first, _ in first }
+        )
         selection = []
         expandedCells = []
         page = nil
@@ -378,6 +394,7 @@ final class DataModel {
 
     func removeFilter(_ id: UUID) async {
         grid.removeFilter(id)
+        filterCaptions[id] = nil
         await reloadPage()
     }
 
@@ -529,6 +546,13 @@ final class DataModel {
         defaults.set(history, forKey: Keys.history)
     }
 
+    private func fail(_ error: any Error, doing what: String) {
+        Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
+        errorMessage = "Could not \(what): \(error)"
+    }
+}
+
+extension DataModel {
     /// Reloads every table's columns for the autocomplete.
     func rebuildSchema() async {
         guard let tables else { return }
@@ -547,11 +571,6 @@ final class DataModel {
             }
         }
         autocomplete.schema = schema
-    }
-
-    private func fail(_ error: any Error, doing what: String) {
-        Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
-        errorMessage = "Could not \(what): \(error)"
     }
 }
 

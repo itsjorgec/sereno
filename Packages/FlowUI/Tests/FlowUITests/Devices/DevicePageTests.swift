@@ -260,10 +260,12 @@ struct DevicePageTests {
 
     // MARK: Menu
 
-    @Test func theMenuShowsOnlyWhatIsWiredInMockupOrder() {
-        #expect(DeviceCapabilityMenuItem.shown == [.createFlow, .copyID])
-        #expect(!DeviceCapabilityMenuItem.viewHistory.isAvailable)
-        #expect(!DeviceCapabilityMenuItem.leaveOutOfLog.isAvailable)
+    @Test func theMenuShowsWhatAppliesInMockupOrder() {
+        let on = DeviceLogMenuState(logEnabled: true)
+        #expect(DeviceCapabilityMenuItem.shown(in: DeviceLogMenuState()) == [.createFlow, .copyID])
+        #expect(DeviceCapabilityMenuItem.shown(in: on) == [.createFlow, .viewHistory, .leaveOutOfLog, .copyID])
+        #expect(DeviceCapabilityMenuItem.shown(in: DeviceLogMenuState(hasHistory: true))
+            == [.createFlow, .viewHistory, .copyID])
         #expect(DeviceCapabilityMenuItem.allCases == [.createFlow, .viewHistory, .leaveOutOfLog, .copyID])
         let lamp = DeviceFixtures.lamp
         #expect(DeviceCapabilityMenuItem.createFlow.title(for: .brightness, on: lamp)
