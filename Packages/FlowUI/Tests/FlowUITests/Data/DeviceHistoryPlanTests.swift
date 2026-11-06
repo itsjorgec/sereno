@@ -1,7 +1,7 @@
 // DeviceHistoryPlanTests — "View history in Data" must seek the v008 device-log index (D-98). The SQL is built by
 // the same code the Data grid runs for the real request, then planned by FlowStore; invented rows only.
 
-import FlowStore
+@_spi(Testing) import FlowStore
 @testable import FlowUI
 import Foundation
 import Testing

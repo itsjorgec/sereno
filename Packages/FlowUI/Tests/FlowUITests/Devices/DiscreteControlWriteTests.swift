@@ -1,0 +1,96 @@
+import DeviceKit
+import FlowEngine
+@testable import FlowUI
+import Foundation
+import Testing
+
+/// A switch or a choice is one user action with one final value (D-96): the controls send it through `release`, so
+/// leaving Devices never drops it. Gates, no wall-clock assertions.
+@MainActor
+struct DiscreteControlWriteTests {
+    private let lamp = DeviceFixtures.lamp.id
+
+    private func model(_ backend: GatedBackend) async -> DevicesModel {
+        let hub = DeviceHub()
+        await hub.register(backend)
+        await hub.connectAll()
+        let model = DevicesModel(
+            hubProvider: { hub },
+            defaults: UserDefaults(suiteName: "discrete-\(UUID().uuidString)") ?? UserDefaults(),
+            pollInterval: .milliseconds(5),
+            verifyDelay: .zero,
+            writeInterval: .zero
+        )
+        model.start()
+        await model.waitUntilLoaded()
+        return model
+    }
+
+    private func held(
+        _ backend: GatedBackend,
+        _ values: [JSONValue],
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        await until("writes \(values) started, last held", sourceLocation: sourceLocation) {
+            let started = await backend.started
+            let held = await backend.held
+            return started == values && held == 1
+        }
+    }
+
+    private func drain(_ model: DevicesModel, _ backend: GatedBackend) async {
+        await until("writes idle (pending: \(model.pending))") {
+            await backend.open()
+            return model.writesAreIdle
+        }
+    }
+
+    @Test func aToggleWaitingBehindAWriteSurvivesLeavingDevices() async {
+        let backend = GatedBackend(devices: DeviceFixtures.all)
+        let model = await model(backend)
+        // A (off) is in flight at the gate; the user flips the switch back on, then leaves the section.
+        model.release(.onOff, false, on: lamp)
+        await held(backend, [false])
+        model.release(.onOff, true, on: lamp)
+        #expect(model.displayedValue(of: .onOff, on: lamp) == true)
+        model.stop()
+        await backend.open()
+        await held(backend, [false, true])
+        await drain(model, backend)
+        #expect(await backend.started == [false, true])
+        #expect(await backend.written == [false, true])
+        #expect(await backend.maxInFlight == 1)
+        #expect(model.value(of: .onOff, on: lamp) == true)
+    }
+
+    @Test func aChoiceWaitingBehindAWriteSurvivesLeavingDevices() async {
+        let backend = GatedBackend(devices: DeviceFixtures.all)
+        let model = await model(backend)
+        model.release(.brightness, 30, on: lamp)
+        await held(backend, [30])
+        model.release(.brightness, 70, on: lamp)
+        model.stop()
+        await backend.open()
+        await held(backend, [30, 70])
+        await drain(model, backend)
+        #expect(await backend.written == [30, 70])
+    }
+
+    @Test func twoRapidTogglesEndWithTheDeviceOffAndNothingSentTwice() async {
+        let backend = GatedBackend(devices: DeviceFixtures.all)
+        let model = await model(backend)
+        // The lamp starts on: on → off in quick succession; the first write is still in flight at the gate.
+        model.release(.onOff, true, on: lamp)
+        await held(backend, [true])
+        model.release(.onOff, false, on: lamp)
+        #expect(model.displayedValue(of: .onOff, on: lamp) == false)
+        await backend.open()
+        await held(backend, [true, false])
+        await drain(model, backend)
+        #expect(await backend.started == [true, false])
+        #expect(await backend.maxInFlight == 1)
+        #expect(model.value(of: .onOff, on: lamp) == false)
+        #expect(model.displayedValue(of: .onOff, on: lamp) == false)
+        #expect(model.pending.isEmpty)
+    }
+}
