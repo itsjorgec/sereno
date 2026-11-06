@@ -25,6 +25,7 @@ All under `Sources/FlowUI/Canvas/`.
 | `Controller/` | Owns renderer and overlays; gestures to host calls | `CanvasController`, `CanvasContainerView` |
 | `LayerTree/` | The renderer: layers, edges, states, LOD, hit-test | `LayerTreeRenderer`, `NodeLayer`, `EdgeLayerSet` |
 | `Interaction/` | Pure drag, hit, menu, navigation math | `CanvasDragMath`, `CanvasMenuModel`, `CanvasPortHitMath` |
+| `CanvasSubtitles.swift`, `CanvasDeviceNames.swift` | Node second line. Device nodes read names and formatted values (D-93): `CanvasDeviceNames` is the id to name/room/type lookup (kept current by `CanvasDeviceDirectory` from the hub's add/remove events; no live values, so a state change never touches node text); `CanvasSubtitles.subtitle(for:devices:measure:)` returns a `CanvasSubtitle` (drawn text, full text, warning, `isShortened`). `CanvasTextMeasure` measures the real 11 pt width; the device name is shortened in the middle, never below 3 characters (`minimumNameLength`), so capability and value stay whole | `CanvasSubtitles`, `CanvasSubtitle`, `CanvasDeviceNames` |
 | `Tray/` | 44 pt left rail of the 11 action types | `ActionTrayView` |
 | `Minimap/`, `Preview/` | Viewport thumbnail; in-memory host for previews | `CanvasMinimapView`, `CanvasPreviewHost` |
 | `Harness/` | Scripted perf run and interactive mode | `CanvasPerfDriver`, `PerfCanvasLaunch` |
@@ -46,6 +47,9 @@ harness drives and `CanvasRenderers.all` lists the one implementation, `LayerTre
 - Colours and sizes come from DESIGN tokens: `CanvasPalette` reads the same asset catalog as `DesignTokens`;
   `LayerTreeStyle` resolves tokens per appearance. No literal colours in layer code.
 - Accessibility: nodes and ports are `UIAccessibilityElement`s (`LayerTreeCanvasView`); menus add custom actions.
+- Device node text: `NodeLayer` draws "Choose a device" / "Missing device" as a leading run in `warning`; a shortened
+  node shows the full line as a hover tooltip (`CanvasController+Menus`); VoiceOver reads the full line with the warning
+  in words (`CanvasSubtitle.Warning.spoken`). `CanvasSceneDiff` restyles a node when its text or warning changes.
 - Previews: use `CanvasPreviewHost`; every canvas view must keep a compiling `#Preview`.
 
 ## How to extend

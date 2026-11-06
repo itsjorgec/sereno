@@ -20,9 +20,9 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 | Path (`Sources/FlowStore/`) | Responsibility | Key types |
 |---|---|---|
 | `AppDatabase.swift`, `FlowStore.swift` | Open (WAL pool) or in-memory, migrate to head | `AppDatabase`, `FlowStore` |
-| `Migrations/` | Append-only schema steps `V00N...` and the registry | `SchemaMigrator`, `V006Dashboards` (latest: `dashboards` table, `meta_user_tables.retention_days`) |
+| `Migrations/` | Append-only schema steps `V00N...` and the registry | `SchemaMigrator`, `V008DeviceLogLastChange` (latest: one index on the device event log for "Changed … ago"; v006 added `dashboards`, v007 `capability_names`) |
 | `Records/` | GRDB records for the fixed engine tables | `FlowRecord`, `RunRecord`, `CredentialRecord`, `DeviceLogEntry` |
-| `DeviceLogRepository.swift` | Device event log, `devices_cache`, its retention (ADR 0030) | `DeviceLogRepository`, `DeviceLogQuery` |
+| `DeviceLogRepository*.swift` | Device event log, `devices_cache`, its retention (ADR 0030); `+LastChange` is the newest `state` row per capability for one or several devices in one read; `lastKnownName(of:)` is the name `devices_cache` last saw | `DeviceLogRepository`, `DeviceLogQuery` |
 | `FlowRepository.swift` | Save, load, version Flows (50 versions kept) | `FlowRepository` |
 | `RunRepository*.swift` | Run history, paging cursor, retention | `RunRepository`, `RunCursor`, `PruneResult` |
 | `CredentialRepository.swift` | Credential names and metadata only | `CredentialRepository` |
@@ -41,7 +41,8 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   only in the Keychain, handled in FlowServices (`KeychainSecretStore`). `StoreExecutor` refuses any row that
   contains a `$credential:` placeholder (`credential_in_row`).
 - Migrations are append-only and frozen once shipped; `eraseDatabaseOnSchemaChange` stays `false`. Identifiers look
-  like `v004_user_table_metadata`.
+  like `v004_user_table_metadata`. The latest is `v008_device_log_last_change`; the setting
+  `device_log.excluded_capabilities` is one list for every device (`setCapabilityExcluded` in FlowServices writes it).
 - Timestamps are ISO-8601 UTC with milliseconds and a `Z` suffix, via `StoreTimestamp`, so they sort as text.
 - User tables are named `user_<slug>`; metadata tables are `meta_user_tables` and `meta_user_table_columns`, which
   sit outside the `user_` prefix so the SQL query guard refuses them. Identifiers are validated by `SQLIdentifier`.
@@ -55,11 +56,11 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 ## How to extend
 
 **Add a migration** (schema change):
-1. Create `Migrations/V007<Name>.swift` with an `enum` holding `statements: [String]` (and a backfill if needed).
+1. Create `Migrations/V009<Name>.swift` with an `enum` holding `statements: [String]` (and a backfill if needed).
    Prefer additive `ALTER TABLE ... ADD COLUMN` so existing rows survive.
-2. Register it in `SchemaMigrator.migrator` (`Migrations/Migrator.swift`) as `v007_<snake_name>` and bump
+2. Register it in `SchemaMigrator.migrator` (`Migrations/Migrator.swift`) as `v009_<snake_name>` and bump
    `SchemaMigrator.latestVersion`; `FlowStore.schemaVersion` follows it.
-3. Add `Tests/FlowStoreTests/Fixtures/schema-v7.sql` (the output of `SchemaMigrator.canonicalSchemaDump`) and update
+3. Add `Tests/FlowStoreTests/Fixtures/schema-v9.sql` (the output of `SchemaMigrator.canonicalSchemaDump`) and update
    the head assertions in `SchemaFixtureTests.swift` and `AppDatabaseTests.swift`. Never edit an older fixture.
 4. Add an upgrade test in `MigrationTests.swift` that migrates up to the previous step, inserts rows, then to head.
 5. Naming: engine tables are plain names; Store-action tables are `user_*`; internal metadata about them is `meta_*`.

@@ -23,13 +23,15 @@ All under `Sources/FlowUI/`.
 |---|---|---|
 | `App/` | Root state, editor document, undo, clipboard | `AppModel`, `EditorDocument`, `UndoStack`, `HostServices` |
 | `Shell/` | Window layout, toolbar, sidebar, panes | `AppShellView`, `SidebarView`, `ResizeHandle` |
-| `Inspector/` | Generated config forms, footer, test | `ActionSchemas`, `FieldSchema`, `InspectorFieldRow` |
-| `Controls/` | Shared controls and field kinds | `FieldKind`, `Buttons`, `Chips`, `Toast` |
+| `Inspector/` | Generated config forms, footer, test; `InspectorData` is the Home as the form sees it (devices, live `feed` while a picker is open, `knownNames` for devices that left) | `ActionSchemas`, `FieldSchema`, `InspectorFieldRow`, `InspectorData` |
+| `Controls/` | Shared controls and field kinds. `Fields/` holds the device configuration: `DeviceFieldDisplay` (closed Device field and its state line), `DevicePickerPopover` + `DevicePickerKeys`, `CapabilityListing` + `CapabilityPickerPopover` (capability list), `CapabilityNowLine`, `CapabilityValueField` + `SetToControls` ("Set to"), `DeviceConditionField` + `Controls/DeviceConditionWording` ("Fires when", also the canvas wording), `CapabilityChoice` (what a new capability resets). Pure parts are UIKit-free and tested directly | `FieldKind`, `Buttons`, `Chips`, `Toast` |
 | `Template/` | `{{ }}` editor, pills, autocomplete | `TemplateEditor`, `AutocompleteModel`, `PillSegmenter` |
 | `Palette/` | Command palette, menu model, keymap | `MenuCommand`, `ShellMenuBindings`, `KeyboardMap` |
 | `Runs/` | Runs drawer | `RunsDrawerView`, `RunsModel`, `RunStepsPane` |
 | `Dashboards/` | Dashboards section (D-63 (superseded by D-72), D-64–D-68, D-72, D-73, ADR 0031): shell, `Grid/`, `Panels/` (the only `import Charts`), `Editor/` | `DashboardModel` (owns `PanelRunner`, `activate`/`deactivate`), `DashboardListModel`, `DashboardListView`, `NewDashboardSheet`, `DashboardDocument`, `DashboardGridView`, `PanelCardView`, `PanelEditorSheet` |
 | `Devices/`, `Data/`, `Credentials/` | Section views and models | `DevicesModel`, `DataModel`, `CredentialsModel`; `Data/BuiltInTable.swift` + `DataModel.isBuiltIn` are the one switch for the read-only Built-in group (D-57) |
+| `Devices/` in detail | The readings table (`DevicesTable`, `DeviceReadings`, `DeviceTableListing`); the device page that replaces the table when a device opens (`DevicePageView`, `DevicePage` = sections, Used in Flows, previous/next order and the row menu as pure code, `DevicePageSide`; routing in `DevicesModel+Page`, device-log reads in `DevicesModel+Log`); `DeviceLogExclusionSheet`; `LatestWinsWriter` (live sliders, D-96) | `DevicesModel`, `DevicePageLayout`, `DeviceUsage`, `LatestWinsWriter` |
+| `Data/` opened from elsewhere | `DataModel+Open`: `DataOpenRequest` (carried by `AppModel.pendingDataOpen`) opens a table with `DataFilterPreset`s set and chips in product words; the filters are ordinary removable `RowFilter`s ("View history in Data" uses the hidden `device_id` column) | `DataOpenRequest`, `DataFilterPreset` |
 | `Import/` | Import plan and mapping sheet | `ImportPlan`, `ImportModel`, `ImportSheet` |
 | `Settings/` | Settings panes | `SettingsView`, `SettingsPane`, `SettingsModel` (`DeviceLogForm` = the four `device_log.*` keys) |
 | `JSON/` | JSON viewer and editor | `JSONViewer`, `JSONEditor` |
@@ -85,6 +87,14 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
 
 ## Gotchas
 
+- The Devices table stays in the view hierarchy, hidden, while a device page is open, so sort, filters and scroll
+  survive; its selection binding ignores writes while a page is open. The page registers ⎋, ⌘[ and ⌘] only while no
+  sheet or the exclusion confirmation is up (a registered ⎋ would take the sheet's).
+- `Metrics.detailPanelWidth` is no longer the device panel (there is none); popovers still use it as a width.
+- `LatestWinsWriter` is for controls that write to a device (the device page); the inspector's "Set to" slider edits the
+  Flow's stored value and commits on release.
+- Device-log exclusion is global: the page's menu item asks first (`DeviceLogExclusionWording`) and the setting is shared
+  with Settings › Advanced, which saves only the exclusions changed in its own pane.
 - UIKit files compile to nothing under `swift test`; a green test run does not prove the Catalyst build. Run
   `scripts/build-app.sh --no-sign` before claiming UI work done.
 - `NavigationSplitView` is not used: D-19/D-28 need the hand-made 6 pt `ResizeHandle` (ADR 0027 §1).
