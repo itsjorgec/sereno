@@ -131,11 +131,21 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   with Settings › Advanced, which saves only the exclusions changed in its own pane.
 - UIKit files compile to nothing under `swift test`; a green test run does not prove the Catalyst build. Run
   `scripts/build-app.sh --no-sign` before claiming UI work done.
-- Section tables (Devices, Credentials, the Data overview, the Dashboards list) are SwiftUI `Table`s in the
-  `DevicesTable` pattern: sort in the model behind a `KeyPathComparator` binding with `column(for:)` /
-  `comparator(for:ascending:)`, rows ordered by a pure listing function, `contextMenu(forSelectionType:primaryAction:)`
-  to open, empty states as an `.overlay`, widths in `Theme/DesignTokens+TableColumns.swift`. A new list follows it
-  (D-102); the Data grid is the one exception. The grid and the table panel share `DataGridCellChrome`
+- Section tables (D-102, D-106) are drawn by `Controls/SectionGrid/SectionGrid`, the app's own table in the system
+  table's look (`Metrics.TableLook`, `dataGridCellChrome`), so a header can host D-106's menu. A section passes its
+  row values (`Identifiable & Equatable`, ordered by its pure listing function), `SectionGridColumn`s (id = the
+  model's sort column = `TableFilterColumn.id`, min / ideal widths from `Theme/DesignTokens+TableColumns.swift`,
+  `.numeric` for counts, a cell builder; `SectionGridText` reads `\.sectionGridRowIsSelected` for text on the accent),
+  a `SectionGridSort` binding over the model's sort, a `Row.ID?` selection, `activation` (`.singleClick` opens like
+  Devices, `.doubleClick` like Credentials; ↩ always opens), `context` (a value every cell depends on, such as the
+  clock), `columnWidths` kept in the model, an optional closing `SectionGridGroup`, `rowMenu`, `emptyState` and
+  `headerAccessory` (the D-106 contract). Rows are `Equatable` and skipped while their inputs are equal, so a cell
+  must not capture state that changes without its row (put it in `context`, or read it from an `@Observable` model
+  in the cell's own body, as `CredentialUsageCell` does). `SectionGridInvalidationTests` counts bodies over 500
+  hosted rows; keep its bounds. Credentials is on it; Devices, the Data overview and the Dashboards list are still
+  SwiftUI `Table`s in the `DevicesTable` pattern (`KeyPathComparator` sort binding, `contextMenu(forSelectionType:
+  primaryAction:)`) until wave 2. The Data grid is separate (frozen column, type tags, ⇧-click sort, expandable
+  cells). The grid and the table panel share `DataGridCellChrome`
   (`Data/DataGridLook.swift`) and `Metrics.TableLook`; query-result and panel sorting is `DataGridResultSort`.
   Filters (D-103): a new table declares its `TableFilterColumn`s and a value function (`TableFilterValue` per row and
   column), keeps `[RowFilter]` in its model and passes them to its listing, and puts `SectionTableFilters` in the
