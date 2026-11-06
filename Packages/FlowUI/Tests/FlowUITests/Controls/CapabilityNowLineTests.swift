@@ -73,6 +73,19 @@ struct CapabilityNowLineTests {
         #expect(line(gone, [lamp], log: .off) == nil)
     }
 
+    @Test("An answered Home with no devices is loaded; an empty list before the answer is not")
+    func answeredEmptyHome() {
+        let any = CapabilityNowKey(selection: ["any"], capability: .brightness)
+        let answered = CapabilityNowSnapshot.make(key: any, devices: [], homeAnswered: true)
+        #expect(answered.isLoaded)
+        #expect(CapabilityNowLine.make(key: any, snapshot: answered, log: .off, now: now)?.text
+            == "No device reports Brightness now")
+        let connecting = CapabilityNowSnapshot.make(key: any, devices: [], homeAnswered: false)
+        #expect(!connecting.isLoaded)
+        #expect(CapabilityNowLine.make(key: any, snapshot: connecting, log: .off, now: now) == nil)
+        #expect(CapabilityNowSnapshot.make(key: any, devices: [lamp], homeAnswered: false).isLoaded)
+    }
+
     @Test("Several devices: the spread and the count; the newest change across them")
     func severalDevices() {
         var desk = lamp

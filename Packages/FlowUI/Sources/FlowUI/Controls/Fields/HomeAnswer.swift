@@ -9,7 +9,8 @@ import Foundation
 enum HomeAnswer {
     /// Whether a backend in `state` has answered for the Home: connected or reconnecting (its devices are known,
     /// possibly none), access refused, or a failed connect (`failed`, the hub's recorded error; the hub emits
-    /// `disconnected` only for that). Connecting, or never asked, has not.
+    /// `disconnected` only for a connect that failed for a reason other than refused access, which leaves
+    /// `notAuthorized`, `DeviceHub.state(afterFailedConnect:reported:)`). Connecting, or never asked, has not.
     static func hasAnswered(_ state: BackendState?, failed: Bool) -> Bool {
         switch state {
         case .connected?, .reconnecting?, .notAuthorized?: true
@@ -18,7 +19,8 @@ enum HomeAnswer {
         }
     }
 
-    /// The same rule for a `backendStateChanged` event: the hub emits `disconnected` only for a failed connect.
+    /// The same rule for a `backendStateChanged` event: the hub emits `disconnected` only for a connect that failed
+    /// other than by refused access (a refusal emits `notAuthorized`, answered either way).
     static func hasAnswered(after state: BackendState) -> Bool {
         hasAnswered(state, failed: state == .disconnected)
     }
