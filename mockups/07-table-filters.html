@@ -218,8 +218,10 @@ body { background: var(--surface-sunken); }
 .pop-hint { margin: 2px 6px 4px; font-size: var(--fs-sm); color: var(--text-tertiary); line-height: var(--lh-normal); }
 .pop-err { margin: 2px 6px; font-size: var(--fs-sm); color: var(--danger); }
 /* Sort items: a menu row, the current sort ticked. */
-.mi { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; width: 100%;
-  border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--text-primary); }
+.mi { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 6px; width: 100%;
+  border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--text-primary); text-align: left; }
+.mi .mi-label { flex: 1; min-width: 0; }
+.mi[aria-checked="true"] { color: var(--accent); }
 .mi .check { width: 12px; height: 12px; flex: none; color: var(--accent); display: grid; }
 .mi .check svg { width: 12px; height: 12px; }
 .mi:hover, .mi.is-active { background: var(--accent); color: var(--text-on-accent); }
@@ -311,6 +313,8 @@ body { background: var(--surface-sunken); }
 
     <aside class="notes" id="notes" hidden aria-label="Notes">
       <h2>Notes</h2>
+      <p><b>Owner’s decision, 2026-11-06: option B, with two corrections (sort rows flush left; the menu right-aligned
+        to its header button, flipping only when there is no room).</b> Recorded as D-106.</p>
       <p class="lead">A proposal to click through, on invented data. Nothing here is built and no decision is recorded.</p>
 
       <h3>The constraint</h3>
@@ -375,6 +379,8 @@ body { background: var(--surface-sunken); }
       </ol>
 
       <h3>Questions for you</h3>
+      <p class="lead">Open questions (apply on the button or live; whether “is any of” replaces “is”; whether “is none
+        of” stays) are built as drawn unless the owner says otherwise.</p>
       <ol>
         <li>A or B?</li>
         <li>Apply on Apply (as drawn) or live on every tick?</li>
@@ -878,7 +884,12 @@ body { background: var(--surface-sunken); }
       document.body.appendChild(el);
       opener = o.opener || null; onClose = o.onClose || null; key = o.key || null;
       var w = el.offsetWidth, h = el.offsetHeight;
-      var left = Math.max(8, Math.min(rect.left, window.innerWidth - w - 8));
+      var left = rect.left;
+      if (rect.right !== undefined) {          /* prefer the right edge on the anchor's right edge; flip if it would leave */
+        left = rect.right - w;
+        if (left < Math.max(8, rect.minLeft || 0)) left = rect.left;
+      }
+      left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
       var top = rect.bottom + 4;
       /* Leave room for the tallest state of the popover so that it never has to move while open. */
       var room = o.room || h;
@@ -1076,8 +1087,8 @@ body { background: var(--surface-sunken); }
     if (words) {
       html += [1, -1].map(function (dir) {
         var on = T.sort.key === key && T.sort.dir === dir;
-        return '<button class="mi" data-nav data-act="sort" data-arg="' + dir + '" role="menuitemradio" aria-checked="' + on + '"><span class="check">' + (on ? I.check : '') +
-          '</span>Sort ' + words[dir === 1 ? 0 : 1] + '</button>';
+        return '<button class="mi" data-nav data-act="sort" data-arg="' + dir + '" role="menuitemradio" aria-checked="' + on + '"><span class="mi-label">Sort ' + words[dir === 1 ? 0 : 1] +
+          '</span><span class="check">' + (on ? I.check : '') + '</span></button>';
       }).join('') + '<div class="pop-sep"></div>';
     }
     if (c.type === 'text' || c.type === 'number') {
@@ -1195,8 +1206,9 @@ body { background: var(--surface-sunken); }
     });
 
     btn.classList.add('is-open');
-    var r = th.getBoundingClientRect();
-    Pop.open(node, { left: r.left + (th === th.parentNode.firstElementChild ? 26 : 6), bottom: r.bottom - 6 }, { opener: btn, key: 'menu:' + key,
+    /* Right-aligned to the header button (extends left); flips to the column's left edge only when there is no room. */
+    var r = th.getBoundingClientRect(), br = btn.getBoundingClientRect(), gr = $('.grid').getBoundingClientRect();
+    Pop.open(node, { right: br.right, left: r.left, minLeft: Math.max(8, gr.left), bottom: r.bottom - 2 }, { opener: btn, key: 'menu:' + key,
       onClose: function () { var b = $('.th-menu.is-open'); if (b) b.classList.remove('is-open'); } });
     if (pre && pre.vs && cl) cl.setTerm(pre.vs);
     /* Text opens on the value search; a number opens on its condition, the common case; a date on the menu itself. */

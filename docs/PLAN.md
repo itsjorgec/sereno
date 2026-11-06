@@ -871,6 +871,22 @@ the running Catalyst app yet.
   it cannot read and shows FlowStore's error banner (section tables refuse it in the editor); turning that on for
   Data too is a one-argument change (`refusesInvalidValues`).
 
+**Excel-style header menus (2026-11-06, D-106).**
+
+| id | task | files (exclusive) | owner model | status |
+|---|---|---|---|---|
+| HM.1 | Menu core: conditions, value lists with counts, the header menu, the Data table's headers | FlowStore `UserTables*`, FlowUI `Controls/TableFilter/`, `Data/` | Opus | ◐ |
+| HM.2 | `SectionGrid`, the app's own table for section tables, proven on Credentials | FlowUI `Controls/SectionGrid/`, `Credentials/` | Opus | ◐ |
+| HM.3 | Mockup 07 corrections and this decision | `mockups/07-table-filters.html`, docs | Sonnet | ◐ |
+| HM.4 | Devices onto `SectionGrid` with header menus | `Devices/` | Opus | ☐ |
+| HM.5 | The Data overview and the Dashboards list onto `SectionGrid` with header menus; Credentials' header menus | `Data/DataOverview*`, `Dashboards/DashboardList*`, `Credentials/` | Opus | ☐ |
+| HM.6 | Docs pass (DESIGN §10 / §12, guides), independent review, full checks, on-app pass | docs, review | Fable / Sonnet | ☐ |
+
+Built as drawn unless the owner says otherwise: Apply on the button; 'is any of' / 'is none of' beside 'is'; the
+Filter button stays.
+Risk accepted by the owner: the section tables' keyboard, selection, resizing and VoiceOver behaviour are re-made by
+hand.
+
 **UI pass follow-ups (2026-11-05).**
 
 - Verified on the running app (build of `cf9c1ac`): one Esc closes the command palette; one Esc clears the sidebar
