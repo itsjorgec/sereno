@@ -209,7 +209,7 @@ public actor DeviceEventRecorder {
                 }
             }
         } catch {
-            Self.logger.error("device cache not read: \(String(describing: error), privacy: .public)")
+            Self.logger.error("device cache not read: \(Self.logSummary(of: error), privacy: .public)")
         }
         let stream = await hub.events()
         consumer = Task { [weak self] in
@@ -260,7 +260,7 @@ public actor DeviceEventRecorder {
             let values = try await settings.read()
             read = (values.enabled, Set(values.excluded))
         } catch {
-            Self.logger.error("device log settings not read: \(String(describing: error), privacy: .public)")
+            Self.logger.error("device log settings not read: \(Self.logSummary(of: error), privacy: .public)")
             return
         }
         guard ticket > reloadApplied else { return }
@@ -304,7 +304,7 @@ public actor DeviceEventRecorder {
         do {
             cached = try await sink.devices(includingRemoved: false)
         } catch {
-            Self.logger.error("device cache not read: \(String(describing: error), privacy: .public)")
+            Self.logger.error("device cache not read: \(Self.logSummary(of: error), privacy: .public)")
             return 0
         }
         let now = await clock.now
@@ -325,6 +325,13 @@ public actor DeviceEventRecorder {
             count += 1
         }
         return count
+    }
+
+    /// What a log line says about a failure: the error's type and code only. An error's description can carry
+    /// data (`FlowStoreError.invalidStoredValue` prints the stored value, a database error its SQL), and logs carry
+    /// no table names, ids or values.
+    static func logSummary(of error: any Error) -> String {
+        "\(type(of: error)) code=\((error as NSError).code)"
     }
 
     public func stats() -> DeviceEventRecorderStats {
@@ -410,7 +417,7 @@ public actor DeviceEventRecorder {
         case let .success(states):
             logged = states
         case let .failure(error):
-            Self.logger.error("device log catch-up not read: \(String(describing: error), privacy: .public)")
+            Self.logger.error("device log catch-up not read: \(Self.logSummary(of: error), privacy: .public)")
             return
         }
         guard enabled else {
@@ -450,20 +457,20 @@ public actor DeviceEventRecorder {
         if !devices.isEmpty {
             let result = await Task { try await sink.upsertDevices(devices) }.result
             if case let .failure(error) = result {
-                Self.logger.error("device cache not written: \(String(describing: error), privacy: .public)")
+                Self.logger.error("device cache not written: \(Self.logSummary(of: error), privacy: .public)")
             }
         }
         for (id, change) in reachability.sorted(by: { $0.key < $1.key }) {
             let result = await Task { try await sink.setReachable(id, reachable: change.reachable, at: change.at) }
                 .result
             if case let .failure(error) = result {
-                Self.logger.error("device reachability not cached: \(String(describing: error), privacy: .public)")
+                Self.logger.error("device reachability not cached: \(Self.logSummary(of: error), privacy: .public)")
             }
         }
         for (id, date) in removals.sorted(by: { $0.key < $1.key }) {
             let result = await Task { try await sink.markRemoved(id, at: date) }.result
             if case let .failure(error) = result {
-                Self.logger.error("device removal not cached: \(String(describing: error), privacy: .public)")
+                Self.logger.error("device removal not cached: \(Self.logSummary(of: error), privacy: .public)")
             }
         }
         guard !batch.isEmpty else { return }
@@ -474,7 +481,7 @@ public actor DeviceEventRecorder {
         case let .failure(error):
             dropped += batch.count
             let count = batch.count
-            let reason = String(describing: error)
+            let reason = Self.logSummary(of: error)
             Self.logger.error("device log rows dropped=\(count, privacy: .public): \(reason, privacy: .public)")
         }
     }
