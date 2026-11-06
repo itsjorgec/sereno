@@ -234,19 +234,103 @@ struct DevicePickerNewKeysTests {
         #expect(!model.otherExpanded && model.highlight.current == DevicePickerKeys.otherHeaderID)
     }
 
-    @Test("While a search holds the group open, ← on its header moves the caret")
+    @Test("While a search holds the group open its header is no stop: the first match is the first target")
     func searchHoldsOpen() throws {
         let model = model()
         model.setQuery("Aqara")
         let listing = model.listing
         let section = try #require(listing.sections.first { $0.kind == .otherAccessories })
         #expect(section.isOpen)
-        #expect(model.highlight.current == DevicePickerKeys.otherHeaderID, "the search's first target")
+        let first = try #require(model.highlight.current)
+        #expect(first.hasPrefix("other|"), "the search's first target is its first matching row, not the header")
+        #expect(!DevicePickerKeys.targets(listing, searching: true).contains(DevicePickerKeys.otherHeaderID))
+        model.move(by: -1)
+        #expect(model.highlight.current == first, "↑ skips the header: nothing above the first match")
         model.move(by: 1)
-        #expect(model.highlight.current?.hasPrefix("other|") == true)
-        #expect(model.horizontal(-1) == .toHeader, "← on a row inside still goes to the header")
-        model.performHorizontal(-1)
+        #expect(model.highlight.current == first, "↓ has nowhere else to go either")
+        model.hover(DevicePickerKeys.otherHeaderID)
+        #expect(model.highlight.current == first, "the pointer cannot put the highlight on a header that is no stop")
+    }
+
+    @Test("Typing a search that matches only Other accessories, then ↩, chooses the first match and closes")
+    func returnAfterOtherOnlySearch() {
+        let model = model()
+        model.start(selection: [])
+        model.setQuery("Aqara")
+        let result = DevicePickerKeys.submit(
+            model.highlight.current, in: model.listing, selection: [], allowsMultiple: false
+        )
+        #expect(result.selection == [PickerHome.hub.id.rawValue] && result.dismiss)
+        #expect(!model.otherExpanded)
+    }
+
+    @Test("Without a search the header stays a stop after the last room")
+    func headerStopWithoutSearch() {
+        let model = model()
+        model.start(selection: [])
+        let targets = DevicePickerKeys.targets(model.listing, searching: false)
+        #expect(targets.last == DevicePickerKeys.otherHeaderID)
+        model.hover(DevicePickerKeys.otherHeaderID)
+        #expect(model.highlight.current == DevicePickerKeys.otherHeaderID)
+    }
+
+    @Test("← on a row inside the open group goes to the header only when the arrow keys put the highlight there")
+    func leftToHeaderNeedsKeyboard() throws {
+        let model = model()
+        model.setOtherExpanded(true)
+        let inside = try #require(DevicePickerKeys.targets(model.listing).first { $0.hasPrefix("other|") })
+        model.hover(inside)
+        #expect(model.horizontal(-1) == nil, "the pointer rests on the row: ← moves the caret")
+        #expect(!model.performHorizontal(-1) && model.highlight.current == inside)
+        while model.highlight.current != DevicePickerKeys.otherHeaderID {
+            model.move(by: -1)
+        }
+        model.move(by: 1)
+        #expect(model.highlight.current == inside && model.highlight.source == .keyboard)
+        #expect(model.horizontal(-1) == .toHeader, "reached with ↓: ← goes to the header")
+        model.highlight.typed()
+        #expect(model.highlight.current == inside && model.horizontal(-1) == nil, "typing hands ← back to the caret")
+    }
+
+    @Test("After typing, rows moving under a still pointer do not take the highlight; a pointer move does")
+    func stillPointerAfterTyping() throws {
+        let model = LargeHome.model()
+        model.start(selection: [])
+        let still = CGPoint(x: 100, y: 200)
+        let before = DevicePickerKeys.targets(model.listing)
+        model.hover(before[3], at: still)
+        #expect(model.highlight.current == before[3])
+        model.setQuery("Device 1")
+        let first = try #require(DevicePickerKeys.targets(model.listing, searching: true).first)
+        #expect(model.highlight.current == first)
+        let under = try #require(DevicePickerKeys.targets(model.listing, searching: true).dropFirst(2).first)
+        model.hover(under, at: still)
+        #expect(model.highlight.current == first, "the row slid under the pointer: ↩ still takes the first match")
+        model.hover(under, at: CGPoint(x: 101, y: 200))
+        #expect(model.highlight.current == under, "the pointer moved: it takes the highlight again")
+    }
+
+    @Test("A pointer never seen before a listing change waits for a move before it takes the highlight")
+    func unseenPointerAfterTyping() {
+        let model = LargeHome.model()
+        model.start(selection: [])
+        model.setQuery("Device 2")
+        let targets = DevicePickerKeys.targets(model.listing, searching: true)
+        model.hover(targets[2], at: CGPoint(x: 10, y: 10))
+        #expect(model.highlight.current == targets[0])
+        model.hover(targets[2], at: CGPoint(x: 10, y: 12))
+        #expect(model.highlight.current == targets[2])
+    }
+
+    @Test("While a search holds the group open, ← on a row inside moves the caret, even after the arrow keys")
+    func leftWhileSearchHoldsOpen() throws {
+        let model = model()
+        model.setQuery("Aqara")
+        model.move(by: 1)
+        let inside = try #require(model.highlight.current)
+        #expect(inside.hasPrefix("other|") && model.highlight.source == .keyboard)
         #expect(model.horizontal(-1) == nil && model.horizontal(1) == nil)
+        #expect(!model.performHorizontal(-1) && model.highlight.current == inside)
     }
 
     @Test("Closing the group with the pointer while a row inside is highlighted keeps the highlight on its header")

@@ -261,7 +261,7 @@ private struct DevicePickerList: View {
                             hot: model.highlight.flag(DevicePickerKeys.anyID),
                             isSelected: AnyDeviceChoice.isAny(selection),
                             choose: { choose(AnyDeviceChoice.value) },
-                            hover: { [model] in model.hover(DevicePickerKeys.anyID) }
+                            hover: { [model] location in model.hover(DevicePickerKeys.anyID, at: location) }
                         )
                         .equatable()
                         .id(DevicePickerKeys.anyID)
@@ -294,7 +294,7 @@ private struct DevicePickerList: View {
             row: row, live: model.liveDevice(for: row), hot: model.highlight.flag(rowID), mode: mode,
             isSelected: selection.contains(id),
             choose: { choose(id) },
-            hover: { [model] in model.hover(rowID) }
+            hover: { [model] location in model.hover(rowID, at: location) }
         )
         .equatable()
         .id(rowID)
@@ -317,7 +317,7 @@ private struct DevicePickerList: View {
         case .otherAccessories:
             DevicePickerOtherHeader(
                 section: section, hot: model.highlight.flag(DevicePickerKeys.otherHeaderID), toggle: toggleOther,
-                hover: { [model] in model.hover(DevicePickerKeys.otherHeaderID) }
+                hover: { [model] location in model.hover(DevicePickerKeys.otherHeaderID, at: location) }
             )
             .equatable()
             .id(DevicePickerKeys.otherHeaderID)

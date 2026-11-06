@@ -110,6 +110,11 @@ once it has a first release.
 
 - A Store (or Add table from CSV) that failed after creating a table, a column or the upsert index no longer breaks
   every later write to that table until a relaunch: a failed user-table write now clears GRDB's schema cache.
+- Device picker: a search that matches only "Other accessories" then ↩ chooses the first match (the header is no
+  stop while a search holds it open); ← stays with the search caret unless the arrow keys reached the row; rows
+  sliding under a resting pointer after typing no longer take the highlight.
+- A trigger's Threshold or Value no longer keeps its `{{ }}` state, or brings back a number remembered under another
+  capability (60 % as 60 °C), after the capability changes.
 - Back and Forward stand down while a Credentials sheet (add, edit, replace secret, delete) is open (D-101).
 - With HomeKit access refused, the first-launch permission sheet now shows and stays: the hub no longer replaces the
   backend's "not authorized" with "disconnected" when the refused connect throws, so the pill reads "Not authorized"

@@ -96,7 +96,8 @@ struct DevicePickerDeviceRow: View, Equatable {
     let mode: DevicePickerMode
     let isSelected: Bool
     let choose: () -> Void
-    let hover: () -> Void
+    /// The pointer is over the row, at this global location (``DevicePickerModel/hover(_:at:)``).
+    let hover: (CGPoint) -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.row == rhs.row && lhs.live === rhs.live && lhs.hot === rhs.hot && lhs.mode == rhs.mode
@@ -115,9 +116,9 @@ struct DevicePickerDeviceRow: View, Equatable {
         }
         .buttonStyle(.plain)
         .disabled(!row.isChoosable)
-        .onHover { inside in
-            if inside, row.isChoosable {
-                hover()
+        .onContinuousHover(coordinateSpace: .global) { phase in
+            if case let .active(location) = phase, row.isChoosable {
+                hover(location)
             }
         }
         .pickerRowAccessibility(label: model.spoken, isSelected: isSelected, isChoosable: row.isChoosable) {
@@ -131,7 +132,8 @@ struct DevicePickerAnyRow: View, Equatable {
     let hot: PickerHotFlag
     let isSelected: Bool
     let choose: () -> Void
-    let hover: () -> Void
+    /// The pointer is over the row, at this global location (``DevicePickerModel/hover(_:at:)``).
+    let hover: (CGPoint) -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.hot === rhs.hot && lhs.isSelected == rhs.isSelected
@@ -161,9 +163,9 @@ struct DevicePickerAnyRow: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { inside in
-            if inside {
-                hover()
+        .onContinuousHover(coordinateSpace: .global) { phase in
+            if case let .active(location) = phase {
+                hover(location)
             }
         }
         .accessibilityLabel("\(AnyDeviceChoice.title), \(DeviceFieldText.anyRowDetail)")
@@ -176,7 +178,8 @@ struct DevicePickerOtherHeader: View, Equatable {
     let section: DevicePickerSection
     let hot: PickerHotFlag
     let toggle: () -> Void
-    let hover: () -> Void
+    /// The pointer is over the row, at this global location (``DevicePickerModel/hover(_:at:)``).
+    let hover: (CGPoint) -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.section == rhs.section && lhs.hot === rhs.hot
@@ -216,9 +219,9 @@ struct DevicePickerOtherHeader: View, Equatable {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { inside in
-            if inside {
-                hover()
+        .onContinuousHover(coordinateSpace: .global) { phase in
+            if case let .active(location) = phase {
+                hover(location)
             }
         }
         .accessibilityLabel("\(section.title), \(section.count)")

@@ -69,6 +69,11 @@ final class DevicePickerModel {
     @ObservationIgnored private var boxes: [String: DevicePickerLiveDevice] = [:]
     @ObservationIgnored private var cache: (key: ListingKey, listing: DevicePickerListing)?
 
+    /// Where the pointer was last reported over a row, and whether the listing changed since it last moved
+    /// (``hover(_:at:)``).
+    @ObservationIgnored private var lastPointer: CGPoint?
+    @ObservationIgnored private var pointerHeld = false
+
     /// How many times the listing was computed (tests: never for a highlight or a reading).
     @ObservationIgnored private(set) var listingComputations = 0
     /// How many live devices a home update rewrote (tests: one changed device, one write).
@@ -165,12 +170,13 @@ final class DevicePickerModel {
         keepHighlight()
     }
 
-    /// Opens or closes "Other accessories". Closing it with the highlight inside moves the highlight to its header.
+    /// Opens or closes "Other accessories". Closing it with the highlight inside moves the highlight to its header
+    /// (not while a search holds the group open: then it stays open and the header is no stop).
     func setOtherExpanded(_ open: Bool) {
         guard open != otherExpanded else { return }
         let inside = highlight.current.map { $0.hasPrefix(Self.otherSectionPrefix) } ?? false
         otherExpanded = open
-        if !open, inside {
+        if !open, inside, !searching {
             highlight.set(DevicePickerKeys.otherHeaderID, from: .keyboard)
         } else {
             keepHighlight()
@@ -181,17 +187,39 @@ final class DevicePickerModel {
 
     /// On open: the chosen row, else the first.
     func start(selection: [String]) {
-        highlight.set(DevicePickerKeys.initial(listing, selection: selection), from: .list)
+        highlight.set(DevicePickerKeys.initial(listing, selection: selection, searching: searching), from: .list)
     }
 
-    /// The pointer entered a row (only choosable rows and the header take it).
-    func hover(_ id: String) {
+    /// The pointer is over a row (only choosable rows and the header take it; the header not while a search holds
+    /// its group open, when it is no stop). `location` is the pointer in global coordinates: after the listing
+    /// changed (a typed character, a structural update, the group opening), rows slide under a pointer that has not
+    /// moved and report it; those reports are ignored until the pointer is reported somewhere else, so ↩ after
+    /// typing takes the first match, not the row that slid under a resting pointer. A pointer first seen after the
+    /// change also waits for a move. `nil` (tests, accessibility) takes the highlight as before.
+    func hover(_ id: String, at location: CGPoint? = nil) {
+        if let location {
+            let moved = lastPointer.map { $0 != location } ?? false
+            lastPointer = location
+            if pointerHeld, !moved {
+                return
+            }
+            pointerHeld = false
+        }
+        guard DevicePickerKeys.targets(listing, searching: searching).contains(id) else { return }
         highlight.set(id, from: .pointer)
     }
 
     /// ↑ ↓.
     func move(by delta: Int) {
-        highlight.set(DevicePickerKeys.move(highlight.current, by: delta, in: listing), from: .keyboard)
+        highlight.set(
+            DevicePickerKeys.move(highlight.current, by: delta, in: listing, searching: searching), from: .keyboard
+        )
+    }
+
+    /// A search is typed (the listing's own test: surrounding spaces do not count). While it is, "Other
+    /// accessories" is held open whenever it is listed, and its header is no stop.
+    var searching: Bool {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Whether Space ticks rather than types (D-88).
@@ -205,8 +233,8 @@ final class DevicePickerModel {
     /// What ← / → would do now; `nil` leaves the key to the search field's caret.
     func horizontal(_ delta: Int) -> DevicePickerKeys.Horizontal? {
         DevicePickerKeys.horizontal(
-            delta, current: highlight.current, in: listing,
-            searching: !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            delta, current: highlight.current, in: listing, searching: searching,
+            arrowed: highlight.source == .keyboard
         )
     }
 
@@ -223,7 +251,8 @@ final class DevicePickerModel {
     }
 
     private func keepHighlight() {
-        highlight.set(DevicePickerKeys.keep(highlight.current, in: listing), from: .list)
+        pointerHeld = true
+        highlight.set(DevicePickerKeys.keep(highlight.current, in: listing, searching: searching), from: .list)
     }
 
     /// Row ids of "Other accessories" start with its section id (`DevicePickerRow.id`).
