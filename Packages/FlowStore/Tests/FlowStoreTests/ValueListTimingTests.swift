@@ -99,7 +99,7 @@ struct ValueListTimingTests {
         tableProbe("reading (2,000 numbers)", "reading"),
     ]
 
-    @Test("every list on 40,000 rows answers well under a second, cold and warm")
+    @Test("every list on 40,000 rows answers within 5 s, cold and warm (a generous bound for a loaded machine)")
     func timings() async throws {
         let prints = ProcessInfo.processInfo.environment["VALUE_LIST_PROBE_PRINT"] != nil
         let root = FileManager.default.temporaryDirectory

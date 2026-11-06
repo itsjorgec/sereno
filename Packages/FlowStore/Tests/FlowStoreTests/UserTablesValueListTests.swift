@@ -134,7 +134,7 @@ struct UserTablesValueListTests {
         seenAt.indices.filter { days.contains(localDay(seenAt[$0])) }.map { Int64($0 + 1) }
     }
 
-    @Test("dates match by local day; a key that is not a day is refused")
+    @Test("dates match by local day; a key that is not a day is text the column holds, compared as written")
     func dates() async throws {
         let tables = try await makeReadings()
         let last = Self.localDay(Self.seenAt[2])
@@ -143,10 +143,10 @@ struct UserTablesValueListTests {
         #expect(try await ids(tables, [list(.isAnyOf, "seen_at", [first, nil])]) == Self.rows(on: [first]) + [5, 6])
         let others = Self.rows(on: Set(Self.seenAt.map(Self.localDay)).subtracting([last]))
         #expect(try await ids(tables, [list(.isNoneOf, "seen_at", [last])]) == others + [5, 6])
-        for bad in ["2026-9-30", "yesterday", "2026-02-30"] {
-            await #expect(throws: RowQueryError.self, "\(bad)") {
-                try await ids(tables, [list(.isAnyOf, "seen_at", [bad])])
-            }
+        // No row holds these as text, so "any of" selects none and "none of" keeps every row (review F, finding 9).
+        for text in ["2026-9-30", "yesterday", "2026-02-30"] {
+            #expect(try await ids(tables, [list(.isAnyOf, "seen_at", [text])]).isEmpty, "\(text)")
+            #expect(try await ids(tables, [list(.isNoneOf, "seen_at", [text])]) == [1, 2, 3, 4, 5, 6], "\(text)")
         }
     }
 

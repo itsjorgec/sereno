@@ -364,7 +364,10 @@ extension UserTables {
         let term = query.search.trimmingCharacters(in: .whitespaces)
         if !term.isEmpty {
             conditions.append(SQL(
-                sql: "(instr(lower(data), ?) > 0 OR instr(created_at, ?) > 0 OR CAST(id AS TEXT) = ?)",
+                // Unicode case folding on both sides (`sereno_lower` is Swift's `lowercased()`), as the in-memory
+                // tables search: SQLite's `lower` folds ASCII only, so "É" found nothing even in "É".
+                sql: "(instr(\(RowListSQL.Functions.lower)(data), ?) > 0 OR instr(created_at, ?) > 0"
+                    + " OR CAST(id AS TEXT) = ?)",
                 arguments: [term.lowercased(), term, term]
             ))
         }
@@ -474,11 +477,14 @@ extension UserTables {
 public enum QueryArgument: Sendable, Hashable {
     case text(String)
     case number(Double)
+    /// An integer bound as an INTEGER: exact past 2^53, where a `Double` would round.
+    case integer(Int64)
 
     var databaseValue: DatabaseValue {
         switch self {
         case let .text(text): text.databaseValue
         case let .number(number): number.databaseValue
+        case let .integer(integer): integer.databaseValue
         }
     }
 }

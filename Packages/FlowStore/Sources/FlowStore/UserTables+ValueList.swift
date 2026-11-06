@@ -131,14 +131,6 @@ public enum RowListSQL {
     public enum DateBound: Sendable, Hashable {
         case day(String)
         case instant(String)
-
-        /// The text the two ends of "between" are ordered by.
-        var sortKey: String {
-            switch self {
-            case let .day(key): key
-            case let .instant(text): text
-            }
-        }
     }
 
     public static func dateBound(_ text: String, column: String) throws -> DateBound {
@@ -152,11 +144,29 @@ public enum RowListSQL {
         return .instant(stamp)
     }
 
-    /// The two ends of a "between" on a date column, earlier first.
-    public static func dateBounds(_ filter: RowFilter, column: String) throws -> (DateBound, DateBound) {
+    /// The two ends of a "between" on a date column, earlier first. The ends stay in the order typed unless the
+    /// first lies wholly after the second, judged by what each end covers: a bare date is its whole local day in
+    /// `timeZone` (the zone SQLite's `'localtime'` uses in the app), a timestamp one instant. So "between
+    /// 2026-11-06T10:00Z and 2026-11-06" is 10:00 to the end of that day, and the two ends given the other way
+    /// round are the start of that day to 10:00; two days or two instants are ordered as before.
+    public static func dateBounds(
+        _ filter: RowFilter, column: String, timeZone: TimeZone = .current
+    ) throws -> (DateBound, DateBound) {
         let first = try dateBound(filter.value, column: column)
         let second = try dateBound(filter.secondValue, column: column)
-        return first.sortKey <= second.sortKey ? (first, second) : (second, first)
+        /// The local day of an instant end (stored text, so it always reads back).
+        func day(_ stamp: String) -> String {
+            StoreTimestamp.date(from: stamp).map { dayKey(of: $0, timeZone: timeZone) } ?? stamp
+        }
+        let reversed = switch (first, second) {
+        case let (.day(start), .day(end)): start > end
+        case let (.instant(start), .instant(end)): start > end
+        // A day starts after an instant only when the instant's own local day is earlier.
+        case let (.day(start), .instant(end)): day(end) < start
+        // An instant lies after a day only when its own local day is later.
+        case let (.instant(start), .day(end)): day(start) > end
+        }
+        return reversed ? (second, first) : (first, second)
     }
 
     /// "before", "after" and "between" on a date column. A bare date is a whole local day, by the same two
@@ -233,8 +243,14 @@ public enum RowListSQL {
     private static func argument(_ key: String, type: ColumnType, column: String) throws -> QueryArgument {
         switch type {
         case .number:
-            // A number column can hold text a key reads back as written (a stray string in a REAL column).
-            if let number = Double(key.trimmingCharacters(in: .whitespaces)), number.isFinite {
+            // An integer key binds as an integer, so one past 2^53 selects its own row and not its rounded
+            // neighbour; a number column can also hold text a key reads back as written (a stray string in a REAL
+            // column).
+            let trimmed = key.trimmingCharacters(in: .whitespaces)
+            if let integer = Int64(trimmed) {
+                return .integer(integer)
+            }
+            if let number = Double(trimmed), number.isFinite {
                 return .number(number)
             }
             return .text(key)
@@ -245,9 +261,8 @@ public enum RowListSQL {
             default: throw RowQueryError.invalidValue(column: column, value: key, expected: "true or false")
             }
         case .datetime:
-            guard isDayKey(key) else {
-                throw RowQueryError.invalidValue(column: column, value: key, expected: "a day (2026-09-30)")
-            }
+            // A day key, or text the column holds that is not a date: the list shows that as written
+            // (`dayListKeySQL`), and the condition compares the same key, so ticking it selects its rows.
             return .text(key)
         case .text, .json:
             return .text(key)
@@ -262,6 +277,27 @@ public enum RowListSQL {
             return String(Int64(number))
         }
         return "\(number)"
+    }
+
+    /// The list key of an integer: as `numberKey` when a `Double` holds it exactly (so `12` and `12.0` are one
+    /// entry), otherwise its exact digits (`9007199254740993`, which a `Double` would round).
+    public static func integerKey(_ integer: Int64) -> String {
+        let number = Double(integer)
+        guard number.rounded() == number, number.magnitude < 0x1p63, Int64(number) == integer else {
+            return String(integer)
+        }
+        return numberKey(number)
+    }
+
+    /// The list key of text in a number column: an integer or a number as their keys, anything else as written.
+    public static func numberKey(text: String) -> String {
+        if let integer = Int64(text) {
+            return integerKey(integer)
+        }
+        if let number = Double(text), number.isFinite {
+            return numberKey(number)
+        }
+        return text
     }
 
     /// `yyyy-MM-dd`, a real calendar day.
@@ -330,13 +366,12 @@ public enum RowListSQL {
             return numberKey(number)
         case let .string(text):
             guard !text.isEmpty else { return nil }
-            if type == .number, let number = Double(text), number.isFinite {
-                return numberKey(number)
-            }
-            return text
+            return type == .number ? numberKey(text: text) : text
         case .array, .object:
-            let data = try? JSONEncoder().encode(value)
-            return data.flatMap { String(data: $0, encoding: .utf8) }
+            // Only query mode's path decodes a JSON-looking cell (the Device events value and previous columns,
+            // which hold `JSONValue.description`, PRD §9.1). That text is the stored text again, byte for byte: keys
+            // sorted, nothing escaped that the store does not escape. A re-encoding by `JSONEncoder` was not.
+            return value.description
         }
     }
 
@@ -359,10 +394,13 @@ public enum RowListSQL {
         case .boolean:
             "CASE WHEN \(expression) IS NULL OR \(expression) = '' THEN NULL"
                 + " WHEN \(expression) THEN 'true' ELSE 'false' END"
+        // Numbers list as their keys, computed by the same Swift as every other key (`numberKey`): the value search
+        // then reads the label the menu shows ("12", "1e+16"), and an integer past 2^53 keeps its digits.
+        case .number: "\(Functions.numberKey)(NULLIF(\(expression), ''))"
         default: "NULLIF(\(expression), '')"
         }
         var sql = "SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total, SUM(COUNT(*)) OVER () AS rows"
-            + " FROM (SELECT \(key) AS k \(source.sql)) GROUP BY k"
+            + " FROM (SELECT \(key) AS k, \(expression) AS v \(source.sql)) GROUP BY k"
         var arguments = source.arguments
         // ASCII-only folding, as SQLite's `lower` (and the in-memory lists): "É" stays "É" on both sides.
         let term = asciiLowercased(valueSearch.trimmingCharacters(in: .whitespaces))
@@ -379,7 +417,9 @@ public enum RowListSQL {
         let order = switch type {
         case .text, .json: "k IS NULL, lower(k), k"
         case .datetime: "k IS NULL, k DESC"
-        case .number, .boolean: "k IS NULL, k"
+        // A number's key is text; its group's value orders it (numbers before stray text, as SQLite orders).
+        case .number: "k IS NULL, MIN(v), k"
+        case .boolean: "k IS NULL, k"
         }
         sql += " ORDER BY \(order) LIMIT \(min(max(1, limit), maxValues))"
         return (sql, arguments)
@@ -394,6 +434,43 @@ public enum RowListSQL {
         return DistinctValues(
             values: values, distinctCount: rows.first?[2].intValue ?? 0, rowCount: rows.first?[3].intValue ?? 0
         )
+    }
+
+    /// The SQL functions FlowStore registers on every connection it opens (`AppDatabase.makeConfiguration`). Both
+    /// are pure Swift over one value, so SQL and Swift cannot disagree; a user's query may call them too (they read
+    /// nothing and write nothing).
+    public enum Functions {
+        /// `sereno_number_key(x)`: a number column's list key (`RowListSQL.numberKey`, `integerKey`), NULL for NULL.
+        public static let numberKey = "sereno_number_key"
+        /// `sereno_lower(x)`: Swift's `lowercased()` of text (Unicode, as the in-memory tables' quick search folds);
+        /// NULL for anything that is not text, so callers cast to TEXT first. The quick search uses it; SQLite's own
+        /// `lower` folds ASCII only.
+        public static let lower = "sereno_lower"
+
+        static let all: [DatabaseFunction] = [
+            DatabaseFunction(numberKey, argumentCount: 1, pure: true) { values in
+                switch values[0].storage {
+                case .null: nil
+                case let .int64(integer): RowListSQL.integerKey(integer)
+                case let .double(number): RowListSQL.numberKey(number)
+                case let .string(text): RowListSQL.numberKey(text: text)
+                case let .blob(data): RowListSQL.numberKey(text: data.base64EncodedString())
+                }
+            },
+            DatabaseFunction(lower, argumentCount: 1, pure: true) { values in
+                switch values[0].storage {
+                case let .string(text): text.lowercased()
+                default: nil
+                }
+            },
+        ]
+
+        /// Adds every function to `db` (a connection being opened).
+        static func register(in db: Database) {
+            for function in all {
+                db.add(function: function)
+            }
+        }
     }
 
     /// What the checklist calls the empty entry; the value search finds it by this label.
