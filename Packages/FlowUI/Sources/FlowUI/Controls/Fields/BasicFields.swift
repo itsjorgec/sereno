@@ -81,7 +81,7 @@ public struct NumberFieldControl: View {
                     text: $text, prompt: placeholder, accessibilityName: label, alignment: .trailing,
                     severity: message?.severity
                 )
-                .frame(width: 76)
+                .frame(width: DesignTokens.Metrics.ValueControls.numberFieldWidth)
                 if let unit {
                     Text(unit)
                         .font(DesignTokens.Typography.subtitle)

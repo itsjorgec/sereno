@@ -45,14 +45,22 @@ struct NumberPairControl: View {
     let range: NumberRange?
     @Binding var value: JSONValue?
 
+    /// Side `index` (0 low, 1 high) of a stored pair, `nil` when absent or not a number.
+    nonisolated static func side(_ index: Int, of value: JSONValue?) -> Double? {
+        value?.arrayValue.flatMap { $0.count == 2 ? $0[index].doubleValue : nil }
+    }
+
+    /// `value` with side `index` set to `number`; an empty side is `null`, both empty removes the value.
+    nonisolated static func setting(_ index: Int, to number: Double?, in value: JSONValue?) -> JSONValue? {
+        var pair = value?.arrayValue.flatMap { $0.count == 2 ? $0 : nil } ?? [.null, .null]
+        pair[index] = number.map(JSONValue.number) ?? .null
+        return pair.allSatisfy(\.isNull) ? nil : .array(pair)
+    }
+
     private func side(_ index: Int) -> Binding<Double?> {
         Binding(
-            get: { value?.arrayValue.flatMap { $0.count == 2 ? $0[index].doubleValue : nil } },
-            set: { number in
-                var pair = value?.arrayValue.flatMap { $0.count == 2 ? $0 : nil } ?? [.null, .null]
-                pair[index] = number.map(JSONValue.number) ?? .null
-                value = pair.allSatisfy(\.isNull) ? nil : .array(pair)
-            }
+            get: { Self.side(index, of: value) },
+            set: { value = Self.setting(index, to: $0, in: value) }
         )
     }
 

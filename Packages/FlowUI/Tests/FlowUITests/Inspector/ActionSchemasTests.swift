@@ -153,12 +153,12 @@ struct ActionSchemasTests {
         #expect(try field(.schedule, "days_of_week").listOptions.count == 7)
     }
 
-    @Test("only JSON, rules and multi-line templates stack their label (D-15)")
+    @Test("only JSON, rules, multi-line templates and Set to stack their label (D-15, D-91)")
     func stackedRows() {
         for type in ActionType.allCases {
             for field in ActionSchemas.fields(for: type) {
-                let expected = field.kind == .json || field
-                    .kind == .rules || (field.kind == .template && field.isMultiline)
+                let expected = field.kind == .json || field.kind == .rules || field.kind == .capabilityValue
+                    || (field.kind == .template && field.isMultiline)
                 #expect(field.isStacked == expected, "\(type.rawValue).\(field.key)")
             }
         }

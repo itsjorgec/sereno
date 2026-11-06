@@ -1,24 +1,41 @@
-// CapabilityValueField — the Device Action `value` control chosen by the selected capability's `valueKind` (D-47,
-// task 7b.4): boolean → switch, number → number field with unit and range, enumeration → popup of names, object
-// (HSB) → H/S/B number fields, event/any → text. A `{{ }}` value or an unknown capability falls back to the
-// template editor; "Use a template" / "Use a value" switch between them. The JSON written is what
-// `DeviceActionConfig.value` and the executor expect (a bool, a number, a string or `{ h, s, b }`).
+// CapabilityValueField — the Device Action's "Set to" row (D-91, `mockups/06-flow-device-config.html` `value`),
+// chosen by the capability's kind of value (D-47): segments in the capability's words for on/off and two or three
+// states, a slider with a number field, the unit and the device's current value marked for a number, a swatch with
+// a hue strip and H/S/B fields for a colour, a popup for a longer list, a text field for anything else. The `{{ }}`
+// button at the end of the row swaps the control for the template editor and back without losing the stored
+// value; under a template the row says what it must produce and what it gives with the last event. The JSON
+// written is what `DeviceActionConfig.value` and the executor expect (a bool, a number, a string or `{ h, s, b }`).
 
 import DeviceKit
 import FlowEngine
 import SwiftUI
 
-/// The pure part of ``CapabilityValueField``: which editor a value gets and what each editor writes. UIKit-free.
+/// The pure part of ``CapabilityValueField``: which control a value gets, what each writes, the lines under the
+/// row and the checks in product words. UIKit-free.
 public enum CapabilityValueModel {
+    /// One segment or popup entry: the value it stores and the capability's word for it.
+    public struct Choice: Sendable, Hashable, Identifiable {
+        public var value: JSONValue
+        public var title: String
+        public var id: String {
+            InspectorFieldCoding.literalText(value)
+        }
+
+        public init(value: JSONValue, title: String) {
+            self.value = value
+            self.title = title
+        }
+    }
+
     /// The control the value is edited with.
     public enum Editor: Sendable, Hashable {
-        /// An accent switch; `on` / `off` are the capability's words ("On" / "Off").
-        case toggle(on: String, off: String)
-        /// A number field with the capability's unit and range.
-        case number(unit: String?, range: NumberRange?)
-        /// A popup over the allowed values, titled by name.
-        case choice([FieldKind.Option])
-        /// Hue, saturation and brightness fields (`{ "h", "s", "b" }`).
+        /// Two or three segments in the capability's words (On / Off, Secured / Unsecured, Open / Closed).
+        case segments([Choice])
+        /// A number field with the unit; with a `track`, a slider beside it. `range` is what is accepted.
+        case number(unit: String?, range: NumberRange?, track: ClosedRange<Double>?)
+        /// A popup over more than three values, titled by name.
+        case choice([Choice])
+        /// A swatch, a hue strip, and hue, saturation and brightness fields (`{ "h", "s", "b" }`).
         case color
         /// A typed-literal text field (events and vendor characteristics).
         case text
@@ -29,6 +46,11 @@ public enum CapabilityValueModel {
     /// The H/S/B components and their ranges.
     public static let hueRange = NumberRange(minimum: 0, maximum: 360)
     public static let percentRange = NumberRange(minimum: 0, maximum: 100)
+    static let hueTrack: ClosedRange<Double> = 0 ... 360
+    static let percentTrack: ClosedRange<Double> = 0 ... 100
+    /// The colour-temperature slider's span: the model knows no limits (DeviceKit `valueKind` has none), so the
+    /// slider runs as on the device page (`CapabilityRow.sliderRange`) and the number field accepts the rest.
+    static let colorTemperatureTrack: ClosedRange<Double> = 2000 ... 6500
 
     /// The capability of a config's `capability` string, `nil` when absent or unknown.
     public static func capability(in config: [String: JSONValue]) -> Capability? {
@@ -41,7 +63,7 @@ public enum CapabilityValueModel {
     }
 
     /// The editor for `value` of `capability`: the template editor when the value is a template, the capability is
-    /// unknown or `prefersTemplate` (the user chose "Use a template"); otherwise by `valueKind`.
+    /// unknown or `prefersTemplate` (the `{{ }}` button is on); otherwise by `valueKind`.
     public static func editor(for capability: Capability?, value: JSONValue?, prefersTemplate: Bool = false) -> Editor {
         guard let capability, !prefersTemplate, !isTemplate(value) else { return .template }
         return valueEditor(for: capability)
@@ -51,16 +73,14 @@ public enum CapabilityValueModel {
     public static func valueEditor(for capability: Capability) -> Editor {
         switch capability.valueKind {
         case .boolean:
-            .toggle(
-                on: DeviceValueFormatter.format(.bool(true), for: capability),
-                off: DeviceValueFormatter.format(.bool(false), for: capability)
-            )
+            .segments([true, false].map { Choice(value: .bool($0), title: word(.bool($0), capability)) })
         case let .number(unit, min, max):
-            .number(unit: unit, range: range(for: capability, min: min, max: max))
+            .number(
+                unit: unit, range: range(for: capability, min: min, max: max),
+                track: track(for: capability, unit: unit, min: min, max: max)
+            )
         case let .enumeration(values):
-            .choice(writableValues(of: capability, values).map { value in
-                FieldKind.Option(value: value, title: DeviceValueFormatter.format(.string(value), for: capability))
-            })
+            choices(writableValues(of: capability, values), capability)
         case .object:
             .color
         case .event, .any:
@@ -68,7 +88,17 @@ public enum CapabilityValueModel {
         }
     }
 
-    /// The range shown and checked: the `valueKind` bounds, at least 0 for percentages and Kelvin.
+    private static func choices(_ values: [String], _ capability: Capability) -> Editor {
+        let choices = values.map { Choice(value: .string($0), title: word(.string($0), capability)) }
+        return choices.count <= 3 ? .segments(choices) : .choice(choices)
+    }
+
+    /// The capability's word for `value` ("On", "Secured", "Open").
+    static func word(_ value: JSONValue, _ capability: Capability) -> String {
+        DeviceValueFormatter.format(value, for: capability)
+    }
+
+    /// The range accepted: the `valueKind` bounds, at least 0 for Kelvin.
     static func range(for capability: Capability, min: Double?, max: Double?) -> NumberRange? {
         if min != nil || max != nil {
             return NumberRange(minimum: min, maximum: max)
@@ -79,46 +109,246 @@ public enum CapabilityValueModel {
         return nil
     }
 
+    /// The slider's span: the `valueKind` bounds; 2000 to 6500 K for colour temperature and 0 to 100 for a
+    /// percentage the model gives no bounds (humidity, battery), as the mockup draws them; none otherwise
+    /// (temperature, CO₂, light level have no sensible span, so they get the number field only).
+    static func track(for capability: Capability, unit: String?, min: Double?, max: Double?) -> ClosedRange<Double>? {
+        if let min, let max, min < max {
+            return min ... max
+        }
+        if capability == .colorTemperature {
+            return colorTemperatureTrack
+        }
+        return unit == "%" ? percentTrack : nil
+    }
+
     /// Lock writes `secured` / `unsecured` only; `jammed` and `unknown` are states, not commands (as the Devices
     /// panel, D-31).
     static func writableValues(of capability: Capability, _ values: [String]) -> [String] {
         capability == .lock ? values.filter { $0 == "secured" || $0 == "unsecured" } : values
     }
 
-    /// Whether "Use a value" is offered: only when the capability is known.
+    /// The states a capability reports but a Flow cannot set (a lock's Jammed and Unknown).
+    static func reportOnlyValues(of capability: Capability) -> [String] {
+        guard case let .enumeration(values) = capability.valueKind else { return [] }
+        let writable = writableValues(of: capability, values)
+        return values.filter { !writable.contains($0) }
+    }
+
+    /// Whether the `{{ }}` button can bring a control back: only when the capability is known.
     public static func offersValueControl(for capability: Capability?) -> Bool {
         capability != nil
     }
 
-    /// The value written when the user leaves the template editor for `editor`: on, the low end of the range, the
+    /// The value written when the template editor is left with nothing usable: on, the low end of the range, the
     /// first option, white; `nil` (remove the key) for a number without a range and for text.
     public static func startingValue(for editor: Editor) -> JSONValue? {
         switch editor {
-        case .toggle: .bool(true)
-        case let .number(_, range): range?.minimum.map(JSONValue.number)
-        case let .choice(options): options.first.map { .string($0.value) }
+        case let .segments(choices), let .choice(choices): choices.first?.value
+        case let .number(_, range, _): range?.minimum.map(JSONValue.number)
         case .color: color(hue: 0, saturation: 0, brightness: 100)
         case .text, .template: nil
         }
     }
 
-    /// The line under the row for `editor`: the range with its unit, the HSB ranges, or what a template accepts.
-    public static func help(for editor: Editor) -> String? {
+    /// The value after the `{{ }}` button brings the control back: what is stored when it is a value the
+    /// capability accepts, else the value the row held before the template, else the starting value. The stored
+    /// value is never lost by switching to a template and straight back.
+    public static func leavingTemplate(
+        current: JSONValue?, remembered: JSONValue?, capability: Capability
+    ) -> JSONValue? {
+        if let current, !isTemplate(current), capability.validate(current) {
+            return current
+        }
+        if let remembered, !isTemplate(remembered), capability.validate(remembered) {
+            return remembered
+        }
+        return startingValue(for: valueEditor(for: capability))
+    }
+
+    // MARK: - Lines under the row
+
+    /// The help line under a control: the range with its unit (and what the mark is), the colour-temperature
+    /// span, the HSB ranges, the states that cannot be set, or what text accepts. `nil` for the template editor,
+    /// whose line is ``templateLine(capability:text:samples:)``.
+    public static func help(for editor: Editor, capability: Capability?, hasMark: Bool = false) -> String? {
         switch editor {
-        case let .number(unit, range): range?.text(unit: unit).map { $0 + "." }
-        case .color: "Hue 0–360°, saturation and brightness 0–100%."
-        case .text: "A value such as true, 50 or \"pressed\"."
-        case .template: "A {{ reference }}, or a value such as true, 50 or \"open\"."
-        case .toggle, .choice: nil
+        case let .number(unit, range, track):
+            if capability == .colorTemperature {
+                return "Lower is warmer. The slider runs from 2000 to 6500 K, as on the device page; other "
+                    + "numbers can be typed."
+            }
+            let text = (range ?? track.map { NumberRange(minimum: $0.lowerBound, maximum: $0.upperBound) })?
+                .text(unit: unit).map { $0 + "." }
+            guard hasMark, track != nil else { return text }
+            return (text.map { $0 + " " } ?? "") + "The mark on the track is where the device is now."
+        case .color:
+            return "Hue 0 to 360°, saturation and brightness 0 to 100%."
+        case .segments, .choice:
+            guard let capability else { return nil }
+            let others = reportOnlyValues(of: capability).map { word(.string($0), capability) }
+            guard !others.isEmpty else { return nil }
+            let noun = capability.displayName.lowercased()
+            return list(others, joiner: "and") + " are things a \(noun) reports. They cannot be set."
+        case .text:
+            return "A value such as true, 50 or \"pressed\"."
+        case .template:
+            return nil
+        }
+    }
+
+    /// "A or B", "A, B or C".
+    static func list(_ words: [String], joiner: String) -> String {
+        guard words.count > 1, let last = words.last else { return words.first ?? "" }
+        return words.dropLast().joined(separator: ", ") + " \(joiner) " + last
+    }
+
+    /// The line under a template: what it must produce, then what it gives with the last event when every
+    /// reference it uses has a sample.
+    public struct TemplateLine: Sendable, Hashable {
+        /// "Must produce a number from 0 to 100."
+        public var requirement: String
+        /// The value with the last event, as it is written ("60", "true", "\"open\"").
+        public var result: String?
+        /// ", which is On", or why the value does not fit; `nil` when nothing needs adding.
+        public var remark: String?
+
+        /// The whole line as one sentence (VoiceOver and tests).
+        public var text: String {
+            guard let result else { return requirement }
+            return requirement + " With the last event it gives " + result + (remark ?? "") + "."
+        }
+    }
+
+    /// The line under the template editor for `capability`; `text` is the template as typed, `samples` the
+    /// last run's values (``TemplateContext/samples``).
+    public static func templateLine(capability: Capability?, text: String, samples: [String: JSONValue])
+        -> TemplateLine
+    {
+        let requirement = requirement(for: capability)
+        guard let rendered = lastEventResult(text, samples: samples) else {
+            return TemplateLine(requirement: requirement)
+        }
+        let shown = InspectorFieldCoding.literalText(rendered)
+        guard let capability else { return TemplateLine(requirement: requirement, result: shown) }
+        guard capability.validate(rendered) else {
+            return TemplateLine(
+                requirement: requirement, result: shown,
+                remark: ", which \(capability.displayName) does not accept"
+            )
+        }
+        switch capability.valueKind {
+        case .boolean, .enumeration:
+            return TemplateLine(
+                requirement: requirement, result: shown, remark: ", which is " + word(rendered, capability)
+            )
+        default:
+            return TemplateLine(requirement: requirement, result: shown)
+        }
+    }
+
+    /// What the template has to produce for the executor to accept it (`Capability.validate`).
+    static func requirement(for capability: Capability?) -> String {
+        guard let capability else { return "A {{ reference }}, or a value such as true, 50 or \"open\"." }
+        switch capability.valueKind {
+        case .boolean:
+            return "Must produce true or false."
+        case let .number(_, min, max):
+            switch (
+                range(for: capability, min: min, max: max)?.minimum,
+                range(for: capability, min: min, max: max)?
+                    .maximum
+            ) {
+            case let (low?, high?):
+                return "Must produce a number from \(NumberRange.number(low)) to \(NumberRange.number(high))."
+            case let (low?, nil): return "Must produce a number of \(NumberRange.number(low)) or more."
+            case let (nil, high?): return "Must produce a number of \(NumberRange.number(high)) or less."
+            case (nil, nil): return "Must produce a number."
+            }
+        case let .enumeration(values):
+            let quoted = writableValues(of: capability, values).map { "\"\($0)\"" }
+            return "Must produce " + (quoted.count > 2 ? "one of " : "") + list(quoted, joiner: "or") + "."
+        case .object:
+            return "Must produce a color such as {\"h\": 210, \"s\": 60, \"b\": 100}."
+        case .event, .any:
+            return "A {{ reference }}, or a value such as true, 50 or \"open\"."
+        }
+    }
+
+    /// The template rendered with the last run's values; `nil` when it is not a template, refers to a value the
+    /// last run does not have (the engine would render it as `null`), or names a credential (never shown, ADR 0019).
+    static func lastEventResult(_ text: String, samples: [String: JSONValue]) -> JSONValue? {
+        guard Template.containsExpression(text), let program = try? Template.parse(text) else { return nil }
+        for reference in Template.references(in: program) {
+            guard reference.root != "credentials", let sample = samples[reference.root], !sample.isNull,
+                  TemplateContext.walk(sample, reference.path) != nil
+            else { return nil }
+        }
+        guard let rendered = try? Template.render(program, context: samples), !rendered.isNull else { return nil }
+        return rendered
+    }
+
+    // MARK: - Checks in product words
+
+    /// What is wrong with a stored literal for `editor`, `nil` when it fits (a missing value is the engine's
+    /// "Set to is required."). A number outside its range says so here, once, under the whole row.
+    public static func problem(_ value: JSONValue?, editor: Editor, capability: Capability?) -> String? {
+        guard let value, !value.isNull else { return nil }
+        switch editor {
+        case let .segments(choices):
+            guard !choices.contains(where: { $0.value == value }) else { return nil }
+            let options = list(choices.map(\.title), joiner: "or")
+            if let capability, let state = value.stringValue, reportOnlyValues(of: capability).contains(state) {
+                return "\(word(value, capability)) cannot be set. Choose \(options)."
+            }
+            return "\u{201C}\(InspectorFieldCoding.literalText(value))\u{201D} is not \(options). Choose one."
+        case let .number(unit, range, _):
+            guard let number = value.doubleValue else {
+                return "\u{201C}\(InspectorFieldCoding.literalText(value))\u{201D} is not a number. Enter one."
+            }
+            return range?.problem(for: number, unit: unit)
+        case .color:
+            return colorProblem(value)
+        case .choice, .text, .template:
+            // The popup words a value that is not an option itself; text and templates take anything.
+            return nil
+        }
+    }
+
+    /// A colour that is not `{ h, s, b }`, or a component outside its range.
+    static func colorProblem(_ value: JSONValue) -> String? {
+        guard value.objectValue != nil else {
+            return "\u{201C}\(InspectorFieldCoding.literalText(value))\u{201D} is not a color. Choose one."
+        }
+        for component in components {
+            if let number = Self.component(component.key, of: value), !component.range.contains(number) {
+                let low = NumberRange.number(component.range.minimum ?? 0)
+                let high = NumberRange.number(component.range.maximum ?? 0)
+                return "Enter a \(component.name) from \(low) to \(high)\(NumberRange.suffix(component.unit))."
+            }
+        }
+        return nil
+    }
+
+    // MARK: - The device's value now
+
+    /// The value `device` reports now for `capability`, for the slider's mark: `nil` when there is no single
+    /// device, it is unreachable (its value is only the last known one), or it has not reported this capability.
+    public static func liveValue(of capability: Capability?, on device: Device?) -> JSONValue? {
+        guard let capability, let device, device.reachable else { return nil }
+        return device.value(of: capability)
+    }
+
+    /// Where the mark sits for `editor`: the number itself, a colour's hue; `nil` for the other controls.
+    static func mark(_ live: JSONValue?, editor: Editor) -> Double? {
+        switch editor {
+        case .number(_, _, .some): live?.doubleValue
+        case .color: component("h", of: live)
+        default: nil
         }
     }
 
     // MARK: - Coding
-
-    /// The switch state of `value` (`false` unless `true`).
-    public static func bool(_ value: JSONValue?) -> Bool {
-        value?.boolValue ?? false
-    }
 
     /// The number of `value`, `nil` when it is not a number.
     public static func number(_ value: JSONValue?) -> Double? {
@@ -130,11 +360,16 @@ public enum CapabilityValueModel {
         value?.stringValue ?? ""
     }
 
+    /// The segment of `value` among `choices`, `nil` when it is none of them.
+    public static func segment(_ value: JSONValue?, in choices: [Choice]) -> String? {
+        choices.first { $0.value == value }?.id
+    }
+
     /// One of the three colour fields.
     public struct Component: Sendable, Hashable, Identifiable {
         /// The member of `{ h, s, b }`.
         public var key: String
-        /// The one-letter caption above the field.
+        /// The one-letter caption beside the field.
         public var short: String
         public var name: String
         public var unit: String
@@ -172,143 +407,247 @@ public enum CapabilityValueModel {
         members[key] = number.map(JSONValue.number) ?? .number(0)
         return .object(members)
     }
+
+    /// A number with its unit as VoiceOver says it ("40%", "4000 K").
+    static func spoken(_ number: Double, unit: String?) -> String {
+        NumberRange.number(number) + NumberRange.suffix(unit)
+    }
 }
 
-/// The Device Action value control (see ``CapabilityValueModel``). `template` renders the template editor for the
-/// fallback; its text is the value's literal text and writes a typed literal (D-17).
+/// The Device Action's "Set to" control (see ``CapabilityValueModel``). `template` renders the template editor;
+/// its text is the value's literal text and writes a typed literal (D-17). `now` is the chosen device's value
+/// now, for the slider's mark; `samples` are the last run's values, for the line under a template.
 struct CapabilityValueField<TemplateContent: View>: View {
     let label: String
     let capability: Capability?
     @Binding var value: JSONValue?
+    var now: JSONValue?
+    var samples: [String: JSONValue] = [:]
     @ViewBuilder var template: () -> TemplateContent
     @State private var prefersTemplate = false
+    /// The literal the row held when the `{{ }}` button was pressed, restored if the template is left unusable.
+    @State private var remembered: JSONValue?
+    /// The value under a dragging slider (a number, or a colour's hue), written once on release.
+    @State private var draft: Double?
 
-    private var editor: CapabilityValueModel.Editor {
-        CapabilityValueModel.editor(for: capability, value: value, prefersTemplate: prefersTemplate)
+    private typealias Model = CapabilityValueModel
+    private typealias Tokens = DesignTokens.Metrics.ValueControls
+
+    private var editor: Model.Editor {
+        Model.editor(for: capability, value: value, prefersTemplate: prefersTemplate)
     }
 
     var body: some View {
         let editor = editor
+        let mark = Model.mark(now, editor: editor)
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            control(editor)
-            switchButton(editor)
+            control(editor, mark: mark)
+            if let problem = Model.problem(value, editor: editor, capability: capability) {
+                FieldMessageView(message: .warning(problem))
+            }
+            line(editor, hasMark: mark != nil)
         }
-        // A template stays in the template editor while it is edited into a literal, until "Use a value".
-        .onAppear { prefersTemplate = CapabilityValueModel.isTemplate(value) }
+        // A template stays in the template editor while it is edited into a literal, until `{{ }}` is pressed.
+        .onAppear { prefersTemplate = Model.isTemplate(value) }
     }
+
+    // MARK: Controls
 
     @ViewBuilder
-    private func control(_ editor: CapabilityValueModel.Editor) -> some View {
+    private func control(_ editor: Model.Editor, mark: Double?) -> some View {
         switch editor {
-        case let .toggle(on, off):
+        case let .segments(choices):
             HStack(spacing: DesignTokens.Spacing.sp2) {
-                SwitchControl(label, isOn: Binding(
-                    get: { CapabilityValueModel.bool(value) },
-                    set: { value = .bool($0) }
-                ))
-                Text(CapabilityValueModel.bool(value) ? on : off)
-                    .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    .accessibilityHidden(true)
+                ValueSegments(label: label, choices: choices, selection: Model.segment(value, in: choices)) {
+                    value = $0.value
+                }
+                Spacer(minLength: 0)
+                toggle
             }
-        case let .number(unit, range):
-            NumberFieldControl(
-                label,
-                value: Binding(get: { CapabilityValueModel.number(value) }, set: { value = $0.map(JSONValue.number) }),
-                unit: unit, range: range
-            )
-        case let .choice(options):
-            SelectControl(label, options: options, selection: Binding(
-                get: { CapabilityValueModel.choice(value) },
-                set: { value = $0.isEmpty ? nil : .string($0) }
-            ))
-        case .color:
-            colorFields
-        case .text:
-            TextFieldControl(
-                label,
-                text: Binding(
-                    get: { InspectorFieldCoding.literalText(value) },
-                    set: { value = $0.isEmpty ? nil : InspectorFieldCoding.typedValue($0) }
-                ),
-                placeholder: "pressed", monospaced: true
-            )
-        case .template:
-            template()
-        }
-    }
-
-    private var colorFields: some View {
-        func part(_ key: String, _ fallback: Double) -> Double {
-            CapabilityValueModel.component(key, of: value) ?? fallback
-        }
-        return HStack(alignment: .top, spacing: DesignTokens.Spacing.sp2) {
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                .fill(Color(hue: part("h", 0) / 360, saturation: part("s", 0) / 100, brightness: part("b", 100) / 100))
-                .frame(width: 24, height: 24)
-                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                    .strokeBorder(DesignTokens.Colors.border, lineWidth: 1))
-                .accessibilityHidden(true)
-            ForEach(CapabilityValueModel.components) { component in
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(component.short)
-                        .font(DesignTokens.Typography.subtitle)
-                        .foregroundStyle(DesignTokens.Colors.textTertiary)
-                        .accessibilityHidden(true)
-                    NumberFieldControl(
-                        "\(label) \(component.name)",
-                        value: Binding(
-                            get: { CapabilityValueModel.component(component.key, of: value) },
-                            set: { value = CapabilityValueModel.replacing(component.key, with: $0, in: value) }
-                        ),
-                        unit: component.unit, range: component.range
+        case let .number(unit, _, track):
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                if let track {
+                    ValueSlider(
+                        label: label, value: draft ?? Model.number(value) ?? track.lowerBound, track: track,
+                        mark: mark, spoken: { Model.spoken($0, unit: unit) },
+                        change: { draft = $0 }, commit: commit
                     )
                 }
+                NumberFieldControl(
+                    label,
+                    value: Binding(get: { draft ?? Model.number(value) }, set: { value = $0.map(JSONValue.number) }),
+                    unit: unit
+                )
+                if track == nil {
+                    Spacer(minLength: 0)
+                }
+                toggle
+            }
+        case let .choice(choices):
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                SelectControl(
+                    label, options: choices.map { FieldKind.Option(value: $0.id, title: $0.title) },
+                    selection: Binding(
+                        get: { Model.segment(value, in: choices) ?? Model.choice(value) },
+                        set: { id in value = choices.first { $0.id == id }?.value ?? (id.isEmpty ? nil : .string(id)) }
+                    )
+                )
+                Spacer(minLength: 0)
+                toggle
+            }
+        case .color:
+            colorControl(mark: mark)
+        case .text:
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                TextFieldControl(
+                    label,
+                    text: Binding(
+                        get: { InspectorFieldCoding.literalText(value) },
+                        set: { value = $0.isEmpty ? nil : InspectorFieldCoding.typedValue($0) }
+                    ),
+                    placeholder: "pressed", monospaced: true
+                )
+                toggle
+            }
+        case .template:
+            HStack(alignment: .top, spacing: DesignTokens.Spacing.sp2) {
+                template()
+                if Model.offersValueControl(for: capability) {
+                    toggle
+                }
             }
         }
     }
 
-    @ViewBuilder
-    private func switchButton(_ editor: CapabilityValueModel.Editor) -> some View {
-        if editor == .template {
-            if CapabilityValueModel.offersValueControl(for: capability), let capability {
-                TextButton("Use a value") {
-                    prefersTemplate = false
-                    if CapabilityValueModel.isTemplate(value) || !capability.validate(value ?? .null) {
-                        value = CapabilityValueModel
-                            .startingValue(for: CapabilityValueModel.valueEditor(for: capability))
-                    }
-                }
+    private func commit(_ number: Double) {
+        draft = nil
+        value = .number(number)
+    }
+
+    private var toggle: some View {
+        TemplateToggleButton(isOn: editor == .template) {
+            if editor == .template {
+                guard let capability else { return }
+                prefersTemplate = false
+                value = Model.leavingTemplate(current: value, remembered: remembered, capability: capability)
+            } else {
+                remembered = value
+                prefersTemplate = true
             }
-        } else {
-            TextButton("Use a template") { prefersTemplate = true }
         }
+    }
+
+    private func colorControl(mark: Double?) -> some View {
+        func part(_ key: String) -> Double {
+            Model.component(key, of: value) ?? Model.components.first { $0.key == key }?.fallback ?? 0
+        }
+        let hue = draft ?? part("h")
+        return VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                ColorSwatch(color: HueStrip.color(hue: hue, saturation: part("s"), brightness: part("b")))
+                ValueSlider(
+                    label: "\(label) hue", value: hue, track: Model.hueTrack, mark: mark, style: .hue,
+                    spoken: { Model.spoken($0, unit: "°") }, change: { draft = $0 },
+                    commit: { number in
+                        draft = nil
+                        value = Model.replacing("h", with: number, in: value)
+                    }
+                )
+                toggle
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: DesignTokens.Spacing.sp2) { componentFields }
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) { componentFields }
+            }
+        }
+    }
+
+    private var componentFields: some View {
+        ForEach(Model.components) { component in
+            HStack(spacing: DesignTokens.Spacing.sp1) {
+                Text(component.short)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .accessibilityHidden(true)
+                NumberFieldControl(
+                    "\(label) \(component.name)",
+                    value: Binding(
+                        get: { component.key == "h" ? draft ?? Model.component("h", of: value) : Model
+                            .component(component.key, of: value)
+                        },
+                        set: { value = Model.replacing(component.key, with: $0, in: value) }
+                    ),
+                    unit: component.unit
+                )
+            }
+        }
+    }
+
+    // MARK: The line under the row
+
+    @ViewBuilder
+    private func line(_ editor: Model.Editor, hasMark: Bool) -> some View {
+        if editor == .template {
+            let line = Model.templateLine(
+                capability: capability, text: InspectorFieldCoding.literalText(value), samples: samples
+            )
+            templateLineText(line)
+                .font(DesignTokens.Typography.subtitle)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(line.text)
+        } else if let help = Model.help(for: editor, capability: capability, hasMark: hasMark) {
+            Text(help)
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The requirement in secondary text, the result in primary text at medium weight (mockup `.sub.sum`).
+    private func templateLineText(_ line: Model.TemplateLine) -> Text {
+        let secondary = Text(line.requirement).foregroundStyle(DesignTokens.Colors.textSecondary)
+        guard let result = line.result else { return secondary }
+        let lead = Text(" With the last event it gives ").foregroundStyle(DesignTokens.Colors.textSecondary)
+        let value = Text(result)
+            .foregroundStyle(DesignTokens.Colors.textPrimary)
+            .fontWeight(DesignTokens.Typography.weightMedium)
+        let tail = Text((line.remark ?? "") + ".").foregroundStyle(DesignTokens.Colors.textSecondary)
+        return Text("\(secondary)\(lead)\(value)\(tail)")
     }
 }
 
-#Preview("Capability value") {
+#Preview("Set to, by kind") {
     struct Demo: View {
-        @State private var power: JSONValue? = true
-        @State private var level: JSONValue? = 72
+        @State private var power: JSONValue? = false
+        @State private var level: JSONValue? = 40
+        @State private var kelvin: JSONValue? = 4000
         @State private var lock: JSONValue? = "secured"
-        @State private var color: JSONValue? = ["h": 210, "s": 80, "b": 100]
+        @State private var position: JSONValue? = "closed"
+        @State private var color: JSONValue? = ["h": 210, "s": 60, "b": 100]
         @State private var templated: JSONValue? = "{{ trigger.value }}"
         @State private var text = "{{ trigger.value }}"
         var body: some View {
-            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
-                row("On / off", .onOff, $power)
-                row("Brightness", .brightness, $level)
-                row("Lock", .lock, $lock)
-                row("Color", .colorHSB, $color)
-                row("Templated", .brightness, $templated)
+            ScrollView {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
+                    row(.onOff, $power, now: true)
+                    row(.brightness, $level, now: 75)
+                    row(.colorTemperature, $kelvin, now: 2700)
+                    row(.colorHSB, $color, now: ["h": 30, "s": 20, "b": 100])
+                    row(.lock, $lock, now: "secured")
+                    row(.targetPosition, $position, now: "open")
+                    row(.brightness, $templated, now: 75)
+                }
+                .frame(width: 348)
             }
-            .frame(width: 360)
         }
 
-        func row(_ label: String, _ capability: Capability, _ value: Binding<JSONValue?>) -> some View {
-            LabeledRow(label) {
-                CapabilityValueField(label: label, capability: capability, value: value) {
-                    TemplateFieldPlaceholder(label, text: $text)
+        func row(_ capability: Capability, _ value: Binding<JSONValue?>, now: JSONValue) -> some View {
+            StackedRow("Set to") {
+                CapabilityValueField(
+                    label: "Set to", capability: capability, value: value, now: now,
+                    samples: ["trigger": ["value": 60]]
+                ) {
+                    TemplateFieldPlaceholder("Set to", text: $text)
                 }
             }
         }

@@ -281,6 +281,30 @@ public extension DesignTokens {
             /// `controlHeight` — the closed Device field's height.
             public static let fieldHeight: CGFloat = 24
         }
+
+        /// The Device Action's "Set to" controls and the form's number fields (D-91, D-92; mockup 06 "Tokens"
+        /// and `.sl`, `.seg`, `.swatch`, `.tplbtn`, `.num`).
+        public enum ValueControls {
+            /// `controlHeight` — segments, the `{{ }}` button, the swatch and the slider's hit area.
+            public static let controlHeight: CGFloat = 24
+            /// `numberFieldWidth` — every number field of the form (was 76 written into the control).
+            public static let numberFieldWidth: CGFloat = 56
+            /// The slider's track.
+            public static let trackHeight: CGFloat = 4
+            /// The hue strip, a thicker track that is the colour itself.
+            public static let hueTrackHeight: CGFloat = 8
+            /// The slider's knob.
+            public static let knobSize: CGFloat = 16
+            /// The current-value mark: a thin bar across the track with a dot on top.
+            public static let markWidth: CGFloat = 2
+            public static let markHeight: CGFloat = 18
+            public static let markDot: CGFloat = 6
+            /// The slider's narrowest width before the row wraps.
+            public static let sliderMinWidth: CGFloat = 40
+            /// Horizontal padding inside a segment and inside the `{{ }}` button.
+            public static let segmentPadding: CGFloat = 12
+            public static let templateButtonPadding: CGFloat = 6
+        }
     }
 }
 
