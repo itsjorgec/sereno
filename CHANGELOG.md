@@ -74,6 +74,8 @@ once it has a first release.
 
 ### Fixed — 2026-11-05
 
+- The canvas knows when the Home has answered, not just when it has devices: with an empty Home or HomeKit access
+  refused, a node whose device is gone now reads "Missing device" (same rule as the inspector, `HomeAnswer`).
 - "View history in Data" uses the device-log index for the capability too (the page and count queries seek device, kind
   and capability), and overlapping device-log settings reloads leave the newest exclusions in force.
 - A switch or choice on the device page that is waiting behind another write is no longer dropped when you leave
