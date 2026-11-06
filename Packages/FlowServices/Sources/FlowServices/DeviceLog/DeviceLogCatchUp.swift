@@ -17,7 +17,10 @@ import Foundation
 /// - event-like capabilities (`button`) and unknown (`null`) values are never compared: a press is not a state;
 /// - a row this run logged for the capability (a live change, even one still in the buffer) counts as the newest
 ///   logged row, so a live change that was logged is never logged twice, and one that was dropped (log off,
-///   capability excluded) is not mistaken for logged.
+///   capability excluded) is not mistaken for logged;
+/// - the hub's values can already hold a change whose event still waits in the recorder's queue (the catch-up
+///   runs inside the `connected` event): the first live event after a catch-up row that carries the row's value
+///   and is not later than it is that change, and is not logged a second time.
 ///
 /// Only values the backend read or was notified of in this run are compared, never a cached one ("last value is
 /// not accurate", owner, 2026-11-05). A device's values count as read when the recorder first sees it (the
@@ -45,6 +48,8 @@ struct DeviceLogCatchUp {
     private var notified: [String: Set<String>] = [:]
     /// The newest `state` value this run logged per device and capability (buffered or written).
     private var logged: [String: [String: JSONValue]] = [:]
+    /// Catch-up rows whose live event may still be queued: value and time per device and capability.
+    private var caughtUp: [String: [String: (value: JSONValue, at: Date)]] = [:]
 
     var hasPending: Bool {
         !pending.isEmpty
@@ -66,8 +71,18 @@ struct DeviceLogCatchUp {
     }
 
     /// A live `stateChanged` for `device` arrived: that capability's value is fresh, whether or not it is logged.
-    mutating func noteLive(_ device: String, _ capability: String) {
+    /// Returns `false` when it is the change a catch-up row already logged (same value, not later than the row);
+    /// any other event, including a later change, ends that check for the capability.
+    mutating func noteLive(_ device: String, _ capability: String, value: JSONValue, at: Date) -> Bool {
         notified[device, default: []].insert(capability)
+        guard let row = caughtUp[device]?[capability] else { return true }
+        if at > row.at {
+            caughtUp[device]?[capability] = nil
+            return true
+        }
+        guard value == row.value else { return true }
+        caughtUp[device]?[capability] = nil
+        return false
     }
 
     /// `entry` went into the buffer: for a `state` row, the newest logged value of its capability.
@@ -121,6 +136,7 @@ struct DeviceLogCatchUp {
                   recording.records(capability), !value.isNull,
                   let last = logged[id]?[slug] ?? stored[slug]?.value, last != value else { continue }
             rows.append(.state(device.id, capability, value, previous: last, at: now))
+            caughtUp[id, default: [:]][slug] = (value, now)
         }
         return rows
     }

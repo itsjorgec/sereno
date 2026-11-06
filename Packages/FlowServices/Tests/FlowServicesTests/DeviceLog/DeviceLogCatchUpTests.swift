@@ -309,6 +309,49 @@ struct DeviceLogCatchUpTests {
         #expect(states.first?.observedAt == Fix.t0)
     }
 
+    @Test("a live change queued behind the connect that ran the catch-up is not logged twice; a later one is")
+    func noDoubleRowBehindConnect() async throws {
+        let clock = ManualClock(now: Fix.t0)
+        let backend = QuietBackend(devices: [Fix.lamp])
+        let hub = DeviceHub()
+        await hub.register(backend)
+        let database = try AppDatabase.inMemory()
+        let repository = DeviceLogRepository(database: database)
+        try await repository.append([Self.state(Fix.lampID, "on_off", false)])
+        let sink = GatedSink(base: repository)
+        let recorder = DeviceEventRecorder(hub: hub, sink: sink, database: database, clock: clock, flushInterval: 1)
+        await recorder.start()
+        await hub.connectAll()
+        await sink.arm()
+        // The post-connect refresh first sees the lamp and its catch-up waits on the store read...
+        await backend.announceConnected()
+        try await waitFor("the catch-up waits on the store") { await sink.arrived }
+        // ...while a change reaches the hub; its event waits behind the connect in the recorder's queue.
+        await backend.emit(.stateChanged(device: Fix.lampID, capability: .onOff, value: true, previous: false, at: Fix.t0))
+        try await waitFor("the hub holds the change") { await hub.device(Fix.lampID)?.value(of: .onOff) == .bool(true) }
+        await sink.release()
+        let states = { try await repository.entries(matching: DeviceLogQuery(kinds: [.state])).reversed().dropFirst() }
+        try await waitFor("the catch-up row") {
+            await clock.advance(by: 1)
+            return try await !states().isEmpty
+        }
+        for _ in 0 ..< 3 {
+            await clock.advance(by: 1)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try await states().map(\.value) == [.bool(true)], "one row for one change")
+
+        // A real change afterwards is logged as usual.
+        let later = await clock.now
+        await backend.emit(.stateChanged(device: Fix.lampID, capability: .onOff, value: false, previous: true, at: later))
+        try await waitFor("the later live row") {
+            await clock.advance(by: 1)
+            return try await states().count == 2
+        }
+        await recorder.stop()
+        #expect(try await states().map(\.value) == [.bool(true), .bool(false)])
+    }
+
     // MARK: - Turning the log on, or a capability back on, mid-run
 
     /// A launch whose recorder reads `settings`, started, with the lamp's and thermometer's values logged as they

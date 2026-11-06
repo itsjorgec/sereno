@@ -101,6 +101,61 @@ actor QuietBackend: DeviceBackend {
     func announceConnected() {
         continuation.yield(.backendStateChanged(backend: id, state: .connected))
     }
+
+    func emit(_ event: DeviceEvent) {
+        continuation.yield(event)
+    }
+}
+
+/// A `DeviceLogSink` over a repository whose `latestStates` waits, once armed, until `release()`; `arrived` tells
+/// the test the recorder is waiting there.
+actor GatedSink: DeviceLogSink {
+    let base: DeviceLogRepository
+    private var armed = false
+    private(set) var arrived = false
+    private var waiter: CheckedContinuation<Void, Never>?
+
+    init(base: DeviceLogRepository) {
+        self.base = base
+    }
+
+    func arm() {
+        armed = true
+    }
+
+    func release() {
+        armed = false
+        waiter?.resume()
+        waiter = nil
+    }
+
+    func latestStates(deviceIDs: [String]) async throws -> [String: [String: DeviceLogLatestState]] {
+        if armed {
+            arrived = true
+            await withCheckedContinuation { waiter = $0 }
+        }
+        return try await base.latestStates(deviceIDs: deviceIDs)
+    }
+
+    func append(_ entries: [DeviceLogEntry]) async throws {
+        try await base.append(entries)
+    }
+
+    func upsertDevices(_ rows: [DeviceCacheRow]) async throws {
+        try await base.upsertDevices(rows)
+    }
+
+    func markRemoved(_ id: String, at date: Date) async throws -> Bool {
+        try await base.markRemoved(id, at: date)
+    }
+
+    func setReachable(_ id: String, reachable: Bool, at date: Date) async throws -> Bool {
+        try await base.setReachable(id, reachable: reachable, at: date)
+    }
+
+    func devices(includingRemoved: Bool) async throws -> [DeviceCacheRow] {
+        try await base.devices(includingRemoved: includingRemoved)
+    }
 }
 
 struct RecorderHarness {

@@ -351,8 +351,9 @@ public actor DeviceEventRecorder {
     private func record(_ event: DeviceEvent) async {
         switch event {
         case let .stateChanged(device, capability, value, previous, at):
-            catchUp.noteLive(device.rawValue, capability.stringValue)
-            log(.state(device, capability, value, previous: previous, at: at))
+            if catchUp.noteLive(device.rawValue, capability.stringValue, value: value, at: at) {
+                log(.state(device, capability, value, previous: previous, at: at))
+            }
         case let .reachabilityChanged(device, reachable, at):
             pendingReachability[device.rawValue] = (reachable, at)
             if !reachable {
