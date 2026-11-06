@@ -198,7 +198,7 @@ struct DeviceLogCatchUpTests {
 
     // MARK: - Reachability and late devices
 
-    @Test("an unreachable device writes nothing until it becomes reachable and reports")
+    @Test("a device unreachable at launch gets no catch-up row when it comes back; its first live change is logged")
     func unreachableThenReachable() async throws {
         var lamp = Fix.lamp
         lamp.reachable = false
@@ -207,25 +207,52 @@ struct DeviceLogCatchUpTests {
         await recorder.start()
         #expect(try await launch.newRows().isEmpty, "an unreachable device's values are not current")
 
+        // HomeKit only re-subscribes when a device comes back: the value it holds is its cache, not a reading.
         await launch.backend.setReachable(Fix.lampID, true)
-        try await waitFor("the catch-up row once reachable") {
+        try await waitFor("the reachability row") {
+            await launch.clock.advance(by: 1)
+            return try await launch.newRows().contains { $0.kind == .reachability }
+        }
+        await launch.clock.advance(by: 1)
+        #expect(try await launch.newRows().contains { $0.kind == .state } == false, "no row from a cached value")
+
+        let changedAt = Fix.t0.addingTimeInterval(30)
+        await launch.backend.simulate(.stateChanged(
+            device: Fix.lampID, capability: .onOff, value: true, previous: false, at: changedAt
+        ))
+        try await waitFor("the live row") {
             await launch.clock.advance(by: 1)
             return try await launch.newRows().contains { $0.kind == .state }
         }
         await recorder.stop()
         let states = try await launch.newRows().filter { $0.kind == .state }
-        #expect(states.count == 1)
-        #expect(states.first?.capability == "on_off")
-        #expect(states.first?.value == .bool(false))
+        #expect(states.count == 1, "\(states)")
+        #expect(states.first?.value == .bool(true))
+        #expect(states.first?.observedAt == changedAt)
     }
 
-    @Test("excluding the capability or switching the log off before the device reports writes nothing afterwards")
+    @Test("a device first seen unreachable is not compared when a home reload re-announces it reachable")
+    func unreachableThenReannounced() async throws {
+        var lamp = Fix.lamp
+        lamp.reachable = false
+        let launch = try await Launch(devices: [lamp], logged: [Self.state(Fix.lampID, "on_off", true)])
+        let recorder = launch.recorder()
+        await recorder.start()
+        await launch.backend.simulate(.deviceAdded(Fix.lamp))
+        try await waitFor("the cache shows the lamp reachable") {
+            await launch.clock.advance(by: 1)
+            return try await launch.repository.devices().first { $0.id == Fix.lampID.rawValue }?.reachable == true
+        }
+        await launch.clock.advance(by: 1)
+        await recorder.stop()
+        #expect(try await launch.newRows().contains { $0.kind == .state } == false)
+    }
+
+    @Test("excluding the capability or switching the log off before a late device joins writes nothing afterwards")
     func settingsChangedMidway() async throws {
         let settings = MutableSettings(enabled: true, excluded: [])
         for change in [MutableSettings.Change.exclude("on_off"), .switchOff] {
-            var lamp = Fix.lamp
-            lamp.reachable = false
-            let launch = try await Launch(devices: [lamp], logged: [Self.state(Fix.lampID, "on_off", true)])
+            let launch = try await Launch(logged: [Self.state(Fix.plugID, "on_off", true)])
             await settings.reset()
             let recorder = DeviceEventRecorder(
                 hub: launch.hub, sink: launch.repository, database: launch.database, clock: launch.clock,
@@ -234,11 +261,11 @@ struct DeviceLogCatchUpTests {
             await recorder.start()
             await settings.apply(change)
             await recorder.reloadSettings()
-            await launch.backend.setReachable(Fix.lampID, true)
-            // The flush that caches the reachability ran the catch-up for the device first.
-            try await waitFor("the cache shows the lamp reachable (\(change))") {
+            await launch.backend.simulate(.deviceAdded(Fix.plug))
+            // The flush that caches the plug ran the catch-up for it first.
+            try await waitFor("the cache holds the plug (\(change))") {
                 await launch.clock.advance(by: 1)
-                return try await launch.repository.devices().first { $0.id == Fix.lampID.rawValue }?.reachable == true
+                return try await launch.repository.devices().contains { $0.id == Fix.plugID.rawValue }
             }
             await recorder.stop()
             #expect(try await launch.newRows().contains { $0.kind == .state } == false, "\(change)")

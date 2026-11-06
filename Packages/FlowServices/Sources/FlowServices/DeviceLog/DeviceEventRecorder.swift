@@ -105,11 +105,12 @@ struct DatabaseDeviceLogSettings: DeviceLogSettingsSource {
 ///   ``DeviceLogFlush`` on `flushBus` (``flushes()``), so the Data tab reloads within the flush interval instead
 ///   of polling. A failed `append` publishes nothing.
 ///
-/// - Once per device and run, the first reading the recorder sees (the start-time and post-connect device lists,
-///   a `deviceAdded`, or the device becoming reachable) is compared with the newest logged `state` row of each
-///   capability at the next flush; a value that differs gets one `state` row observed now
-///   (``DeviceLogCatchUp``), so a change made while Sereno was not running is dated. Log rows only: nothing is
-///   published to the hub, so no trigger fires and no missed press is replayed.
+/// - Once per device and run, the values of a device first seen reachable (the start-time and post-connect
+///   device lists, or a `deviceAdded`), which the backend read at enumeration, are compared with the newest
+///   logged `state` row of each capability at the next flush; a value that differs gets one `state` row observed
+///   now (``DeviceLogCatchUp``), so a change made while Sereno was not running is dated. A device first seen
+///   unreachable is not compared: when it comes back its values are the backend's cache. Log rows only: nothing
+///   is published to the hub, so no trigger fires and no missed press is replayed.
 ///
 /// Settings are read at `start()` and by ``reloadSettings()``. Logs carry counts only, never ids, names or values.
 public actor DeviceEventRecorder {
@@ -288,7 +289,7 @@ public actor DeviceEventRecorder {
         guard !devices.isEmpty else { return }
         for device in devices {
             remember(device)
-            catchUp.consider(device.id.rawValue)
+            catchUp.sight(device.id.rawValue, reachable: device.reachable)
         }
         let missing = markingMissing ? await markMissing(listedBackends: Set(devices.map(\.backend))) : 0
         await flush()
@@ -347,15 +348,15 @@ public actor DeviceEventRecorder {
             log(.state(device, capability, value, previous: previous, at: at))
         case let .reachabilityChanged(device, reachable, at):
             pendingReachability[device.rawValue] = (reachable, at)
-            if reachable {
-                catchUp.consider(device.rawValue)
+            if !reachable {
+                catchUp.becameUnreachable(device.rawValue)
             }
             log(.reachability(device, reachable, at: at))
         case let .deviceAdded(device):
             let id = device.id.rawValue
             let joined = !present.contains(id)
             remember(device)
-            catchUp.consider(id)
+            catchUp.sight(id, reachable: device.reachable)
             if joined {
                 await log(.membership(.added, id, name: device.name, at: clock.now))
             }
@@ -366,6 +367,7 @@ public actor DeviceEventRecorder {
             pendingDevices[id] = nil
             pendingReachability[id] = nil
             pendingRemovals[id] = now
+            catchUp.becameUnreachable(id)
             log(.membership(.removed, id, name: names[id] ?? id, at: now))
         case let .backendStateChanged(_, state):
             if state == .connected {
@@ -392,10 +394,9 @@ public actor DeviceEventRecorder {
     }
 
     /// Compares the queued devices' current values with the log (one batched read) and buffers the catch-up rows
-    /// (``DeviceLogCatchUp``). While the log is off the devices stay queued. Unreachable or unknown devices are
-    /// dropped from the queue, and so is a reachable device that reports no value yet (its first values arrive as
-    /// live rows); becoming reachable or being added queues them again. A failed read is logged and
-    /// not retried until the device is queued again, so a broken store cannot turn every tick into a failing read.
+    /// (``DeviceLogCatchUp``). While the log is off the devices stay queued. A device the hub no longer holds is
+    /// dropped. A failed read is logged and not retried, so a broken store cannot turn every tick into a failing
+    /// read. The hub's values are taken after the store read, so they are the newest the recorder can compare.
     private func catchUpQueued() async {
         guard catchUp.hasPending else { return }
         let queued = catchUp.take()
@@ -403,17 +404,9 @@ public actor DeviceEventRecorder {
             catchUp.requeue(queued)
             return
         }
-        var ready: [Device] = []
-        for id in queued {
-            if let deviceID = DeviceID(rawValue: id), let device = await hub.device(deviceID), device.reachable {
-                ready.append(device)
-            }
-        }
-        guard !ready.isEmpty else { return }
         let sink = sink
-        let ids = ready.map(\.id.rawValue)
         let logged: [String: [String: DeviceLogLatestState]]
-        switch await Task(operation: { try await sink.latestStates(deviceIDs: ids) }).result {
+        switch await Task(operation: { try await sink.latestStates(deviceIDs: queued) }).result {
         case let .success(states):
             logged = states
         case let .failure(error):
@@ -421,8 +414,14 @@ public actor DeviceEventRecorder {
             return
         }
         guard enabled else {
-            catchUp.requeue(ids)
+            catchUp.requeue(queued)
             return
+        }
+        var ready: [Device] = []
+        for id in queued {
+            if let deviceID = DeviceID(rawValue: id), let device = await hub.device(deviceID) {
+                ready.append(device)
+            }
         }
         let now = await clock.now
         let recording = recording()
@@ -430,7 +429,7 @@ public actor DeviceEventRecorder {
         for device in ready {
             let entries = catchUp.entries(
                 for: device, logged: logged[device.id.rawValue] ?? [:], recording: recording, at: now
-            ) ?? []
+            )
             for entry in entries {
                 log(entry)
             }
