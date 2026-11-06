@@ -73,6 +73,8 @@ once it has a first release.
   write is verified (D-96).
 - A Device Event trigger on a button fires on every press, including a repeat of the same press; "Only if changed"
   and the `changed` condition no longer drop it (ADR 0025 §3).
+- Settings › Advanced saves only the exclusions you changed in that pane, applied to the current list, so a capability
+  left out from the device page in another window is no longer undone.
 - A button press missed while the app slept or a trigger was stopped no longer fires late when Sereno catches up after
   a wake or reconnect (ADR 0025 §3).
 - Test waits on the manual clock fail instead of hanging: `ManualClock.waitForSleeper` returns `false` when its task

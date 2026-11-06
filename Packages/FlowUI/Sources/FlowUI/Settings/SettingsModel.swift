@@ -41,6 +41,8 @@ final class SettingsModel {
     // Advanced
     var retention = RetentionForm()
     var deviceLog = DeviceLogForm()
+    /// The exclusion list as this pane last loaded or saved it; Save applies only the difference from it.
+    private var loadedExcluded = DeviceLogForm().excluded
     private(set) var payloadBytes: Int?
     private(set) var pruneNote: String?
     private(set) var advancedNote: String?
@@ -244,6 +246,7 @@ final class SettingsModel {
         }
         form.setObserved(logged: logged, devices: devices, names: names)
         deviceLog = form
+        loadedExcluded = form.excluded
     }
 
     func saveDeviceLog() async throws {
@@ -254,11 +257,27 @@ final class SettingsModel {
         try await database.setSetting(SettingsKey.deviceLogEnabled, to: .bool(deviceLog.enabled))
         try await database.setSetting(SettingsKey.deviceLogRetentionDays, to: .number(Double(days)))
         try await database.setSetting(SettingsKey.deviceLogMaxBytes, to: .number(Double(bytes)))
-        try await database.setSetting(
-            SettingsKey.deviceLogExcludedCapabilities,
-            to: .array(deviceLog.excluded.map(JSONValue.string))
-        )
+        try await saveExclusions(to: database)
         await deviceLogChanged()
+    }
+
+    /// Applies what the user changed in this pane since it loaded (additions, then removals) to the CURRENT stored
+    /// list through the atomic accessor, so an exclusion made elsewhere meanwhile (the device page) survives. Writes
+    /// nothing when nothing changed. The pane then shows the merged stored list.
+    private func saveExclusions(to database: AppDatabase) async throws {
+        let wanted = deviceLog.excluded
+        let added = wanted.filter { !loadedExcluded.contains($0) }
+        let removed = loadedExcluded.filter { !wanted.contains($0) }
+        guard !added.isEmpty || !removed.isEmpty else { return }
+        for slug in added {
+            try await database.setDeviceLogCapability(slug, excluded: true)
+        }
+        for slug in removed {
+            try await database.setDeviceLogCapability(slug, excluded: false)
+        }
+        let merged = try await database.deviceLogExcludedCapabilities()
+        deviceLog.replaceExcluded(merged)
+        loadedExcluded = deviceLog.excluded
     }
 
     func saveAdvanced() async {
@@ -414,6 +433,14 @@ struct DeviceLogForm: Sendable, Hashable {
         let trimmed = slug.trimmingCharacters(in: .whitespaces)
         // `custom(<id>)` ids are vendor-defined and may be case-sensitive; only standard slugs are lower-cased.
         return trimmed.hasPrefix("custom(") ? trimmed : trimmed.lowercased()
+    }
+
+    /// Replaces the list with `slugs` under the same rules as `init` (normalised, no duplicates, given order).
+    mutating func replaceExcluded(_ slugs: [String]) {
+        excluded = []
+        for slug in slugs {
+            add(slug: slug)
+        }
     }
 
     mutating func add(slug: String) {
