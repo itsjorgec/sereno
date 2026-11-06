@@ -62,7 +62,7 @@ struct DataOverviewCreatedTests {
         let defaults = try #require(UserDefaults(suiteName: "data-created-\(UUID().uuidString)"))
         let model = DataModel(runtime: nil, tables: database.userTables, defaults: defaults)
         await model.start()
-        model.toggleOverviewSort(.created)
+        model.overviewSort = RowSort(column: OverviewColumn.created.rawValue)
         #expect(Set(model.visibleSummaries.map(\.name)) == ["first_table", "second_table"])
         #expect(model.visibleSummaries.allSatisfy { $0.tableCreatedAt != nil })
     }

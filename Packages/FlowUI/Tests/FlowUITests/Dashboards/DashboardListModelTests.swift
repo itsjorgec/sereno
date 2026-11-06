@@ -52,7 +52,7 @@ struct DashboardListModelTests {
         #expect(list.phase == .failed("no database"))
     }
 
-    @Test("sorting: name ascending by default; a header click flips, another column starts ascending")
+    @Test("sorting: name ascending by default; each column both ways; empty descriptions last when ascending")
     func sorting() async {
         let store = InMemoryDashboardStore(dashboards: [
             Dashboard(slug: "zeta", name: "Zeta", description: "b", panels: Dashboard.humidityPanels()),
@@ -62,13 +62,11 @@ struct DashboardListModelTests {
         let list = DashboardListModel(store: store)
         await list.load()
         #expect(list.sortedSummaries.map(\.slug) == ["alpha", "home", "mid", "zeta"])
-        list.toggleSort(.name)
-        #expect(list.sort == .init(column: .name, ascending: false))
+        list.sort = .init(column: .name, ascending: false)
         #expect(list.sortedSummaries.map(\.slug) == ["zeta", "mid", "home", "alpha"])
-        list.toggleSort(.panels)
-        #expect(list.sort == .init(column: .panels, ascending: true))
+        list.sort = .init(column: .panels, ascending: true)
         #expect(list.sortedSummaries.last?.slug == "zeta")
-        list.toggleSort(.description)
+        list.sort = .init(column: .description, ascending: true)
         #expect(list.sortedSummaries.map(\.slug).prefix(2) == ["mid", "zeta"], "empty descriptions sort last")
     }
 

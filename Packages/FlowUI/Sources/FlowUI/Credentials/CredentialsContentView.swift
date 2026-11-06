@@ -1,5 +1,5 @@
-// CredentialsContentView — the Credentials table, toolbar and sheets (DESIGN §10, mockup 04). Takes the model and
-// two closures so previews and tests need no AppModel.
+// CredentialsContentView — the Credentials toolbar, table (`CredentialsTable`, D-102) and sheets (DESIGN §10,
+// mockup 04). Takes the model and two closures so previews and tests need no AppModel.
 
 import FlowEngine
 import FlowServices
@@ -17,13 +17,6 @@ enum CredentialSheet: Identifiable, Hashable {
     }
 }
 
-private enum Column {
-    static let kind: CGFloat = 112
-    static let created: CGFloat = 96
-    static let lastUsed: CGFloat = 96
-    static let uses: CGFloat = 100
-}
-
 struct CredentialsContentView: View {
     @Bindable var model: CredentialsModel
     let now: Date
@@ -36,11 +29,12 @@ struct CredentialsContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
-            if model.items.isEmpty, model.isLoaded {
-                emptyState
-            } else {
-                table
-            }
+            CredentialsTable(
+                model: model, now: now, usagePopover: $usagePopover,
+                onEdit: { sheet = .edit($0) }, onDelete: { sheet = .delete($0) }, onAdd: { sheet = .create },
+                onOpenUse: onOpenUse
+            )
+            footer
         }
         .background(DesignTokens.Colors.surface)
         .sheet(item: $sheet) { sheet in
@@ -70,20 +64,10 @@ struct CredentialsContentView: View {
         )
     }
 
-    // MARK: Table
+    // MARK: Footer
 
-    private var table: some View {
-        ScrollView {
-            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                Section {
-                    ForEach(model.visibleItems) { item in
-                        row(item)
-                        Divider().overlay(DesignTokens.Colors.border)
-                    }
-                } header: {
-                    header
-                }
-            }
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if let error = model.errorMessage {
                 FieldMessageView(message: .error(error))
                     .padding(DesignTokens.Spacing.sp3)
@@ -93,137 +77,8 @@ struct CredentialsContentView: View {
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
                 .padding(.horizontal, DesignTokens.Spacing.sp3)
                 .padding(.vertical, DesignTokens.Spacing.sp2)
-                .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private var header: some View {
-        HStack(spacing: DesignTokens.Spacing.sp2) {
-            headerCell("Name").frame(maxWidth: .infinity, alignment: .leading)
-            headerCell("Kind").frame(width: Column.kind, alignment: .leading)
-            headerCell("Created").frame(width: Column.created, alignment: .leading)
-            headerCell("Last used").frame(width: Column.lastUsed, alignment: .leading)
-            headerCell("Referenced by").frame(width: Column.uses, alignment: .leading)
-        }
-        .padding(.horizontal, DesignTokens.Spacing.sp3)
-        .frame(height: DesignTokens.Metrics.rowHeight)
-        .background(DesignTokens.Colors.surfaceSunken)
-        .overlay(alignment: .bottom) { Divider().overlay(DesignTokens.Colors.border) }
-    }
-
-    private func headerCell(_ title: String) -> some View {
-        Text(title)
-            .font(DesignTokens.Typography.ui(
-                DesignTokens.Typography.fsSM,
-                weight: DesignTokens.Typography.weightSemibold
-            ))
-            .foregroundStyle(DesignTokens.Colors.textSecondary)
-    }
-
-    private func row(_ item: CredentialItem) -> some View {
-        HStack(spacing: DesignTokens.Spacing.sp2) {
-            Text(item.name)
-                .font(DesignTokens.Typography.template)
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            cell(CredentialsFormat.kindLabel(item.kind), width: Column.kind)
-            cell(CredentialsFormat.created(item.createdAt), width: Column.created)
-            cell(CredentialsFormat.relative(item.lastUsedAt, now: now), width: Column.lastUsed)
-            usageCell(item).frame(width: Column.uses, alignment: .leading)
-        }
-        .padding(.horizontal, DesignTokens.Spacing.sp3)
-        .frame(minHeight: DesignTokens.Metrics.rowHeight + 6)
-        .contentShape(Rectangle())
-        .onTapGesture(count: 2) { sheet = .edit(item.name) }
-        .contextMenu {
-            Button("Edit…") { sheet = .edit(item.name) }
-            Button("Reveal usage") { usagePopover = item.name }
-                .disabled(item.uses.isEmpty)
-            Divider()
-            Button("Delete…", role: .destructive) { sheet = .delete(item.name) }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func cell(_ text: String, width: CGFloat) -> some View {
-        Text(text)
-            .font(DesignTokens.Typography.body)
-            .foregroundStyle(DesignTokens.Colors.textSecondary)
-            .lineLimit(1)
-            .frame(width: width, alignment: .leading)
-    }
-
-    @ViewBuilder
-    private func usageCell(_ item: CredentialItem) -> some View {
-        if item.uses.isEmpty {
-            Text("—")
-                .font(DesignTokens.Typography.body)
-                .foregroundStyle(DesignTokens.Colors.textTertiary)
-        } else {
-            Button { usagePopover = item.name } label: {
-                Text(CredentialsFormat.usageLabel(item.useCount))
-                    .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.accent)
-            }
-            .buttonStyle(.plain)
-            .popover(isPresented: usageBinding(item.name), arrowEdge: .bottom) {
-                usagePopoverContent(item)
-            }
-            .accessibilityLabel("\(CredentialsFormat.usageLabel(item.useCount)) use \(item.name)")
-        }
-    }
-
-    private func usageBinding(_ name: String) -> Binding<Bool> {
-        Binding(
-            get: { usagePopover == name },
-            set: {
-                if !$0, usagePopover == name {
-                    usagePopover = nil
-                }
-            }
-        )
-    }
-
-    private func usagePopoverContent(_ item: CredentialItem) -> some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            Text("Used by")
-                .font(DesignTokens.Typography.subtitle)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .padding(.horizontal, DesignTokens.Spacing.sp2)
-            CredentialUseList(uses: item.uses) { use in
-                usagePopover = nil
-                onOpenUse(use)
-            }
-        }
-        .padding(DesignTokens.Spacing.sp2)
-        .frame(minWidth: 230, alignment: .leading)
-        .background(DesignTokens.Colors.surfaceRaised)
-    }
-
-    // MARK: Empty state
-
-    private var emptyState: some View {
-        VStack(spacing: DesignTokens.Spacing.sp2) {
-            Image(systemName: "key")
-                .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXL * 2))
-                .foregroundStyle(DesignTokens.Colors.textTertiary)
-                .accessibilityHidden(true)
-            Text("No credentials yet")
-                .font(DesignTokens.Typography.flowTitle)
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-            Text("Store API keys and tokens in the macOS Keychain, then use them in an HTTP Request as")
-                .font(DesignTokens.Typography.subtitle)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .multilineTextAlignment(.center)
-            Text("{{ credentials.name }}")
-                .font(DesignTokens.Typography.mono(12))
-                .foregroundStyle(DesignTokens.Colors.accent)
-            PrimaryAddButton(noun: "credential", help: "Add a credential") { sheet = .create }
-                .padding(.top, DesignTokens.Spacing.sp2)
-        }
-        .padding(DesignTokens.Spacing.sp6)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: Sheets

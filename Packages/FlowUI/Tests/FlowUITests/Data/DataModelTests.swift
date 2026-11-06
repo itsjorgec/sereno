@@ -24,8 +24,8 @@ struct DataModelTests {
         let model = try await makeModel()
         #expect(model.isAvailable)
         #expect(model.visibleSummaries.map(\.name) == ["door_events", "readings"])
-        model.toggleOverviewSort(.rows)
-        #expect(model.visibleSummaries.map(\.name) == ["readings", "door_events"], "rows sort descending first")
+        model.overviewSort = RowSort(column: OverviewColumn.rows.rawValue, ascending: false)
+        #expect(model.visibleSummaries.map(\.name) == ["readings", "door_events"], "most rows first, descending")
         model.overviewSearch = "door"
         #expect(model.visibleSummaries.map(\.name) == ["door_events"])
         model.overviewSearch = "log_climate"

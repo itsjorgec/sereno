@@ -58,11 +58,11 @@ struct BuiltInTableTests {
             )
         }
         func names(_ ascending: Bool) -> [String] {
-            DataOverviewView.combined(
+            DataOverviewListing.rows(
                 builtIn: model.visibleBuiltInSummaries, user: summaries,
                 sort: RowSort(column: OverviewColumn.name.rawValue, ascending: ascending),
                 writers: [:], retention: [:]
-            ).map(\.name)
+            ).map(\.summary.name)
         }
         #expect(names(true) == ["alpha", BuiltInTable.deviceEvents, "readings", "zulu"])
         #expect(names(false) == ["zulu", "readings", BuiltInTable.deviceEvents, "alpha"])

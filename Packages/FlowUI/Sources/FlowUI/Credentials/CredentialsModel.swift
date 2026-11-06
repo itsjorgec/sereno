@@ -64,6 +64,10 @@ public final class CredentialsModel {
     /// A one-line, secret-free error for the view to show; cleared by the next successful operation.
     public private(set) var errorMessage: String?
     public var search = ""
+    /// The table's sort (D-102); the header's chevron follows it. Name ascending until the user clicks a header.
+    public var sort = CredentialSort()
+    /// The selected row's credential name.
+    public var selectedName: String?
     /// One of the section's sheets (add, edit, replace secret, delete) is up; the view sets it. Back and Forward
     /// stand down while it is (D-101).
     public internal(set) var isPresentingSheet = false
@@ -94,11 +98,12 @@ public final class CredentialsModel {
         items.map(\.name)
     }
 
-    /// The table rows after the search filter.
+    /// The table rows after the search filter, in the table's sort.
     public var visibleItems: [CredentialItem] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !query.isEmpty else { return items }
-        return items.filter { $0.name.contains(query) || ($0.note?.lowercased().contains(query) ?? false) }
+        let matching = query.isEmpty ? items
+            : items.filter { $0.name.contains(query) || ($0.note?.lowercased().contains(query) ?? false) }
+        return CredentialTableListing.sorted(matching, by: sort)
     }
 
     public func item(named name: String) -> CredentialItem? {

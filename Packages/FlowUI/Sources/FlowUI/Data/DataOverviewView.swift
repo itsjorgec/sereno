@@ -1,6 +1,7 @@
-// DataOverviewView — the Data tab's root: user tables as a sortable, searchable table (Name · Rows · Size · Last
-// write · Created · Written by) with "Import…" and "Add table" and a row menu Open · Export… · Rename · Delete…
-// (DESIGN §10; mockup 04 `#dataOverview`).
+// DataOverviewView — the Data tab's root: built-in and user tables as one table (Name · Rows · Size · Last write ·
+// Retention · Created · Written by), the system table in the `DevicesTable` pattern (D-102): a click on a header
+// sorts by it, a second click reverses; a row opens the way a Devices row does. "Import…" and "Add table" above it,
+// a row menu Open · Export… · Retention… · Rename… · Delete… (DESIGN §10; mockup 04 `#dataOverview`, D-75).
 
 import FlowStore
 import SwiftUI
@@ -8,19 +9,15 @@ import SwiftUI
 struct DataOverviewView: View {
     @Bindable var model: DataModel
     @State private var selected: String?
-    @State private var hovered: String?
-
-    /// Column widths (mockup 04 overview `colgroup`); "Written by" takes the rest.
-    private static let widths: [OverviewColumn: CGFloat] = [
-        .name: 220, .rows: 96, .size: 96, .lastWrite: 130, .retention: 110, .created: 130,
-    ]
 
     var body: some View {
+        let rows = visibleRows
         VStack(spacing: 0) {
             SectionListHeader(
                 title: "Data", search: $model.overviewSearch, searchPlaceholder: "Search tables",
-                count: countLabel, addNoun: "table", addHelp: "Add a table", addEnabled: model.isAvailable,
-                onAdd: { model.sheet = .newTable }, onSearchFocusChange: { model.isEditingText = $0 },
+                count: countLabel(shown: rows.count), addNoun: "table", addHelp: "Add a table",
+                addEnabled: model.isAvailable, onAdd: { model.sheet = .newTable },
+                onSearchFocusChange: { model.isEditingText = $0 },
                 secondary: {
                     SecondaryButton("Import…") { model.isImporting = true }
                         .disabled(!model.isAvailable)
@@ -29,189 +26,164 @@ struct DataOverviewView: View {
             if let message = model.errorMessage {
                 DataErrorBanner(message: message) { model.errorMessage = nil }
             }
-            ScrollView(.vertical) {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    Section {
-                        ForEach(visibleRows) { summary in
-                            row(summary)
-                        }
-                    } header: {
-                        header
-                    }
-                }
-                .frame(minWidth: 0, alignment: .leading)
-            }
-            .overlay {
-                if visibleRows.isEmpty {
-                    emptyState
-                }
-            }
+            table(rows)
         }
     }
 
-    private var countLabel: String {
+    private func countLabel(shown: Int) -> String {
         SectionCount.text(
-            shown: visibleRows.count, total: model.summaries.count + model.builtInSummaries.count,
+            shown: shown, total: model.summaries.count + model.builtInSummaries.count,
             singular: "table", plural: "tables", filtered: SectionCount.isSearching(model.overviewSearch)
         )
     }
 
     /// Built-in and user tables as one list, sorted together by the active column (D-75).
-    private var visibleRows: [UserTableSummary] {
-        Self.combined(
+    private var visibleRows: [DataOverviewRow] {
+        DataOverviewListing.rows(
             builtIn: model.visibleBuiltInSummaries, user: model.visibleSummaries, sort: model.overviewSort,
             writers: model.writers, retention: model.retentionByTable
         )
     }
 
-    /// `builtIn` and `user` merged and ordered by `sort` exactly as `DataModel.visibleSummaries` orders alone.
-    static func combined(
-        builtIn: [UserTableSummary], user: [UserTableSummary], sort: RowSort, writers: [String: [String]],
-        retention: [String: Int]
-    ) -> [UserTableSummary] {
-        let column = OverviewColumn(rawValue: sort.column) ?? .name
-        /// The Name column orders by what the row shows ("Device events"), not by the internal table name.
-        func title(_ summary: UserTableSummary) -> String {
-            BuiltInTable.title(of: summary.name)
-        }
-        let sorted = (builtIn + user).sorted { lhs, rhs in
-            if column == .name {
-                let order = title(lhs).caseInsensitiveCompare(title(rhs))
-                if order != .orderedSame {
-                    return order == .orderedAscending
-                }
-                return lhs.name < rhs.name
+    /// The header's sort indicator follows the model, as in Devices.
+    private var sortOrder: Binding<[KeyPathComparator<DataOverviewRow>]> {
+        Binding(
+            get: {
+                let column = OverviewColumn(rawValue: model.overviewSort.column) ?? .name
+                return [Self.comparator(for: column, ascending: model.overviewSort.ascending)]
+            },
+            set: { order in
+                guard let first = order.first, let column = Self.column(for: first.keyPath) else { return }
+                model.overviewSort = RowSort(column: column.rawValue, ascending: first.order == .forward)
             }
-            return DataModel.overviewOrder(lhs, rhs, by: column, writers: writers, retention: retention)
-                ?? (lhs.name < rhs.name)
-        }
-        return sort.ascending ? sorted : sorted.reversed()
+        )
     }
 
-    // MARK: Header
+    // MARK: Table
 
-    private var header: some View {
-        HStack(spacing: 0) {
-            ForEach(OverviewColumn.allCases, id: \.self) { column in
-                Button {
-                    model.toggleOverviewSort(column)
-                } label: {
-                    HStack(spacing: DesignTokens.Spacing.sp1) {
-                        Text(column.title).lineLimit(1)
-                        if model.overviewSort.column == column.rawValue {
-                            Image(systemName: model.overviewSort.ascending ? "arrow.up" : "arrow.down")
-                                .font(DesignTokens.Typography.ui(DataMetrics.badgeSize, weight: .semibold))
-                                .foregroundStyle(DesignTokens.Colors.accent)
-                        }
-                    }
-                    .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM, weight: .semibold))
-                    .foregroundStyle(model.overviewSort.column == column.rawValue
-                        ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
-                    .padding(.horizontal, DesignTokens.Spacing.sp3)
-                    .frame(width: Self.widths[column], height: DataMetrics.headerHeight, alignment: alignment(column))
-                    .frame(maxWidth: Self.widths[column] == nil ? .infinity : nil, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Sort by \(column.title)")
+    private func table(_ rows: [DataOverviewRow]) -> some View {
+        Table(of: DataOverviewRow.self, selection: $selected, sortOrder: sortOrder) {
+            columns
+        } rows: {
+            ForEach(rows) { row in
+                TableRow(row)
             }
         }
-        .background(DesignTokens.Colors.surface)
-        .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
-    }
-
-    private func alignment(_ column: OverviewColumn) -> Alignment {
-        column == .rows || column == .size ? .trailing : .leading
-    }
-
-    // MARK: Rows
-
-    private func row(_ summary: UserTableSummary) -> some View {
-        let now = model.now()
-        let writers = model.writers[summary.name] ?? []
-        return HStack(spacing: 0) {
-            cell(.name) {
-                HStack(spacing: DesignTokens.Spacing.sp2) {
-                    Text(model.title(of: summary.name))
-                        .font(BuiltInTable.isBuiltIn(summary.name)
-                            ? DesignTokens.Typography.ui(DesignTokens.Typography.fsMD)
-                            : DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
-                        .foregroundStyle(DesignTokens.Colors.textPrimary)
-                    if BuiltInTable.isBuiltIn(summary.name) {
-                        BadgePill("Built-in")
-                    }
-                }
+        .contextMenu(forSelectionType: String.self, menu: { names in
+            if let name = names.first {
+                menu(name)
             }
-            cell(.rows) { secondary(DataFormat.count(summary.info.rowCount)).monospacedDigit() }
-            cell(.size) { secondary(DataFormat.bytes(summary.info.sizeBytes)).monospacedDigit() }
-            cell(.lastWrite) { secondary(DataFormat.relative(summary.lastWriteAt, now: now)) }
-            cell(.retention) {
-                secondary(BuiltInTable.isBuiltIn(summary.name)
-                    ? "—" : DataModel.retentionLabel(model.retentionDays(for: summary.name)))
+        }, primaryAction: { names in
+            // A click (or ↩) on a row opens the table, as a Devices row opens its page.
+            if let name = names.first {
+                Task { await model.open(name) }
             }
-            cell(.created) { secondary(DataFormat.relative(summary.tableCreatedAt, now: now)) }
-            cell(.writtenBy) {
-                if writers.isEmpty {
-                    secondary("—")
-                } else {
-                    Text(writers.joined(separator: ", "))
-                        .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
-                        .foregroundStyle(DesignTokens.Colors.textSecondary)
-                }
+        })
+        .overlay {
+            if rows.isEmpty {
+                emptyState
             }
         }
-        .padding(.vertical, DataDensity.comfortable.verticalPadding)
-        .background(rowBackground(summary.name))
-        .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
-        .contentShape(Rectangle())
-        .onHover { hovered = $0 ? summary.name : (hovered == summary.name ? nil : hovered) }
-        .simultaneousGesture(TapGesture(count: 2).onEnded { Task { await model.open(summary.name) } })
-        .onTapGesture { selected = summary.name }
-        .contextMenu { menu(summary) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction(named: "Open") { Task { await model.open(summary.name) } }
+        .accessibilityLabel("Tables")
     }
 
-    @ViewBuilder
-    private func rowBackground(_ name: String) -> some View {
-        if selected == name {
-            AccentSoftFill()
-        } else if hovered == name {
-            DesignTokens.Colors.surfaceHover
-        } else {
-            Color.clear
+    @TableColumnBuilder<DataOverviewRow, KeyPathComparator<DataOverviewRow>>
+    private var columns: some TableColumnContent<DataOverviewRow, KeyPathComparator<DataOverviewRow>> {
+        TableColumn(OverviewColumn.name.title, value: \.title) { row in
+            nameCell(row)
+        }
+        .width(min: Columns.nameMin, ideal: Columns.nameIdeal)
+        TableColumn(OverviewColumn.rows.title, value: \.rowCount) { row in
+            cellText(DataFormat.count(row.rowCount)).monospacedDigit()
+        }
+        .width(min: Columns.rowsMin, ideal: Columns.rowsIdeal)
+        .alignment(.numeric)
+        TableColumn(OverviewColumn.size.title, value: \.sizeKey) { row in
+            cellText(DataFormat.bytes(row.summary.info.sizeBytes)).monospacedDigit()
+        }
+        .width(min: Columns.sizeMin, ideal: Columns.sizeIdeal)
+        .alignment(.numeric)
+        TableColumn(OverviewColumn.lastWrite.title, value: \.lastWriteKey) { row in
+            cellText(DataFormat.relative(row.summary.lastWriteAt, now: model.now()))
+        }
+        .width(min: Columns.lastWriteMin, ideal: Columns.lastWriteIdeal)
+        TableColumn(OverviewColumn.retention.title, value: \.retentionKey) { row in
+            cellText(row.isBuiltIn ? "—" : DataModel.retentionLabel(model.retentionDays(for: row.summary.name)))
+        }
+        .width(min: Columns.retentionMin, ideal: Columns.retentionIdeal)
+        TableColumn(OverviewColumn.created.title, value: \.createdKey) { row in
+            cellText(DataFormat.relative(row.summary.tableCreatedAt, now: model.now()))
+        }
+        .width(min: Columns.createdMin, ideal: Columns.createdIdeal)
+        TableColumn(OverviewColumn.writtenBy.title, value: \.writtenByKey) { row in
+            cellText(row.writers.isEmpty ? "—" : row.writers.joined(separator: ", "))
+        }
+        .width(min: Columns.writtenByMin, ideal: Columns.writtenByIdeal)
+    }
+
+    private typealias Columns = DesignTokens.Metrics.DataOverviewColumns
+
+    private func nameCell(_ row: DataOverviewRow) -> some View {
+        HStack(spacing: DesignTokens.Spacing.sp2) {
+            // A user table's name is monospaced: it is what a Store action and SQL type. A built-in shows its title.
+            Text(row.title)
+                .font(row.isBuiltIn ? DesignTokens.Typography.body
+                    : DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+                .lineLimit(1)
+            if row.isBuiltIn {
+                BadgePill("Built-in")
+            }
         }
     }
 
-    private func cell(_ column: OverviewColumn, @ViewBuilder content: () -> some View) -> some View {
-        content()
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .padding(.horizontal, DesignTokens.Spacing.sp3)
-            .frame(width: Self.widths[column], alignment: alignment(column))
-            .frame(maxWidth: Self.widths[column] == nil ? .infinity : nil, alignment: .leading)
-    }
-
-    private func secondary(_ text: String) -> Text {
+    private func cellText(_ text: String) -> Text {
         Text(text)
             .font(DesignTokens.Typography.body)
             .foregroundStyle(DesignTokens.Colors.textSecondary)
     }
 
     @ViewBuilder
-    private func menu(_ summary: UserTableSummary) -> some View {
-        Button("Open") { Task { await model.open(summary.name) } }
+    private func menu(_ name: String) -> some View {
+        Button("Open") { Task { await model.open(name) } }
         Menu("Export…") {
             ForEach(DataExportFormat.allCases, id: \.self) { format in
-                Button(format.label) { export(summary.name, format) }
+                Button(format.label) { export(name, format) }
             }
         }
-        if !BuiltInTable.isBuiltIn(summary.name) {
-            Button("Retention…") { model.sheet = .retention(summary.name) }
-            Button("Rename…") { model.sheet = .rename(summary.name) }
+        if !BuiltInTable.isBuiltIn(name) {
+            Button("Retention…") { model.sheet = .retention(name) }
+            Button("Rename…") { model.sheet = .rename(name) }
             Divider()
-            Button("Delete…", role: .destructive) { model.sheet = .deleteTable(summary.name) }
+            Button("Delete…", role: .destructive) { model.sheet = .deleteTable(name) }
+        }
+    }
+
+    // MARK: Sort mapping
+
+    static func column(for keyPath: PartialKeyPath<DataOverviewRow>) -> OverviewColumn? {
+        switch keyPath {
+        case \DataOverviewRow.title: .name
+        case \DataOverviewRow.rowCount: .rows
+        case \DataOverviewRow.sizeKey: .size
+        case \DataOverviewRow.lastWriteKey: .lastWrite
+        case \DataOverviewRow.retentionKey: .retention
+        case \DataOverviewRow.createdKey: .created
+        case \DataOverviewRow.writtenByKey: .writtenBy
+        default: nil
+        }
+    }
+
+    static func comparator(for column: OverviewColumn, ascending: Bool) -> KeyPathComparator<DataOverviewRow> {
+        let order: SortOrder = ascending ? .forward : .reverse
+        return switch column {
+        case .name: KeyPathComparator(\DataOverviewRow.title, order: order)
+        case .rows: KeyPathComparator(\DataOverviewRow.rowCount, order: order)
+        case .size: KeyPathComparator(\DataOverviewRow.sizeKey, order: order)
+        case .lastWrite: KeyPathComparator(\DataOverviewRow.lastWriteKey, order: order)
+        case .retention: KeyPathComparator(\DataOverviewRow.retentionKey, order: order)
+        case .created: KeyPathComparator(\DataOverviewRow.createdKey, order: order)
+        case .writtenBy: KeyPathComparator(\DataOverviewRow.writtenByKey, order: order)
         }
     }
 

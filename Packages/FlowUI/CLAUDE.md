@@ -129,6 +129,11 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   with Settings › Advanced, which saves only the exclusions changed in its own pane.
 - UIKit files compile to nothing under `swift test`; a green test run does not prove the Catalyst build. Run
   `scripts/build-app.sh --no-sign` before claiming UI work done.
+- Section tables (Devices, Credentials, the Data overview, the Dashboards list) are SwiftUI `Table`s in the
+  `DevicesTable` pattern: sort in the model behind a `KeyPathComparator` binding with `column(for:)` /
+  `comparator(for:ascending:)`, rows ordered by a pure listing function, `contextMenu(forSelectionType:primaryAction:)`
+  to open, empty states as an `.overlay`, widths in `Theme/DesignTokens+TableColumns.swift`. A new list follows it
+  (D-102); the Data grid is the one exception.
 - `NavigationSplitView` is not used: D-19/D-28 need the hand-made 6 pt `ResizeHandle` (ADR 0027 §1).
 - Resize cursors on Catalyst need the bridge; UIKit resets them on pointer move, so the handle re-sends on hover.
 - ⌘F needs an open Flow and yields to the sidebar search when focused (D-05); ⌘K and ⌘⇧F work without one.

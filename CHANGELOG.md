@@ -13,6 +13,9 @@ once it has a first release.
 - The Data grid and the dashboard table panel look like the Devices table (D-102): accent header titles with a
   chevron on the sorted column, 28 pt rows of body text, light inset separators, no column lines; a header click now
   sorts query results and table panels too (in memory, NULL last).
+- One table for every section (D-102): Credentials, the Data overview and the Dashboards list are now the same system
+  table as Devices (header, sort chevron, rows, selection, a row opens the way a Devices row does), and every column
+  sorts on a header click, ascending first, again to reverse; Credentials sort for the first time (Name by default).
 
 ### Added — slice 8 follow-ups (2026-11-04)
 

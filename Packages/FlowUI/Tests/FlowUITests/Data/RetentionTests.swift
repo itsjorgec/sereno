@@ -61,9 +61,9 @@ struct RetentionTests {
     func sorting() async throws {
         let model = try await makeModel()
         await model.setRetention(table: "readings", days: 7)
-        model.toggleOverviewSort(.retention)
+        model.overviewSort = RowSort(column: OverviewColumn.retention.rawValue, ascending: false)
         #expect(model.visibleSummaries.map(\.name) == ["door_events", "readings"])
-        model.toggleOverviewSort(.retention)
+        model.overviewSort = RowSort(column: OverviewColumn.retention.rawValue, ascending: true)
         #expect(model.visibleSummaries.map(\.name) == ["readings", "door_events"])
     }
 
