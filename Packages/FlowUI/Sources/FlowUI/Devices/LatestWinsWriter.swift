@@ -10,10 +10,13 @@ final class LatestWinsWriter<Key: Hashable & Sendable, Value: Equatable & Sendab
     typealias Send = @MainActor (Key, Value) async -> Bool
     /// Every write for the key went out and the last one (`Value`) succeeded. Never called after `cancelAll`.
     typealias Drained = @MainActor (Key, Value) -> Void
+    /// Waits out the rest of the interval; ends early when the pump is cancelled.
+    typealias Sleep = @MainActor (Duration) async -> Void
 
     var send: Send = { _, _ in true }
     var drained: Drained = { _, _ in }
     private let interval: Duration
+    private let sleep: Sleep
     private var waiting: [Key: Value] = [:]
     /// The last value sent in the current gesture: from the first `submit` after a `finish` (or `cancelAll`) to the
     /// next `finish`. Only `finish` reads it, so a value sent in an earlier gesture can never swallow a release.
@@ -23,8 +26,10 @@ final class LatestWinsWriter<Key: Hashable & Sendable, Value: Equatable & Sendab
     private var pumpIDs: [Key: Int] = [:]
     private var nextPumpID = 0
 
-    init(interval: Duration) {
+    /// `sleep` is a test seam: tests gate it to observe the interval without wall-clock timing.
+    init(interval: Duration, sleep: @escaping Sleep = { try? await Task.sleep(for: $0) }) {
         self.interval = interval
+        self.sleep = sleep
     }
 
     /// A new value while dragging: replaces the waiting one, or starts sending at once when nothing is in flight.
@@ -96,7 +101,7 @@ final class LatestWinsWriter<Key: Hashable & Sendable, Value: Equatable & Sendab
             if let lastStart {
                 let remaining = interval - (clock.now - lastStart)
                 if remaining > .zero {
-                    try? await Task.sleep(for: remaining)
+                    await sleep(remaining)
                 }
             }
             // Read after the pause: the value may have been replaced while waiting.
