@@ -37,6 +37,8 @@ struct CredentialsContentView: View {
             )
             footer
         }
+        // The header menus draw over the toolbar, chips and table, never clipped by its scroll view (D-106).
+        .tableHeaderMenuHost(model.headerMenus)
         .background(DesignTokens.Colors.surface)
         .sheet(item: $sheet) { sheet in
             sheetContent(sheet)
@@ -45,6 +47,10 @@ struct CredentialsContentView: View {
         }
         .onChange(of: sheet != nil, initial: true) { _, presented in
             model.isPresentingSheet = presented
+            // A sheet (a row opened, ⌘N) closes the header menu (D-106).
+            if presented {
+                model.headerMenus.dismiss()
+            }
         }
         // Leaving the section takes its sheet with it; a model kept by `AppModel` must not report one as up.
         .onDisappear { model.isPresentingSheet = false }
@@ -61,10 +67,13 @@ struct CredentialsContentView: View {
         )
     }
 
-    /// The Filter button and the "Where" chips (D-103).
+    /// The Filter button and the "Where" chips (D-103): the editor's "is any of" / "is none of" show the value
+    /// checklist, and a chip reopens its column's header menu (D-106).
     private var tableFilters: SectionTableFilters {
         SectionTableFilters(
-            columns: CredentialTableListing.filterColumns, filters: $model.filters, presentation: $filterPresentation
+            columns: CredentialTableListing.filterColumns, filters: $model.filters, presentation: $filterPresentation,
+            values: { [model] in await model.headerValues($0) },
+            reopen: { [model] in model.headerMenus.requestOpen($0.column) }
         )
     }
 

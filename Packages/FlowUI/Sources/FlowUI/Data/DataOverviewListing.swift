@@ -117,9 +117,33 @@ enum DataOverviewListing {
         case .lastWrite: .date(row.summary.lastWriteAt)
         case .retention: .text(row.retentionText)
         case .created: .date(row.summary.tableCreatedAt)
-        case .writtenBy: row.writers.isEmpty ? .none : .text(row.writers.joined(separator: ", "))
+        // A list cell (D-106): a condition reads the cell's text, the value checklist ticks writer by writer.
+        case .writtenBy: row.writers.isEmpty ? .none
+            : .list(texts: [row.writers.joined(separator: ", ")], keys: row.writers)
         case nil: .none
         }
+    }
+
+    // MARK: Header menus (D-106)
+
+    /// The user tables the overview search leaves: the term (trimmed, case-insensitive) in the name or a writer.
+    static func searched(
+        _ summaries: [UserTableSummary], writers: [String: [String]], search: String
+    ) -> [UserTableSummary] {
+        let term = search.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !term.isEmpty else { return summaries }
+        return summaries.filter { summary in
+            summary.name.lowercased().contains(term)
+                || (writers[summary.name] ?? []).contains { $0.lowercased().contains(term) }
+        }
+    }
+
+    /// A header menu's value list over `rows` (already searched, not filtered), under the query's other filters,
+    /// worked out off the main actor.
+    static func values(_ rows: [DataOverviewRow], query: TableValueQuery, now: Date) async -> TableValueList {
+        await SectionTableHeaderMenu.values(
+            rows, query: query, now: now, columns: filterColumns, value: { filterValue(of: $0, column: $1) }
+        )
     }
 
     /// The Name column orders by the shown title (case-insensitive, numbers in order); the rest by value.

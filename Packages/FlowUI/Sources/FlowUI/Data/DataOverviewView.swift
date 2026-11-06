@@ -31,6 +31,11 @@ struct DataOverviewView: View {
             }
             table(rows)
         }
+        // The Data key commands act on an open table only, so the overview needs no key guard: the grid stands down
+        // by itself while a menu is open (`SectionGrid`). The header menus draw over the toolbar, chips and table, never clipped by its scroll view (D-106); leaving
+        // the overview (a table opens, the section goes) closes the open one.
+        .tableHeaderMenuHost(model.overviewHeaderMenus)
+        .onChange(of: model.sheet != nil || model.isImporting) { model.overviewHeaderMenus.dismiss() }
     }
 
     private func countLabel(shown: Int) -> String {
@@ -40,12 +45,37 @@ struct DataOverviewView: View {
         )
     }
 
-    /// The Filter button and the "Where" chips (D-103).
+    /// The Filter button and the "Where" chips (D-103): the editor's "is any of" / "is none of" show the value
+    /// checklist, and a chip reopens its column's header menu, or the editor for Built-in, which has no header (D-106).
     private var tableFilters: SectionTableFilters {
         SectionTableFilters(
             columns: DataOverviewListing.filterColumns, filters: $model.overviewFilters,
-            presentation: $filterPresentation
+            presentation: $filterPresentation,
+            values: { [model] in await model.overviewValues($0) },
+            reopen: { [model] in model.overviewHeaderMenus.requestOpen($0.column) }
         )
+    }
+
+    /// Every header's menu (D-106): sort, and filter by the column's values or a condition. The button reads the model
+    /// in the header cell's own body, so a filter or sort change redraws no row.
+    private var headerMenu: (String, Bool) -> AnyView {
+        let model = model
+        return { id, hovered in
+            guard let column = OverviewColumn(rawValue: id), let filter = DataOverviewGrid.filterColumn(for: id) else {
+                return AnyView(EmptyView())
+            }
+            return AnyView(TableHeaderMenuButton(
+                column: filter, isHeaderHovered: hovered,
+                sort: SectionTableHeaderMenu.sort(
+                    column: id, sortedColumn: DataOverviewGrid.gridSort(model.overviewSort).column,
+                    ascending: model.overviewSort.ascending
+                ),
+                filters: model.overviewFilters,
+                values: { [model] in await model.overviewValues($0) },
+                onSort: { [model] in model.sortOverview(by: column, ascending: $0) },
+                onApply: { [model] in model.replaceOverviewFilters(on: id, with: $0) }
+            ))
+        }
     }
 
     /// The header's sort follows the model (D-102); the mapping is `DataOverviewGrid`'s.
@@ -73,9 +103,7 @@ struct DataOverviewView: View {
             activation: .singleClick,
             onOpen: { [model] name in Task { await model.open(name) } },
             columnWidths: $model.overviewColumnWidths,
-            // WAVE-3(D-106): headerAccessory — pass the header menu here; column id → filter column through
-            // `DataOverviewGrid.filterColumn(for:)`, sort through `DataOverviewGrid.gridSort` / `rowSort`.
-            headerAccessory: nil,
+            headerAccessory: headerMenu,
             rowMenu: { AnyView(menu($0.id)) },
             emptyState: rows.isEmpty ? AnyView(emptyState) : nil
         )

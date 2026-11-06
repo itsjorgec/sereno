@@ -46,8 +46,12 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
     @State private var tableFrame: CGRect = .zero
     /// The closing group's header is the keyboard's stop; the selection binding (a row id) cannot say so.
     @State private var groupHeaderSelected = false
-    @FocusState private var focused: Bool
+    /// Keyboard focus lives in `SectionGridFocus`, so focus moving in or out re-evaluates nothing here.
+    @State private var focusRequest = SectionGridFocusRequest()
     @Environment(\.isEnabled) private var isEnabled
+    /// The host of the table's header menus (D-106), if any; read only in the key handler, so opening a menu
+    /// re-evaluates nothing here.
+    @Environment(\.tableHeaderMenuCenter) private var menuCenter
 
     /// - Parameters:
     ///   - label: the table's accessibility label ("Credentials").
@@ -123,12 +127,9 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
                     }
                 }
             }
-            .focusable(isEnabled)
-            .focusEffectDisabled()
-            .focused($focused)
-            .onKeyPress(phases: .down) { press in
+            .modifier(SectionGridFocus(isEnabled: isEnabled, request: focusRequest) { press in
                 handle(press, items: items, proxy: proxy)
-            }
+            })
         }
         .overlay {
             if items.isEmpty, let emptyState {
@@ -207,7 +208,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
 
     private func click(_ stop: SectionGridStop<Row.ID>) {
         guard isEnabled else { return }
-        focused = true
+        focusRequest.request()
         let outcome = actions.clicks.click(stop, at: ProcessInfo.processInfo.systemUptime, activation: activation)
         select(stop)
         guard outcome == .selectAndOpen else { return }
@@ -250,8 +251,9 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
     private func handle(
         _ press: KeyPress, items: [SectionGridItem<Row>], proxy: ScrollViewProxy
     ) -> KeyPress.Result {
-        guard isEnabled, !press.modifiers.contains(.command), !press.modifiers.contains(.control),
-              let key = Self.gridKey(press) else { return .ignored }
+        // While a header menu is open, ↑ ↓ ↩ Space belong to the menu (D-106): the grid stands down.
+        guard isEnabled, menuCenter?.openColumn == nil, !press.modifiers.contains(.command),
+              !press.modifiers.contains(.control), let key = Self.gridKey(press) else { return .ignored }
         let stops = items.map(\.id)
         let groupRows = group.map { Set($0.rows.map(\.id)) }
         guard let command = SectionGridKeys.command(
@@ -310,8 +312,9 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
             }
         }
         .background(DesignTokens.Colors.surface)
-        // CONTRACT(D-106): .environment(\.tableLeadingEdge, tableFrame.minX) — the table's leading edge in global
-        // coordinates for the header menu's placement; wired at merge once `TableHeaderMenuPlacement.swift` exists.
+        // The table's leading edge in global coordinates: a header menu extends left from its button only as far as
+        // this, else it flips to its column's leading edge (D-106, `TableHeaderMenuPlacement`).
+        .environment(\.tableLeadingEdge, tableFrame.minX)
     }
 }
 

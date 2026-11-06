@@ -23,6 +23,9 @@ once it has a first release.
 - An open Data table has Excel-style header menus (D-106): sort, a condition, and a checklist of the column's values
   with row counts under the other filters (200 shown, search for more); new conditions "is any of", "is none of",
   "today", "last 30 days"; chips reopen their column's menu. The Filter editor offers the checklist too.
+- Devices, Credentials, the Data overview and the Dashboards list have the same header menus on every column (D-106);
+  Devices' Controls and Readings tick by capability name, and ticking exactly one leads the cells as a Capability
+  filter does (D-104). Their Filter editors offer the checklist; a chip reopens its column's menu.
 - The confirming button of every delete confirmation is red (D-105): Data (table, rows) and Dashboards (dashboard)
   sheets join Credentials; `DangerButtonStyle` moves to `Controls/Buttons.swift`.
 - Every section table filters like an open Data table (D-103): Devices, Credentials, the Data overview and the

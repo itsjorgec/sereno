@@ -14,6 +14,8 @@ struct CredentialsTable: View {
     let onDelete: (String) -> Void
     let onAdd: () -> Void
     let onOpenUse: (CredentialUse) -> Void
+    /// The header hover state; hosted tests pass their own to drive it.
+    var hover: SectionGridHeaderHover?
 
     /// The header's sort follows the model (D-102).
     private var sort: Binding<SectionGridSort> {
@@ -39,10 +41,32 @@ struct CredentialsTable: View {
             onOpen: onEdit,
             context: now,
             columnWidths: $model.columnWidths,
-            headerAccessory: nil,
+            headerAccessory: headerMenu,
             rowMenu: { AnyView(menu($0)) },
-            emptyState: model.isLoaded && items.isEmpty ? AnyView(emptyState) : nil
+            emptyState: model.isLoaded && items.isEmpty ? AnyView(emptyState) : nil,
+            hover: hover
         )
+    }
+
+    /// Every header's menu (D-106): sort, and filter by names, kinds, dates or use counts; never a secret (ADR 0019).
+    /// The button reads the model in the header cell's own body, so a filter or sort change redraws no row.
+    private var headerMenu: (String, Bool) -> AnyView {
+        let model = model
+        return { id, hovered in
+            guard let column = CredentialSortColumn(rawValue: id),
+                  let filter = CredentialTableListing.filterColumns.first(where: { $0.id == id })
+            else { return AnyView(EmptyView()) }
+            return AnyView(TableHeaderMenuButton(
+                column: filter, isHeaderHovered: hovered,
+                sort: SectionTableHeaderMenu.sort(
+                    column: id, sortedColumn: model.sort.column.rawValue, ascending: model.sort.ascending
+                ),
+                filters: model.filters,
+                values: { [model] in await model.headerValues($0) },
+                onSort: { [model] in model.sort = CredentialSort(column: column, ascending: $0) },
+                onApply: { [model] in model.replaceFilters(on: id, with: $0) }
+            ))
+        }
     }
 
     private typealias Columns = DesignTokens.Metrics.CredentialColumns

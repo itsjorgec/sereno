@@ -118,6 +118,8 @@ public final class DevicesModel {
     /// The open page's device name, for the notice when it leaves the Home.
     @ObservationIgnored var openedName = ""
     @ObservationIgnored var focusTokens = 0
+    /// The table's open header menu (D-106); `DevicesView` hosts it, the header buttons and the chips use it.
+    @ObservationIgnored let headerMenus = TableHeaderMenuCenter()
 
     /// The app's models: the runtime's hub and the observer's status.
     public convenience init(appModel: AppModel, verifyDelay: Duration = .seconds(1)) {
@@ -187,6 +189,7 @@ public final class DevicesModel {
         showsAddDevice = false
         flowDraft = nil
         exclusionPrompt = nil
+        headerMenus.dismiss()
         loadTask?.cancel()
         eventTask?.cancel()
         flushTask?.cancel()

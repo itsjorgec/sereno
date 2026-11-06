@@ -102,15 +102,71 @@ public enum DeviceTableListing {
                 now: query.now
             ),
             by: query.sortColumn, ascending: query.ascending,
-            lead: DeviceReadings.lead(for: query.filters, in: devices)
+            lead: lead(for: query.filters, in: devices)
+        )
+    }
+
+    // MARK: Lead capability (D-104, D-106)
+
+    /// The capability that leads the Controls and Readings cells: the one capability the filters name. A Capability
+    /// filter names capabilities as `DeviceReadings.lead(for:in:)` says ("is", "contains"); a header menu's "is any of"
+    /// on Controls or Readings names the capabilities it ticks (by name, in that column). Zero or several named
+    /// capabilities, all filters together, lead nothing; "is none of" and the other conditions name none.
+    static func lead(for filters: [RowFilter], in devices: [Device]) -> Capability? {
+        let picksByCapability = filters.contains { $0.column == "capability" && [.equals, .contains].contains($0.op) }
+        var named: Set<Capability> = []
+        if picksByCapability {
+            guard let lead = DeviceReadings.lead(for: filters, in: devices) else { return nil }
+            named.insert(lead)
+        }
+        for filter in filters where listColumns.contains(filter.column) && filter.op == .isAnyOf {
+            let ticked = Set(filter.values.compactMap(\.self))
+            for device in devices {
+                for (capability, name) in listItems(of: device, column: filter.column) where ticked.contains(name) {
+                    named.insert(capability)
+                }
+            }
+        }
+        return named.count == 1 ? named.first : nil
+    }
+
+    /// The list cells: their value checklist ticks by capability name (D-106).
+    static let listColumns: Set<String> = ["controls", "readings"]
+
+    /// The capabilities a list cell holds and the name it ticks each by: Controls' readings; Readings' readings, then
+    /// the characteristics HomeKit gives no name for (counted in the cell, "+2 other").
+    static func listItems(of device: Device, column: String) -> [(Capability, String)] {
+        switch column {
+        case "controls":
+            return DeviceReadings.controls(of: device).readings.map { ($0.capability, $0.name) }
+        case "readings":
+            let named = DeviceReadings.readings(of: device).readings.map { ($0.capability, $0.name) }
+            let unnamed = device.capabilities.filter { $0.isVendor && !DeviceReadings.isNamed($0, on: device) }
+            return named + unnamed.map { ($0, DeviceLabels.name(of: $0, on: device)) }
+        default:
+            return []
+        }
+    }
+
+    // MARK: Header menus (D-106)
+
+    /// A header menu's value list: the devices the search and the unreachable chip leave (the Filter chips are the
+    /// lister's `otherFilters`), listed off the main actor.
+    static func values(
+        _ devices: [Device], search: String, unreachableOnly: Bool, query: TableValueQuery, now: Date
+    ) async -> TableValueList {
+        await SectionTableHeaderMenu.values(
+            filter(devices, search: search, unreachableOnly: unreachableOnly), query: query, now: now,
+            columns: filterColumns, value: { filterValue(of: $0, column: $1) }
         )
     }
 
     // MARK: Filter chips (D-103)
 
     /// The Filter editor's columns: every column the table shows, in its order, plus Capability (any of the device's
-    /// capability names, as the table writes them) and Reachable. Controls and Readings filter as the readings'
-    /// text ("Brightness 75%"), any one of them.
+    /// capability names, as the table writes them) and Reachable. Controls and Readings are list cells: a condition
+    /// reads the readings' text ("Brightness 75%"), any one of them; the value checklist ticks by capability name
+    /// ("Brightness"), and a row matches when any of its items does (D-106). Capability and Reachable have no header.
     static let filterColumns: [TableFilterColumn] = [
         TableFilterColumn(id: "name", title: "Name", type: .text),
         TableFilterColumn(id: "room", title: "Room", type: .text),
@@ -129,8 +185,13 @@ public enum DeviceTableListing {
         case "room": .text(roomName(of: device))
         case "type": .text(DeviceLabels.typeName(device.type))
         case "capability": .texts(device.capabilities.map { DeviceLabels.name(of: $0, on: device) })
-        case "controls": .texts(DeviceReadings.controls(of: device).readings.map(\.label))
-        case "readings": .texts(readingTexts(of: device))
+        case "controls":
+            .list(
+                texts: DeviceReadings.controls(of: device).readings.map(\.label),
+                keys: listItems(of: device, column: column).map(\.1)
+            )
+        case "readings":
+            .list(texts: readingTexts(of: device), keys: listItems(of: device, column: column).map(\.1))
         case "reachable": .boolean(device.reachable)
         case "lastSeen": .date(device.lastSeen)
         default: .none
