@@ -22,6 +22,9 @@
         public private(set) var runOverlay: CanvasRunOverlay?
         /// Device names for node text (D-93); only names, rooms and types, never live values.
         public private(set) var deviceNames: CanvasDeviceNames
+        /// Measures node subtitles for every scene this canvas builds; its width cache lives as long as the
+        /// canvas, on the main actor, with no lock (D-93, ADR 0017).
+        private let subtitleMeasure: CanvasTextMeasure
 
         /// Canvas toggles (DESIGN §6); the canvas menu's ✓ items change them and report through
         /// `onOptionsChange`.
@@ -75,7 +78,11 @@
             var tuning = LayerTreeRenderer.defaultOptions
             tuning.levelOfDetailZoom = options.levelOfDetailZoom
             tuning.grid = true
-            renderer = LayerTreeRenderer(scene: CanvasScene(flow: host.flow, devices: deviceNames), options: tuning)
+            let measure = CanvasTextMeasure.subtitle
+            subtitleMeasure = measure
+            renderer = LayerTreeRenderer(
+                scene: CanvasScene(flow: host.flow, devices: deviceNames, measure: measure), options: tuning
+            )
             super.init()
             containerView.controller = self
             containerView.install(rendererView: renderer.view)
@@ -105,7 +112,9 @@
             }
             pendingFlow = nil
             flow = newFlow
-            renderer.apply(scene: CanvasScene(flow: newFlow, overlay: runOverlay, devices: deviceNames))
+            renderer.apply(
+                scene: CanvasScene(flow: newFlow, overlay: runOverlay, devices: deviceNames, measure: subtitleMeasure)
+            )
             if let selectedEdge, !newFlow.edges.contains(selectedEdge) {
                 self.selectedEdge = nil
             }
@@ -135,7 +144,12 @@
         public func apply(runOverlay overlay: CanvasRunOverlay?) {
             guard overlay != runOverlay else { return }
             runOverlay = overlay
-            renderer.apply(scene: CanvasScene(flow: flow, overlay: overlay, devices: deviceNames))
+            renderer.apply(scene: CanvasScene(
+                flow: flow,
+                overlay: overlay,
+                devices: deviceNames,
+                measure: subtitleMeasure
+            ))
             renderer.apply(runOverlay: overlay)
         }
 
@@ -149,7 +163,12 @@
                 pendingFlow = pendingFlow ?? flow
                 return
             }
-            renderer.apply(scene: CanvasScene(flow: flow, overlay: runOverlay, devices: names))
+            renderer.apply(scene: CanvasScene(
+                flow: flow,
+                overlay: runOverlay,
+                devices: names,
+                measure: subtitleMeasure
+            ))
             (renderer.view as? LayerTreeCanvasView)?.invalidateAccessibilityElements()
         }
 

@@ -85,8 +85,8 @@
     /// Node-interior metrics taken from `mockups/shared/node.css`, the Phase 0 source DESIGN §3 was validated
     /// in: 10 pt vertical / 12 pt horizontal header padding (+ the 4 pt stripe), 8 pt gaps, `lh.tight` lines.
     enum NodeMetrics {
-        static let paddingX: CGFloat = 12
-        static let gap: CGFloat = 8
+        static let paddingX = CanvasGeometry.nodePaddingX
+        static let gap = CanvasGeometry.nodeGap
         static let contentLeft = CanvasGeometry.nodeStripeWidth + paddingX
         static let tileRadius: CGFloat = 6
         static let glyphPointSize: CGFloat = 13
@@ -106,14 +106,14 @@
         static let selectionRing: CGFloat = 2
         static let footerTop: CGFloat = 6
         /// Width of the run-duration label on the subtitle line (DESIGN §9).
-        static let durationWidth: CGFloat = 64
+        static let durationWidth = CanvasGeometry.durationLabelWidth
         /// The drop-target halo (DESIGN §3: accent ring + 6 pt `accentSoft` halo).
         static let dropHalo: CGFloat = 6
         /// The running badge pulse grows 5 pt around the 8 pt badge (node.css `node-pulse`).
         static let pulseSpread: CGFloat = 5
 
         static var titleLeft: CGFloat {
-            contentLeft + CanvasGeometry.iconTileSize + gap
+            CanvasGeometry.titleLeft
         }
 
         static var badgeLeft: CGFloat {

@@ -20,6 +20,21 @@ public enum CanvasGeometry {
     public static let nodeCornerRadius: CGFloat = 10
     /// The 26×26 icon tile.
     public static let iconTileSize: CGFloat = 26
+    /// Header padding left and right of the node's content, and the gap between its parts (`node.css`).
+    public static let nodePaddingX: CGFloat = 12
+    public static let nodeGap: CGFloat = 8
+    /// Where the name and the subtitle start: stripe, padding, icon tile, gap.
+    public static let titleLeft: CGFloat = nodeStripeWidth + nodePaddingX + iconTileSize + nodeGap
+    /// The run-duration label at the right end of the subtitle line (DESIGN §9).
+    public static let durationLabelWidth: CGFloat = 64
+    /// What the duration label and its gap take from the subtitle line while a run is shown.
+    public static let durationReserve: CGFloat = durationLabelWidth + nodeGap
+
+    /// The subtitle line's width: what `NodeLayer` draws in and what `CanvasSubtitles` fits to (D-93).
+    public static func subtitleWidth(withDuration: Bool) -> CGFloat {
+        nodeWidth - nodePaddingX - titleLeft - (withDuration ? durationReserve : 0)
+    }
+
     /// `port.size` / `port.hit` — the drawn ring and the hit target.
     public static let portSize: CGFloat = 10
     public static let portHitSize: CGFloat = 24

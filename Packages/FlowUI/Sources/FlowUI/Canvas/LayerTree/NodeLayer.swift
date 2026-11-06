@@ -150,12 +150,10 @@
         }
 
         func subtitleFrame(withDuration: Bool) -> CGRect {
-            let width = bounds.width - NodeMetrics.paddingX - NodeMetrics.titleLeft
-                - (withDuration ? NodeMetrics.durationWidth + NodeMetrics.gap : 0)
-            return CGRect(
+            CGRect(
                 x: NodeMetrics.titleLeft,
                 y: nameText.frame.maxY + NodeMetrics.subtitleGap,
-                width: width,
+                width: CanvasGeometry.subtitleWidth(withDuration: withDuration),
                 height: NodeMetrics.subtitleLineHeight
             )
         }

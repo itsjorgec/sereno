@@ -236,16 +236,92 @@ struct CanvasSubtitleFitTests {
         #expect(CanvasSceneDiff(from: before, to: after).updatedNodes == ["dim"])
     }
 
+    // MARK: Run-duration label
+
+    /// "Kitchen Pendant · Brightness → 40%" is 204 pt with `measure`: it fits the 218 pt line, not the 146 pt
+    /// left beside the run-duration label.
+    private static let pendant: [String: JSONValue] = [
+        "device_id": .string(longID), "capability": "brightness", "value": 40,
+    ]
+
+    private static func runFlow() -> Flow {
+        Flow(slug: "f", name: "F", actions: [
+            Action(slug: "dim", type: .deviceAction, name: "Dim", config: pendant),
+            Action(slug: "idle", type: .deviceAction, name: "Idle", config: pendant, position: Point(x: 0, y: 200)),
+            Action(slug: "busy", type: .deviceAction, name: "Busy", config: pendant, position: Point(x: 0, y: 400)),
+        ])
+    }
+
+    private static let runOverlay = CanvasRunOverlay(
+        runID: RunID(),
+        nodes: ["dim": .init(status: .succeeded, durationMilliseconds: 402), "busy": .init(status: .running)],
+        edges: [:],
+        isLive: false
+    )
+
+    @Test("The line beside a run's duration label is fitted to the narrower width, value whole, with a tooltip")
+    func durationNarrowsTheLine() {
+        let measure = Self.measure(218)
+        let full = "Kitchen Pendant · Brightness → 40%"
+        let devices = Self.names("Kitchen Pendant")
+        let plain = CanvasScene(flow: Self.runFlow(), devices: devices, measure: measure)
+        #expect(plain.node("dim")?.subtitleLine.text == full)
+        #expect(plain.node("dim")?.subtitleLine.isShortened == false)
+
+        let run = CanvasScene(flow: Self.runFlow(), overlay: Self.runOverlay, devices: devices, measure: measure)
+        let line = run.node("dim")?.subtitleLine
+        let narrow = measure.narrowed(by: CanvasGeometry.durationReserve)
+        #expect(line?.text.hasSuffix(" · Brightness → 40%") == true, "\(line?.text ?? "")")
+        #expect(line?.text.contains("\u{2026}") == true)
+        #expect(line.map { narrow.fits($0.text) } == true, "\(line?.text ?? "") in \(narrow.availableWidth) pt")
+        #expect(line?.isShortened == true)
+        #expect(line?.toolTip == full)
+        #expect(line?.spokenText == full)
+        // No duration label, no narrowing: a dimmed node and a running node without a duration yet.
+        #expect(run.node("idle")?.subtitleLine.text == full)
+        #expect(run.node("busy")?.subtitleLine.text == full)
+    }
+
+    @Test("Showing and clearing a run refits the line and restyles only the node with a duration")
+    func durationRefits() {
+        let measure = Self.measure(218)
+        let devices = Self.names("Kitchen Pendant")
+        let plain = CanvasScene(flow: Self.runFlow(), devices: devices, measure: measure)
+        let run = CanvasScene(flow: Self.runFlow(), overlay: Self.runOverlay, devices: devices, measure: measure)
+        #expect(run.node("dim")?.subtitleLine != plain.node("dim")?.subtitleLine)
+        #expect(run.node("idle")?.subtitleLine == plain.node("idle")?.subtitleLine)
+        #expect(CanvasSceneDiff(from: plain, to: run).updatedNodes.contains("dim"))
+        let back = CanvasSceneDiff(from: run, to: plain)
+        #expect(back.updatedNodes.contains("dim"))
+        #expect(!back.updatedNodes.contains("idle"))
+        #expect(back.rebuiltNodes.isEmpty)
+    }
+
+    @Test("The measured widths are the node's subtitle frames: 218 pt, 146 pt beside the duration label")
+    func widthsShareOneSource() {
+        #expect(CanvasSubtitles.lineWidth == CanvasGeometry.subtitleWidth(withDuration: false))
+        #expect(CanvasTextMeasure.subtitle.availableWidth == CanvasGeometry.subtitleWidth(withDuration: false))
+        #expect(CanvasGeometry.subtitleWidth(withDuration: false) == 218)
+        #expect(CanvasGeometry.subtitleWidth(withDuration: true) == 146)
+        let narrow = CanvasTextMeasure.subtitle.narrowed(by: CanvasGeometry.durationReserve)
+        #expect(narrow.availableWidth == CanvasGeometry.subtitleWidth(withDuration: true))
+    }
+
     // MARK: Cache
 
-    @Test("Subtitle widths are measured once per string and order glyphs by width")
+    @Test("Subtitle widths are measured once per string, per measure, and order glyphs by width")
     func widthCache() {
+        let measure = CanvasTextMeasure.subtitle
         let text = "cache probe \(Self.longName) W"
-        let first = SubtitleWidths.width(of: text)
-        let count = SubtitleWidths.count
+        #expect(measure.cachedCount == 0)
+        let first = measure.width(text)
         #expect(first > 0)
-        #expect(SubtitleWidths.width(of: text) == first)
-        #expect(SubtitleWidths.count <= max(count, SubtitleWidths.capacity))
-        #expect(SubtitleWidths.width(of: "WWWW") > SubtitleWidths.width(of: "iiii"))
+        #expect(measure.cachedCount == 1)
+        #expect(measure.width(text) == first)
+        #expect(measure.cachedCount == 1)
+        #expect(measure.narrowed(by: 10).width(text) == first)
+        #expect(measure.cachedCount == 1, "a narrowed measure shares its cache")
+        #expect(measure.width("WWWW") > measure.width("iiii"))
+        #expect(CanvasTextMeasure.subtitle.cachedCount == 0, "each measure owns its own cache")
     }
 }
