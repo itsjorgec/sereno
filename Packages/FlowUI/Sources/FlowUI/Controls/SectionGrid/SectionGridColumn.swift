@@ -104,8 +104,8 @@ struct SectionGridGroup<Row> {
 }
 
 extension EnvironmentValues {
-    // Whether the row this cell is in is selected: cells switch to `textOnAccent` on the accent fill, as
-    // `DataGridCell` does.
+    /// Whether the row this cell is in is selected: cells switch to `textOnAccent` on the accent fill, as
+    /// `DataGridCell` does.
     @Entry var sectionGridRowIsSelected: Bool = false
 }
 
