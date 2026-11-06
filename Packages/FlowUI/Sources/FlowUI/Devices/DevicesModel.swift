@@ -71,6 +71,9 @@ public final class DevicesModel {
     /// The clock the relative "Last seen" column reads; ticks every 30 s.
     public private(set) var now: Date
     public private(set) var verification: [VerifyKey: VerifyState] = [:]
+    /// The value a control asked for and the device has not settled yet (D-96): what the control shows, so it
+    /// follows the drag and an echo of an earlier write never moves the thumb backwards.
+    public private(set) var pending: [VerifyKey: JSONValue] = [:]
     public var detailWidth: CGFloat {
         didSet {
             let clamped = PaneLayout.clamp(detailWidth, to: Self.detailRange)
@@ -95,6 +98,8 @@ public final class DevicesModel {
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var generations: [VerifyKey: Int] = [:]
     @ObservationIgnored private var earlyValues: [VerifyKey: JSONValue] = [:]
+    @ObservationIgnored private let writer: LatestWinsWriter<VerifyKey, JSONValue>
+    @ObservationIgnored private var confirmTasks: [VerifyKey: Task<Void, Never>] = [:]
 
     /// The app's models: the runtime's hub and the observer's status.
     public convenience init(appModel: AppModel, verifyDelay: Duration = .seconds(1)) {
@@ -118,7 +123,8 @@ public final class DevicesModel {
         defaults: UserDefaults = .standard,
         clock: @escaping @MainActor () -> Date = { Date() },
         pollInterval: Duration = .milliseconds(100),
-        verifyDelay: Duration = .seconds(1)
+        verifyDelay: Duration = .seconds(1),
+        writeInterval: Duration = DesignTokens.Motion.continuousWriteInterval
     ) {
         self.hubProvider = hubProvider
         self.isRunning = isRunning
@@ -128,11 +134,15 @@ public final class DevicesModel {
         self.clock = clock
         self.pollInterval = pollInterval
         self.verifyDelay = verifyDelay
+        writer = LatestWinsWriter(interval: writeInterval)
         now = clock()
         let stored = defaults.object(forKey: Self.detailWidthKey) as? Double
         detailWidth = PaneLayout.clamp(
             stored.map { CGFloat($0) } ?? DesignTokens.Metrics.detailPanelWidth, to: Self.detailRange
         )
+        writer.send = { [weak self] key, value in
+            await self?.send(value, for: key) ?? false
+        }
     }
 
     // MARK: - Lifecycle
@@ -153,6 +163,11 @@ public final class DevicesModel {
         loadTask?.cancel()
         eventTask?.cancel()
         tickTask?.cancel()
+        writer.cancelAll()
+        for task in confirmTasks.values {
+            task.cancel()
+        }
+        confirmTasks = [:]
         loadTask = nil
         eventTask = nil
         tickTask = nil
@@ -228,6 +243,8 @@ public final class DevicesModel {
         devices[index].lastSeen = date
         let key = VerifyKey(id, capability)
         guard let state = verification[key] else { return }
+        // While a control's value is pending, this may be an echo of an earlier write: it updates the device's value
+        // but not what the control shows (D-96).
         if case .writing = state {
             earlyValues[key] = value
         } else {
@@ -279,6 +296,9 @@ public final class DevicesModel {
             verification[key] = nil
             generations[key] = nil
         }
+        for key in pending.keys where key.device == id {
+            pending[key] = nil
+        }
     }
 
     /// The device's current value of `capability`: the cached state.
@@ -286,41 +306,87 @@ public final class DevicesModel {
         devices.first { $0.id == id }?.value(of: capability)
     }
 
-    /// A manual write (D-31): validates, writes through the hub, then shows Verifying… until a notification
-    /// carrying the value arrives or a read-back one `verifyDelay` later confirms (PRD §7.2 A2). Returns after the
-    /// outcome is known.
+    /// What a control shows (D-96): the value it asked for while that is not settled, else the device's value.
+    public func displayedValue(of capability: Capability, on id: DeviceID) -> JSONValue? {
+        pending[VerifyKey(id, capability)] ?? value(of: capability, on: id)
+    }
+
+    /// A control's new value (D-31, D-96), called on every change of a drag: shown at once, written latest-wins
+    /// with at most one write in flight per device and capability. Never waits for the device.
+    public func set(_ capability: Capability, _ value: JSONValue, on id: DeviceID) {
+        guard let key = accept(capability, value, id) else { return }
+        writer.submit(value, for: key)
+    }
+
+    /// The value on release (D-96): sent unless it is exactly the last value sent.
+    public func release(_ capability: Capability, _ value: JSONValue, on id: DeviceID) {
+        guard let key = accept(capability, value, id) else { return }
+        writer.finish(value, for: key)
+    }
+
+    /// A manual write (D-31): `set`, then waits until the write is sent and verified — Verifying… until a
+    /// notification carrying the value arrives or a read-back one `verifyDelay` later confirms (PRD §7.2 A2).
     public func write(_ capability: Capability, _ value: JSONValue, to id: DeviceID) async {
+        set(capability, value, on: id)
+        await settle(capability, on: id)
+    }
+
+    /// Waits until every write of `capability` on `id` is sent and its verification has finished.
+    func settle(_ capability: Capability, on id: DeviceID) async {
         let key = VerifyKey(id, capability)
-        guard let hub else { return }
+        await writer.drain(key)
+        await confirmTasks[key]?.value
+    }
+
+    /// Validates a control's value; on success it becomes the shown value.
+    private func accept(_ capability: Capability, _ value: JSONValue, _ id: DeviceID) -> VerifyKey? {
+        let key = VerifyKey(id, capability)
+        guard hub != nil else { return nil }
         if let problem = writeProblem(capability, value, id) {
             verification[key] = .failed(problem)
-            return
+            return nil
         }
+        pending[key] = value
+        return key
+    }
+
+    /// One write through the hub (the `LatestWinsWriter` calls it, one at a time per key). Returns `false` on
+    /// failure, which drops any waiting value and returns the control to the device's reported value.
+    private func send(_ value: JSONValue, for key: VerifyKey) async -> Bool {
+        guard let hub else { return false }
         let generation = (generations[key] ?? 0) + 1
         generations[key] = generation
         earlyValues[key] = nil
+        confirmTasks.removeValue(forKey: key)?.cancel()
         verification[key] = .writing
         do {
-            try await hub.write(id, capability, value)
+            try await hub.write(key.device, key.capability, value)
         } catch {
             Self.logger.error("write failed: \(String(describing: error), privacy: .public)")
             if generations[key] == generation {
                 verification[key] = .failed(Self.message(for: error))
             }
-            return
+            pending[key] = nil
+            return false
         }
-        guard generations[key] == generation else { return }
-        if let index = devices.firstIndex(where: { $0.id == id }) {
-            devices[index].state[capability.stringValue] = value
+        if let index = devices.firstIndex(where: { $0.id == key.device }) {
+            devices[index].state[key.capability.stringValue] = value
         }
+        // A newer value is waiting: stay in Writing… and let it go out; only the last value is verified.
+        guard generations[key] == generation, !writer.hasWaiting(key) else { return true }
         var state = VerifyState.verifying(expected: value)
         if let early = earlyValues.removeValue(forKey: key) {
             state = VerifyTracker.receive(early, in: state)
         }
         verification[key] = state
         if case .verifying = state {
-            await confirm(key, generation: generation, hub: hub)
+            confirmTasks[key] = Task { [weak self] in
+                await self?.confirm(key, generation: generation, hub: hub)
+            }
+        } else {
+            pending[key] = nil
         }
+        return true
     }
 
     private func writeProblem(_ capability: Capability, _ value: JSONValue, _ id: DeviceID) -> String? {
@@ -336,15 +402,21 @@ public final class DevicesModel {
         return nil
     }
 
-    /// Waits `verifyDelay`, then reads the value back unless a notification already settled the state.
+    /// Waits `verifyDelay`, then reads the value back unless a notification already settled the state. Either way
+    /// the control then shows the device's value again, unless a newer write has started (D-96).
     private func confirm(_ key: VerifyKey, generation: Int, hub: DeviceHub) async {
         try? await Task.sleep(for: verifyDelay)
-        guard generations[key] == generation, let pending = verification[key], case .verifying = pending else { return }
-        let readBack = try? await hub.read(key.device, key.capability)
-        guard generations[key] == generation, case .verifying = verification[key] else { return }
-        verification[key] = VerifyTracker.finish(pending, readBack: readBack)
-        if let readBack, let index = devices.firstIndex(where: { $0.id == key.device }) {
-            devices[index].state[key.capability.stringValue] = readBack
+        guard !Task.isCancelled, generations[key] == generation else { return }
+        if let state = verification[key], case .verifying = state {
+            let readBack = try? await hub.read(key.device, key.capability)
+            guard !Task.isCancelled, generations[key] == generation, case .verifying = verification[key] else { return }
+            verification[key] = VerifyTracker.finish(state, readBack: readBack)
+            if let readBack, let index = devices.firstIndex(where: { $0.id == key.device }) {
+                devices[index].state[key.capability.stringValue] = readBack
+            }
+        }
+        if !writer.isActive(key) {
+            pending[key] = nil
         }
     }
 
