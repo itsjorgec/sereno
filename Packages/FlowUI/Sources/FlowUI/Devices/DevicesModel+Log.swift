@@ -1,8 +1,9 @@
 // DevicesModel+Log — the device page's side of the device event log (D-85, ADR 0030): "Changed … ago" in the
 // Changed column, "Leave out of the device event log…" / "Record <Capability> in the device event log" and when
-// "View history in Data" applies. The page reads the log when it opens, when previous / next changes its device and
-// when the exclusion changes; a state event of the open device moves that capability's time locally instead of
-// querying again. A read never blocks the page; a failure shows nothing and logs no device names or ids.
+// "View history in Data" applies. The page reads the log when it opens, when previous / next changes its device, when
+// the exclusion changes and after every flush of the log while a page is open (a catch-up row written after launch
+// emits no hub event); a state event of the open device moves that capability's time locally instead of querying
+// again. A read never blocks the page; a failure shows nothing and logs no device names or ids.
 
 import DeviceKit
 import FlowServices
@@ -19,6 +20,8 @@ struct DeviceLogAccess: Sendable {
     var loggedCapabilities: @Sendable (DeviceID) async throws -> Set<String>
     /// Leaves a capability out of the log on every device, or records it again.
     var setExcluded: @Sendable (Capability, Bool) async throws -> Void
+    /// One value per flush of the log that wrote rows (a new stream per call); `nil` when there is no log to follow.
+    var flushes: @Sendable () -> AsyncStream<DeviceLogFlush>? = { nil }
 
     /// No log: no line, no log items (previews, tests that do not care).
     static let off = DeviceLogAccess(
@@ -33,7 +36,8 @@ struct DeviceLogAccess: Sendable {
                 guard let log = await runtime.deviceLog else { return [] }
                 return try await Set(log.lastChanges(deviceID: id.rawValue).keys)
             },
-            setExcluded: { try await runtime.setCapabilityExcluded($0, excluded: $1) }
+            setExcluded: { try await runtime.setCapabilityExcluded($0, excluded: $1) },
+            flushes: { runtime.deviceLogFlushes() }
         )
     }
 }
@@ -90,6 +94,24 @@ extension DevicesModel {
         logTask = Task { [weak self] in
             await self?.loadPageLog(id, generation: generation)
         }
+    }
+
+    /// A task that follows the log's flushes until cancelled (`stop()`); `nil` without a log to follow.
+    func followLogFlushes() -> Task<Void, Never>? {
+        guard let flushes = deviceLog.flushes() else { return nil }
+        return Task { [weak self] in
+            for await _ in flushes {
+                self?.deviceLogFlushed()
+            }
+        }
+    }
+
+    /// The log wrote rows: re-reads it for the open page (a newer row may be a change made while Sereno was not
+    /// running); nothing while the table is showing. `merged(_:keeping:)` keeps a time from moving backwards.
+    func deviceLogFlushed() {
+        logFlushesSeen += 1
+        guard openedID != nil else { return }
+        refreshPageLog()
     }
 
     /// Waits for a "Record again" in flight and the read in flight, if any (tests).

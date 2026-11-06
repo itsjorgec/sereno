@@ -51,7 +51,7 @@ public struct CapabilityNowSnapshot: Sendable, Hashable {
     public var entries: [Entry]
     /// Changes seen live since the line started following, by device (newer than the log's answer).
     public var liveChangedAt: [DeviceID: Date]
-    /// The Home has loaded (HomeKit connects ~8 s after launch).
+    /// The Home has answered (``HomeAnswer``) or listed a device (HomeKit connects ~8 s after launch).
     public var isLoaded: Bool
 
     public init(entries: [Entry], liveChangedAt: [DeviceID: Date] = [:], isLoaded: Bool = true) {
@@ -61,8 +61,10 @@ public struct CapabilityNowSnapshot: Sendable, Hashable {
     }
 
     /// The snapshot of `key` over the Home's `devices`; `liveChangedAt` keyed by device for this capability.
+    /// `homeAnswered` is the shared "has HomeKit answered" rule (``HomeAnswer``, as `InspectorData.isHomeLoaded`):
+    /// an answered Home is loaded even when it has no devices; a non-empty list is loaded whatever the answer.
     public static func make(
-        key: CapabilityNowKey, devices: [Device], liveChangedAt: [DeviceID: Date] = [:]
+        key: CapabilityNowKey, devices: [Device], liveChangedAt: [DeviceID: Date] = [:], homeAnswered: Bool = false
     ) -> CapabilityNowSnapshot {
         let covered: [Device] = if key.isAny {
             devices
@@ -74,7 +76,8 @@ public struct CapabilityNowSnapshot: Sendable, Hashable {
             .map { Entry(device: $0.id, value: $0.value(of: key.capability), reachable: $0.reachable) }
         let ids = Set(entries.map(\.device))
         return CapabilityNowSnapshot(
-            entries: entries, liveChangedAt: liveChangedAt.filter { ids.contains($0.key) }, isLoaded: !devices.isEmpty
+            entries: entries, liveChangedAt: liveChangedAt.filter { ids.contains($0.key) },
+            isLoaded: homeAnswered || !devices.isEmpty
         )
     }
 }

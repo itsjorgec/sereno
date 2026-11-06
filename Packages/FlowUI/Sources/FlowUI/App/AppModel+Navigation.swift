@@ -164,7 +164,9 @@ extension AppModel {
     }
 
     /// Back and Forward stand down while a sheet, a confirmation or the ⌘K palette is up (as the device page's keys
-    /// do, D-99): the help sheet, the HomeKit sheet, an import or export, and the section's own sheets.
+    /// do, D-99): the help sheet, the HomeKit sheet, an import or export, and the section's own sheets. The import
+    /// sheet is up exactly while `pendingImport` is set (`ImportSlot` presents it from that URL and every way it
+    /// closes clears it).
     var isNavigationBlocked: Bool {
         if palette.request != nil || document?.paletteRequest != nil || palette.isHelpPresented {
             return true
