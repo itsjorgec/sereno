@@ -211,6 +211,17 @@ struct RecorderHarness {
     }
 }
 
+extension RuntimeHarness {
+    /// ``start(sourceLocation:)``, then waits for the runtime's post-connect device refresh: the backends read as
+    /// connected before it runs, and it ends with a flush that writes whatever the test has buffered by then.
+    func startAndRefresh(sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        try await start(sourceLocation: sourceLocation)
+        try await waitUntil("the post-connect device refresh", sourceLocation: sourceLocation) {
+            await (runtime.recorderStats()?.devicesRefreshed ?? 0) >= 1
+        }
+    }
+}
+
 /// Polls `condition` every 5 ms of wall time until it holds or 3 s pass.
 func waitFor(
     _ what: String,

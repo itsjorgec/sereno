@@ -79,7 +79,7 @@ struct DeviceLogFlushTests {
     func runtimePassThrough() async throws {
         let harness = try RuntimeHarness()
         var flushes = harness.runtime.deviceLogFlushes().makeAsyncIterator()
-        try await harness.start()
+        try await harness.startAndRefresh()
         let deviceLog = try #require(await harness.runtime.deviceLog)
         let hubCount = try #require(await harness.runtime.deviceHub?.devices().count)
         try await harness.waitUntil("the cache holds every hub device") {

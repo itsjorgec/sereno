@@ -45,10 +45,14 @@ struct DeviceLogLastChangeRuntimeTests {
             )
         }
 
+        /// Returns once the runtime's post-connect device refresh is done: it reads as connected before that
+        /// refresh runs, and the refresh ends with a flush that would write rows a test means to keep buffered.
         func start() async throws {
             await runtime.start()
-            try await eventually("the backend connected") {
-                await !runtime.status.backendStates.values.contains(.connecting)
+            try await eventually("the backend connected and the post-connect refresh done") {
+                let connected = await !runtime.status.backendStates.values.contains(.connecting)
+                let refreshed = await (runtime.recorderStats()?.devicesRefreshed ?? 0) >= 1
+                return connected && refreshed
             }
         }
 
