@@ -33,6 +33,12 @@ is no public API that reads the configured sleep timer.
    `NSCursor.arrow / .columnResize / .rowResize`) gives the D-28 resize handles their cursor on Catalyst;
    `HostServices.setCursor(_: ResizeCursor?)` forwards it, and the handle re-sends it on every hover move because
    UIKit's pointer system resets `NSCursor` when the pointer moves.
+   *2026-11-05 (D-101, v4):* `setNavigationButtonsObserved(_ on: Bool)` installs (or removes) an
+   `NSEvent.addLocalMonitorForEvents(matching: .otherMouseDown)` in `MouseButtonObserver`; it reacts only to a
+   mouse's side buttons (AppKit button numbers 3 and 4: back, forward), which UIKit on Catalyst never delivers, and
+   returns every other event untouched. Each press reaches the host through the optional delegate member
+   `bridgeNavigationButton(_ direction: String)` (`"back"` / `"forward"`); `HostServices.onNavigationButton` hands
+   it to the window's `AppModel`, which runs the same Back / Forward as the toolbar, ⌘[ / ⌘] and the View menu.
 4. **Real wake.** `NSWorkspace.didWakeNotification` → delegate → `AppRuntime.wake()`; `didBecomeActive` stays
    only as the fallback when the bridge did not load.
 5. **Sleep.** No sleep-timer read: the banner stays until dismissed, gains evidence ("slept 02:14 → 07:03")

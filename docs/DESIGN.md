@@ -86,6 +86,17 @@ set; other sections hide it without changing what is remembered, and there its t
 disabled. The toolbar's "Flows ▾" chooser shows only while the sidebar is collapsed (D-77); with the sidebar showing,
 the toolbar starts with the sidebar toggle and then the title.
 
+Back and Forward (D-101) sit right after the sidebar toggle in every section: two icon buttons (`chevron.backward`,
+`chevron.forward`, 28 pt square, `navArrowSpacing` apart), each off when there is nothing in that direction. The
+tooltip names the destination and the key ("Back to Den Lights (⌘[)"), the spoken label the destination ("Back to
+Den Lights"); with nothing there, "Back" / "Forward". A place is a section plus what is open in it: a Flow, the
+Devices table or a device page, the Data overview or a table (with its filters and query mode as left), the
+Dashboards list or a dashboard, Credentials, Settings (with its pane). Any navigation other than Back / Forward adds
+the place reached and clears the forward list; the same place twice in a row is one entry; filter or pane changes on
+the place shown update its entry. Previous / next device replaces the entry. Back / Forward reopen the place through
+the open path a click uses; a place whose target is gone is skipped and dropped. Selection, viewport, inspector,
+sheets, popovers, the drawer, sidebar search, scroll and sort are not history. Per window, in memory, 50 entries.
+
 ### 2.3 Motion
 
 | Token | Value | Use |
@@ -292,17 +303,27 @@ Dashboards (§14; D-63, D-64, D-72, D-73):
 
 The arrow keys move and resize only while Edit layout is on. ⌘Z / ⇧⌘Z undo and redo layout changes.
 
+Navigation (D-101), in every section:
+
+| Keys | Action | | Keys | Action |
+|---|---|---|---|---|
+| ⌘[ | Back (also the mouse's back button) | | ⌘] | Forward (also the mouse's forward button) |
+
+View › Back and View › Forward carry the keys and are disabled with the toolbar arrows: when there is nothing in that
+direction, and while a sheet, a confirmation or the ⌘K palette is up. No trackpad swipe (the canvas and the tables
+scroll sideways).
+
 Devices and the device pickers (D-85, D-88, D-89):
 
 - ↩ on the selected table row opens the device page; ⎋ on the page returns to the table as it was left.
-- ⌘[ / ⌘] on the page: previous / next device in the table's order.
+- ⇧⌘[ / ⇧⌘] on the page: previous / next device in the table's order (D-99; moved from ⌘[ / ⌘] by D-101).
 - In a picker: ↑ ↓ move through the choosable rows (headings and dimmed rows are skipped), ↩ chooses and closes, ⎋
   closes. In the device picker, when several devices are allowed and the search is empty, Space ticks or unticks the
   highlighted device without closing and ↩ finishes (ticking the highlighted row first if it is not ticked).
 
-⌘[ and ⌘] stop at the first and last device (no wrap) and are off while a sheet or the exclusion confirmation is up,
-as is the page's ⎋, so one ⎋ cancels the confirmation and does not also leave the page. The capability list takes ↑ ↓
-↩ ⎋ and has no Space tick. Not built: Space to tick while a search is typed, → / ← to open and close "Other
+⇧⌘[ and ⇧⌘] stop at the first and last device (no wrap) and are off while a sheet or the exclusion confirmation is
+up, as is the page's ⎋, so one ⎋ cancels the confirmation and does not also leave the page. The capability list
+takes ↑ ↓ ↩ ⎋ and has no Space tick. Not built: Space to tick while a search is typed, → / ← to open and close "Other
 accessories" in the device picker (clicking works), ← / → on the inspector's "Set to" slider.
 
 Inside the inspector: ⇥ moves between fields; `{{` opens autocomplete (↑↓ → ← ↩ ⇥ ⎋ as in §8); ⎋ returns focus to
@@ -525,11 +546,11 @@ the primary "Add <noun>" button.
 - **Device page (D-85, mockup 05 "Chosen design").** A device opened from the table takes over the Devices section
   in place of the table, not beside it; there is no sliding panel.
   - *Header:* the breadcrumb "Devices › name" (the first crumb returns to the table; tooltip "Back to the table
-    (Esc)"), "N of M" with previous and next buttons (⌘[ and ⌘], tooltips name them), and the primary "Create Flow
-    from this device". N of M is the device's place in the table as it is shown: searched, filtered and sorted, the
-    "Other accessories" group last. Previous and next stop at either end, and are off while the device is not in the
-    current filter (the page stays open). Opening another device with them replaces the page; the table keeps its
-    state.
+    (Esc)"), "N of M" with previous and next buttons (⇧⌘[ and ⇧⌘], D-101; tooltips name them), and the primary
+    "Create Flow from this device". N of M is the device's place in the table as it is shown: searched, filtered and
+    sorted, the "Other accessories" group last. Previous and next stop at either end, and are off while the device is
+    not in the current filter (the page stays open). Opening another device with them replaces the page (and its
+    Back / Forward entry, D-101); the table keeps its state.
   - *Identity line:* the type glyph in a tile, then "Light in Dining Room · Reachable, last seen just now", or the
     unreachable state in `danger` with its warning glyph. Banners above the card say why controls are off for an
     unreachable device ("Sereno cannot reach this device …") or while HomeKit is not connected, and, for an other
@@ -688,7 +709,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 9 | `CommandPalette` ★ | ⌘K: fuzzy search over actions, Flows, devices, commands; find mode | SwiftUI |
 | 10 | `ContextMenus` ★ | node / edge / canvas / port / sidebar Flow menus (§6) via `UIContextMenuInteraction` | 1 |
 | 11 | `ActionTray` ★ | left rail of 11 types, drag to canvas | 1 |
-| 12 | `Toolbar` ★ | Flows popover (if sidebar hidden, D-77), name, enabled, Run/Test/Share, zoom, theme | SwiftUI |
+| 12 | `Toolbar` ★ | Back / Forward (D-101), Flows popover (if sidebar hidden, D-77), name, enabled, Run/Test/Share, zoom, theme | SwiftUI |
 | 13 | `Sidebar` ★ | source list: Flows (search, tags, status), Devices, Data, Credentials, Runs, Settings row, health pill | SwiftUI |
 | 14 | `Inspector` | header, slug validation, schema-generated form, footer (§8) | 15–18 |
 | 15 | `FieldControls` ★ | text, number+unit, switch, popup, chips, duration, device/capability/flow/credential pickers | SwiftUI |
