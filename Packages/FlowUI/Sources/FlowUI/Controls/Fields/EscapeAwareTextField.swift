@@ -8,13 +8,15 @@
 // representable cannot take part in `@FocusState`). `bordered` draws the system rounded bezel (the look of
 // `.textFieldStyle(.roundedBorder)`); `isSecure` masks the text like a `SecureField` (write-only: the field never
 // logs or echoes it, and UIKit reports only bullets to accessibility). Plain macOS (`swift build`) gets a SwiftUI
-// `TextField` / `SecureField`.
+// `TextField` / `SecureField`. A container may also take Space (`onSpace`, asked per press, which says whether it
+// took it; otherwise the space is typed) and ← → (`claimsHorizontal` asked per press, `onHorizontal` acting; a press
+// the container does not claim moves the caret as usual): the device picker ticks and opens groups with them (D-88).
 
 import SwiftUI
 
 /// A key the field can claim from the text system.
 enum FieldKey: CaseIterable, Sendable {
-    case escape, upArrow, downArrow, returnKey
+    case escape, upArrow, downArrow, returnKey, leftArrow, rightArrow
 }
 
 /// What a claimed key does in the field's container.
@@ -22,6 +24,8 @@ enum FieldKeyAction: Equatable, Sendable {
     case dismiss
     case move(Int)
     case submit
+    /// ← (-1) or → (+1), only when the container claims the press.
+    case horizontal(Int)
 
     /// The action for `key`, or nil while IME text is being composed (the text system finishes or cancels the
     /// composition first; the next press acts).
@@ -32,19 +36,32 @@ enum FieldKeyAction: Equatable, Sendable {
         case .upArrow: .move(-1)
         case .downArrow: .move(1)
         case .returnKey: .submit
+        case .leftArrow: .horizontal(-1)
+        case .rightArrow: .horizontal(1)
         }
     }
 
     /// The keys the field takes as priority key commands: ⎋ always, ↑ ↓ only when the container moves a
-    /// selection, none while composing. ↩ is never a key command (it arrives through the delegate).
-    static func claimedKeys(handlesMove: Bool, composing: Bool) -> [FieldKey] {
+    /// selection, ← → only while the container claims them (`claimsHorizontal`, asked per press), none while
+    /// composing. ↩ is never a key command (it arrives through the delegate).
+    static func claimedKeys(
+        handlesMove: Bool, composing: Bool, claimsHorizontal: (Int) -> Bool = { _ in false }
+    ) -> [FieldKey] {
         FieldKey.allCases.filter { key in
-            switch key {
-            case .escape: action(for: key, composing: composing) != nil
-            case .upArrow, .downArrow: handlesMove && action(for: key, composing: composing) != nil
+            guard action(for: key, composing: composing) != nil else { return false }
+            return switch key {
+            case .escape: true
+            case .upArrow, .downArrow: handlesMove
+            case .leftArrow: claimsHorizontal(-1)
+            case .rightArrow: claimsHorizontal(1)
             case .returnKey: false
             }
         }
+    }
+
+    /// Whether a text change is a Space press the container may take: one typed space, outside a composition.
+    static func isSpacePress(replacement: String, composing: Bool) -> Bool {
+        !composing && replacement == " "
     }
 }
 
@@ -116,6 +133,11 @@ extension View {
         var onEscape: () -> Void
         var onMove: ((Int) -> Void)?
         var onSubmit: () -> Void = {}
+        /// Space: returns whether the container took it (else it is typed).
+        var onSpace: (() -> Bool)?
+        /// Whether the container takes ← (-1) or → (+1) now; unclaimed, the caret moves.
+        var claimsHorizontal: ((Int) -> Bool)?
+        var onHorizontal: ((Int) -> Void)?
 
         func makeUIView(context _: Context) -> EscapeAwareUITextField {
             let field = EscapeAwareUITextField()
@@ -163,8 +185,11 @@ extension View {
                 case .dismiss: onEscape()
                 case let .move(delta): onMove?(delta)
                 case .submit: onSubmit()
+                case let .horizontal(delta): onHorizontal?(delta)
                 }
             }
+            field.onSpace = onSpace
+            field.claimsHorizontal = claimsHorizontal ?? { _ in false }
             field.handlesMove = onMove != nil
             field.desiredFocus = focused?.wrappedValue
             field.applyDesiredFocusSoon()
@@ -200,6 +225,8 @@ extension View {
         var onTextChange: (String) -> Void = { _ in }
         var onFocusChange: (Bool) -> Void = { _ in }
         var onAction: (FieldKeyAction) -> Void = { _ in }
+        var onSpace: (() -> Bool)?
+        var claimsHorizontal: (Int) -> Bool = { _ in false }
         var handlesMove = false
         var focusOnAppear = false
         /// The `focused` binding's value (nil without a binding), applied after the SwiftUI update that set it.
@@ -267,15 +294,32 @@ extension View {
         }
 
         override var keyCommands: [UIKeyCommand]? {
-            let own = FieldKeyAction.claimedKeys(handlesMove: handlesMove, composing: composing).compactMap { key in
+            let claimed = FieldKeyAction.claimedKeys(
+                handlesMove: handlesMove, composing: composing, claimsHorizontal: claimsHorizontal
+            )
+            let own = claimed.compactMap { key in
                 switch key {
                 case .escape: Self.command(UIKeyCommand.inputEscape, #selector(escapeKey))
                 case .upArrow: Self.command(UIKeyCommand.inputUpArrow, #selector(upKey))
                 case .downArrow: Self.command(UIKeyCommand.inputDownArrow, #selector(downKey))
+                case .leftArrow: Self.command(UIKeyCommand.inputLeftArrow, #selector(leftKey))
+                case .rightArrow: Self.command(UIKeyCommand.inputRightArrow, #selector(rightKey))
                 case .returnKey: nil
                 }
             }
             return (super.keyCommands ?? []) + own
+        }
+
+        /// ← → are taken only while the container claims them at the moment of the press; otherwise the key
+        /// command does not apply and the text system moves the caret.
+        override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+            if action == #selector(leftKey) {
+                return !composing && claimsHorizontal(-1)
+            }
+            if action == #selector(rightKey) {
+                return !composing && claimsHorizontal(1)
+            }
+            return super.canPerformAction(action, withSender: sender)
         }
 
         /// A key command that wins over the text field's own handling of the key.
@@ -297,6 +341,14 @@ extension View {
             perform(.downArrow)
         }
 
+        @objc private func leftKey() {
+            perform(.leftArrow)
+        }
+
+        @objc private func rightKey() {
+            perform(.rightArrow)
+        }
+
         private func perform(_ key: FieldKey) {
             if let action = FieldKeyAction.action(for: key, composing: composing) {
                 onAction(action)
@@ -306,6 +358,16 @@ extension View {
         func textFieldShouldReturn(_: UITextField) -> Bool {
             perform(.returnKey)
             return false
+        }
+
+        /// Space goes to the container first (the device picker ticks with it); a space it does not take is typed.
+        func textField(
+            _: UITextField, shouldChangeCharactersIn _: NSRange, replacementString string: String
+        ) -> Bool {
+            guard FieldKeyAction.isSpacePress(replacement: string, composing: composing), let onSpace else {
+                return true
+            }
+            return !onSpace()
         }
     }
 #else
@@ -324,6 +386,9 @@ extension View {
         var onEscape: () -> Void
         var onMove: ((Int) -> Void)?
         var onSubmit: () -> Void = {}
+        var onSpace: (() -> Bool)?
+        var claimsHorizontal: ((Int) -> Bool)?
+        var onHorizontal: ((Int) -> Void)?
 
         @FocusState private var isFocused: Bool
 
@@ -369,6 +434,15 @@ extension View {
                 }
                 .onKeyPress(.upArrow) { move(-1) }
                 .onKeyPress(.downArrow) { move(1) }
+                .onKeyPress(.leftArrow) { horizontal(-1) }
+                .onKeyPress(.rightArrow) { horizontal(1) }
+                .onKeyPress(.space) { onSpace?() == true ? .handled : .ignored }
+        }
+
+        private func horizontal(_ delta: Int) -> KeyPress.Result {
+            guard claimsHorizontal?(delta) == true else { return .ignored }
+            onHorizontal?(delta)
+            return .handled
         }
 
         private func move(_ delta: Int) -> KeyPress.Result {

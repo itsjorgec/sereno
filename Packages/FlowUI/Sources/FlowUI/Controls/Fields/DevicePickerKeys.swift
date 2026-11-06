@@ -1,17 +1,32 @@
 // DevicePickerKeys — the device picker's keyboard, as pure functions (D-88, mockup 06 "Keyboard"): the search field
-// has focus; ↑ ↓ move through the choosable rows and skip headings and dimmed rows; ↩ chooses and closes; with
-// several devices allowed, Space on an empty search ticks the highlighted row without closing and ↩ finishes
-// (ticking the highlighted row first when it is not ticked); one ⎋ closes. UIKit-free so `swift test` covers it.
+// has focus; ↑ ↓ move through the choosable rows and the "Other accessories" header, and skip room headings and
+// dimmed rows; ↩ chooses and closes (on the header it opens or closes the group); with several devices allowed,
+// Space ticks the highlighted row without closing when the search is empty or the row was reached with the arrow
+// keys since the last typed character (otherwise it types a space: names have spaces), and ↩ finishes (ticking the
+// highlighted row first when it is not ticked); → opens and ← closes "Other accessories" from its header, ← on a row
+// inside it goes to the header, and elsewhere ← → move the caret; one ⎋ closes. UIKit-free so `swift test` covers it.
 
 import Foundation
 
 enum DevicePickerKeys {
     /// The highlight id of the "Any device" row.
     static let anyID = "any"
+    /// The highlight id of the "Other accessories" header.
+    static let otherHeaderID = "header:other"
 
-    /// What can take the highlight, in order: "Any device", then every choosable row of an open section.
+    /// What can take the highlight, in order: "Any device", then each section's choosable rows while it is open;
+    /// "Other accessories" contributes its header first (→ and ↩ open it from there).
     static func targets(_ listing: DevicePickerListing) -> [String] {
-        (listing.showsAny ? [anyID] : []) + listing.visibleRows.filter(\.isChoosable).map(\.id)
+        var result = listing.showsAny ? [anyID] : []
+        for section in listing.sections {
+            if section.kind == .otherAccessories {
+                result.append(otherHeaderID)
+            }
+            if section.isOpen {
+                result += section.rows.filter(\.isChoosable).map(\.id)
+            }
+        }
+        return result
     }
 
     /// The stored value a highlight id chooses.
@@ -57,6 +72,10 @@ enum DevicePickerKeys {
     static func submit(
         _ current: String?, in listing: DevicePickerListing, selection: [String], allowsMultiple: Bool
     ) -> (selection: [String], dismiss: Bool) {
+        if current == otherHeaderID {
+            // The header opens or closes its group (the caller toggles it); the picker stays open.
+            return (selection, false)
+        }
         guard let current, let value = value(of: current, in: listing) else { return (selection, true) }
         if selection.contains(value) {
             // Already chosen: ↩ only closes (it never unticks).
@@ -74,9 +93,42 @@ enum DevicePickerKeys {
         return UnmappedRef.choosing(value, in: selection, allowsMultiple: true).selection
     }
 
-    /// Whether a change of the search text is a Space press that ticks: with several allowed, a lone space typed
-    /// into an empty search (a search never starts with a space, so nothing is lost).
-    static func isTickPress(old: String, new: String, allowsMultiple: Bool) -> Bool {
-        allowsMultiple && old.isEmpty && new == " "
+    /// Whether Space ticks the highlighted row rather than typing a space into the search (D-88): only with
+    /// several devices allowed, and only when the search is empty or the highlight was reached with the arrow keys
+    /// since the last typed character ("Den" ↓ Space ticks; "Den" Space types "Den ").
+    static func spaceTicks(query: String, highlight: String?, arrowed: Bool, allowsMultiple: Bool) -> Bool {
+        guard allowsMultiple, highlight != nil else { return false }
+        return query.isEmpty || arrowed
+    }
+
+    /// What ← (`delta` -1) or → (+1) does in the picker, or `nil` when the search field keeps the key for its caret.
+    enum Horizontal: Equatable, Sendable {
+        /// → on the closed "Other accessories" header.
+        case open
+        /// ← on the open header (not while a search holds the group open).
+        case close
+        /// ← on a row inside the open group.
+        case toHeader
+    }
+
+    static func horizontal(
+        _ delta: Int, current: String?, in listing: DevicePickerListing, searching: Bool
+    ) -> Horizontal? {
+        guard let current, let other = listing.sections.first(where: { $0.kind == .otherAccessories }) else {
+            return nil
+        }
+        if current == otherHeaderID {
+            if delta > 0, !other.isOpen {
+                return .open
+            }
+            if delta < 0, other.isOpen, !searching {
+                return .close
+            }
+            return nil
+        }
+        if delta < 0, other.isOpen, other.rows.contains(where: { $0.id == current }) {
+            return .toHeader
+        }
+        return nil
     }
 }
