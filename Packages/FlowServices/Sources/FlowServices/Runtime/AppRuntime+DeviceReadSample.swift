@@ -10,7 +10,9 @@ extension AppRuntime {
     /// the reading of ADR 0033 §3 with `error: null`, or the list form's `{ readings, count, failed_count, … }`,
     /// by `DeviceActionConfig.isListForm`; `"any"` is every device reporting the capability, by name.
     ///
-    /// - A device with no known value yet: `value` and `value_text` are `null`, `error` is `null` (nothing failed).
+    /// - A device with no known value yet: what a read would give, `value: null` with `error: no_value`
+    ///   (``DeviceActionExecutor/readingOutcome(_:)``) in the list form; in the single form the action would fail,
+    ///   so there is no sample (`nil`).
     /// - An unreachable device: in the list form its reading is `value: null` with `error: device_unreachable`,
     ///   what a read would give; in the single form the action would fail, so there is no sample (`nil`).
     /// - `previous_value` is `null`: there is no read, so no value before it (as the trigger's sample does).
@@ -40,10 +42,12 @@ extension AppRuntime {
             let outcome: Result<JSONValue, ActionError>
             if device.reachable {
                 let held = await hub.lastKnownValue(device.id, capability) ?? device.value(of: capability)
-                outcome = .success(held ?? .null)
+                outcome = DeviceActionExecutor.readingOutcome(held ?? .null)
             } else {
                 let unreachable = DeviceError.unreachable(device.id)
                 outcome = .failure(ActionError(code: unreachable.code, message: unreachable.message))
+            }
+            if case .failure = outcome {
                 failed += 1
             }
             readings.append(DeviceActionExecutor.readingJSON(

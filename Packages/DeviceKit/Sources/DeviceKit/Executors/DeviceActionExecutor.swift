@@ -32,6 +32,8 @@ public struct DeviceActionExecutor: ActionExecutor {
         public static let capabilityNotWritable = "capability_not_writable"
         public static let invalidValue = "invalid_value"
         public static let deviceUnreachable = "device_unreachable"
+        /// A `get` read that returned no value (ADR 0033 §2): a failed reading, never `value: null` with no error.
+        public static let noValue = "no_value"
     }
 
     /// Which path confirmed a verified write (ADR 0026 §7).
