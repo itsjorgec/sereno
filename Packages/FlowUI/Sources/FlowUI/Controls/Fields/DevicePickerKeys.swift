@@ -4,7 +4,9 @@
 // Space ticks the highlighted row without closing when the search is empty or the row was reached with the arrow
 // keys since the last typed character (otherwise it types a space: names have spaces), and ↩ finishes (ticking the
 // highlighted row first when it is not ticked); → opens and ← closes "Other accessories" from its header, ← on a row
-// inside it goes to the header, and elsewhere ← → move the caret; one ⎋ closes. UIKit-free so `swift test` covers it.
+// inside it reached with the arrow keys goes to the header, and elsewhere ← → move the caret; one ⎋ closes. While a
+// search holds "Other accessories" open its header is no stop at all (it cannot be closed then): ↑ ↓ skip it, the
+// search's first target is its first matching row, and ↩ chooses that row. UIKit-free so `swift test` covers it.
 
 import Foundation
 
@@ -15,11 +17,12 @@ enum DevicePickerKeys {
     static let otherHeaderID = "header:other"
 
     /// What can take the highlight, in order: "Any device", then each section's choosable rows while it is open;
-    /// "Other accessories" contributes its header first (→ and ↩ open it from there).
-    static func targets(_ listing: DevicePickerListing) -> [String] {
+    /// "Other accessories" contributes its header first (→ and ↩ open it from there), except while a search
+    /// (`searching`) holds the group open: the header cannot be toggled then, so it is no stop.
+    static func targets(_ listing: DevicePickerListing, searching: Bool = false) -> [String] {
         var result = listing.showsAny ? [anyID] : []
         for section in listing.sections {
-            if section.kind == .otherAccessories {
+            if section.kind == .otherAccessories, !searching {
                 result.append(otherHeaderID)
             }
             if section.isOpen {
@@ -38,8 +41,8 @@ enum DevicePickerKeys {
     }
 
     /// Where the highlight starts: the first chosen row, else the first target.
-    static func initial(_ listing: DevicePickerListing, selection: [String]) -> String? {
-        let targets = targets(listing)
+    static func initial(_ listing: DevicePickerListing, selection: [String], searching: Bool = false) -> String? {
+        let targets = targets(listing, searching: searching)
         if AnyDeviceChoice.isAny(selection), targets.contains(anyID) {
             return anyID
         }
@@ -48,8 +51,10 @@ enum DevicePickerKeys {
 
     /// The highlight after ↑ (`delta` -1) or ↓ (+1), clamped to the ends; from nothing, ↓ takes the first and ↑ the
     /// last. A highlight the listing no longer has starts over.
-    static func move(_ current: String?, by delta: Int, in listing: DevicePickerListing) -> String? {
-        let targets = targets(listing)
+    static func move(
+        _ current: String?, by delta: Int, in listing: DevicePickerListing, searching: Bool = false
+    ) -> String? {
+        let targets = targets(listing, searching: searching)
         guard !targets.isEmpty else { return nil }
         guard let current, let index = targets.firstIndex(of: current) else {
             return delta < 0 ? targets.last : targets.first
@@ -59,8 +64,8 @@ enum DevicePickerKeys {
 
     /// The highlight kept across a new listing (a search, a live update): the same row if it is still there,
     /// else the first target.
-    static func keep(_ current: String?, in listing: DevicePickerListing) -> String? {
-        let targets = targets(listing)
+    static func keep(_ current: String?, in listing: DevicePickerListing, searching: Bool = false) -> String? {
+        let targets = targets(listing, searching: searching)
         if let current, targets.contains(current) {
             return current
         }

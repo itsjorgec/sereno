@@ -165,12 +165,13 @@ final class DevicePickerModel {
         keepHighlight()
     }
 
-    /// Opens or closes "Other accessories". Closing it with the highlight inside moves the highlight to its header.
+    /// Opens or closes "Other accessories". Closing it with the highlight inside moves the highlight to its header
+    /// (not while a search holds the group open: then it stays open and the header is no stop).
     func setOtherExpanded(_ open: Bool) {
         guard open != otherExpanded else { return }
         let inside = highlight.current.map { $0.hasPrefix(Self.otherSectionPrefix) } ?? false
         otherExpanded = open
-        if !open, inside {
+        if !open, inside, !searching {
             highlight.set(DevicePickerKeys.otherHeaderID, from: .keyboard)
         } else {
             keepHighlight()
@@ -181,17 +182,27 @@ final class DevicePickerModel {
 
     /// On open: the chosen row, else the first.
     func start(selection: [String]) {
-        highlight.set(DevicePickerKeys.initial(listing, selection: selection), from: .list)
+        highlight.set(DevicePickerKeys.initial(listing, selection: selection, searching: searching), from: .list)
     }
 
-    /// The pointer entered a row (only choosable rows and the header take it).
+    /// The pointer entered a row (only choosable rows and the header take it; the header not while a search holds
+    /// its group open, when it is no stop).
     func hover(_ id: String) {
+        guard DevicePickerKeys.targets(listing, searching: searching).contains(id) else { return }
         highlight.set(id, from: .pointer)
     }
 
     /// ↑ ↓.
     func move(by delta: Int) {
-        highlight.set(DevicePickerKeys.move(highlight.current, by: delta, in: listing), from: .keyboard)
+        highlight.set(
+            DevicePickerKeys.move(highlight.current, by: delta, in: listing, searching: searching), from: .keyboard
+        )
+    }
+
+    /// A search is typed (the listing's own test: surrounding spaces do not count). While it is, "Other
+    /// accessories" is held open whenever it is listed, and its header is no stop.
+    var searching: Bool {
+        !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     /// Whether Space ticks rather than types (D-88).
@@ -204,10 +215,7 @@ final class DevicePickerModel {
 
     /// What ← / → would do now; `nil` leaves the key to the search field's caret.
     func horizontal(_ delta: Int) -> DevicePickerKeys.Horizontal? {
-        DevicePickerKeys.horizontal(
-            delta, current: highlight.current, in: listing,
-            searching: !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        )
+        DevicePickerKeys.horizontal(delta, current: highlight.current, in: listing, searching: searching)
     }
 
     /// ← / →; returns whether the picker took the key.
@@ -223,7 +231,7 @@ final class DevicePickerModel {
     }
 
     private func keepHighlight() {
-        highlight.set(DevicePickerKeys.keep(highlight.current, in: listing), from: .list)
+        highlight.set(DevicePickerKeys.keep(highlight.current, in: listing, searching: searching), from: .list)
     }
 
     /// Row ids of "Other accessories" start with its section id (`DevicePickerRow.id`).

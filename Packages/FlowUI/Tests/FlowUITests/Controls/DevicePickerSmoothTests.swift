@@ -234,19 +234,44 @@ struct DevicePickerNewKeysTests {
         #expect(!model.otherExpanded && model.highlight.current == DevicePickerKeys.otherHeaderID)
     }
 
-    @Test("While a search holds the group open, ← on its header moves the caret")
+    @Test("While a search holds the group open its header is no stop: the first match is the first target")
     func searchHoldsOpen() throws {
         let model = model()
         model.setQuery("Aqara")
         let listing = model.listing
         let section = try #require(listing.sections.first { $0.kind == .otherAccessories })
         #expect(section.isOpen)
-        #expect(model.highlight.current == DevicePickerKeys.otherHeaderID, "the search's first target")
+        let first = try #require(model.highlight.current)
+        #expect(first.hasPrefix("other|"), "the search's first target is its first matching row, not the header")
+        #expect(!DevicePickerKeys.targets(listing, searching: true).contains(DevicePickerKeys.otherHeaderID))
+        model.move(by: -1)
+        #expect(model.highlight.current == first, "↑ skips the header: nothing above the first match")
         model.move(by: 1)
-        #expect(model.highlight.current?.hasPrefix("other|") == true)
-        #expect(model.horizontal(-1) == .toHeader, "← on a row inside still goes to the header")
-        model.performHorizontal(-1)
-        #expect(model.horizontal(-1) == nil && model.horizontal(1) == nil)
+        #expect(model.highlight.current == first, "↓ has nowhere else to go either")
+        model.hover(DevicePickerKeys.otherHeaderID)
+        #expect(model.highlight.current == first, "the pointer cannot put the highlight on a header that is no stop")
+    }
+
+    @Test("Typing a search that matches only Other accessories, then ↩, chooses the first match and closes")
+    func returnAfterOtherOnlySearch() {
+        let model = model()
+        model.start(selection: [])
+        model.setQuery("Aqara")
+        let result = DevicePickerKeys.submit(
+            model.highlight.current, in: model.listing, selection: [], allowsMultiple: false
+        )
+        #expect(result.selection == [PickerHome.hub.id.rawValue] && result.dismiss)
+        #expect(!model.otherExpanded)
+    }
+
+    @Test("Without a search the header stays a stop after the last room")
+    func headerStopWithoutSearch() {
+        let model = model()
+        model.start(selection: [])
+        let targets = DevicePickerKeys.targets(model.listing, searching: false)
+        #expect(targets.last == DevicePickerKeys.otherHeaderID)
+        model.hover(DevicePickerKeys.otherHeaderID)
+        #expect(model.highlight.current == DevicePickerKeys.otherHeaderID)
     }
 
     @Test("Closing the group with the pointer while a row inside is highlighted keeps the highlight on its header")
