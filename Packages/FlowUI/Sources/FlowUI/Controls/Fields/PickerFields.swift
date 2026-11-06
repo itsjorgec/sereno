@@ -62,6 +62,7 @@ public struct DevicePickerControl: View {
     private let lastKnownNames: [String: String]
     private let showsStateLine: Bool
     private let feed: InspectorDeviceFeed?
+    private let homeLoaded: Bool
     @State private var isPresented = false
     @State private var hovering = false
 
@@ -78,11 +79,13 @@ public struct DevicePickerControl: View {
     ) {
         self.init(
             label, devices: devices, selection: selection, allowsMultiple: allowsMultiple, allowsAny: allowsAny,
-            mode: mode, suggest: suggest, lastKnownNames: lastKnownNames, showsStateLine: showsStateLine, feed: nil
+            mode: mode, suggest: suggest, lastKnownNames: lastKnownNames, showsStateLine: showsStateLine, feed: nil,
+            homeLoaded: false
         )
     }
 
-    /// With the inspector's live feed, so the open picker's readings follow the Home.
+    /// With the inspector's live feed, so the open picker's readings follow the Home, and whether the Home has
+    /// answered (an empty list is then the Home's, not "Loading devices…").
     init(
         _ label: String,
         devices: [Device],
@@ -93,7 +96,8 @@ public struct DevicePickerControl: View {
         suggest: Capability?,
         lastKnownNames: [String: String],
         showsStateLine: Bool,
-        feed: InspectorDeviceFeed?
+        feed: InspectorDeviceFeed?,
+        homeLoaded: Bool
     ) {
         self.label = label
         self.devices = devices
@@ -105,11 +109,12 @@ public struct DevicePickerControl: View {
         self.lastKnownNames = lastKnownNames
         self.showsStateLine = showsStateLine
         self.feed = feed
+        self.homeLoaded = homeLoaded
     }
 
     private var display: DeviceFieldDisplay {
         DeviceFieldDisplay.make(
-            selection: selection, devices: devices, allowsAny: allowsAny, now: Date(),
+            selection: selection, devices: devices, allowsAny: allowsAny, homeLoaded: homeLoaded, now: Date(),
             lastKnownName: { lastKnownNames[$0] }
         )
     }
@@ -131,7 +136,8 @@ public struct DevicePickerControl: View {
             .popover(isPresented: $isPresented, arrowEdge: .bottom) {
                 DevicePickerPopover(
                     selection: $selection, devices: devices, feed: feed, mode: mode, allowsAny: allowsAny,
-                    allowsMultiple: allowsMultiple, suggest: suggest, dismiss: { isPresented = false }
+                    allowsMultiple: allowsMultiple, suggest: suggest, homeLoaded: homeLoaded,
+                    dismiss: { isPresented = false }
                 )
             }
 

@@ -82,6 +82,12 @@ struct CapabilityValueFieldTests {
         #expect(Model.startingValue(for: Model.valueEditor(for: .colorHSB)) == ["h": 0, "s": 0, "b": 100])
         #expect(Model.startingValue(for: Model.valueEditor(for: .temperature)) == nil)
         #expect(Model.startingValue(for: .text) == nil)
+        #expect(
+            Model.startingValue(for: Model.valueEditor(for: .colorTemperature)) == 2000,
+            "the track's low end, not 0 K"
+        )
+        #expect(Model.leavingTemplate(current: "{{ x }}", remembered: nil, capability: .colorTemperature) == 2000)
+        #expect(Model.startingValue(for: .number(unit: nil, range: NumberRange(minimum: 5), track: nil)) == 5)
         for capability in Capability.standard where capability.isWritable {
             if let start = Model.startingValue(for: Model.valueEditor(for: capability)) {
                 #expect(capability.validate(start), "\(capability.stringValue)")

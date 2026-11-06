@@ -140,12 +140,13 @@ public enum CapabilityValueModel {
         capability != nil
     }
 
-    /// The value written when the template editor is left with nothing usable: on, the low end of the range, the
-    /// first option, white; `nil` (remove the key) for a number without a range and for text.
+    /// The value written when the template editor is left with nothing usable: on, the low end of the slider (or
+    /// of the range when there is no slider, so colour temperature starts at 2000 K, not 0 K), the first option,
+    /// white; `nil` (remove the key) for a number without a range and for text.
     public static func startingValue(for editor: Editor) -> JSONValue? {
         switch editor {
         case let .segments(choices), let .choice(choices): choices.first?.value
-        case let .number(_, range, _): range?.minimum.map(JSONValue.number)
+        case let .number(_, range, track): (track?.lowerBound ?? range?.minimum).map(JSONValue.number)
         case .color: color(hue: 0, saturation: 0, brightness: 100)
         case .text, .template: nil
         }
@@ -203,18 +204,41 @@ public enum CapabilityValueModel {
         return words.dropLast().joined(separator: ", ") + " \(joiner) " + last
     }
 
+    /// The longest result the line under a template shows, in characters; a longer one (a whole HTTP body) is
+    /// shortened in the middle (``MiddleElision``), so the line stays a line.
+    public static let resultLimit = 80
+
     /// The line under a template: what it must produce, then what it gives with the last event when every
     /// reference it uses has a sample.
     public struct TemplateLine: Sendable, Hashable {
         /// "Must produce a number from 0 to 100."
         public var requirement: String
-        /// The value with the last event, as it is written ("60", "true", "\"open\"").
+        /// The value with the last event, as it is written ("60", "true", "\"open\""), at most
+        /// ``CapabilityValueModel/resultLimit`` characters.
         public var result: String?
         /// ", which is On", or why the value does not fit; `nil` when nothing needs adding.
         public var remark: String?
+        /// The result whole, for VoiceOver; `nil` when it is ``result``.
+        public var fullResult: String?
 
-        /// The whole line as one sentence (VoiceOver and tests).
+        public init(requirement: String, result: String? = nil, remark: String? = nil, fullResult: String? = nil) {
+            self.requirement = requirement
+            self.result = result
+            self.remark = remark
+            self.fullResult = fullResult
+        }
+
+        /// The line as shown, as one sentence (tests).
         public var text: String {
+            sentence(result)
+        }
+
+        /// The line with the whole result (VoiceOver).
+        public var spoken: String {
+            sentence(fullResult ?? result)
+        }
+
+        private func sentence(_ result: String?) -> String {
             guard let result else { return requirement }
             return requirement + " With the last event it gives " + result + (remark ?? "") + "."
         }
@@ -229,21 +253,24 @@ public enum CapabilityValueModel {
         guard let rendered = lastEventResult(text, samples: samples) else {
             return TemplateLine(requirement: requirement)
         }
-        let shown = InspectorFieldCoding.literalText(rendered)
-        guard let capability else { return TemplateLine(requirement: requirement, result: shown) }
+        let whole = InspectorFieldCoding.literalText(rendered)
+        let shown = MiddleElision.text(whole, limit: resultLimit)
+        let full = shown == whole ? nil : whole
+        guard let capability else { return TemplateLine(requirement: requirement, result: shown, fullResult: full) }
         guard capability.validate(rendered) else {
             return TemplateLine(
                 requirement: requirement, result: shown,
-                remark: ", which \(capability.displayName) does not accept"
+                remark: ", which \(capability.displayName) does not accept", fullResult: full
             )
         }
         switch capability.valueKind {
         case .boolean, .enumeration:
             return TemplateLine(
-                requirement: requirement, result: shown, remark: ", which is " + word(rendered, capability)
+                requirement: requirement, result: shown, remark: ", which is " + word(rendered, capability),
+                fullResult: full
             )
         default:
-            return TemplateLine(requirement: requirement, result: shown)
+            return TemplateLine(requirement: requirement, result: shown, fullResult: full)
         }
     }
 
@@ -284,7 +311,11 @@ public enum CapabilityValueModel {
                   TemplateContext.walk(sample, reference.path) != nil
             else { return nil }
         }
-        guard let rendered = try? Template.render(program, context: samples), !rendered.isNull else { return nil }
+        // Rendered without the credentials root as well, so a reference the walk above did not see can never
+        // put a credential on screen.
+        var context = samples
+        context["credentials"] = nil
+        guard let rendered = try? Template.render(program, context: context), !rendered.isNull else { return nil }
         return rendered
     }
 
@@ -313,6 +344,14 @@ public enum CapabilityValueModel {
             // The popup words a value that is not an option itself; text and templates take anything.
             return nil
         }
+    }
+
+    /// Whether `capability` accepts the literal `value` as a "Set to" value: its own type check
+    /// (`Capability.validate`) and the row's check (``problem(_:editor:capability:)``, which also refuses a state
+    /// that cannot be set and a number outside the range).
+    public static func accepts(_ value: JSONValue, for capability: Capability) -> Bool {
+        capability
+            .validate(value) && problem(value, editor: valueEditor(for: capability), capability: capability) == nil
     }
 
     /// A colour that is not `{ h, s, b }`, or a component outside its range.
@@ -588,13 +627,12 @@ struct CapabilityValueField<TemplateContent: View>: View {
     @ViewBuilder
     private func line(_ editor: Model.Editor, hasMark: Bool) -> some View {
         if editor == .template {
-            let line = Model.templateLine(
+            // Equatable: the template is parsed and rendered again only when the text or the samples change, not
+            // on every render of the row (a live reading moves the slider's mark).
+            TemplateLineView(
                 capability: capability, text: InspectorFieldCoding.literalText(value), samples: samples
             )
-            templateLineText(line)
-                .font(DesignTokens.Typography.subtitle)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityLabel(line.text)
+            .equatable()
         } else if let help = Model.help(for: editor, capability: capability, hasMark: hasMark) {
             Text(help)
                 .font(DesignTokens.Typography.subtitle)
@@ -602,9 +640,24 @@ struct CapabilityValueField<TemplateContent: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
+}
 
-    /// The requirement in secondary text, the result in primary text at medium weight (mockup `.sub.sum`).
-    private func templateLineText(_ line: Model.TemplateLine) -> Text {
+/// The line under the template editor (``CapabilityValueModel/templateLine(capability:text:samples:)``): the
+/// requirement in secondary text, the result in primary text at medium weight (mockup `.sub.sum`).
+private struct TemplateLineView: View, Equatable {
+    let capability: Capability?
+    let text: String
+    let samples: [String: JSONValue]
+
+    var body: some View {
+        let line = CapabilityValueModel.templateLine(capability: capability, text: text, samples: samples)
+        Self.styled(line)
+            .font(DesignTokens.Typography.subtitle)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(line.spoken)
+    }
+
+    private static func styled(_ line: CapabilityValueModel.TemplateLine) -> Text {
         let secondary = Text(line.requirement).foregroundStyle(DesignTokens.Colors.textSecondary)
         guard let result = line.result else { return secondary }
         let lead = Text(" With the last event it gives ").foregroundStyle(DesignTokens.Colors.textSecondary)

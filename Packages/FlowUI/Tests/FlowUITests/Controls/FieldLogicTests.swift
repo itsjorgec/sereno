@@ -177,28 +177,8 @@ struct DeviceListingTests {
         #expect(groups[2].devices.map(\.name) == ["Floor lamp", "Lamp"])
     }
 
-    @Test func searchMatchesNameRoomAndType() {
-        #expect(DeviceListing.groups(devices: devices, query: "lamp").flatMap(\.devices).count == 2)
-        #expect(DeviceListing.groups(devices: devices, query: "KITCHEN").flatMap(\.devices).map(\.name) == ["Ceiling"])
-        #expect(DeviceListing.groups(devices: devices, query: "sensor").map(\.title) == ["No room"])
-        #expect(DeviceListing.groups(devices: devices, query: "fan").flatMap(\.devices).map(\.name) == ["Fan"])
-    }
-
-    @Test func emptyResults() {
-        #expect(DeviceListing.groups(devices: devices, query: "zzz").isEmpty)
-        #expect(DeviceListing.groups(devices: [], query: "").isEmpty)
-    }
-
-    @Test func blankQueryKeepsAll() {
-        #expect(DeviceListing.groups(devices: devices, query: "  ").flatMap(\.devices).count == 5)
-    }
-
-    @Test func summaryText() {
-        #expect(DeviceListing.summary(selection: [], devices: devices) == "Choose a device…")
-        #expect(DeviceListing.summary(selection: ["hk:1:s"], devices: devices) == "Lamp")
-        #expect(DeviceListing.summary(selection: ["hk:zz:s"], devices: devices) == "No longer in this Home")
-        #expect(DeviceListing.summary(selection: ["hk:zz:s"], devices: []) == "Loading devices…")
-        #expect(DeviceListing.summary(selection: ["hk:1:s", "hk:2:s"], devices: devices) == "2 devices")
+    @Test func emptyHomeHasNoGroups() {
+        #expect(DeviceListing.groups(devices: []).isEmpty)
     }
 }
 

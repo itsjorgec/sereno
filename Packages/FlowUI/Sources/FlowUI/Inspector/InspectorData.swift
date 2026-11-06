@@ -38,6 +38,9 @@ final class InspectorData {
     private(set) var devices: [Device] = []
     /// The last name of each device that left the Home while it was known, by stored id (D-94).
     private(set) var knownNames: [String: String] = [:]
+    /// The Home has answered: HomeKit connected (an empty Home included) or refused access. Until then an empty
+    /// ``devices`` means "Loading devices…"; after, a stored device the list lacks is no longer in this Home.
+    private(set) var isHomeLoaded = false
     /// Live values for an open device or capability picker (D-88, D-89).
     let feed = InspectorDeviceFeed()
     /// The chosen capability's live value for the "Now" line (D-90).
@@ -52,6 +55,7 @@ final class InspectorData {
     @ObservationIgnored var lastChanges: DeviceLastChangesSource?
 
     @ObservationIgnored private var live: [DeviceID: Device] = [:]
+    @ObservationIgnored private var liveHomeLoaded = false
     @ObservationIgnored private var directoryDirty = false
     @ObservationIgnored private var feedDirty = false
     @ObservationIgnored private var nowDirty = false
@@ -92,6 +96,11 @@ final class InspectorData {
         // Subscribe before listing so no change between the two is lost.
         let stream = await hub?.events()
         if let hub {
+            let state = await hub.backendState(DeviceKit.homeKitBackendID)
+            let failed = await hub.backendError(DeviceKit.homeKitBackendID) != nil
+            if Self.hasAnswered(state, failed: failed) {
+                liveHomeLoaded = true
+            }
             await replace(hub.devices())
         }
         await resolveLastKnownNames(for: flow)
@@ -137,7 +146,10 @@ final class InspectorData {
 
     // MARK: - Following the hub
 
-    /// Handles `stream`'s events until it ends or the calling task is cancelled.
+    /// Handles `stream`'s events until it ends or the calling task is cancelled. The log reads of the "Now" lines
+    /// are left running: they belong to the lines (``stopFollowing(_:)`` cancels them), not to the stream, and the
+    /// next load asks the log only for a set of devices it has not asked about, so a read cancelled here would
+    /// leave "changed … ago" missing until the line is shown again.
     func follow(_ stream: AsyncStream<DeviceEvent>) async {
         for await event in stream {
             guard !Task.isCancelled else { break }
@@ -145,10 +157,17 @@ final class InspectorData {
         }
         publishTask?.cancel()
         publishTask = nil
-        for task in logTasks.values {
-            task.cancel()
+    }
+
+    /// Whether a backend in `state` has answered for the Home: connected or reconnecting (its devices are known,
+    /// possibly none), access refused, or a failed connect (`failed`, the hub's recorded error; the hub emits
+    /// `disconnected` only for that). Connecting, or never asked, has not.
+    nonisolated static func hasAnswered(_ state: BackendState?, failed: Bool) -> Bool {
+        switch state {
+        case .connected?, .reconnecting?, .notAuthorized?: true
+        case .disconnected?: failed
+        case .connecting?, nil: false
         }
-        logTasks = [:]
     }
 
     /// Sets the whole list and publishes at once (the first load, previews, tests).
@@ -177,8 +196,10 @@ final class InspectorData {
             guard let gone = live.removeValue(forKey: id) else { return }
             knownNames[id.rawValue] = gone.name
             directoryDirty = true
-        case .backendStateChanged:
-            return
+        case let .backendStateChanged(_, state):
+            guard !liveHomeLoaded, Self.hasAnswered(state, failed: state == .disconnected) else { return }
+            liveHomeLoaded = true
+            directoryDirty = true
         }
         schedulePublish()
     }
@@ -210,6 +231,9 @@ final class InspectorData {
             directoryDirty = false
             if list != devices {
                 devices = list
+            }
+            if liveHomeLoaded != isHomeLoaded {
+                isHomeLoaded = liveHomeLoaded
             }
             // A device that comes back is no longer "left this Home".
             let back = knownNames.keys.filter { key in DeviceID(rawValue: key).map { live[$0] != nil } ?? false }
@@ -426,6 +450,32 @@ final class InspectorNowFeed {
         device.state[key.capability.stringValue] = entry.value
         device.reachable = entry.reachable
         return device
+    }
+}
+
+/// What one on-screen reader of the "Now" feed watches: it remembers the key it actually watched, so hiding it or
+/// moving it to another key releases exactly that one, even when the key it would compute now is different or
+/// gone (the "Set to" mark and the "Fires when" sentence, ``NowFeedWatchModifier``).
+@MainActor
+struct NowFeedWatch {
+    private(set) var watched: CapabilityNowKey?
+
+    /// Watches `key` (`nil`: nothing) on `feed`, releasing the key watched before when it differs.
+    mutating func show(_ key: CapabilityNowKey?, on feed: InspectorNowFeed?) {
+        guard key != watched else { return }
+        hide(on: feed)
+        if let key, let feed {
+            feed.watch(key)
+            watched = key
+        }
+    }
+
+    /// Releases the key watched, if any.
+    mutating func hide(on feed: InspectorNowFeed?) {
+        if let watched {
+            feed?.unwatch(watched)
+        }
+        watched = nil
     }
 }
 

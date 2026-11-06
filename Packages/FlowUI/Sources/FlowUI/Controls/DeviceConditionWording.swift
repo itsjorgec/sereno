@@ -347,7 +347,8 @@ public struct DeviceConditionForm: Sendable, Hashable {
         }
     }
 
-    /// The line under a stored condition that does not fit the capability (never rewritten, item 3).
+    /// The line under a stored condition that does not fit the capability; the stored condition is never
+    /// rewritten, so the Flow keeps running as saved until another condition is chosen.
     public var warning: String? {
         guard !selected.fits else { return nil }
         let title = selected.title.replacingOccurrences(of: " (does not fit)", with: "")

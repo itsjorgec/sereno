@@ -298,10 +298,8 @@ public struct CapabilityListing: Sendable, Hashable {
                 isQuiet: described.quiet, reason: choosable ? nil : reason
             )
         }
-        let controls = capabilities.filter { !$0.isVendor && $0.isWritable }
-        let standard = capabilities.filter { !$0.isVendor && !$0.isWritable }
-        let readings = standard.filter { $0 != .battery } + standard.filter { $0 == .battery }
-        let others = capabilities.filter(\.isVendor)
+        let groups = Groups(capabilities)
+        let (controls, readings, others) = (groups.controls, groups.readings, groups.others)
         let readOnly = mode == .trigger
         var sections: [CapabilityListSection] = []
         if !controls.isEmpty {
@@ -326,6 +324,26 @@ public struct CapabilityListing: Sendable, Hashable {
             ))
         }
         return sections
+    }
+
+    /// Controls, Readings (Battery last) and Other characteristics of a list, each in the given order.
+    private struct Groups {
+        var controls: [Capability]
+        var readings: [Capability]
+        var others: [Capability]
+
+        init(_ capabilities: [Capability]) {
+            controls = capabilities.filter { !$0.isVendor && $0.isWritable }
+            let standard = capabilities.filter { !$0.isVendor && !$0.isWritable }
+            readings = standard.filter { $0 != .battery } + standard.filter { $0 == .battery }
+            others = capabilities.filter(\.isVendor)
+        }
+    }
+
+    /// `capabilities` in the order the list shows them: Controls, Readings, Other, each in ``order(_:)``.
+    static func listOrder(_ capabilities: [Capability]) -> [Capability] {
+        let groups = Groups(order(capabilities))
+        return groups.controls + groups.readings + groups.others
     }
 
     /// Standard capabilities in `Capability.standard` order, then the others as given.

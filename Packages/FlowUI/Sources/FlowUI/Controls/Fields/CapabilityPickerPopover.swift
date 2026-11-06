@@ -240,9 +240,10 @@ struct CapabilityPickerPopover: View {
             }
         }
         .id(row.id)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.spoken)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .pickerRowAccessibility(label: row.spoken, isSelected: isSelected, isChoosable: row.isChoosable) {
+            choose(row.id)
+            dismiss()
+        }
     }
 
     private func rowFill(isSelected: Bool, isHot: Bool) -> Color {

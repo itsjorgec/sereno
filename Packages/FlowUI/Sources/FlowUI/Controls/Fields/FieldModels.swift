@@ -22,12 +22,10 @@ public struct DeviceGroup: Identifiable, Sendable, Hashable {
 public enum DeviceListing {
     public static let noRoomTitle = "No room"
 
-    /// Devices matching `query` (case-insensitive substring over name, room, type and id), grouped by room.
-    /// Rooms sort alphabetically with "No room" last; devices sort by name within a room.
-    public static func groups(devices: [Device], query: String = "") -> [DeviceGroup] {
-        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let matching = needle.isEmpty ? devices : devices.filter { matches($0, needle) }
-        let byRoom = Dictionary(grouping: matching, by: \.room)
+    /// `devices` grouped by room (the picker searches first, with `DeviceTableListing.filter`). Rooms sort
+    /// alphabetically with "No room" last; devices sort by name within a room.
+    public static func groups(devices: [Device]) -> [DeviceGroup] {
+        let byRoom = Dictionary(grouping: devices, by: \.room)
         return byRoom
             .map { room, members in
                 DeviceGroup(
@@ -43,26 +41,6 @@ public enum DeviceListing {
                 case let (left?, right?): left.localizedStandardCompare(right) == .orderedAscending
                 }
             }
-    }
-
-    static func matches(_ device: Device, _ needle: String) -> Bool {
-        [device.name, device.room ?? "", device.type.rawValue, device.id.rawValue]
-            .contains { $0.localizedCaseInsensitiveContains(needle) }
-    }
-
-    /// The summary shown in a collapsed picker: the device name, "N devices", or a placeholder. Never an
-    /// identifier: an id the Home does not have reads "Loading devices…" before the list has arrived and
-    /// "No longer in this Home" after (D-87, D-94).
-    public static func summary(selection: [String], devices: [Device]) -> String {
-        switch selection.count {
-        case 0: return DeviceFieldText.placeholder
-        case 1:
-            if let device = devices.first(where: { $0.id.rawValue == selection[0] }) {
-                return device.name
-            }
-            return devices.isEmpty ? DeviceFieldText.loading : DeviceFieldText.noLongerInHome
-        default: return "\(selection.count) devices"
-        }
     }
 
     // MARK: - The device picker (D-88)
@@ -87,18 +65,22 @@ public enum DeviceListing {
     /// first where `allowsAny`; a Suggested group for an import's open device (`suggest`, the capability the
     /// step uses; D-94); the rooms as headings, devices by name; "Other accessories (N)" last, closed unless
     /// `otherExpanded` or the search matches inside it (D-84). In `.action` mode a device with nothing to set is
-    /// listed with the reason and cannot be chosen.
+    /// listed with the reason and cannot be chosen. With no devices the list reads "Loading devices…" until
+    /// `homeLoaded` (the Home has answered: connected, empty, or access denied), then the empty Home's state.
     public static func picker(
         devices: [Device],
         query: String = "",
         mode: DevicePickerMode = .trigger,
         allowsAny: Bool = false,
         suggest: Capability? = nil,
-        otherExpanded: Bool = false
+        otherExpanded: Bool = false,
+        homeLoaded: Bool = false
     ) -> DevicePickerListing {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !devices.isEmpty else {
-            return DevicePickerListing(showsAny: false, sections: [], empty: .loading, footer: "")
+            return DevicePickerListing(
+                showsAny: false, sections: [], empty: homeLoaded ? .noDevices : .loading, footer: ""
+            )
         }
         let clashes = sameNameInRoom(devices)
         let matching = DeviceTableListing.filter(devices, search: needle)
@@ -247,11 +229,14 @@ public enum DevicePickerEmpty: Sendable, Hashable {
     case loading
     /// The search matched nothing.
     case noMatch(String)
+    /// The Home has answered with no devices (an empty Home, or HomeKit access denied).
+    case noDevices
 
     public var title: String {
         switch self {
         case .loading: DeviceFieldText.loading
         case let .noMatch(query): "No device matches \u{201C}\(query)\u{201D}."
+        case .noDevices: DeviceFieldText.noDevices
         }
     }
 
@@ -259,11 +244,14 @@ public enum DevicePickerEmpty: Sendable, Hashable {
         switch self {
         case .loading: "HomeKit takes a few seconds after Sereno opens."
         case .noMatch: "Devices are added in the Home app and appear here on their own."
+        case .noDevices: "Devices are added in the Home app and appear here on their own. If Sereno has no access "
+            + "to HomeKit, allow it in System Settings, Privacy & Security, HomeKit."
         }
     }
 }
 
-/// The device picker's content (``DeviceListing/picker(devices:query:mode:allowsAny:suggest:otherExpanded:)``).
+/// The device picker's content
+/// (``DeviceListing/picker(devices:query:mode:allowsAny:suggest:otherExpanded:homeLoaded:)``).
 public struct DevicePickerListing: Sendable, Hashable {
     public var showsAny: Bool
     public var sections: [DevicePickerSection]

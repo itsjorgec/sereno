@@ -30,8 +30,8 @@ struct InspectorFooterTests {
 struct InspectorFooterLayoutTests {
     @Test("on_error (a popup) and timeout (a duration) take D-48's inline layout, like the form's plain controls")
     func commonFieldsAreInline() {
-        #expect(InspectorFieldRow.Layout.for(kind: .select([]), multiline: false) == .inline)
-        #expect(InspectorFieldRow.Layout.for(kind: .duration, multiline: false) == .inline)
+        #expect(InspectorFieldRow.Layout.for(kind: .select([])) == .inline)
+        #expect(InspectorFieldRow.Layout.for(kind: .duration) == .inline)
     }
 
     @Test("the footer's label column is the form's shared width, leading-aligned at the content edge")
