@@ -74,6 +74,8 @@ once it has a first release.
 
 ### Fixed — 2026-11-05
 
+- "View history in Data" uses the device-log index for the capability too (the page and count queries seek device, kind
+  and capability), and overlapping device-log settings reloads leave the newest exclusions in force.
 - Device sliders (brightness, colour temperature, position, hue/saturation) follow the drag: the value shows at
   once, writes go latest-wins with one in flight, release sends the final value, and no control is locked while a
   write is verified (D-96).

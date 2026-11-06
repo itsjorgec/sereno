@@ -42,9 +42,9 @@ struct DeviceHistoryPlanTests {
         )
         let count = try BuiltInTable.countSQL(view: request.table, columns: columns, query: query, now: anchor)
         let tables = database.userTables
-        return (
-            try await tables.queryPlan(sql: page.sql, arguments: page.arguments),
-            try await tables.queryPlan(sql: count.sql, arguments: count.arguments)
+        return try await (
+            tables.queryPlan(sql: page.sql, arguments: page.arguments),
+            tables.queryPlan(sql: count.sql, arguments: count.arguments)
         )
     }
 
