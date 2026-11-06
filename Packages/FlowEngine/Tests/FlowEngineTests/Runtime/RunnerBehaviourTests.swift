@@ -14,7 +14,7 @@ struct RunnerBehaviourTests {
         let harness = RunnerHarness { $0.register(HangingExecutor(), for: .httpRequest) }
         let flow = Build.chain("hangs", [Build.action("fetch", .httpRequest), Build.transform("after", ["ok": true])])
         let id = try await harness.start(flow)
-        await harness.clock.waitForSleeper(deadline: harness.at(30))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(30))
         await harness.clock.advance(by: 29)
         #expect(await harness.coordinator.outcome(of: id) == nil)
         await harness.clock.advance(by: 2)
@@ -36,14 +36,14 @@ struct RunnerBehaviourTests {
         let harness = RunnerHarness { $0.register(HangingExecutor(), for: .httpRequest) }
         let short = Build.chain("short", [Build.action("fetch", .httpRequest, ["timeout_seconds": 1.5])])
         let id = try await harness.start(short)
-        await harness.clock.waitForSleeper(deadline: harness.at(1.5))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(1.5))
         await harness.clock.advance(by: 1.5)
         let outcome = try #require(await harness.coordinator.completion(of: id))
         #expect(outcome.run.error?.message == "The action did not finish within 1.5 s.")
 
         let zero = Build.chain("zero", [Build.action("fetch", .httpRequest, ["timeout_seconds": 0])])
         let other = try await harness.start(zero)
-        await harness.clock.waitForSleeper(deadline: harness.at(1.5 + 30))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(1.5 + 30))
         await harness.clock.advance(by: 30)
         #expect(try #require(await harness.coordinator.completion(of: other)).run.error?.code == "timeout")
     }
@@ -54,7 +54,7 @@ struct RunnerBehaviourTests {
         let flow = try RunnerFixture.load("delay")
         let running = try await harness.start(flow)
         let queued = try await harness.start(flow)
-        await harness.clock.waitForSleeper(deadline: harness.at(2))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(2))
         await harness.coordinator.cancelAll()
         let first = try #require(await harness.coordinator.completion(of: running))
         let second = try #require(await harness.coordinator.completion(of: queued))
@@ -67,7 +67,7 @@ struct RunnerBehaviourTests {
     func cancelMidDelay() async throws {
         let harness = RunnerHarness()
         let id = try await harness.start(RunnerFixture.load("delay"))
-        await harness.clock.waitForSleeper(deadline: harness.at(2))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(2))
         await harness.coordinator.cancel(id)
         let outcome = try #require(await harness.coordinator.completion(of: id))
         let delay = try #require(await harness.executions(id, "wait_2s").first)
@@ -83,7 +83,7 @@ struct RunnerBehaviourTests {
     func cancelDuringBackoff() async throws {
         let harness = RunnerHarness { $0.register(FlakyExecutor(failures: 5), for: .deviceAction) }
         let id = try await harness.start(RunnerFixture.load("retry"))
-        await harness.clock.waitForSleeper(deadline: harness.at(1))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(1))
         await harness.coordinator.cancel(id)
         let outcome = try #require(await harness.coordinator.completion(of: id))
         #expect(await harness.executions(id, "lamp_on").map(\.status) == [.failed])
@@ -242,7 +242,7 @@ struct RunnerEdgeCaseTests {
         let lamp = Build.action("lamp", .deviceAction, ["on_error": "retry", "retry": ["count": 3]])
         let id = try await harness.start(Build.chain("expo", [lamp]))
         for second in [1.0, 3, 7] {
-            await harness.clock.waitForSleeper(deadline: harness.at(second))
+            await waitForSleeper(on: harness.clock, deadline: harness.at(second))
             await harness.clock.advance(to: harness.at(second))
         }
         let outcome = try #require(await harness.coordinator.completion(of: id))
@@ -274,7 +274,7 @@ struct RunnerEdgeCaseTests {
             [Build.action("wait", .delay, ["duration": "5m"]), Build.transform("after", [:])]
         )
         let id = try await harness.start(flow)
-        await harness.clock.waitForSleeper(deadline: harness.at(300))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(300))
         #expect(await harness.clock.sleeperDeadlines == [harness.at(300)])
         await harness.clock.advance(by: 31)
         #expect(await harness.coordinator.outcome(of: id) == nil)
@@ -285,7 +285,7 @@ struct RunnerEdgeCaseTests {
 
         let hangs = Build.chain("hangs", [Build.action("fetch", .httpRequest)])
         let other = try await harness.start(hangs)
-        await harness.clock.waitForSleeper(deadline: harness.at(330))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(330))
         await harness.clock.advance(by: 30)
         #expect(try #require(await harness.coordinator.completion(of: other)).run.error?.code == "timeout")
     }

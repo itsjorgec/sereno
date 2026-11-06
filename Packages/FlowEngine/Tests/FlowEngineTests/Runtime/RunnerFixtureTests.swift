@@ -104,9 +104,9 @@ struct RunnerFixtureTests {
     func retry() async throws {
         let harness = RunnerHarness { $0.register(FlakyExecutor(failures: 2), for: .deviceAction) }
         let id = try await harness.start(RunnerFixture.load("retry"))
-        await harness.clock.waitForSleeper(deadline: harness.at(1))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(1))
         await harness.clock.advance(to: harness.at(1))
-        await harness.clock.waitForSleeper(deadline: harness.at(2))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(2))
         await harness.clock.advance(to: harness.at(2))
         let outcome = try #require(await harness.coordinator.completion(of: id))
         let attempts = await harness.executions(id, "lamp_on")
@@ -126,7 +126,7 @@ struct RunnerFixtureTests {
         let harness = RunnerHarness { $0.register(FlakyExecutor(failures: 5), for: .deviceAction) }
         let id = try await harness.start(RunnerFixture.load("retry"))
         for second in 1 ... 2 {
-            await harness.clock.waitForSleeper(deadline: harness.at(Double(second)))
+            await waitForSleeper(on: harness.clock, deadline: harness.at(Double(second)))
             await harness.clock.advance(to: harness.at(Double(second)))
         }
         let outcome = try #require(await harness.coordinator.completion(of: id))
@@ -178,7 +178,7 @@ struct RunnerFixtureTests {
     func delay() async throws {
         let harness = RunnerHarness()
         let id = try await harness.start(RunnerFixture.load("delay"))
-        await harness.clock.waitForSleeper(deadline: harness.at(2))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(2))
         #expect(await harness.executions(id, "after_wait").isEmpty)
         await harness.clock.advance(by: 1.999)
         #expect(await harness.executions(id, "after_wait").isEmpty)

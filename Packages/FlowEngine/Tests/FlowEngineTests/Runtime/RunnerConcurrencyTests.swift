@@ -171,7 +171,9 @@ struct RunLimiterTests {
             await limiter.release()
             await probe.waitFor(count: count)
         }
-        _ = try await (first.value, second.value, back.value)
+        try await value(of: first, "the first waiter")
+        try await value(of: second, "the second waiter")
+        try await value(of: back, "the reacquiring task")
         #expect(await probe.events == ["reacquired", "first", "second"])
         #expect(await limiter.inUse == 1)
         await limiter.release()
@@ -189,13 +191,13 @@ struct RunLimiterTests {
         let waiter = Task { try await limiter.acquire() }
         #expect(await eventually { await limiter.waiting == 1 })
         waiter.cancel()
-        await #expect(throws: CancellationError.self) { try await waiter.value }
+        await #expect(throws: CancellationError.self) { try await value(of: waiter, "the cancelled waiter") }
         #expect(await limiter.waiting == 0)
         let already = Task {
             withUnsafeCurrentTask { $0?.cancel() }
             try await limiter.acquire()
         }
-        await #expect(throws: CancellationError.self) { try await already.value }
+        await #expect(throws: CancellationError.self) { try await value(of: already, "the pre-cancelled waiter") }
         #expect(await limiter.waiting == 0)
         #expect(await limiter.inUse == 1)
     }
