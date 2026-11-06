@@ -64,13 +64,13 @@ struct DeviceActionGetTests {
         #expect(CapabilityChoice.writableOnly(type: .deviceAction, config: [:]))
         #expect(!CapabilityChoice.writableOnly(type: .deviceAction, config: ["mode": "get"]))
         let sensorID = Self.sensor.id.rawValue
-        let readable = AnyDeviceChoice.capabilityOptions(
-            selection: [sensorID], devices: Self.home, writableOnly: try visible(.capability, ["mode": "get"])
+        let readable = try AnyDeviceChoice.capabilityOptions(
+            selection: [sensorID], devices: Self.home, writableOnly: visible(.capability, ["mode": "get"])
                 .writableOnly
         )
         #expect(readable.contains(.humidity) && readable.contains(.temperature))
-        let settable = AnyDeviceChoice.capabilityOptions(
-            selection: [sensorID], devices: Self.home, writableOnly: try visible(.capability, [:]).writableOnly
+        let settable = try AnyDeviceChoice.capabilityOptions(
+            selection: [sensorID], devices: Self.home, writableOnly: visible(.capability, [:]).writableOnly
         )
         #expect(settable.isEmpty)
         let any = AnyDeviceChoice.capabilityOptions(selection: ["any"], devices: Self.home, writableOnly: false)
@@ -137,13 +137,19 @@ struct DeviceActionGetTests {
         let sensor: [String: JSONValue] = [
             "mode": "get", "device_id": .string(Self.sensor.id.rawValue), "capability": "humidity",
         ]
-        #expect(applied(CapabilityChoice.edits(choosingMode: "set", in: sensor, devices: Self.home), to: sensor)
-            == ["device_id": .string(Self.sensor.id.rawValue)], "nothing on the sensor can be set")
+        #expect(
+            applied(CapabilityChoice.edits(choosingMode: "set", in: sensor, devices: Self.home), to: sensor)
+                == ["device_id": .string(Self.sensor.id.rawValue)],
+            "nothing on the sensor can be set"
+        )
         let lamp: [String: JSONValue] = [
             "mode": "get", "device_ids": [.string(Self.lamp.id.rawValue)], "capability": "battery",
         ]
-        #expect(applied(CapabilityChoice.edits(choosingMode: "set", in: lamp, devices: Self.home), to: lamp)
-            == ["device_ids": [.string(Self.lamp.id.rawValue)], "capability": "on_off"], "first Control listed")
+        #expect(
+            applied(CapabilityChoice.edits(choosingMode: "set", in: lamp, devices: Self.home), to: lamp)
+                == ["device_ids": [.string(Self.lamp.id.rawValue)], "capability": "on_off"],
+            "first Control listed"
+        )
         let writable: [String: JSONValue] = [
             "mode": "get", "device_id": .string(Self.lamp.id.rawValue), "capability": "brightness",
         ]
@@ -301,7 +307,7 @@ struct DeviceActionGetTests {
     // MARK: - Autocomplete after a Get state step
 
     @Test("downstream of a Get state step: readings[] and failed_count, or the one reading; never confirmed_value")
-    func downstreamShapes() throws {
+    func downstreamShapes() {
         let context = storeContext()
         #expect(context.declaredShapes["get_humidity"] == DeviceActionConfig.readingsShape)
         #expect(context.declaredShapes["get_one"] == DeviceActionConfig.readingShape)

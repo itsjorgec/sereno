@@ -173,8 +173,11 @@ struct CanvasSubtitleTests {
         #expect(summary(.deviceAction, ["mode": "get", "device_id": "any", "capability": "humidity"])
             == "Get · Humidity · Any device")
         #expect(summary(.deviceAction, ["mode": "get", "device_id": "any"]) == "Get · Any device")
-        #expect(summary(.deviceAction, ["mode": "get", "device_id": .string(climate), "capability": "humidity"])
-            == "Get · Humidity", "before the device list arrives: never the identifier")
+        #expect(
+            summary(.deviceAction, ["mode": "get", "device_id": .string(climate), "capability": "humidity"])
+                == "Get · Humidity",
+            "before the device list arrives: never the identifier"
+        )
         #expect(summary(.deviceAction, ["mode": "set", "device_id": "any", "capability": "on_off", "value": true])
             == "Any device · On / off → On")
     }

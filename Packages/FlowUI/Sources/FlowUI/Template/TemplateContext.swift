@@ -169,17 +169,17 @@ public struct TemplateContext: Sendable, Hashable {
     private static func path(of expression: Expression) -> TemplatePath? {
         switch expression {
         case let .identifier(name, _):
-            return TemplatePath(root: name)
+            TemplatePath(root: name)
         case let .member(base, name, _):
-            return path(of: base)?.appending(.key(name))
+            path(of: base)?.appending(.key(name))
         case let .index(base, .literal(.number(number), _), _) where number >= 0 && number == number.rounded():
-            return path(of: base)?.appending(.index(Int(number)))
+            path(of: base)?.appending(.index(Int(number)))
         case let .index(base, .literal(.string(name), _), _):
-            return path(of: base)?.appending(.key(name))
+            path(of: base)?.appending(.key(name))
         case let .parenthesized(inner, _):
-            return path(of: inner)
+            path(of: inner)
         default:
-            return nil
+            nil
         }
     }
 

@@ -227,7 +227,8 @@ public enum ActionSchemas {
 
     /// The Device Action form (DESIGN §8, ADR 0033 §5): the Mode row first; Set state shows Device, Capability
     /// (writable only), "Set to", Transition and Verify; Get state shows Device (with "Any device" first) and
-    /// Capability (every capability the devices report). Switching mode is ``CapabilityChoice/edits(choosingMode:in:devices:)``.
+    /// Capability (every capability the devices report). Switching mode is
+    /// ``CapabilityChoice/edits(choosingMode:in:devices:)``.
     static let deviceAction: [FieldSchema] = [
         FieldSchema(
             "mode", "Mode", options([

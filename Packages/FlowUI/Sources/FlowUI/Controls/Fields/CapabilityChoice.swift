@@ -7,7 +7,8 @@
 // the same rule; devices that share nothing keep the stored capability, so its field warns and unticking restores
 // the step. Switching a Device Action between Set state and Get state (ADR 0033 §5) removes what the new mode cannot
 // use: to Get state `value`, `verify` and `transition_ms`; to Set state "Any device" and a capability that cannot be
-// set (re-picked from the devices' Controls when there are some). The fitting judgements are `DeviceConditionForm`'s and `CapabilityValueModel`'s. Each result is applied
+// set (re-picked from the devices' Controls when there are some). The fitting judgements are `DeviceConditionForm`'s
+// and `CapabilityValueModel`'s. Each result is applied
 // as one `EditorDocument.setConfig`, so one choice is one undo step. Pure, so `swift test` covers it.
 
 import DeviceKit
