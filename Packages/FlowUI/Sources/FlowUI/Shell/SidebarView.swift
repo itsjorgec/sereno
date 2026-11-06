@@ -53,6 +53,7 @@ struct SidebarView: View {
         } message: {
             Text("Its versions and run history are deleted too. This cannot be undone.")
         }
+        .blocksNavigation(while: pendingDelete != nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sidebar")
     }

@@ -116,6 +116,12 @@ once it has a first release.
 - A trigger's Threshold or Value no longer keeps its `{{ }}` state, or brings back a number remembered under another
   capability (60 % as 60 °C), after the capability changes.
 - Back and Forward stand down while a Credentials sheet (add, edit, replace secret, delete) is open (D-101).
+- Back and Forward (D-101): returning to Data shows rows written while it was hidden, and a table deleted meanwhile
+  returns to the overview; a slow page never lands under another table; a table left in query mode comes back with
+  its SQL text and no stale result, and leaving query mode shows its rows; the Test action sheet, Delete Flow and
+  Delete panel confirmations turn the arrows off; reopening Flows no longer clears Forward; a device that left the
+  Home while Devices was hidden falls back to the table with Forward kept; leaving Devices or Data closes their
+  sheets; a Data field focused when ⌘[ left no longer turns off the grid's ⌘C, ↩ and ⌫.
 - With HomeKit access refused, the first-launch permission sheet now shows and stays: the hub no longer replaces the
   backend's "not authorized" with "disconnected" when the refused connect throws, so the pill reads "Not authorized"
   and Devices says Sereno has no access, instead of "Reconnecting…" / "not connected".

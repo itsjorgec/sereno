@@ -109,6 +109,7 @@ struct DashboardGridView<Cell: View>: View {
             Button("Cancel", role: .cancel) {}
             Button("Delete", role: .destructive) { onDelete(confirmation.id) }
         }
+        .blocksNavigation(while: pendingDelete != nil)
     }
 
     // MARK: Layout

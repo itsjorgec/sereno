@@ -134,6 +134,13 @@ final class DataModel {
     @ObservationIgnored var pendingBuiltInReload: Task<Void, Never>?
     /// How many times ``reloadBuiltIn()`` finished; tests read it to see flushes coalesce.
     @ObservationIgnored var builtInReloads = 0
+    /// Reads a user table's page instead of the store (tests hold a read here to answer it late); `nil` reads
+    /// `tables`.
+    @ObservationIgnored var pageLoader: (@MainActor (String, RowQuery, PageRequest) async throws -> RowPage)?
+    /// Counts page reads and grid resets; a read applies its answer only while it is still the newest.
+    @ObservationIgnored private var pageGeneration = 0
+    /// The page read leaving query mode started (``setQueryMode(_:)``); tests await it.
+    @ObservationIgnored private(set) var pendingPageReload: Task<Void, Never>?
 
     enum Keys {
         static let history = "ui.data.queryHistory"
@@ -161,7 +168,11 @@ final class DataModel {
 
     // MARK: - Lifecycle
 
-    /// Resolves the tables (waiting for the runtime to run), loads the overview and follows Store writes.
+    /// Resolves the tables (waiting for the runtime to run), loads the overview, reads the open table again and
+    /// follows Store writes. The model lives for the window (D-101) and is stopped while the section is hidden, when
+    /// no Store write reaches it: every `start()` therefore reloads the table list and the open page (filters, sort
+    /// and the selection of rows that still exist are kept), and a user table deleted meanwhile returns Data to the
+    /// overview.
     func start() async {
         while tables == nil, let runtime, !Task.isCancelled {
             tables = await runtime.userTables
@@ -174,8 +185,9 @@ final class DataModel {
             deviceLog = await runtime.deviceLog
         }
         await reloadOverview()
-        if openTable != nil, page == nil, !isQueryMode {
-            // Opened (with filters, from another section) before the tables were resolved.
+        if let openTable, !hasTable(openTable) {
+            resetState(to: nil, filters: [])
+        } else if openTable != nil {
             await reloadPage()
         }
         if let runtime, eventTask == nil {
@@ -188,7 +200,15 @@ final class DataModel {
         }
     }
 
+    /// The section left (the view disappeared). The model lives for the window (D-101), so its sheet, file picker and
+    /// save panel go with the section, or they would be up again on return with Back and Forward blocked; the open
+    /// table, its filters and query mode stay (they are the place).
     func stop() {
+        sheet = nil
+        isImporting = false
+        pendingExport = nil
+        // A field focused when ⌘[ left the section goes away without reporting that it lost focus.
+        isEditingText = false
         eventTask?.cancel()
         eventTask = nil
         refreshTask?.cancel()
@@ -304,6 +324,8 @@ final class DataModel {
     /// The synchronous half of ``reset(to:filters:)``: the table, the fresh grid and the filters are in place when it
     /// returns, so a place recorded or reopened in the same turn reads them (D-101); the rows follow `reloadPage()`.
     func resetState(to table: String?, filters: [DataFilterPreset]) {
+        // A read still in flight was for the grid being replaced.
+        pageGeneration += 1
         openTable = table
         autocomplete.openTable = table
         let density = grid.density
@@ -324,17 +346,28 @@ final class DataModel {
         page = nil
         columns = []
         errorMessage = nil
+        // A query result belongs to the grid it was run in; it never shows under another table or a reopened one.
+        queryResult = nil
+        queryError = nil
     }
 
+    /// Reads the open table's page with the grid's filters, sort and paging. Only the newest read is applied: a read
+    /// that answers after another one started, or after the table changed (`resetState`), is dropped, so one table's
+    /// rows (and the ids that feed selection and Delete Rows) never land under another (Back / Forward, D-101).
     func reloadPage() async {
         guard let tables, let openTable else { return }
+        pageGeneration += 1
+        let generation = pageGeneration
         do {
             let request = PageRequest(offset: grid.offset, limit: grid.pageSize)
             let page = if isBuiltIn {
                 try await builtInPage(of: openTable, tables: tables, query: grid.query, page: request)
+            } else if let pageLoader {
+                try await pageLoader(openTable, grid.query, request)
             } else {
                 try await tables.rows(in: openTable, query: grid.query, page: request, now: now())
             }
+            guard generation == pageGeneration else { return }
             columns = page.columns
             grid.adopt(page.columns.map(GridColumn.init))
             if page.rows.isEmpty, page.matchingCount > 0, grid.pageIndex > 0 {
@@ -345,6 +378,7 @@ final class DataModel {
             selection = selection.intersection(page.rows.map(\.id))
             errorMessage = nil
         } catch {
+            guard generation == pageGeneration else { return }
             errorMessage = String(describing: error)
         }
     }
@@ -516,13 +550,27 @@ final class DataModel {
 
     // MARK: - Import
 
-    /// Reads a picked file into a preview; `.json` by extension or a leading `[`/`{`, else CSV.
+    private func fail(_ error: any Error, doing what: String) {
+        Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
+        errorMessage = "Could not \(what): \(error)"
+    }
+}
+
+// MARK: - Query mode
+
+extension DataModel {
+    /// The Query toggle. Leaving query mode always reads the table's page again: Store writes made meanwhile are not
+    /// followed in query mode, and a place reopened in query mode may not have its rows yet.
     func setQueryMode(_ on: Bool) {
+        let wasOn = isQueryMode
         isQueryMode = on
         selection = []
         if on, queryText.isEmpty, let openTable {
             let source = isBuiltIn ? openTable : UserTables.tableNamePrefix + openTable
             queryText = "SELECT * FROM \(source) LIMIT 100"
+        }
+        if wasOn, !on, openTable != nil {
+            pendingPageReload = Task { [weak self] in await self?.reloadPage() }
         }
     }
 
@@ -550,11 +598,6 @@ final class DataModel {
         history.insert(trimmed, at: 0)
         history = Array(history.prefix(Self.historyLimit))
         defaults.set(history, forKey: Keys.history)
-    }
-
-    private func fail(_ error: any Error, doing what: String) {
-        Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
-        errorMessage = "Could not \(what): \(error)"
     }
 }
 

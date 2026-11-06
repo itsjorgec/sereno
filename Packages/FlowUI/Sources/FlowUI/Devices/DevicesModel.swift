@@ -189,7 +189,13 @@ public final class DevicesModel {
         }
     }
 
+    /// The section left (the view disappeared). The model lives for the window (D-101), so its sheets go with the
+    /// section: they are drawn over the Devices view only, and one left set would be up again on return, with Back
+    /// and Forward blocked under it. The open page and the table's state stay (they are places).
     public func stop() {
+        showsAddDevice = false
+        flowDraft = nil
+        exclusionPrompt = nil
         loadTask?.cancel()
         eventTask?.cancel()
         flushTask?.cancel()
@@ -317,15 +323,6 @@ public final class DevicesModel {
 
     public var healthSummary: HomeKitHealthSummary {
         HomeKitHealthSummary(status: status)
-    }
-
-    public func toggleSort(_ column: DeviceSortColumn) {
-        if sortColumn == column {
-            sortAscending.toggle()
-        } else {
-            sortColumn = column
-            sortAscending = true
-        }
     }
 
     // MARK: - Writes
@@ -526,6 +523,17 @@ public final class DevicesModel {
         }
         if !writer.isActive(key) {
             pending[key] = nil
+        }
+    }
+}
+
+public extension DevicesModel {
+    func toggleSort(_ column: DeviceSortColumn) {
+        if sortColumn == column {
+            sortAscending.toggle()
+        } else {
+            sortColumn = column
+            sortAscending = true
         }
     }
 }

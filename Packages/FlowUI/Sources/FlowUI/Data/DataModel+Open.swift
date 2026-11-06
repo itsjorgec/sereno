@@ -82,29 +82,41 @@ extension DataModel {
     }
 
     /// Where Data stands, as a Back / Forward place (D-101): the overview, or the open table with its filters (each
-    /// with the chip words it still has) and query mode.
+    /// with the chip words it still has), query mode and, in query mode, the editor's text.
     var place: NavigationPlace {
         guard let openTable else { return .dataOverview }
         let filters = grid.filters.map { DataFilterPreset($0, caption: caption(for: $0)) }
-        return .dataTable(DataPlace(table: openTable, filters: filters, isQueryMode: isQueryMode))
+        return .dataTable(DataPlace(
+            table: openTable, filters: filters, isQueryMode: isQueryMode, queryText: isQueryMode ? queryText : nil
+        ))
     }
 
     /// Reopens `place` as Back / Forward found it, synchronously; `true` when the rows must be reloaded. A table
-    /// already
-    /// open with the same filters and mode is left as it is (its sort and page survive).
+    /// already open with the same filters, mode and query text is left as it is (its sort, page and result survive).
+    /// A table left in query mode comes back in query mode with the text it had and no result (the user runs it
+    /// again; SQL never runs on Back), and its page is read too, so leaving query mode shows its rows.
     func restore(_ place: NavigationPlace) -> Bool {
         switch place {
         case .dataOverview:
             guard openTable != nil else { return false }
+            // The table view and its focused field (search, SQL editor) go away without reporting the focus loss.
+            isEditingText = false
             resetState(to: nil, filters: [])
             return false
         case let .dataTable(target):
             if self.place == place {
                 return false
             }
+            if openTable == nil {
+                // The overview and its search field go away.
+                isEditingText = false
+            }
             resetState(to: target.table, filters: target.filters)
             isQueryMode = target.isQueryMode
-            return !target.isQueryMode
+            if let text = target.queryText {
+                queryText = text
+            }
+            return true
         default:
             return false
         }
