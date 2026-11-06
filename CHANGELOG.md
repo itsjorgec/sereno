@@ -61,6 +61,8 @@ once it has a first release.
 
 ### Added — 2026-11-05
 
+- Store `each` (ADR 0033 §4): one row per element of an array, with `item` bound to the element, all rows in one
+  transaction (up to 1 000, else `each_too_long`); the output adds `row_ids` and `count`. Without `each`, nothing changes.
 - Docs: decisions D-80 to D-86 recorded for the Devices readings table (columns, readings, unreachable chip, "Other"
   wording, Other accessories group, drill-down detail, Capability filter); D-79 is superseded by D-80.
 - Docs: D-85 accepted (the device detail is a full page); decisions D-87 to D-96 recorded for device configuration

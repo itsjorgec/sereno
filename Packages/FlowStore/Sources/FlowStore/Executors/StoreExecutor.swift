@@ -12,6 +12,11 @@ import Synchronization
 /// Emits `{ "table", "row_id", "inserted_at" }`; for an upsert that updated an existing row, `row_id` is that
 /// row and `inserted_at` the time of this write.
 ///
+/// With `each` (ADR 0033 §4) the row is rendered once per element with `item` bound, every row is written in one
+/// transaction, and the output adds `row_ids` (element order) and `count`; `row_id` and `inserted_at` are the last
+/// row's, `null` for an empty array, which writes nothing (not even the table). A failing row fails the action with
+/// its element index (`each[2]: …`) and writes no row.
+///
 /// A rendered row containing a `$credential:` placeholder anywhere is refused with `credential_in_row`:
 /// placeholders are only resolved by sending executors, and even the placeholder text does not belong in a
 /// user table (ADR 0023 §2, PRD §5.5).
@@ -32,6 +37,10 @@ public struct StoreExecutor: ActionExecutor {
         public static let missingKeyField = "missing_key_field"
         /// Existing rows share key values, so the upsert key's `UNIQUE` index cannot be created.
         public static let duplicateKey = "duplicate_key"
+        /// `each` rendered to something other than an array (ADR 0033 §4).
+        public static let eachNotArray = "each_not_array"
+        /// `each` gave more than `StoreConfig.eachLimit` elements; nothing is written (ADR 0033 §4).
+        public static let eachTooLong = "each_too_long"
     }
 
     public init(database: AppDatabase) {
@@ -44,7 +53,37 @@ public struct StoreExecutor: ActionExecutor {
             let detail = issues.map { "\($0.field): \($0.message)" }.joined(separator: " ")
             throw ActionError(code: ActionError.RunnerCode.invalidConfig, message: detail)
         }
-        let rendered = try Template.renderValue(request.row, context: input.context)
+        guard let each = request.each else {
+            let row = try Self.renderRow(request.row, context: input.context)
+            try Task.checkCancellation()
+            let written = try await write(request, rows: [row])
+            return ExecutionResult(output: [
+                "table": .string(request.table),
+                "row_id": .number(Double(written.rowIDs[0])),
+                "inserted_at": .string(written.timestamp),
+            ])
+        }
+        let rows = try Self.renderRows(request.row, each: each, context: input.context)
+        try Task.checkCancellation()
+        var rowIDs: [Int64] = []
+        var insertedAt = JSONValue.null
+        if !rows.isEmpty {
+            let written = try await write(request, rows: rows)
+            rowIDs = written.rowIDs
+            insertedAt = .string(written.timestamp)
+        }
+        return ExecutionResult(output: [
+            "table": .string(request.table),
+            "row_id": rowIDs.last.map { .number(Double($0)) } ?? .null,
+            "inserted_at": insertedAt,
+            "row_ids": .array(rowIDs.map { .number(Double($0)) }),
+            "count": .number(Double(rowIDs.count)),
+        ])
+    }
+
+    /// Renders `row` against `context` and checks it is an object free of credential placeholders.
+    private static func renderRow(_ row: JSONValue, context: [String: JSONValue]) throws -> [String: JSONValue] {
+        let rendered = try Template.renderValue(row, context: context)
         guard let members = rendered.objectValue else {
             throw ActionError(
                 code: Code.rowNotObject,
@@ -57,57 +96,115 @@ public struct StoreExecutor: ActionExecutor {
                 message: "\(path) holds a credential; credentials cannot be stored in a table."
             )
         }
-        try Task.checkCancellation()
-        let written = try await write(request, row: rendered, members: members)
-        return ExecutionResult(output: [
-            "table": .string(request.table),
-            "row_id": .number(Double(written.rowID)),
-            "inserted_at": .string(written.timestamp),
-        ])
+        return members
     }
 
-    /// Creates the table on first write, adds columns for new scalar keys, writes the row and reads back its
-    /// `updated_at`, in one transaction.
+    /// Renders `each`, then `row` once per element with `item` bound to it over a copy of the Flow context, so
+    /// `item` never reaches the context of later actions (ADR 0033 §4). Every row is rendered before any write.
+    private static func renderRows(
+        _ row: JSONValue,
+        each: TemplateField,
+        context: [String: JSONValue]
+    ) throws -> [[String: JSONValue]] {
+        let rendered = try Template.render(each.raw, context: context)
+        guard let elements = rendered.arrayValue else {
+            throw ActionError(
+                code: Code.eachNotArray,
+                message: "each must render to an array; it rendered to \(rendered.typeName)."
+            )
+        }
+        guard elements.count <= StoreConfig.eachLimit else {
+            throw ActionError(
+                code: Code.eachTooLong,
+                message: "each gave \(elements.count) elements; one Store writes at most \(StoreConfig.eachLimit) rows."
+            )
+        }
+        var scope = context
+        var rows: [[String: JSONValue]] = []
+        rows.reserveCapacity(elements.count)
+        for (index, element) in elements.enumerated() {
+            scope[StoreConfig.eachElementRoot] = element
+            do {
+                try rows.append(renderRow(row, context: scope))
+            } catch let error as ActionError {
+                throw ActionError(code: error.code, message: Self.prefix(index) + error.message)
+            } catch let error as TemplateError {
+                throw TemplateError(code: error.code, message: Self.prefix(index) + error.message, range: error.range)
+            }
+        }
+        return rows
+    }
+
+    /// The element a failure belongs to, by index only: messages never echo row contents (ADR 0022 §7).
+    static func prefix(_ index: Int) -> String {
+        "each[\(index)]: "
+    }
+
+    /// A table-API failure on the row of element `index`, carried out of the transaction so it rolls back.
+    private struct RowFailure: Error {
+        let index: Int?
+        let error: UserTableError
+    }
+
+    /// Creates the table on first write (from the first row's scalar keys), adds columns for new scalar keys,
+    /// writes every row and reads back the last one's `updated_at`, in one transaction: all rows or none.
     private func write(
         _ request: StoreConfig,
-        row: JSONValue,
-        members: [String: JSONValue]
-    ) async throws -> (rowID: Int64, timestamp: String) {
+        rows: [[String: JSONValue]]
+    ) async throws -> (rowIDs: [Int64], timestamp: String) {
+        // Element indexes go into messages only when `each` is set, so a single row's errors read as before.
+        let indexed = request.each != nil
         do {
             let physical = try UserTables.physicalName(of: request.table)
             let written = try await database.write { db in
                 if try !db.tableExists(physical.rawValue) {
                     try UserTables.createTable(
                         request.table,
-                        columns: UserTables.inferredColumns(from: members),
+                        columns: UserTables.inferredColumns(from: rows[0]),
                         db: db
                     )
                 }
-                // Grow the table by any scalar key this row brings that has no column yet (a key null in the first
+                // Grow the table by any scalar key a row brings that has no column yet (a key null in the first
                 // row, or new in a later one), in this transaction. The cache is keyed by the schema cookie, so a
                 // drop, recreate, rename or promote anywhere invalidates it without a hook in those paths.
                 let schemaVersion = try Self.schemaVersion(db)
                 let known = columnCache.columns(of: physical.rawValue, schemaVersion: schemaVersion)
-                let columns = try UserTables.addMissingScalarColumns(
-                    for: members, to: request.table, known: known, db: db
-                )
-                let rowID = switch request.mode {
-                case .insert: try UserTables.insert(row, into: request.table, db: db)
-                case .upsert: try UserTables.upsert(row, into: request.table, keyFields: request.keyFields, db: db)
+                var columns = known
+                var rowIDs: [Int64] = []
+                rowIDs.reserveCapacity(rows.count)
+                for (index, members) in rows.enumerated() {
+                    do {
+                        columns = try UserTables.addMissingScalarColumns(
+                            for: members, to: request.table, known: columns, db: db
+                        )
+                        let row = JSONValue.object(members)
+                        let rowID = switch request.mode {
+                        case .insert: try UserTables.insert(row, into: request.table, db: db)
+                        case .upsert:
+                            try UserTables.upsert(row, into: request.table, keyFields: request.keyFields, db: db)
+                        }
+                        rowIDs.append(rowID)
+                    } catch let error as UserTableError {
+                        throw RowFailure(index: indexed ? index : nil, error: error)
+                    }
                 }
                 let stamp = try String.fetchOne(
                     db,
                     sql: "SELECT updated_at FROM \(physical.quoted) WHERE id = ?",
-                    arguments: [rowID]
+                    arguments: [rowIDs.last]
                 )
                 // Growth and a first upsert's unique index both bump the cookie; tag the cache with the final one.
                 let changedSchema = columns != known || request.mode == .upsert
                 let finalVersion = changedSchema ? try Self.schemaVersion(db) : schemaVersion
-                return (rowID: rowID, stamp: stamp ?? "", columns: columns, schemaVersion: finalVersion)
+                return (rowIDs: rowIDs, stamp: stamp ?? "", columns: columns, schemaVersion: finalVersion)
             }
             // Only after commit: a rolled-back ALTER must never reach the cache.
             columnCache.store(written.columns, for: physical.rawValue, schemaVersion: written.schemaVersion)
-            return (written.rowID, written.stamp)
+            return (written.rowIDs, written.stamp)
+        } catch let failure as RowFailure {
+            let error = Self.actionError(for: failure.error)
+            guard let index = failure.index else { throw error }
+            throw ActionError(code: error.code, message: Self.prefix(index) + error.message)
         } catch let error as UserTableError {
             throw Self.actionError(for: error)
         }
