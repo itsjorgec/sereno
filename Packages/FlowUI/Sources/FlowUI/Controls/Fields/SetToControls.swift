@@ -77,6 +77,8 @@ private struct ValueSegment: View {
 // MARK: - The {{ }} button
 
 /// `{{ }}` at the end of the row: filled while the template is in use; pressing it again brings the control back.
+/// Shared by "Set to" (D-91) and the trigger's Threshold and Value (D-92). VoiceOver reads what it does and whether
+/// the template is on ("Use a value, template on").
 struct TemplateToggleButton: View {
     let isOn: Bool
     let action: () -> Void
@@ -86,6 +88,11 @@ struct TemplateToggleButton: View {
     /// What the button does, for its tooltip and for VoiceOver.
     nonisolated static func title(isOn: Bool) -> String {
         isOn ? "Use a value" : "Use a template"
+    }
+
+    /// Whether the template is in use, for VoiceOver.
+    nonisolated static func spokenState(isOn: Bool) -> String {
+        isOn ? "template on" : "template off"
     }
 
     var body: some View {
@@ -109,6 +116,7 @@ struct TemplateToggleButton: View {
         .onHover { hovering = $0 }
         .help(Self.title(isOn: isOn))
         .accessibilityLabel(Self.title(isOn: isOn))
+        .accessibilityValue(Self.spokenState(isOn: isOn))
     }
 
     private var foreground: Color {

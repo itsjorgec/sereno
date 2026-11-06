@@ -34,6 +34,10 @@ struct InspectorFieldRow: View {
     let actionID: ActionID
     let document: EditorDocument
     let environment: InspectorFormEnvironment
+    /// The Device Event Threshold or Value is in its template field (the `{{ }}` button is on).
+    @State private var prefersTemplate = false
+    /// The value the Threshold held when `{{ }}` was pressed, brought back if the template is left unusable.
+    @State private var valueBeforeTemplate: JSONValue?
 
     private var config: [String: JSONValue] {
         document.action(id: actionID)?.config ?? [:]
@@ -56,9 +60,10 @@ struct InspectorFieldRow: View {
     /// The Device Event controls that replace a plain row (D-92): "Fires when" as segments or a popup with how
     /// often each choice fires, and "Range" as two number fields while what is stored is a pair (a template or
     /// typed text from an older Flow keeps the text field, so nothing stored is hidden). `valueAsText` keeps the
-    /// text field while it is edited, even once the text reads as a pair (``DeviceEventValueStyle``).
+    /// text field while it is edited, even once the text reads as a pair (``DeviceEventValueStyle``). Threshold and
+    /// Value are a number field with the `{{ }}` button (``ThresholdValueField``).
     enum Wiring: Equatable {
-        case standard, conditionChoice, numberPair
+        case standard, conditionChoice, numberPair, numberOrTemplate
     }
 
     nonisolated static func wiring(
@@ -66,6 +71,7 @@ struct InspectorFieldRow: View {
     ) -> Wiring {
         switch (field.kind, field.coding) {
         case (.select, .deviceCondition): .conditionChoice
+        case (.number, .typedLiteral) where field.isTemplateCapable: .numberOrTemplate
         case (.text, .numberPair):
             !valueAsText && InspectorFieldCoding.isNumberPair(InspectorFieldCoding.stored(field, in: config))
                 ? .numberPair : .standard
@@ -73,8 +79,17 @@ struct InspectorFieldRow: View {
         }
     }
 
+    /// Stacked for the kinds of ``Layout``, and for a Threshold or Value while it is a template field (D-48).
     private var isStacked: Bool {
-        Layout.for(kind: field.kind) == .stacked
+        Layout.for(kind: field.kind) == .stacked || showsValueTemplate
+    }
+
+    /// The Threshold or Value shows its template field: the `{{ }}` button is on, or the stored value is one only
+    /// text can show.
+    private var showsValueTemplate: Bool {
+        Self.wiring(of: field, in: config) == .numberOrTemplate && DeviceConditionForm.showsTemplate(
+            InspectorFieldCoding.stored(field, in: config), prefersTemplate: prefersTemplate
+        )
     }
 
     var body: some View {
@@ -109,6 +124,13 @@ struct InspectorFieldRow: View {
         }
         // The "Fires when" sentence may be empty, so its reading is watched from the row, which always renders.
         .watchingNowFeed(environment.nowFeed, key: field.summary == .deviceCondition ? nowKey : nil)
+        // Once the template field shows (a stored template, or one an undo brings back) it stays until `{{ }}` is
+        // pressed, so typing a number into it never swaps it for the number field under the cursor (as "Set to").
+        .onChange(of: showsValueTemplate, initial: true) { _, shows in
+            if shows {
+                prefersTemplate = true
+            }
+        }
     }
 
     // MARK: - Control mapping (DESIGN §8 "Field kinds → controls")
@@ -133,6 +155,17 @@ struct InspectorFieldRow: View {
                 placeholder: field.placeholder, isInvalid: message != nil,
                 controller: environment.controllers.controller(for: field.id)
             )
+        case .number where Self.wiring(of: field, in: config) == .numberOrTemplate:
+            ThresholdValueField(
+                label: field.label, form: conditionForm, showsTemplate: showsValueTemplate, number: numberBinding,
+                placeholder: field.placeholder ?? "", toggle: toggleValueTemplate
+            ) {
+                InspectorTemplateField(
+                    label: field.label, text: textBinding, context: environment.context,
+                    placeholder: field.placeholder, isInvalid: message != nil,
+                    controller: environment.controllers.controller(for: field.id)
+                )
+            }
         case let .number(unit):
             NumberFieldControl(
                 field.label, value: numberBinding, unit: unit, placeholder: field.placeholder ?? "",
@@ -240,9 +273,9 @@ struct InspectorFieldRow: View {
     }
 
     /// The help line; "Set to" draws its own lines (help, or what a template must produce), because they follow
-    /// the `{{ }}` button's state.
+    /// the `{{ }}` button's state, and a Threshold or Value in its template field says what it must produce.
     private var help: String? {
-        field.kind == .capabilityValue ? nil : field.help
+        field.kind == .capabilityValue || showsValueTemplate ? nil : field.help
     }
 
     /// The computed line under the row: the schedule summary (an invalid schedule shows none because the row
@@ -316,6 +349,21 @@ struct InspectorFieldRow: View {
     }
 
     // MARK: - Bindings
+
+    /// The `{{ }}` button of a Threshold or Value, by the rules of "Set to": switching to the template keeps the
+    /// stored value as its text and writes nothing; switching back is one edit, keeping a number the capability
+    /// accepts, else the number held before, else nothing
+    /// (``DeviceConditionForm/leavingTemplate(current:remembered:)``).
+    private func toggleValueTemplate() {
+        let stored = InspectorFieldCoding.stored(field, in: config)
+        if showsValueTemplate {
+            prefersTemplate = false
+            valueBinding.wrappedValue = conditionForm.leavingTemplate(current: stored, remembered: valueBeforeTemplate)
+        } else {
+            valueBeforeTemplate = stored
+            prefersTemplate = true
+        }
+    }
 
     private func write(_ edits: [String: JSONValue?]) {
         document.setConfig(actionID, field: field.key, edits)

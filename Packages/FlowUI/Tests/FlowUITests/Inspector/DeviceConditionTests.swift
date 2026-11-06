@@ -140,12 +140,14 @@ struct DeviceConditionTests {
         #expect(other.kind == .number(unit: nil))
     }
 
-    @Test("a threshold that holds a template from an older Flow is shown as text, not hidden")
+    @Test("a threshold that holds a template from an older Flow is shown in the template field, not hidden")
     func templateThreshold() throws {
-        let value = try row("value", config("humidity", "greater_than", "{{ trigger.value }}"))
-        #expect(value.kind == .text)
-        #expect(InspectorFieldCoding.text(value, in: config("humidity", "greater_than", "{{ trigger.value }}"))
-            == "{{ trigger.value }}")
+        let stored = config("humidity", "greater_than", "{{ trigger.value }}")
+        let value = try row("value", stored)
+        #expect(value.kind == .number(unit: "%"))
+        #expect(value.isTemplateCapable)
+        #expect(DeviceConditionForm.showsTemplate(stored["value"], prefersTemplate: false))
+        #expect(InspectorFieldCoding.text(value, in: stored) == "{{ trigger.value }}")
     }
 
     // MARK: - Coding

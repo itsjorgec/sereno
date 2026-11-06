@@ -1,6 +1,6 @@
 // InspectorReviewFixTests — the Flow inspector's seams an independent review found open (2026-11-05): a reload while
 // the device log is being read still ends with "changed … ago"; the watch behind "Set to" and "Fires when" always
-// returns to zero; the trigger's value row keeps its text field while an older value is typed over; and the Home
+// returns to zero; the trigger's value row keeps its control while an older value is typed over; and the Home
 // having answered (connected, empty or access denied) ends "Loading devices…".
 
 import DeviceKit
@@ -88,48 +88,29 @@ struct InspectorReviewFixTests {
         return config
     }
 
-    @Test("An older template threshold stays a text field while \"6\" is typed over it")
-    func thresholdStaysText() throws {
-        let appeared = DeviceEventValueStyle.current(
-            remembered: nil, action: action, config: trigger("greater_than", "{{ limit }}")
-        )
-        #expect(appeared.asText)
-        let typed = trigger("greater_than", 6)
-        let style = DeviceEventValueStyle.current(remembered: appeared, action: action, config: typed)
-        #expect(style.asText, "the stored value is now a number, the field stays text")
-        let row = try #require(ActionSchemas.visibleFields(for: .deviceEvent, config: typed, valueAsText: style.asText)
-            .first { $0.key == "value" })
-        #expect(row.kind == .text)
+    @Test("An older template threshold opens in the template field and stays there while \"6\" is typed over it")
+    func thresholdTemplateStays() throws {
+        let stored = trigger("greater_than", "{{ limit }}")
         #expect(
-            ActionSchemas.visibleFields(for: .deviceEvent, config: typed).first { $0.key == "value" }?.kind
-                == .number(unit: "%"),
-            "shown afresh, a number gets the number field"
+            !DeviceEventValueStyle.current(remembered: nil, action: action, config: stored).asText,
+            "Threshold no longer turns to a text field: it has the {{ }} button"
         )
-        let fresh = DeviceEventValueStyle.current(remembered: nil, action: action, config: typed)
-        #expect(!fresh.asText, "the row appearing again decides again")
-        let otherCondition = DeviceEventValueStyle.current(
-            remembered: style, action: action, config: trigger("less_than", 6)
-        )
-        #expect(!otherCondition.asText, "a new condition decides again")
-        let otherStep = DeviceEventValueStyle.current(remembered: style, action: ActionID(), config: typed)
-        #expect(!otherStep.asText, "another step decides again")
+        let row = try #require(ActionSchemas.visibleFields(for: .deviceEvent, config: stored)
+            .first { $0.key == "value" })
+        #expect(row.kind == .number(unit: "%"))
+        #expect(InspectorFieldRow.wiring(of: row, in: stored) == .numberOrTemplate)
+        #expect(DeviceConditionForm.showsTemplate(stored["value"], prefersTemplate: false), "shown, not hidden")
+        // The row latches the button on once the template field shows, so a number typed into it stays there.
+        #expect(DeviceConditionForm.showsTemplate(6, prefersTemplate: true))
+        #expect(!DeviceConditionForm.showsTemplate(6, prefersTemplate: false), "shown afresh, the number field")
     }
 
-    @Test("A number threshold turns to text only when the stored value needs it, never back while edited")
-    func numberTurnsToTextOnlyWhenNeeded() {
-        let appeared = DeviceEventValueStyle.current(
-            remembered: nil,
-            action: action,
-            config: trigger("greater_than", 60)
-        )
-        #expect(!appeared.asText)
-        #expect(!DeviceEventValueStyle.current(
-            remembered: appeared, action: action, config: trigger("greater_than", 61)
-        ).asText)
-        let undone = DeviceEventValueStyle.current(
-            remembered: appeared, action: action, config: trigger("greater_than", "{{ limit }}")
-        )
-        #expect(undone.asText, "an undo that brings back a template shows it")
+    @Test("A number threshold opens in the number field; an undo that brings back a template shows it")
+    func numberThresholdUndoShowsTemplate() {
+        #expect(!DeviceConditionForm.showsTemplate(60, prefersTemplate: false))
+        #expect(!DeviceConditionForm.showsTemplate(nil, prefersTemplate: false))
+        #expect(DeviceConditionForm.showsTemplate("{{ limit }}", prefersTemplate: false))
+        #expect(DeviceConditionForm.showsTemplate("abc", prefersTemplate: false), "older typed text is not hidden")
     }
 
     @Test("A Range typed as text stays text once it reads as a pair")
