@@ -87,7 +87,8 @@ struct DeviceEventSourceAnyTests {
         await harness.change(Fix.bathID, .temperature, 52)
         #expect(await harness.settle().isEmpty)
         await harness.clock.advance(to: Fix.t0.addingTimeInterval(0.5))
-        await harness.recorder.waitUntil { fires in fires.count { $0.slug == "watch" } == 2 }
+        await harness.recorder
+            .waitUntil("two fires of the watch trigger") { fires in fires.count { $0.slug == "watch" } == 2 }
         let fires = await harness.settle()
         let byDevice = Dictionary(fires.map { ($0.event["device"]?["id"]?.stringValue ?? "", $0.event) }) { $1 }
         #expect(byDevice[Fix.sensorID.rawValue]?["value"] == 21)

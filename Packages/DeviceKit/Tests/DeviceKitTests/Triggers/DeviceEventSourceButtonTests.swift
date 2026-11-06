@@ -71,12 +71,73 @@ struct DeviceEventSourceButtonTests {
         let harness = try await Self.harness(cached: Self.single)
         try await harness.register(Self.button(["debounce_ms": 250]))
         await harness.change(Self.buttonID, .button, Self.single)
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(0.25))
+        await harness.waitForWindow(closingAt: Fix.t0.addingTimeInterval(0.25))
         await harness.change(Self.buttonID, .button, Self.single)
         #expect(await harness.settle().isEmpty)
         await harness.clock.advance(by: 0.25)
-        await harness.recorder.waitUntil { fires in fires.contains { $0.slug == "watch" } }
+        await harness.recorder
+            .waitUntil("a fire of the watch trigger") { fires in fires.contains { $0.slug == "watch" } }
         #expect(await harness.settle().count == 1)
+    }
+
+    // MARK: - Reconcile (ADR 0025 §3: a press has no state to reconcile)
+
+    /// Stops the source, sends `press` while it is stopped, waits for the hub to see it, then starts the
+    /// source again and reconciles, as the app does after a wake or reconnect.
+    static func missWhileStopped(_ press: JSONValue, in harness: TriggerHarness) async throws {
+        await harness.source.stop()
+        let observer = await harness.hub.events()
+        await harness.change(buttonID, .button, press)
+        let seen = await firstEvent(in: observer, timeout: .seconds(2)) { event in
+            if case .stateChanged(buttonID, .button, press, _, _) = event {
+                return true
+            }
+            return false
+        }
+        try #require(seen != nil, "the hub never saw the press sent while the source was stopped")
+        await harness.clock.advance(by: 30)
+        await harness.source.start()
+        await harness.source.reconcile()
+    }
+
+    @Test("a press missed while stopped, unlike the last one seen, does not fire late on reconcile")
+    func missedDifferentPressNotFiredLate() async throws {
+        let harness = try await Self.harness(cached: Self.single)
+        try await harness.register(Self.button())
+        try await harness.register(Self.button(["condition": "equals", "value": Self.double]), slug: "double")
+        try await Self.missWhileStopped(Self.double, in: harness)
+        #expect(await harness.settle().isEmpty)
+
+        // The next real press fires once, with the missed press as its previous value.
+        await harness.change(Self.buttonID, .button, Self.single)
+        let fires = await harness.settle()
+        #expect(fires.map(\.slug) == ["watch"])
+        #expect(fires.first?.event["previous_value"] == Self.double)
+    }
+
+    @Test("a press missed while stopped, equal to the last one seen, does not fire on reconcile")
+    func missedEqualPressNotFired() async throws {
+        let harness = try await Self.harness(cached: Self.single)
+        try await harness.register(Self.button())
+        try await Self.missWhileStopped(Self.single, in: harness)
+        #expect(await harness.settle().isEmpty)
+    }
+
+    @Test("reconciling again and again never fires a button")
+    func reconcileNeverFiresButton() async throws {
+        let harness = try await Self.harness(cached: Self.single)
+        try await harness.register(Self.button())
+        await harness.change(Self.buttonID, .button, Self.double)
+        #expect(await harness.settle().count == 1)
+        for _ in 0 ..< 3 {
+            await harness.source.reconcile()
+        }
+        await harness.source.stop()
+        await harness.source.start()
+        await harness.source.reconcile()
+        #expect(await harness.settle().count == 1)
+        await harness.change(Self.buttonID, .button, Self.double)
+        #expect(await harness.settle().count == 2)
     }
 
     @Test("a light reported on twice still fires only once with the defaults")

@@ -63,9 +63,9 @@ struct DeviceActionExecutorTests {
         let clock = ManualClock(now: Fix.t0)
         let executor = DeviceActionExecutor(hub: hub, clock: clock)
         let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
-        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(1))
+        await waitForSleeper(on: clock, deadline: Fix.t0.addingTimeInterval(1))
         await clock.advance(by: 1)
-        let output = try await task.value.output
+        let output = try await value(of: task, "the Device Action run").output
         #expect(output["confirmed_value"] == 80)
         #expect(output["confirmed_by"] == "read")
         #expect(output["verified"] == true)
@@ -78,7 +78,7 @@ struct DeviceActionExecutorTests {
         let clock = ManualClock(now: Fix.t0)
         let executor = DeviceActionExecutor(hub: hub, clock: clock)
         let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
-        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(1))
+        await waitForSleeper(on: clock, deadline: Fix.t0.addingTimeInterval(1))
         await clock.advance(by: 0.5)
         await backend.emit(.stateChanged(
             device: Fix.quietID,
@@ -87,7 +87,7 @@ struct DeviceActionExecutorTests {
             previous: 10,
             at: Fix.t0
         ))
-        let output = try await task.value.output
+        let output = try await value(of: task, "the Device Action run").output
         #expect(output["confirmed_value"] == 80)
         #expect(output["confirmed_by"] == "notification")
         #expect(output["verified"] == true)
@@ -100,12 +100,12 @@ struct DeviceActionExecutorTests {
         let clock = ManualClock(now: Fix.t0)
         let executor = DeviceActionExecutor(hub: hub, clock: clock)
         let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
-        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(1))
+        await waitForSleeper(on: clock, deadline: Fix.t0.addingTimeInterval(1))
         await clock.advance(by: 1)
-        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(5))
+        await waitForSleeper(on: clock, deadline: Fix.t0.addingTimeInterval(5))
         #expect(await clock.sleeperDeadlines == [Fix.t0.addingTimeInterval(5)])
         await clock.advance(by: 4)
-        let output = try await task.value.output
+        let output = try await value(of: task, "the Device Action run").output
         #expect(output["requested_value"] == 80)
         #expect(output["confirmed_value"] == 10)
         #expect(output["confirmed_by"] == "read")
@@ -119,10 +119,10 @@ struct DeviceActionExecutorTests {
         let clock = ManualClock(now: Fix.t0)
         let executor = DeviceActionExecutor(hub: hub, clock: clock, verifyTimeout: 5, readBackAfter: 5)
         let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
-        await clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(5))
+        await waitForSleeper(on: clock, deadline: Fix.t0.addingTimeInterval(5))
         #expect(await clock.sleeperDeadlines == [Fix.t0.addingTimeInterval(5)])
         await clock.advance(by: 5)
-        let output = try await task.value.output
+        let output = try await value(of: task, "the Device Action run").output
         #expect(output["confirmed_by"] == "read")
         #expect(output["latency_ms"] == 5000)
     }
@@ -163,9 +163,9 @@ struct DeviceActionExecutorTests {
         let clock = ManualClock(now: Fix.t0)
         let executor = DeviceActionExecutor(hub: hub, clock: clock)
         let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 80))) }
-        await clock.waitForSleeper()
+        await waitForSleeper(on: clock)
         task.cancel()
-        await #expect(throws: CancellationError.self) { try await task.value }
+        await #expect(throws: CancellationError.self) { try await value(of: task, "the cancelled Device Action run") }
     }
 
     // MARK: - Errors
