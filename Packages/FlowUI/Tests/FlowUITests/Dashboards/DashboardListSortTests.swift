@@ -51,15 +51,31 @@ struct DashboardListSortTests {
         #expect(slugs(.description, ascending: false) == ["attic", "zeta", "energy", "home"])
     }
 
-    @Test("every column maps to its header comparator and back, in both directions")
-    func comparatorMapping() {
+    @Test("every column id maps to the model's sort and its filter column and back, in both directions")
+    @MainActor func gridSortMapping() {
         for column in Column.allCases {
             for ascending in [true, false] {
-                let comparator = DashboardListView.comparator(for: column, ascending: ascending)
-                #expect(DashboardListView.column(for: comparator.keyPath) == column)
-                #expect(comparator.order == (ascending ? .forward : .reverse))
+                let sort = DashboardListModel.Sort(column: column, ascending: ascending)
+                let grid = DashboardListGrid.gridSort(sort)
+                #expect(grid == SectionGridSort(column: column.rawValue, ascending: ascending))
+                #expect(DashboardListGrid.listSort(grid) == sort)
             }
+            #expect(DashboardListGrid.filterColumn(for: column.rawValue)?.title == column.title)
         }
-        #expect(DashboardListView.column(for: \DashboardSummary.slug) == nil)
+        #expect(DashboardListGrid.listSort(SectionGridSort(column: "slug")) == nil)
+        #expect(DashboardListGrid.columns.map(\.id) == Column.allCases.map(\.rawValue))
+        #expect(DashboardListGrid.columns.filter { $0.alignment == .numeric }.map(\.id) == [Column.panels.rawValue])
+    }
+
+    @Test("a row is a complete value: panels, last updated at the list's clock, a blank description as —")
+    func rowValues() {
+        let now = Date(timeIntervalSince1970: 30 + 120)
+        let rows = summaries.map { DashboardListRow($0, now: now) }
+        #expect(rows.map(\.descriptionText) == ["—", "Humidity", "Plugs", "—"])
+        #expect(rows[1].panelsText == "4")
+        #expect(rows[0].updatedText == DataFormat.relative(Date(timeIntervalSince1970: 30), now: now))
+        #expect(rows[1].id == "home")
+        #expect(summaries.map { DashboardListRow($0, now: now) } == rows)
+        #expect(DashboardListRow(summaries[0], now: now.addingTimeInterval(7200)) != rows[0])
     }
 }

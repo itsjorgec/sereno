@@ -5,8 +5,10 @@
 import FlowStore
 import Foundation
 
-/// One overview row: the summary plus the values its columns show and sort by (the `Table`'s key paths).
-struct DataOverviewRow: Identifiable {
+/// One overview row: the summary plus the values its columns sort by and the text they show. A complete value
+/// (`SectionGrid` skips a row while it is equal): the relative times are worked out at the listing's `now`, so a row
+/// redraws when its text changes, not on every reload.
+struct DataOverviewRow: Identifiable, Equatable {
     let summary: UserTableSummary
     /// What the Name column shows and sorts by: "Device events" for a built-in table, else the table name.
     let title: String
@@ -26,12 +28,20 @@ struct DataOverviewRow: Identifiable {
     let writtenByKey: String
     /// The Retention column's text ("Forever", "30 days"); `nil` for a built-in table, which shows "—".
     let retentionText: String?
+    /// The cells' text: "1,204", "48 KB", "2 min ago", "—".
+    let rowsText: String
+    let sizeText: String
+    let lastWriteText: String
+    let createdText: String
+    let writtenByText: String
 
     var id: String {
         summary.name
     }
 
-    init(_ summary: UserTableSummary, writers: [String: [String]], retention: [String: Int]) {
+    init(
+        _ summary: UserTableSummary, writers: [String: [String]], retention: [String: Int], now: Date = .distantPast
+    ) {
         self.summary = summary
         title = BuiltInTable.title(of: summary.name)
         isBuiltIn = BuiltInTable.isBuiltIn(summary.name)
@@ -43,6 +53,16 @@ struct DataOverviewRow: Identifiable {
         self.writers = writers[summary.name] ?? []
         writtenByKey = self.writers.first ?? ""
         retentionText = isBuiltIn ? nil : DataModel.retentionLabel(retention[summary.name])
+        rowsText = DataFormat.count(summary.info.rowCount)
+        sizeText = DataFormat.bytes(summary.info.sizeBytes)
+        lastWriteText = DataFormat.relative(summary.lastWriteAt, now: now)
+        createdText = DataFormat.relative(summary.tableCreatedAt, now: now)
+        writtenByText = self.writers.isEmpty ? "—" : self.writers.joined(separator: ", ")
+    }
+
+    /// The Retention cell: "Forever", "30 days", or "—" for a built-in table.
+    var retentionCellText: String {
+        retentionText ?? "—"
     }
 }
 
@@ -54,7 +74,7 @@ enum DataOverviewListing {
         retention: [String: Int], filters: [RowFilter] = [], now: Date = .distantPast
     ) -> [DataOverviewRow] {
         let column = OverviewColumn(rawValue: sort.column) ?? .name
-        let all = (builtIn + user).map { DataOverviewRow($0, writers: writers, retention: retention) }
+        let all = (builtIn + user).map { DataOverviewRow($0, writers: writers, retention: retention, now: now) }
         return TableFilterMatcher.filter(all, by: filters, columns: filterColumns, now: now, value: filterValue)
             .sorted { lhs, rhs in
                 let result = compare(lhs, rhs, by: column)

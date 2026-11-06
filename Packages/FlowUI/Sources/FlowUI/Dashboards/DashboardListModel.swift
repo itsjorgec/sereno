@@ -1,8 +1,9 @@
-// DashboardListModel — the Dashboards list page (D-72, D-102): the stored dashboards as sortable rows (Name · Panels ·
-// Last updated · Description), the Add dashboard sheet's slug rules, and Rename, Duplicate and Delete. Changes to
-// the dashboard `DashboardModel` has open go through it (rename edits its document, delete discards it), so a
-// pending autosave never writes back an old name or a deleted dashboard. Home is created on the first load only
-// (`homeSeedKey`), so a user who deletes every dashboard keeps an empty list.
+// DashboardListModel — the Dashboards list page (D-72, D-102, D-106): the stored dashboards as sortable rows (Name ·
+// Panels · Last updated · Description) with the table's selection and dragged column widths, the Add dashboard
+// sheet's slug rules, and Rename, Duplicate and Delete. Changes to the dashboard `DashboardModel` has open go through
+// it (rename edits its document, delete discards it), so a pending autosave never writes back an old name or a
+// deleted dashboard. Home is created on the first load only (`homeSeedKey`), so a user who deletes every dashboard
+// keeps an empty list.
 
 import FlowEngine
 import FlowServices
@@ -80,6 +81,12 @@ public final class DashboardListModel {
     public var search = ""
     /// The Filter chips (D-103), ANDed with the search; kept like the search, not persisted.
     public var filters: [RowFilter] = []
+    /// The selected dashboard (D-106); kept for the window's life like the sort.
+    public var selection: Slug?
+    /// Column widths the user dragged, by column id (D-106); kept for the window's life.
+    public var columnWidths: [String: CGFloat] = [:]
+    /// The clock the "Last updated" text and the date filters read (tests fix it).
+    @ObservationIgnored var now: @MainActor () -> Date = { Date() }
 
     /// The `UserDefaults` key that records Home was seeded once (D-72).
     static let homeSeedKey = "ui.dashboards.homeSeeded"
@@ -111,7 +118,17 @@ public final class DashboardListModel {
 
     /// The rows after the search and the Filter chips, in the current sort.
     public var sortedSummaries: [DashboardSummary] {
-        Self.sorted(Self.filter(Self.filter(summaries, search: search), by: filters, now: Date()), by: sort)
+        sortedSummaries(at: now())
+    }
+
+    /// The table's rows: `sortedSummaries` with their cell text worked out at the same `now` (D-106).
+    var rows: [DashboardListRow] {
+        let now = now()
+        return sortedSummaries(at: now).map { DashboardListRow($0, now: now) }
+    }
+
+    private func sortedSummaries(at now: Date) -> [DashboardSummary] {
+        Self.sorted(Self.filter(Self.filter(summaries, search: search), by: filters, now: now), by: sort)
     }
 
     /// Whether a search or a filter narrows the list (the count reads "M of N").
@@ -316,7 +333,7 @@ public final class DashboardListModel {
     }
 }
 
-/// The Description column's sort key (the `Table`'s key path); the order itself is `DashboardListModel.compare`.
+/// The Description column's text without the blank (`""` for none); the order itself is `DashboardListModel.compare`.
 extension DashboardSummary {
     var descriptionKey: String {
         description?.nilIfBlank ?? ""

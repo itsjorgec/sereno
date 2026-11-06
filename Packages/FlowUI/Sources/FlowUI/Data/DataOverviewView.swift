@@ -1,14 +1,14 @@
 // DataOverviewView — the Data tab's root: built-in and user tables as one table (Name · Rows · Size · Last write ·
-// Retention · Created · Written by), the system table in the `DevicesTable` pattern (D-102): a click on a header
-// sorts by it, a second click reverses; a row opens the way a Devices row does. "Import…" and "Add table" above it,
-// a row menu Open · Export… · Retention… · Rename… · Delete… (DESIGN §10; mockup 04 `#dataOverview`, D-75).
+// Retention · Created · Written by), drawn by `SectionGrid` (D-106) in the system table's look (D-102): a click on a
+// header sorts by it, a second click reverses; one click on a row opens it (↩ opens the selected one). "Import…" and
+// "Add table" above it, a row menu Open · Export… · Retention… · Rename… · Delete… (DESIGN §10; mockup 04
+// `#dataOverview`, D-75); a built-in row offers Open and Export… only.
 
 import FlowStore
 import SwiftUI
 
 struct DataOverviewView: View {
     @Bindable var model: DataModel
-    @State private var selected: String?
     @State private var filterPresentation = TableFilterPresentation()
 
     var body: some View {
@@ -48,102 +48,37 @@ struct DataOverviewView: View {
         )
     }
 
-    /// The header's sort indicator follows the model, as in Devices.
-    private var sortOrder: Binding<[KeyPathComparator<DataOverviewRow>]> {
+    /// The header's sort follows the model (D-102); the mapping is `DataOverviewGrid`'s.
+    private var sort: Binding<SectionGridSort> {
         Binding(
-            get: {
-                let column = OverviewColumn(rawValue: model.overviewSort.column) ?? .name
-                return [Self.comparator(for: column, ascending: model.overviewSort.ascending)]
-            },
-            set: { order in
-                guard let first = order.first, let column = Self.column(for: first.keyPath) else { return }
-                model.overviewSort = RowSort(column: column.rawValue, ascending: first.order == .forward)
+            get: { DataOverviewGrid.gridSort(model.overviewSort) },
+            set: { grid in
+                if let sort = DataOverviewGrid.rowSort(grid), sort != model.overviewSort {
+                    model.overviewSort = sort
+                }
             }
         )
     }
 
     // MARK: Table
 
+    /// One click on a row (or ↩ on the selected one) opens the table: the overview is a drill-down list (D-106).
     private func table(_ rows: [DataOverviewRow]) -> some View {
-        Table(of: DataOverviewRow.self, selection: $selected, sortOrder: sortOrder) {
-            columns
-        } rows: {
-            ForEach(rows) { row in
-                TableRow(row)
-            }
-        }
-        .contextMenu(forSelectionType: String.self, menu: { names in
-            if let name = names.first {
-                menu(name)
-            }
-        }, primaryAction: { names in
-            // A click (or ↩) on a row opens the table, as a Devices row opens its page.
-            if let name = names.first {
-                Task { await model.open(name) }
-            }
-        })
-        .overlay {
-            if rows.isEmpty {
-                emptyState
-            }
-        }
-        .accessibilityLabel("Tables")
-    }
-
-    @TableColumnBuilder<DataOverviewRow, KeyPathComparator<DataOverviewRow>>
-    private var columns: some TableColumnContent<DataOverviewRow, KeyPathComparator<DataOverviewRow>> {
-        TableColumn(OverviewColumn.name.title, value: \.title) { row in
-            nameCell(row)
-        }
-        .width(min: Columns.nameMin, ideal: Columns.nameIdeal)
-        TableColumn(OverviewColumn.rows.title, value: \.rowCount) { row in
-            cellText(DataFormat.count(row.rowCount)).monospacedDigit()
-        }
-        .width(min: Columns.rowsMin, ideal: Columns.rowsIdeal)
-        .alignment(.numeric)
-        TableColumn(OverviewColumn.size.title, value: \.sizeKey) { row in
-            cellText(DataFormat.bytes(row.summary.info.sizeBytes)).monospacedDigit()
-        }
-        .width(min: Columns.sizeMin, ideal: Columns.sizeIdeal)
-        .alignment(.numeric)
-        TableColumn(OverviewColumn.lastWrite.title, value: \.lastWriteKey) { row in
-            cellText(DataFormat.relative(row.summary.lastWriteAt, now: model.now()))
-        }
-        .width(min: Columns.lastWriteMin, ideal: Columns.lastWriteIdeal)
-        TableColumn(OverviewColumn.retention.title, value: \.retentionKey) { row in
-            cellText(row.isBuiltIn ? "—" : DataModel.retentionLabel(model.retentionDays(for: row.summary.name)))
-        }
-        .width(min: Columns.retentionMin, ideal: Columns.retentionIdeal)
-        TableColumn(OverviewColumn.created.title, value: \.createdKey) { row in
-            cellText(DataFormat.relative(row.summary.tableCreatedAt, now: model.now()))
-        }
-        .width(min: Columns.createdMin, ideal: Columns.createdIdeal)
-        TableColumn(OverviewColumn.writtenBy.title, value: \.writtenByKey) { row in
-            cellText(row.writers.isEmpty ? "—" : row.writers.joined(separator: ", "))
-        }
-        .width(min: Columns.writtenByMin, ideal: Columns.writtenByIdeal)
-    }
-
-    private typealias Columns = DesignTokens.Metrics.DataOverviewColumns
-
-    private func nameCell(_ row: DataOverviewRow) -> some View {
-        HStack(spacing: DesignTokens.Spacing.sp2) {
-            // A user table's name is monospaced: it is what a Store action and SQL type. A built-in shows its title.
-            Text(row.title)
-                .font(row.isBuiltIn ? DesignTokens.Typography.body
-                    : DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-                .lineLimit(1)
-            if row.isBuiltIn {
-                BadgePill("Built-in")
-            }
-        }
-    }
-
-    private func cellText(_ text: String) -> Text {
-        Text(text)
-            .font(DesignTokens.Typography.body)
-            .foregroundStyle(DesignTokens.Colors.textSecondary)
+        SectionGrid(
+            "Tables",
+            rows: rows,
+            columns: DataOverviewGrid.columns,
+            sort: sort,
+            selection: $model.overviewSelection,
+            activation: .singleClick,
+            onOpen: { [model] name in Task { await model.open(name) } },
+            columnWidths: $model.overviewColumnWidths,
+            // WAVE-3(D-106): headerAccessory — pass the header menu here; column id → filter column through
+            // `DataOverviewGrid.filterColumn(for:)`, sort through `DataOverviewGrid.gridSort` / `rowSort`.
+            headerAccessory: nil,
+            rowMenu: { AnyView(menu($0.id)) },
+            emptyState: rows.isEmpty ? AnyView(emptyState) : nil
+        )
     }
 
     @ViewBuilder
@@ -159,34 +94,6 @@ struct DataOverviewView: View {
             Button("Rename…") { model.sheet = .rename(name) }
             Divider()
             Button("Delete…", role: .destructive) { model.sheet = .deleteTable(name) }
-        }
-    }
-
-    // MARK: Sort mapping
-
-    static func column(for keyPath: PartialKeyPath<DataOverviewRow>) -> OverviewColumn? {
-        switch keyPath {
-        case \DataOverviewRow.title: .name
-        case \DataOverviewRow.rowCount: .rows
-        case \DataOverviewRow.sizeKey: .size
-        case \DataOverviewRow.lastWriteKey: .lastWrite
-        case \DataOverviewRow.retentionKey: .retention
-        case \DataOverviewRow.createdKey: .created
-        case \DataOverviewRow.writtenByKey: .writtenBy
-        default: nil
-        }
-    }
-
-    static func comparator(for column: OverviewColumn, ascending: Bool) -> KeyPathComparator<DataOverviewRow> {
-        let order: SortOrder = ascending ? .forward : .reverse
-        return switch column {
-        case .name: KeyPathComparator(\DataOverviewRow.title, order: order)
-        case .rows: KeyPathComparator(\DataOverviewRow.rowCount, order: order)
-        case .size: KeyPathComparator(\DataOverviewRow.sizeKey, order: order)
-        case .lastWrite: KeyPathComparator(\DataOverviewRow.lastWriteKey, order: order)
-        case .retention: KeyPathComparator(\DataOverviewRow.retentionKey, order: order)
-        case .created: KeyPathComparator(\DataOverviewRow.createdKey, order: order)
-        case .writtenBy: KeyPathComparator(\DataOverviewRow.writtenByKey, order: order)
         }
     }
 

@@ -80,6 +80,10 @@ final class DataModel {
     var overviewFilters: [RowFilter] = []
     /// The overview table's sort (D-102); its header's chevron follows it. Name ascending until a header is clicked.
     var overviewSort = RowSort(column: OverviewColumn.name.rawValue)
+    /// The overview's selected table (D-106); kept for the window's life like the sort.
+    var overviewSelection: String?
+    /// Overview column widths the user dragged, by column id (D-106); kept for the window's life.
+    var overviewColumnWidths: [String: CGFloat] = [:]
     /// Table → `flow/action` slugs of the Store actions writing it.
     private(set) var writers: [String: [String]] = [:]
     /// Table → retention in days; a table without an entry keeps its rows forever (D-68).

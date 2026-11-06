@@ -89,15 +89,53 @@ struct DataOverviewListingTests {
         #expect(rows.allSatisfy { !$0.isBuiltIn })
     }
 
-    @Test("every column maps to its header comparator and back, in both directions")
-    func comparatorMapping() {
+    @Test("every column id maps to the model's sort and its filter column and back, in both directions")
+    @MainActor func gridSortMapping() {
         for column in OverviewColumn.allCases {
             for ascending in [true, false] {
-                let comparator = DataOverviewView.comparator(for: column, ascending: ascending)
-                #expect(DataOverviewView.column(for: comparator.keyPath) == column)
-                #expect(comparator.order == (ascending ? .forward : .reverse))
+                let sort = RowSort(column: column.rawValue, ascending: ascending)
+                let grid = DataOverviewGrid.gridSort(sort)
+                #expect(grid == SectionGridSort(column: column.rawValue, ascending: ascending))
+                #expect(DataOverviewGrid.rowSort(grid) == sort)
+            }
+            #expect(DataOverviewGrid.filterColumn(for: column.rawValue)?.title == column.title)
+        }
+        // Built-in filters but has no header; an unknown id sorts nothing and shows as Name.
+        #expect(DataOverviewGrid.rowSort(SectionGridSort(column: DataOverviewListing.builtInColumn)) == nil)
+        #expect(DataOverviewGrid.gridSort(RowSort(column: "nope", ascending: false)).column == "name")
+        #expect(DataOverviewGrid.columns.map(\.id) == OverviewColumn.allCases.map(\.rawValue))
+        #expect(DataOverviewGrid.columns.map(\.title) == OverviewColumn.allCases.map(\.title))
+        let numeric = DataOverviewGrid.columns.filter { $0.alignment == .numeric }.map(\.id)
+        #expect(numeric == [OverviewColumn.rows.rawValue, OverviewColumn.size.rawValue])
+    }
+
+    @Test("a row is a complete value: its cell text, built-in rows sorted among user tables by every column")
+    func rowValues() {
+        let now = Date(timeIntervalSince1970: 100 + 120)
+        let rows = DataOverviewListing.rows(
+            builtIn: builtIn, user: user, sort: RowSort(column: OverviewColumn.name.rawValue), writers: writers,
+            retention: retention, now: now
+        )
+        let events = rows.first { $0.isBuiltIn }
+        let zulu = rows.first { $0.id == "zulu" }
+        #expect(events?.retentionCellText == "—")
+        #expect(zulu?.retentionCellText == "30 days")
+        #expect(zulu?.writtenByText == "b_flow/store")
+        #expect(rows.first { $0.id == "alpha" }?.writtenByText == "—")
+        #expect(rows.first { $0.id == "alpha" }?.sizeText == "—")
+        #expect(zulu?.lastWriteText == DataFormat.relative(Date(timeIntervalSince1970: 100), now: now))
+        #expect(zulu?.rowsText == DataFormat.count(10))
+        // Equal inputs give equal rows; a later clock changes only the relative text.
+        let again = DataOverviewListing.rows(
+            builtIn: builtIn, user: user, sort: RowSort(column: OverviewColumn.name.rawValue), writers: writers,
+            retention: retention, now: now
+        )
+        #expect(again == rows)
+        for column in OverviewColumn.allCases {
+            for ascending in [true, false] {
+                let order = names(column, ascending: ascending)
+                #expect(order.count == 4 && order.contains(BuiltInTable.deviceEvents), "\(column) \(ascending)")
             }
         }
-        #expect(DataOverviewView.column(for: \DataOverviewRow.isBuiltIn) == nil)
     }
 }
