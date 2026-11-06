@@ -557,9 +557,10 @@ the column cannot read is refused in the editor with FlowStore's message ("“ab
 A cell that lists several items matches when any item does ("Capability contains Humidity"), and "is not" / "is
 empty" when none does. Filterable columns, titled as the headers read:
 - Devices: Name, Room ("Unassigned" for none), Type, Capability (each capability's name), Controls and Readings (each
-  reading as written, "Brightness 75%"), all text; Reachable (boolean); Last seen (date). Room, Type and
-  Capability are filtered here only (D-104: their menus are gone); the unreachable chip stays and is independent of
-  the chips. A Capability filter that names exactly one capability leads the Controls / Readings cells (below).
+  reading as written, "Brightness 75%"), all text; Reachable (boolean); Last seen (date). The bar has no Room, Type
+  or Capability menus (D-104): Room and Type are filtered from their column headers (D-106, below) or from Filter;
+  Capability, which has no column, only from Filter. The unreachable chip stays and is independent of the chips.
+  A Capability filter that names exactly one capability leads the Controls / Readings cells (below).
 - Credentials: Name, Kind (by its label), Created, Last used (never used is empty), Referenced by (number). No column
   or search ever sees a secret (ADR 0019).
 - Data overview: Name (as shown), Rows, Size (number, in bytes; the value field says so), Last write, Retention
@@ -568,6 +569,67 @@ empty" when none does. Filterable columns, titled as the headers read:
 Filters stay where the search stays (Devices and Data for the window, D-101; Credentials and Dashboards with their
 models), are not persisted and are not part of a Back / Forward place. An empty result shows the table's "No
 matches" state, naming the search, the filters or both.
+
+**Header menus (D-106).** Every column that can be filtered has an Excel-style menu in its header; the Filter button
+and its editor stay on every table, and the editor offers the same conditions and the same checklist
+(`Controls/TableFilter/`). The Data table's headers (an open table, not a query result) and the four section tables
+use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeaderMenuState`).
+- *Button.* A filter glyph at the header's trailing edge. It shows while the pointer is over the header, while the
+  header has keyboard focus, while its menu is open, and always while the column is filtered (accent-filled glyph).
+  The rest of the header still sorts on a click (ascending first, a second click reverses, D-102).
+- *Placement.* The menu opens below the header cell with its trailing edge on the button's trailing edge and
+  extends to the left. Only when that would cross the table's leading edge does it align to the column's leading
+  edge instead (`\.tableLeadingEdge`); it is then clamped to the window. The sort rows and every label are flush
+  left inside it. It is drawn by `.tableHeaderMenuHost(_:)` in an overlay outside the table's scroll view, not by
+  the system popover (on Catalyst that has an arrow and centres on its anchor).
+- *Anatomy, top to bottom.* Two sort rows (the active one in accent with a trailing checkmark; text columns "Sort
+  A → Z" / "Sort Z → A", numbers "Sort smallest first" / "Sort largest first", dates "Sort oldest first" / "Sort
+  newest first", booleans "Sort false first" / "Sort true first"); the
+  condition; "Search values"; "Select all" with the count of rows it covers; the checklist, one line per distinct
+  value with its row count and an empty value as "(Empty)"; Clear, Cancel (⎋) and Apply (↩). A JSON column has
+  "Has key" and no sort or checklist. A list capped at 200 values says "Showing 200 of N values. Search to find
+  others."
+- *Conditions.* Text: Condition ("None", then the operators of the type) with a value field. Numbers: the
+  condition comes first and the value field has focus when the menu opens. Dates: Today, Last 24 hours, Last 7
+  days, Last 30 days, then From / To (whole days, both ends included, either end may stay empty). "is any of" and "is
+  none of" come from the checklist and sit beside "is" and "is not" in the Filter editor.
+- *Ticks.* Nothing applies until Apply (the menu is staged, `TableHeaderMenuState`). Starting from all ticked and
+  unticking some saves "is none of" those; clearing all and ticking some saves "is any of" those. "is none of" keeps
+  the rows with an empty value unless "(Empty)" is in its list (Excel's blanks rule); empty means NULL or "". A
+  list of more than 1 000 values is refused (`RowQueryError.tooManyValues`).
+- *What the list shows.* Only the values still present under the filters of the other columns and the quick search,
+  each with its row count; the column's own filter does not hide its own values. A list cell (Controls, Readings,
+  Written by) ticks by item and a row matches when any item does.
+- *Days* (D-108, proposed). Every day is the user's local day, in the
+  checklist (one line per day, written as the locale does), in
+  "Today", in From / To and in "before" / "after" / "between" with a bare date (before D = earlier than that local
+  day, after D = later than that local day, between A and B = the start of A to the end of B). A full timestamp with
+  a zone is an instant; one without a zone is refused. Typed days accept `2026-11-6`, `2026/11/6` and the locale's
+  numeric order (`TableDayInput`); an unreadable day shows a message under the field, and From after To is refused.
+  Last 24 hours, 7 days and 30 days are rolling windows from now.
+- *More than the menu shows.* The menu edits one condition and one checklist per column. Other filters on the same
+  column survive Apply and are named under the list ("2 more conditions on this column, edit them in Filter.").
+  Clear removes every filter on the column.
+- *Chips.* A filter made in a menu is an ordinary chip in the "Where" row: "Room is any of Kitchen, Den +2", "Type is
+  none of command", "Time today", "1 Nov – 6 Nov", "Time before 6 Nov". Clicking a chip reopens its column's header
+  menu; for a column with no header menu (Devices Capability, Reachable; the Data overview's Built-in) or a hidden
+  one (Type in a narrow window) it opens the Filter editor.
+- *Keys.* ↑ ↓ move through the menu's rows, Space ticks the highlighted value, typing goes to "Search values", ↩
+  applies, ⎋ cancels. While the menu is open the table's own keys stand down; closing it returns focus to the
+  header button if it was opened from the keyboard, else to the table. An open menu does not block Back / Forward;
+  leaving the place, opening a row or presenting a sheet closes it. No shortcut opens a column's menu, and the
+  header buttons are probably reachable by keyboard only with macOS Keyboard navigation on (PLAN open item).
+- *Loading.* The menu draws at once ("Loading values…"); the checklist loads off the main actor and an answer is
+  used only if it answers the menu's current question.
+- *Per table.* Devices: Name, Room, Type, Controls, Readings and Last seen have menus; an unreachable device is
+  listed under the day it was last seen, a never-seen one under "(Empty)". A menu "is any of" that names exactly one
+  capability leads the Controls / Readings cells (the leading-capability rule below); the sort never changes.
+  Credentials: all five columns; the lists hold names, kinds, dates and counts only, never a secret (ADR 0019). Data
+  overview: all seven columns except Built-in (Filter only; it is the pill after the name). Dashboards list: all four
+  columns. An open Data table: every column; a query result, which has no filter row, has the sort rows only.
+- *How a row opens.* Devices, the Data overview and the Dashboards list open a row on one click; Credentials opens
+  its Edit sheet on a double click (one click selects). ↩ opens the selected row in all four. (D-107, proposed; see
+  PLAN "Awaiting the owner".)
 
 - **Sidebar (240 pt, source list):** navigation rows at the top — Dashboards, Flows, Devices, Data, Credentials
   (`AppSection` order) and Runs — then the Flows list, which is always present because Flows are the primary
@@ -588,7 +650,7 @@ matches" state, naming the search, the filters or both.
     says so, with "Open Home app" and "Re-sync now" buttons, so nobody hunts for a "+" that cannot exist. (If the
     Phase 1 spike on `HMAccessorySetupManager` succeeds, this sheet becomes the pairing entry point.)
   - *Columns:* Name (type glyph, then name) · Room · Type · Controls · Readings · Last seen; sortable, values live.
-    This table is the model for every section table (§12, D-102).
+    This table sets the look for every section table (§12, D-102, D-106).
     Every capability is a reading: its glyph and its value as written everywhere else ("72%", "Secured"), with the
     capability's name in the tooltip and the spoken label. Controls holds the writable capabilities (`on_off`,
     `brightness`, `color_temperature`, `color_hsb`, `lock`, `target_position`), Readings the rest with Battery last.
@@ -666,7 +728,7 @@ matches" state, naming the search, the filters or both.
   Table: a section table (§12, D-102): Name (mono) · Kind (API key / Bearer token / Basic auth / Custom, where Custom is any secret value) · Created · Last used · Referenced by (N
   actions, click to list them). Every header sorts: Name ascending by default; Kind by its label; Created and Last
   used treat "—" / "never" as the oldest (first when ascending); Referenced by by count. A row opens its Edit sheet
-  the way a Devices row opens its page. Header row per D-78 (title, search, count, then "Add credential" (D-73); sheet: name with slug validation, kind, secret field
+  on a double click (one click selects; ↩ opens the selected row). Every column has a header menu (§10 "Header menus"). Header row per D-78 (title, search, count, then "Add credential" (D-73); sheet: name with slug validation, kind, secret field
   that is write-only and never shown again, optional note); row menu: Edit · Reveal usage · Delete… (blocked
   with an explanation while referenced). Secrets live in Keychain and never appear in exports, logs, or the UI.
 - **Data tab, Built-in tables (D-57, D-75, ADR 0030, shipped 2026-10-30):** the overview is one flat table (D-75): built-in
@@ -697,8 +759,8 @@ matches" state, naming the search, the filters or both.
   `device`) are not capabilities and never appear.
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
   *Overview* is a section table (§12, D-102): Name · Rows · Size · Last write · Retention · Created · Written by
-  (Flow/action slugs); every header sorts (Name ascending by default), a row opens its table the way a Devices row
-  opens its page; searchable, with the header row of D-78 ("Import…" (CSV/JSON with preview and inferred types) as the secondary action, then the primary "Add table" (D-73)), and a row
+  (Flow/action slugs); every header sorts (Name ascending by default), a row opens its table on one click, as a Devices row opens its page (↩ also opens); every column but
+  Built-in (a pill, not a column) has a header menu (§10 "Header menus"); searchable, with the header row of D-78 ("Import…" (CSV/JSON with preview and inferred types) as the secondary action, then the primary "Add table" (D-73)), and a row
   context menu (Open · Export… · Rename · Delete…).
   *Add table*: name plus optional typed columns (text / number / boolean / datetime / json). A user table is
   `user_<name>(id, data JSON, created_at, updated_at)`; each declared column becomes a generated column extracted
@@ -721,7 +783,7 @@ matches" state, naming the search, the filters or both.
   numbers, resizable columns, frozen `id`, JSON cells collapsed to one line
   with in-place expand and Copy JSON, multi-row selection with ⌘C as CSV, ↩ opens a row-detail sheet, Delete
   rows… behind a confirm sheet; footer with range, filtered count, page size (25/50/100/500) and paging.
-  The Data grid and the dashboard table panel draw the system table's look (D-102, tokens `Metrics.TableLook`): a
+  The Data grid and the dashboard table panel draw the section tables' look (D-102, tokens `Metrics.TableLook`): a
   40 pt header with no fill and no rule, titles in 11 pt semibold accent with a 9 pt chevron after the sorted
   column's title (a secondary key's order number and the type tag in tertiary); 28 pt rows (Comfortable 36) of
   body text, first column primary, others secondary, NULL tertiary; tabular digits for id, numbers and
@@ -729,7 +791,8 @@ matches" state, naming the search, the filters or both.
   (34 pt in), no column lines, no hover fill; selection is an accent fill with rounded ends from 16 pt in, text
   on accent. A query result and a table panel sort on a header click in memory (one key; ascending, then
   descending; numbers numerically, text case-insensitively, NULL last; `DataGridResultSort`); a table page sorts
-  in SQL and takes ⇧-click secondary keys.
+  in SQL and takes ⇧-click secondary keys. An open table's headers carry the D-106 menus (§10 "Header
+  menus"); a query result's headers only sort.
   *Query mode*: a monospace SQL editor (read-only `SELECT` against `user_*` tables, ⌘↩ runs) whose results fill
   the same grid; errors inline. Schema-aware autocomplete uses the same popover and keys as the `{{` reference
   autocomplete (§8): after `FROM` it offers tables, after `SELECT` / `WHERE` / `ORDER BY` / a comma it offers
@@ -812,7 +875,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 33 | `FirstLaunch` ★ | permission sheet with recovery, sleep warning banner | — |
 | 34 | `DashboardsView`, `DashboardModel`, `DashboardToolbar` | section shell, breadcrumb, toolbar, undo, empty state (§14) | FlowStore |
 | 40 | `DashboardListView`, `DashboardListModel`, `NewDashboardSheet` | list page, sort, Add dashboard, Rename, Duplicate, Delete (§14.1, D-72) | 34 |
-| 43 | Section tables | one look and one behaviour for Devices, Credentials, the Data overview and the Dashboards list (D-102): a SwiftUI `Table` in the `DevicesTable` pattern, the system header, sort chevron, row height, separators and selection; a click on any header sorts by it (ascending first), a second click reverses; the sort lives in the section's model and the chevron follows it; ties fall back to the name, ascending in both directions; a row opens through the table's primary action, as a Devices row does, and the row menu is the context menu; the Filter button and "Where" chips of D-103 (`TableFilterButton`, `TableFilterBar`, `TableFilterMatcher`) beside the search; empty and no-match states sit over the table; the first column in `Typography.body` and `textPrimary`, the rest `body` in `textSecondary`, monospace only for names the user types, counts right-aligned (`.numeric`); widths are min / ideal tokens (`Metrics.DeviceColumns`, `CredentialColumns`, `DataOverviewColumns`, `DashboardListColumns`). The Data grid (an open table, query results, the table panel) is not one: it needs a frozen first column, type tags, ⇧-click secondary sort and expandable cells, and is drawn to the same look | 27 |
+| 43 | Section tables | one look and one behaviour for Devices, Credentials, the Data overview and the Dashboards list (D-102, D-106), drawn by `SectionGrid` (`Controls/SectionGrid/`), the app's own table, not a SwiftUI `Table`, so a header can host the D-106 menu: the D-102 look (`Metrics.TableLook`: header, sort chevron, row height, separators, selection); a click on any header sorts by it (ascending first), a second click reverses; the sort lives in the section's model and the chevron follows it; ties fall back to the name, ascending in both directions; columns share the width (ideal widths scaled, never below the minimum, sideways scroll below that), a header's trailing edge drags to resize and double-clicks to reset (widths kept for the window's life, not persisted); single selection; a row opens on `activation` (`.singleClick` for Devices, the Data overview and the Dashboards list; `.doubleClick` for Credentials; ↩ always opens), ↑ ↓ Home End ⌥↑ ⌥↓ → ← Space move and fold; the row menu is a secondary click, which selects first; the Excel-style header menu on every filterable column (§10 "Header menus"), the Filter button and "Where" chips of D-103 (`TableFilterButton`, `TableFilterBar`, `TableFilterMatcher`) beside the search; empty and no-match states sit under the header; the first column in `Typography.body` and `textPrimary`, the rest `body` in `textSecondary`, monospace only for names the user types, counts right-aligned (`.numeric`); widths are min / ideal tokens (`Metrics.DeviceColumns`, `CredentialColumns`, `DataOverviewColumns`, `DashboardListColumns`). Not rebuilt from the system table: type-to-select, multiple selection, column reordering, deselect by clicking empty space, grey selection in an inactive window, a focus ring (owner accepted the risk, PLAN HM). The Data grid (an open table, query results, the table panel) is not one: it needs a frozen first column, type tags, ⇧-click secondary sort and expandable cells, and is drawn to the same look; an open table's headers carry the same menu | 27 |
 | 42 | `BadgePill` | small non-interactive pill after a name, e.g. "Built-in" on Data overview rows (D-75) | 26 |
 | 41 | `PrimaryAddButton` ★ | a section's primary action: accent "Add <noun>" with `plus`, trailing end of the section toolbar (D-73) | SwiftUI |
 | 35 | `DashboardGridView`, `GridGeometry`, `GridDragController`, `GridHandles` | 12-column grid, drag, resize, keyboard, float-up preview (§14) | 34 |
@@ -861,10 +924,10 @@ remembers which one is showing (and which dashboard) while the user visits other
 open dashboard (`ui.dashboards.lastOpen`), the list one crumb away, and a deleted or missing dashboard falls back to
 the list; clicking the Dashboards row while the section shows returns to the list.
 
-**List page** (`DashboardListView`, a section table of §12 / D-102): the strip is the header row of D-78: "Dashboards", a search
+**List page** (`DashboardListView`, a section table of §12 / D-102, drawn by `SectionGrid`): the strip is the header row of D-78: "Dashboards", a search
 field (name and description), the count ("3 dashboards", "1 of 3 dashboards" while searching) and, at the trailing end, the primary "Add dashboard" button (⌘⇧N, D-73). Below it the section table (D-102):
 Name · Panels · Last updated · Description. Every header sorts (name ascending by default; a second click reverses;
-empty descriptions sort last when ascending); a row opens that dashboard the way a Devices row opens its page. The row context menu: Open, Rename…, Duplicate, Delete…. Rename changes the name only (the
+empty descriptions sort last when ascending); a row opens that dashboard on one click, as a Devices row opens its page (↩ also opens). Every column has a header menu (§10 "Header menus"). The row context menu: Open, Rename…, Duplicate, Delete…. Rename changes the name only (the
 slug stays); Duplicate saves "<name> copy" under the next free slug with new panel ids; Delete… asks in a sheet
 and deletes any dashboard, "Home" included. An empty list shows "No dashboards yet" with "Add dashboard". "Home"
 (`home`) is created once, on the first visit (`ensureHomeDashboard()`), so the list is not empty on day one; it is
@@ -928,7 +991,7 @@ visualization. Footer: `fs.sm` `textSecondary`, "Updated 12 s ago · 240 rows", 
 | Deadline | "Took longer than 2 s" |
 
 The table visualization is a read-only grid of `DataGridHeaderCell` and `DataGridCell`. `DataGrid` is not reused
-because it is bound to the Data tab's `DataModel` (ADR 0031 §4 note). It draws the system table's look through
+because it is bound to the Data tab's `DataModel` (ADR 0031 §4 note). It draws the section tables' look through
 `DataGridCellChrome` (§10, D-102) and sorts its shown rows on a header click (`DataGridResultSort`), one key.
 
 ### 14.6 Editor sheet (D-66)
