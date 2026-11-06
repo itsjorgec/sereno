@@ -775,8 +775,8 @@ cost tables. About 3.25 days for mockup 05's remainder and 7 for mockup 06, less
 - [x] States: loading, no longer in this Home, choose a device (D-94)
 - [x] The "Other" rename outside Devices (D-83, D-89: picker group, Settings wording, "Characteristic 1B1515F2")
 - [x] DESIGN §8, §3 and §10 rewrite (2026-11-05)
-- [ ] Remove the unused `capabilityColumn*` tokens from `Theme/DesignTokens.swift` (and `detailPanelWidth`'s name,
-  now only a popover width); a code change, left for the next code pass
+- [x] Remove the unused `capabilityColumn*` tokens from `Theme/DesignTokens.swift` (done in review; `detailPanelWidth`
+  keeps its name though it is now only a popover width: renaming it is still open)
 - [ ] ⏸ Mode row, Set state / Get state (D-95): waits for ADR 0033
 
 Owed for all of the above: the owner's hands-on check of the built app. Nothing in the two blocks has been seen on
@@ -800,6 +800,20 @@ the running Catalyst app yet.
   built (clicking works).
 - The inspector's "Set to" slider has no ← / → keys.
 - "+N" in the table lists its readings on hover only; D-81's "or Space" is not built.
+- OPEN OWNER DECISION: "Changed … ago" is wrong after downtime. A value that changed while Sereno was not running
+  shows the old change time. Fix: the recorder writes a row when the first reading after launch differs from the last
+  logged value.
+- OPEN OWNER DECISION: a trigger's threshold can hold a template from an older Flow, but the form cannot create one.
+  Either add a `{{ }}` button as on "Set to", or record the limit.
+- Follow-up: the first-launch HomeKit sheet waits for a "not authorized" state that the hub may overwrite with
+  "disconnected" on a denied connect (check `FirstLaunchView` and the hub's `connectAll` error path).
+- Follow-up: per-event main-actor work on the device page is linear in the device count (memoise at hundreds of
+  devices).
+- Follow-up: a capability filter on the `reachable` / `device` markers has no three-column index seek.
+- Follow-up, unverified: a slider whose device value lies outside its range (colour temperature) may write the clamped
+  value without a gesture; needs a real device.
+- Real-device checks owed for the write fixes (D-96): whether HomeKit echoes a write before the read-back returns, and
+  that a write sent after leaving Devices lands.
 
 **UI pass follow-ups (2026-11-05).**
 
