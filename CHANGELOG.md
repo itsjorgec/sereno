@@ -24,6 +24,11 @@ once it has a first release.
   device's value now marked, a hue strip for colour, and a `{{ }}` button that switches to a template and back,
   saying what it must produce and what it gives with the last event. "Fires when" is wired in (D-92): its own
   choices, two number fields for a range, and one sentence with the device's name and its value now.
+- The Capability field opens a list instead of a menu (D-89): Controls, Readings, Other, each row glyph · name · live
+  value; in a Device Action what cannot be set is listed dimmed with the reason; counts for several devices and "Any
+  device"; a footer with the identifier. An unnamed characteristic reads "Characteristic 1B1515F2" everywhere.
+- Under the Capability field, "Now *value* · changed *when*" follows the device live while the inspector is open (D-90);
+  a trigger's condition resets to "It changes" when a new capability no longer fits it.
 - Settings › Advanced uses the word "Other" for characteristics with no standard capability (D-83, D-89): an unnamed one
   reads "Characteristic 1B1515F2" (first 8 characters of its id), replacing "Vendor characteristic …" and "Apple
   characteristic …"; the hint under Excluded capabilities says "Other characteristics".

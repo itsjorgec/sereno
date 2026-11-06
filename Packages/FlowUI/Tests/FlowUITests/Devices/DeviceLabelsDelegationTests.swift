@@ -11,7 +11,7 @@ struct DeviceLabelsDelegationTests {
     }
 
     @Test func vendorCharacteristicName() {
-        #expect(DeviceLabels.name(of: .custom("23b88013-0000")) == "Vendor characteristic · 23B88013")
+        #expect(DeviceLabels.name(of: .custom("23b88013-0000")) == "Characteristic 23B88013")
         #expect(DeviceLabels.name(of: .onOff) == "On / off")
         #expect(DeviceLabels.name(of: .co2) == "CO₂")
     }

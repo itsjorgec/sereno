@@ -73,7 +73,7 @@ struct AnyDevicePickerTests {
         let devices = [lamp, bath]
         let union = AnyDeviceChoice.capabilityOptions(selection: ["any"], devices: devices)
         #expect(union == [.onOff, .brightness, .humidity, .temperature])
-        #expect(CapabilityPickerItems.items(union).map(\.title).contains("Humidity"))
+        #expect(CapabilityListing.make(scope: .any(devices), mode: .trigger).rows.map(\.name).contains("Humidity"))
         #expect(AnyDeviceChoice.capabilityOptions(selection: ["any"], devices: devices, writableOnly: true)
             == [.onOff, .brightness])
         #expect(AnyDeviceChoice.capabilityOptions(selection: ["any"], devices: []) == Capability.standard)

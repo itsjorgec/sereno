@@ -177,7 +177,12 @@ struct ActionInspector: View {
 
     @ViewBuilder
     private func banner(_ scroller: ScrollViewProxy) -> some View {
-        let banner = InspectorBanner(issues: document.issues, action: action.slug, type: action.type)
+        let banner = InspectorBanner(
+            issues: document.issues,
+            action: action.slug,
+            type: action.type,
+            config: action.config
+        )
         if !banner.isEmpty {
             Button {
                 jump(to: banner.jumpKey, scroller)
@@ -235,7 +240,9 @@ struct ActionInspector: View {
             copyText: { text in
                 CopyJSON.copyToPasteboard(text)
                 model?.message = CopyJSON.toastMessage
-            }
+            },
+            deviceFeed: data.feed,
+            lastKnownDeviceNames: data.knownNames
         )
         return VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
             SectionHeader("Configuration")
@@ -244,6 +251,30 @@ struct ActionInspector: View {
                     .id(field.id)
             }
         }
+        .environment(\.capabilityFieldContext, capabilityContext)
+    }
+
+    /// What the Capability field needs beyond its options (D-89, D-90): the Home, the stored devices, whether the
+    /// step can set only Controls, the live feeds, and the edit that also resets a trigger's condition that no longer
+    /// fits the new capability (D-92 hand-off).
+    private var capabilityContext: CapabilityFieldContext {
+        let writableOnly = ActionSchemas.fields(for: action.type).first { $0.kind == .capability }?
+            .writableOnly ?? false
+        let id = action.id
+        let type = action.type
+        return CapabilityFieldContext(
+            devices: data.devices,
+            selection: InspectorFieldCoding.deviceIDs(in: action.config),
+            mode: writableOnly ? .action : .trigger,
+            deviceFeed: data.feed,
+            nowFeed: data.nowFeed,
+            choose: { [document] capability in
+                let config = document.action(id: id)?.config ?? [:]
+                document.setConfig(
+                    id, field: "capability", CapabilityChoice.edits(choosing: capability, in: config, type: type)
+                )
+            }
+        )
     }
 
     // MARK: - Sample event (D-13)

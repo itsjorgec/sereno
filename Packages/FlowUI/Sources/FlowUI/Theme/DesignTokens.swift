@@ -305,6 +305,16 @@ public extension DesignTokens {
             public static let segmentPadding: CGFloat = 12
             public static let templateButtonPadding: CGFloat = 6
         }
+
+        /// The capability list and the "Now" line (D-89, D-90; mockup 06 "Tokens").
+        public enum CapabilityPicker {
+            /// `capabilityPickerWidth` — the list's width; it does not shrink with the inspector.
+            public static let width: CGFloat = 300
+            /// The list's tallest height; a shorter list takes less.
+            public static let height: CGFloat = 400
+            /// The "Now" line's "changed … ago" is re-read this often while it shows.
+            public static let nowRefresh: TimeInterval = 30
+        }
     }
 }
 

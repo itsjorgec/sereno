@@ -137,7 +137,7 @@ struct InspectorDataDeviceTests {
         #expect(device(data, lamp.id)?.value(of: .brightness) != 15, "the form did not rebuild for it")
     }
 
-    @Test("HOOK(device-log): a missing device of the open Flow is named by the provider when one is set")
+    @Test("D-94: a missing device of the open Flow is named by the provider when one is set")
     func lastKnownNameHook() async {
         let data = loaded()
         let gone = "homekit:GONE:S"
@@ -153,7 +153,7 @@ struct InspectorDataDeviceTests {
             edges: []
         )
         await data.resolveLastKnownNames(for: flow)
-        #expect(data.knownNames.isEmpty, "no provider tonight")
+        #expect(data.knownNames.isEmpty, "no provider set")
         data.lastKnownName = { id in id == gone ? "Hall Lamp" : "wrong" }
         await data.resolveLastKnownNames(for: flow)
         #expect(data.knownNames == [gone: "Hall Lamp"], "only the missing one is asked for")

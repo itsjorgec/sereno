@@ -269,11 +269,19 @@ struct DeviceStateLineView: View {
     }
 }
 
-/// capability → a popup filtered by the chosen device(s); only writable ones with `writableOnly` (D-31).
+/// capability → the closed Capability field (glyph and name) and its list (D-89), with the "Now" line under it
+/// (D-90). The list is ``CapabilityPickerPopover``; inside the inspector it gets the Home, the device selection, the
+/// live feeds and the edit that also resets the trigger's condition from ``CapabilityFieldContext`` in the
+/// environment, and lists every capability of the chosen device(s) with live values (dimmed with the reason where a
+/// Device Action cannot set them). Outside it, it lists `capabilities` plainly. The stored value is the same
+/// capability string as before.
 public struct CapabilityPickerControl: View {
     @Binding private var selection: String
     private let capabilities: [Capability]
     private let label: String
+    @Environment(\.capabilityFieldContext) private var context
+    @State private var isPresented = false
+    @State private var hovering = false
 
     /// Offers exactly `capabilities` (already filtered).
     public init(_ label: String = "Capability", capabilities: [Capability], selection: Binding<String>) {
@@ -293,30 +301,61 @@ public struct CapabilityPickerControl: View {
         )
     }
 
-    private var unavailable: Bool {
-        !selection.isEmpty && !capabilities.contains { $0.stringValue == selection }
+    private var scope: CapabilityListScope {
+        guard let context else { return .none }
+        return .make(selection: context.selection, devices: context.devices)
+    }
+
+    private var display: CapabilityFieldDisplay {
+        CapabilityFieldDisplay.make(selection: selection, offered: capabilities, scope: scope)
+    }
+
+    private var nowKey: CapabilityNowKey? {
+        guard let context, !context.selection.isEmpty, let capability = Capability(string: selection) else {
+            return nil
+        }
+        return CapabilityNowKey(selection: context.selection, capability: capability)
     }
 
     public var body: some View {
+        let display = display
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            PopupButton(
-                selection: Binding<String?>(
-                    get: { selection.isEmpty ? nil : selection },
-                    set: { selection = $0 ?? "" }
-                ),
-                items: CapabilityPickerItems.items(capabilities),
-                placeholder: capabilities.isEmpty ? "No capabilities" : "Choose a capability…",
-                accessibilityLabel: label
-            )
-            .disabled(capabilities.isEmpty && selection.isEmpty)
-            if unavailable {
-                FieldMessageView(message: .warning(
-                    "\u{201C}\(CapabilityPickerItems.name(for: selection))\u{201D} is not offered by the chosen device."
-                ))
-                .frame(maxWidth: .infinity, alignment: .leading)
+            Button { isPresented.toggle() } label: {
+                DeviceFieldLabel(
+                    display: DeviceFieldDisplay(glyph: display.glyph, title: display.title, tone: display.tone),
+                    isOpen: isPresented, hovering: hovering
+                )
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .disabled(capabilities.isEmpty && selection.isEmpty && context == nil)
+            .accessibilityLabel(label)
+            .accessibilityValue(display.title)
+            .accessibilityHint("Opens the capability list")
+            .help(display.title)
+            .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+                CapabilityPickerPopover(
+                    selection: selection, deviceSelection: context?.selection ?? [], devices: context?.devices ?? [],
+                    offered: context == nil ? capabilities : nil, feed: context?.deviceFeed,
+                    mode: context?.mode ?? .trigger, nowFeed: context?.nowFeed, nowKey: nowKey, choose: choose,
+                    dismiss: { isPresented = false }
+                )
+            }
+            if let warning = display.warning {
+                DeviceStateLineView(line: DeviceFieldDisplay.StateLine(text: warning, tone: .warning))
+            } else if let nowKey, let feed = context?.nowFeed {
+                CapabilityNowLineView(key: nowKey, feed: feed)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func choose(_ value: String) {
+        if let write = context?.choose {
+            write(value)
+        } else {
+            selection = value
+        }
     }
 }
 
@@ -462,6 +501,47 @@ public struct CredentialPickerControl: View {
 
         private func row(_ label: String, _ devices: [Device], _ ids: Binding<[String]>) -> some View {
             LabeledRow(label) { DevicePickerControl(devices: devices, selection: ids, allowsMultiple: false) }
+        }
+    }
+    return ControlPreviewPair { Demo() }
+}
+
+#Preview("Capability field and Now line (D-89, D-90)") {
+    struct Demo: View {
+        @State private var brightness = "brightness"
+        @State private var fan = "on_off"
+        @State private var gone = "color_temperature"
+        @State private var humidity = "battery"
+        let data: InspectorData = {
+            let data = InspectorData()
+            data.replace(PickerPreviewData.devices)
+            return data
+        }()
+
+        var body: some View {
+            let devices = PickerPreviewData.devices
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+                row([devices[0].id.rawValue], .trigger, $brightness)
+                row([devices[1].id.rawValue], .action, $fan)
+                row([devices[2].id.rawValue], .action, $gone)
+                row([AnyDeviceChoice.value], .trigger, $humidity)
+            }
+            .frame(width: 340)
+        }
+
+        private func row(_ ids: [String], _ mode: DevicePickerMode, _ value: Binding<String>) -> some View {
+            let devices = PickerPreviewData.devices
+            return LabeledRow("Capability") {
+                CapabilityPickerControl(
+                    capabilities: AnyDeviceChoice.capabilityOptions(
+                        selection: ids, devices: devices, writableOnly: mode == .action
+                    ),
+                    selection: value
+                )
+            }
+            .environment(\.capabilityFieldContext, CapabilityFieldContext(
+                devices: devices, selection: ids, mode: mode, deviceFeed: data.feed, nowFeed: data.nowFeed
+            ))
         }
     }
     return ControlPreviewPair { Demo() }

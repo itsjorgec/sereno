@@ -18,10 +18,10 @@ struct CapabilityDisplayTests {
         #expect(capability.displayName == expected)
     }
 
-    @Test func vendorCharacteristicsReadAsVendorWithShortID() {
+    @Test func unnamedCharacteristicsReadWithShortID() {
         let vendor = Capability.custom("23b88013-1f2a-4c5d-9e00-000000000000")
-        #expect(vendor.displayName == "Vendor characteristic · 23B88013")
-        #expect(Capability.custom("ab").displayName == "Vendor characteristic · AB")
+        #expect(vendor.displayName == "Characteristic 23B88013")
+        #expect(Capability.custom("ab").displayName == "Characteristic AB")
         #expect(vendor.isVendor)
         #expect(Capability.standard.allSatisfy { !$0.isVendor })
     }

@@ -23,7 +23,7 @@ struct DeviceTableListingTests {
             == ["Bedroom Climate"])
         #expect(DeviceLabels.name(of: .custom("vendor.x"), on: climate) == "Air Pressure")
         #expect(DeviceLabels
-            .name(of: .custom("vendor.x"), on: DeviceFixtures.climate) == "Vendor characteristic · VENDOR.X")
+            .name(of: .custom("vendor.x"), on: DeviceFixtures.climate) == "Characteristic VENDOR.X")
         #expect(DeviceLabels.name(of: .humidity, on: climate) == "Humidity")
         let draft = DeviceFlowDraft(device: climate, capability: .custom("vendor.x"))
         #expect(draft.action().name == "Bedroom Climate · Air Pressure")
