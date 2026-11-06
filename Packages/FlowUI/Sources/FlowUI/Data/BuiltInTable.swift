@@ -4,6 +4,7 @@
 // Pure and tested on macOS.
 
 import FlowEngine
+import FlowServices
 import FlowStore
 import Foundation
 
@@ -90,6 +91,9 @@ enum BuiltInTable {
             }
             return try condition(filter, column: column, now: now)
         }
+        if let implied = impliedKind(query, columns: columns) {
+            conditions.append(implied)
+        }
         let term = query.search.trimmingCharacters(in: .whitespaces)
         if !term.isEmpty {
             let searched = columns.filter { !hiddenByDefault.contains($0.name) }
@@ -104,6 +108,20 @@ enum BuiltInTable {
             sql: " WHERE " + conditions.map(\.sql).joined(separator: " AND "),
             arguments: conditions.flatMap(\.arguments)
         )
+    }
+
+    /// `kind = 'state'`, added when a filter says `capability is <a real capability>`. The log writes a capability
+    /// name only on state rows; reachability and added/removed rows carry the markers `reachable` and `device`
+    /// (`DeviceLogMapping`), so the extra condition never changes the result. It lets SQLite seek the v008 index
+    /// `(device_id, kind, capability, observed_at)` on the capability too, which "View history in Data" relies on
+    /// without a third chip. The value is a bound parameter. A filter on a marker adds nothing.
+    static func impliedKind(_ query: RowQuery, columns: [Column]) -> Statement? {
+        guard columns.contains(where: { $0.name == "kind" }) else { return nil }
+        let markers = [DeviceLogCapability.reachable, DeviceLogCapability.device]
+        let named = query.filters.contains { filter in
+            filter.column == "capability" && filter.op == .equals && !markers.contains(filter.value)
+        }
+        return named ? Statement(sql: "kind = ?", arguments: [.text(DeviceLogEntry.Kind.state.rawValue)]) : nil
     }
 
     /// ` ORDER BY …, id` — `id` last so paging is stable when sort keys tie.

@@ -171,22 +171,8 @@ struct DeviceLogLastChangeTests {
         #expect(fast.values.allSatisfy { $0["reachable"] == nil })
     }
 
-    @Test("history of one device and capability (View history in Data) reads an index newest-first, no sort")
-    func historyPlan() async throws {
-        try await Self.insertLargeFixture(database)
-        let plan = try await database.read { db in
-            try Row.fetchAll(db, sql: """
-            EXPLAIN QUERY PLAN SELECT id, observed_at, device_id, device_name, room, capability, value, previous, kind
-            FROM builtin_device_events WHERE device_id = ? AND kind = 'state' AND capability = ?
-            ORDER BY observed_at DESC, id DESC LIMIT 25
-            """, arguments: ["device-3", "cap-3"]).map { $0["detail"] as String }
-        }
-        #expect(
-            plan.contains { $0.contains("idx_device_state_log_device_kind_capability_observed_at") },
-            "plan: \(plan)"
-        )
-        #expect(plan.contains { $0.contains("TEMP B-TREE") } == false, "plan: \(plan)")
-    }
+    // The plan of "View history in Data" is pinned in FlowUI (`DeviceHistoryPlanTests`), which builds the SQL the
+    // Data grid really runs for the request; a hand-written query here would test a different statement.
 
     // MARK: - User SQL over the log stays read-only
 
