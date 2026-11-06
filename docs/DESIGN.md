@@ -497,7 +497,7 @@ the primary "Add <noun>" button.
   - *Other accessories.* Accessories of unknown type with nothing standard to show (hubs, unrecognised accessories)
     close the table under a group "Other accessories (N)", collapsed by default. Search and filters include it and
     open it on a match. Whether the user opened or closed it is remembered across launches
-    (`ui.devices.otherAccessoriesExpanded`).
+    (`ui.devices.otherAccessoriesExpanded`, D-100).
   - *Capability filter.* After Type: the standard capabilities present in the Home, then "Other characteristics".
     While it is set, that capability's reading leads its cell and the table sorts by its value.
   - *Narrow rule.* Below 1100 pt of table width the Type column leaves and the unreachable chip shortens to the glyph
@@ -530,12 +530,12 @@ the primary "Add <noun>" button.
     capability on this device); then "Leave out of the device event log…" (while the log is on; once left out it
     reads "Record *Capability* in the device event log" and applies at once); then "Copy slug" ("Copy characteristic
     ID" on an other characteristic). The three kinds are Flow, device event log and copy.
-  - *Leaving a capability out* asks first, because the exclusion is one setting for the capability on every device
+  - *Leaving a capability out* (D-97) asks first, because the exclusion is one setting for the capability on every device
     and the menu sits on one device's row: "Leave *Capability* out of the device event log?" / "This applies to
     *Capability* on every device, not only *device*. Sereno stops recording its changes at once. History already
     recorded stays until retention removes it. You can record it again from this menu or in Settings › Advanced." with
     Cancel and "Leave out". ⎋ cancels once.
-  - *View history in Data* switches to Data › Device events with the grid reset, newest first, filtered to this
+  - *View history in Data* (D-98) switches to Data › Device events with the grid reset, newest first, filtered to this
     device (matched by device id, so two devices with one name are not mixed) and this capability. The filters are
     ordinary filter chips, removable, and read in product words ("device is Dining Lights", "Brightness"), never the
     device id.
@@ -550,7 +550,7 @@ the primary "Add <noun>" button.
   - *States:* a device that leaves the Home while its page is open returns to the table with a notice ("*Name* is no
     longer in this Home."); a reading clicked in the table scrolls to its row and highlights it for 2 s.
   - *Return:* ⎋ or the first crumb returns to the table exactly as it was left (search, filters, sort, scroll), with
-    the last device's row still selected.
+    the last device's row still selected (D-99).
   Manual control also lives only on the page (PRD §11.9), with "Create Flow from this device" (sheet: capability +
   condition → new Flow with a Device Event trigger). Pairing is never offered here.
 - **Credentials view (§5.5):** a top-level section, not a Settings pane, because every HTTP action depends on it.
