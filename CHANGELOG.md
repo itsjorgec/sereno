@@ -74,6 +74,9 @@ once it has a first release.
 - Docs: DESIGN §3, §8 and §10, DECISIONS (D-88, D-91, D-93, D-94, D-96 to D-98 status notes), PLAN follow-ups and the
   FlowUI, Canvas, FlowStore and FlowServices guides describe the review fixes (writes after leaving Devices, one
   capability rule, empty Home, canvas text beside a run's duration, `queryPlan` as test-only SPI).
+- Docs: ADR 0033 accepted (Device Action `get`, Store `each`) with its failure policy changed: one device asked for
+  and not answering fails the action, a list gives that reading a null value and an error, never the last known value;
+  PRD §7.1 T1, §7.2 A2 and A6 edited to match; PLAN slice 8b started.
 
 ### Fixed — 2026-11-05
 

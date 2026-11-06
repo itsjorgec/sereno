@@ -800,11 +800,14 @@ the running Catalyst app yet.
   built (clicking works).
 - The inspector's "Set to" slider has no ← / → keys.
 - "+N" in the table lists its readings on hover only; D-81's "or Space" is not built.
-- OPEN OWNER DECISION: "Changed … ago" is wrong after downtime. A value that changed while Sereno was not running
-  shows the old change time. Fix: the recorder writes a row when the first reading after launch differs from the last
-  logged value.
-- OPEN OWNER DECISION: a trigger's threshold can hold a template from an older Flow, but the form cannot create one.
-  Either add a `{{ }}` button as on "Set to", or record the limit.
+- DECIDED (owner, 2026-11-05), in progress: "Changed … ago" is wrong after downtime. A value that changed while
+  Sereno was not running shows the old change time. Fix, as proposed: the recorder writes a row when the first reading
+  after launch differs from the last logged value.
+- DECIDED (owner, 2026-11-05), in progress: a trigger's threshold can hold a template from an older Flow, but the form
+  cannot create one. The threshold gets a `{{ }}` button as on "Set to".
+- DECIDED (owner, 2026-11-05): the device page stays a full page, not a docked pane (D-85 stands).
+- DECIDED (owner, 2026-11-05), being built: global Back / Forward navigation, requested by the owner (D-101; its row
+  and DESIGN text come with that work).
 - Follow-up: the first-launch HomeKit sheet waits for a "not authorized" state that the hub may overwrite with
   "disconnected" on a denied connect (check `FirstLaunchView` and the hub's `connectAll` error path).
 - Follow-up: per-event main-actor work on the device page is linear in the device count (memoise at hundreds of
@@ -902,22 +905,26 @@ the Dashboards page and panel editor steps above "so confusing".
 
 ## Phase 1 — slice 8b: Device Action get mode (designed 2026-10-31)
 
-ADR 0033 (Proposed): `mode: set | get` on Device Action, live reads with a stale fallback, one event per action
-(`readings[]` for several devices), Store `each` for one row per element, and the `humidity-sampler` sample Flow.
-Owner's request of 2026-10-31 ("Get state, set state … copy the functionality in a Shortcut"). Nothing starts before
-Jorge accepts ADR 0033 and the PRD edits it proposes; the D row below is numbered by the orchestrator at merge
+ADR 0033 (Accepted 2026-11-05): `mode: set | get` on Device Action, live reads with no fallback to an old value, one
+event per action (`readings[]` for several devices), Store `each` for one row per element, and the
+`humidity-sampler` sample Flow. Owner's request of 2026-10-31 ("Get state, set state … copy the functionality in a
+Shortcut"). Jorge accepted ADR 0033 on 2026-11-05 with the failure policy changed (one device asked for and not
+answering fails the action; in a list that reading is null with an error; never the last known value, ADR 0033 §2),
+and its PRD edits are applied; the D row below is numbered by the orchestrator at merge
 (two other branches are appending rows). Shared rules as in slice 8. LOE ≈ 3 orchestrated days.
 
 | id | task | files (exclusive, lists below) | owner model | status |
 |---|---|---|---|---|
-| 8b.1 | `DeviceActionConfig.mode`, config-aware shape, executor get branch (ADR 0033 §1–§3) | P | Opus | ☐ |
-| 8b.2 | Read path review: `DeviceHub.read`, HomeKit `readValue` cost, deadline seam, research note | Q | Opus | ☐ |
-| 8b.3 | Store `each`: config, a row per `item`, one transaction, cap, `row_ids` (ADR 0033 §4) | R | Opus | ☐ |
+| 8b.1 | `DeviceActionConfig.mode`, config-aware shape, executor get branch (ADR 0033 §1–§3) | P | Opus | ◐ |
+| 8b.2 | Read path review: `DeviceHub.read`, HomeKit `readValue` cost, research note (no seam) | Q | Opus | ☐ |
+| 8b.3 | Store `each`: config, a row per `item`, one transaction, cap, `row_ids` (ADR 0033 §4) | R | Opus | ◐ |
 | 8b.4 | Mode control, per-mode rows, picker, Store "For each", `item` root, subtitles, sample | S | Opus | ☐ |
 | 8b.5 | `humidity-sampler.flow.json`, Fixtures README, TEMPLATE, DESIGN §8, D row, CHANGELOG, PRD | T | Sonnet | ☐ |
 | 8b.6 | Integration: merge `--no-ff`, swiftformat, check-imports, CI, build, security, D number | — | Fable | ☐ |
 
-8b.1 and 8b.3 touch FlowEngine configs in different files; 8b.2 is read-only on DeviceKit except the adapter seam.
+8b.1 and 8b.3 touch FlowEngine configs in different files. 8b.2 (2026-11-05): the per-read timeout moved into the
+executor (8b.1, ADR 0033 §2), so the hub, the adapter and the simulated backend are not changed for it and 8b.2 is
+read-only on DeviceKit; its read-latency research note stays open, because it needs the real Home.
 
 ### Exclusive file lists
 
@@ -927,7 +934,7 @@ Jorge accepts ADR 0033 and the PRD edits it proposes; the D row below is numbere
   `Packages/FlowEngine/Tests/FlowEngineTests/Config/DeviceActionConfigTests.swift` (new),
   `Packages/DeviceKit/Tests/DeviceKitTests/Executors/{DeviceActionExecutorTests,DeviceReadExecutorTests}.swift`.
 - **Q** (8b.2): `Packages/DeviceKit/Sources/DeviceKit/DeviceHub.swift`,
-  `Packages/DeviceKit/Sources/HomeKitAdapter/{HomeKitAdapter,HomeKitBridge}.swift` (a read deadline seam only),
+  `Packages/DeviceKit/Sources/HomeKitAdapter/{HomeKitAdapter,HomeKitBridge}.swift` (read only since 2026-11-05),
   `Packages/DeviceKit/Sources/SimulatedBackend/SimulatedBackend.swift`, the matching DeviceKit tests,
   `docs/research/2026-11-NN-homekit-read-latency.md` (new).
 - **R** (8b.3): `Packages/FlowEngine/Sources/FlowEngine/Config/StoreConfig.swift`,
@@ -965,9 +972,10 @@ Jorge accepts ADR 0033 and the PRD edits it proposes; the D row below is numbere
    Capability popup lists Humidity and Temperature (not writable today). The canvas subtitle reads
    `Get · Humidity · Any device`.
 3. Test this action with "Any device" + Humidity: the result lists one reading per humidity sensor with `room`,
-   `value`, `observed_at`, `stale: false`; the test takes about one read time, not one per sensor.
-4. Pull a sensor's battery (or move it out of range), test again: that reading has `stale: true`, the last value
-   and an `error.code` of `device_unreachable`; `stale_count` is 1; the run succeeds.
+   `value`, `observed_at`, `error: null`; the test takes about one read time, not one per sensor.
+4. Pull a sensor's battery (or move it out of range), test again: that reading has `value: null` and an
+   `error.code` of `device_unreachable`, never the last value; `failed_count` is 1; the run succeeds. With that
+   sensor alone chosen as the Device, the test fails with `device_unreachable`.
 5. File › Import… `Fixtures/samples/humidity-sampler.flow.json` imports without a mapping sheet, enable it, Run
    now: Data › humidity gains one row per sensor with the same columns the `humidity-history` rows use; the three
    dashboard panels include them.
@@ -983,8 +991,7 @@ Jorge accepts ADR 0033 and the PRD edits it proposes; the D row below is numbere
 - The canvas subtitle cannot show device names or units ("Set Brightness 40 % · Kitchen lamp"): `CanvasSubtitles`
   has no device list by design (header comment) and shows raw ids. A name lookup injected into the subtitle is a
   separate decision, not in 8b.
-- ADR 0032 §2's `"any"` sentinel is accepted but PRD §7.1 T1 still lists `device_id` only; ADR 0033 proposes the
-  edit.
+- Closed 2026-11-05: ADR 0032 §2's `"any"` sentinel is now in PRD §7.1 T1 (applied with ADR 0033's PRD edits).
 - `Capability.isWritable` doubles as the Devices view manual-control rule (D-31) and the Device Action `set`
   filter; `get` needs no flag, every capability is readable.
 
