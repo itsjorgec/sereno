@@ -171,7 +171,7 @@
             defer { harness.close() }
             let counts = await harness.count { harness.hover.pointer(true, over: "room") }
             #expect(counts.grids == 0 && counts.rows == 0 && counts.lastSeenCells == 0, "\(counts)")
-            #expect(counts.headerCells <= 1, "\(counts)")
+            #expect(counts.headerCells == 1, "the hovered cell, once: \(counts)")
         }
 
         @Test("Devices: a selection change redraws the rows whose selection changed")
