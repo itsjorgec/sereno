@@ -2,9 +2,9 @@
 
 public extension Flow {
     /// Every problem found in the Flow, deterministic in order: Flow-level findings first, then one
-    /// pass over the actions in declaration order, then their templates (ADR 0022 §6), then their typed
-    /// configs (PRD §7, ``ActionConfigs``), then one over the edges, then reachability and cycles
-    /// (PRD §7.2 A8, DESIGN §5, §8).
+    /// pass over the actions in declaration order, then their templates (ADR 0022 §6), then trigger thresholds
+    /// that refer to other values, then their typed configs (PRD §7, ``ActionConfigs``), then one over the edges,
+    /// then reachability and cycles (PRD §7.2 A8, DESIGN §5, §8).
     ///
     /// An empty result means the Flow is well formed. Errors block; warnings are advisory —
     /// notably a cycle, which PRD §7.2 A8 makes a save-time warning and a run-time hard stop.
@@ -18,7 +18,7 @@ public extension Flow {
     /// the result equals ``validate()``.
     func validate(context: FlowValidationContext) -> [FlowIssue] {
         let flowGraph = graph
-        return flowIssues() + actionIssues() + templateIssues(flowGraph) + configIssues()
+        return flowIssues() + actionIssues() + templateIssues(flowGraph) + triggerValueIssues() + configIssues()
             + edgeIssues(flowGraph) + graphIssues(flowGraph) + contextIssues(context)
     }
 
@@ -94,7 +94,8 @@ public extension Flow {
     /// Validates every `{{ … }}` string anywhere in every action's config against the action's scope:
     /// its upstream slugs from ``FlowGraph/ancestors(of:)``, every slug in the Flow, and the default
     /// built-ins (ADR 0022 §6, DESIGN §8 pills). Config keys are visited in sorted order so the result
-    /// is deterministic.
+    /// is deterministic. A Store with `each` also offers `item` (the element) to the fields under `row`,
+    /// and only there (ADR 0033 §4).
     private func templateIssues(_ graph: FlowGraph) -> [FlowIssue] {
         let allSlugs = Set(actions.map(\.slug.rawValue))
         var issues: [FlowIssue] = []
@@ -105,8 +106,14 @@ public extension Flow {
                 upstream: Set(graph.ancestors(of: action.slug).map(\.rawValue)),
                 otherSlugs: allSlugs
             )
+            var rowScope = scope
+            let bindsItem = action.type == .store && StoreConfig.hasEach(action.config)
+            if bindsItem {
+                rowScope.builtins.insert(StoreConfig.eachElementRoot)
+            }
             for (field, source) in templates {
-                issues += Template.validate(source, scope: scope).map { issue in
+                let fieldScope = bindsItem && Flow.isUnderRow(field) ? rowScope : scope
+                issues += Template.validate(source, scope: fieldScope).map { issue in
                     FlowIssue(
                         severity: issue.severity == .error ? .error : .warning,
                         code: Flow.code(for: issue.kind),
@@ -119,6 +126,39 @@ public extension Flow {
             }
         }
         return issues
+    }
+
+    /// Whether a field path from ``stringLeaves(in:at:)`` is `row` or lies under it (`row.x`, `row["a b"]`).
+    private static func isUnderRow(_ field: String) -> Bool {
+        field == "row" || field.hasPrefix("row.") || field.hasPrefix("row[")
+    }
+
+    /// A Device Event's threshold (`value`) is rendered once, when the trigger registers, with no context: no
+    /// event and no other value exists yet, so any reference renders to `null` and the trigger never fires
+    /// (`DeviceTriggerRegistration.parse`). A template whose expressions refer to no root (`{{ 50 + 10 }}`) is
+    /// fine; one with a syntax error is left to ``templateIssues(_:)``. `changed` ignores `value`.
+    private func triggerValueIssues() -> [FlowIssue] {
+        actions.compactMap { action in
+            guard action.type == .deviceEvent,
+                  action.config["condition"]?.stringValue.map({ $0 != DeviceEventConfig.Condition.changed.rawValue })
+                  ?? false,
+                  let value = action.config["value"]
+            else { return nil }
+            let refers = Flow.templateStrings(in: value, at: "value").contains { _, source in
+                guard let program = try? Template.parse(source) else { return false }
+                return !Template.references(in: program).isEmpty
+            }
+            guard refers else { return nil }
+            return FlowIssue(
+                severity: .warning,
+                code: .triggerValueReference,
+                message: "Action \"\(action.slug)\", field value: A trigger's threshold is worked out before any "
+                    + "event exists, so it cannot refer to other values. "
+                    + "Use a number, or a template without references.",
+                action: action.slug,
+                field: "value"
+            )
+        }
     }
 
     /// Every string containing `{{` under `value`, paired with its field path: `.key` for

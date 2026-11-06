@@ -32,10 +32,18 @@ starts disabled (`FlowImporter` sets `enabled: false`; it is importer behaviour,
   ones paired later. The Store config has no column declaration key: `room`, `value` and `observed_at` become indexed
   generated columns of `user_humidity` from the first row (PRD §9.3).
 
-To use it: File › Import… (or drop the file on the window), review, then enable the Flow. It serves the three
+- **`humidity-sampler.flow.json`** — "Humidity sampler" ([ADR 0033 §7](../docs/adr/0033-device-action-modes.md)):
+  `every_30_minutes` (Schedule, `interval` `30m`) → `get_humidity` (Device Action, `mode: get`, `humidity`,
+  `device_id: "any"`) → `store_readings` (Store, table `humidity`, `each: {{ get_humidity.readings }}`, one row per
+  reading with the same five columns as Humidity history, from `item`). It writes a time-regular row per sensor into
+  the same `user_humidity` table, so averages weight time rather than changes. A sensor that does not answer stores a
+  row whose `value` is NULL, which `avg`, `min` and `max` skip; there is no `stale` column.
+
+To use either: File › Import… (or drop the file on the window), review, then enable the Flow. Both serve the three
 dashboard queries in [ADR 0032 §4](../docs/adr/0032-sensor-history-rollups.md) (whole-home average, average per
 room, hourly average per room over `user_humidity`).
-`BundledSamplesTests` loads every file here through the importer and validator.
+`BundledSamplesTests` loads every file here through the importer and validator; `HumiditySamplerTests`
+(FlowServices) runs the sampler end to end on `SimulatedBackend`.
 
 ## Regenerating the perf fixture
 

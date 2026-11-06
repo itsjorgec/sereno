@@ -64,6 +64,9 @@ public struct FlowIssue: Sendable, Hashable {
         /// A `send_to_flow` targets a slug that is neither another Flow nor this one; only with a context
         /// that knows the Flow slugs.
         case unknownFlow = "unknown_flow"
+        /// A Device Event's threshold `value` is a template that refers to a root (`{{ env.limit }}`); it is
+        /// rendered once at registration with no context, so it is `null` and the trigger never fires.
+        case triggerValueReference = "trigger_value_reference"
     }
 
     /// Whether the finding blocks a correct run.

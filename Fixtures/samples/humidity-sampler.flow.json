@@ -1,0 +1,82 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "humidity_sampler",
+    "name": "Humidity sampler",
+    "description": "Every 30 minutes, reads every humidity sensor in the house and stores one row per sensor.",
+    "tags": [
+      "sensors",
+      "humidity"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "every_30_minutes",
+      "type": "schedule",
+      "name": "Every 30 minutes",
+      "config": {
+        "mode": "interval",
+        "expression": "30m"
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": "Time-regular samples, so averages weight time rather than changes (ADR 0033 section 7)."
+    },
+    {
+      "slug": "get_humidity",
+      "type": "device_action",
+      "name": "Get humidity",
+      "config": {
+        "mode": "get",
+        "device_id": "any",
+        "capability": "humidity",
+        "on_error": "stop",
+        "timeout_seconds": 30
+      },
+      "position": {
+        "x": 550,
+        "y": 200
+      },
+      "notes": "Any device: reads every sensor that reports humidity, including ones paired later. A sensor that does not answer gives a reading with value null and an error; the action still succeeds."
+    },
+    {
+      "slug": "store_readings",
+      "type": "store",
+      "name": "Store readings",
+      "config": {
+        "table": "humidity",
+        "mode": "insert",
+        "each": "{{ get_humidity.readings }}",
+        "row": {
+          "device_id": "{{ item.device.id }}",
+          "device": "{{ item.device.name }}",
+          "room": "{{ item.device.room }}",
+          "value": "{{ item.value | round: 1 }}",
+          "observed_at": "{{ item.observed_at }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 550,
+        "y": 340
+      },
+      "notes": "One row per reading into user_humidity, the table Humidity history writes; a failed reading stores value NULL, which avg, min and max skip (ADR 0033 section 4)."
+    }
+  ],
+  "edges": [
+    {
+      "from": "every_30_minutes",
+      "port": "default",
+      "to": "get_humidity"
+    },
+    {
+      "from": "get_humidity",
+      "port": "default",
+      "to": "store_readings"
+    }
+  ]
+}

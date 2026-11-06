@@ -59,6 +59,19 @@ public struct StoreConfig: ActionConfig {
         "count": ShapeLeaf.number,
     ]
 
+    /// ``eachOutputShape`` when the config has an `each`, else the static shape (ADR 0033 §3, §4). Reads the raw
+    /// key leniently, as `DeviceActionConfig` does, so a config being edited (no table yet, say) already gets the
+    /// shape its `each` implies.
+    public static func declaredOutputShape(for config: [String: JSONValue]) -> JSONValue {
+        hasEach(config) ? eachOutputShape : declaredOutputShape
+    }
+
+    /// Whether `config` sets `each` to a string holding a `{{ … }}` (so not blank), valid or not: the rule shared
+    /// by the config-aware shape and by template validation (`item` is a root of `row` then, ADR 0033 §4).
+    public static func hasEach(_ config: [String: JSONValue]) -> Bool {
+        config["each"]?.stringValue.map(Template.containsExpression) ?? false
+    }
+
     private init(reading reader: inout ConfigReader) {
         table = reader.string("table", required: true) ?? ""
         if !table.isEmpty, Slug(rawValue: table) == nil {
