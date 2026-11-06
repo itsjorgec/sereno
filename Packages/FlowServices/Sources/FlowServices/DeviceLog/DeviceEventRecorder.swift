@@ -248,7 +248,8 @@ public actor DeviceEventRecorder {
 
     /// Re-reads `device_log.enabled` and `device_log.excluded_capabilities` (Settings or a device page changed
     /// them). Buffered rows the new settings would not record are dropped, so the change applies from now, not
-    /// from the next flush.
+    /// from the next flush. When the log records more than before (turned on, or a capability included again),
+    /// the catch-up compares every device's fresh values again once, since rows were dropped meanwhile.
     ///
     /// Calls may overlap (a device page and Settings, or exclude then undo). Each takes a ticket before it reads;
     /// a read is applied only if no newer ticket has been applied, so the newest call's settings always win
@@ -266,9 +267,15 @@ public actor DeviceEventRecorder {
         }
         guard ticket > reloadApplied else { return }
         reloadApplied = ticket
+        let recordsMore = read.enabled && (!enabled || !excluded.subtracting(read.excluded).isEmpty)
         enabled = read.enabled
         excluded = read.excluded
+        let unwritten = buffer.filter { !read.enabled || read.excluded.contains($0.capability) }
         buffer.removeAll { !read.enabled || read.excluded.contains($0.capability) }
+        catchUp.forget(unwritten)
+        if recordsMore {
+            catchUp.recompare()
+        }
     }
 
     /// What the recorder records right now: whether the log is on and which capabilities it leaves out.
@@ -391,6 +398,7 @@ public actor DeviceEventRecorder {
     private func log(_ entry: DeviceLogEntry) {
         guard enabled, !excluded.contains(entry.capability) else { return }
         buffer.append(entry)
+        catchUp.noteLogged(entry)
     }
 
     /// Compares the queued devices' current values with the log (one batched read) and buffers the catch-up rows
@@ -428,7 +436,7 @@ public actor DeviceEventRecorder {
         var rows = 0
         for device in ready {
             let entries = catchUp.entries(
-                for: device, logged: logged[device.id.rawValue] ?? [:], recording: recording, at: now
+                for: device, stored: logged[device.id.rawValue] ?? [:], recording: recording, at: now
             )
             for entry in entries {
                 log(entry)
