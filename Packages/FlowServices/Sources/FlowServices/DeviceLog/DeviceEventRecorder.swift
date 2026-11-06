@@ -105,6 +105,12 @@ struct DatabaseDeviceLogSettings: DeviceLogSettingsSource {
 ///   ``DeviceLogFlush`` on `flushBus` (``flushes()``), so the Data tab reloads within the flush interval instead
 ///   of polling. A failed `append` publishes nothing.
 ///
+/// - Once per device and run, the first reading the recorder sees (the start-time and post-connect device lists,
+///   a `deviceAdded`, or the device becoming reachable) is compared with the newest logged `state` row of each
+///   capability at the next flush; a value that differs gets one `state` row observed now
+///   (``DeviceLogCatchUp``), so a change made while Sereno was not running is dated. Log rows only: nothing is
+///   published to the hub, so no trigger fires and no missed press is replayed.
+///
 /// Settings are read at `start()` and by ``reloadSettings()``. Logs carry counts only, never ids, names or values.
 public actor DeviceEventRecorder {
     public static let defaultFlushInterval: TimeInterval = 1
@@ -135,6 +141,7 @@ public actor DeviceEventRecorder {
     private var pendingDevices: [String: DeviceCacheRow] = [:]
     private var pendingRemovals: [String: Date] = [:]
     private var pendingReachability: [String: (reachable: Bool, at: Date)] = [:]
+    private var catchUp = DeviceLogCatchUp()
     private var written = 0
     private var dropped = 0
     private var consumer: Task<Void, Never>?
@@ -281,6 +288,7 @@ public actor DeviceEventRecorder {
         guard !devices.isEmpty else { return }
         for device in devices {
             remember(device)
+            catchUp.consider(device.id.rawValue)
         }
         let missing = markingMissing ? await markMissing(listedBackends: Set(devices.map(\.backend))) : 0
         await flush()
@@ -328,14 +336,19 @@ public actor DeviceEventRecorder {
     private func record(_ event: DeviceEvent) async {
         switch event {
         case let .stateChanged(device, capability, value, previous, at):
+            catchUp.noteLive(device.rawValue, capability.stringValue)
             log(.state(device, capability, value, previous: previous, at: at))
         case let .reachabilityChanged(device, reachable, at):
             pendingReachability[device.rawValue] = (reachable, at)
+            if reachable {
+                catchUp.consider(device.rawValue)
+            }
             log(.reachability(device, reachable, at: at))
         case let .deviceAdded(device):
             let id = device.id.rawValue
             let joined = !present.contains(id)
             remember(device)
+            catchUp.consider(id)
             if joined {
                 await log(.membership(.added, id, name: device.name, at: clock.now))
             }
@@ -371,10 +384,59 @@ public actor DeviceEventRecorder {
         buffer.append(entry)
     }
 
-    /// Writes the pending cache rows, reachability changes and removals, then the buffered log rows. Each write runs in
-    /// its own
-    /// unstructured task, so a cancelled caller (the tick during `stop()`) cannot cancel a write half-way.
+    /// Compares the queued devices' current values with the log (one batched read) and buffers the catch-up rows
+    /// (``DeviceLogCatchUp``). While the log is off the devices stay queued. Unreachable or unknown devices are
+    /// dropped from the queue; becoming reachable or being added queues them again. A failed read is logged and
+    /// not retried until the device is queued again, so a broken store cannot turn every tick into a failing read.
+    private func catchUpQueued() async {
+        guard catchUp.hasPending else { return }
+        let queued = catchUp.take()
+        guard enabled else {
+            catchUp.requeue(queued)
+            return
+        }
+        var ready: [Device] = []
+        for id in queued {
+            if let deviceID = DeviceID(rawValue: id), let device = await hub.device(deviceID), device.reachable {
+                ready.append(device)
+            }
+        }
+        guard !ready.isEmpty else { return }
+        let sink = sink
+        let ids = ready.map(\.id.rawValue)
+        let logged: [String: [String: DeviceLogLatestState]]
+        switch await Task(operation: { try await sink.latestStates(deviceIDs: ids) }).result {
+        case let .success(states):
+            logged = states
+        case let .failure(error):
+            Self.logger.error("device log catch-up not read: \(String(describing: error), privacy: .public)")
+            return
+        }
+        guard enabled else {
+            catchUp.requeue(ids)
+            return
+        }
+        let now = await clock.now
+        let recording = recording()
+        var rows = 0
+        for device in ready {
+            let entries = catchUp.entries(
+                for: device, logged: logged[device.id.rawValue] ?? [:], recording: recording, at: now
+            ) ?? []
+            for entry in entries {
+                log(entry)
+            }
+            rows += entries.count
+        }
+        let count = ready.count
+        Self.logger.info("device log catch-up devices=\(count, privacy: .public) rows=\(rows, privacy: .public)")
+    }
+
+    /// Writes the pending cache rows, reachability changes and removals, then the buffered log rows (after the
+    /// launch catch-up, so its rows go out in the same flush). Each write runs in its own unstructured task, so a
+    /// cancelled caller (the tick during `stop()`) cannot cancel a write half-way.
     private func flush() async {
+        await catchUpQueued()
         let sink = sink
         let devices = pendingDevices.values.sorted { $0.id < $1.id }
         let removals = pendingRemovals

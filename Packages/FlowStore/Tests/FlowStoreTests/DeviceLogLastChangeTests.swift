@@ -107,6 +107,57 @@ struct DeviceLogLastChangeTests {
         #expect(try await log.stats().rows == 2)
     }
 
+    // MARK: - Latest logged value
+
+    @Test("the latest state is the newest state row's value and time per capability, other kinds ignored")
+    func latestStates() async throws {
+        try await log.append([
+            Self.entry("lamp", "on_off", true, at: 1),
+            Self.entry("lamp", "brightness", 40, at: 2),
+            Self.entry("lamp", "on_off", false, at: 3),
+            Self.entry("lamp", "reachable", false, at: 4, kind: .reachability),
+            Self.entry("plug", "on_off", true, at: 5),
+            Self.entry("lamp", "device", "Lamp", at: 6, kind: .added),
+        ])
+        let states = try await log.latestStates(deviceIDs: ["lamp", "plug", "fan", "lamp"])
+        #expect(states == [
+            "lamp": [
+                "on_off": DeviceLogLatestState(value: false, observedAt: instant(3)),
+                "brightness": DeviceLogLatestState(value: 40, observedAt: instant(2)),
+            ],
+            "plug": ["on_off": DeviceLogLatestState(value: true, observedAt: instant(5))],
+            "fan": [:],
+        ])
+        #expect(try await log.latestStates(deviceIDs: []).isEmpty)
+    }
+
+    @Test("two state rows at the same instant: the one written last is the latest")
+    func latestStatesTieGoesToLastWritten() async throws {
+        try await log.append([
+            Self.entry("lamp", "on_off", true, at: 1),
+            Self.entry("lamp", "on_off", false, at: 1),
+        ])
+        #expect(try await log.latestStates(deviceIDs: ["lamp"])["lamp"]?["on_off"]?.value == false)
+    }
+
+    @Test("logged values round-trip to the same JSONValue: 50 is 50.0, true stays a boolean, 21.3 stays 21.3")
+    func latestStatesRoundTrip() async throws {
+        try await log.append([
+            Self.entry("lamp", "brightness", .number(50.0), at: 1),
+            Self.entry("lamp", "on_off", .bool(true), at: 1),
+            Self.entry("lamp", "temperature", .number(21.3), at: 1),
+            Self.entry("lamp", "color_hsb", ["h": 120, "s": 50.5, "b": 100], at: 1),
+            Self.entry("lamp", "contact", "open", at: 1),
+        ])
+        let lamp = try #require(try await log.latestStates(deviceIDs: ["lamp"])["lamp"])
+        #expect(lamp["brightness"]?.value == .number(50))
+        #expect(lamp["on_off"]?.value == .bool(true))
+        #expect(lamp["on_off"]?.value != .number(1))
+        #expect(lamp["temperature"]?.value == .number(21.3))
+        #expect(lamp["color_hsb"]?.value == ["b": 100.0, "h": 120.0, "s": 50.5])
+        #expect(lamp["contact"]?.value == "open")
+    }
+
     // MARK: - Query plan, large fixture
 
     /// 200 000 rows over 20 devices and 8 capabilities (one reachability row in ten), inserted in one statement.
@@ -169,6 +220,29 @@ struct DeviceLogLastChangeTests {
         #expect(fast == expected)
         #expect(fast["device-3"]?.isEmpty == false)
         #expect(fast.values.allSatisfy { $0["reachable"] == nil })
+    }
+
+    @Test("the latest-state query seeks the v008 index for every step and never scans or sorts the log")
+    func latestStatesPlan() async throws {
+        try await Self.insertLargeFixture(database)
+        let plan = try await Self.plan(DeviceLogRepository.latestStatesSQL, database)
+        let index = "idx_device_state_log_device_kind_capability_observed_at"
+        let indexSteps = plan.filter { $0.contains(index) }
+        #expect(indexSteps.count == 3, "plan: \(plan)")
+        #expect(indexSteps.allSatisfy { $0.hasPrefix("SEARCH") && $0.contains("COVERING INDEX") }, "plan: \(plan)")
+        #expect(plan.contains { $0.hasPrefix("SEARCH s USING INTEGER PRIMARY KEY") }, "plan: \(plan)")
+        #expect(plan.contains { $0.contains("TEMP B-TREE") } == false, "plan: \(plan)")
+        #expect(plan.contains { $0.hasPrefix("SCAN device_state_log") || $0.hasPrefix("SCAN s") } == false)
+    }
+
+    @Test("on 200 000 rows the latest states match a brute-force newest row for every device")
+    func latestStatesMatchBruteForce() async throws {
+        try await Self.insertLargeFixture(database)
+        let ids = (0 ..< 20).map { "device-\($0)" }
+        let fast = try await log.latestStates(deviceIDs: ids)
+        let changes = try await log.lastChanges(deviceIDs: ids)
+        #expect(fast.mapValues { $0.mapValues(\.observedAt) } == changes)
+        #expect(fast.values.allSatisfy { $0.values.allSatisfy { $0.value == .bool(true) } })
     }
 
     // The plan of "View history in Data" is pinned in FlowUI (`DeviceHistoryPlanTests`), which builds the SQL the

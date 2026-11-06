@@ -81,8 +81,11 @@ struct AppRuntimeDeviceLogTests {
         let harness = try RuntimeHarness()
         try await harness.start()
         let deviceLog = try #require(await harness.runtime.deviceLog)
+        // A device the hub does not hold, so the launch catch-up (which compares hub devices with the log) leaves
+        // the row count alone.
+        let secretDevice = "homekit:SECRET-ACCESSORY-4242:SECRET-SERVICE"
         try await deviceLog.append([DeviceLogEntry(
-            deviceID: RuntimeHarness.climateID.rawValue, capability: "temperature", value: "secret-reading-4242",
+            deviceID: secretDevice, capability: "temperature", value: "secret-reading-4242",
             observedAt: RuntimeHarness.t0
         )])
         try await harness.waitUntil("the cache holds the climate sensor") {
@@ -103,6 +106,7 @@ struct AppRuntimeDeviceLogTests {
         #expect(Set(encoded.keys) == ["rows", "bytes", "dropped", "oldest", "newest", "enabled"])
         let blockText = try #require(try String(bytes: JSONCoding.encoder.encode(encoded), encoding: .utf8))
         #expect(!blockText.contains("secret-reading-4242"))
+        #expect(!blockText.contains(secretDevice))
         #expect(!blockText.contains(RuntimeHarness.climateID.rawValue))
         let json = try #require(String(bytes: data, encoding: .utf8))
         #expect(!json.contains("secret-reading-4242"), "no log value anywhere in the report")
