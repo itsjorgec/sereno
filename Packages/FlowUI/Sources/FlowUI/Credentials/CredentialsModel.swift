@@ -64,6 +64,9 @@ public final class CredentialsModel {
     /// A one-line, secret-free error for the view to show; cleared by the next successful operation.
     public private(set) var errorMessage: String?
     public var search = ""
+    /// One of the section's sheets (add, edit, replace secret, delete) is up; the view sets it. Back and Forward
+    /// stand down while it is (D-101).
+    public internal(set) var isPresentingSheet = false
 
     @ObservationIgnored private let secretStore: any SecretStore
     @ObservationIgnored private let repository: CredentialRepository

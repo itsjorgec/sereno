@@ -46,6 +46,9 @@ struct CredentialsContentView: View {
         .sheet(item: $sheet) { sheet in
             sheetContent(sheet)
         }
+        .onChange(of: sheet != nil, initial: true) { _, presented in
+            model.isPresentingSheet = presented
+        }
     }
 
     // MARK: Toolbar
