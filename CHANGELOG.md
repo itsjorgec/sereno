@@ -73,6 +73,9 @@ once it has a first release.
 
 ### Added — 2026-11-05
 
+- Device Action form: a Mode row, Set state · Get state (ADR 0033 §5). Get state hides Set to, Transition and Verify,
+  offers "Any device" and every capability, says what a device that does not answer does, and reads
+  "Get · Humidity · Any device" on the canvas; Store gains an optional "For each" row whose Row offers `item`.
 - Store `each` (ADR 0033 §4): one row per element of an array, with `item` bound to the element, all rows in one
   transaction (up to 1 000, else `each_too_long`); the output adds `row_ids` and `count`. Without `each`, nothing changes.
 - Docs: decisions D-80 to D-86 recorded for the Devices readings table (columns, readings, unreachable chip, "Other"

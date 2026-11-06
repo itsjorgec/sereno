@@ -225,22 +225,75 @@ public enum ActionSchemas {
         ),
     ]
 
+    /// The Device Action form (DESIGN §8, ADR 0033 §5): the Mode row first; Set state shows Device, Capability
+    /// (writable only), "Set to", Transition and Verify; Get state shows Device (with "Any device" first) and
+    /// Capability (every capability the devices report). Switching mode is ``CapabilityChoice/edits(choosingMode:in:devices:)``.
     static let deviceAction: [FieldSchema] = [
-        FieldSchema("device_id", "Device", .device, required: true, allowsMultiple: true, relatedKeys: ["device_ids"]),
-        FieldSchema("capability", "Capability", .capability, required: true, writableOnly: true),
         FieldSchema(
-            "value", "Set to", .capabilityValue, required: true, coding: .typedLiteral,
+            "mode", "Mode", options([
+                DeviceActionConfig.Mode.set.rawValue: "Set state",
+                DeviceActionConfig.Mode.get.rawValue: "Get state",
+            ]),
+            default: .string(DeviceActionConfig.Mode.set.rawValue),
+            coding: .deviceActionMode
+        ),
+        FieldSchema(
+            "device_id", "Device", .device, required: true, visible: whenSet, allowsMultiple: true,
+            relatedKeys: ["device_ids"], variant: DeviceActionConfig.Mode.set.rawValue
+        ),
+        FieldSchema(
+            "device_id", "Device", .device, required: true, visible: whenGet, allowsMultiple: true,
+            allowsAnyDevice: true, relatedKeys: ["device_ids"], variant: DeviceActionConfig.Mode.get.rawValue
+        ),
+        FieldSchema(
+            "capability", "Capability", .capability, required: true, visible: whenSet, writableOnly: true,
+            variant: DeviceActionConfig.Mode.set.rawValue
+        ),
+        FieldSchema(
+            "capability", "Capability", .capability, required: true, visible: whenGet,
+            variant: DeviceActionConfig.Mode.get.rawValue
+        ),
+        FieldSchema(
+            "value", "Set to", .capabilityValue, required: true, visible: whenSet, coding: .typedLiteral,
             placeholder: "{{ trigger.value }}"
         ),
         FieldSchema(
             "transition_ms", "Transition", .number(unit: "ms"),
-            help: "Fade time, for capabilities that support one.", placeholder: "0", range: .atLeast(0)
+            help: "Fade time, for capabilities that support one.", visible: whenSet, placeholder: "0",
+            range: .atLeast(0)
         ),
         FieldSchema(
             "verify", "Verify after write", .boolean,
-            help: "Reads the device back within 5 s and reports whether the value took.", default: true
+            help: "Reads the device back within 5 s and reports whether the value took.", default: true,
+            visible: whenSet
         ),
     ]
+
+    /// Device Action rows of Set state and of Get state (`mode`, absent reads as `set`).
+    static let whenSet = FieldSchema.Visibility.when(key: "mode", isOneOf: [DeviceActionConfig.Mode.set.rawValue])
+    static let whenGet = FieldSchema.Visibility.when(key: "mode", isOneOf: [DeviceActionConfig.Mode.get.rawValue])
+
+    /// The line under a form's rows, `nil` for none: in Get state, what happens when a device does not answer,
+    /// by the form of the config (ADR 0033 §2: one `device_id` fails the step; `device_ids[]` or "Any device"
+    /// gives that reading an empty value and an error).
+    public static func formNote(for action: Action) -> String? {
+        guard action.type == .deviceAction,
+              action.config["mode"]?.stringValue == DeviceActionConfig.Mode.get.rawValue
+        else { return nil }
+        return isListForm(action.config) ? getListNote : getSingleNote
+    }
+
+    static let getSingleNote = "If the device does not answer within 5 seconds, this step fails."
+    static let getListNote = "A device that does not answer within 5 seconds gets an empty value and an error; "
+        + "the step still succeeds."
+
+    /// `DeviceActionConfig`'s list form: `device_ids[]` of any length, or `device_id: "any"`.
+    static func isListForm(_ config: [String: JSONValue]) -> Bool {
+        if let list = config["device_ids"], !list.isNull {
+            return true
+        }
+        return config["device_id"]?.stringValue == DeviceActionConfig.anyDevice
+    }
 
     static let condition: [FieldSchema] = [
         FieldSchema(
@@ -302,6 +355,11 @@ public enum ActionSchemas {
         FieldSchema(
             "table", "Table", .text, help: "Lower-case letters, digits and _; created on first write.",
             required: true, placeholder: "living_room_readings"
+        ),
+        FieldSchema(
+            "each", "For each", .template,
+            help: "Writes one row per item of this list. Inside the row, {{ item }} is the current one.",
+            placeholder: "{{ get_humidity.readings }}"
         ),
         FieldSchema(
             "row", "Row", .json, help: "The fields written; any string may contain {{ }}.", default: [:],

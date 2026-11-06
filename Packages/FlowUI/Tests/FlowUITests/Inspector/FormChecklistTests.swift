@@ -131,7 +131,8 @@ struct FormChecklistTests {
             "debounce_ms",
             "only_if_changed",
         ])
-        #expect(keys(.deviceAction) == ["device_id", "capability", "value", "transition_ms", "verify"])
+        #expect(keys(.deviceAction) == ["mode", "device_id", "capability", "value", "transition_ms", "verify"])
+        #expect(keys(.store) == ["table", "each", "row", "mode", "key_fields"])
         #expect(keys(.httpRequest) == [
             "url",
             "method",

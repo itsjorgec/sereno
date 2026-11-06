@@ -256,6 +256,15 @@ struct ActionInspector: View {
                 InspectorFieldRow(field: field, actionID: action.id, document: document, environment: environment)
                     .id(field.id)
             }
+            if let note = ActionSchemas.formNote(for: action) {
+                // ADR 0033 §2: what a device that does not answer does to a Get state step, as a help line.
+                Text(note)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, InspectorMetrics.controlInset)
+                    .accessibilityLabel(note)
+            }
         }
         .onChange(of: style, initial: true) { _, new in valueStyle = new }
     }

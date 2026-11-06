@@ -14,11 +14,11 @@ enum SchemaFixtures {
             "method", "url", "headers", "query", "body", "content_type", "follow_redirects", "fail_on_status",
             "insecure_tls",
         ],
-        .deviceAction: ["device_id", "device_ids", "capability", "value", "verify", "transition_ms"],
+        .deviceAction: ["mode", "device_id", "device_ids", "capability", "value", "verify", "transition_ms"],
         .condition: ["rules", "match"],
         .transform: ["mode", "template"],
         .delay: ["duration", "until"],
-        .store: ["table", "row", "mode", "key_fields"],
+        .store: ["table", "each", "row", "mode", "key_fields"],
         .notify: ["channel", "title", "body", "sound", "actions"],
         .sendToFlow: ["target_flow", "payload", "mode"],
     ]
@@ -113,6 +113,7 @@ enum SchemaFixtures {
         case (.httpRequest, "url"): "https://example.com/{{ trigger.value }}"
         case (.delay, "until"): "2026-09-30T18:30:00Z"
         case (.transform, "template"): "{{ trigger.value }}"
+        case (.store, "each"): "{{ trigger.value }}"
         default: "Value {{ trigger.value }}"
         }
     }

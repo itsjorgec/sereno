@@ -27,6 +27,9 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         case deviceCondition
         /// Two numbers typed as "40 to 60", stored as `[40, 60]` (the trigger's "is between").
         case numberPair
+        /// The Device Action's Mode (ADR 0033 §5, D-95): segments, Set state · Get state; choosing one is one edit
+        /// that also removes what the other mode cannot use (``CapabilityChoice/edits(choosingMode:in:devices:)``).
+        case deviceActionMode
     }
 
     /// A computed line shown under the row in place of a static help line.

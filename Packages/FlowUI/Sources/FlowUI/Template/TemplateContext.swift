@@ -24,6 +24,8 @@ public struct TemplateContext: Sendable, Hashable {
     public var actionNames: [String: String]
     /// The slug `trigger` aliases on this action's path, when there is one.
     public var triggerSlug: String?
+    /// Roots offered before `trigger`: `item` in a Store's Row while "For each" is set (ADR 0033 §4).
+    public var leadingRoots: [String] = []
 
     public init(
         scope: TemplateScope,
@@ -60,7 +62,8 @@ public struct TemplateContext: Sendable, Hashable {
         var declared = builtinShapes(credentialNames: credentialNames)
         var names: [String: String] = [:]
         for member in flow.actions {
-            declared[member.slug.rawValue] = ActionConfigs.declaredOutputShape(for: member.type)
+            // Config-aware (ADR 0033 §3): a Device Action in Get state offers `value`, `error` or `readings[]`.
+            declared[member.slug.rawValue] = ActionConfigs.declaredOutputShape(for: member)
             names[member.slug.rawValue] = member.name
         }
         if let triggerSlug {
@@ -95,6 +98,89 @@ public struct TemplateContext: Sendable, Hashable {
             actionNames: names,
             triggerSlug: triggerSlug
         )
+    }
+
+    // MARK: - Store "For each" (ADR 0033 §4)
+
+    /// The autocomplete detail of the `item` root (shown where an action's name would be).
+    public static let itemDetail = "current item of For each"
+
+    /// The context of the row editing `key` on an action of `type` with `config`: a Store's Row while "For each"
+    /// (`each`) is set also offers `item`, first; every other row, the "For each" field itself included, gets
+    /// this context unchanged (`item` exists only inside the row, `StoreConfig.eachElementRoot`).
+    public func forField(_ key: String, type: ActionType, config: [String: JSONValue]) -> TemplateContext {
+        guard type == .store, key == "row",
+              let each = config["each"]?.stringValue, !each.allSatisfy(\.isWhitespace)
+        else { return self }
+        return addingItem(for: each)
+    }
+
+    /// This context with `item` bound to one element of what `each` points at: the first element of its sample
+    /// when the root has one, else the element of its declared shape (`get_humidity.readings[0]`), else untyped
+    /// (`"any"`), so any sub-path is offered without a warning.
+    func addingItem(for each: String) -> TemplateContext {
+        let root = StoreConfig.eachElementRoot
+        var next = self
+        next.leadingRoots = [root] + leadingRoots.filter { $0 != root }
+        next.scope.builtins.insert(root)
+        next.samples.removeValue(forKey: root)
+        var element: JSONValue = .string(Self.anyLeaf)
+        if let path = Self.singlePath(each) {
+            let resolved = resolve(path)
+            switch resolved.value {
+            case let .array(elements) where !resolved.isDeclared:
+                if let first = elements.first, !first.isNull {
+                    next.samples[root] = first
+                }
+                element = Self.declaredElement(declaredShapes[path.root].flatMap { Self.walkShape($0, path.keys) })
+            case let .array(elements) where elements.count == 1:
+                element = elements[0]
+            default:
+                break
+            }
+        }
+        next.declaredShapes[root] = element
+        next.actionNames[root] = Self.itemDetail
+        if let sample = next.samples[root] {
+            next.scope.shapes[root] = sample
+        } else {
+            next.scope.shapes[root] = element
+        }
+        return next
+    }
+
+    /// The element of a declared array shape, else `"any"`.
+    private static func declaredElement(_ shape: JSONValue?) -> JSONValue {
+        if case let .array(elements)? = shape, elements.count == 1 {
+            return elements[0]
+        }
+        return .string(anyLeaf)
+    }
+
+    /// The static path of a template that is exactly one `{{ path }}` (`{{ get_humidity.readings }}`), `nil` for
+    /// anything else (filters, arithmetic, text around it).
+    static func singlePath(_ template: String) -> TemplatePath? {
+        guard let program = try? Template.parse(template), program.isSingleExpression,
+              case let .expression(expression, _)? = program.segments.first
+        else { return nil }
+        return path(of: expression)
+    }
+
+    private static func path(of expression: Expression) -> TemplatePath? {
+        switch expression {
+        case let .identifier(name, _):
+            return TemplatePath(root: name)
+        case let .member(base, name, _):
+            return path(of: base)?.appending(.key(name))
+        case let .index(base, .literal(.number(number), _), _) where number >= 0 && number == number.rounded():
+            return path(of: base)?.appending(.index(Int(number)))
+        case let .index(base, .literal(.string(name), _), _):
+            return path(of: base)?.appending(.key(name))
+        case let .parenthesized(inner, _):
+            return path(of: inner)
+        default:
+            return nil
+        }
     }
 
     /// Upstream slugs by breadth-first distance over predecessors (nearest first); ties keep discovery order
@@ -142,7 +228,7 @@ public struct TemplateContext: Sendable, Hashable {
     /// The roots in DESIGN §8 autocomplete order: `trigger`, upstream slugs nearest first, `flow`, `now`,
     /// `env`, `credentials`.
     public var rootOrder: [String] {
-        ["trigger"] + upstreamOrder + Self.trailingBuiltins
+        leadingRoots + ["trigger"] + upstreamOrder + Self.trailingBuiltins
     }
 
     /// Whether `root` has a last-known sample (a `null` sample counts as none).

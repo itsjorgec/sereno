@@ -24,7 +24,7 @@ public enum InspectorFieldCoding {
     public static func text(_ field: FieldSchema, in config: [String: JSONValue]) -> String {
         let value = effective(field, in: config)
         switch field.coding {
-        case .plain: return FieldValueCoding.string(from: value)
+        case .plain, .deviceActionMode: return FieldValueCoding.string(from: value)
         case .typedLiteral: return literalText(value)
         case .deviceCondition: return DeviceConditionForm(config: config).selected.id
         case .numberPair: return pairText(stored(field, in: config))
@@ -80,7 +80,7 @@ public enum InspectorFieldCoding {
     public static func edits(forText text: String, field: FieldSchema) -> [String: JSONValue?] {
         guard !text.isEmpty else { return [field.key: removal] }
         switch field.coding {
-        case .plain: return [field.key: .string(text)]
+        case .plain, .deviceActionMode: return [field.key: .string(text)]
         case .typedLiteral: return [field.key: typedValue(text)]
         case .deviceCondition: return field.optionEdits[text] ?? [field.key: .string(text)]
         case .numberPair: return [field.key: pairValue(text)]

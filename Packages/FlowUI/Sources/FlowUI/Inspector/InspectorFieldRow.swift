@@ -151,7 +151,7 @@ struct InspectorFieldRow: View {
             )
         case .template:
             InspectorTemplateField(
-                label: field.label, text: textBinding, context: environment.context, isMultiline: field.isMultiline,
+                label: field.label, text: textBinding, context: fieldContext, isMultiline: field.isMultiline,
                 placeholder: field.placeholder, isInvalid: message != nil,
                 controller: environment.controllers.controller(for: field.id)
             )
@@ -178,6 +178,14 @@ struct InspectorFieldRow: View {
                     Chip("not recommended", style: .warning)
                 }
             }
+        case let .select(options) where field.coding == .deviceActionMode:
+            // ADR 0033 §5, D-95: Set state · Get state as segments; VoiceOver reads the row's label and the choice.
+            SegmentedControl(
+                selection: textBinding, options: options.map(\.value), accessibilityLabel: field.label
+            ) { value in
+                field.kind.title(forValue: value) ?? value
+            }
+            .accessibilityValue(field.kind.title(forValue: textBinding.wrappedValue) ?? "")
         case .select where Self.wiring(of: field, in: config) == .conditionChoice:
             DeviceConditionChoiceControl(label: field.label, form: conditionForm, selection: textBinding)
         case let .select(options):
@@ -187,7 +195,7 @@ struct InspectorFieldRow: View {
                 value: jsonBinding,
                 valueEditor: { text in
                     AnyView(InspectorTemplateField(
-                        label: field.label, text: text, context: environment.context,
+                        label: field.label, text: text, context: fieldContext,
                         controller: TemplateEditorController()
                     ))
                 },
@@ -241,6 +249,12 @@ struct InspectorFieldRow: View {
         }
     }
 
+    /// The template context of this row: the action's, plus `item` in a Store's Row while "For each" is set
+    /// (ADR 0033 §4, ``TemplateContext/forField(_:type:config:)``).
+    private var fieldContext: TemplateContext {
+        environment.context.forField(field.key, type: actionType, config: config)
+    }
+
     /// Text fields that hold identifiers or expressions read in monospace (DESIGN §2.1 `font.mono`).
     static let monospacedKeys: Set<String> = ["path", "table", "expression", "fail_on_status"]
 
@@ -267,9 +281,9 @@ struct InspectorFieldRow: View {
 
     /// The device picker's mode: a step whose capability must be writable (Device Action) dims the devices with
     /// nothing to set (D-88).
+    /// A Device Action in Get state reads, so it offers every device, as a trigger does (ADR 0033 §5).
     private var devicePickerMode: DevicePickerMode {
-        let writable = ActionSchemas.fields(for: actionType).first { $0.kind == .capability }?.writableOnly ?? false
-        return writable ? .action : .trigger
+        CapabilityChoice.writableOnly(type: actionType, config: config) ? .action : .trigger
     }
 
     /// The help line; "Set to" draws its own lines (help, or what a template must produce), because they follow
@@ -375,7 +389,15 @@ struct InspectorFieldRow: View {
         Binding(
             get: { InspectorFieldCoding.text(field, in: config) },
             set: { text in
-                if field.kind == .capability {
+                if field.coding == .deviceActionMode {
+                    // One switch, one undo step: never merged with a quick switch back or the next edit.
+                    let edits = CapabilityChoice.edits(choosingMode: text, in: config, devices: environment.devices)
+                    if !edits.isEmpty {
+                        document.endCoalescing()
+                        write(edits)
+                        document.endCoalescing()
+                    }
+                } else if field.kind == .capability {
                     write(CapabilityChoice.edits(
                         choosing: text, in: config, type: actionType,
                         capabilityNames: singleDevice?.capabilityNames ?? [:]
