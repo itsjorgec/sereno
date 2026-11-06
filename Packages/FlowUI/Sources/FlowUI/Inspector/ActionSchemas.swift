@@ -225,7 +225,7 @@ public enum ActionSchemas {
         FieldSchema("device_id", "Device", .device, required: true, allowsMultiple: true, relatedKeys: ["device_ids"]),
         FieldSchema("capability", "Capability", .capability, required: true, writableOnly: true),
         FieldSchema(
-            "value", "Value", .capabilityValue, required: true, coding: .typedLiteral,
+            "value", "Set to", .capabilityValue, required: true, coding: .typedLiteral,
             placeholder: "{{ trigger.value }}"
         ),
         FieldSchema(
@@ -404,11 +404,19 @@ extension ActionSchemas {
     /// starts. A stored condition that does not fit is listed, marked and explained, never rewritten.
     public static func deviceEventFields(for config: [String: JSONValue]) -> [FieldSchema] {
         let form = DeviceConditionForm(config: config)
-        let summary = form.summary(subject: DeviceConditionForm.Subject(config: config))
+        // Whether there is a sentence does not depend on who it names or on the value now, so the rows can be
+        // decided here; the row renders it with the device's name and live value (`Summary.deviceCondition`).
+        let hasSummary = form.summary(subject: DeviceConditionForm.Subject(config: config)) != nil
         var rows = [deviceEventDevice, deviceEventCapability]
-        let value = valueRow(form, summary: summary)
+        var value = valueRow(form, hasSummary: hasSummary)
         var condition = conditionRow(form)
-        condition.help = form.warning ?? (value == nil ? summary ?? unchosenHelp(form) : nil)
+        // A stored condition that does not fit is explained by the control itself, under the popup.
+        condition.help = value == nil && !hasSummary ? unchosenHelp(form) : nil
+        if value != nil {
+            value?.summary = .deviceCondition
+        } else {
+            condition.summary = .deviceCondition
+        }
         rows.append(condition)
         if let value {
             rows.append(value)
@@ -434,39 +442,48 @@ extension ActionSchemas {
 
     /// The value row for the stored choice, `nil` when the value is folded in or not needed. A number row whose
     /// stored value is not a number (a template from an older Flow) is a text row, so nothing stored is hidden.
-    static func valueRow(_ form: DeviceConditionForm, summary: String?) -> FieldSchema? {
+    /// While the summary sentence shows, the help line steps aside, except the note on an Other characteristic.
+    static func valueRow(_ form: DeviceConditionForm, hasSummary: Bool) -> FieldSchema? {
         let isNumber = form.value.map { $0.doubleValue != nil } ?? true
         let unit = form.kind.unit
         let unitHelp = unit.map { " In \($0)." } ?? ""
+        let otherNote = form.kind == .other
+            ? "Sereno does not know what kind of value this is, so every condition is offered and the value has "
+            + "no unit."
+            : nil
+        func help(_ fallback: String) -> String? {
+            hasSummary ? otherNote : fallback
+        }
         switch form.valueInput {
         case .none:
             return nil
         case .threshold, .exactly:
             let label = form.valueInput == .threshold ? "Threshold" : "Value"
-            let help = summary ?? form.kind.range?.text(unit: unit).map { $0 + "." }
+            let fallback = form.kind.range?.text(unit: unit).map { $0 + "." }
                 ?? (form.valueInput == .threshold ? "The line the new value is compared with." : "The value to match.")
                 + unitHelp
             return isNumber
                 ? FieldSchema(
-                    "value", label, .number(unit: unit), help: help, required: true, placeholder: "60",
+                    "value", label, .number(unit: unit), help: help(fallback), required: true, placeholder: "60",
                     variant: label.lowercased(), range: form.kind.range
                 )
                 : FieldSchema(
-                    "value", label, .text, help: help, required: true, coding: .typedLiteral, placeholder: "60",
-                    variant: label.lowercased()
+                    "value", label, .text, help: help(fallback), required: true, coding: .typedLiteral,
+                    placeholder: "60", variant: label.lowercased()
                 )
         case .range:
             return FieldSchema(
                 "value", "Range", .text,
-                help: summary ?? "Two numbers, low then high; both ends count." + unitHelp,
-                required: true, coding: .numberPair, placeholder: "40 to 60", variant: "range"
+                help: help("Two numbers, low then high; both ends count." + unitHelp),
+                required: true, coding: .numberPair, placeholder: "40 to 60", variant: "range",
+                range: form.kind.range
             )
         case .text:
-            let help = form.kind == .button
+            let fallback = form.kind == .button
                 ? "Compared with what the button sends, as typed."
                 : "Compared with the new value, as typed: a number, true or false, or text."
             return FieldSchema(
-                "value", "Value", .text, help: summary ?? help, required: true, coding: .typedLiteral,
+                "value", "Value", .text, help: help(fallback), required: true, coding: .typedLiteral,
                 placeholder: form.kind == .button ? "{\"press\": \"single\"}" : "30", variant: "text"
             )
         }

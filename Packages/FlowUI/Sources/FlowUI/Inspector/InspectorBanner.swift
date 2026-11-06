@@ -39,7 +39,7 @@ public struct InspectorBanner: Sendable, Hashable {
         }
         switch configErrors.count {
         case 0: break
-        case 1: lines.append(Line(text: Self.fieldMessage(configErrors[0], type: type), style: .error))
+        case 1: lines.append(Line(text: Self.fieldMessage(configErrors[0], type: type, config: config), style: .error))
         default: lines.append(Line(text: "\(configErrors.count) configuration errors", style: .error))
         }
         lines += otherErrors.map { Line(text: $0.message, style: .error) }
@@ -67,6 +67,12 @@ public struct InspectorBanner: Sendable, Hashable {
         return [Line(text: DeviceFieldText.importLine(ref: open), style: .warning)]
     }
 
+    /// The row that edits `key`: the visible one for `config` when it is known, else the type's first.
+    static func schema(_ key: String, type: ActionType, config: [String: JSONValue]?) -> FieldSchema? {
+        let visible = config.map { ActionSchemas.visibleFields(for: type, config: $0) } ?? []
+        return visible.first { $0.key == key } ?? ActionSchemas.fields(for: type).first { $0.key == key }
+    }
+
     public var isEmpty: Bool {
         lines.isEmpty
     }
@@ -80,17 +86,19 @@ public struct InspectorBanner: Sendable, Hashable {
     }
 
     /// `invalid_config` messages read "Action "x", field url: is required."; the banner says "Request URL is
-    /// required." when the type's schema knows the field (D-47), else "url: is required.".
-    static func fieldMessage(_ issue: FlowIssue, type: ActionType? = nil) -> String {
+    /// required." when the type's schema knows the field (D-47), else "url: is required.". With the action's
+    /// `config` the row is the one the form shows for it, so a Device Event's value is "Threshold" or "Range"
+    /// (D-92), in the row's own words.
+    static func fieldMessage(_ issue: FlowIssue, type: ActionType? = nil, config: [String: JSONValue]? = nil)
+        -> String
+    {
         guard let field = issue.field, let range = issue.message.range(of: "field \(field): ") else {
             return issue.message
         }
         let rest = String(issue.message[range.upperBound...])
         let topKey = String(field.prefix { $0 != "." && $0 != "[" })
-        if let type, let schema = ActionSchemas.fields(for: type).first(where: { $0.key == topKey }) {
-            return InspectorFieldMessages.sentence(
-                subject: InspectorFieldMessages.subject(of: field, in: schema), message: rest
-            )
+        if let type, let schema = schema(topKey, type: type, config: config) {
+            return InspectorFieldMessages.text(path: field, message: rest, field: schema)
         }
         return field + ": " + rest
     }

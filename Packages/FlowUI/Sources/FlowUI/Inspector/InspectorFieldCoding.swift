@@ -1,6 +1,7 @@
 // InspectorFieldCoding — how a schema row reads and writes the raw config (ADR 0027 §5: the form edits the raw
 // `[String: JSONValue]` and the engine judges it). UIKit-free.
 
+import DeviceKit
 import FlowEngine
 import Foundation
 
@@ -36,6 +37,49 @@ public enum InspectorFieldCoding {
             return [single]
         }
         return FieldValueCoding.deviceIDs(from: config["device_ids"])
+    }
+
+    /// The one device a step names, `nil` for none, several or "Any device".
+    public static func singleDevice(in config: [String: JSONValue], devices: [Device]) -> Device? {
+        let ids = deviceIDs(in: config)
+        guard ids.count == 1, ids[0] != DeviceEventConfig.anyDevice else { return nil }
+        return devices.first { $0.id.rawValue == ids[0] }
+    }
+
+    // MARK: - "Fires when" (D-92)
+
+    /// The sentence under the "Fires when" group with the device's real name and, for one reachable device,
+    /// where its reading is now ("It is below that now"); "any device" for Any device, "the device" while the
+    /// device is not loaded.
+    public static func conditionSummary(config: [String: JSONValue], device: Device?) -> String? {
+        let form = DeviceConditionForm(config: config, capabilityNames: device?.capabilityNames ?? [:])
+        let subject: DeviceConditionForm.Subject = if config["device_id"]?.stringValue == DeviceEventConfig.anyDevice {
+            .anyDevice
+        } else {
+            device.map { .device($0.name) } ?? .unnamed
+        }
+        return form.summary(subject: subject, now: CapabilityValueModel.liveValue(of: form.capability, on: device))
+    }
+
+    /// The edits that go with choosing `capability` in a Device Event: a stored condition that still fits the new
+    /// capability stays; one that does not goes back to "It changes" and its value is dropped, so a new
+    /// capability never opens on "does not fit" (the hand-off's recommendation). Unchanged capability: none.
+    public static func conditionEdits(choosing capability: JSONValue?, in config: [String: JSONValue])
+        -> [String: JSONValue?]
+    {
+        guard config["capability"] != capability else { return [:] }
+        var next = config
+        next["capability"] = capability
+        guard !DeviceConditionForm(config: next).selected.fits else { return [:] }
+        return ["condition": .string(DeviceEventConfig.Condition.changed.rawValue), "value": removal]
+    }
+
+    /// Whether the two number fields can show `value` whole: nothing yet, or a pair of numbers or empty sides.
+    /// Anything else (a template, typed text) keeps the text field, so nothing stored is hidden.
+    public static func isNumberPair(_ value: JSONValue?) -> Bool {
+        guard let value else { return true }
+        guard let pair = value.arrayValue, pair.count == 2 else { return false }
+        return pair.allSatisfy { $0.isNull || $0.doubleValue != nil }
     }
 
     // MARK: - Writing

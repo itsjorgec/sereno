@@ -20,6 +20,10 @@ once it has a first release.
 
 ### Changed — 2026-11-05
 
+- Device Action "Set to" (D-91, D-48): its own line; segments for on/off and two-way states, a slider with the
+  device's value now marked, a hue strip for colour, and a `{{ }}` button that switches to a template and back,
+  saying what it must produce and what it gives with the last event. "Fires when" is wired in (D-92): its own
+  choices, two number fields for a range, and one sentence with the device's name and its value now.
 - Settings › Advanced uses the word "Other" for characteristics with no standard capability (D-83, D-89): an unnamed one
   reads "Characteristic 1B1515F2" (first 8 characters of its id), replacing "Vendor characteristic …" and "Apple
   characteristic …"; the hint under Excluded capabilities says "Other characteristics".

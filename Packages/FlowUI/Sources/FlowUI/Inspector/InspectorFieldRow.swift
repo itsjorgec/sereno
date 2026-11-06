@@ -31,16 +31,33 @@ struct InspectorFieldRow: View {
         document.action(id: actionID)?.config ?? [:]
     }
 
-    /// Where the label sits (D-48): above the control for JSON, rules and every template; in the 96 pt column
-    /// for the plain single-line controls.
+    /// Where the label sits (D-48): above the control for JSON, rules, every template and the Device Action's
+    /// "Set to", which can become a template and always has its own line (D-91); in the 96 pt column for the
+    /// plain single-line controls.
     enum Layout: Equatable {
         case inline, stacked
 
         static func `for`(kind: FieldKind, multiline _: Bool) -> Layout {
             switch kind {
-            case .json, .rules, .template: .stacked
+            case .json, .rules, .template, .capabilityValue: .stacked
             default: .inline
             }
+        }
+    }
+
+    /// The Device Event controls that replace a plain row (D-92): "Fires when" as segments or a popup with how
+    /// often each choice fires, and "Range" as two number fields while what is stored is a pair (a template or
+    /// typed text from an older Flow keeps the text field, so nothing stored is hidden).
+    enum Wiring: Equatable {
+        case standard, conditionChoice, numberPair
+    }
+
+    nonisolated static func wiring(of field: FieldSchema, in config: [String: JSONValue]) -> Wiring {
+        switch (field.kind, field.coding) {
+        case (.select, .deviceCondition): .conditionChoice
+        case (.text, .numberPair):
+            InspectorFieldCoding.isNumberPair(InspectorFieldCoding.stored(field, in: config)) ? .numberPair : .standard
+        default: .standard
         }
     }
 
@@ -55,14 +72,7 @@ struct InspectorFieldRow: View {
             } else {
                 LabeledRow(field.label, message: message) { control }
             }
-            if let summary = summaryLine {
-                Text(summary)
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
-                    .accessibilityLabel("Summary: \(summary)")
-            }
+            summary
             if let deviceLine {
                 // D-87: the Device field's state line takes the help line's place, only when there is something to say.
                 DeviceStateLineView(line: deviceLine)
@@ -82,6 +92,10 @@ struct InspectorFieldRow: View {
     @ViewBuilder
     private var control: some View {
         switch field.kind {
+        case .text where Self.wiring(of: field, in: config) == .numberPair:
+            NumberPairControl(
+                label: field.label, unit: conditionForm.kind.unit, range: conditionForm.kind.range, value: valueBinding
+            )
         case .text:
             TextFieldControl(
                 field.label, text: textBinding, placeholder: field.placeholder ?? "",
@@ -105,6 +119,8 @@ struct InspectorFieldRow: View {
                     Chip("not recommended", style: .warning)
                 }
             }
+        case .select where Self.wiring(of: field, in: config) == .conditionChoice:
+            DeviceConditionChoiceControl(label: field.label, form: conditionForm, selection: textBinding)
         case let .select(options):
             SelectControl(field.label, options: options, selection: textBinding)
         case .json:
@@ -152,12 +168,18 @@ struct InspectorFieldRow: View {
         case .duration:
             DurationControl(field.label, text: durationBinding, placeholder: field.placeholder ?? "30s")
         case .capabilityValue:
-            CapabilityValueField(label: field.label, capability: capability, value: valueBinding) {
-                InspectorTemplateField(
-                    label: field.label, text: textBinding, context: environment.context,
-                    placeholder: field.placeholder, isInvalid: message != nil,
-                    controller: environment.controllers.controller(for: field.id)
-                )
+            LiveDeviceReading(feed: environment.deviceFeed, device: singleDevice) { device in
+                CapabilityValueField(
+                    label: field.label, capability: capability, value: valueBinding,
+                    now: CapabilityValueModel.liveValue(of: capability, on: device),
+                    samples: environment.context.samples
+                ) {
+                    InspectorTemplateField(
+                        label: field.label, text: textBinding, context: environment.context,
+                        placeholder: field.placeholder, isInvalid: message != nil,
+                        controller: environment.controllers.controller(for: field.id)
+                    )
+                }
             }
             .id(capability?.stringValue ?? "")
         }
@@ -194,27 +216,54 @@ struct InspectorFieldRow: View {
         return writable ? .action : .trigger
     }
 
+    /// The help line; "Set to" draws its own lines (help, or what a template must produce), because they follow
+    /// the `{{ }}` button's state.
     private var help: String? {
-        if field.kind == .capabilityValue {
-            let editor = CapabilityValueModel.editor(
-                for: capability,
-                value: InspectorFieldCoding.stored(field, in: config)
-            )
-            return CapabilityValueModel.help(for: editor) ?? field.help
-        }
-        return field.help
+        field.kind == .capabilityValue ? nil : field.help
     }
 
-    /// The computed line under the row (the schedule summary); an invalid schedule shows no summary because the
-    /// row already shows the engine's message.
-    private var summaryLine: String? {
+    /// The computed line under the row: the schedule summary (an invalid schedule shows none because the row
+    /// already shows the engine's message), or when a Device Event starts the Flow, with the device's name and
+    /// its reading now (D-92).
+    @ViewBuilder
+    private var summary: some View {
         switch field.summary {
         case .schedule:
-            guard case let .text(text)? = ScheduleSummary.make(config) else { return nil }
-            return text
+            if case let .text(text)? = ScheduleSummary.make(config) {
+                summaryText(text)
+            }
+        case .deviceCondition:
+            LiveDeviceReading(feed: environment.deviceFeed, device: singleDevice) { device in
+                if let text = InspectorFieldCoding.conditionSummary(config: config, device: device) {
+                    summaryText(text)
+                }
+            }
         case nil:
-            return nil
+            EmptyView()
         }
+    }
+
+    private func summaryText(_ text: String) -> some View {
+        Text(text)
+            .font(DesignTokens.Typography.subtitle)
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
+            .accessibilityLabel("Summary: \(text)")
+    }
+
+    /// The one device this step names, as loaded (`nil` for none, several or Any device).
+    private var singleDevice: Device? {
+        InspectorFieldCoding.singleDevice(in: config, devices: environment.devices)
+    }
+
+    /// The trigger's "Fires when" group for this config, with the device's own names for Other characteristics.
+    private var conditionForm: DeviceConditionForm {
+        DeviceConditionForm(config: config, capabilityNames: singleDevice?.capabilityNames ?? [:])
+    }
+
+    private var isDeviceEvent: Bool {
+        document.action(id: actionID)?.type == .deviceEvent
     }
 
     /// The capability chosen in this action's config (Device Action value control).
@@ -228,10 +277,17 @@ struct InspectorFieldRow: View {
         document.setConfig(actionID, field: field.key, edits)
     }
 
+    /// A capability chosen in a Device Event also resets a condition that no longer fits it (D-92).
     private var textBinding: Binding<String> {
         Binding(
             get: { InspectorFieldCoding.text(field, in: config) },
-            set: { write(InspectorFieldCoding.edits(forText: $0, field: field)) }
+            set: { text in
+                var edits = InspectorFieldCoding.edits(forText: text, field: field)
+                if field.kind == .capability, isDeviceEvent, let chosen = edits[field.key] {
+                    edits.merge(InspectorFieldCoding.conditionEdits(choosing: chosen, in: config)) { own, _ in own }
+                }
+                write(edits)
+            }
         )
     }
 
@@ -300,12 +356,37 @@ struct InspectorFieldRow: View {
                 let current = config["capability"]?.stringValue ?? ""
                 let resolved = !chosen.isEmpty || (AnyDeviceChoice.isAny(ids) && !environment.devices.isEmpty)
                 if resolved, !offered.contains(where: { $0.stringValue == current }) {
-                    edits["capability"] = .some(offered.first.map { .string($0.stringValue) } ?? InspectorFieldCoding
-                        .removal)
+                    let capability = offered.first.map { JSONValue.string($0.stringValue) }
+                    edits["capability"] = .some(capability)
+                    if isDeviceEvent {
+                        edits.merge(InspectorFieldCoding.conditionEdits(choosing: capability, in: config)) { own, _ in
+                            own
+                        }
+                    }
                 }
                 write(edits)
             }
         )
+    }
+}
+
+/// Hands `content` the step's device as it is now: from the live feed while this view is on screen (it watches
+/// the feed, so a reading reaches the "Set to" mark and the "Fires when" sentence without rebuilding the form),
+/// else as loaded. Only this view reads the feed, so a sensor reading redraws the line, not the form.
+struct LiveDeviceReading<Content: View>: View {
+    let feed: InspectorDeviceFeed?
+    let device: Device?
+    @ViewBuilder let content: (Device?) -> Content
+
+    var body: some View {
+        content(live)
+            .onAppear { feed?.watch() }
+            .onDisappear { feed?.unwatch() }
+    }
+
+    private var live: Device? {
+        guard let device else { return nil }
+        return feed?.devices.first { $0.id == device.id } ?? device
     }
 }
 

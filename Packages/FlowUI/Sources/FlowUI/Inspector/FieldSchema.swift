@@ -33,6 +33,9 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
     public enum Summary: Sendable, Hashable {
         /// The readable schedule ("Weekdays at 07:00", ``ScheduleSummary``).
         case schedule
+        /// When a Device Event starts the Flow, with the device's name and where its reading is now (D-92,
+        /// ``DeviceConditionForm/summary(subject:now:)``); it sits under the last row of the "Fires when" group.
+        case deviceCondition
     }
 
     /// The config key written (`url`, `rules`, …).
@@ -73,7 +76,7 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
     public var variant: String
     /// The accepted range of a `.number` field, from the typed config (`debounce_ms` ≥ 0); shown as a warning.
     public var range: NumberRange?
-    /// A computed line under the row (the schedule summary).
+    /// A computed line under the row (the schedule summary, the Device Event's "Fires when" sentence).
     public var summary: Summary?
     /// The config edits each select option makes, by option value, when choosing it writes more than this row's
     /// key (the "Fires when" choice also sets or clears `value`); empty for plain selects.
@@ -129,10 +132,11 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         self.optionEdits = optionEdits
     }
 
-    /// Whether the label stacks above the control (D-15): JSON, rules and multi-line templates.
+    /// Whether the label stacks above the control (D-15): JSON, rules and multi-line templates; and "Set to",
+    /// which always has its own line so nothing moves when it switches to a template (D-48, D-91).
     public var isStacked: Bool {
         switch kind {
-        case .json, .rules: true
+        case .json, .rules, .capabilityValue: true
         case .template: isMultiline
         default: false
         }
