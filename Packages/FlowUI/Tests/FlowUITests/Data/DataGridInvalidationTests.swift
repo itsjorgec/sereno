@@ -83,6 +83,14 @@
             #expect(extended.rows <= 2, "rows 494 and 493 join: \(extended)")
         }
 
+        @Test("a live reload that reads the same page redraws nothing")
+        func identicalReload() async throws {
+            let harness = try await harness()
+            defer { harness.close() }
+            let counts = await harness.count { await harness.model.reloadPage() }
+            #expect(counts.grids == 0 && counts.rows == 0 && counts.cells == 0, "\(counts)")
+        }
+
         @Test("a live reload with one new row at the top builds that row only")
         func newRowOnTop() async throws {
             let harness = try await harness()
@@ -94,6 +102,24 @@
             #expect(counts.grids <= 1, "\(counts)")
             #expect(counts.rows <= 2, "the new row (and at most one row sliding into the prefetch): \(counts)")
             #expect(harness.model.page?.rows.first?.id == 501)
+        }
+
+        @Test("new device-log stats redraw the table's breadcrumb and footer, not the grid")
+        func statsReloadInTableView() async throws {
+            let harness = try await harness(inTableView: true)
+            defer { harness.close() }
+            #expect(DataGridHarness.Counts.now.rows > 0, "the table view drew the grid")
+            let counts = await harness.count {
+                harness.model.deviceLogStats = DeviceLogStats(
+                    rows: 38001,
+                    bytes: 1_000_000,
+                    oldest: nil,
+                    newest: Date()
+                )
+            }
+            #expect(counts.grids == 0 && counts.rows == 0, "\(counts)")
+            let reload = await harness.count { await harness.model.reloadPage() }
+            #expect(reload.grids == 0 && reload.rows == 0, "an unchanged page inside the table view: \(reload)")
         }
     }
 #endif

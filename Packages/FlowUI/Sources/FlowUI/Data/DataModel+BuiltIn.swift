@@ -16,11 +16,18 @@ extension DataModel {
     static let fallbackPollInterval: Duration = .seconds(5)
 
     /// Reloads the built-in row's stats (through the runtime when there is one, else the injected repository).
+    /// An unchanged answer is not written back, so a flush or poll that found nothing new redraws nothing.
     func reloadDeviceLogStats() async {
+        let stats: DeviceLogStats?
         if let runtime {
-            deviceLogStats = try? await runtime.deviceLogStats()
+            stats = try? await runtime.deviceLogStats()
         } else if let deviceLog {
-            deviceLogStats = try? await deviceLog.stats()
+            stats = try? await deviceLog.stats()
+        } else {
+            return
+        }
+        if stats != deviceLogStats {
+            deviceLogStats = stats
         }
     }
 
