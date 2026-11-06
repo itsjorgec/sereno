@@ -689,9 +689,18 @@ the primary "Add <noun>" button.
   write; toolbar with Filter chips (`column · operator · value`, operators per column type), quick search across
   columns, Columns popover (show/hide, reorder, pin id), Density (Compact/Comfortable), Query toggle, Export
   (CSV/JSON, filtered or all). Grid: sticky header, click to sort and ⇧-click for secondary sort with order
-  badges, resizable columns, frozen `id`, monospace for id/timestamps/JSON, JSON cells collapsed to one line
+  numbers, resizable columns, frozen `id`, JSON cells collapsed to one line
   with in-place expand and Copy JSON, multi-row selection with ⌘C as CSV, ↩ opens a row-detail sheet, Delete
   rows… behind a confirm sheet; footer with range, filtered count, page size (25/50/100/500) and paging.
+  The Data grid and the dashboard table panel draw the system table's look (D-102, tokens `Metrics.TableLook`): a
+  40 pt header with no fill and no rule, titles in 11 pt semibold accent with a 9 pt chevron after the sorted
+  column's title (a secondary key's order number and the type tag in tertiary); 28 pt rows (Comfortable 36) of
+  body text, first column primary, others secondary, NULL tertiary; tabular digits for id, numbers and
+  timestamps, monospace only for JSON (12 pt); 1 pt `border` separators starting under the first column's text
+  (34 pt in), no column lines, no hover fill; selection is an accent fill with rounded ends from 16 pt in, text
+  on accent. A query result and a table panel sort on a header click in memory (one key; ascending, then
+  descending; numbers numerically, text case-insensitively, NULL last; `DataGridResultSort`); a table page sorts
+  in SQL and takes ⇧-click secondary keys.
   *Query mode*: a monospace SQL editor (read-only `SELECT` against `user_*` tables, ⌘↩ runs) whose results fill
   the same grid; errors inline. Schema-aware autocomplete uses the same popover and keys as the `{{` reference
   autocomplete (§8): after `FROM` it offers tables, after `SELECT` / `WHERE` / `ORDER BY` / a comma it offers
@@ -890,7 +899,8 @@ visualization. Footer: `fs.sm` `textSecondary`, "Updated 12 s ago · 240 rows", 
 | Deadline | "Took longer than 2 s" |
 
 The table visualization is a read-only grid of `DataGridHeaderCell` and `DataGridCell`. `DataGrid` is not reused
-because it is bound to the Data tab's `DataModel` (ADR 0031 §4 note).
+because it is bound to the Data tab's `DataModel` (ADR 0031 §4 note). It draws the system table's look through
+`DataGridCellChrome` (§10, D-102) and sorts its shown rows on a header click (`DataGridResultSort`), one key.
 
 ### 14.6 Editor sheet (D-66)
 

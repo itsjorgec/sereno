@@ -838,6 +838,21 @@ the running Catalyst app yet.
 - The device page's capability help lines say a Flow can set or start on these but not that it can read them (Get
   state); `DevicePageSectionKind.help` still carries the pre-0033 comment.
 
+**Tables (2026-11-06, D-102).**
+
+- BUILT and merged: Credentials, the Data overview and the Dashboards list are system tables like Devices; the Data
+  grid and the table panel draw the same look; query results and table panels sort on a header click in memory
+  (`DataGridResultSort`).
+- OWED, on-app comparison: the grid's values were measured from an older screenshot (selection colour and shape,
+  header height, chevron, the table panel in small cards, and whether a row opens on one click or two).
+- Behaviour changes for the owner to confirm: rows in Credentials, the Data overview and the Dashboards list now open
+  with the Devices gesture; the Data overview's Rows, Size, Last write, Retention and Created now sort ascending on
+  the first click (they started descending); the hover highlight is gone from those lists; the Data overview's
+  "Written by" is no longer monospaced; ids and timestamps in the grid are no longer monospaced.
+- Follow-up: `DataMetrics.headerHeight` and `DataDensity.verticalPadding` are still used by the CSV import preview
+  (`Data/DataCSVSheetParts.swift`, `Data/DataSheets.swift`), which keeps the old look; move it to `TableLook`. The
+  device page's capability table and the Runs drawer lists were not part of this.
+
 **UI pass follow-ups (2026-11-05).**
 
 - Verified on the running app (build of `cf9c1ac`): one Esc closes the command palette; one Esc clears the sidebar
