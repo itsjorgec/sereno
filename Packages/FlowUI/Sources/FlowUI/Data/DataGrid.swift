@@ -19,6 +19,12 @@
 // and the hovered row live in `DataGridLiveState`, read only by the frozen cells and the two rows a hover moves
 // between. Nothing that changes per frame may be read in this view's body.
 //
+// Header menus (D-106): each header cell carries a `TableHeaderMenuButton` in its trailing slot (`DataGridHeaderMenu`),
+// shown while the pointer is over the header (`DataGridHeaderHover`, one flag per column), while its menu is open and
+// while the column is filtered. The rest of the header still sorts on a click. The menu itself is drawn by the table
+// view's `tableHeaderMenuHost`, outside this scroll view; which menu is open is read only by the header buttons and
+// the host, never by the grid or its rows. In query mode the menu only sorts the result (a result has no filters).
+//
 // The scroll view pins its content top-leading (UI pass 2026-11-04): a plain `ScrollView` centred a page shorter
 // than the pane, leaving a blank band above the header. It is rebuilt per table and per mode, so a new table never
 // opens at the previous one's scroll offset with columns already slid under the frozen `id`.
@@ -33,14 +39,20 @@ struct DataGrid: View {
     /// redraws the frozen cells or the two rows involved, never the whole grid.
     @State private var scroll: DataGridScrollX
     @State private var hover: DataGridHover
+    /// The header cell under the pointer; read only by the header menu buttons.
+    @State private var headerHover: DataGridHeaderHover
     /// The query result's header sort; kept across runs while its column is in the result.
     @State private var resultSort: ResultSort?
 
-    /// `scroll` and `hover` are injectable for the invalidation tests; the app passes neither.
-    init(model: DataModel, scroll: DataGridScrollX = DataGridScrollX(), hover: DataGridHover = DataGridHover()) {
+    /// `scroll`, `hover` and `headerHover` are injectable for the invalidation tests; the app passes none.
+    init(
+        model: DataModel, scroll: DataGridScrollX = DataGridScrollX(), hover: DataGridHover = DataGridHover(),
+        headerHover: DataGridHeaderHover = DataGridHeaderHover()
+    ) {
         self.model = model
         _scroll = State(initialValue: scroll)
         _hover = State(initialValue: hover)
+        _headerHover = State(initialValue: headerHover)
     }
 
     var body: some View {
@@ -100,6 +112,23 @@ struct DataGrid: View {
         model.isQueryMode ? resultSort?.badge(for: column.name) : model.grid.badge(for: column.name)
     }
 
+    /// The header menu's sort rows for `column`: none for JSON (the menu filters by key only).
+    private func headerSort(for column: GridColumn) -> TableHeaderSort? {
+        guard column.type != .json else { return nil }
+        guard model.isQueryMode else { return model.grid.headerSort(for: column.name) }
+        guard let resultSort, resultSort.column == column.name else { return TableHeaderSort.none }
+        return resultSort.ascending ? .ascending : .descending
+    }
+
+    /// A header menu's sort row: a page sorts in SQL by that column alone, a result in memory.
+    private func menuSort(_ column: GridColumn, ascending: Bool) {
+        if model.isQueryMode {
+            resultSort = ResultSort(column: column.name, ascending: ascending)
+        } else {
+            Task { await model.sort(by: column.name, ascending: ascending) }
+        }
+    }
+
     // MARK: Header
 
     private func header(_ content: GridContent, layout: [DataGridColumnLayout]) -> some View {
@@ -113,6 +142,12 @@ struct DataGrid: View {
                     width: column.width,
                     badge: badge(for: column.column),
                     allowsSecondarySort: !model.isQueryMode,
+                    accessory: DataGridHeaderMenu(
+                        column: column.column, model: model, flag: headerHover.flag(column.column.name),
+                        sort: headerSort(for: column.column),
+                        onSort: { menuSort(column.column, ascending: $0) }
+                    ),
+                    onHover: { [headerHover] in headerHover.pointer($0, over: column.column.name) },
                     onSort: { additive in sort(column.column, additive: additive) },
                     onResize: { model.grid.resize(column.column.name, to: $0) },
                     onResetWidth: { model.grid.widths[column.column.name] = nil }
@@ -189,6 +224,10 @@ struct DataGridHeaderCell: View {
     let badge: SortBadge?
     /// ⇧-click adds a secondary key (a table page); a result grid sorts by one key.
     var allowsSecondarySort = true
+    /// The header menu button at the trailing edge (D-106); `nil` draws none (the table panel).
+    var accessory: DataGridHeaderMenu?
+    /// The pointer entered or left the cell (the menu button shows while it is over it).
+    var onHover: (Bool) -> Void = { _ in }
     var onSort: (Bool) -> Void
     var onResize: (CGFloat) -> Void
     var onResetWidth: () -> Void
@@ -199,6 +238,24 @@ struct DataGridHeaderCell: View {
     private typealias Look = DesignTokens.Metrics.TableLook
 
     var body: some View {
+        HStack(spacing: DesignTokens.Spacing.sp1) {
+            sortArea
+            if let accessory {
+                accessory
+            }
+        }
+        .padding(.leading, DesignTokens.Spacing.sp2 + Look.headerTitleOffset)
+        .padding(.trailing, DesignTokens.Spacing.sp2)
+        .frame(width: width, height: Look.headerHeight)
+        .background(DesignTokens.Colors.surface)
+        .onHover(perform: onHover)
+        .tableHeaderColumnAnchor()
+        .overlay(alignment: .trailing) { grip }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Everything but the menu button: a click here sorts (the button takes its own clicks).
+    private var sortArea: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
             if column.isNumeric {
                 typeTag
@@ -210,13 +267,9 @@ struct DataGridHeaderCell: View {
                 typeTag
             }
         }
-        .padding(.leading, DesignTokens.Spacing.sp2 + Look.headerTitleOffset)
-        .padding(.trailing, DesignTokens.Spacing.sp2)
-        .frame(width: width, height: Look.headerHeight)
-        .background(DesignTokens.Colors.surface)
+        .frame(maxHeight: .infinity)
         .contentShape(Rectangle())
         .onClick { onSort(allowsSecondarySort && $0.shift) }
-        .overlay(alignment: .trailing) { grip }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(column.name)
         .accessibilityValue(badge.map { $0.ascending ? "sorted ascending" : "sorted descending" } ?? "")
@@ -272,6 +325,30 @@ struct DataGridHeaderCell: View {
             )
             .onTapGesture(count: 2, perform: onResetWidth)
             .accessibilityLabel("Resize \(column.name)")
+    }
+}
+
+/// A Data grid column's header menu button (D-106): reads its own hover flag, so a hover redraws only the buttons of
+/// the two headers involved.
+struct DataGridHeaderMenu: View {
+    let column: GridColumn
+    let model: DataModel
+    let flag: DataGridHotFlag
+    let sort: TableHeaderSort?
+    let onSort: (Bool) -> Void
+
+    var body: some View {
+        let name = column.name
+        TableHeaderMenuButton(
+            column: TableFilterColumn(column),
+            isHeaderHovered: flag.isHot,
+            sort: sort,
+            filters: model.isQueryMode ? [] : model.grid.filters,
+            values: { [model] in await model.valueList($0) },
+            onSort: onSort,
+            onApply: { [model] filters in Task { await model.replaceFilters(on: name, with: filters) } },
+            canFilter: !model.isQueryMode
+        )
     }
 }
 
