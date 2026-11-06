@@ -35,6 +35,8 @@ once it has a first release.
 
 - A Device Event trigger on a button fires on every press, including a repeat of the same press; "Only if changed"
   and the `changed` condition no longer drop it (ADR 0025 §3).
+- A button press missed while the app slept or a trigger was stopped no longer fires late when Sereno catches up after
+  a wake or reconnect (ADR 0025 §3).
 - Devices capability chips never truncate: as many full chips as fit, then "+N"; hover shows all (D-79). The column
   widths are `DesignTokens.Metrics` tokens.
 - One Esc cancels the Add table, Rename table, Add dashboard and credential sheets from any field, including the

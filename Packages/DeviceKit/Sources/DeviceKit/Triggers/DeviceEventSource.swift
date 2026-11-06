@@ -20,7 +20,8 @@ import Foundation
 /// clock; later changes in the window replace its value; when it closes, the condition is checked once from
 /// the value before the window to the last value in it, and at most one fire is emitted.
 /// **Reconcile** (ADR 0025 §2): after a reconnect or wake the app calls ``reconcile()``, which compares the
-/// hub's current state with the last-seen map and processes a synthetic change for every difference.
+/// hub's current state with the last-seen map and processes a synthetic change for every difference. An event-like
+/// capability (`button`) is only recorded, never fired: a press missed while stopped is not a press now.
 public actor DeviceEventSource {
     private struct Key: Hashable {
         let device: DeviceID
@@ -133,8 +134,8 @@ public actor DeviceEventSource {
 
     /// Compares, for every registered device and capability, the hub's current value with the last-seen one
     /// and processes a change for each difference, stamped with the clock's time (ADR 0025 §2, PRD §7.1 T1
-    /// "missed transitions during reconnect are reconciled by state diff"). A value never seen before is
-    /// recorded without firing.
+    /// "missed transitions during reconnect are reconciled by state diff"). A value never seen before, and any
+    /// value of an event-like capability (`button`), is recorded without firing.
     public func reconcile() async {
         let now = await clock.now
         let devices = await hub.devices()
@@ -145,7 +146,9 @@ public actor DeviceEventSource {
         }
         for key in ordered {
             guard let current = byID[key.device]?.value(of: key.capability) else { continue }
-            guard let last = lastSeen[key] else {
+            // A press (event-like capability) has no state to reconcile: a cached press that differs from the
+            // last one seen was missed, not happening now, so it is recorded as last seen and never fired.
+            guard let last = lastSeen[key], key.capability.valueKind != .event else {
                 lastSeen[key] = current
                 continue
             }
