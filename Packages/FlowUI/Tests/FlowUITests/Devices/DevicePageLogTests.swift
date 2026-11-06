@@ -18,6 +18,8 @@ actor FakeDeviceLog {
     private(set) var reads: [DeviceID] = []
     private(set) var loggedReads: [DeviceID] = []
     private(set) var writes: [(String, Bool)] = []
+    private var holdsWrites = false
+    private var writeGates: [CheckedContinuation<Void, Never>] = []
 
     init(recording: DeviceLogRecording?) {
         self.recording = recording
@@ -29,6 +31,30 @@ actor FakeDeviceLog {
 
     func setFails(_ fails: Bool) {
         self.fails = fails
+    }
+
+    /// From now on every settings write waits until `openWrite()`.
+    func holdWrites() {
+        holdsWrites = true
+    }
+
+    var heldWrites: Int {
+        writeGates.count
+    }
+
+    func openWrite() {
+        if !writeGates.isEmpty {
+            writeGates.removeFirst().resume()
+        }
+    }
+
+    /// A settings write as the database does it: a cancelled task's write does not commit.
+    func gatedSetExcluded(_ capability: Capability, _ excluded: Bool) async throws {
+        if holdsWrites {
+            await withCheckedContinuation { writeGates.append($0) }
+        }
+        try Task.checkCancellation()
+        setExcluded(capability, excluded)
     }
 
     func lastChanges(_ id: DeviceID) throws -> DeviceLastChanges? {
@@ -59,7 +85,7 @@ actor FakeDeviceLog {
             recording: { await self.recording },
             lastChanges: { try await self.lastChanges($0) },
             loggedCapabilities: { await self.logged($0) },
-            setExcluded: { await self.setExcluded($0, $1) }
+            setExcluded: { try await self.gatedSetExcluded($0, $1) }
         )
     }
 }
@@ -193,6 +219,42 @@ struct DevicePageLogTests {
         #expect(await log.writes.last?.1 == false)
         #expect(model.changedText(of: .brightness, on: lamp.id) == "Changed 2 min ago")
         #expect(!model.logMenuState(of: .brightness, on: lamp.id).isExcluded)
+    }
+
+    @Test func recordingAgainSurvivesAPageRefresh() async {
+        // Review 2026-11-05: "Record again" ran as the page's log read, so a refresh cancelled it before it committed.
+        let log = await standardLog()
+        await log.holdWrites()
+        let model = await model(log)
+        await openLamp(model)
+        let reads = await log.reads.count
+        model.toggleLogExclusion(.colorTemperature)
+        await until("the write is held") { await log.heldWrites == 1 }
+        model.refreshPageLog()
+        await log.openWrite()
+        await model.pageLogLoaded()
+        #expect(model.notice == nil)
+        #expect(await log.writes.map { "\($0.0) \($0.1)" } == ["color_temperature false"])
+        #expect(!model.logMenuState(of: .colorTemperature, on: lamp.id).isExcluded)
+        #expect(model.changedText(of: .colorTemperature, on: lamp.id) == "No change recorded")
+        #expect(await log.reads.count > reads + 1, "the page re-read the log after the write")
+    }
+
+    @Test func recordingAgainSurvivesLeavingTheSection() async {
+        let log = await standardLog()
+        await log.holdWrites()
+        let model = await model(log)
+        await openLamp(model)
+        model.toggleLogExclusion(.colorTemperature)
+        await until("the write is held") { await log.heldWrites == 1 }
+        model.stop()
+        let reads = await log.reads.count
+        await log.openWrite()
+        await model.pageLogLoaded()
+        #expect(model.notice == nil)
+        #expect(await log.writes.map { "\($0.0) \($0.1)" } == ["color_temperature false"])
+        #expect(!model.logMenuState(of: .colorTemperature, on: lamp.id).isExcluded)
+        #expect(await log.reads.count == reads, "no read after the section was left")
     }
 
     @Test func cancelLeavesTheSettingAlone() async {
