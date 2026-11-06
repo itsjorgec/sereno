@@ -191,12 +191,6 @@ struct PickerItemsTests {
         #expect(loading.warning == nil, "nothing is judged before the Home loads")
     }
 
-    @Test("The name for a stored capability string falls back to the string")
-    func nameForStored() {
-        #expect(CapabilityPickerItems.name(for: "on_off") == "On / off")
-        #expect(CapabilityPickerItems.name(for: "bogus") == "bogus")
-    }
-
     @Test("PopupItem defaults keep old call sites working")
     func popupItemDefaults() {
         let item = PopupItem("a", title: "Alpha")

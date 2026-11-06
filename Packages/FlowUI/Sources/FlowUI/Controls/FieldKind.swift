@@ -19,7 +19,8 @@ public enum FieldKind: Sendable, Hashable {
     case json
     /// device → a searchable picker grouped by room that shows reachability (`DevicePickerControl`).
     case device
-    /// capability → a popup filtered by the chosen device(s) (`CapabilityPickerControl`).
+    /// capability → a list of the chosen device(s)' capabilities with live values, the "Now" line under it
+    /// (`CapabilityPickerControl`, D-89, D-90).
     case capability
     /// flow → a picker over Flows (`FlowPickerControl`).
     case flow

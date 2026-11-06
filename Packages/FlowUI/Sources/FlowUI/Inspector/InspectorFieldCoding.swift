@@ -61,19 +61,6 @@ public enum InspectorFieldCoding {
         return form.summary(subject: subject, now: CapabilityValueModel.liveValue(of: form.capability, on: device))
     }
 
-    /// The edits that go with choosing `capability` in a Device Event: a stored condition that still fits the new
-    /// capability stays; one that does not goes back to "It changes" and its value is dropped, so a new
-    /// capability never opens on "does not fit" (the hand-off's recommendation). Unchanged capability: none.
-    public static func conditionEdits(choosing capability: JSONValue?, in config: [String: JSONValue])
-        -> [String: JSONValue?]
-    {
-        guard config["capability"] != capability else { return [:] }
-        var next = config
-        next["capability"] = capability
-        guard !DeviceConditionForm(config: next).selected.fits else { return [:] }
-        return ["condition": .string(DeviceEventConfig.Condition.changed.rawValue), "value": removal]
-    }
-
     /// Whether the two number fields can show `value` whole: nothing yet, or a pair of numbers or empty sides.
     /// Anything else (a template, typed text) keeps the text field, so nothing stored is hidden.
     public static func isNumberPair(_ value: JSONValue?) -> Bool {

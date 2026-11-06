@@ -6,30 +6,12 @@
 // long. The footer gives the highlighted row's identifier and kind of value, and when the chosen capability last
 // changed. Keyboard per `CapabilityListKeys`; one ⎋ closes. Read-only: nothing here writes to a device.
 //
-// `CapabilityNowLineView` is the "Now" line under the closed field (D-90). Both get the inspector's devices, live feeds
-// and the capability-change edit through `CapabilityFieldContext` in the environment (set by `ActionInspector`).
+// `CapabilityNowLineView` is the "Now" line under the closed field (D-90). Both get the inspector's devices and live
+// feeds through the `CapabilityFieldContext` the inspector row passes to `CapabilityPickerControl`.
 
 import DeviceKit
 import FlowEngine
 import SwiftUI
-
-/// What the inspector tells the Capability field beyond its options: the Home, the stored device selection, the
-/// step's mode, the live feeds and how a choice is written (with the trigger's condition reset, D-92).
-struct CapabilityFieldContext: Sendable {
-    var devices: [Device]
-    /// The stored device ids of the action (`device_id` / `device_ids`).
-    var selection: [String]
-    var mode: DevicePickerMode
-    var deviceFeed: InspectorDeviceFeed?
-    var nowFeed: InspectorNowFeed?
-    /// Writes a chosen capability in one edit; `nil` writes through the field's binding.
-    var choose: (@MainActor @Sendable (String) -> Void)?
-}
-
-extension EnvironmentValues {
-    /// The open action's capability context; `nil` outside the inspector (the field then lists its options plainly).
-    @Entry var capabilityFieldContext: CapabilityFieldContext?
-}
 
 struct CapabilityPickerPopover: View {
     let selection: String
@@ -97,13 +79,17 @@ struct CapabilityPickerPopover: View {
         .submitAction(nil)
         .focusable(!listing.showsSearch)
         .focused($listFocused)
-        .onKeyPress(.upArrow) { move(-1, listing) }
-        .onKeyPress(.downArrow) { move(1, listing) }
+        // With the search field shown it takes ↑ ↓ ↩ ⎋ itself (`EscapeAwareTextField`); the list's own keys only
+        // act without it, so one press is never handled twice.
+        .onKeyPress(.upArrow) { listing.showsSearch ? .ignored : move(-1, listing) }
+        .onKeyPress(.downArrow) { listing.showsSearch ? .ignored : move(1, listing) }
         .onKeyPress(.return) {
+            guard !listing.showsSearch else { return .ignored }
             submit(listing)
             return .handled
         }
         .onKeyPress(.escape) {
+            guard !listing.showsSearch else { return .ignored }
             dismiss()
             return .handled
         }

@@ -145,13 +145,6 @@ public extension DesignTokens {
         public static let toolbarHeight: CGFloat = 44
         /// The search field's width in every section list-page header (D-78).
         public static let sectionSearchWidth: CGFloat = 200
-        /// Devices table Capabilities column minimum width (D-79): fits two typical chips ("On / off",
-        /// "Brightness") and "+N".
-        public static let capabilityColumnMinWidth: CGFloat = 200
-        /// Devices table Capabilities column ideal width (D-79).
-        public static let capabilityColumnIdealWidth: CGFloat = 300
-        /// Devices table Capabilities column maximum width (D-79).
-        public static let capabilityColumnMaxWidth: CGFloat = 480
         /// The colour swatch that stands for a Color reading in the Devices table (D-80).
         public static let readingSwatchSize: CGFloat = 12
         /// Below this table width the Devices table drops its Type column and the "N unreachable" chip shortens to

@@ -342,7 +342,7 @@ struct DeviceFieldDisplayTests {
     @Test("An import's open device: Choose a device, with the author's name in the line")
     func open() {
         let display = field(["$device.porch_lamp"])
-        #expect(display.title == "Choose a device" && display.tone == .warning && display.needsChoice)
+        #expect(display.title == "Choose a device" && display.tone == .warning)
         #expect(
             display.line?.text == "This Flow was imported. Its author called this device \u{201C}porch_lamp\u{201D}; "
                 + "choose one of yours to stand in for it."

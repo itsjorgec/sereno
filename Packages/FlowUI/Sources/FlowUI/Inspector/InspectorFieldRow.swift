@@ -15,8 +15,12 @@ struct InspectorFormEnvironment {
     var controllers: TemplateControllers
     var onNewCredential: () -> Void
     var copyText: @MainActor (String) -> Void
-    /// Live device values for an open device picker (`InspectorData.feed`); `nil` shows the values of `devices`.
+    /// Live device values for an open device or capability picker (`InspectorData.feed`); `nil` shows the values
+    /// of `devices`.
     var deviceFeed: InspectorDeviceFeed?
+    /// The chosen capability's live value (`InspectorData.nowFeed`): the "Now" line, the "Set to" mark and the
+    /// "Fires when" sentence; `nil` shows the values of `devices`.
+    var nowFeed: InspectorNowFeed?
     /// The last name of each device that left the Home, by stored id (`InspectorData.knownNames`, D-94).
     var lastKnownDeviceNames: [String: String] = [:]
 }
@@ -77,6 +81,16 @@ struct InspectorFieldRow: View {
                 // D-87: the Device field's state line takes the help line's place, only when there is something to say.
                 DeviceStateLineView(line: deviceLine)
                     .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
+            } else if field.kind == .capability {
+                // D-90: the Capability field's warning or "Now" line sits where the Device field's state line does.
+                CapabilityStateLine(
+                    display: CapabilityFieldDisplay.make(
+                        selection: textBinding.wrappedValue, offered: capabilityOptions, context: capabilityContext
+                    ),
+                    nowKey: capabilityContext.nowKey(selection: textBinding.wrappedValue),
+                    feed: environment.nowFeed
+                )
+                .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
             } else if let help {
                 Text(help)
                     .font(DesignTokens.Typography.subtitle)
@@ -143,12 +157,8 @@ struct InspectorFieldRow: View {
             )
         case .capability:
             CapabilityPickerControl(
-                field.label,
-                capabilities: AnyDeviceChoice.capabilityOptions(
-                    selection: InspectorFieldCoding.deviceIDs(in: config), devices: environment.devices,
-                    writableOnly: field.writableOnly
-                ),
-                selection: textBinding
+                field.label, capabilities: capabilityOptions, selection: textBinding, context: capabilityContext,
+                showsStateLine: false
             )
         case .flow:
             FlowPickerControl(field.label, flows: environment.flows, selection: textBinding)
@@ -168,7 +178,7 @@ struct InspectorFieldRow: View {
         case .duration:
             DurationControl(field.label, text: durationBinding, placeholder: field.placeholder ?? "30s")
         case .capabilityValue:
-            LiveDeviceReading(feed: environment.deviceFeed, device: singleDevice) { device in
+            LiveCapabilityReading(feed: environment.nowFeed, device: singleDevice, capability: capability) { device in
                 CapabilityValueField(
                     label: field.label, capability: capability, value: valueBinding,
                     now: CapabilityValueModel.liveValue(of: capability, on: device),
@@ -211,8 +221,7 @@ struct InspectorFieldRow: View {
     /// The device picker's mode: a step whose capability must be writable (Device Action) dims the devices with
     /// nothing to set (D-88).
     private var devicePickerMode: DevicePickerMode {
-        let type = document.action(id: actionID)?.type ?? .deviceEvent
-        let writable = ActionSchemas.fields(for: type).first { $0.kind == .capability }?.writableOnly ?? false
+        let writable = ActionSchemas.fields(for: actionType).first { $0.kind == .capability }?.writableOnly ?? false
         return writable ? .action : .trigger
     }
 
@@ -233,7 +242,7 @@ struct InspectorFieldRow: View {
                 summaryText(text)
             }
         case .deviceCondition:
-            LiveDeviceReading(feed: environment.deviceFeed, device: singleDevice) { device in
+            LiveCapabilityReading(feed: environment.nowFeed, device: singleDevice, capability: capability) { device in
                 if let text = InspectorFieldCoding.conditionSummary(config: config, device: device) {
                     summaryText(text)
                 }
@@ -262,8 +271,24 @@ struct InspectorFieldRow: View {
         DeviceConditionForm(config: config, capabilityNames: singleDevice?.capabilityNames ?? [:])
     }
 
-    private var isDeviceEvent: Bool {
-        document.action(id: actionID)?.type == .deviceEvent
+    private var actionType: ActionType {
+        document.action(id: actionID)?.type ?? .deviceEvent
+    }
+
+    /// The Capability field's options for the chosen device(s) (Controls only where the step sets a value).
+    private var capabilityOptions: [Capability] {
+        AnyDeviceChoice.capabilityOptions(
+            selection: InspectorFieldCoding.deviceIDs(in: config), devices: environment.devices,
+            writableOnly: field.writableOnly
+        )
+    }
+
+    /// What the Capability field and its line need beyond the options (D-89, D-90).
+    private var capabilityContext: CapabilityFieldContext {
+        CapabilityFieldContext(
+            devices: environment.devices, selection: InspectorFieldCoding.deviceIDs(in: config),
+            mode: devicePickerMode, deviceFeed: environment.deviceFeed, nowFeed: environment.nowFeed
+        )
     }
 
     /// The capability chosen in this action's config (Device Action value control).
@@ -277,16 +302,20 @@ struct InspectorFieldRow: View {
         document.setConfig(actionID, field: field.key, edits)
     }
 
-    /// A capability chosen in a Device Event also resets a condition that no longer fits it (D-92).
+    /// A capability chosen in a Device Event also resets a condition that no longer fits it, in the same edit
+    /// (``CapabilityChoice``, D-92).
     private var textBinding: Binding<String> {
         Binding(
             get: { InspectorFieldCoding.text(field, in: config) },
             set: { text in
-                var edits = InspectorFieldCoding.edits(forText: text, field: field)
-                if field.kind == .capability, isDeviceEvent, let chosen = edits[field.key] {
-                    edits.merge(InspectorFieldCoding.conditionEdits(choosing: chosen, in: config)) { own, _ in own }
+                if field.kind == .capability {
+                    write(CapabilityChoice.edits(
+                        choosing: text, in: config, type: actionType,
+                        capabilityNames: singleDevice?.capabilityNames ?? [:]
+                    ))
+                } else {
+                    write(InspectorFieldCoding.edits(forText: text, field: field))
                 }
-                write(edits)
             }
         )
     }
@@ -340,53 +369,42 @@ struct InspectorFieldRow: View {
         )
     }
 
-    /// A device choice also resets a capability the new devices do not offer (mockup 02 `device` pick).
+    /// A device choice also picks a capability the new devices offer when they lack the stored one, with the
+    /// trigger's condition rule, in the same edit (``CapabilityChoice``, mockup 02 `device` pick).
     private var deviceBinding: Binding<[String]> {
         Binding(
             get: { InspectorFieldCoding.deviceIDs(in: config) },
             set: { ids in
-                var edits = InspectorFieldCoding.edits(forDevices: ids, field: field)
-                let chosen = environment.devices.filter { ids.contains($0.id.rawValue) }
-                let capabilityField = ActionSchemas.fields(for: document.action(id: actionID)?.type ?? .deviceEvent)
-                    .first { $0.kind == .capability }
-                let offered = AnyDeviceChoice.capabilityOptions(
-                    selection: ids, devices: environment.devices,
-                    writableOnly: capabilityField?.writableOnly ?? false
-                )
-                let current = config["capability"]?.stringValue ?? ""
-                let resolved = !chosen.isEmpty || (AnyDeviceChoice.isAny(ids) && !environment.devices.isEmpty)
-                if resolved, !offered.contains(where: { $0.stringValue == current }) {
-                    let capability = offered.first.map { JSONValue.string($0.stringValue) }
-                    edits["capability"] = .some(capability)
-                    if isDeviceEvent {
-                        edits.merge(InspectorFieldCoding.conditionEdits(choosing: capability, in: config)) { own, _ in
-                            own
-                        }
-                    }
-                }
-                write(edits)
+                write(CapabilityChoice.edits(
+                    choosingDevices: ids, field: field, in: config, type: actionType, devices: environment.devices
+                ))
             }
         )
     }
 }
 
-/// Hands `content` the step's device as it is now: from the live feed while this view is on screen (it watches
-/// the feed, so a reading reaches the "Set to" mark and the "Fires when" sentence without rebuilding the form),
-/// else as loaded. Only this view reads the feed, so a sensor reading redraws the line, not the form.
-struct LiveDeviceReading<Content: View>: View {
-    let feed: InspectorDeviceFeed?
+/// Hands `content` the step's one device with the chosen capability's reading as it is now: it follows that
+/// (device, capability) through the "Now" feed while it is on screen, the key the Capability field's "Now" line
+/// watches too, so the "Set to" mark and the "Fires when" sentence move with a reading without the device list
+/// being republished or the form rebuilt. A reading of any other device or capability costs nothing here.
+struct LiveCapabilityReading<Content: View>: View {
+    let feed: InspectorNowFeed?
     let device: Device?
+    let capability: Capability?
     @ViewBuilder let content: (Device?) -> Content
 
-    var body: some View {
-        content(live)
-            .onAppear { feed?.watch() }
-            .onDisappear { feed?.unwatch() }
+    private var key: CapabilityNowKey? {
+        InspectorNowFeed.key(device: device, capability: capability)
     }
 
-    private var live: Device? {
-        guard let device else { return nil }
-        return feed?.devices.first { $0.id == device.id } ?? device
+    var body: some View {
+        content(feed?.reading(capability, on: device) ?? device)
+            .onAppear { key.map { feed?.watch($0) } }
+            .onDisappear { key.map { feed?.unwatch($0) } }
+            .onChange(of: key) { old, new in
+                old.map { feed?.unwatch($0) }
+                new.map { feed?.watch($0) }
+            }
     }
 }
 

@@ -21,8 +21,8 @@ typealias DeviceLastChangesSource = @Sendable ([DeviceID]) async -> [DeviceID: D
 /// only what the form shows. `devices` changes on a rename, a room or type change, reachability, an added or
 /// removed device, coalesced over ``coalesce``; a state change (a sensor reading) never touches it, so it never
 /// rebuilds the inspector. Live readings go to ``feed``, and only while an open picker watches it; the chosen
-/// device's chosen capability goes to ``nowFeed`` while the Capability field's "Now" line shows (D-90), published
-/// only when the value it shows changes.
+/// device's chosen capability goes to ``nowFeed`` while the Capability field's "Now" line, the "Set to" mark (D-91)
+/// or the "Fires when" sentence (D-92) shows, published only when the value it shows changes.
 @MainActor
 @Observable
 final class InspectorData {
@@ -408,6 +408,24 @@ final class InspectorNowFeed {
     func line(for key: CapabilityNowKey, now: Date) -> CapabilityNowLine? {
         guard let snapshot = snapshots[key] else { return nil }
         return CapabilityNowLine.make(key: key, snapshot: snapshot, log: logs[key] ?? .pending, now: now)
+    }
+
+    /// The key the "Set to" mark and the "Fires when" sentence follow: one device and the chosen capability, the
+    /// same key the "Now" line of that step watches, so the three share one watcher.
+    static func key(device: Device?, capability: Capability?) -> CapabilityNowKey? {
+        guard let device, let capability else { return nil }
+        return CapabilityNowKey(selection: [device.id.rawValue], capability: capability)
+    }
+
+    /// `device` with `capability`'s reading and reachability as the followed snapshot has them; `device` as loaded
+    /// before the first snapshot or while nothing follows that key.
+    func reading(_ capability: Capability?, on device: Device?) -> Device? {
+        guard var device, let key = Self.key(device: device, capability: capability),
+              let entry = snapshots[key]?.entries.first(where: { $0.device == device.id })
+        else { return device }
+        device.state[key.capability.stringValue] = entry.value
+        device.reachable = entry.reachable
+        return device
     }
 }
 

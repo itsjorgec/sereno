@@ -53,7 +53,7 @@ struct ActionInspector: View {
                         .clipped()
                     }
                 }
-                Rectangle().fill(DesignTokens.Colors.border).frame(height: 1)
+                Rectangle().fill(DesignTokens.Colors.border).frame(height: DesignTokens.Metrics.hairline)
                 InspectorFooter(
                     document: document, model: model, action: action, lastRun: data.run,
                     maxHeight: proxy.size.height * InspectorMetrics.footerMaxFraction
@@ -242,6 +242,7 @@ struct ActionInspector: View {
                 model?.message = CopyJSON.toastMessage
             },
             deviceFeed: data.feed,
+            nowFeed: data.nowFeed,
             lastKnownDeviceNames: data.knownNames
         )
         return VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
@@ -251,30 +252,6 @@ struct ActionInspector: View {
                     .id(field.id)
             }
         }
-        .environment(\.capabilityFieldContext, capabilityContext)
-    }
-
-    /// What the Capability field needs beyond its options (D-89, D-90): the Home, the stored devices, whether the
-    /// step can set only Controls, the live feeds, and the edit that also resets a trigger's condition that no longer
-    /// fits the new capability (D-92 hand-off).
-    private var capabilityContext: CapabilityFieldContext {
-        let writableOnly = ActionSchemas.fields(for: action.type).first { $0.kind == .capability }?
-            .writableOnly ?? false
-        let id = action.id
-        let type = action.type
-        return CapabilityFieldContext(
-            devices: data.devices,
-            selection: InspectorFieldCoding.deviceIDs(in: action.config),
-            mode: writableOnly ? .action : .trigger,
-            deviceFeed: data.feed,
-            nowFeed: data.nowFeed,
-            choose: { [document] capability in
-                let config = document.action(id: id)?.config ?? [:]
-                document.setConfig(
-                    id, field: "capability", CapabilityChoice.edits(choosing: capability, in: config, type: type)
-                )
-            }
-        )
     }
 
     // MARK: - Sample event (D-13)
