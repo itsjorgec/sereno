@@ -50,13 +50,33 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 | `toolbar.h` | 44 | `sidebar.w` | 240 |
 | `inspector.w` | 380 (default; user-resizable) | `drawer.h` | 260 |
 | `minimap.w` × `minimap.h` | 180 × 120 | `row.h` | 28 (inspector and source-list rows) |
-| `detailPanel.w` | 380 | `sheet.w` | 440 |
+| `popover.w` | 380 (`detailPanelWidth`: exclusion and Data popovers) | `sheet.w` | 440 |
 | `settingsNav.w` | 190 | `dashboard.rowH` / `dashboard.editorW` | 60 / 960 (§14) |
 | `dashboard.editorH` / `dashboard.sqlRows` | 720 / 10 rows | `dashboard.previewRows` | 8 rows min (§14.6) |
-| `sectionSearchWidth` | 200 (section list headers, D-78) | `capabilityColumn.min` / `.ideal` / `.max` | 200 / 300 / 480 (D-79) |
+| `sectionSearchWidth` | 200 (section list headers, D-78) | `devicesNarrowWidth` | 1100 (D-82, D-85) |
+
+Device tokens (D-80 to D-96, `DesignTokens.Metrics` nested groups; every size in the Devices section, the device
+page, the pickers and the "Set to" controls is one of these, none is written into a view):
+
+- `DeviceColumns`: min / ideal widths of the table columns: Name 140 / 212, Room 90 / 116, Type 80 / 128,
+  Controls 120 / 240, Readings 160 / 360, Last seen 100 / 184. Beside it `readingSwatchSize` 12 (the colour dot of a
+  Color reading) and `devicesNarrowWidth` 1100.
+- `DevicePage`: the capability card's columns, full width and below 1100 pt (`…Mid`): glyph 18, name 184 / 178,
+  Changed 136 / 116, Used in 72 / 56, menu 24; row minimum 44, column header row 28, the side column (Used in Flows,
+  Details) 312, Details' label column 76, the identity tile 32, the colour swatch 14, a disabled control at 50%
+  opacity, and the 2 s a capability opened from a table reading stays highlighted.
+- `DevicePicker`: the device picker popover 360 wide and at most 440 tall; two-line device row 44, search strip 40,
+  footer strip 28, tick / glyph column 14, the closed Device field 24 tall.
+- `CapabilityPicker`: the capability list 300 wide and at most 400 tall; the "Now" line's "changed … ago" is re-read
+  every 30 s while it shows.
+- `ValueControls`: the "Set to" row and the "Fires when" number fields: control height 24, number field 56 wide
+  (was 76), slider track 4, hue strip 8, knob 16, current-value mark 2 × 18 with a 6 dot, slider minimum width 40
+  before the row wraps, segment padding 12, `{{ }}` button padding 6.
+- `Motion.continuousWriteInterval` 100 ms: the shortest gap between two writes of one slider while it is dragged
+  (D-96), so at most ten writes a second per device and capability.
 
 Pane limits (PRD §11.1 "all panes remember size per window"): sidebar 200–360 pt, inspector 300–560 pt, runs
-drawer 160 pt to 60% of the window height, device detail panel 320–520 pt. Panes are resized by dragging their
+drawer 160 pt to 60% of the window height. Panes are resized by dragging their
 inner edge (6 pt hit area, `col-resize`/`row-resize` cursor), double-click resets the default, and ⌘1 / ⌘2 / ⌘3
 collapse them entirely. Sizes persist per window. The toolbar carries a third pane toggle for the runs & events
 drawer (symbol `rectangle.bottomthird.inset.filled`, tooltip "Hide Runs & Events (⌘3)" / "Show Runs & Events (⌘3)"),
@@ -133,8 +153,8 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
 - **Resize handles** (reference: the runs drawer in mockup 03): a 6 pt transparent strip centered on the
   boundary that fills `accentSoft` on hover and for the whole drag; `col-resize` / `row-resize` cursor; live
   resize with no ghost; double-click resets the default; limits per §2.2; size persisted. The strip is focusable
-  (`role="separator"`) and arrow keys nudge 10 pt. Applies to the sidebar, inspector, runs drawer, test-result
-  section, and device detail panel.
+  (`role="separator"`) and arrow keys nudge 10 pt. Applies to the sidebar, inspector, runs drawer and test-result
+  section.
 
 ## 3. Node anatomy (PRD §11.2)
 
@@ -150,9 +170,23 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
 
 - Width 280, height content-driven (min 56). Name truncates in the middle; subtitle truncates at the end.
 - Subtitle is derived from config per type (see `mockups/shared/sample-flow.js` `summary` functions); it is not
-  user-editable. A device node's subtitle uses names and formatted values, never an identifier ("Dining Lights ·
-  Brightness → 40%", "Any device · Leak"); the device name shortens first and the full line is the tooltip; a step
-  with no usable device reads "Choose a device" or "Missing device" in `warning` (D-93).
+  user-editable.
+- **Device node text (D-93, PRD §11.2).** A node that names a device reads as a sentence of names and formatted
+  values, never an identifier: "Dining Lights · Brightness → 40%", "Bathroom Climate · Humidity rises above 60%",
+  "3 devices · On / off → Off", "Any device · Leak". The condition words are the inspector's "Fires when" words
+  (§8). The device is named as the inspector names it, and follows a rename; when two devices in one room share a
+  name the type is added in brackets ("Back Door (Lock)"). The canvas shows what the Flow will do, not what the Home
+  is doing, so a changing value never changes node text.
+  - Fit is measured, not estimated: the line is measured at its real 11 pt width in the 218 pt between the icon tile
+    and the right padding. When it does not fit, the device name shortens in the middle ("Back…Lock)") so the
+    capability and the value stay whole, down to a minimum of 3 characters including the ellipsis. A template at the
+    end of the line is cut at the end with an ellipsis instead.
+  - A step with no usable device starts its line with "Choose a device" (none chosen, or an import left it open)
+    or "Missing device" (it has left the Home) as a run in `warning`; the rest of the line stays in `textSecondary`.
+    Before the device list has arrived the node shows the capability part only.
+  - Hovering a node whose line is shortened or cut shows the whole line as a tooltip.
+  - VoiceOver reads the whole line as the node's value, with the warning in words ("Needs a device", "Device is no
+    longer in this Home"), not the shortened text.
 - Badge: `never` = hollow ring `borderStrong`; `ok` = `success`; `error` = `danger`; `running` = `accent` with a
   1 s pulse.
 - States: hover = hairline `borderStrong` ring; selected = 2 px `accent` ring; dragging = `shadow.drag`;
@@ -254,6 +288,19 @@ Dashboards (§14; D-63, D-64, D-72, D-73):
 
 The arrow keys move and resize only while Edit layout is on. ⌘Z / ⇧⌘Z undo and redo layout changes.
 
+Devices and the device pickers (D-85, D-88, D-89):
+
+- ↩ on the selected table row opens the device page; ⎋ on the page returns to the table as it was left.
+- ⌘[ / ⌘] on the page: previous / next device in the table's order.
+- In a picker: ↑ ↓ move through the choosable rows (headings and dimmed rows are skipped), ↩ chooses and closes, ⎋
+  closes. In the device picker, when several devices are allowed and the search is empty, Space ticks or unticks the
+  highlighted device without closing and ↩ finishes (ticking the highlighted row first if it is not ticked).
+
+⌘[ and ⌘] stop at the first and last device (no wrap) and are off while a sheet or the exclusion confirmation is up,
+as is the page's ⎋, so one ⎋ cancels the confirmation and does not also leave the page. The capability list takes ↑ ↓
+↩ ⎋ and has no Space tick. Not built: Space to tick while a search is typed, → / ← to open and close "Other
+accessories" in the device picker (clicking works), ← / → on the inspector's "Set to" slider.
+
 Inside the inspector: ⇥ moves between fields; `{{` opens autocomplete (↑↓ → ← ↩ ⇥ ⎋ as in §8); ⎋ returns focus to
 the canvas. While a ⌘K palette is up, ⎋ closes the palette and the shell's bare ⎋/↩ commands (Deselect, Focus
 Inspector) are absent (`ShellKeyCommands.isPalettePresented`); a second ⎋ then deselects. One ⎋ is enough with
@@ -291,25 +338,72 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   fully determined by their configuration and inputs (Transform, Condition) show the real computed output; Store,
   Send to Flow, and Notify additionally show what was written / sent / shown; device and network actions show the
   real response in the app.
-- **Field kinds → controls:** text → text field; template → template editor; number → numeric field with unit
-  suffix; boolean → switch; select → popup button; json → structured key/value editor with a "Raw JSON" escape
-  hatch, string values are template editors; device → searchable picker grouped by room, shows reachability;
-  capability → popup filtered by the chosen device; flow → picker over Flows; credential → popup over credential
-  names plus "New credential…"; list → chips; rules → rule rows (left / operator / right, add, remove, reorder) with
-  `match` all/any and a live "Against the sample event" line; duration → text field accepting `30s`, `5m`, `2h`
-  or seconds, validated inline.
-- **Device configuration in a Flow (D-87 to D-92, D-94):** the closed Device field is one line (type glyph, name,
-  room in secondary text) with a state line under it only when there is something to say; the device picker is a
-  360 pt popover (rooms as headings, two-line rows with whole readings, "Other accessories (N)" last, dimmed rows
-  that say "Nothing to set" in a Device Action); the capability picker is a popover list (Controls, Readings,
-  Other, with "Read only" dimmed in a Device Action) and a "Now *value* · changed *when*" line sits under it; the
-  Device Action's value row is "Set to" with segments, slider, swatch or popup and a `{{ }}` button; "Fires when"
-  offers only the conditions that fit the capability. An import's open device reads "Choose a device" (replaces
-  the "Unmapped" chip of D-46). Part of this is not built yet; PLAN lists the order.
-- **Live sliders (D-96):** a control that sets a continuous value shows the dragged value at once, sends writes
-  latest-wins while dragging, always sends the final value on release and never waits for the device before it
-  moves again; a failed write returns it to the reported value and shows the error. Applies in the inspector's
-  "Test this action" and on the device page.
+- **Field kinds → controls:** text → text field; template → template editor; number → numeric field with unit suffix;
+  boolean → switch; select → popup button; json → structured key/value editor with a "Raw JSON" escape hatch, string
+  values are template editors; device → searchable picker grouped by room with live readings, shows reachability;
+  capability → list of Controls / Readings / Other for the chosen device; flow → picker over Flows; credential → popup
+  over credential names plus "New credential…"; list → chips; rules → rule rows (left / operator / right, add, remove,
+  reorder) with `match` all/any and a live "Against the sample event" line; duration → text field accepting `30s`,
+  `5m`, `2h` or seconds, validated inline.
+- **Device configuration in a Flow (D-87 to D-94; mockup 06).** Wherever a Flow names a device it reads type glyph,
+  name, then the room in secondary text; the type is added after the name when two devices in one room share it. None
+  of these controls writes to a device.
+  - **Device field.** One line in the 96 pt label column, 24 pt tall. A line under it appears only when there is
+    something to say: "Unreachable · last seen 2 d ago" (`danger`), "No longer in this Home" with the device's last
+    known name when the device event log has one (`warning`), or, for a device an import left open, the field reads
+    "Choose a device" and the line gives the name the Flow's author used (`warning`). While HomeKit is still
+    connecting the field reads "Loading devices…". "Unmapped" and any identifier are never shown. When the step
+    allows several devices the field holds removable chips; a Device Event may also choose "Any device".
+  - **Device picker.** A 360 pt popover, at most 440 pt tall, search field focused (matches name, room, type and
+    capability). Top to bottom: "Any device" where the step allows it, a "Suggested" group for an import's open
+    device (devices that have the capability the step uses), rooms as headings, "Other accessories (N)" last and
+    closed unless opened or the search matches inside it. A row is two lines: name, then the device's readings
+    (whole ones only, then "+N") live; unreachable shows the warning glyph and the word. In a Device Action, Controls
+    are in primary text and a device with nothing to set is dimmed, says "Nothing to set" and cannot be chosen. A
+    footer strip gives the keys and a count. Keys: §7.
+  - **Capability field.** A popover list of 300 pt (at most 400), not a menu: groups Controls, Readings, Other, each
+    row tick · glyph · name · live value on the chosen device; a search field appears when the list is long. In a
+    Device Action the capabilities that cannot be set stay listed, dimmed, under the heading "Readings" with the help
+    "read only, cannot be set" (Other: "cannot be set"), and the arrow keys skip them; in a Device Event trigger all
+    are choosable. For several devices the list shows what they all share ("on all N devices") and, under "Not on
+    every device", what only some have ("2 of 3"; not choosable); for "Any device" it lists every capability some
+    device reports with how many report it. A stored capability the device lacks stays at the top, struck through. An
+    Other characteristic with no HomeKit name reads "Characteristic 1B1515F2" (first 8 characters of its id). The
+    footer gives the highlighted row's identifier and kind of value.
+  - **"Now" line.** Under the closed Capability field: "Now *value* · changed *when*", following the device live
+    while the inspector is open and re-read every 30 s. "changed *when*" shows only while the device event log records
+    that capability. An unreachable device reads "Last known *value*" with no "changed"; several devices give the
+    spread ("Now 40% to 75% on 3 devices"), "Any device" the count and spread. No line while HomeKit is connecting,
+    before a capability is chosen, or when the device does not report it.
+  - **Set to (Device Action).** Its own stacked row labelled "Set to". The control follows the kind of value (D-47):
+    two or three choices are segments in the capability's words (On / Off, Secured / Unsecured, Open / Closed); a
+    number with a known range is a slider with a number field and unit, the device's current value marked on the
+    track; colour is a swatch, a hue strip and H / S / B fields; a longer list is a popup; anything else a text field.
+    A `{{ }}` button at the end of the row swaps the control for the template editor and back without losing the
+    stored value; under a template the row says what it must produce and shows what it gives with the last event.
+    The slider edits the Flow's stored value and commits on release; it does not write to the device.
+  - **Fires when (Device Event).** The choices are only those that fit the capability's kind of value, in its words
+    (Motion / Clear, It becomes Secured, It rises above, Single press, …); on/off and named states fold the value into
+    the choice and need no second field; numbers get a Threshold or a Range ("is between") with the unit, in number
+    fields 56 pt wide. "Only if changed" does not apply to a button, which fires on every press. One sentence under
+    the row says when the Flow starts, with the device's name and, for numbers, where the reading is now ("Starts the
+    Flow when Entry Motion reports motion.", "… It is below that now."). A trigger's value is never a template.
+  - **Condition that does not fit.** A saved condition that does not fit the capability is listed marked "(does not
+    fit)" and explained under the row ("… does not fit Humidity, which is a number. The Flow still uses it as saved;
+    choosing another condition replaces it."). It is never rewritten silently, and no summary sentence is shown for
+    it.
+  - **What resets when the capability changes.** On a Device Event, if the stored condition no longer fits the new
+    capability it resets to "It changes" and its value is cleared; if it still fits it is kept, and so is its value
+    when the value still suits the condition.
+  - **States.** Loading ("Loading devices…", no capability line); no longer in this Home (the last known name when
+    there is one); choose a device (an import's open device: the banner
+    leads with the import sentence and jumps to the Device field).
+- **Live sliders (D-96).** A control that writes a continuous value to a device (brightness, colour temperature,
+  position, hue and saturation on the device page) shows the dragged value at once; while dragging it sends writes
+  latest-wins, one in flight and at least 100 ms apart per device and capability (a newer value replaces one not yet
+  sent, never a queue); release always sends the final value; no control is locked while a write is verified; a failed
+  write returns the control to the value the device reports and shows the error. The inspector's "Set to" slider is
+  not one of these: it edits the Flow, not the device.
 - **Template editor:** monospace 12 pt. `{{ … }}` renders as a pill: resolved = `accent` on `accentSoft`;
   references a slug that exists but is not upstream on the executed path = `textTertiary` on `surfaceActive`
   with tooltip "branch did not execute, resolves to null"; unknown slug, path, or filter = `warning` on
@@ -383,20 +477,82 @@ the primary "Add <noun>" button.
 - **Flows list:** search field (⌘F when the sidebar has focus), sort menu (name · updated · last run; default name),
   "+" (⌘N). Row: status dot (last run: ok / error / running / never), name (dimmed when disabled), relative time
   or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6.
-- **Devices view (§11.9):** (D-80 to D-86 are the agreed direction that will replace this paragraph: readings table, Other accessories group, Capability filter, drill-down detail. The detail is a full page, not a pane, "Devices › name" with "N of M" and previous/next (D-85); sliders follow the drag (D-96); the sliding 380 pt panel described here is not built further.) Table with Name · Room · Type · Capabilities (chips that never truncate: as many as fit,
-  at most three, then "+N"; unmapped characteristics as a `warning` chip "Unmapped" that always shows and outranks
-  the third chip; the tooltip lists all, D-79) · Reachable (dot) · Last value · Last seen; header row per D-78 (title
-  "Devices", search, Room and Type popups at natural width, count); sortable
-  columns; values update live. Row click → detail panel sliding in from the right (380 pt): current values per
-  capability rendered by type (switch for boolean, slider with unit for numbers, segmented for enums, HSB swatch),
-  manual controls for writable capabilities (`on_off`, `brightness`, `color_temperature`, `color_hsb`, `lock`,
-  `target_position`) with a "Verifying…" state until read-back confirms (PRD §7.2 A2), device ID in monospace
-  with copy, "Create Flow from this device" (sheet: capability + condition → new Flow with a Device Event
-  trigger). Unreachable devices show a red dot, disabled controls, and the last-seen time. Devices are never
-  added here: pairing happens in Apple Home (PRD §3 C3) and new accessories appear automatically when HomeKit
-  syncs. The toolbar's "Add device…" opens a short sheet that says so, with "Open Home app" and "Re-sync now"
-  buttons, so nobody hunts for a "+" that cannot exist. (If the Phase 1 spike on `HMAccessorySetupManager`
-  succeeds, this sheet becomes the pairing entry point.)
+- **Devices view (§11.9; D-80 to D-86, mockup 05).** A readings table that opens a device as a full page.
+  - *Header* (D-78): title "Devices", search, Room, Type and Capability popups at natural width, then the "N
+    unreachable" chip (a `danger` toggle that filters to the unreachable devices; shown only while N is above zero),
+    the count and the primary "Add device" button. Devices are never added here: pairing happens in Apple Home (PRD
+    §3 C3) and new accessories appear automatically when HomeKit syncs. "Add device" opens a short sheet that says so,
+    with "Open Home app" and "Re-sync now" buttons, so nobody hunts for a "+" that cannot exist. (If the Phase 1
+    spike on `HMAccessorySetupManager` succeeds, this sheet becomes the pairing entry point.)
+  - *Columns:* Name (type glyph, then name) · Room · Type · Controls · Readings · Last seen; sortable, values live.
+    Every capability is a reading: its glyph and its value as written everywhere else ("72%", "Secured"), with the
+    capability's name in the tooltip and the spoken label. Controls holds the writable capabilities (`on_off`,
+    `brightness`, `color_temperature`, `color_hsb`, `lock`, `target_position`), Readings the rest with Battery last.
+    A cell shows whole readings only, as many as fit, then "+N"; hovering "+N" lists every reading with its name.
+    Characteristics with no standard capability are neutral text, never a warning chip: HomeKit's own name when it
+    gives one ("Rotation Speed 40%"), the rest counted ("+2 other"). Clicking a reading opens the device's page on
+    that capability; clicking the row opens it at the top. The table never writes to a device.
+  - *Reachability* is never a bare dot. A reachable row shows its last-seen time; an unreachable row shows a warning
+    glyph and "Unreachable · 2 d ago" in `danger` in Last seen, with its last known values dimmed.
+  - *Other accessories.* Accessories of unknown type with nothing standard to show (hubs, unrecognised accessories)
+    close the table under a group "Other accessories (N)", collapsed by default. Search and filters include it and
+    open it on a match. Whether the user opened or closed it is remembered across launches
+    (`ui.devices.otherAccessoriesExpanded`).
+  - *Capability filter.* After Type: the standard capabilities present in the Home, then "Other characteristics".
+    While it is set, that capability's reading leads its cell and the table sorts by its value.
+  - *Narrow rule.* Below 1100 pt of table width the Type column leaves and the unreachable chip shortens to the glyph
+    and N; the same width tightens the device page (below).
+- **Device page (D-85, mockup 05 "Chosen design").** A device opened from the table takes over the Devices section
+  in place of the table, not beside it; there is no sliding panel.
+  - *Header:* the breadcrumb "Devices › name" (the first crumb returns to the table; tooltip "Back to the table
+    (Esc)"), "N of M" with previous and next buttons (⌘[ and ⌘], tooltips name them), and the primary "Create Flow
+    from this device". N of M is the device's place in the table as it is shown: searched, filtered and sorted, the
+    "Other accessories" group last. Previous and next stop at either end, and are off while the device is not in the
+    current filter (the page stays open). Opening another device with them replaces the page; the table keeps its
+    state.
+  - *Identity line:* the type glyph in a tile, then "Light in Dining Room · Reachable, last seen just now", or the
+    unreachable state in `danger` with its warning glyph. Banners above the card say why controls are off for an
+    unreachable device ("Sereno cannot reach this device …") or while HomeKit is not connected, and, for an other
+    accessory, that its characteristics are shown as HomeKit sends them and cannot be set.
+  - *Capability card.* Columns Capability · Now · Changed · Used in · menu, in three sections, each a band with its
+    name, a count and one line saying what a Flow can do with them (empty sections are left out):
+    Controls ("A Flow can set these, and can start when they change."), Readings ("A Flow can start when these
+    change."), Other characteristics ("Not standard capabilities, shown as HomeKit sends them. A Flow can start when
+    one changes."). Now is the value, and for the six writable capabilities the manual control, rendered by type
+    (switch for boolean, slider with unit for numbers, segmented for enums, HSB swatch) with a "Verifying…" state
+    until read-back confirms (PRD §7.2 A2). Sliders follow the drag (D-96). Controls are off, at 50% opacity, with
+    the reason in the tooltip, while the device is unreachable or HomeKit is not connected.
+  - *Changed column:* "Changed 2 min ago" from the device event log, "No change recorded" when the log records the
+    capability but holds none, nothing while the log is off or leaves that capability out; a manual write's
+    "Writing…", "Verifying…" or outcome replaces it until done. *Used in column:* "1 Flow", "2 Flows" or "—".
+  - *Row menu* (a button at the end of each row; items that do not apply are hidden, not disabled):
+    "Create Flow when *Capability* changes…"; then "View history in Data" (while the log is on or holds rows of the
+    capability on this device); then "Leave out of the device event log…" (while the log is on; once left out it
+    reads "Record *Capability* in the device event log" and applies at once); then "Copy slug" ("Copy characteristic
+    ID" on an other characteristic). The three kinds are Flow, device event log and copy.
+  - *Leaving a capability out* asks first, because the exclusion is one setting for the capability on every device
+    and the menu sits on one device's row: "Leave *Capability* out of the device event log?" / "This applies to
+    *Capability* on every device, not only *device*. Sereno stops recording its changes at once. History already
+    recorded stays until retention removes it. You can record it again from this menu or in Settings › Advanced." with
+    Cancel and "Leave out". ⎋ cancels once.
+  - *View history in Data* switches to Data › Device events with the grid reset, newest first, filtered to this
+    device (matched by device id, so two devices with one name are not mixed) and this capability. The filters are
+    ordinary filter chips, removable, and read in product words ("device is Dining Lights", "Brightness"), never the
+    device id.
+  - *Used in Flows* (beside the card, below it under 1100 pt, next to Details): the Flows that use this device as a
+    Device Event trigger or a Device Action target, each opening that Flow, with "starts on Motion", "sets On / off
+    and Brightness", "· Flow is off"; "Not used in any Flow yet." with Create Flow when none do. A Device Event on "Any
+    device" does not count. *Details:* Room, Type, Last seen and the device ID in monospace with copy; an other
+    accessory adds "Copy accessory details" (types and names only, never values). Manufacturer, model and firmware are
+    not shown because the device model does not carry them.
+  - *Narrow rule:* below 1100 pt the card's columns tighten and Used in Flows and Details sit side by side under the
+    card instead of beside it.
+  - *States:* a device that leaves the Home while its page is open returns to the table with a notice ("*Name* is no
+    longer in this Home."); a reading clicked in the table scrolls to its row and highlights it for 2 s.
+  - *Return:* ⎋ or the first crumb returns to the table exactly as it was left (search, filters, sort, scroll), with
+    the last device's row still selected.
+  Manual control also lives only on the page (PRD §11.9), with "Create Flow from this device" (sheet: capability +
+  condition → new Flow with a Device Event trigger). Pairing is never offered here.
 - **Credentials view (§5.5):** a top-level section, not a Settings pane, because every HTTP action depends on it.
   Table: Name (mono) · Kind (API key / Bearer token / Basic auth / Custom, where Custom is any secret value) · Created · Last used · Referenced by (N
   actions, click to list them). Header row per D-78 (title, search, count, then "Add credential" (D-73); sheet: name with slug validation, kind, secret field
@@ -418,13 +574,15 @@ the primary "Add <noun>" button.
   labelled with display names ("None" in `textTertiary` when empty), followed by an "Add exclusion…" secondary
   button. It opens a popover with a search field (matching label, device name, room and slug) over collapsible
   sections, each header carrying its row count: Standard (the twenty standard capabilities, two columns, expanded),
-  one section per device that carries non-standard characteristics ("Eve Energy · Living room", sorted by name,
+  one section per device that carries other characteristics ("Eve Energy · Living room", sorted by name,
   collapsed), and "Seen in the device log" for non-standard slugs no live device carries (collapsed). Rows are
   checklist rows; checking one excludes it at once, and the group's Save persists as before. A non-standard
   characteristic is labelled with HomeKit's own characteristic name when the accessory provides one ("Elevation",
-  the short type beside it in `textTertiary`, and in the chip tooltip), else the short type: "Apple characteristic
-  0D" for Apple's `0000XXXX-0000-1000-8000-0026BB765291` types and "Vendor characteristic 1B1515F2" otherwise;
-  names are never invented. The log's kind markers (`reachable`,
+  the short type beside it in `textTertiary`, and in the chip tooltip), else "Characteristic 1B1515F2" (the first 8
+  characters of its id, no vendor or Apple special case, D-83, D-89); the group is called "Other" ("Other
+  characteristics" in the hint under the row); names are never invented. Settings › Advanced saves only the
+  exclusions changed in that pane, applied to the current list, so a capability left out from a device page in
+  another window is not undone. The log's kind markers (`reachable`,
   `device`) are not capabilities and never appear.
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
   *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
@@ -524,8 +682,8 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 24 | `TestActionSheet` ★ | which input, run, result | 21 |
 | 25 | `HelpOverlay` ★ | keyboard map (§7) | SwiftUI |
 | 26 | `Theme` / `DesignTokens` ★ | Asset Catalog colors + `DesignTokens` enum mirroring §2 | — |
-| 27 | `DevicesTable` ★ | table, search, room/type filters, sort, live values | DeviceKit |
-| 28 | `DeviceDetailPanel` | per-capability controls, write + verify state, create-Flow sheet | 15, DeviceKit |
+| 27 | `DevicesTable` ★ | readings table, search, room/type/capability filters, sort, live values (§10) | DeviceKit |
+| 28 | `DevicePageView` | the device page: capability card, write + verify state, row menus, Used in Flows, Details, create-Flow sheet (§10) | 15, DeviceKit |
 | 29 | `DataTab` ★ | tables list, grid, paging, export, delete | FlowStore |
 | 30 | `SettingsView` ★ | five panes (§10), shown in the main area | SwiftUI |
 | 31 | `HomeKitHealth` | health pill + HomeKit settings pane data | DeviceKit |
@@ -563,6 +721,8 @@ The full, dated decision log with owners is `docs/DECISIONS.md`; this table list
 | §7.2 A8 `timeout` | dropped; common `timeout_seconds` bounds wait mode | duplicate field; D-32, PRD edited 2026-09-28 |
 | §9.3 Data tab | expanded (overview table, filters, sort, columns, query mode, import, new table) | D-33, PRD edited 2026-09-28 |
 | §11.9 Devices columns "name, room, type, capabilities, reachable, last value" | regrouped as Name · Room · Type · Controls · Readings · Last seen; nothing is lost (reachable shows with last seen, the last value is a reading) | D-80 to D-86; approved by the owner 2026-11-05 |
+| §11.9 "Click → detail with current characteristic values, a manual control panel …" | the detail is a full page in place of the table ("Devices › name", "N of M", previous / next), not a pane; the table keeps its state | D-85; the owner chose a page over a docked pane 2026-11-05 |
+| §11.2 subtitle example "Living Room Motion · changed" | a device node reads "Dining Lights · Brightness → 40%": device, capability, formatted value; truncation is by measured width, in the middle of the device name only (minimum 3 characters), the full line is the tooltip, "Choose a device" / "Missing device" are in `warning` | D-93 |
 
 ## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73)
 
@@ -725,7 +885,7 @@ the browser swallows a shortcut. Append `?theme=dark` or `?theme=light` to force
 viewer; "Re-run with this event"; "Test this action" with simulate-failure on.
 
 **Everything else** (`mockups/04-flows-list-and-devices.html`): sidebar search + context menu, Devices table and
-detail with manual controls, "Create Flow from this device", Data tab export, Settings panes, and the
+device page with manual controls, "Create Flow from this device", Data tab export, Settings panes, and the
 first-launch states from the `?` overlay.
 
 Record findings as GitHub issues per `CONTRIBUTING.md`, or reply in the orchestration thread with
