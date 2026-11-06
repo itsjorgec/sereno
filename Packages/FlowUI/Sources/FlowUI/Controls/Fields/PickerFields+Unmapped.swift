@@ -1,7 +1,8 @@
 // Pure (UIKit-free) helpers behind the device and capability pickers: the `$device.<ref>` unmapped state
-// (D-46) and the capability popup's names, details and sections (D-43).
+// (D-46) and the closed Capability field (D-89).
 
 import DeviceKit
+import FlowEngine
 import FlowFormat
 
 /// An imported Flow whose device was left open keeps the symbolic id `$device.<ref>` in its config (D-46). It reads
@@ -91,7 +92,6 @@ public enum UnmappedRef {
     }
 }
 
-/// The capability popup's rows (D-43): names with the slug as detail; vendor characteristics last under "Vendor".
 /// Middle elision by character count, for text placed where SwiftUI cannot truncate it: chips inside
 /// `ChipRow`'s wrapping layout are sized at their ideal width, so a long unbroken id would push the pane wider
 /// (D-54). Elsewhere `truncationMode(.middle)` does the same job against the real width.
@@ -115,37 +115,78 @@ public enum MiddleElision {
 }
 
 public enum CapabilityPickerItems {
-    public static let vendorSection = "Vendor"
-
-    public static func items(_ capabilities: [Capability]) -> [PopupItem<String>] {
-        let order = Dictionary(uniqueKeysWithValues: Capability.standard.enumerated().map { ($1, $0) })
-        var standard: [Capability] = []
-        var vendor: [Capability] = []
-        for capability in capabilities {
-            if case .custom = capability {
-                vendor.append(capability)
-            } else {
-                standard.append(capability)
-            }
-        }
-        standard.sort { (order[$0] ?? .max) < (order[$1] ?? .max) }
-        return standard.map {
-            PopupItem($0.stringValue, title: DeviceLabels.name(of: $0), detail: $0.stringValue)
-        } + vendor.map {
-            PopupItem($0.stringValue, title: DeviceLabels.name(of: $0), detail: id(of: $0), section: vendorSection)
-        }
-    }
-
     /// The name for a stored capability string, falling back to the string itself.
     public static func name(for stored: String) -> String {
         Capability(string: stored).map { DeviceLabels.name(of: $0) } ?? stored
     }
+}
 
-    private static func id(of capability: Capability) -> String {
-        if case let .custom(id) = capability {
-            id
-        } else {
-            capability.stringValue
+/// What the closed Capability field shows (D-89, mockup 06 "The field closed" and "A capability the device no longer
+/// has"): the capability's glyph and name; a placeholder before one is chosen; the warning glyph, the name kept and a
+/// sentence under the field when the chosen device(s) cannot offer it.
+public struct CapabilityFieldDisplay: Sendable, Hashable {
+    public var glyph: String?
+    public var title: String
+    public var tone: DeviceFieldDisplay.Tone
+    /// The line under the field when the capability cannot be used as chosen; it takes the "Now" line's place.
+    public var warning: String?
+
+    /// The field for the stored `selection` given the field's options `offered` (already filtered for the step)
+    /// and the chosen devices' `scope`.
+    public static func make(
+        selection: String, offered: [Capability], scope: CapabilityListScope
+    ) -> CapabilityFieldDisplay {
+        guard !selection.isEmpty else {
+            let none = offered.isEmpty && scope.devices.isEmpty
+            return CapabilityFieldDisplay(
+                title: none ? CapabilityListText.noCapabilities : CapabilityListText.placeholder, tone: .placeholder
+            )
+        }
+        guard let capability = Capability(string: selection) else {
+            return CapabilityFieldDisplay(
+                glyph: DeviceFieldDisplay.warningGlyph, title: selection, tone: .warning,
+                warning: "\u{201C}\(selection)\u{201D} is not a capability Sereno knows."
+            )
+        }
+        var name = DeviceLabels.name(of: capability)
+        var value: JSONValue?
+        if case let .device(device) = scope {
+            name = DeviceLabels.name(of: capability, on: device)
+            value = device.value(of: capability)
+        }
+        if let warning = warning(capability, name: name, offered: offered, scope: scope) {
+            return CapabilityFieldDisplay(
+                glyph: DeviceFieldDisplay.warningGlyph, title: name, tone: .warning, warning: warning
+            )
+        }
+        return CapabilityFieldDisplay(
+            glyph: CapabilityListing.glyph(for: capability, value: value), title: name, tone: .normal
+        )
+    }
+
+    private static func warning(
+        _ capability: Capability, name: String, offered: [Capability], scope: CapabilityListScope
+    ) -> String? {
+        guard !offered.contains(capability) else { return nil }
+        switch scope {
+        case .none, .offered:
+            // Before the Home loads the options are the standard list; nothing can be judged yet.
+            guard offered != Capability.standard, offered != Capability.standard.filter(\.isWritable) else {
+                return nil
+            }
+            return "\u{201C}\(name)\u{201D} is not offered by the chosen device."
+        case let .device(device):
+            if device.capabilities.contains(capability) {
+                return "\(name) is read only on \(device.name), so this step cannot set it. Choose one of its Controls."
+            }
+            return "\(device.name) does not report \(name). Choose another capability, or another device."
+        case let .several(devices):
+            if devices.allSatisfy({ $0.capabilities.contains(capability) }) {
+                return "\(name) is read only, so this step cannot set it. Choose one of the Controls."
+            }
+            return "Not every chosen device reports \(name). Choose another capability, or other devices."
+        case .any:
+            return "No device in this Home reports \(name). Choose another capability."
         }
     }
 }

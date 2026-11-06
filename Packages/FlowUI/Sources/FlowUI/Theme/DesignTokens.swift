@@ -283,6 +283,16 @@ public extension DesignTokens {
             /// `controlHeight` — the closed Device field's height.
             public static let fieldHeight: CGFloat = 24
         }
+
+        /// The capability list and the "Now" line (D-89, D-90; mockup 06 "Tokens").
+        public enum CapabilityPicker {
+            /// `capabilityPickerWidth` — the list's width; it does not shrink with the inspector.
+            public static let width: CGFloat = 300
+            /// The list's tallest height; a shorter list takes less.
+            public static let height: CGFloat = 400
+            /// The "Now" line's "changed … ago" is re-read this often while it shows.
+            public static let nowRefresh: TimeInterval = 30
+        }
     }
 }
 

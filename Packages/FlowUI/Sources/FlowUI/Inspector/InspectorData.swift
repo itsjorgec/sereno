@@ -11,12 +11,18 @@ import Observation
 /// Looks up the last name a device had before it left the Home (D-94), by its stored id.
 typealias LastKnownDeviceName = @Sendable (String) async -> String?
 
+/// The device event log's newest change per capability of each device (`AppRuntime.lastChanges(for:)`, the
+/// batch form); `nil` while the log is off or the runtime is stopped (D-90).
+typealias DeviceLastChangesSource = @Sendable ([DeviceID]) async -> [DeviceID: DeviceLastChanges]?
+
 /// Samples and picker data for the open Flow.
 ///
 /// The device list follows the hub the way `DevicesModel` does (one subscription, then events), but publishes
 /// only what the form shows. `devices` changes on a rename, a room or type change, reachability, an added or
 /// removed device, coalesced over ``coalesce``; a state change (a sensor reading) never touches it, so it never
-/// rebuilds the inspector. Live readings go to ``feed``, and only while an open picker watches it.
+/// rebuilds the inspector. Live readings go to ``feed``, and only while an open picker watches it; the chosen
+/// device's chosen capability goes to ``nowFeed`` while the Capability field's "Now" line shows (D-90), published
+/// only when the value it shows changes.
 @MainActor
 @Observable
 final class InspectorData {
@@ -32,16 +38,28 @@ final class InspectorData {
     private(set) var devices: [Device] = []
     /// The last name of each device that left the Home while it was known, by stored id (D-94).
     private(set) var knownNames: [String: String] = [:]
-    /// Live values for an open device picker (D-88).
+    /// Live values for an open device or capability picker (D-88, D-89).
     let feed = InspectorDeviceFeed()
+    /// The chosen capability's live value for the "Now" line (D-90).
+    let nowFeed = InspectorNowFeed()
 
-    /// HOOK(device-log, D-94): the device event log's last name for a device that is no longer in this Home.
-    /// `nil` tonight; the device-log data API sets it (one FlowStore read per missing device id of the open Flow).
+    /// The device cache's last name for a device that is no longer in this Home (D-94): one FlowStore read per
+    /// missing device id of the open Flow. ``load(runtime:flow:)`` sets it from `AppRuntime.lastKnownDeviceName`
+    /// when nothing else has (tests set their own).
     @ObservationIgnored var lastKnownName: LastKnownDeviceName?
+    /// The log's last changes for the "Now" line; set from the runtime by ``load(runtime:flow:)`` like
+    /// ``lastKnownName``.
+    @ObservationIgnored var lastChanges: DeviceLastChangesSource?
 
     @ObservationIgnored private var live: [DeviceID: Device] = [:]
     @ObservationIgnored private var directoryDirty = false
     @ObservationIgnored private var feedDirty = false
+    @ObservationIgnored private var nowDirty = false
+    /// Changes seen live for a followed (device, capability), so "changed" moves without asking the log again.
+    @ObservationIgnored private var liveChangedAt: [NowChangeKey: Date] = [:]
+    /// The devices each followed key last asked the log about; the log is asked again when they change.
+    @ObservationIgnored private var askedLog: [CapabilityNowKey: Set<DeviceID>] = [:]
+    @ObservationIgnored private var logTasks: [CapabilityNowKey: Task<Void, Never>] = [:]
     @ObservationIgnored private var publishTask: Task<Void, Never>?
     @ObservationIgnored private let coalesce: Duration
 
@@ -50,12 +68,23 @@ final class InspectorData {
     init(coalesce: Duration = .milliseconds(150)) {
         self.coalesce = coalesce
         feed.onWatch = { [weak self] in self?.publishFeed() }
+        nowFeed.onWatch = { [weak self] key in self?.startFollowing(key) }
+        nowFeed.onUnwatch = { [weak self] key in self?.stopFollowing(key) }
     }
 
     /// Reloads everything for `flow` from `runtime` (`nil` in previews leaves the data as is), then follows the
     /// hub's device events until the calling task is cancelled (the inspector's `.task`).
     func load(runtime: AppRuntime?, flow: Flow) async {
         guard let runtime else { return }
+        if lastKnownName == nil {
+            lastKnownName = { [runtime] id in
+                guard let device = DeviceID(rawValue: id) else { return nil }
+                return await runtime.lastKnownDeviceName(device)
+            }
+        }
+        if lastChanges == nil {
+            lastChanges = { [runtime] devices in try? await runtime.lastChanges(for: devices) }
+        }
         if let store = await runtime.secretStore {
             credentialNames = await ((try? store.names()) ?? []).sorted()
         }
@@ -116,6 +145,10 @@ final class InspectorData {
         }
         publishTask?.cancel()
         publishTask = nil
+        for task in logTasks.values {
+            task.cancel()
+        }
+        logTasks = [:]
     }
 
     /// Sets the whole list and publishes at once (the first load, previews, tests).
@@ -125,16 +158,13 @@ final class InspectorData {
         flush()
     }
 
-    /// One hub event. A state change costs a dictionary write, plus a coalesced feed publish while a picker is
-    /// open; everything else schedules one coalesced publish of `devices`.
+    /// One hub event. A state change costs a dictionary write and a check against the followed "Now" keys, plus a
+    /// coalesced publish while a picker is open or the change is the one a "Now" line shows; everything else
+    /// schedules one coalesced publish of `devices`.
     func handle(_ event: DeviceEvent) {
         switch event {
         case let .stateChanged(id, capability, value, _, at):
-            guard live[id] != nil else { return }
-            live[id]?.state[capability.stringValue] = value
-            live[id]?.lastSeen = at
-            guard feed.isWatched else { return }
-            feedDirty = true
+            guard stateChanged(id, capability, value, at: at) else { return }
         case let .reachabilityChanged(id, reachable, at):
             guard live[id] != nil else { return }
             live[id]?.reachable = reachable
@@ -153,6 +183,24 @@ final class InspectorData {
         schedulePublish()
     }
 
+    /// Writes one reading into the live list; whether a publish is due (an open picker, or the reading a shown
+    /// "Now" line follows).
+    private func stateChanged(_ id: DeviceID, _ capability: Capability, _ value: JSONValue, at: Date) -> Bool {
+        guard let before = live[id] else { return false }
+        live[id]?.state[capability.stringValue] = value
+        live[id]?.lastSeen = at
+        if nowFeed.follows(id, capability) {
+            if before.value(of: capability) != value {
+                liveChangedAt[NowChangeKey(device: id, capability: capability)] = at
+            }
+            nowDirty = true
+        }
+        if feed.isWatched {
+            feedDirty = true
+        }
+        return feedDirty || nowDirty
+    }
+
     /// Publishes whatever is pending now (the end of a coalescing window; tests).
     func flush() {
         publishTask?.cancel()
@@ -169,11 +217,19 @@ final class InspectorData {
                 knownNames[key] = nil
             }
             feedDirty = true
+            nowDirty = true
         }
         if feedDirty {
             feedDirty = false
             if feed.isWatched {
                 feed.publish(list)
+            }
+        }
+        if nowDirty {
+            nowDirty = false
+            for key in nowFeed.followed {
+                nowFeed.publish(snapshot(for: key, in: list), for: key)
+                askLogIfNeeded(key)
             }
         }
     }
@@ -190,6 +246,57 @@ final class InspectorData {
     /// A picker started watching: it gets the live list at once.
     private func publishFeed() {
         feed.publish(live.values.sorted { $0.id.rawValue < $1.id.rawValue })
+    }
+
+    // MARK: - The "Now" line (D-90)
+
+    private func snapshot(for key: CapabilityNowKey, in list: [Device]) -> CapabilityNowSnapshot {
+        var changed: [DeviceID: Date] = [:]
+        for (change, date) in liveChangedAt where change.capability == key.capability {
+            changed[change.device] = date
+        }
+        return CapabilityNowSnapshot.make(key: key, devices: list, liveChangedAt: changed)
+    }
+
+    /// A "Now" line started showing `key`: its snapshot at once, then the log's answer.
+    private func startFollowing(_ key: CapabilityNowKey) {
+        nowFeed.publish(snapshot(for: key, in: sortedLive), for: key)
+        askLogIfNeeded(key)
+    }
+
+    private func stopFollowing(_ key: CapabilityNowKey) {
+        logTasks.removeValue(forKey: key)?.cancel()
+        askedLog[key] = nil
+        let followed = nowFeed.followed
+        liveChangedAt = liveChangedAt.filter { change, _ in
+            followed.contains { $0.capability == change.capability }
+        }
+    }
+
+    /// Asks the log once per set of covered devices (the Home loading, a device added to "Any device").
+    private func askLogIfNeeded(_ key: CapabilityNowKey) {
+        let devices = Set(nowFeed.snapshots[key]?.entries.map(\.device) ?? [])
+        guard askedLog[key] != devices else { return }
+        askedLog[key] = devices
+        guard let lastChanges, !devices.isEmpty else {
+            nowFeed.setLog(lastChanges == nil ? .off : .pending, for: key)
+            return
+        }
+        if nowFeed.logs[key] == nil {
+            nowFeed.setLog(.pending, for: key)
+        }
+        logTasks[key]?.cancel()
+        let ids = devices.sorted { $0.rawValue < $1.rawValue }
+        logTasks[key] = Task { [weak self] in
+            let answer = await lastChanges(ids)
+            guard !Task.isCancelled, let self else { return }
+            nowFeed.setLog(answer.map(CapabilityNowLog.loaded) ?? .off, for: key)
+            logTasks[key] = nil
+        }
+    }
+
+    private var sortedLive: [Device] {
+        live.values.sorted { $0.id.rawValue < $1.id.rawValue }
     }
 
     /// Asks the hook for the last name of each device the Flow names that the loaded Home does not have.
@@ -236,6 +343,71 @@ final class InspectorDeviceFeed {
         if list != devices {
             devices = list
         }
+    }
+}
+
+/// A followed (device, capability) whose change was seen live.
+private struct NowChangeKey: Hashable {
+    var device: DeviceID
+    var capability: Capability
+}
+
+/// The live values behind the Capability field's "Now" line (D-90), coalesced by `InspectorData`. A line watches
+/// its key while it shows (so while the inspector shows the field); a snapshot is published only when it differs
+/// from the last one, and only the line reads it, so a sensor reading never rebuilds the form.
+@MainActor
+@Observable
+final class InspectorNowFeed {
+    private(set) var snapshots: [CapabilityNowKey: CapabilityNowSnapshot] = [:]
+    private(set) var logs: [CapabilityNowKey: CapabilityNowLog] = [:]
+    @ObservationIgnored private var watchers: [CapabilityNowKey: Int] = [:]
+    @ObservationIgnored var onWatch: (@MainActor (CapabilityNowKey) -> Void)?
+    @ObservationIgnored var onUnwatch: (@MainActor (CapabilityNowKey) -> Void)?
+
+    /// The keys some line shows now.
+    var followed: [CapabilityNowKey] {
+        Array(watchers.keys)
+    }
+
+    /// Whether a state change of `capability` on `device` moves a shown line: one comparison per shown key.
+    func follows(_ device: DeviceID, _ capability: Capability) -> Bool {
+        watchers.keys.contains { $0.follows(device, capability) }
+    }
+
+    func watch(_ key: CapabilityNowKey) {
+        watchers[key, default: 0] += 1
+        if watchers[key] == 1 {
+            onWatch?(key)
+        }
+    }
+
+    func unwatch(_ key: CapabilityNowKey) {
+        guard let count = watchers[key] else { return }
+        if count > 1 {
+            watchers[key] = count - 1
+            return
+        }
+        watchers[key] = nil
+        snapshots[key] = nil
+        logs[key] = nil
+        onUnwatch?(key)
+    }
+
+    /// Publishes `snapshot` for `key` when it differs from the shown one.
+    func publish(_ snapshot: CapabilityNowSnapshot, for key: CapabilityNowKey) {
+        guard watchers[key] != nil, snapshots[key] != snapshot else { return }
+        snapshots[key] = snapshot
+    }
+
+    func setLog(_ log: CapabilityNowLog, for key: CapabilityNowKey) {
+        guard watchers[key] != nil, logs[key] != log else { return }
+        logs[key] = log
+    }
+
+    /// The line for `key` now, `nil` before its first snapshot.
+    func line(for key: CapabilityNowKey, now: Date) -> CapabilityNowLine? {
+        guard let snapshot = snapshots[key] else { return nil }
+        return CapabilityNowLine.make(key: key, snapshot: snapshot, log: logs[key] ?? .pending, now: now)
     }
 }
 
