@@ -4,8 +4,8 @@
 // (sidebar, a Flow or device opened, "View history in Data", ⌘K, a link), so no entry point edits the history itself.
 // Changes made in one turn coalesce into one record. Back / Forward reopen a place through the same calls a click
 // makes (`open(_:)`, `DevicesModel.open(_:)` / `closePage()`, the Data model's reset, `openDashboard(_:)`,
-// `showSettings(pane:)`), with `isRestoringPlace` set so the reopening is not recorded as a new visit. The rules for
-// the list itself are in `NavigationHistory`.
+// `showSettings(pane:)`), then write the place actually reached into the shown entry, so the record that follows is
+// an update in place, not a new visit. The rules for the list itself are in `NavigationHistory`.
 
 import DeviceKit
 import FlowEngine
@@ -55,7 +55,6 @@ extension AppModel {
     /// Records the place on screen (D-101): a new location is appended and clears Forward, the same location updates
     /// its entry (filters, query mode, pane), a sibling device replaces it; entries whose target is gone are dropped.
     func recordCurrentPlace() {
-        guard !isRestoringPlace else { return }
         var history = navigation
         history.removeAll { !isAvailable($0) }
         history.record(currentPlace)
@@ -93,13 +92,22 @@ extension AppModel {
     }
 
     /// Reopens `place` through the calls a click makes; only what differs from the screen is touched, so reopening the
-    /// place already shown re-runs nothing.
+    /// place already shown re-runs nothing. Every reopening path is synchronous, so the place it reached is on screen
+    /// when the switch returns: the shown entry takes that place at once, and the record observation schedules for
+    /// the next turn finds it unchanged (an update in place, never a new visit that would clear Forward).
     func restore(_ place: NavigationPlace) {
-        isRestoringPlace = true
-        defer { isRestoringPlace = false }
+        reopen(place)
+        let reached = currentPlace
+        if reached != navigation.current {
+            navigation.updateCurrent(reached)
+        }
+    }
+
+    private func reopen(_ place: NavigationPlace) {
         switch place {
         case let .flow(id):
-            // "Flows with none open" is the section itself: going back to it never closes a Flow opened since.
+            // "Flows with none open" is the section itself: going back to it never closes a Flow opened since; the
+            // entry then names the Flow on screen (`restore`).
             if let id, id != openFlowID {
                 open(id)
             }

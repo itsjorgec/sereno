@@ -99,6 +99,13 @@ struct NavigationHistory: Hashable, Sendable {
         return .appended
     }
 
+    /// What Back / Forward actually reopened replaces the entry they moved to, without touching the rest: the place
+    /// on screen may differ from the entry ("Flows with none open" while a Flow is open shows that Flow), and the
+    /// record that follows the reopening must find the shown entry already matching, not a new visit.
+    mutating func updateCurrent(_ place: NavigationPlace) {
+        entries[index] = place
+    }
+
     /// The nearest earlier place that `isAvailable` accepts, without moving.
     func backTarget(isAvailable: (NavigationPlace) -> Bool) -> NavigationPlace? {
         entries[..<index].last { isTarget($0, isAvailable) }

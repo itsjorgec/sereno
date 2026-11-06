@@ -136,8 +136,6 @@ public final class AppModel {
     var navigation = NavigationHistory(start: .flow(nil))
     /// The pane Settings shows while it is on screen (Settings reports it); `nil` otherwise.
     var settingsShownPane: SettingsPane?
-    /// Set while Back / Forward reopen a place, so reopening it is not recorded as a new visit.
-    @ObservationIgnored var isRestoringPlace = false
 
     public var sort: FlowSort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
