@@ -70,6 +70,10 @@ reading; one device asked for and not answering is a failure; many devices sampl
 to one dead battery. A Flow that wants only good readings adds a Condition on `{{ x.error }}` or
 `{{ x.failed_count }}`.
 
+Note, 2026-11-06: a read that returns no value is a failed reading with code `no_value` ("The device has no value
+for this capability."). It fails the single form and counts in `failed_count` in the list form
+(`DeviceActionExecutor.Code.noValue`).
+
 ### 3. Output: one event per action, no fan-out
 
 A reading is shaped like the Device Event trigger's event (PRD §7.1 T1, `DeviceTriggerFire`), so the same
@@ -82,7 +86,9 @@ A reading is shaped like the Device Event trigger's event (PRD §7.1 T1, `Device
   "observed_at": "2026-10-31T14:30:02Z", "error": null }
 ```
 
-`error` is `null` on a successful reading. `previous_value` is the hub's `lastKnownValue` captured before the
+`error` is `null` on a successful reading (note, 2026-11-06: a read with no value is never a success; the declared
+sample shows `error: null` while the autocomplete still offers `error.code` /
+`error.message`). `previous_value` is the hub's `lastKnownValue` captured before the
 read (or `null`); it is labelled previous, so it stays, also on a failed reading. `observed_at` is the read
 instant. A single `device_id` emits the reading itself. `device_ids[]` or `"any"` emits one event
 `{ capability, capability_name, readings: [ … ], count, failed_count, observed_at }`, matching the `set` mode
@@ -142,6 +148,10 @@ ADR 0032 §1 (capture by event) stays v1. A second bundled sample, `Fixtures/sam
 time-regular row per sensor into the same table, which closes ADR 0032's "averages weight changes, not time"
 caveat for homes running the sampler. A sensor that does not answer stores a row whose `value` is NULL; SQL
 aggregates (`avg`, `min`, `max`) skip NULL on their own, so the panels need no filter.
+
+Note, 2026-11-06: a `get` on HomeKit can publish a state change when the read reveals a change HomeKit never
+notified (`HomeKitAdapter.read` reconciles the tracker). That is a real change and can fire Device Event triggers,
+so with both humidity samples enabled the sampler's read can make "Humidity history" write a row too.
 
 ## Consequences
 

@@ -94,8 +94,15 @@ Devices table or a device page, the Data overview or a table (with its filters a
 Dashboards list or a dashboard, Credentials, Settings (with its pane). Any navigation other than Back / Forward adds
 the place reached and clears the forward list; the same place twice in a row is one entry; filter or pane changes on
 the place shown update its entry. Previous / next device replaces the entry. Back / Forward reopen the place through
-the open path a click uses; a place whose target is gone is skipped and dropped. Selection, viewport, inspector,
-sheets, popovers, the drawer, sidebar search, scroll and sort are not history. Per window, in memory, 50 entries.
+the open path a click uses; a place whose target is gone is skipped and dropped, and a shown place whose target is
+gone falls back to its section without clearing Forward. The entry records the place actually reached. A table left
+in query mode is remembered with its SQL text only: Back shows the editor and never runs SQL on its own. Data
+reloads its table list and open page each time it is shown again (filters, sort and the selection of rows that
+remain are kept, scroll is not); if the table was deleted meanwhile it returns to the overview. Leaving Devices or
+Data closes that section's sheets and prompts. Back / Forward are off under any sheet, confirmation or alert,
+including the Credentials sheets and the dialogs a view holds itself (Test action, Delete Flow, Delete panel).
+Selection, viewport, inspector, sheets, popovers, the drawer, sidebar search, scroll and sort are not history. Per
+window, in memory, 50 entries.
 
 ### 2.3 Motion
 
@@ -322,9 +329,13 @@ Devices and the device pickers (D-85, D-88, D-89):
   without closing and ↩ finishes (ticking the highlighted row first if it is not ticked). Space ticks only when the
   search is empty or the row was reached with ↑ ↓ since the last typed character; otherwise it types a space, and a
   single-device picker always types (`DevicePickerKeys.spaceTicks`).
-- The "Other accessories" header is a keyboard stop (↓ reaches it after the last room). On it → opens the group, ←
-  closes it, ↩ or Space toggles it without closing the picker; ← on a row inside the open group moves to the header;
-  elsewhere ← / → move the caret (`DevicePickerKeys.horizontal`).
+- The "Other accessories" header is a keyboard stop only while no search holds the group open (↓ reaches it after
+  the last room). On it → opens the group, ← closes it, ↩ or Space toggles it without closing the picker. ← on a
+  row inside the open group moves to the header only when the arrow keys reached that row since the last typed character
+  and no search holds the group open; otherwise ← / → move the caret (`DevicePickerKeys.horizontal`).
+- While a search holds the group open, ↑ ↓ and the pointer skip the header, the search's first target is its first
+  matching row, and ↩ chooses that row. After the list changes (typing, a Home update, opening or closing the group)
+  the highlight follows the pointer only once the pointer has moved, so ↩ after typing takes the first match.
 
 ⇧⌘[ and ⇧⌘] stop at the first and last device (no wrap) and are off while a sheet or the exclusion confirmation is
 up, as is the page's ⎋, so one ⎋ cancels the confirmation and does not also leave the page. The capability list
@@ -444,7 +455,9 @@ Validated in `mockups/02-inspector-autocomplete.html`.
     between" and text values have none (the former stores a pair of numbers). A trigger's value is otherwise never a
     template, and a threshold template cannot refer to anything: it is worked out once, when Sereno starts watching
     the device, with no event (`DeviceTriggerRegistration.parse`), so the line under the field says so, the sentence
-    under the row has no "now" clause, and validation warns with `trigger_value_reference`. Whether its
+    under the row has no "now" clause, and validation warns with `trigger_value_reference`. The `{{ }}` state of the
+    Threshold / Value, and the number brought back when it is turned off, are kept per capability
+    (`ThresholdTemplateMemory`). Whether its
     value row is a text field or number field(s) is decided when the row appears and when the step, the capability or
     the condition changes, never on a keystroke, so a field is not swapped under the cursor (a Flow from before may hold
     text there, and it stays text).

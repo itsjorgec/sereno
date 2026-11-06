@@ -58,6 +58,13 @@ row at first sight, `previous` being the logged value; no logged row means no ro
 for button presses. The row is log-only: it does not go to the hub, so no Device Event trigger fires from it. It
 respects the log switch and the exclusions of item 4.
 
+Note, 2026-11-06 (corrects the note above): only a device first seen reachable in this run is compared, because its
+values were read at enumeration; a device first seen unreachable is never compared in that run (HomeKit's cached
+value is not a reading), so its "Changed" time moves with its first live change. Turning the log on, or including a
+capability again, compares once more, on fresh values, against the newest row actually logged. A live event the
+catch-up already logged is not logged twice. Recorder error log lines carry an error type and code only
+(`DeviceEventRecorder.logSummary(of:)`).
+
 ## Consequences
 
 ### Positive
