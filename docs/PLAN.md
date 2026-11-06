@@ -777,7 +777,8 @@ the running Catalyst app yet.
 - DONE (owner decision, 2026-11-05): "Changed … ago" after downtime. Once per device per run the recorder writes one
   `state` row for a value that differs from the newest logged one (`DeviceLogCatchUp`, ADR 0030 note); the open device
   page follows `runtime.deviceLogFlushes()` (`DevicesModel.flushTask`). Known minor race: two rows with the same value
-  close together.
+  close together. Corrected 2026-11-06 (ADR 0030 note): only a device first seen reachable in this run is compared,
+  and turning the log on or including a capability again compares once more.
 - BUILT (owner decision, 2026-11-05): the trigger threshold has the `{{ }}` button (D-92 note). OPEN OWNER DECISION:
   a trigger's value is rendered once at registration with an empty context (`DeviceTriggerRegistration.parse`), so a
   template that refers to anything renders to null and the trigger never fires; validation warns
@@ -789,8 +790,9 @@ the running Catalyst app yet.
 - BUILT (owner request, 2026-11-05): global Back / Forward (D-101; `NavigationHistory.swift`,
   `AppModel+Navigation.swift`, `App/macOSBridge/MouseButtonObserver.swift`). Not built: trackpad swipe. With several
   windows the mouse callback and the menu relay follow the last window opened. Unverified on Catalyst: mouse side
-  buttons, ⇧⌘[ / ⇧⌘] matching, menu enablement, toolbar layout. `isNavigationBlocked` does not read
-  `CredentialsModel.isPresentingSheet` yet (8b.6 wiring).
+  buttons, ⇧⌘[ / ⇧⌘] matching, menu enablement, toolbar layout. Done 2026-11-06: `isNavigationBlocked` reads
+  `CredentialsModel.isPresentingSheet` and `AppModel.navigationBlocker` (view-owned dialogs); Data reloads on
+  return; query-mode places keep SQL text only (D-101 note).
 - Fixed 2026-11-05, needs a real first launch with access refused: a refused Home keeps reading `notAuthorized` after
   the failed connect (`DeviceHub.state(afterFailedConnect:reported:)`, `DeviceError.isNotAuthorized`), so the
   permission sheet shows. Still open: after access is granted while Sereno runs, `connectAll` has already returned, so
@@ -804,17 +806,33 @@ the running Catalyst app yet.
   value without a gesture; needs a real device.
 - Real-device checks owed for the write fixes (D-96): whether HomeKit echoes a write before the read-back returns, and
   that a write sent after leaving Devices lands.
-- The inspector's "Now" line: `CapabilityNowSnapshot.make(..., homeAnswered:)` takes the shared `HomeAnswer` rule, but
-  `InspectorData.snapshot(for:in:)` does not pass it yet, so an empty Home still reads as "not loaded"; harmless today.
+- [x] The inspector's "Now" line: `InspectorData` passes `homeAnswered:` to `CapabilityNowSnapshot.make`, so an empty
+  Home no longer reads as "not loaded" (the shared `HomeAnswer` rule; done 2026-11-06, slice 8b.6 wiring).
 - Owner's wording "one device" against the config form: `device_ids[]` with one entry follows the list rule (a
   device that does not answer gives a null reading, not a failed step).
 - On-app pass and real-device checks for everything built after the 22:11 build of 2026-11-05 (Get state, Store "For
   each", the humidity sampler, the threshold button, Back / Forward, the picker keys, the hardware rows, the catch-up
   rows); the owner relaunched a build of 94dcc92 at about 23:50.
+- HomeKit layer: a device reachable at enumeration whose baseline read failed can still be caught up from HomeKit's
+  cache (the adapter should mark values fresh per run); `HomeKitAdapter.read` for a capability with nothing readable
+  returns the cached value (it should throw or return null).
+- Public error log lines that interpolate errors in `AppRuntime.swift`, `AppRuntime+UIData.swift`,
+  `AppRuntime+Triggers.swift` and possibly `WebhookServer.swift` (logs `message`): apply the recorder's rule (error
+  type and code only, `DeviceEventRecorder.logSummary(of:)`).
+- Dashboards: `dashboardList.sheet` and `dashboards.panelEditor` stay set across a section switch (Devices and Data
+  now close theirs on leaving).
+- Data: the grid's scroll position is not kept on return. Needs an on-app check that presenting the Data sheet, file
+  importer or exporter does not fire the view's disappear (which would now close them at once): ask the owner to
+  try "Add table from CSV".
+- `Packages/FlowUI/Sources/FlowUI/Devices/DevicePage.swift` (~line 25) keeps a stale comment ("never 'read' until ADR
+  0033 is accepted"), and the capability help lines do not mention Get state.
+- A `get` can reveal a change HomeKit did not notify; that is a real change and can fire Device Event triggers
+  (ADR 0033 note, 2026-11-06).
 - The SAMPLE EVENT tree does not show live values (the live Get sample reaches Test only; it needs a public runtime
   call).
 - Canvas: a long template on a trigger shortens the device name (only the Device Action line sets `cuttable`).
-- `ActionSchemas.isListForm` repeats the private list-form rule of `DeviceActionConfig`.
+- [x] `ActionSchemas` no longer repeats the list-form rule: it calls the public `DeviceActionConfig.isListForm`
+  (done 2026-11-06).
 - Two wall-clock tests fail under heavy load (`TemplateEditTimeTests` "10 000 parse + render passes ... under 2 s",
   `JSONTreeModelTests` 50 ms): make them load-independent.
 - The device page's capability help lines say a Flow can set or start on these but not that it can read them (Get
@@ -918,7 +936,7 @@ and its PRD edits are applied; its D row is D-95. Shared rules as in slice 8. LO
 | 8b.3 | Store `each`: config, a row per `item`, one transaction, cap, `row_ids` (ADR 0033 §4) | R | Opus | ☑ |
 | 8b.4 | Mode control, per-mode rows, picker, Store "For each", `item` root, subtitles, sample | S | Opus | ☑ |
 | 8b.5 | `humidity-sampler.flow.json`, Fixtures README, TEMPLATE, DESIGN §8, D row, CHANGELOG, PRD | T | Sonnet | ☑ (docs pass B closes what is left) |
-| 8b.6 | Integration: merge `--no-ff`, swiftformat, check-imports, CI, build, security, D number | — | Fable | ◐ |
+| 8b.6 | Integration: merge `--no-ff`, swiftformat, check-imports, CI, build, security, D number | — | Fable | ◐ (integration done 2026-11-06; final checks run after docs pass C) |
 
 8b.1 and 8b.3 touch FlowEngine configs in different files. 8b.2 (2026-11-05): the per-read timeout moved into the
 executor (8b.1, ADR 0033 §2), so the hub, the adapter and the simulated backend are not changed for it and 8b.2 is

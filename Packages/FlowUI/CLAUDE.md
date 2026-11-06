@@ -100,9 +100,14 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   (`DevicesView` / `DataView` `.task` and `.onDisappear`), so `start()` must be safe after `stop()`;
   `isNavigationBlocked` lists what stands the arrows down (the ⌘K palette and help sheet, the HomeKit sheet,
   `pendingImport` and the import picker and export, and per section the Devices add-device / Flow draft / exclusion
-  prompt, the Data sheet / import / export, the Dashboards sheet and panel editor), and a new sheet must be added
-  there;
-  `CredentialsModel.isPresentingSheet` exists but the list does not read it yet. ⌘[ / ⌘] are menu items
+  prompt, the Data sheet / import / export, the Dashboards sheet and panel editor, and
+  `CredentialsModel.isPresentingSheet`), and a new sheet must be added there. A dialog a view holds in its own state
+  (the Test action sheet, the Delete Flow confirmation, the Delete panel alert) must add
+  `.blocksNavigation(while:)` (`Shell/NavigationBlocking.swift`, `AppModel.navigationBlocker`) or Back / Forward
+  stay live under it. `restore()` writes the place it reached into the entry (`NavigationHistory.updateCurrent`); a
+  shown place whose target is gone falls back without clearing Forward (`record(_:isAvailable:)`). Data reloads on
+  return (`DataModel.reloadPage()` drops a late read by generation), a query-mode place keeps its SQL text and never
+  runs it, and `DevicesModel.stop()` / `DataModel.stop()` close their sheets and prompts. ⌘[ / ⌘] are menu items
   (`MenuCommand.back` / `.forward`).
 - The open device page and Devices follow `runtime.deviceLogFlushes()` (`DevicesModel.flushTask`, started in
   `start()`, cancelled in `stop()`) and re-read the log after each flush; do not add a second timer for it.

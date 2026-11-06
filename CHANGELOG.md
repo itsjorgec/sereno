@@ -122,6 +122,7 @@ once it has a first release.
   Delete panel confirmations turn the arrows off; reopening Flows no longer clears Forward; a device that left the
   Home while Devices was hidden falls back to the table with Forward kept; leaving Devices or Data closes their
   sheets; a Data field focused when ⌘[ left no longer turns off the grid's ⌘C, ↩ and ⌫.
+- A mouse's side buttons drive the newest window's Back / Forward, not the key window's (D-101).
 - With HomeKit access refused, the first-launch permission sheet now shows and stays: the hub no longer replaces the
   backend's "not authorized" with "disconnected" when the refused connect throws, so the pill reads "Not authorized"
   and Devices says Sereno has no access, instead of "Reconnecting…" / "not connected".
