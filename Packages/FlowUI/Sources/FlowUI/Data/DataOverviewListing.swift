@@ -1,6 +1,6 @@
 // DataOverviewListing — the Data overview's rows and their order (DESIGN §10, D-75, D-102): built-in and user
-// tables as one list, sorted together by the active column; Name ascending by default. Pure, so the rules are tested
-// without a view; `DataModel.visibleSummaries` orders with the same function.
+// tables as one list, narrowed by the Filter chips (D-103) and sorted together by the active column; Name ascending
+// by default. Pure, so the rules are tested without a view; `DataModel.overviewRows` and `visibleSummaries` use it.
 
 import FlowStore
 import Foundation
@@ -24,6 +24,8 @@ struct DataOverviewRow: Identifiable {
     let writers: [String]
     /// The first writer; a table nobody writes sorts first when ascending.
     let writtenByKey: String
+    /// The Retention column's text ("Forever", "30 days"); `nil` for a built-in table, which shows "—".
+    let retentionText: String?
 
     var id: String {
         summary.name
@@ -40,18 +42,20 @@ struct DataOverviewRow: Identifiable {
         createdKey = summary.tableCreatedAt ?? .distantPast
         self.writers = writers[summary.name] ?? []
         writtenByKey = self.writers.first ?? ""
+        retentionText = isBuiltIn ? nil : DataModel.retentionLabel(retention[summary.name])
     }
 }
 
 enum DataOverviewListing {
-    /// `builtIn` and `user` merged into one list ordered by `sort` (D-75).
+    /// `builtIn` and `user` merged into one list, narrowed by `filters` (matched at `now`, D-103) and ordered by
+    /// `sort` (D-75).
     static func rows(
         builtIn: [UserTableSummary], user: [UserTableSummary], sort: RowSort, writers: [String: [String]],
-        retention: [String: Int]
+        retention: [String: Int], filters: [RowFilter] = [], now: Date = .distantPast
     ) -> [DataOverviewRow] {
         let column = OverviewColumn(rawValue: sort.column) ?? .name
-        return (builtIn + user)
-            .map { DataOverviewRow($0, writers: writers, retention: retention) }
+        let all = (builtIn + user).map { DataOverviewRow($0, writers: writers, retention: retention) }
+        return TableFilterMatcher.filter(all, by: filters, columns: filterColumns, now: now, value: filterValue)
             .sorted { lhs, rhs in
                 let result = compare(lhs, rhs, by: column)
                 if result != .orderedSame {
@@ -61,6 +65,41 @@ enum DataOverviewListing {
                 let title = lhs.title.localizedStandardCompare(rhs.title)
                 return title == .orderedSame ? lhs.summary.name < rhs.summary.name : title == .orderedAscending
             }
+    }
+
+    /// The Filter editor's columns, as the headers read, plus Built-in. Size is in bytes, as SQL keeps it; the
+    /// value field says so.
+    static let filterColumns: [TableFilterColumn] = [
+        TableFilterColumn(id: OverviewColumn.name.rawValue, title: "Name", type: .text),
+        TableFilterColumn(id: OverviewColumn.rows.rawValue, title: "Rows", type: .number),
+        TableFilterColumn(
+            id: OverviewColumn.size.rawValue, title: "Size", type: .number, placeholder: "bytes, e.g. 1048576"
+        ),
+        TableFilterColumn(id: OverviewColumn.lastWrite.rawValue, title: "Last write", type: .datetime),
+        TableFilterColumn(id: OverviewColumn.retention.rawValue, title: "Retention", type: .text),
+        TableFilterColumn(id: OverviewColumn.created.rawValue, title: "Created", type: .datetime),
+        TableFilterColumn(id: OverviewColumn.writtenBy.rawValue, title: "Written by", type: .text),
+        TableFilterColumn(id: builtInColumn, title: "Built-in", type: .boolean),
+    ]
+
+    /// The Built-in filter column's id (not a header: the pill after a built-in table's name).
+    static let builtInColumn = "builtIn"
+
+    /// `row`'s value for a filter column, as the table shows it; "—" (unknown, never, none) is empty.
+    static func filterValue(of row: DataOverviewRow, column: String) -> TableFilterValue {
+        if column == builtInColumn {
+            return .boolean(row.isBuiltIn)
+        }
+        return switch OverviewColumn(rawValue: column) {
+        case .name: .text(row.title)
+        case .rows: .number(Double(row.rowCount))
+        case .size: row.summary.info.sizeBytes.map { .number(Double($0)) } ?? .none
+        case .lastWrite: .date(row.summary.lastWriteAt)
+        case .retention: .text(row.retentionText)
+        case .created: .date(row.summary.tableCreatedAt)
+        case .writtenBy: row.writers.isEmpty ? .none : .text(row.writers.joined(separator: ", "))
+        case nil: .none
+        }
     }
 
     /// The Name column orders by the shown title (case-insensitive, numbers in order); the rest by value.
