@@ -143,6 +143,9 @@ public final class DevicesModel {
         writer.send = { [weak self] key, value in
             await self?.send(value, for: key) ?? false
         }
+        writer.drained = { [weak self] key, value in
+            self?.drained(key, lastValue: value)
+        }
     }
 
     // MARK: - Lifecycle
@@ -163,11 +166,7 @@ public final class DevicesModel {
         loadTask?.cancel()
         eventTask?.cancel()
         tickTask?.cancel()
-        writer.cancelAll()
-        for task in confirmTasks.values {
-            task.cancel()
-        }
-        confirmTasks = [:]
+        stopWrites()
         loadTask = nil
         eventTask = nil
         tickTask = nil
@@ -315,13 +314,18 @@ public final class DevicesModel {
     /// with at most one write in flight per device and capability. Never waits for the device.
     public func set(_ capability: Capability, _ value: JSONValue, on id: DeviceID) {
         guard let key = accept(capability, value, id) else { return }
+        pending[key] = value
         writer.submit(value, for: key)
     }
 
-    /// The value on release (D-96): sent unless it is exactly the last value sent.
+    /// The value on release (D-96): sent unless this drag already sent exactly that value.
     public func release(_ capability: Capability, _ value: JSONValue, on id: DeviceID) {
         guard let key = accept(capability, value, id) else { return }
-        writer.finish(value, for: key)
+        // A skipped release shows its value only while something will still settle it; otherwise `pending` would
+        // outlive every write and the control would stop following the device.
+        if writer.finish(value, for: key) || writer.isActive(key) || confirmTasks[key] != nil {
+            pending[key] = value
+        }
     }
 
     /// A manual write (D-31): `set`, then waits until the write is sent and verified — Verifying… until a
@@ -338,7 +342,12 @@ public final class DevicesModel {
         await confirmTasks[key]?.value
     }
 
-    /// Validates a control's value; on success it becomes the shown value.
+    /// No write, wait or verification is running and no control shows a value the device has not settled (tests).
+    var writesAreIdle: Bool {
+        pending.isEmpty && confirmTasks.isEmpty && !writer.hasActivePumps
+    }
+
+    /// Validates a control's value, showing the problem as the row's status when there is one.
     private func accept(_ capability: Capability, _ value: JSONValue, _ id: DeviceID) -> VerifyKey? {
         let key = VerifyKey(id, capability)
         guard hub != nil else { return nil }
@@ -346,14 +355,16 @@ public final class DevicesModel {
             verification[key] = .failed(problem)
             return nil
         }
-        pending[key] = value
         return key
     }
 
     /// One write through the hub (the `LatestWinsWriter` calls it, one at a time per key). Returns `false` on
     /// failure, which drops any waiting value and returns the control to the device's reported value.
     private func send(_ value: JSONValue, for key: VerifyKey) async -> Bool {
-        guard let hub else { return false }
+        guard let hub else {
+            pending[key] = nil
+            return false
+        }
         let generation = (generations[key] ?? 0) + 1
         generations[key] = generation
         earlyValues[key] = nil
@@ -363,30 +374,64 @@ public final class DevicesModel {
             try await hub.write(key.device, key.capability, value)
         } catch {
             Self.logger.error("write failed: \(String(describing: error), privacy: .public)")
+            // After `stop()` or a deselection the generation moved on: that state is no longer ours to set.
             if generations[key] == generation {
                 verification[key] = .failed(Self.message(for: error))
+                pending[key] = nil
             }
-            pending[key] = nil
             return false
         }
         if let index = devices.firstIndex(where: { $0.id == key.device }) {
             devices[index].state[key.capability.stringValue] = value
         }
-        // A newer value is waiting: stay in Writing… and let it go out; only the last value is verified.
-        guard generations[key] == generation, !writer.hasWaiting(key) else { return true }
-        var state = VerifyState.verifying(expected: value)
+        return true
+    }
+
+    /// Every write of `key` went out and the last, `lastValue`, succeeded: only that value is verified. The
+    /// writer never calls this for a cancelled pump, so no confirmation starts after `stop()`.
+    private func drained(_ key: VerifyKey, lastValue: JSONValue) {
+        guard let hub, let generation = generations[key] else {
+            pending[key] = nil
+            return
+        }
+        var state = VerifyState.verifying(expected: lastValue)
         if let early = earlyValues.removeValue(forKey: key) {
             state = VerifyTracker.receive(early, in: state)
         }
         verification[key] = state
-        if case .verifying = state {
-            confirmTasks[key] = Task { [weak self] in
-                await self?.confirm(key, generation: generation, hub: hub)
-            }
-        } else {
+        guard case .verifying = state else {
             pending[key] = nil
+            return
         }
-        return true
+        confirmTasks[key] = Task { [weak self] in
+            await self?.confirm(key, generation: generation, hub: hub)
+            self?.confirmEnded(key, generation: generation)
+        }
+    }
+
+    private func confirmEnded(_ key: VerifyKey, generation: Int) {
+        if generations[key] == generation {
+            confirmTasks[key] = nil
+        }
+    }
+
+    /// `stop()`: cancels every write and verification. Nothing can settle a value still shown, so every control
+    /// shows the device's value again; Writing… / Verifying… rows go back to no status (the outcome is unknown),
+    /// finished outcomes stay. Generations move on so a write returning late changes no state.
+    private func stopWrites() {
+        writer.cancelAll()
+        for task in confirmTasks.values {
+            task.cancel()
+        }
+        confirmTasks = [:]
+        pending = [:]
+        earlyValues = [:]
+        for key in generations.keys {
+            generations[key, default: 0] += 1
+        }
+        for (key, state) in verification where state.isBusy {
+            verification[key] = nil
+        }
     }
 
     private func writeProblem(_ capability: Capability, _ value: JSONValue, _ id: DeviceID) -> String? {
