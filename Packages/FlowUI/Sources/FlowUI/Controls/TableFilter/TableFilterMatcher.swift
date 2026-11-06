@@ -16,10 +16,13 @@
 //   are strict, `between` inclusive in either order; "last 24 h" / "last 7 d" are `>= now - span` with no upper
 //   bound, so a future date matches, as in SQL.
 // - "is any of" / "is none of" (D-106) read `RowFilter.values` as keys (`TableFilterValue.listKeys`): text exactly,
-//   numbers as numbers (`12.0` is `12`), booleans `true` / `false`, dates by UTC day; `nil` ("(Empty)") is NULL or "".
-//   "is none of" keeps an empty cell unless "(Empty)" is listed (`RowListSQL.condition`). A list cell matches "any
-//   of" when one item does, "none of" when none does; a cell with no items is empty.
-// - "today" is the UTC day of `now` (`[midnight, midnight + 1 d)`), "last 30 days" `>= now - 30 d`.
+//   numbers as numbers (`12.0` is `12`), booleans `true` / `false`, dates by LOCAL day; `nil` ("(Empty)") is NULL or
+//   "". "is none of" keeps an empty cell unless "(Empty)" is listed (`RowListSQL.condition`). A list cell matches
+//   "any of" when one item does, "none of" when none does; a cell with no items is empty.
+// - local days (D-106): "today" is the local day of `now`, "on" From / To whole local days, both included, either end
+//   open, ends in either order; "last 30 days" is `>= now - 30 d`, rolling like "last 7 d". The local day is the
+//   cell's day in `timeZone` (default `.current`, which is the zone SQLite's `'localtime'` uses in the app; tests
+//   pass a fixed one). "before" / "after" / "between" keep their instant meaning.
 // - a filter whose value cannot be read, on an unknown column or with an operator its type does not offer, matches
 //   nothing (SQL refuses the query instead; a section table has no query to refuse). The editor refuses such a
 //   value before it becomes a filter (`problem(with:column:)`).
@@ -29,38 +32,41 @@ import Foundation
 
 enum TableFilterMatcher {
     /// Whether `value` (one row's value for the filter's column, of type `type`) satisfies `filter` at `now`.
-    static func matches(_ filter: RowFilter, type: ColumnType, value: TableFilterValue, now: Date) -> Bool {
+    static func matches(
+        _ filter: RowFilter, type: ColumnType, value: TableFilterValue, now: Date, timeZone: TimeZone = .current
+    ) -> Bool {
         guard RowFilter.Operator.operators(for: type).contains(filter.op) else { return false }
         if filter.op.takesValueList {
-            return list(filter, type: type, value: value)
+            return list(filter, type: type, value: value, timeZone: timeZone)
         }
         switch type {
         case .text: return text(filter, value)
         case .number: return number(filter, value)
         case .boolean: return boolean(filter, value)
-        case .datetime: return date(filter, value, now: now)
+        case .datetime: return date(filter, value, now: now, timeZone: timeZone)
         case .json: return false
         }
     }
 
     /// Whether a row passes every filter (ANDed). `value` gives the row's value for a column id.
     static func matchesAll(
-        _ filters: [RowFilter], columns: [TableFilterColumn], now: Date, value: (String) -> TableFilterValue
+        _ filters: [RowFilter], columns: [TableFilterColumn], now: Date, timeZone: TimeZone = .current,
+        value: (String) -> TableFilterValue
     ) -> Bool {
         filters.allSatisfy { filter in
             guard let column = columns.first(where: { $0.id == filter.column }) else { return false }
-            return matches(filter, type: column.type, value: value(column.id), now: now)
+            return matches(filter, type: column.type, value: value(column.id), now: now, timeZone: timeZone)
         }
     }
 
     /// `rows` that pass every filter, in their order.
     static func filter<Row>(
         _ rows: [Row], by filters: [RowFilter], columns: [TableFilterColumn], now: Date,
-        value: (Row, String) -> TableFilterValue
+        timeZone: TimeZone = .current, value: (Row, String) -> TableFilterValue
     ) -> [Row] {
         guard !filters.isEmpty else { return rows }
         return rows.filter { row in
-            matchesAll(filters, columns: columns, now: now) { value(row, $0) }
+            matchesAll(filters, columns: columns, now: now, timeZone: timeZone) { value(row, $0) }
         }
     }
 
@@ -69,6 +75,14 @@ enum TableFilterMatcher {
     static func problem(with filter: RowFilter, column: TableFilterColumn) -> String? {
         if filter.op.takesValueList {
             return listProblem(filter, column: column)
+        }
+        if filter.op == .onDays {
+            do {
+                return try RowListSQL.dayBounds(filter, column: column.title) == nil
+                    ? "Type a day in From, in To, or in both." : nil
+            } catch {
+                return (error as? RowQueryError)?.description ?? "\(error)"
+            }
         }
         let values = [filter.value, filter.secondValue].prefix(filter.op.valueCount)
         for value in values {
@@ -121,13 +135,15 @@ enum TableFilterMatcher {
         return nil
     }
 
-    private static func list(_ filter: RowFilter, type: ColumnType, value: TableFilterValue) -> Bool {
+    private static func list(
+        _ filter: RowFilter, type: ColumnType, value: TableFilterValue, timeZone: TimeZone
+    ) -> Bool {
         let column = TableFilterColumn(id: filter.column, title: filter.column, type: type)
         guard listProblem(filter, column: column) == nil else { return false }
         let hasEmpty = filter.values.contains { $0 == nil || $0 == "" }
         let listed = filter.values.compactMap(\.self).filter { !$0.isEmpty }
         let numbers = type == .number ? Set(listed.compactMap(number)) : []
-        let hit = value.listKeys(type: type).contains { key in
+        let hit = value.listKeys(type: type, timeZone: timeZone).contains { key in
             guard let key else { return hasEmpty }
             if type == .number, let cell = Double(key) {
                 return numbers.contains(cell)
@@ -215,16 +231,17 @@ enum TableFilterMatcher {
         return filter.op == .isTrue ? cell : !cell
     }
 
-    private static func date(_ filter: RowFilter, _ value: TableFilterValue, now: Date) -> Bool {
+    private static func date(
+        _ filter: RowFilter, _ value: TableFilterValue, now: Date, timeZone: TimeZone
+    ) -> Bool {
         guard case let .date(raw) = value else { return false }
         let cell = StoreTimestamp.normalized(raw)
         switch filter.op {
         case .last24Hours, .last7Days, .last30Days:
             let days: TimeInterval = filter.op == .last24Hours ? 1 : (filter.op == .last7Days ? 7 : 30)
             return cell >= StoreTimestamp.normalized(now.addingTimeInterval(-days * 86400))
-        case .today:
-            let start = RowListSQL.utcDayStart(of: now)
-            return cell >= start && cell < start.addingTimeInterval(86400)
+        case .today, .onDays:
+            return localDay(filter, cell: cell, now: now, timeZone: timeZone)
         case .between:
             guard let first = date(filter.value), let second = date(filter.secondValue) else { return false }
             return min(first, second) ... max(first, second) ~= cell
@@ -237,5 +254,13 @@ enum TableFilterMatcher {
         default:
             return false
         }
+    }
+
+    /// "today" and "on" From / To: the cell's local day in `timeZone` against `now`'s, or against the days.
+    private static func localDay(_ filter: RowFilter, cell: Date, now: Date, timeZone: TimeZone) -> Bool {
+        let day = RowListSQL.dayKey(of: cell, timeZone: timeZone)
+        guard filter.op == .onDays else { return day == RowListSQL.dayKey(of: now, timeZone: timeZone) }
+        guard let bounds = try? RowListSQL.dayBounds(filter, column: filter.column) else { return false }
+        return (bounds.from.map { day >= $0 } ?? true) && (bounds.to.map { day <= $0 } ?? true)
     }
 }

@@ -3,7 +3,8 @@
 // open it from their Filter button and from a chip. One ⎋ closes it from a focused field (`.escapeAction`); ↩ in a
 // value field applies, as does the default-action Apply button. "is any of" / "is none of" (D-106) show the header
 // menu's value checklist instead of a value field (`TableValueChecklist` over a plain `TableValueSelection`: the
-// ticks start empty), when the table gives a value source; without one they are not offered.
+// ticks start empty), when the table gives a value source; without one they are not offered. "on" (local days, the
+// header menu's From / To) labels its fields From and To and reads them as the menu does (`TableDayInput`).
 
 import FlowStore
 import SwiftUI
@@ -60,8 +61,17 @@ struct TableFilterEditor: View {
         RowFilter.Operator.operators(for: type).filter { hasValueLists || !$0.takesValueList }
     }
 
-    /// The filter Apply would add: a list operator carries the ticked values.
+    /// The filter Apply would add: a list operator carries the ticked values; "on" carries its days as keys.
     private var staged: RowFilter {
+        if draft.op == .onDays {
+            var filter = draft
+            let condition = TableHeaderCondition(type: .datetime, filter: draft)
+            if let days = condition.filter(column: draft.column, type: .datetime, id: draft.id) {
+                filter.value = days.value
+                filter.secondValue = days.secondValue
+            }
+            return filter
+        }
         guard draft.op.takesValueList else { return draft }
         var filter = draft
         filter.value = ""
@@ -76,6 +86,13 @@ struct TableFilterEditor: View {
     private var problem: String? {
         if draft.op.takesValueList, checklist.isEmptyOutcome {
             return ""
+        }
+        if draft.op == .onDays {
+            let condition = TableHeaderCondition(type: .datetime, filter: draft)
+            if let problem = condition.problem(type: .datetime) {
+                return problem
+            }
+            return condition.filter(column: draft.column, type: .datetime) == nil ? "" : nil
         }
         guard refusesInvalidValues, let column else { return nil }
         return TableFilterMatcher.problem(with: staged, column: column)
@@ -126,10 +143,12 @@ struct TableFilterEditor: View {
                 .task(id: valueQuery) { await loadValues() }
             }
             if draft.op.valueCount > 0 {
-                LabeledRow(type == .json ? "Key" : "Value") { valueField($draft.value) }
+                LabeledRow(draft.op == .onDays ? "From" : (type == .json ? "Key" : "Value")) {
+                    valueField($draft.value)
+                }
             }
             if draft.op.valueCount > 1 {
-                LabeledRow("And") { valueField($draft.secondValue) }
+                LabeledRow(draft.op == .onDays ? "To" : "And") { valueField($draft.secondValue) }
             }
             if let shownProblem, !shownProblem.isEmpty {
                 FieldMessageText(text: shownProblem)

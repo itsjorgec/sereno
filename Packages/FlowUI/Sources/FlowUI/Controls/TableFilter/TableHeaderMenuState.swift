@@ -3,9 +3,13 @@
 // key"), the value checklist (`TableValueSelection`), the keyboard highlight, and what Apply turns them into. The
 // view (`TableHeaderMenu`) only renders it and forwards gestures.
 //
-// Apply replaces every filter the table has on this column with at most two: the condition, then the list ("is any
-// of" / "is none of"), keeping the ids of the filters they replace so the chips keep their place. Clear removes all
-// of them. A staged condition narrows the checklist at once (it is one of the list's "other filters").
+// The menu shows one condition and one list per column. Apply replaces those two with the staged ones, keeping the
+// ids of the filters they replace so the chips keep their place; any other filter on the column (a second condition
+// made in the Filter editor, a date condition the menu cannot show such as "before", a boolean "is true") is kept as
+// it is and the menu says so ("2 more conditions on this column, edit them in Filter"). Clear removes every filter
+// on the column. A staged condition and the kept ones narrow the checklist at once (they are among the list's
+// "other filters"). From / To are local days ("on", `RowFilter.Operator.onDays`), read leniently
+// (`TableDayInput`); an unreadable day or From after To is a problem shown under the fields.
 
 import FlowStore
 import Foundation
@@ -16,7 +20,7 @@ struct TableHeaderCondition: Equatable {
     var op: RowFilter.Operator?
     var value = ""
     var secondValue = ""
-    /// Dates: a quick range (`today`, `last24Hours`, `last7Days`, `last30Days`), or From / To.
+    /// Dates: a quick range (`today`, `last24Hours`, `last7Days`, `last30Days`), or From / To as typed.
     var range: RowFilter.Operator?
     var from = ""
     var to = ""
@@ -32,12 +36,28 @@ struct TableHeaderCondition: Equatable {
         (.today, "Today"), (.last24Hours, "Last 24 hours"), (.last7Days, "Last 7 days"), (.last30Days, "Last 30 days"),
     ]
 
-    /// The menu over the column's current condition (`nil`: none set).
+    /// Whether the menu's condition row can show `filter` (on a column of `type`); a filter it cannot show is kept
+    /// on Apply and counted in the menu's note.
+    static func shows(_ filter: RowFilter, type: ColumnType) -> Bool {
+        switch type {
+        case .datetime: filter.op == .onDays || quickRanges.contains { $0.op == filter.op }
+        case .json: filter.op == .keyExists
+        case .text, .number: operators(for: type).contains(filter.op)
+        case .boolean: false
+        }
+    }
+
+    /// The menu over the column's current condition (`nil`: none set; it must be one `shows(_:type:)` accepts).
     init(type: ColumnType, filter: RowFilter?) {
         switch type {
         case .datetime:
             if let filter {
-                setDates(from: filter)
+                if filter.op == .onDays {
+                    from = filter.value
+                    to = filter.secondValue
+                } else {
+                    range = filter.op
+                }
             }
         case .json:
             op = .keyExists
@@ -50,28 +70,15 @@ struct TableHeaderCondition: Equatable {
             op = filter?.op
             value = filter?.value ?? ""
         case .boolean:
-            op = filter?.op
-        }
-    }
-
-    /// From / To or the quick range of a date condition the table already has.
-    private mutating func setDates(from filter: RowFilter) {
-        switch filter.op {
-        case .today, .last24Hours, .last7Days, .last30Days: range = filter.op
-        case .between:
-            from = filter.value
-            to = Self.dayOfEnd(filter.secondValue) ?? filter.secondValue
-        case .after: from = Self.dayAfterEnd(filter.value) ?? filter.value
-        case .before: to = Self.dayBeforeStart(filter.value) ?? filter.value
-        default: break
+            op = nil
         }
     }
 
     /// The staged filter, or `nil` when nothing is staged (no operator, or a value still empty); a value the column
     /// cannot read is a `problem` instead.
-    func filter(column: String, type: ColumnType, id: UUID = UUID()) -> RowFilter? {
+    func filter(column: String, type: ColumnType, id: UUID = UUID(), locale: Locale = .current) -> RowFilter? {
         if type == .datetime {
-            return dateFilter(column: column, id: id)
+            return dateFilter(column: column, id: id, locale: locale)
         }
         guard let op else { return nil }
         let values = [value, secondValue].prefix(op.valueCount).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -81,35 +88,22 @@ struct TableHeaderCondition: Equatable {
         return RowFilter(id: id, column: column, op: op, value: first, secondValue: values.dropFirst().first ?? "")
     }
 
-    private func dateFilter(column: String, id: UUID) -> RowFilter? {
+    /// A quick range, or From / To as whole local days ("on"); `nil` while either end is unreadable or both are
+    /// empty.
+    private func dateFilter(column: String, id: UUID, locale: Locale) -> RowFilter? {
         if let range {
             return RowFilter(id: id, column: column, op: range)
         }
-        let start = from.trimmingCharacters(in: .whitespaces)
-        let end = to.trimmingCharacters(in: .whitespaces)
-        switch (start.isEmpty, end.isEmpty) {
-        case (true, true):
+        switch (TableDayInput.parse(from, locale: locale), TableDayInput.parse(to, locale: locale)) {
+        case (.unreadable, _), (_, .unreadable), (.empty, .empty):
             return nil
-        case (false, false):
-            return RowFilter(id: id, column: column, op: .between, value: start, secondValue: Self.endOfDay(end))
-        case (false, true):
-            // From alone: from that day's start on (strictly after the end of the day before).
-            let bound = RowListSQL.isDayKey(start) ? Self.endOfDay(Self.day(start, plus: -1)) : start
-            return RowFilter(id: id, column: column, op: .after, value: bound)
-        case (true, false):
-            // To alone: up to the end of that day (strictly before the next day's midnight).
-            return RowFilter(
-                id: id,
-                column: column,
-                op: .before,
-                value: RowListSQL.isDayKey(end)
-                    ? Self.day(end, plus: 1) : end
-            )
+        case let (start, end):
+            return RowFilter(id: id, column: column, op: .onDays, value: start.key, secondValue: end.key)
         }
     }
 
     /// Why the staged condition cannot apply, or `nil`.
-    func problem(type: ColumnType) -> String? {
+    func problem(type: ColumnType, locale: Locale = .current) -> String? {
         switch type {
         case .number:
             guard let op else { return nil }
@@ -122,14 +116,14 @@ struct TableHeaderCondition: Equatable {
             return nil
         case .datetime:
             guard range == nil else { return nil }
-            let start = from.trimmingCharacters(in: .whitespaces)
-            let end = to.trimmingCharacters(in: .whitespaces)
-            for text in [start, end] where !text.isEmpty && TableFilterMatcher.date(text) == nil {
-                return "Enter dates as YYYY-MM-DD."
+            let start = TableDayInput.parse(from, locale: locale)
+            let end = TableDayInput.parse(to, locale: locale)
+            for input in [start, end] {
+                if case let .unreadable(text) = input {
+                    return TableDayInput.message(for: text, locale: locale)
+                }
             }
-            if !start.isEmpty, !end.isEmpty, let first = TableFilterMatcher.date(start),
-               let last = TableFilterMatcher.date(Self.endOfDay(end)), first > last
-            {
+            if case let .day(first) = start, case let .day(last) = end, first > last {
                 return "From is after To."
             }
             return nil
@@ -137,38 +131,15 @@ struct TableHeaderCondition: Equatable {
             return nil
         }
     }
+}
 
-    // MARK: Day bounds (the store's date rule: a bare day is midnight UTC)
-
-    static let endOfDaySuffix = "T23:59:59.999Z"
-
-    /// A day's last millisecond, so "between" and "to" include the whole of `To`; any other text as written.
-    static func endOfDay(_ text: String) -> String {
-        RowListSQL.isDayKey(text) ? text + endOfDaySuffix : text
-    }
-
-    /// `2026-11-06T23:59:59.999Z` → `2026-11-06`.
-    static func dayOfEnd(_ text: String) -> String? {
-        guard text.hasSuffix(endOfDaySuffix) else { return nil }
-        let day = String(text.prefix(10))
-        return RowListSQL.isDayKey(day) && text.count == 10 + endOfDaySuffix.count ? day : nil
-    }
-
-    /// An "after" bound that ends a day → the next day (what From shows).
-    static func dayAfterEnd(_ text: String) -> String? {
-        dayOfEnd(text).map { day($0, plus: 1) }
-    }
-
-    /// A "before" bound that is a day's midnight → the day before (what To shows).
-    static func dayBeforeStart(_ text: String) -> String? {
-        let day = String(text.prefix(10))
-        guard RowListSQL.isDayKey(day), text == day || text == day + "T00:00:00.000Z" else { return nil }
-        return Self.day(day, plus: -1)
-    }
-
-    static func day(_ key: String, plus days: Int) -> String {
-        guard let date = TableFilterMatcher.date(key) else { return key }
-        return RowListSQL.dayKey(of: date.addingTimeInterval(TimeInterval(days) * 86400))
+extension TableDayInput {
+    /// The day key, or empty for an open end.
+    var key: String {
+        if case let .day(key) = self {
+            return key
+        }
+        return ""
     }
 }
 
@@ -177,7 +148,8 @@ enum TableHeaderMenuItem: Hashable {
     case sort(ascending: Bool)
     case range(RowFilter.Operator)
     case all
-    case value(String?)
+    /// A value, compared exactly ("Café" and "Cafe" + U+0301 are two rows).
+    case value(TableValueKey)
 }
 
 /// What a menu gesture asks the table to do.
@@ -196,6 +168,15 @@ struct TableHeaderMenuState: Equatable {
     let canFilter: Bool
     /// The table's filters on this column when the menu opened.
     let ownFilters: [RowFilter]
+    /// The column's filters the menu cannot show (a second condition, a second list, a condition its row has no
+    /// place for): Apply keeps them as they are.
+    let keptFilters: [RowFilter]
+    /// The ids the staged condition and list carry: those of the filters the menu opened on (so they survive Apply),
+    /// else ids made once when the menu opened. Fixed for the menu's life, so the value query of an unchanged menu is
+    /// equal from one redraw to the next (a fresh id per read would restart the list's load on every redraw and
+    /// make every answer look stale).
+    private let conditionID: UUID
+    private let listID: UUID
     var condition: TableHeaderCondition
     var selection: TableValueSelection
     /// The arrow keys' highlight; `nil` while typing.
@@ -207,8 +188,14 @@ struct TableHeaderMenuState: Equatable {
         self.canFilter = canFilter
         let own = filters.filter { $0.column == column.id }
         ownFilters = own
-        condition = TableHeaderCondition(type: column.type, filter: own.first { !$0.op.takesValueList })
-        selection = TableValueSelection(type: column.type, filter: own.first { $0.op.takesValueList })
+        let shown = own.first { !$0.op.takesValueList && TableHeaderCondition.shows($0, type: column.type) }
+        // A JSON column, or a menu that only sorts, has no checklist to show a list in.
+        let list = canFilter && column.type != .json ? own.first { $0.op.takesValueList } : nil
+        conditionID = shown?.id ?? UUID()
+        listID = list?.id ?? UUID()
+        keptFilters = own.filter { $0.id != shown?.id && $0.id != list?.id }
+        condition = TableHeaderCondition(type: column.type, filter: shown)
+        selection = TableValueSelection(type: column.type, filter: list)
     }
 
     var hasChecklist: Bool {
@@ -217,17 +204,43 @@ struct TableHeaderMenuState: Equatable {
 
     /// The condition as staged now, for the checklist's "other filters" and for Apply.
     var stagedCondition: RowFilter? {
-        let id = ownFilters.first { !$0.op.takesValueList }?.id ?? UUID()
-        return condition.filter(column: column.id, type: column.type, id: id)
+        condition.filter(column: column.id, type: column.type, id: conditionID)
     }
 
-    /// What the value source is asked: the table's other columns' filters plus the staged condition.
+    /// What the value source is asked: the table's other columns' filters, the column's kept filters and the
+    /// staged condition.
     func valueQuery(tableFilters: [RowFilter]) -> TableValueQuery {
         let others = tableFilters.filter { $0.column != column.id }
         let staged = condition.problem(type: column.type) == nil ? stagedCondition : nil
         return TableValueQuery(
-            column: column.id, search: selection.term, otherFilters: others + (staged.map { [$0] } ?? [])
+            column: column.id, search: selection.term,
+            otherFilters: others + keptFilters + (staged.map { [$0] } ?? [])
         )
+    }
+
+    /// Takes a value source's answer if it answers the menu's current question; an answer to an earlier one (a
+    /// search since typed further, a condition since changed) is dropped, so a slow answer never replaces a newer
+    /// one. Returns whether it was taken.
+    @discardableResult
+    mutating func receive(_ list: TableValueList, for query: TableValueQuery, tableFilters: [RowFilter]) -> Bool {
+        guard hasChecklist, query == valueQuery(tableFilters: tableFilters) else { return false }
+        selection.setList(list)
+        return true
+    }
+
+    /// "1 more condition on this column, edit it in Filter." when the column has filters the menu cannot show.
+    var keptNote: String? {
+        switch keptFilters.count {
+        case 0: nil
+        case 1: "1 more condition on this column, edit it in Filter."
+        case let count: "\(count) more conditions on this column, edit them in Filter."
+        }
+    }
+
+    /// Whether the condition's value field takes the keyboard when the menu opens (a number column, as the mockup
+    /// draws it); otherwise "Search values" does.
+    var focusesConditionValue: Bool {
+        canFilter && column.type == .number
     }
 
     var problem: String? {
@@ -238,20 +251,22 @@ struct TableHeaderMenuState: Equatable {
         canFilter && problem == nil && !(hasChecklist && selection.isEmptyOutcome)
     }
 
-    /// The filters Apply sets on this column: the staged condition, then the list.
+    /// The filters Apply sets on this column: the staged condition, then the list, then the kept filters.
     var appliedFilters: [RowFilter] {
         var result: [RowFilter] = []
         if let stagedCondition {
             result.append(stagedCondition)
         }
-        guard hasChecklist else { return result }
-        let id = ownFilters.first { $0.op.takesValueList }?.id ?? UUID()
-        switch selection.outcome {
-        case .all: break
-        case let .anyOf(values): result.append(RowFilter(id: id, column: column.id, op: .isAnyOf, values: values))
-        case let .noneOf(values): result.append(RowFilter(id: id, column: column.id, op: .isNoneOf, values: values))
+        if hasChecklist {
+            let id = listID
+            switch selection.outcome {
+            case .all: break
+            case let .anyOf(values): result.append(RowFilter(id: id, column: column.id, op: .isAnyOf, values: values))
+            case let .noneOf(values):
+                result.append(RowFilter(id: id, column: column.id, op: .isNoneOf, values: values))
+            }
         }
-        return result
+        return result + keptFilters
     }
 
     // MARK: Gestures
@@ -286,7 +301,7 @@ struct TableHeaderMenuState: Equatable {
         }
         if hasChecklist {
             items.append(.all)
-            items += selection.entries.map { .value($0.value) }
+            items += selection.entries.map { .value($0.key) }
         }
         return items
     }
@@ -307,7 +322,7 @@ struct TableHeaderMenuState: Equatable {
     mutating func space() -> Bool {
         switch highlight {
         case .all?: selection.toggleAll()
-        case let .value(key)?: selection.toggle(key)
+        case let .value(key)?: selection.toggle(key.value)
         case let .range(op)?: pickRange(op)
         default: return false
         }

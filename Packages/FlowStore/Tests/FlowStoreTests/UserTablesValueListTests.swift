@@ -118,12 +118,31 @@ struct UserTablesValueListTests {
         }
     }
 
-    @Test("dates match by UTC day; a key that is not a day is refused")
+    /// `seen_at` of rows 1 to 4 (5 and 6 have none).
+    private static let seenAt = [
+        "2026-09-28T10:00:00.000Z", "2026-09-29T10:00:00.000Z", "2026-09-30T09:00:00.000Z", "2026-09-30T11:00:00.000Z",
+    ]
+
+    /// The local day of a stored timestamp in this process's time zone, which is SQLite's `'localtime'` too: the
+    /// expectations follow whatever zone the test runs in (`TZ=Pacific/Auckland swift test` moves row 4 to 1 Oct).
+    private static func localDay(_ stamp: String) -> String {
+        RowListSQL.dayKey(of: StoreTimestamp.date(from: stamp) ?? Date(), timeZone: .current)
+    }
+
+    /// The ids among rows 1 to 4 whose local day is in `days`.
+    private static func rows(on days: Set<String>) -> [Int64] {
+        seenAt.indices.filter { days.contains(localDay(seenAt[$0])) }.map { Int64($0 + 1) }
+    }
+
+    @Test("dates match by local day; a key that is not a day is refused")
     func dates() async throws {
         let tables = try await makeReadings()
-        #expect(try await ids(tables, [list(.isAnyOf, "seen_at", ["2026-09-30"])]) == [3, 4])
-        #expect(try await ids(tables, [list(.isAnyOf, "seen_at", ["2026-09-28", nil])]) == [1, 5, 6])
-        #expect(try await ids(tables, [list(.isNoneOf, "seen_at", ["2026-09-30"])]) == [1, 2, 5, 6])
+        let last = Self.localDay(Self.seenAt[2])
+        let first = Self.localDay(Self.seenAt[0])
+        #expect(try await ids(tables, [list(.isAnyOf, "seen_at", [last])]) == Self.rows(on: [last]))
+        #expect(try await ids(tables, [list(.isAnyOf, "seen_at", [first, nil])]) == Self.rows(on: [first]) + [5, 6])
+        let others = Self.rows(on: Set(Self.seenAt.map(Self.localDay)).subtracting([last]))
+        #expect(try await ids(tables, [list(.isNoneOf, "seen_at", [last])]) == others + [5, 6])
         for bad in ["2026-9-30", "yesterday", "2026-02-30"] {
             await #expect(throws: RowQueryError.self, "\(bad)") {
                 try await ids(tables, [list(.isAnyOf, "seen_at", [bad])])
@@ -131,17 +150,18 @@ struct UserTablesValueListTests {
         }
     }
 
-    @Test("today is the UTC day of now; last 30 days is a rolling span")
+    @Test("today is the local day of now; last 30 days is a rolling span")
     func dayConditions() async throws {
         let tables = try await makeReadings()
-        #expect(try await ids(tables, [RowFilter(column: "seen_at", op: .today)]) == [3, 4])
+        let today = RowListSQL.dayKey(of: now, timeZone: .current)
+        #expect(try await ids(tables, [RowFilter(column: "seen_at", op: .today)]) == Self.rows(on: [today]))
         #expect(try await ids(tables, [RowFilter(column: "seen_at", op: .last30Days)]) == [1, 2, 3, 4])
         let later = try #require(StoreTimestamp.date(from: "2026-10-29T10:30:00.000Z"))
         let page = try await tables.rows(
             in: "readings", query: RowQuery(filters: [RowFilter(column: "seen_at", op: .last30Days)]),
             page: PageRequest(limit: 50), now: later
         )
-        #expect(page.rows.map(\.id) == [3, 4], "30 days before 10-29 10:30 is 09-29 10:30")
+        #expect(page.rows.map(\.id) == [3, 4], "30 days before 10-29 10:30 is 09-29 10:30, at any time of day")
     }
 
     @Test("a list longer than the cap is refused before SQL is built")
@@ -218,8 +238,10 @@ struct UserTablesValueListTests {
         #expect(numbers.values.map(\.value) == ["2", "12", "15", "21.5", "30.25"])
         #expect(numbers.values.map(\.count) == [1, 2, 1, 1, 1])
         let days = try await tables.distinctValues(in: "readings", column: "seen_at", now: now)
-        #expect(days.values.map(\.value) == ["2026-09-30", "2026-09-29", "2026-09-28", nil])
-        #expect(days.values.map(\.count) == [2, 1, 1, 2])
+        let local = Self.seenAt.map(Self.localDay)
+        let expected = Set(local).sorted(by: >)
+        #expect(days.values.map(\.value) == expected + [nil], "newest local day first")
+        #expect(days.values.map(\.count) == expected.map { day in local.count { $0 == day } } + [2])
         let flags = try await tables.distinctValues(in: "readings", column: "motion", now: now)
         #expect(flags.values.map(\.value) == ["false", "true", nil])
     }
@@ -256,7 +278,7 @@ struct UserTablesValueListTests {
         #expect(RowListSQL.numberKey(-3) == "-3")
         #expect(RowListSQL.numberKey(21.5) == "21.5")
         #expect(RowListSQL.numberKey(1e20) == "1e+20")
-        #expect(RowListSQL.dayKey(of: now) == "2026-09-30")
+        #expect(RowListSQL.dayKey(of: now, timeZone: .gmt) == "2026-09-30")
         #expect(RowListSQL.isDayKey("2026-09-30") && !RowListSQL.isDayKey("2026-09-30T00:00:00Z"))
     }
 }

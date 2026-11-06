@@ -15,6 +15,11 @@
 //
 // Frames are measured into plain reference boxes (`TableHeaderAnchorBox`), not state: a horizontal scroll moves every
 // header cell, and writing state there would redraw the headers on every scroll tick.
+//
+// Focus: the menu's field takes the keyboard while it is open. When it closes (Apply, Cancel, ⎋, a sort row, a click
+// outside) the center posts a `focusRequest`: back to the header button when the menu was opened from the keyboard
+// (the button had focus), else back to the table, so ↑ ↓ work at once. The button answers its own requests; a table
+// answers `.table` by putting `.tableHeaderMenuReturnsFocus($focused)` on its focusable view.
 
 import FlowStore
 import Observation
@@ -31,9 +36,26 @@ final class TableHeaderMenuCenter {
         let column: CGRect
         let tableLeadingEdge: CGFloat?
         let content: AnyView
+        /// Where the keyboard goes when this menu closes.
+        var returnFocus: FocusReturn = .table
+    }
+
+    /// Where the keyboard goes when a menu closes: the table (the menu was opened with the pointer or from a chip),
+    /// or the header button of a column (it was opened from the keyboard).
+    enum FocusReturn: Equatable, Sendable {
+        case table
+        case button(String)
+    }
+
+    /// One "take the keyboard back" request; the generation makes two equal requests in a row two changes.
+    struct FocusRequest: Equatable, Sendable {
+        let target: FocusReturn
+        let generation: Int
     }
 
     private(set) var presented: Presentation?
+    /// The latest request to give the keyboard back, posted as a menu closes.
+    private(set) var focusRequest: FocusRequest?
     /// A column whose menu should open (its button opens it and clears this).
     private(set) var pendingOpen: String?
 
@@ -45,10 +67,18 @@ final class TableHeaderMenuCenter {
         presented = presentation
     }
 
-    func dismiss() {
-        if presented != nil {
-            presented = nil
+    /// Closes the open menu and, unless the table itself is going away, asks for the keyboard back.
+    func dismiss(restoringFocus: Bool = true) {
+        guard let closing = presented else { return }
+        presented = nil
+        if restoringFocus {
+            requestFocus(closing.returnFocus)
         }
+    }
+
+    /// Posts a request to give the keyboard to `target` (also used by the system-popover fallback).
+    func requestFocus(_ target: FocusReturn) {
+        focusRequest = FocusRequest(target: target, generation: (focusRequest?.generation ?? 0) + 1)
     }
 
     /// Asks the header button of `column` to open its menu (a chip was clicked). Returns whether a button for it is
@@ -102,6 +132,25 @@ extension View {
     func tableHeaderColumnAnchor() -> some View {
         modifier(TableHeaderColumnAnchor())
     }
+
+    /// Gives the keyboard back to this table (`focus`) when a header menu opened with the pointer closes (D-106), so
+    /// ↑ ↓ work at once. Put it on the table's focusable view, inside `tableHeaderMenuHost`.
+    func tableHeaderMenuReturnsFocus(_ focus: FocusState<Bool>.Binding) -> some View {
+        modifier(TableHeaderMenuFocusReturn(focus: focus))
+    }
+}
+
+private struct TableHeaderMenuFocusReturn: ViewModifier {
+    let focus: FocusState<Bool>.Binding
+    @Environment(\.tableHeaderMenuCenter) private var center
+
+    func body(content: Content) -> some View {
+        content.onChange(of: center?.focusRequest) { _, request in
+            if request?.target == .table {
+                focus.wrappedValue = true
+            }
+        }
+    }
 }
 
 private struct TableHeaderColumnAnchor: ViewModifier {
@@ -123,7 +172,7 @@ private struct TableHeaderMenuHost: ViewModifier {
             .environment(\.tableHeaderMenuCenter, center)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frame] in frame.frame = $0 }
             .overlay(alignment: .topLeading) { TableHeaderMenuOverlay(center: center, host: frame) }
-            .onDisappear { center.dismiss() }
+            .onDisappear { center.dismiss(restoringFocus: false) }
     }
 }
 
@@ -177,6 +226,8 @@ struct TableHeaderMenuButton: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var anchor = TableHeaderAnchorBox()
     @State private var showsPopover = false
+    /// The fallback popover was opened from the keyboard (focus goes back to the button when it closes).
+    @State private var popoverFromKeyboard = false
     @FocusState private var isFocused: Bool
 
     private typealias Size = DesignTokens.Metrics.HeaderMenu
@@ -236,7 +287,18 @@ struct TableHeaderMenuButton: View {
         .onChange(of: center?.pendingOpen) { _, requested in
             guard requested == column.id else { return }
             center?.clearRequest()
-            open()
+            open(fromKeyboard: false)
+        }
+        .onChange(of: center?.focusRequest) { _, request in
+            if request?.target == .button(column.id) {
+                isFocused = true
+            }
+        }
+        .onChange(of: showsPopover) { _, shown in
+            if !shown, popoverFromKeyboard {
+                popoverFromKeyboard = false
+                isFocused = true
+            }
         }
         .popover(isPresented: $showsPopover, arrowEdge: .top) {
             menu { showsPopover = false }
@@ -268,9 +330,12 @@ struct TableHeaderMenuButton: View {
         }
     }
 
-    /// Opens the menu in the host (or, with none, as a system popover).
-    func open() {
+    /// Opens the menu in the host (or, with none, as a system popover). `fromKeyboard`: the button had focus, so
+    /// the keyboard comes back to it on close; otherwise it goes to the table.
+    func open(fromKeyboard: Bool? = nil) {
+        let fromKeyboard = fromKeyboard ?? isFocused
         guard let center else {
+            popoverFromKeyboard = fromKeyboard
             showsPopover = true
             return
         }
@@ -278,7 +343,8 @@ struct TableHeaderMenuButton: View {
         let cell = columnAnchor?.frame ?? button
         center.present(TableHeaderMenuCenter.Presentation(
             columnID: column.id, button: button, column: cell, tableLeadingEdge: tableLeadingEdge,
-            content: AnyView(menu { [center] in center.dismiss() }.environment(\.colorScheme, colorScheme))
+            content: AnyView(menu { [center] in center.dismiss() }.environment(\.colorScheme, colorScheme)),
+            returnFocus: fromKeyboard ? .button(column.id) : .table
         ))
     }
 

@@ -66,9 +66,10 @@ enum TableFilterValue: Sendable, Hashable {
     }
 
     /// The value's entries in a value checklist (`RowFilter.values` keys, `RowListSQL`): `nil` is "(Empty)" (NULL or
-    /// empty text); a number in its shortest form, a boolean `true` / `false`, a date its UTC day; a list cell one
-    /// entry per item key. A value of another kind than `type` reads as written.
-    func listKeys(type: ColumnType) -> [String?] {
+    /// empty text); a number in its shortest form, a boolean `true` / `false`, a date its local day in `timeZone`
+    /// (SQL's `'localtime'` in the app); a list cell one entry per item key. A value of another kind than `type` reads
+    /// as written.
+    func listKeys(type: ColumnType, timeZone: TimeZone = .current) -> [String?] {
         func entries(_ items: [String]) -> [String?] {
             items.isEmpty ? [nil] : items.map { $0.isEmpty ? nil : $0 }
         }
@@ -79,7 +80,7 @@ enum TableFilterValue: Sendable, Hashable {
         case let .list(_, keys): entries(keys)
         case let .number(number): [RowListSQL.numberKey(number)]
         case let .boolean(flag): [flag ? "true" : "false"]
-        case let .date(date): [RowListSQL.dayKey(of: date)]
+        case let .date(date): [RowListSQL.dayKey(of: date, timeZone: timeZone)]
         }
     }
 }

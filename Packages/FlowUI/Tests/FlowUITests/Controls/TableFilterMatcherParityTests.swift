@@ -67,7 +67,7 @@ struct TableFilterMatcherParityTests {
             ("2026-09-14T13:33:20.000Z", "2026-09-20T13:33:20.000Z"),
         ]
         for (value, second) in dates {
-            for op in RowFilter.Operator.operators(for: .datetime) where !op.takesValueList {
+            for op in RowFilter.Operator.operators(for: .datetime) where !op.takesValueList && op != .onDays {
                 all.append(RowFilter(column: "at", op: op, value: value, secondValue: second))
             }
         }
@@ -136,7 +136,16 @@ struct TableFilterMatcherParityTests {
     @Test("the list and day conditions pick the same rows in memory as in SQL (D-106)")
     func listParity() async throws {
         let (tables, ids) = try await makeTable()
+        // Local days: SQL's 'localtime' and the matcher's `TimeZone.current` are the same zone in this process.
         let days = [RowFilter(column: "at", op: .today), RowFilter(column: "at", op: .last30Days)]
+            + [
+                ("2026-09-21", "2026-09-30"),
+                ("2026-09-30", "2026-09-21"),
+                ("2026-09-14", ""),
+                ("", "2026-09-20"),
+                ("2026-10-01", "2026-10-01"),
+            ]
+            .map { RowFilter(column: "at", op: .onDays, value: $0.0, secondValue: $0.1) }
         for filter in Self.listFilters + days {
             let sql = try await sqlIDs(filter, in: tables)
             let memory = memoryIDs(filter, ids: ids)
@@ -178,6 +187,9 @@ struct TableFilterMatcherParityTests {
             RowFilter(column: "at", op: .between, value: "2026-09-01", secondValue: "2026-9-3"),
             RowFilter(column: "flag", op: .isNoneOf, values: ["yes"]),
             RowFilter(column: "at", op: .isNoneOf, values: ["2026-9-21"]),
+            RowFilter(column: "at", op: .onDays),
+            RowFilter(column: "at", op: .onDays, value: "2026-9-21"),
+            RowFilter(column: "at", op: .onDays, value: "2026-09-21T12:00:00Z"),
             RowFilter(column: "label", op: .isNoneOf, values: (0 ... RowListSQL.maxValues).map { "\($0)" }),
         ]
         for filter in refused {

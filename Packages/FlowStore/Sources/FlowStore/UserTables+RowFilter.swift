@@ -9,7 +9,8 @@ import Foundation
 /// "is any of" / "is none of" (D-106, the header menus' checklists) carry their list in ``values`` rather than in
 /// ``value``: one entry per ticked value, `nil` for the "(Empty)" entry (NULL or empty text). Entries are the keys the
 /// value lists produce (``RowListSQL``): text as written, a number in its shortest decimal form (`12`, `21.5`),
-/// a boolean as `true` / `false`, a date as its UTC day (`2026-11-06`). Every other operator leaves ``values``
+/// a boolean as `true` / `false`, a date as its local day (`2026-11-06`, ``RowListSQL/dayKey(of:timeZone:)``). Every
+/// other operator leaves ``values``
 /// empty. Filters are not persisted or exported anywhere (D-103): they live for the window in the tables' models.
 public struct RowFilter: Sendable, Hashable, Identifiable {
     /// The operators a column type offers (DESIGN §10 "operators per column type"; mockup 04 `OPS`).
@@ -22,9 +23,12 @@ public struct RowFilter: Sendable, Hashable, Identifiable {
         case keyExists = "key_exists"
         /// The value checklist (D-106): the row's value is one of ``RowFilter/values`` / none of them.
         case isAnyOf = "any_of", isNoneOf = "none_of"
-        /// The UTC calendar day of `now` (the day rule of every date condition: a bare date is midnight UTC).
+        /// The user's local calendar day of `now` (D-106; ``RowListSQL`` "Days").
         case today
         case last30Days = "last30d"
+        /// Whole local days from ``RowFilter/value`` to ``RowFilter/secondValue`` (`yyyy-MM-dd` keys, both included;
+        /// either may be empty for an open end, not both): the header menu's From / To (D-106).
+        case onDays = "on_days"
 
         /// The operators for `type`, in menu order; the first is the default. A JSON column has no value list.
         public static func operators(for type: ColumnType) -> [Operator] {
@@ -33,7 +37,10 @@ public struct RowFilter: Sendable, Hashable, Identifiable {
             case .number: [.eq, .ne, .gt, .ge, .lt, .le, .between, .isAnyOf, .isNoneOf]
             case .boolean: [.isTrue, .isFalse, .isAnyOf, .isNoneOf]
             case .datetime:
-                [.before, .after, .between, .today, .last24Hours, .last7Days, .last30Days, .isAnyOf, .isNoneOf]
+                [
+                    .before, .after, .between, .onDays, .today, .last24Hours, .last7Days, .last30Days, .isAnyOf,
+                    .isNoneOf,
+                ]
             case .json: [.keyExists]
             }
         }
@@ -41,6 +48,11 @@ public struct RowFilter: Sendable, Hashable, Identifiable {
         /// "is any of" / "is none of": the operator reads ``RowFilter/values``, not ``RowFilter/value``.
         public var takesValueList: Bool {
             self == .isAnyOf || self == .isNoneOf
+        }
+
+        /// The operators whose SQL is ``RowListSQL/condition(_:expression:type:column:now:)`` (lists and local days).
+        public var isListOrDayOperator: Bool {
+            takesValueList || self == .today || self == .last30Days || self == .onDays
         }
 
         /// The chip and menu label.
@@ -70,6 +82,7 @@ public struct RowFilter: Sendable, Hashable, Identifiable {
             case .isNoneOf: "is none of"
             case .today: "today"
             case .last30Days: "last 30 days"
+            case .onDays: "on"
             }
         }
 
@@ -79,7 +92,7 @@ public struct RowFilter: Sendable, Hashable, Identifiable {
             switch self {
             case .isEmpty, .isNotEmpty, .isTrue, .isFalse, .last24Hours, .last7Days, .today, .last30Days, .isAnyOf,
                  .isNoneOf: 0
-            case .between: 2
+            case .between, .onDays: 2
             default: 1
             }
         }

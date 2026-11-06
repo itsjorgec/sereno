@@ -4,10 +4,15 @@
 // ranges and From / To; JSON: "Has key" and a hint, no list), the value checklist with its search, and Clear /
 // Cancel / Apply. Sorting acts at once and closes the menu; the rest takes effect on Apply (↩), Cancel (⎋) discards.
 //
-// Keys: the search field holds focus, so ↑ ↓ move a drawn highlight over the sort rows, the quick ranges, "Select
-// all" and the values; Space ticks the highlighted row (otherwise it types a space); typing goes to the search; ↩ on
-// a highlighted sort row sorts, on a range presses it, anywhere else applies; ⎋ cancels. Fields are escape-aware
-// (`.escapeAction` / `.submitAction`, the FlowUI guide's pattern), so one ⎋ closes from a focused field.
+// Keys: the search field holds focus (a number column's value field instead, the mockup's rule), so ↑ ↓ move a
+// drawn highlight over the sort rows, the quick ranges, "Select all" and the values; Space ticks the highlighted row
+// (otherwise it types a space); typing goes to the search; ↩ on a highlighted sort row sorts, on a range presses it,
+// anywhere else applies; ⎋ cancels. Fields are escape-aware (`.escapeAction` / `.submitAction`, the FlowUI guide's
+// pattern), so one ⎋ closes from a focused field.
+//
+// The menu draws at once; the checklist says "Loading values…" until the source answers, and the answer is taken
+// only if it still answers the menu's current question (`TableHeaderMenuState.receive`), so a slow list never
+// replaces a newer one. The source runs off the main actor (FlowStore reads), so typing never waits for it.
 
 import FlowStore
 import SwiftUI
@@ -39,14 +44,15 @@ struct TableHeaderMenu: View {
             }
             if state.canFilter {
                 condition
+                // Under the fields it is about, so an unreadable day or number is seen where it was typed.
+                ForEach([state.problem, state.keptNote].compactMap(\.self), id: \.self) { note in
+                    FieldMessageText(text: note)
+                        .padding(.horizontal, Size.padding)
+                        .padding(.bottom, DesignTokens.Spacing.sp1)
+                }
                 if state.hasChecklist {
                     TableMenuSeparator()
                     checklist
-                }
-                if let problem = state.problem {
-                    FieldMessageText(text: problem)
-                        .padding(.horizontal, Size.padding)
-                        .padding(.top, DesignTokens.Spacing.sp1)
                 }
                 footer
             }
@@ -78,8 +84,9 @@ struct TableHeaderMenu: View {
         guard !Task.isCancelled else { return }
         let list = await values(query)
         guard !Task.isCancelled else { return }
-        state.selection.setList(list)
-        hasLoaded = true
+        if state.receive(list, for: query, tableFilters: tableFilters) {
+            hasLoaded = true
+        }
     }
 
     private func act(_ action: TableHeaderMenuAction) {
@@ -151,8 +158,17 @@ struct TableHeaderMenu: View {
                 )
                 .frame(width: (op?.valueCount ?? 0) > 0 ? Size.operatorWidth : nil)
                 if let op, op.valueCount > 0 {
-                    RoundedTextField(type == .number ? "number" : "text", text: $state.condition.value)
-                        .accessibilityLabel("Value")
+                    if state.focusesConditionValue {
+                        // The mockup's rule: a number column's menu opens with the keyboard in this field.
+                        EscapeAwareTextField(
+                            placeholder: "number", text: $state.condition.value, bordered: true,
+                            accessibilityName: "Value", focusOnAppear: true, onEscape: onClose,
+                            onSubmit: { act(state.apply()) }
+                        )
+                    } else {
+                        RoundedTextField("text", text: $state.condition.value)
+                            .accessibilityLabel("Value")
+                    }
                 }
             }
             if op?.valueCount == 2 {
@@ -181,16 +197,19 @@ struct TableHeaderMenu: View {
             }
             HStack(spacing: DesignTokens.Spacing.sp1) {
                 TableMenuLabel("From")
-                RoundedTextField("YYYY-MM-DD", text: dateBinding(\.from)).accessibilityLabel("From")
+                RoundedTextField(Self.dayPlaceholder, text: dateBinding(\.from)).accessibilityLabel("From, a day")
             }
             HStack(spacing: DesignTokens.Spacing.sp1) {
                 TableMenuLabel("To")
-                RoundedTextField("YYYY-MM-DD", text: dateBinding(\.to)).accessibilityLabel("To")
+                RoundedTextField(Self.dayPlaceholder, text: dateBinding(\.to)).accessibilityLabel("To, a day")
             }
         }
         .padding(.horizontal, Size.padding)
         .padding(.vertical, DesignTokens.Spacing.sp1)
     }
+
+    /// "2026-11-06 or 11/6/2026": both forms a From / To field reads.
+    private static let dayPlaceholder = "2026-11-06 or \(TableDayInput.example(.current))"
 
     /// Typing a date clears the quick range.
     private func dateBinding(_ keyPath: WritableKeyPath<TableHeaderCondition, String>) -> Binding<String> {
@@ -250,7 +269,7 @@ struct TableHeaderMenu: View {
             columnTitle: state.column.title,
             highlight: state.highlight,
             listHeight: Size.listHeight,
-            focusesSearch: type != .json,
+            focusesSearch: type != .json && !state.focusesConditionValue,
             onTerm: { state.setTerm($0) },
             onToggle: { state.selection.toggle($0) },
             onToggleAll: { state.selection.toggleAll() },
@@ -373,7 +392,7 @@ struct TableValueChecklist: View {
 
     @ViewBuilder private var list: some View {
         let entries = selection.entries
-        if let note = selection.emptyNote {
+        if let note = selection.loadingNote ?? selection.emptyNote {
             Text(note)
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
@@ -384,8 +403,9 @@ struct TableValueChecklist: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical) {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(entries, id: \.value) { entry in
-                            valueRow(entry).id(entry.value)
+                        // Identity by exact key: "Café" and "Cafe" + U+0301 are two rows.
+                        ForEach(entries, id: \.key) { entry in
+                            valueRow(entry).id(entry.key)
                         }
                     }
                 }
@@ -404,7 +424,7 @@ struct TableValueChecklist: View {
         let label = TableValueLabel.full(entry.value, type: selection.type)
         let isOn = selection.isOn(entry.value)
         let muted = entry.value == nil || entry.count < 1
-        return TableMenuRow(isHighlighted: highlight == .value(entry.value)) {
+        return TableMenuRow(isHighlighted: highlight == .value(entry.key)) {
             onToggle(entry.value)
         } label: { _ in
             HStack(spacing: DesignTokens.Spacing.sp2) {

@@ -78,8 +78,9 @@ struct TableFilterChipLabel: Hashable {
         self.type = type
     }
 
-    /// What the chip shows after the operator for `filter` (D-106): the value, both ends of "between", or the first
-    /// two entries of a value list and how many more ("Kitchen, Den +2"); a date bound that ends a day as the day.
+    /// What the chip shows after the operator for `filter` (D-106): the value, both ends of "between", the days of
+    /// "on" ("1 Nov – 6 Nov", "6 Nov", "1 Nov or later", "6 Nov or earlier"), or the first two entries of a value list
+    /// and how many more ("Kitchen, Den +2").
     func valueText(for filter: RowFilter) -> String {
         if let value {
             return value
@@ -89,8 +90,25 @@ struct TableFilterChipLabel: Hashable {
             let more = names.count > 2 ? " +\(names.count - 2)" : ""
             return names.prefix(2).joined(separator: ", ") + more
         }
-        let shown = [filter.value, filter.secondValue].map { TableHeaderCondition.dayOfEnd($0) ?? $0 }
-        return filter.op.valueCount == 2 ? "\(shown[0]) – \(shown[1])" : shown[0]
+        if filter.op == .onDays {
+            return Self.days(filter)
+        }
+        return filter.op.valueCount == 2 ? "\(filter.value) – \(filter.secondValue)" : filter.value
+    }
+
+    /// The days of an "on" filter in words.
+    static func days(_ filter: RowFilter) -> String {
+        guard let bounds = try? RowListSQL.dayBounds(filter, column: filter.column) else {
+            return "\(filter.value) – \(filter.secondValue)"
+        }
+        let day = { (key: String) in TableValueLabel.short(key, type: .datetime) }
+        switch (bounds.from, bounds.to) {
+        case let (from?, to?) where from == to: return day(from)
+        case let (from?, to?): return "\(day(from)) – \(day(to))"
+        case let (from?, nil): return "\(day(from)) or later"
+        case let (nil, to?): return "\(day(to)) or earlier"
+        case (nil, nil): return ""
+        }
     }
 
     /// The whole filter in words, for VoiceOver and the tooltip (every entry of a list).
