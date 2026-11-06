@@ -52,6 +52,19 @@ struct InspectorNowFeedTests {
         #expect(data.nowFeed.line(for: key, now: Date()) == nil, "not followed once hidden")
     }
 
+    @Test("An answered but empty Home gives the line its empty wording, not Loading (HomeAnswer)")
+    func answeredEmptyHome() {
+        let data = InspectorData(coalesce: .seconds(60))
+        let any = CapabilityNowKey(selection: ["any"], capability: .brightness)
+        data.nowFeed.watch(any)
+        #expect(data.nowFeed.snapshots[any]?.isLoaded == false, "the Home has not answered")
+        #expect(data.nowFeed.line(for: any, now: Date()) == nil)
+        data.handle(.backendStateChanged(backend: DeviceKit.homeKitBackendID, state: .connected))
+        data.flush()
+        #expect(data.nowFeed.snapshots[any]?.isLoaded == true)
+        #expect(data.nowFeed.line(for: any, now: Date())?.text == "No device reports Brightness now")
+    }
+
     @Test("A reading that repeats the shown value, or of another device or capability, publishes nothing")
     func publishesOnlyChanges() {
         let data = loaded()

@@ -108,6 +108,7 @@ once it has a first release.
 
 ### Fixed — 2026-11-05
 
+- Back and Forward stand down while a Credentials sheet (add, edit, replace secret, delete) is open (D-101).
 - With HomeKit access refused, the first-launch permission sheet now shows and stays: the hub no longer replaces the
   backend's "not authorized" with "disconnected" when the refused connect throws, so the pill reads "Not authorized"
   and Devices says Sereno has no access, instead of "Reconnecting…" / "not connected".

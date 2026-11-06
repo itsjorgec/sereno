@@ -107,10 +107,11 @@ public struct TemplateContext: Sendable, Hashable {
 
     /// The context of the row editing `key` on an action of `type` with `config`: a Store's Row while "For each"
     /// (`each`) is set also offers `item`, first; every other row, the "For each" field itself included, gets
-    /// this context unchanged (`item` exists only inside the row, `StoreConfig.eachElementRoot`).
+    /// this context unchanged (`item` exists only inside the row, `StoreConfig.eachElementRoot`). "Set" is
+    /// `StoreConfig.hasEach`, the rule template validation uses, so the pills and the issue banner agree.
     public func forField(_ key: String, type: ActionType, config: [String: JSONValue]) -> TemplateContext {
-        guard type == .store, key == "row",
-              let each = config["each"]?.stringValue, !each.allSatisfy(\.isWhitespace)
+        guard type == .store, key == "row", StoreConfig.hasEach(config),
+              let each = config["each"]?.stringValue
         else { return self }
         return addingItem(for: each)
     }

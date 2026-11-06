@@ -80,6 +80,11 @@ struct DeviceActionConfigTests {
         #expect(try !#require(DeviceActionConfig(config: single)).isListForm)
         let empty: [String: JSONValue] = ["mode": "get", "device_ids": [], "capability": "humidity"]
         #expect(ConfigCheck.only(DeviceActionConfig.self, empty)?.message == "must list at least one device.")
+        // The raw rule reads a config being edited, even one that does not decode.
+        #expect(DeviceActionConfig.isListForm(empty))
+        #expect(DeviceActionConfig.isListForm(["device_id": "any"]))
+        #expect(!DeviceActionConfig.isListForm(["device_id": "homekit:a:b", "device_ids": .null]))
+        #expect(!DeviceActionConfig.isListForm([:]))
     }
 
     @Test("the declared shape follows the mode and the form")

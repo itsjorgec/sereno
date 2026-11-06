@@ -181,7 +181,9 @@ extension AppModel {
             return dataModel.sheet != nil || dataModel.isImporting || dataModel.pendingExport != nil
         case .dashboards:
             return dashboardList?.sheet != nil || dashboards?.panelEditor != nil
-        case .flows, .credentials, .settings:
+        case .credentials:
+            return credentialsModel?.isPresentingSheet == true
+        case .flows, .settings:
             return false
         }
     }

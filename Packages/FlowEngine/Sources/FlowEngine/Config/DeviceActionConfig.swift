@@ -114,8 +114,9 @@ public struct DeviceActionConfig: ActionConfig {
         }
     }
 
-    /// `device_ids[]` is present, or `device_id` is ``anyDevice``.
-    private static func isListForm(_ config: [String: JSONValue]) -> Bool {
+    /// `device_ids[]` is present (any length), or `device_id` is ``anyDevice``. Reads the raw keys leniently, so a
+    /// config being edited gets the form it implies; the inspector's Get state note uses it too.
+    public static func isListForm(_ config: [String: JSONValue]) -> Bool {
         if let list = config["device_ids"], !list.isNull {
             return true
         }
