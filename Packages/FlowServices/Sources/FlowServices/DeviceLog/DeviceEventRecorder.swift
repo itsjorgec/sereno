@@ -9,16 +9,21 @@ import os
 import Synchronization
 
 /// What the recorder has done since `start()`: rows waiting for the next flush, rows written, rows dropped
-/// because a flush failed. Numbers only (ADR 0029).
+/// because a flush failed, and post-connect refreshes (``DeviceEventRecorder/refreshDevices()``) finished. Numbers
+/// only (ADR 0029).
 public struct DeviceEventRecorderStats: Sendable, Hashable {
     public var buffered: Int
     public var written: Int
     public var dropped: Int
+    /// Each one ends with a flush of everything buffered so far, so a reader that needs rows to stay buffered (an
+    /// exclusion that drops unwritten rows) waits for this before producing them.
+    public var devicesRefreshed: Int
 
-    public init(buffered: Int = 0, written: Int = 0, dropped: Int = 0) {
+    public init(buffered: Int = 0, written: Int = 0, dropped: Int = 0, devicesRefreshed: Int = 0) {
         self.buffered = buffered
         self.written = written
         self.dropped = dropped
+        self.devicesRefreshed = devicesRefreshed
     }
 }
 
@@ -145,6 +150,7 @@ public actor DeviceEventRecorder {
     private var catchUp = DeviceLogCatchUp()
     private var written = 0
     private var dropped = 0
+    private var devicesRefreshed = 0
     private var consumer: Task<Void, Never>?
     private var ticker: Task<Void, Never>?
 
@@ -285,9 +291,11 @@ public actor DeviceEventRecorder {
 
     /// The post-connect refresh: writes the hub's device list to `devices_cache` and marks as removed every
     /// present cached device the hub no longer lists, for each connected backend that lists at least one device.
-    /// Call it only once `connectAll()` has returned, when the list is complete.
+    /// Call it only once `connectAll()` has returned, when the list is complete. It ends with a flush, and is
+    /// counted in ``stats()`` (`devicesRefreshed`) once that flush is done.
     public func refreshDevices() async {
         await refresh(markingMissing: true)
+        devicesRefreshed += 1
     }
 
     /// Writes the hub's device list to `devices_cache` now; with `markingMissing`, also the offline removals.
@@ -343,7 +351,9 @@ public actor DeviceEventRecorder {
     }
 
     public func stats() -> DeviceEventRecorderStats {
-        DeviceEventRecorderStats(buffered: buffer.count, written: written, dropped: dropped)
+        DeviceEventRecorderStats(
+            buffered: buffer.count, written: written, dropped: dropped, devicesRefreshed: devicesRefreshed
+        )
     }
 
     // MARK: - Recording

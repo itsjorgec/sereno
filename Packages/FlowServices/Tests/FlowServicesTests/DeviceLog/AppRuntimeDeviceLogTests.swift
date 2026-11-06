@@ -20,7 +20,7 @@ struct AppRuntimeDeviceLogTests {
     @Test("start caches every device once the backends connect; stop writes the buffered rows")
     func cacheAndRows() async throws {
         let harness = try RuntimeHarness()
-        try await harness.start()
+        try await harness.startAndRefresh()
         let deviceLog = try #require(await harness.runtime.deviceLog)
         let hubCount = try #require(await harness.runtime.deviceHub?.devices().count)
         try await harness.waitUntil("the cache holds every hub device") {

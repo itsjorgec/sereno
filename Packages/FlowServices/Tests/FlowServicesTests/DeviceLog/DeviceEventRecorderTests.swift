@@ -99,6 +99,36 @@ struct DeviceEventRecorderTests {
         #expect(entries.map(\.capability) == ["brightness"])
     }
 
+    @Test("the post-connect refresh writes what is buffered; a capability left out after it drops only unwritten rows")
+    func refreshFlushThenExclusion() async throws {
+        let harness = try await RecorderHarness.make()
+        await harness.recorder.start()
+        #expect(await harness.recorder.stats().devicesRefreshed == 0)
+        await harness.backend.simulate(.stateChanged(
+            device: Fix.lampID, capability: .brightness, value: 80, previous: 40, at: Fix.t0
+        ))
+        try await harness.waitForStats("the first brightness row") { $0.buffered == 1 }
+
+        await harness.recorder.refreshDevices()
+        #expect(await harness.recorder.stats() == DeviceEventRecorderStats(written: 1, devicesRefreshed: 1))
+
+        await harness.backend.simulate(.stateChanged(
+            device: Fix.lampID, capability: .brightness, value: 90, previous: 80, at: Fix.t0
+        ))
+        await harness.backend.simulate(.stateChanged(
+            device: Fix.lampID, capability: .onOff, value: true, previous: false, at: Fix.t0
+        ))
+        try await harness.waitForStats("the second brightness row and the on_off row") { $0.buffered == 2 }
+        try await harness.database.setSetting(SettingsKey.deviceLogExcludedCapabilities, to: ["brightness"])
+        await harness.recorder.reloadSettings()
+        #expect(await harness.recorder.stats().buffered == 1)
+
+        await harness.recorder.stop()
+        let entries = try await harness.entries()
+        #expect(entries.map(\.capability) == ["brightness", "on_off"], "the row written before the exclusion stays")
+        #expect(entries.first?.value == .number(80))
+    }
+
     @Test("a full batch of 200 rows is written at once, without waiting for the tick")
     func flushOnBatchSize() async throws {
         let harness = try await RecorderHarness.make()

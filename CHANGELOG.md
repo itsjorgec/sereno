@@ -17,6 +17,11 @@ once it has a first release.
   table as Devices (header, sort chevron, rows, selection, a row opens the way a Devices row does), and every column
   sorts on a header click, ascending first, again to reverse; Credentials sort for the first time (Name by default).
 
+### Fixed — 2026-11-06
+
+- Device log runtime tests no longer flake under load: they wait for the post-connect device refresh (now counted
+  in the recorder's stats as `devicesRefreshed`), whose flush could write rows a test meant to keep buffered.
+
 ### Added — slice 8 follow-ups (2026-11-04)
 
 - Add table from a CSV file (D-74, 8.22): RFC 4180 decode, column types inferred (number, boolean, date, text;
