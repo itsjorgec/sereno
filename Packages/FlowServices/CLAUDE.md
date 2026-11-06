@@ -52,6 +52,8 @@ batch (`nil` while the log is off or the runtime is stopped; excluded capabiliti
 - `DeviceEventRecorder` consumes its own `hub.events()` subscription and writes one `append` per flush (1 s or
   200 rows); it never sits on the trigger path. A failed write is counted in `dropped`, never retried. With
   `device_log.enabled` false it still keeps `devices_cache`. Diagnostics carry `device_log` as numbers only.
+  `reloadSettings()` reads through `DeviceLogSettingsSource` (the database in the app, a fake in tests); calls may
+  overlap and the newest call's settings win however the reads finish (a failed newest read leaves an older good one).
 - `start()` never waits for backends to connect (HomeKit takes about 8 s); a trigger that cannot register becomes a
   `TriggerIssue` in `RuntimeStatus`, never a throw.
 

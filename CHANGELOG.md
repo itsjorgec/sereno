@@ -71,6 +71,9 @@ once it has a first release.
 - Docs: DESIGN §2, §3, §7, §8, §10 and §13 describe what was built (readings table, device page, device configuration in
   a Flow, canvas node text, new tokens); DECISIONS amends D-81, D-85, D-88, D-89, D-93, D-96 and adds D-97 to D-100;
   PLAN ticks the merged work and lists the follow-ups; the package guides are brought up to date.
+- Docs: DESIGN §3, §8 and §10, DECISIONS (D-88, D-91, D-93, D-94, D-96 to D-98 status notes), PLAN follow-ups and the
+  FlowUI, Canvas, FlowStore and FlowServices guides describe the review fixes (writes after leaving Devices, one
+  capability rule, empty Home, canvas text beside a run's duration, `queryPlan` as test-only SPI).
 
 ### Fixed — 2026-11-05
 
