@@ -91,7 +91,7 @@ public struct HomeKitSession: Sendable {
     /// so it is `backendUnavailable` with reason `not_authorized`.
     public var connectionError: DeviceError? {
         guard case .denied = authorization else { return nil }
-        return .backendUnavailable(backend: backend, reason: "not_authorized")
+        return .backendUnavailable(backend: backend, reason: DeviceError.notAuthorizedReason)
     }
 
     /// Consecutive failures recorded for an accessory (0 after a success).

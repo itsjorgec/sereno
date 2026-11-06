@@ -386,7 +386,8 @@ public actor DeviceEventRecorder {
 
     /// Compares the queued devices' current values with the log (one batched read) and buffers the catch-up rows
     /// (``DeviceLogCatchUp``). While the log is off the devices stay queued. Unreachable or unknown devices are
-    /// dropped from the queue; becoming reachable or being added queues them again. A failed read is logged and
+    /// dropped from the queue, and so is a reachable device that reports no value yet (its first values arrive as
+    /// live rows); becoming reachable or being added queues them again. A failed read is logged and
     /// not retried until the device is queued again, so a broken store cannot turn every tick into a failing read.
     private func catchUpQueued() async {
         guard catchUp.hasPending else { return }

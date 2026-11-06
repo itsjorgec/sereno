@@ -17,8 +17,9 @@ import Foundation
 /// - event-like capabilities (`button`) and unknown (`null`) values are never compared: a press is not a state;
 /// - a capability that already had a live `stateChanged` in this run is skipped: that row is newer and exact.
 ///
-/// A device is compared only while it is reachable and reports at least one value; until then it stays
-/// waiting, and becoming reachable puts it back in line. The rows are log rows only: they go through the
+/// A device is compared only while it is reachable and reports at least one value; otherwise it leaves the
+/// queue (a reachable device's first values then arrive as live rows), and becoming reachable puts it back in
+/// line. The rows are log rows only: they go through the
 /// recorder's buffer to the store, never to the hub, so no Device Event trigger can see them.
 struct DeviceLogCatchUp {
     /// Devices to compare at the next flush.
