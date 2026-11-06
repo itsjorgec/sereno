@@ -76,6 +76,9 @@ once it has a first release.
   capability rule, empty Home, canvas text beside a run's duration, `queryPlan` as test-only SPI).
 - Device page Details shows Manufacturer, Model and Firmware when HomeKit reports them (no row when it does not); a
   firmware update refreshes them. They stay on the page: never logged, stored, exported or put in a Flow event.
+- Docs: ADR 0033 accepted (Device Action `get`, Store `each`) with its failure policy changed: one device asked for
+  and not answering fails the action, a list gives that reading a null value and an error, never the last known value;
+  PRD §7.1 T1, §7.2 A2 and A6 edited to match; PLAN slice 8b started.
 
 ### Fixed — 2026-11-05
 

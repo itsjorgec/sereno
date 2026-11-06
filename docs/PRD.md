@@ -168,7 +168,7 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 ### 7.1 Triggers (no inputs; start a Run)
 
 **T1. Device Event**
-- Config: `device_id`, `capability`, `condition` (`changed` | `equals` | `greater_than` | `less_than` | `between` | `crosses_above` | `crosses_below`), `value(s)`, `debounce_ms` (default 0), `only_if_changed` (default true).
+- Config: `device_id` (one device, or `"any"` for every device that reports `capability` — 2026-10-31, ADR 0032 §2), `capability`, `condition` (`changed` | `equals` | `greater_than` | `less_than` | `between` | `crosses_above` | `crosses_below`), `value(s)`, `debounce_ms` (default 0), `only_if_changed` (default true).
 - Emits: `{ "device": { id, name, room, type }, "capability", "value", "previous_value", "changed_at" }`.
 - Reliability: subscription re-established on HomeKit reconnect; missed transitions during reconnect are reconciled by state diff (emit if value differs from last known).
 
@@ -190,9 +190,9 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 - Non-2xx is *not* an error by default (`fail_on_status: 4xx,5xx` optional).
 
 **A2. Device Action**
-- Config: `device_id` (or `device_ids[]`), `capability`, `value` (templated), `verify` (read back after write, default true), `transition_ms` if capability supports.
-- Emits: `{ "device", "capability", "requested_value", "confirmed_value", "verified": bool, "latency_ms" }`.
-- Reliability: write → wait for characteristic notification or read-back within 5s → `verified`. Unreachable device = error event with `code: "device_unreachable"`.
+- Config: `mode` (`set` | `get`, default `set`), `device_id` (or `device_ids[]`), `capability`, `value` (templated), `verify` (read back after write, default true), `transition_ms` if capability supports. In `get`, `value`, `verify` and `transition_ms` do not apply and `device_id` accepts `"any"` (every device that reports `capability`) — 2026-11-05, ADR 0033.
+- Emits: `set`: `{ "device", "capability", "requested_value", "confirmed_value", "verified": bool, "latency_ms" }`. `get` with one `device_id`: a reading `{ "device": { id, name, room, type }, "capability", "capability_name", "value", "value_text", "previous_value", "observed_at", "error" }` (`error` is null on a successful reading). `get` with `device_ids[]` or `"any"`: `{ "capability", "capability_name", "readings": [ reading, … ], "count", "failed_count", "observed_at" }`.
+- Reliability: write → wait for characteristic notification or read-back within 5s → `verified`. Unreachable device = error event with `code: "device_unreachable"`. `get` with one `device_id`: a read that fails or exceeds 5s fails the action. `get` with `device_ids[]` or `"any"`: a read that fails or exceeds 5s gives that reading a null `value` and an `error`, and the action still succeeds. The last known value is never substituted for a reading.
 
 **A3. Condition**
 - Config: `rules[]` each `{ left (template), operator, right (template) }`, `match` (`all` | `any`); operators: `==, !=, >, >=, <, <=, contains, starts_with, ends_with, matches_regex, is_null, is_not_null, in`.
@@ -209,8 +209,8 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 - Emits: `{ "delayed_ms", "resumed_at" }`. Survives app restart? *MVP: no* (run marked `aborted: app_restart`). Phase 2: persisted timers.
 
 **A6. Store**
-- Config: `table` (created on first write; name slug), `row` (JSON built from templates), `mode` (`insert` | `upsert` with `key_fields[]`).
-- Emits: `{ "table", "row_id", "inserted_at" }`.
+- Config: `table` (created on first write; name slug), `row` (JSON built from templates), `mode` (`insert` | `upsert` with `key_fields[]`), `each` (optional; a template that renders to an array of at most 1 000 elements; `row` is written once per element with `item` bound to it, all rows in one transaction — 2026-11-05, ADR 0033 §4).
+- Emits: `{ "table", "row_id", "inserted_at" }`; with `each`, also `"row_ids"` and `"count"` (`row_id` is the last row).
 - Tables are user tables in SQLite with a JSON column plus auto-extracted indexed columns for top-level scalar fields (`generated columns`). See §9.3.
 
 **A7. Notify**
