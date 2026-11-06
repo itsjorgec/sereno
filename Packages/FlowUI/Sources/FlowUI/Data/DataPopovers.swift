@@ -1,93 +1,9 @@
-// DataPopovers — the Filter editor (column · operator per type · value) and the Columns popover (show/hide,
-// reorder, pin id, Promote to column) of the Data table view (DESIGN §10; mockup 04 `.popover`). One ⎋ closes either
-// popover from a focused field (`.escapeAction`).
+// DataPopovers — the Columns popover (show/hide, reorder, pin id, Promote to column) of the Data table view and the
+// popover title (DESIGN §10; mockup 04 `.popover`). The Filter editor is the shared `TableFilterEditor` (D-103). One ⎋
+// closes the popover from a focused field (`.escapeAction`).
 
 import FlowStore
 import SwiftUI
-
-/// Adds or edits one filter chip.
-struct DataFilterEditor: View {
-    let columns: [GridColumn]
-    var onApply: (RowFilter) -> Void
-    @State private var draft: RowFilter
-    @Environment(\.dismiss) private var dismiss
-
-    init(columns: [GridColumn], filter: RowFilter?, onApply: @escaping (RowFilter) -> Void) {
-        self.columns = columns
-        self.onApply = onApply
-        let first = columns.first { $0.isGenerated } ?? columns.first
-        _draft = State(initialValue: filter ?? RowFilter(
-            column: first?.name ?? "id",
-            op: RowFilter.Operator.operators(for: first?.type ?? .number)[0]
-        ))
-    }
-
-    private var type: ColumnType {
-        columns.first { $0.name == draft.column }?.type ?? .text
-    }
-
-    private var operators: [RowFilter.Operator] {
-        RowFilter.Operator.operators(for: type)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
-            DataPopoverTitle("Filter")
-            LabeledRow("Column") {
-                PopupButton(
-                    selection: Binding(get: { draft.column }, set: { name in
-                        guard let name else { return }
-                        draft.column = name
-                        if !operators.contains(draft.op) {
-                            draft.op = operators[0]
-                        }
-                    }),
-                    items: columns.map { PopupItem($0.name, title: "\($0.name)  \($0.typeTag)") },
-                    accessibilityLabel: "Column"
-                )
-            }
-            LabeledRow("Operator") {
-                PopupButton(
-                    selection: Binding(get: { draft.op }, set: {
-                        if let op = $0 {
-                            draft.op = op
-                        }
-                    }),
-                    items: operators.map { PopupItem($0, title: $0.label) },
-                    accessibilityLabel: "Operator"
-                )
-            }
-            if draft.op.valueCount > 0 {
-                LabeledRow(type == .json ? "Key" : "Value") { valueField($draft.value) }
-            }
-            if draft.op.valueCount > 1 {
-                LabeledRow("And") { valueField($draft.secondValue) }
-            }
-            HStack {
-                Spacer()
-                PrimaryButton("Apply", density: .dense) { onApply(draft) }
-                    .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(DesignTokens.Spacing.sp3)
-        .frame(width: DesignTokens.Metrics.detailPanelWidth)
-        .background(DesignTokens.Colors.surfaceRaised)
-        .escapeAction { dismiss() }
-    }
-
-    private func valueField(_ text: Binding<String>) -> some View {
-        RoundedTextField(placeholder, text: text, monospaced: true) { onApply(draft) }
-    }
-
-    private var placeholder: String {
-        switch type {
-        case .number: "42"
-        case .datetime: "2026-09-30 or ISO-8601"
-        case .json: "key"
-        case .text, .boolean: "text"
-        }
-    }
-}
 
 /// Section title inside a Data popover (mockup 04 `.pop-title`).
 struct DataPopoverTitle: View {

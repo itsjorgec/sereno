@@ -1,6 +1,7 @@
 // SectionListHeader — the one header row of every section list page (D-78): title · search field · filters (natural
-// width) · flexible space · count · secondary actions · the primary "Add <noun>" button (D-73). `SectionCount` is the
-// count wording: "No tables", "1 table", "3 tables", and "2 of 3 tables" only while a search or filter narrows.
+// width: the shared Filter button of D-103 first, then a section's own popups) · flexible space · count · secondary
+// actions · the primary "Add <noun>" button (D-73). `SectionCount` is the count wording: "No tables", "1 table",
+// "3 tables", and "2 of 3 tables" only while a search or filter narrows; `SectionNoMatch` the empty result's title.
 
 import SwiftUI
 
@@ -20,6 +21,18 @@ enum SectionCount {
     /// Whether `search` (trimmed) narrows a list.
     static func isSearching(_ search: String) -> Bool {
         !search.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+}
+
+/// The title over a table the search and filters narrowed to nothing (D-103), pure so tests pin it.
+enum SectionNoMatch {
+    static func title(plural: String, search: String, hasFilters: Bool) -> String {
+        let term = search.trimmingCharacters(in: .whitespaces)
+        return switch (term.isEmpty, hasFilters) {
+        case (false, false): "No \(plural) match “\(search)”"
+        case (false, true): "No \(plural) match “\(search)” and the filters"
+        case (true, _): "No \(plural) match the filters"
+        }
     }
 }
 
