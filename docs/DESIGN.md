@@ -353,9 +353,9 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   - **Device field.** One line in the 96 pt label column, 24 pt tall. A line under it appears only when there is
     something to say: "Unreachable · last seen 2 d ago" (`danger`), "No longer in this Home" with the device's last
     known name when the device event log has one (`warning`), or, for a device an import left open, the field reads
-    "Choose a device" and the line gives the name the Flow's author used (`warning`). While HomeKit is still
-    connecting the field reads "Loading devices…"; the Home counts as loaded once HomeKit has answered (connected,
-    reconnecting, access refused or a connect that failed), not before. "Unmapped" and any identifier are never shown. When the step
+    "Choose a device" and the line gives the name the Flow's author used (`warning`). While HomeKit is still connecting
+    the field reads "Loading devices…"; the Home counts as loaded once HomeKit has answered (connected, reconnecting,
+    access refused or a connect that failed), not before. "Unmapped" and any identifier are never shown. When the step
     allows several devices the field holds removable chips; a Device Event may also choose "Any device".
   - **Device picker.** A 360 pt popover, at most 440 pt tall, search field focused (matches name, room, type and
     capability). Top to bottom: "Any device" where the step allows it, a "Suggested" group for an import's open
@@ -367,39 +367,40 @@ Validated in `mockups/02-inspector-autocomplete.html`.
     with no devices the list says "No devices in this Home" and, under it, "Devices are added in the Home app and
     appear here on their own. If Sereno has no access to HomeKit, allow it in System Settings, Privacy & Security,
     HomeKit." (never "Loading devices…", never "No device matches" without a search).
-  - **Capability field.** A popover list of 300 pt (at most 400), not a menu: groups Controls, Readings, Other, each
-    row tick · glyph · name · live value on the chosen device; a search field appears when the list is long. In a
-    Device Action the capabilities that cannot be set stay listed, dimmed, under the heading "Readings" with the help
-    "read only, cannot be set" (Other: "cannot be set"), and the arrow keys skip them; in a Device Event trigger all
-    are choosable. For several devices the list shows what they all share ("on all N devices") and, under "Not on
-    every device", what only some have ("2 of 3"; not choosable); for "Any device" it lists every capability some
-    device reports with how many report it. A stored capability the device lacks stays at the top, struck through. Choosing devices that do not offer the stored
-    capability picks the first one in this list's order (Controls, then Readings, then Other); when the chosen devices
-    share no capability nothing is picked, the stored one stays and its field warns. An
-    Other characteristic with no HomeKit name reads "Characteristic 1B1515F2" (first 8 characters of its id). The
-    footer gives the highlighted row's identifier and kind of value.
+  - **Capability field.** A popover list of 300 pt (at most 400), not a menu: groups Controls, Readings, Other, each row
+    tick · glyph · name · live value on the chosen device; a search field appears when the list is long. In a Device
+    Action the capabilities that cannot be set stay listed, dimmed, under the heading "Readings" with the help "read
+    only, cannot be set" (Other: "cannot be set"), and the arrow keys skip them; in a Device Event trigger all are
+    choosable. For several devices the list shows what they all share ("on all N devices") and, under "Not on every
+    device", what only some have ("2 of 3"; not choosable); for "Any device" it lists every capability some device
+    reports with how many report it. A stored capability the device lacks stays at the top, struck through. Choosing
+    devices that do not offer the stored capability picks the first one in this list's order (Controls, then Readings,
+    then Other); when the chosen devices share no capability nothing is picked, the stored one stays and its field
+    warns. An Other characteristic with no HomeKit name reads "Characteristic 1B1515F2" (first 8 characters of its id).
+    The footer gives the highlighted row's identifier and kind of value.
   - **"Now" line.** Under the closed Capability field: "Now *value* · changed *when*", following the device live
     while the inspector is open and re-read every 30 s. "changed *when*" shows only while the device event log records
     that capability. An unreachable device reads "Last known *value*" with no "changed"; several devices give the
     spread ("Now 40% to 75% on 3 devices"), "Any device" the count and spread. No line while HomeKit is connecting,
     before a capability is chosen, or when the device does not report it. The "Now" line, the mark on the "Set to"
     slider and the "now" clause of the "Fires when" sentence read one live feed, so they never disagree.
-  - **Set to (Device Action).** Its own stacked row labelled "Set to". The control follows the kind of value (D-47):
-    two or three choices are segments in the capability's words (On / Off, Secured / Unsecured, Open / Closed); a
-    number with a known range is a slider with a number field and unit, the device's current value marked on the
-    track; colour is a swatch, a hue strip and H / S / B fields; a longer list is a popup; anything else a text field.
-    A `{{ }}` button at the end of the row swaps the control for the template editor and back without losing the
-    stored value; under a template the row says what it must produce and shows what it gives with the last event, shortened
-    in the middle at 80 characters when longer (the full text is what VoiceOver reads).
-    The slider edits the Flow's stored value and commits on release; it does not write to the device.
+  - **Set to (Device Action).** Its own stacked row labelled "Set to". The control follows the kind of value (D-47): two
+    or three choices are segments in the capability's words (On / Off, Secured / Unsecured, Open / Closed); a number
+    with a known range is a slider with a number field and unit, the device's current value marked on the track; colour
+    is a swatch, a hue strip and H / S / B fields; a longer list is a popup; anything else a text field. A `{{ }}`
+    button at the end of the row swaps the control for the template editor and back without losing the stored value;
+    under a template the row says what it must produce and shows what it gives with the last event, shortened in the
+    middle at 80 characters when longer (the full text is what VoiceOver reads). The slider edits the Flow's stored
+    value and commits on release; it does not write to the device.
   - **Fires when (Device Event).** The choices are only those that fit the capability's kind of value, in its words
     (Motion / Clear, It becomes Secured, It rises above, Single press, …); on/off and named states fold the value into
     the choice and need no second field; numbers get a Threshold or a Range ("is between") with the unit, in number
-    fields 56 pt wide. "Only if changed" does not apply to a button, which fires on every press. One sentence under
-    the row says when the Flow starts, with the device's name and, for numbers, where the reading is now ("Starts the
-    Flow when Entry Motion reports motion.", "… It is below that now."). A trigger's value is never a template; whether its value row is a text field or number
-    field(s) is decided when the row appears and when the step, the capability or the condition changes, never on a
-    keystroke, so a field is not swapped under the cursor (a Flow from before may hold text there, and it stays text).
+    fields 56 pt wide. "Only if changed" does not apply to a button, which fires on every press. One sentence under the
+    row says when the Flow starts, with the device's name and, for numbers, where the reading is now ("Starts the Flow
+    when Entry Motion reports motion.", "… It is below that now."). A trigger's value is never a template; whether its
+    value row is a text field or number field(s) is decided when the row appears and when the step, the capability or
+    the condition changes, never on a keystroke, so a field is not swapped under the cursor (a Flow from before may hold
+    text there, and it stays text).
   - **Condition that does not fit.** A saved condition that does not fit the capability is listed marked "(does not
     fit)" and explained under the row ("… does not fit Humidity, which is a number. The Flow still uses it as saved;
     choosing another condition replaces it."). It is never rewritten silently, and no summary sentence is shown for
@@ -414,13 +415,13 @@ Validated in `mockups/02-inspector-autocomplete.html`.
     leads with the import sentence and jumps to the Device field).
 - **Live sliders (D-96).** A control that writes a continuous value to a device (brightness, colour temperature,
   position, hue and saturation on the device page) shows the dragged value at once; while dragging it sends writes
-  latest-wins, one in flight and at least 100 ms apart per device and capability, also across separate drags (a
-  newer value replaces one not yet sent, never a queue); release always sends the final value, and a value the user
-  released (a switch or a choice is its own release) is still sent when Devices is left right after, while the waiting
-  value of a drag not yet released is dropped; no control is locked while a write is verified, and after a write the
-  control always goes back to following the device; a failed write returns the control to the value the device reports
-  and shows the error, but a failure no longer on screen shows nothing and does not hold back a newer value. The inspector's "Set to" slider is
-  not one of these: it edits the Flow, not the device.
+  latest-wins, one in flight and at least 100 ms apart per device and capability, also across separate drags (a newer
+  value replaces one not yet sent, never a queue); release always sends the final value, and a value the user released
+  (a switch or a choice is its own release) is still sent when Devices is left right after, while the waiting value of a
+  drag not yet released is dropped; no control is locked while a write is verified, and after a write the control always
+  goes back to following the device; a failed write returns the control to the value the device reports and shows the
+  error, but a failure no longer on screen shows nothing and does not hold back a newer value. The inspector's "Set to"
+  slider is not one of these: it edits the Flow, not the device.
 - **Template editor:** monospace 12 pt. `{{ … }}` renders as a pill: resolved = `accent` on `accentSoft`;
   references a slug that exists but is not upstream on the executed path = `textTertiary` on `surfaceActive`
   with tooltip "branch did not execute, resolves to null"; unknown slug, path, or filter = `warning` on
@@ -542,11 +543,11 @@ the primary "Add <noun>" button.
   - *Changed column:* "Changed 2 min ago" from the device event log, "No change recorded" when the log records the
     capability but holds none, nothing while the log is off or leaves that capability out; a manual write's
     "Writing…", "Verifying…" or outcome replaces it until done. *Used in column:* "1 Flow", "2 Flows" or "—".
-  - *Row menu* (a button at the end of each row; items that do not apply are hidden, not disabled):
-    "Create Flow when *Capability* changes…"; then "View history in Data" (while the log is on or holds rows of the
-    capability on this device); then "Leave out of the device event log…" (while the log is on; once left out it
-    reads "Record *Capability* in the device event log" and applies at once, and leaving the page does not undo it); then "Copy slug" ("Copy characteristic
-    ID" on an other characteristic). The three kinds are Flow, device event log and copy.
+  - *Row menu* (a button at the end of each row; items that do not apply are hidden, not disabled): "Create Flow when
+    *Capability* changes…"; then "View history in Data" (while the log is on or holds rows of the capability on this
+    device); then "Leave out of the device event log…" (while the log is on; once left out it reads "Record
+    *Capability* in the device event log" and applies at once, and leaving the page does not undo it); then "Copy slug"
+    ("Copy characteristic ID" on an other characteristic). The three kinds are Flow, device event log and copy.
   - *Leaving a capability out* (D-97) asks first, because the exclusion is one setting for the capability on every device
     and the menu sits on one device's row: "Leave *Capability* out of the device event log?" / "This applies to
     *Capability* on every device, not only *device*. Sereno stops recording its changes at once. History already
