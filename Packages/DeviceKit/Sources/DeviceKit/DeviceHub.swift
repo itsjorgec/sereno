@@ -30,9 +30,10 @@ public actor DeviceHub {
     }
 
     /// Connects every registered backend and refreshes the device cache from it. A backend that
-    /// fails to connect does not throw out of this method: its state is recorded as `.disconnected`,
-    /// its error is stored (`backendError(_:)`), and a `.backendStateChanged` event is emitted — one
-    /// bad backend never blocks the others (PRD §12 reliability requirements).
+    /// fails to connect does not throw out of this method: its state is recorded as `.disconnected`
+    /// (`.notAuthorized` when access was refused, see `state(afterFailedConnect:reported:)`), its error
+    /// is stored (`backendError(_:)`), and a `.backendStateChanged` event is emitted — one bad backend
+    /// never blocks the others (PRD §12 reliability requirements).
     public func connectAll() async {
         for (backendID, backend) in backends {
             // Subscribe before connecting so a `.connected` event the backend emits synchronously
@@ -51,11 +52,19 @@ public actor DeviceHub {
                     backend: backendID,
                     reason: String(describing: error)
                 )
-                backendStates[backendID] = .disconnected
+                let state = Self.state(afterFailedConnect: deviceError, reported: backendStates[backendID])
+                backendStates[backendID] = state
                 backendErrors[backendID] = deviceError
-                emit(.backendStateChanged(backend: backendID, state: .disconnected))
+                emit(.backendStateChanged(backend: backendID, state: state))
             }
         }
+    }
+
+    /// The state a failed `connect()` leaves: `notAuthorized` when access was refused, whether the backend said so
+    /// on its events first (HomeKitAdapter does, then throws) or only through the error; `disconnected` otherwise.
+    /// A refused Home must keep reading as refused, or the permission sheet and the "Not authorized" pill never show.
+    static func state(afterFailedConnect error: DeviceError, reported: BackendState?) -> BackendState {
+        reported == .notAuthorized || error.isNotAuthorized ? .notAuthorized : .disconnected
     }
 
     /// The last-observed connection state for a registered backend; `nil` if no such backend is

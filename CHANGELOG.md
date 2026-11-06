@@ -77,6 +77,9 @@ once it has a first release.
 
 ### Fixed — 2026-11-05
 
+- With HomeKit access refused, the first-launch permission sheet now shows and stays: the hub no longer replaces the
+  backend's "not authorized" with "disconnected" when the refused connect throws, so the pill reads "Not authorized"
+  and Devices says Sereno has no access, instead of "Reconnecting…" / "not connected".
 - The canvas knows when the Home has answered, not just when it has devices: with an empty Home or HomeKit access
   refused, a node whose device is gone now reads "Missing device" (same rule as the inspector, `HomeAnswer`).
 - "View history in Data" uses the device-log index for the capability too (the page and count queries seek device, kind

@@ -54,7 +54,9 @@ enum SystemSettingsLink {
     }
 }
 
-/// The HomeKit permission sheet (#33), shown while `RuntimeStatus.backendStates["homekit"] == .notAuthorized`.
+/// The HomeKit permission sheet (#33), shown while `RuntimeStatus.backendStates["homekit"] == .notAuthorized`
+/// (`HomeKitHealthSummary.needsHomeKitPermission`). The hub keeps that state after the refused connect throws
+/// (`DeviceHub.state(afterFailedConnect:reported:)`), and the sheet closes by itself once the state moves on.
 public struct FirstLaunchView: View {
     let onDismiss: () -> Void
     @Environment(\.openURL) private var openURL

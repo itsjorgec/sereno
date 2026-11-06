@@ -11,3 +11,17 @@ public enum BackendState: Sendable, Hashable, Codable {
     case reconnecting
     case notAuthorized
 }
+
+public extension DeviceError {
+    /// The `backendUnavailable` reason a backend's `connect()` throws when access is refused
+    /// (`HomeKitSession.connectionError`; `DeviceError` has no case of its own for it).
+    static let notAuthorizedReason = "not_authorized"
+
+    /// Whether this is the refused-access error, which `DeviceHub` records as `BackendState.notAuthorized`.
+    var isNotAuthorized: Bool {
+        if case let .backendUnavailable(_, reason) = self {
+            return reason == Self.notAuthorizedReason
+        }
+        return false
+    }
+}
