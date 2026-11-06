@@ -97,6 +97,7 @@ struct InspectorFooter: View {
                     startTest()
                 }
             }
+            .presentationSizing(.fitted)
         }
         .blocksNavigation(while: showsSheet)
     }

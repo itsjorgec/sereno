@@ -22,6 +22,8 @@ once it has a first release.
 
 ### Fixed — 2026-11-06
 
+- Credentials sheets (Add, Edit, Replace secret, Delete), Test action, the shortcuts help and the first-launch HomeKit
+  sheet fit their content instead of floating in a page-sized system sheet; the delete text matches the Data one.
 - Device log runtime tests no longer flake under load: they wait for the post-connect device refresh (now counted
   in the recorder's stats as `devicesRefreshed`), whose flush could write rows a test meant to keep buffered.
 

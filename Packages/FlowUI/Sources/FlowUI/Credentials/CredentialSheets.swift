@@ -27,7 +27,7 @@ struct SheetFrame<Content: View, Buttons: View>: View {
         }
         .padding(DesignTokens.Spacing.sp5)
         .frame(width: DesignTokens.Metrics.sheetWidth)
-        .background(DesignTokens.Colors.surfaceRaised)
+        .background(DesignTokens.Colors.surface)
     }
 }
 
@@ -303,7 +303,8 @@ struct DeleteCredentialSheet: View {
             if uses.isEmpty {
                 Text("The secret is removed from the Keychain. This cannot be undone.")
                     .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
                 Text(
                     "These actions resolve \(Text("{{ credentials.\(name) }}").font(DesignTokens.Typography.mono(12))) "

@@ -87,6 +87,8 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
 
 ## Gotchas
 
+- A `.sheet` on Catalyst opens page-sized unless its content sets `.presentationSizing(.fitted)` (or an explicit
+  frame); every sheet does.
 - The Devices table stays in the view hierarchy, hidden, while a device page is open, so sort, filters and scroll
   survive; its selection binding ignores writes while a page is open. The page registers ⎋, ⇧⌘[ and ⇧⌘] only while no
   sheet or the exclusion confirmation is up (a registered ⎋ would take the sheet's).
