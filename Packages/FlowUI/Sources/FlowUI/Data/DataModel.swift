@@ -277,11 +277,7 @@ final class DataModel {
     /// The user tables of the overview, searched by name or writer and in the overview's sort
     /// (`DataOverviewListing`, the same order the table shows).
     var visibleSummaries: [UserTableSummary] {
-        let term = overviewSearch.trimmingCharacters(in: .whitespaces).lowercased()
-        let matching = term.isEmpty ? summaries : summaries.filter { summary in
-            summary.name.lowercased().contains(term)
-                || (writers[summary.name] ?? []).contains { $0.lowercased().contains(term) }
-        }
+        let matching = DataOverviewListing.searched(summaries, writers: writers, search: overviewSearch)
         return DataOverviewListing.rows(
             builtIn: [], user: matching, sort: overviewSort, writers: writers, retention: retentionByTable,
             filters: overviewFilters, now: now()
