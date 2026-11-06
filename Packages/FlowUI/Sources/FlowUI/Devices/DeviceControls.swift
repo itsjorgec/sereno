@@ -1,5 +1,6 @@
 // DeviceControls — one capability row of the detail panel: the current value rendered by `valueKind` and, for the
-// six writable capabilities (D-31), the manual control with its Verifying… status (PRD §7.2 A2).
+// six writable capabilities (D-31), the manual control with its Verifying… status (PRD §7.2 A2). Controls never wait
+// for the device (D-96): they show the value asked for at once and `DevicesModel` writes it latest-wins.
 
 import DeviceKit
 import FlowEngine
@@ -16,6 +17,11 @@ struct CapabilityRow: View {
 
     private var current: JSONValue? {
         device.value(of: capability)
+    }
+
+    /// What a writable control shows: the value asked for until the device settles, then the device's (D-96).
+    private var shown: JSONValue? {
+        devices.displayedValue(of: capability, on: device.id)
     }
 
     private var verify: VerifyState {
@@ -86,32 +92,31 @@ struct CapabilityRow: View {
             AccentSwitch(
                 DeviceLabels.name(of: capability, on: device),
                 isOn: Binding(
-                    get: { current?.boolValue ?? false },
-                    set: { write(.bool($0)) }
+                    get: { shown?.boolValue ?? false },
+                    set: { set(.bool($0)) }
                 )
             )
-            .disabled(verify.isBusy)
         case let .number(unit, _, _) where editable:
             NumberSlider(
-                value: current?.doubleValue,
+                value: shown?.doubleValue,
                 range: Self.sliderRange(for: capability),
                 unit: unit,
-                disabled: verify.isBusy,
-                label: DeviceLabels.name(of: capability, on: device)
-            ) { write(.number($0)) }
+                label: DeviceLabels.name(of: capability, on: device),
+                change: { set(.number($0)) },
+                release: { release(.number($0)) }
+            )
         case let .enumeration(values) where editable:
             SegmentedControl(
                 selection: Binding(
-                    get: { current?.stringValue ?? "" },
-                    set: { write(.string($0)) }
+                    get: { shown?.stringValue ?? "" },
+                    set: { set(.string($0)) }
                 ),
                 options: Self.writableOptions(for: capability, values: values),
                 accessibilityLabel: DeviceLabels.name(of: capability, on: device),
                 density: .dense
             ) { $0.prefix(1).uppercased() + $0.dropFirst() }
-                .disabled(verify.isBusy)
         case .object where editable:
-            HSBControl(value: current, disabled: verify.isBusy) { write($0) }
+            HSBControl(value: shown, change: { set($0) }, release: { release($0) })
         default:
             readOnly
         }
@@ -128,11 +133,12 @@ struct CapabilityRow: View {
         }
     }
 
-    private func write(_ value: JSONValue) {
-        let devices = devices
-        let id = device.id
-        let capability = capability
-        Task { await devices.write(capability, value, to: id) }
+    private func set(_ value: JSONValue) {
+        devices.set(capability, value, on: device.id)
+    }
+
+    private func release(_ value: JSONValue) {
+        devices.release(capability, value, on: device.id)
     }
 
     // MARK: Status line
@@ -178,14 +184,15 @@ struct CapabilityRow: View {
     }
 }
 
-/// A slider that writes when released, with the value and unit at its right.
+/// A slider that follows the drag (D-96): every whole-number change goes to `change`, the last one to `release`
+/// when the drag ends; it never waits for the device. The value and unit sit at its right.
 struct NumberSlider: View {
     let value: Double?
     let range: ClosedRange<Double>
     let unit: String?
-    let disabled: Bool
     let label: String
-    let commit: (Double) -> Void
+    let change: (Double) -> Void
+    let release: (Double) -> Void
     @State private var draft: Double?
 
     var body: some View {
@@ -193,17 +200,21 @@ struct NumberSlider: View {
             Slider(
                 value: Binding(
                     get: { draft ?? value ?? range.lowerBound },
-                    set: { draft = $0 }
+                    set: {
+                        let next = $0.rounded()
+                        guard next != draft else { return }
+                        draft = next
+                        change(next)
+                    }
                 ),
                 in: range
             ) { editing in
                 if !editing, let draft {
-                    commit(draft.rounded())
+                    release(draft)
                     self.draft = nil
                 }
             }
             .tint(DesignTokens.Colors.accent)
-            .disabled(disabled)
             .accessibilityLabel(label)
             Text(DeviceValueFormatter.numberText(draft ?? value ?? range.lowerBound) + suffix)
                 .font(DesignTokens.Typography.subtitle)
@@ -259,11 +270,11 @@ struct Swatch: View {
     }
 }
 
-/// The HSB swatch with three sliders; writes on release.
+/// The HSB swatch with three sliders; follows the drag like `NumberSlider` (D-96).
 struct HSBControl: View {
     let value: JSONValue?
-    let disabled: Bool
-    let commit: (JSONValue) -> Void
+    let change: (JSONValue) -> Void
+    let release: (JSONValue) -> Void
     @State private var draft: HSBColor?
 
     private var color: HSBColor {
@@ -294,19 +305,20 @@ struct HSBControl: View {
                     get: { color[keyPath: path] },
                     set: {
                         var next = color
-                        next[keyPath: path] = $0
+                        next[keyPath: path] = $0.rounded()
+                        guard next != draft else { return }
                         draft = next
+                        change(next.json)
                     }
                 ),
                 in: range
             ) { editing in
                 if !editing, let draft {
-                    commit(draft.json)
+                    release(draft.json)
                     self.draft = nil
                 }
             }
             .tint(DesignTokens.Colors.accent)
-            .disabled(disabled)
             .accessibilityLabel(name)
         }
     }

@@ -38,6 +38,9 @@ once it has a first release.
 
 ### Fixed — 2026-11-05
 
+- Device sliders (brightness, colour temperature, position, hue/saturation) follow the drag: the value shows at
+  once, writes go latest-wins with one in flight, release sends the final value, and no control is locked while a
+  write is verified (D-96).
 - A Device Event trigger on a button fires on every press, including a repeat of the same press; "Only if changed"
   and the `changed` condition no longer drop it (ADR 0025 §3).
 - A button press missed while the app slept or a trigger was stopped no longer fires late when Sereno catches up after

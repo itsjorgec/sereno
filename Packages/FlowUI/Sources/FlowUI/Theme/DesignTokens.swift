@@ -253,6 +253,9 @@ public extension DesignTokens {
         public static let baseDuration: Duration = .milliseconds(180)
         /// `t.slow` as a `Duration` (DESIGN.md §2.3).
         public static let slowDuration: Duration = .milliseconds(240)
+        /// The shortest gap between two writes of one continuous control while it is dragged (D-96): at most ten
+        /// writes a second per device and capability, latest value wins.
+        public static let continuousWriteInterval: Duration = .milliseconds(100)
 
         /// Cubic-bezier control points for a `.timingCurve` animation (DESIGN.md §2.3).
         public struct EasingCurve: Sendable, Equatable {
