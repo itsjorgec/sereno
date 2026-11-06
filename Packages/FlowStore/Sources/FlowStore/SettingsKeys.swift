@@ -101,6 +101,27 @@ public extension AppDatabase {
         return array.compactMap(\.stringValue)
     }
 
+    /// Adds `capability` to ``SettingsKey/deviceLogExcludedCapabilities`` (at the end) or removes it, in one write
+    /// transaction so a concurrent edit is not lost; the other entries keep their order. Returns the stored list.
+    /// The exclusion applies to the capability on every device (ADR 0030 §4).
+    @discardableResult
+    func setDeviceLogCapability(_ capability: String, excluded: Bool) async throws -> [String] {
+        try await write { db in
+            let stored = try Setting.fetchOne(db, key: SettingsKey.deviceLogExcludedCapabilities)?.value.arrayValue
+            var list = stored?.compactMap(\.stringValue) ?? SettingsDefault.deviceLogExcludedCapabilities
+            if excluded {
+                if !list.contains(capability) {
+                    list.append(capability)
+                }
+            } else {
+                list.removeAll { $0 == capability }
+            }
+            try Setting(key: SettingsKey.deviceLogExcludedCapabilities, value: .array(list.map(JSONValue.string)))
+                .save(db)
+            return list
+        }
+    }
+
     /// The home coordinates for solar schedules (ADR 0024), or `nil` unless both keys hold numbers in range
     /// (latitude −90…90, longitude −180…180).
     func location() async throws -> (latitude: Double, longitude: Double)? {

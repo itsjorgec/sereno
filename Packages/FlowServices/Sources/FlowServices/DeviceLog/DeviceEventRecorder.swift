@@ -219,14 +219,25 @@ public actor DeviceEventRecorder {
         await flush()
     }
 
-    /// Re-reads `device_log.enabled` and `device_log.excluded_capabilities` (Settings changed them).
+    /// Re-reads `device_log.enabled` and `device_log.excluded_capabilities` (Settings or a device page changed
+    /// them). Buffered rows the new settings would not record are dropped, so the change applies from now, not
+    /// from the next flush.
     public func reloadSettings() async {
         do {
             enabled = try await database.deviceLogEnabled()
             excluded = try await Set(database.deviceLogExcludedCapabilities())
         } catch {
             Self.logger.error("device log settings not read: \(String(describing: error), privacy: .public)")
+            return
         }
+        let enabled = enabled
+        let excluded = excluded
+        buffer.removeAll { !enabled || excluded.contains($0.capability) }
+    }
+
+    /// What the recorder records right now: whether the log is on and which capabilities it leaves out.
+    public func recording() -> DeviceLogRecording {
+        DeviceLogRecording(enabled: enabled, excluded: excluded)
     }
 
     /// The post-connect refresh: writes the hub's device list to `devices_cache` and marks as removed every

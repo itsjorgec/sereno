@@ -2,7 +2,7 @@
 import GRDB
 import Testing
 
-@Suite("Migrations v001 through v007")
+@Suite("Migrations v001 through v008")
 struct MigrationTests {
     /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them and v003 to
     /// `credentials`; v005 to `devices_cache` and `device_state_log`. v006 adds `dashboards` (ADR 0031 §1);
@@ -78,6 +78,7 @@ struct MigrationTests {
         #expect(names == [
             "idx_action_executions_run_id_started_at",
             "idx_device_state_log_device_id_observed_at",
+            "idx_device_state_log_device_kind_capability_observed_at",
             "idx_device_state_log_observed_at",
             "idx_edges_flow_id",
             "idx_edges_from_action_id",
@@ -151,6 +152,7 @@ struct MigrationTests {
             "v005_device_log",
             "v006_dashboards",
             "v007_capability_names",
+            "v008_device_log_last_change",
         ])
     }
 }
