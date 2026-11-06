@@ -150,7 +150,9 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
 
 - Width 280, height content-driven (min 56). Name truncates in the middle; subtitle truncates at the end.
 - Subtitle is derived from config per type (see `mockups/shared/sample-flow.js` `summary` functions); it is not
-  user-editable.
+  user-editable. A device node's subtitle uses names and formatted values, never an identifier ("Dining Lights ·
+  Brightness → 40%", "Any device · Leak"); the device name shortens first and the full line is the tooltip; a step
+  with no usable device reads "Choose a device" or "Missing device" in `warning` (D-93).
 - Badge: `never` = hollow ring `borderStrong`; `ok` = `success`; `error` = `danger`; `running` = `accent` with a
   1 s pulse.
 - States: hover = hairline `borderStrong` ring; selected = 2 px `accent` ring; dragging = `shadow.drag`;
@@ -296,6 +298,18 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   names plus "New credential…"; list → chips; rules → rule rows (left / operator / right, add, remove, reorder) with
   `match` all/any and a live "Against the sample event" line; duration → text field accepting `30s`, `5m`, `2h`
   or seconds, validated inline.
+- **Device configuration in a Flow (D-87 to D-92, D-94):** the closed Device field is one line (type glyph, name,
+  room in secondary text) with a state line under it only when there is something to say; the device picker is a
+  360 pt popover (rooms as headings, two-line rows with whole readings, "Other accessories (N)" last, dimmed rows
+  that say "Nothing to set" in a Device Action); the capability picker is a popover list (Controls, Readings,
+  Other, with "Read only" dimmed in a Device Action) and a "Now *value* · changed *when*" line sits under it; the
+  Device Action's value row is "Set to" with segments, slider, swatch or popup and a `{{ }}` button; "Fires when"
+  offers only the conditions that fit the capability. An import's open device reads "Choose a device" (replaces
+  the "Unmapped" chip of D-46). Part of this is not built yet; PLAN lists the order.
+- **Live sliders (D-96):** a control that sets a continuous value shows the dragged value at once, sends writes
+  latest-wins while dragging, always sends the final value on release and never waits for the device before it
+  moves again; a failed write returns it to the reported value and shows the error. Applies in the inspector's
+  "Test this action" and on the device page.
 - **Template editor:** monospace 12 pt. `{{ … }}` renders as a pill: resolved = `accent` on `accentSoft`;
   references a slug that exists but is not upstream on the executed path = `textTertiary` on `surfaceActive`
   with tooltip "branch did not execute, resolves to null"; unknown slug, path, or filter = `warning` on
@@ -369,7 +383,7 @@ the primary "Add <noun>" button.
 - **Flows list:** search field (⌘F when the sidebar has focus), sort menu (name · updated · last run; default name),
   "+" (⌘N). Row: status dot (last run: ok / error / running / never), name (dimmed when disabled), relative time
   or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6.
-- **Devices view (§11.9):** (D-80 to D-86 are the agreed direction that will replace this paragraph: readings table, Other accessories group, Capability filter, drill-down detail.) Table with Name · Room · Type · Capabilities (chips that never truncate: as many as fit,
+- **Devices view (§11.9):** (D-80 to D-86 are the agreed direction that will replace this paragraph: readings table, Other accessories group, Capability filter, drill-down detail. The detail is a full page, not a pane, "Devices › name" with "N of M" and previous/next (D-85); sliders follow the drag (D-96); the sliding 380 pt panel described here is not built further.) Table with Name · Room · Type · Capabilities (chips that never truncate: as many as fit,
   at most three, then "+N"; unmapped characteristics as a `warning` chip "Unmapped" that always shows and outranks
   the third chip; the tooltip lists all, D-79) · Reachable (dot) · Last value · Last seen; header row per D-78 (title
   "Devices", search, Room and Type popups at natural width, count); sortable

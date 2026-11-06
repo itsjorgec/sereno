@@ -738,9 +738,9 @@ panel content is pinned top-leading (`e2280b7`). Open design questions for the o
 
 **Devices readings (agreed 2026-11-05, D-80 to D-86).** The owner chose the table of option A with the drill-down
 detail of option C from `mockups/05-device-capabilities.html`. The first four items are in progress on
-`p1/devices-readings-table`; the detail waits for the owner's word on how it is presented from the table (wide docked
-pane or full page, D-85). A second mockup, `mockups/06-flow-device-config.html` (device configuration inside a Flow,
-same system), is being drawn.
+`p1/devices-readings-table`. The owner answered on 2026-11-05 how the detail is presented (D-85): a full page, as
+drawn in mockup 05 "Chosen design"; the docked pane is not built. Mockup 06 (device configuration inside a Flow) was
+approved the same day; its work is in the block below.
 
 - [ ] Readings in the table (Controls and Readings columns, "+N", D-80, D-81)
 - [ ] Last seen and the "N unreachable" chip (D-82)
@@ -751,6 +751,30 @@ same system), is being drawn.
 - [ ] View history in Data and Leave out of the device event log
 - [ ] Used in Flows
 - [ ] Documents and tests (DESIGN §10, PRD-facing text, DeviceTableListing tests, previews)
+
+**Device page and Flow device configuration (agreed 2026-11-05, D-85, D-87 to D-96).** The owner chose a full page for
+the device detail (D-85), approved mockup 06 with its assumed answers (D-87 to D-94; D-95 waits for ADR 0033) and added
+the live slider rule (D-96) after hands-on use. Order of building; sizes are the orchestrated days from the mockups'
+cost tables. About 3.25 days for mockup 05's remainder and 7 for mockup 06, less the pieces counted twice.
+
+- [ ] Live slider on the device controls (D-96): drag follows at once, latest-wins writes, final value on release, no
+  wait for the device; also "Test this action" (not sized in the mockups)
+- [ ] Canvas node text names devices and values (D-93; 0.5 day, can go first)
+- [ ] Device page, full page (D-85; 1.25 days): "Devices › name", "N of M", previous/next, sections Controls,
+  Readings and Other characteristics, per-capability menu
+  - [ ] "Changed … ago" per capability from the device event log (0.5 day)
+  - [ ] View history in Data, Leave out of the device event log (0.5 day)
+  - [ ] Used in Flows (0.5 day)
+- [ ] Device picker (D-88; 1.25 days)
+- [ ] Device field and its state lines (D-87; 0.5 day)
+- [ ] Capability list and the "Now" line (D-89, D-90; 1.25 days, plus 0.25 for "Changed … ago" in the inspector)
+- [ ] "Set to" controls (D-91; 1 day)
+- [ ] "Fires when" by kind of capability (D-92; 1.25 days)
+- [ ] States: loading, no longer in this Home, choose a device (D-94; 0.5 day)
+- [ ] The "Other" rename outside Devices (D-83, D-89: picker group, Settings wording)
+- [ ] DESIGN §8, §3 and §10 rewrite, removal of the unused `capabilityColumn*` tokens (0.5 day each for mockups 05
+  and 06)
+- [ ] ⏸ Mode row, Set state / Get state (D-95): waits for ADR 0033
 
 **UI pass follow-ups (2026-11-05).**
 
