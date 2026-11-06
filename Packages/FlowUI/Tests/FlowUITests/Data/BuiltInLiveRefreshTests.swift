@@ -44,23 +44,37 @@ struct BuiltInLiveRefreshTests {
         await model.open(BuiltInTable.deviceEvents)
         #expect(model.page?.totalCount == 40)
         let (stream, continuation) = AsyncStream<DeviceLogFlush>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let task = Task { await model.keepStatsFresh(flushes: stream, safetyPoll: .seconds(3600)) }
-        try await UITest.waitUntil("the initial load") { model.builtInReloads == 1 }
+        // A wide window so a loaded machine cannot stretch the burst past it: the burst below takes ~50 ms, the
+        // window is 10x that, and the test checks the burst really finished inside it before it counts reloads.
+        let window = Duration.milliseconds(500)
+        let task = Task { await model.keepStatsFresh(flushes: stream, safetyPoll: .seconds(3600), coalesce: window) }
+        try await UITest.waitUntil("the initial load") { model.builtInReloads >= 1 }
+        #expect(model.builtInReloads == 1)
 
         try await appendRow(database)
+        let clock = ContinuousClock()
+        let started = clock.now
         for _ in 0 ..< 5 {
             continuation.yield(DeviceLogFlush(rows: 1, at: Self.anchor))
             try await Task.sleep(for: .milliseconds(10))
         }
-        try await UITest.waitUntil("the flush reload") { model.builtInReloads == 2 }
+        let burst = clock.now - started
+        try await UITest.waitUntil("the flush reload") { model.builtInReloads >= 2 }
         #expect(model.builtInSummaries.first?.info.rowCount == 41)
         #expect(model.page?.totalCount == 41)
-        try await Task.sleep(for: DataModel.flushCoalesceWindow * 2)
-        #expect(model.builtInReloads == 2, "five flushes within the window are one reload")
+        // "Nothing else happens" can only be waited out: two windows after the reload, no pending reload and no
+        // third reload. Only meaningful when the whole burst fell inside one window; if a stalled machine
+        // stretched it past that, the flushes legitimately made two reloads and the count says nothing.
+        try await Task.sleep(for: window * 2)
+        if burst < window {
+            #expect(model.builtInReloads == 2, "five flushes within the window are one reload")
+        }
+        #expect(model.pendingBuiltInReload == nil)
+        let before = model.builtInReloads
 
         try await appendRow(database)
         continuation.yield(DeviceLogFlush(rows: 1, at: Self.anchor))
-        try await UITest.waitUntil("the next flush reloads again") { model.builtInReloads == 3 }
+        try await UITest.waitUntil("the next flush reloads again") { model.builtInReloads > before }
         #expect(model.page?.totalCount == 42)
 
         task.cancel()

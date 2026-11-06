@@ -35,11 +35,14 @@ struct SectionTableFilterTests {
         #expect(DeviceTableListing.filterValue(of: climate, column: "type") == .text(DeviceLabels.typeName(.sensor)))
         #expect(DeviceTableListing.filterValue(of: climate, column: "reachable") == .boolean(false))
         #expect(DeviceTableListing.filterValue(of: DeviceFixtures.lock, column: "lastSeen") == .none)
-        guard case let .texts(readings) = DeviceTableListing.filterValue(of: climate, column: "readings") else {
-            Issue.record("readings are a list")
+        guard case let .list(texts, keys) = DeviceTableListing.filterValue(of: climate, column: "readings") else {
+            Issue.record("readings are a list cell")
             return
         }
-        #expect(readings.contains { $0.hasPrefix("Humidity") })
+        // Both halves: the texts are what the cell shows, the keys are the capability names the checklist ticks.
+        #expect(texts.contains { $0.hasPrefix("Humidity") })
+        #expect(keys.contains(DeviceLabels.name(of: .humidity, on: climate)), "keys are capability names")
+        #expect(!keys.contains { $0.contains("%") }, "keys carry no reading text")
         #expect(DeviceTableListing.filterValue(of: climate, column: "nope") == .none)
     }
 
