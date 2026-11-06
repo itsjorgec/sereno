@@ -1,8 +1,9 @@
-// DevicesView — the Devices section (DESIGN §10, §11.9, D-36): toolbar (search, Room, Type and Capability (D-86)
-// popups, the "N unreachable" chip of D-82, Add device…) and the table, or one device's page in their place (D-85;
-// `DevicesModel.openedID` routes it), and the two sheets as overlays. While a page is open the table stays in the
-// hierarchy, hidden and inert, so it comes back with its scroll position. The model is `AppModel.devicesModel`, kept
-// for the window's life, so the table and the page survive a section switch and Back / Forward (D-101).
+// DevicesView — the Devices section (DESIGN §10, §11.9, D-36): toolbar (search, Filter with its "Where" chips
+// (D-103), Room, Type and Capability (D-86) popups, the "N unreachable" chip of D-82, Add device…) and the table, or
+// one device's page in their place (D-85; `DevicesModel.openedID` routes it), and the two sheets as overlays. While a
+// page is open the table stays in the hierarchy, hidden and inert, so it comes back with its scroll position. The
+// model is `AppModel.devicesModel`, kept for the window's life, so the table, its filters and the page survive a
+// section switch and Back / Forward (D-101).
 
 import DeviceKit
 import SwiftUI
@@ -10,6 +11,7 @@ import SwiftUI
 public struct DevicesView: View {
     let model: AppModel
     @Bindable private var devices: DevicesModel
+    @State private var filterPresentation = TableFilterPresentation()
 
     public init(model: AppModel) {
         self.model = model
@@ -25,6 +27,7 @@ public struct DevicesView: View {
         ZStack {
             VStack(spacing: 0) {
                 toolbar
+                tableFilters.bar
                 DevicesTable(devices: devices)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -78,6 +81,7 @@ public struct DevicesView: View {
             title: "Devices", search: $devices.searchText, searchPlaceholder: "Search devices", count: countLabel,
             addNoun: "device", addHelp: "Add a device", onAdd: { devices.showsAddDevice = true },
             filters: {
+                tableFilters.button
                 PopupButton(
                     selection: $devices.roomFilter,
                     items: devices.rooms.map { PopupItem($0, title: $0) },
@@ -109,6 +113,14 @@ public struct DevicesView: View {
                     )
                 }
             }
+        )
+    }
+
+    /// The Filter button and the "Where" chips (D-103), beside and independent of the popups.
+    private var tableFilters: SectionTableFilters {
+        SectionTableFilters(
+            columns: DeviceTableListing.filterColumns, filters: $devices.tableFilters,
+            presentation: $filterPresentation
         )
     }
 
