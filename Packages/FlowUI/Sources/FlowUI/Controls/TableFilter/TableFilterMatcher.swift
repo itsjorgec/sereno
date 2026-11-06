@@ -16,7 +16,8 @@
 //   are strict, `between` inclusive in either order; "last 24 h" / "last 7 d" are `>= now - span` with no upper
 //   bound, so a future date matches, as in SQL.
 // - "is any of" / "is none of" (D-106) read `RowFilter.values` as keys (`TableFilterValue.listKeys`): text exactly,
-//   numbers as numbers (`12.0` is `12`), booleans `true` / `false`, dates by LOCAL day; `nil` ("(Empty)") is NULL or
+//   numbers as numbers (`12.0` is `12`), booleans `true` / `false`, dates by LOCAL day (a key that is not a day is
+//   text the column holds, compared as written); `nil` ("(Empty)") is NULL or
 //   "". "is none of" keeps an empty cell unless "(Empty)" is listed (`RowListSQL.condition`). A list cell matches
 //   "any of" when one item does, "none of" when none does; a cell with no items is empty.
 // - local days (D-106): "today" is the local day of `now`, "on" From / To whole local days, both included, either end
@@ -123,11 +124,10 @@ enum TableFilterMatcher {
         }
         for key in filter.values.compactMap(\.self) {
             switch column.type {
+            // A date key that is not a day is text the column holds as written, as in SQL: it is compared, not
+            // refused.
             case .boolean where key != "true" && key != "false":
                 return RowQueryError.invalidValue(column: column.title, value: key, expected: "true or false")
-                    .description
-            case .datetime where !RowListSQL.isDayKey(key):
-                return RowQueryError.invalidValue(column: column.title, value: key, expected: "a day (2026-09-30)")
                     .description
             default: continue
             }
@@ -263,7 +263,7 @@ enum TableFilterMatcher {
             }
         }
         if filter.op == .between {
-            guard let (low, high) = try? RowListSQL.dateBounds(filter, column: filter.column),
+            guard let (low, high) = try? RowListSQL.dateBounds(filter, column: filter.column, timeZone: timeZone),
                   let lower = side(low), let upper = side(high)
             else { return false }
             return lower >= 0 && upper <= 0

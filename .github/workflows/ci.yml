@@ -69,6 +69,20 @@ jobs:
         working-directory: Packages/${{ matrix.package }}
         run: swift test --parallel
 
+      # The local-day rules (D-106) cut by the process's time zone; on a UTC runner the SQL 'localtime' cut and a
+      # plain UTC cut agree, so the date suites run again in zones on both sides of UTC, where they would not.
+      - name: swift test, date suites (TZ=America/Chicago, TZ=Pacific/Auckland)
+        if: matrix.package == 'FlowStore' || matrix.package == 'FlowUI'
+        working-directory: Packages/${{ matrix.package }}
+        env:
+          DATE_SUITES: >-
+            UserTablesLocalDayTests|UserTablesDateBoundTests|UserTablesValueListTests|ReviewFValueListTests|TableFilterDateBoundTests|TableFilterMatcherParityTests|TableFilterMatcherTests|ValueRoundTripTests
+        run: |
+          for zone in America/Chicago Pacific/Auckland; do
+            echo "TZ=$zone"
+            TZ="$zone" swift test --parallel --filter "$DATE_SUITES"
+          done
+
       - name: Template and cron parser coverage gate (ADR 0022, ADR 0024)
         if: matrix.package == 'FlowEngine'
         run: scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEngine/Template Sources/FlowEngine/Schedule/CronExpression.swift Sources/FlowEngine/Schedule/CronField.swift Sources/FlowEngine/Schedule/CronError.swift

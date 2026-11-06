@@ -97,7 +97,9 @@ enum BuiltInTable {
         let term = query.search.trimmingCharacters(in: .whitespaces)
         if !term.isEmpty {
             let searched = columns.filter { !hiddenByDefault.contains($0.name) }
-            let parts = searched.map { "instr(lower(COALESCE(CAST(\($0.expression) AS TEXT), '')), ?) > 0" }
+            // Unicode case folding, as `UserTables`' quick search and the in-memory tables (`sereno_lower`).
+            let lower = RowListSQL.Functions.lower
+            let parts = searched.map { "instr(\(lower)(COALESCE(CAST(\($0.expression) AS TEXT), '')), ?) > 0" }
             conditions.append(Statement(
                 sql: "(" + (parts + ["CAST(id AS TEXT) = ?"]).joined(separator: " OR ") + ")",
                 arguments: searched.map { _ in .text(term.lowercased()) } + [.text(term)]

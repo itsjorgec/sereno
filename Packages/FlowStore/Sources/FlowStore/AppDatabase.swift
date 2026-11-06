@@ -86,6 +86,8 @@ public struct AppDatabase: Sendable {
         var configuration = Configuration()
         configuration.foreignKeysEnabled = true
         configuration.busyMode = .timeout(busyTimeout)
+        // Every connection, writer and readers alike, gets FlowStore's SQL functions (`RowListSQL.Functions`).
+        configuration.prepareDatabase { db in RowListSQL.Functions.register(in: db) }
         guard isFileDatabase else { return configuration }
         configuration.journalMode = .wal
         configuration.prepareDatabase { db in

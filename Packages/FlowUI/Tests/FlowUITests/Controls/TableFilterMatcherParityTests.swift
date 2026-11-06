@@ -65,6 +65,9 @@ struct TableFilterMatcherParityTests {
         let dates = [
             ("2026-09-21", "2026-09-30"), ("2026-09-30", "2026-09-01"), ("2026-09-21T12:00:00Z", "2026-10-01"),
             ("2026-09-14T13:33:20.000Z", "2026-09-20T13:33:20.000Z"),
+            // A bare day and an instant on that day, both ways round (review F, finding 13).
+            ("2026-09-21T13:00:00Z", "2026-09-21"), ("2026-09-21", "2026-09-21T13:00:00Z"),
+            ("2026-09-21T12:00:00Z", "2026-09-20"), ("2026-10-01", "2026-09-21T12:00:00Z"),
         ]
         for (value, second) in dates {
             for op in RowFilter.Operator.operators(for: .datetime) where !op.takesValueList && op != .onDays {
@@ -82,7 +85,11 @@ struct TableFilterMatcherParityTests {
             ]),
             ("n", [["10"], ["10.0", "-3"], ["1000"], [nil], ["0", nil], [], [" 15 "]]),
             ("flag", [["true"], ["false"], [nil], ["true", nil], []]),
-            ("at", [["2026-09-21"], ["2026-09-21", "2026-10-01"], [nil], ["2026-09-30", nil], []]),
+            ("at", [
+                ["2026-09-21"], ["2026-09-21", "2026-10-01"], [nil], ["2026-09-30", nil], [],
+                // Not days: text the column holds as written (review F, finding 9); no fixture holds it.
+                ["2026-9-21"], ["garbage", "2026-09-21"],
+            ]),
         ]
         return lists.flatMap { column, values in
             values.flatMap { list in
@@ -186,7 +193,6 @@ struct TableFilterMatcherParityTests {
             RowFilter(column: "at", op: .before, value: "yesterday"),
             RowFilter(column: "at", op: .between, value: "2026-09-01", secondValue: "2026-9-3"),
             RowFilter(column: "flag", op: .isNoneOf, values: ["yes"]),
-            RowFilter(column: "at", op: .isNoneOf, values: ["2026-9-21"]),
             RowFilter(column: "at", op: .onDays),
             RowFilter(column: "at", op: .onDays, value: "2026-9-21"),
             RowFilter(column: "at", op: .onDays, value: "2026-09-21T12:00:00Z"),

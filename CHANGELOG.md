@@ -10,6 +10,10 @@ once it has a first release.
 
 ### Changed — 2026-11-06
 
+- Header menu value lists (review F): every listed value selects exactly its rows when ticked (Device events JSON
+  objects and arrays, text in a date column, integers past 2^53); the value search on numbers reads the label shown;
+  "between" an instant and the day it falls on keeps that day whole on the day's side; the quick search folds Unicode
+  case ("é" finds "École"). CI runs the date suites again under `TZ=America/Chicago` and `TZ=Pacific/Auckland`.
 - Date filters "before", "after" and "between" read a bare date as the user's local day ("before 6 Nov" is earlier
   than 6 Nov local, "between 1 Nov and 6 Nov" includes all of 6 Nov), accept the header menu's typed day forms in
   the Filter editor and read as days on their chips; a full timestamp is an instant, as before.
