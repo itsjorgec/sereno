@@ -1,4 +1,4 @@
-// DashboardListModel — the Dashboards list page (D-72): the stored dashboards as sortable rows (Name · Panels ·
+// DashboardListModel — the Dashboards list page (D-72, D-102): the stored dashboards as sortable rows (Name · Panels ·
 // Last updated · Description), the Add dashboard sheet's slug rules, and Rename, Duplicate and Delete. Changes to
 // the dashboard `DashboardModel` has open go through it (rename edits its document, delete discards it), so a
 // pending autosave never writes back an old name or a deleted dashboard. Home is created on the first load only
@@ -71,6 +71,7 @@ public final class DashboardListModel {
 
     public private(set) var phase: Phase = .idle
     public private(set) var summaries: [DashboardSummary] = []
+    /// The table's sort (D-102); the header's chevron follows it. Name ascending until a header is clicked.
     public var sort = Sort(column: .name, ascending: true)
     public var sheet: Sheet?
     /// A failed Duplicate or a failed reload, shown as a banner.
@@ -106,11 +107,15 @@ public final class DashboardListModel {
         }
     }
 
-    /// The rows after the search, in the current sort; ties fall back to name, then slug.
+    /// The rows after the search, in the current sort.
     public var sortedSummaries: [DashboardSummary] {
-        let sort = sort
-        return Self.filter(summaries, search: search).sorted { lhs, rhs in
-            let order = Self.compare(lhs, rhs, by: sort.column)
+        Self.sorted(Self.filter(summaries, search: search), by: sort)
+    }
+
+    /// `summaries` ordered by `sort` (D-102); ties fall back to the name, then the slug, ascending in both directions.
+    nonisolated static func sorted(_ summaries: [DashboardSummary], by sort: Sort) -> [DashboardSummary] {
+        summaries.sorted { lhs, rhs in
+            let order = compare(lhs, rhs, by: sort.column)
             if order != .orderedSame {
                 return sort.ascending ? order == .orderedAscending : order == .orderedDescending
             }
@@ -118,16 +123,9 @@ public final class DashboardListModel {
         }
     }
 
-    /// A header click: the same column flips direction, another column sorts ascending (Data overview, DESIGN §10).
-    public func toggleSort(_ column: Column) {
-        if sort.column == column {
-            sort.ascending.toggle()
-        } else {
-            sort = Sort(column: column, ascending: true)
-        }
-    }
-
-    static func compare(_ lhs: DashboardSummary, _ rhs: DashboardSummary, by column: Column) -> ComparisonResult {
+    nonisolated static func compare(
+        _ lhs: DashboardSummary, _ rhs: DashboardSummary, by column: Column
+    ) -> ComparisonResult {
         switch column {
         case .name:
             lhs.name.localizedStandardCompare(rhs.name)
@@ -137,7 +135,7 @@ public final class DashboardListModel {
         case .updated:
             lhs.updatedAt.compare(rhs.updatedAt)
         case .description:
-            // Empty descriptions sort after every written one, in both directions' ascending order.
+            // Empty descriptions sort after every written one when ascending (first when descending).
             switch (lhs.description?.nilIfBlank, rhs.description?.nilIfBlank) {
             case (nil, nil): .orderedSame
             case (nil, _): .orderedDescending
@@ -282,6 +280,13 @@ public final class DashboardListModel {
             summaries = list
             phase = .loaded
         }
+    }
+}
+
+/// The Description column's sort key (the `Table`'s key path); the order itself is `DashboardListModel.compare`.
+extension DashboardSummary {
+    var descriptionKey: String {
+        description?.nilIfBlank ?? ""
     }
 }
 

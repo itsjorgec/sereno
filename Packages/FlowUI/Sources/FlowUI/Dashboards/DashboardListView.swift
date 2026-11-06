@@ -1,7 +1,7 @@
-// DashboardListView — the Dashboards list page (D-72; the Data overview pattern, DESIGN §10): the toolbar with the
-// title, the count and the primary "Add dashboard" (D-73), then a table Name · Panels · Last updated · Description
-// with a pinned, sortable header and hover rows. A row click opens the dashboard; the row menu offers Open,
-// Rename…, Duplicate and Delete…. The empty state offers "Add dashboard" too.
+// DashboardListView — the Dashboards list page (D-72, DESIGN §14.1): the toolbar with the title, the count and the
+// primary "Add dashboard" (D-73), then a table Name · Panels · Last updated · Description, the system table in the
+// `DevicesTable` pattern (D-102): a click on a header sorts by it, a second click reverses; a row opens the way a
+// Devices row does. The row menu offers Open, Rename…, Duplicate and Delete…. The empty state offers "Add dashboard".
 
 import FlowEngine
 import FlowServices
@@ -10,16 +10,9 @@ import SwiftUI
 struct DashboardListView: View {
     @Bindable var model: DashboardListModel
     var onOpen: (Slug) -> Void
-    @State private var hovered: Slug?
+    @State private var selection: Slug?
 
-    private typealias Column = DashboardListModel.Column
-
-    /// Column widths in row heights (the Data overview's proportions); Description takes the rest.
-    private static let widths: [Column: CGFloat] = [
-        .name: DesignTokens.Metrics.rowHeight * 8,
-        .panels: DesignTokens.Metrics.rowHeight * 3,
-        .updated: DesignTokens.Metrics.rowHeight * 5,
-    ]
+    typealias Column = DashboardListModel.Column
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,7 +25,7 @@ struct DashboardListView: View {
             if let message = model.errorMessage {
                 DataErrorBanner(message: message) { model.errorMessage = nil }
             }
-            content
+            table
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DesignTokens.Colors.surface)
@@ -56,8 +49,81 @@ struct DashboardListView: View {
         )
     }
 
+    /// The header's sort indicator follows the model, as in Devices.
+    private var sortOrder: Binding<[KeyPathComparator<DashboardSummary>]> {
+        Binding(
+            get: { [Self.comparator(for: model.sort.column, ascending: model.sort.ascending)] },
+            set: { order in
+                guard let first = order.first, let column = Self.column(for: first.keyPath) else { return }
+                model.sort = .init(column: column, ascending: first.order == .forward)
+            }
+        )
+    }
+
+    // MARK: Table
+
+    private var table: some View {
+        let rows = model.phase == .loaded ? model.sortedSummaries : []
+        return Table(of: DashboardSummary.self, selection: $selection, sortOrder: sortOrder) {
+            columns
+        } rows: {
+            ForEach(rows) { summary in
+                TableRow(summary)
+            }
+        }
+        .contextMenu(forSelectionType: Slug.self, menu: { slugs in
+            if let slug = slugs.first, let summary = model.summaries.first(where: { $0.slug == slug }) {
+                menu(summary)
+            }
+        }, primaryAction: { slugs in
+            // A click (or ↩) on a row opens the dashboard, as a Devices row opens its page.
+            if let slug = slugs.first {
+                onOpen(slug)
+            }
+        })
+        .overlay {
+            if rows.isEmpty {
+                placeholder
+            }
+        }
+        .accessibilityLabel("Dashboards")
+    }
+
+    @TableColumnBuilder<DashboardSummary, KeyPathComparator<DashboardSummary>>
+    private var columns: some TableColumnContent<DashboardSummary, KeyPathComparator<DashboardSummary>> {
+        TableColumn(Column.name.title, value: \.name) { summary in
+            Text(summary.name)
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+                .lineLimit(1)
+        }
+        .width(min: Widths.nameMin, ideal: Widths.nameIdeal)
+        TableColumn(Column.panels.title, value: \.panelCount) { summary in
+            cellText(DataFormat.count(summary.panelCount)).monospacedDigit()
+        }
+        .width(min: Widths.panelsMin, ideal: Widths.panelsIdeal)
+        .alignment(.numeric)
+        TableColumn(Column.updated.title, value: \.updatedAt) { summary in
+            cellText(DataFormat.relative(summary.updatedAt, now: Date()))
+        }
+        .width(min: Widths.updatedMin, ideal: Widths.updatedIdeal)
+        TableColumn(Column.description.title, value: \.descriptionKey) { summary in
+            cellText(summary.descriptionKey.isEmpty ? "—" : summary.descriptionKey)
+        }
+        .width(min: Widths.descriptionMin, ideal: Widths.descriptionIdeal)
+    }
+
+    private typealias Widths = DesignTokens.Metrics.DashboardListColumns
+
+    private func cellText(_ text: String) -> Text {
+        Text(text)
+            .font(DesignTokens.Typography.body)
+            .foregroundStyle(DesignTokens.Colors.textSecondary)
+    }
+
+    /// Loading, a failed first load, no dashboards, no matches: over the table, as in Devices.
     @ViewBuilder
-    private var content: some View {
+    private var placeholder: some View {
         switch model.phase {
         case .idle, .loading:
             SectionPlaceholder(symbol: "hourglass", title: "Opening…", message: "Loading your dashboards.")
@@ -68,104 +134,13 @@ struct DashboardListView: View {
         case .loaded:
             if model.summaries.isEmpty {
                 emptyState
-            } else if model.sortedSummaries.isEmpty {
+            } else {
                 SectionPlaceholder(
                     symbol: "magnifyingglass", title: "No dashboards match “\(model.search)”",
                     message: "Try a different search."
                 )
-            } else {
-                table
             }
         }
-    }
-
-    // MARK: Table
-
-    private var table: some View {
-        ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                Section {
-                    ForEach(model.sortedSummaries) { summary in
-                        row(summary)
-                    }
-                } header: {
-                    header
-                }
-            }
-            .frame(minWidth: 0, alignment: .leading)
-        }
-    }
-
-    private var header: some View {
-        HStack(spacing: 0) {
-            ForEach(Column.allCases, id: \.self) { column in
-                Button {
-                    model.toggleSort(column)
-                } label: {
-                    HStack(spacing: DesignTokens.Spacing.sp1) {
-                        Text(column.title).lineLimit(1)
-                        if model.sort.column == column {
-                            Image(systemName: model.sort.ascending ? "arrow.up" : "arrow.down")
-                                .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXS, weight: .semibold))
-                                .foregroundStyle(DesignTokens.Colors.accent)
-                        }
-                    }
-                    .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM, weight: .semibold))
-                    .foregroundStyle(model.sort.column == column
-                        ? DesignTokens.Colors.textPrimary : DesignTokens.Colors.textSecondary)
-                    .padding(.horizontal, DesignTokens.Spacing.sp3)
-                    .frame(width: Self.widths[column], height: DataMetrics.headerHeight, alignment: alignment(column))
-                    .frame(maxWidth: Self.widths[column] == nil ? .infinity : nil, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Sort by \(column.title)")
-            }
-        }
-        .background(DesignTokens.Colors.surface)
-        .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
-    }
-
-    private func alignment(_ column: Column) -> Alignment {
-        column == .panels ? .trailing : .leading
-    }
-
-    private func row(_ summary: DashboardSummary) -> some View {
-        HStack(spacing: 0) {
-            cell(.name) {
-                Text(summary.name)
-                    .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsMD, weight: .medium))
-                    .foregroundStyle(DesignTokens.Colors.textPrimary)
-            }
-            cell(.panels) { secondary(DataFormat.count(summary.panelCount)).monospacedDigit() }
-            cell(.updated) { secondary(DataFormat.relative(summary.updatedAt, now: Date())) }
-            cell(.description) { secondary(summary.description ?? "—") }
-        }
-        .padding(.vertical, DataDensity.comfortable.verticalPadding)
-        .background(hovered == summary.slug ? DesignTokens.Colors.surfaceHover : Color.clear)
-        .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
-        .contentShape(Rectangle())
-        .onHover { hovered = $0 ? summary.slug : (hovered == summary.slug ? nil : hovered) }
-        .onTapGesture { onOpen(summary.slug) }
-        .contextMenu { menu(summary) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { onOpen(summary.slug) }
-    }
-
-    private func cell(_ column: Column, @ViewBuilder content: () -> some View) -> some View {
-        content()
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .padding(.horizontal, DesignTokens.Spacing.sp3)
-            .frame(width: Self.widths[column], alignment: alignment(column))
-            .frame(maxWidth: Self.widths[column] == nil ? .infinity : nil, alignment: .leading)
-    }
-
-    private func secondary(_ text: String) -> Text {
-        Text(text)
-            .font(DesignTokens.Typography.body)
-            .foregroundStyle(DesignTokens.Colors.textSecondary)
     }
 
     @ViewBuilder
@@ -183,6 +158,28 @@ struct DashboardListView: View {
         }
         Divider()
         Button("Delete…", role: .destructive) { model.sheet = .delete(summary) }
+    }
+
+    // MARK: Sort mapping
+
+    static func column(for keyPath: PartialKeyPath<DashboardSummary>) -> Column? {
+        switch keyPath {
+        case \DashboardSummary.name: .name
+        case \DashboardSummary.panelCount: .panels
+        case \DashboardSummary.updatedAt: .updated
+        case \DashboardSummary.descriptionKey: .description
+        default: nil
+        }
+    }
+
+    static func comparator(for column: Column, ascending: Bool) -> KeyPathComparator<DashboardSummary> {
+        let order: SortOrder = ascending ? .forward : .reverse
+        return switch column {
+        case .name: KeyPathComparator(\DashboardSummary.name, order: order)
+        case .panels: KeyPathComparator(\DashboardSummary.panelCount, order: order)
+        case .updated: KeyPathComparator(\DashboardSummary.updatedAt, order: order)
+        case .description: KeyPathComparator(\DashboardSummary.descriptionKey, order: order)
+        }
     }
 
     // MARK: Empty

@@ -8,6 +8,12 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-11-06
+
+- One table for every section (D-102): Credentials, the Data overview and the Dashboards list are now the same system
+  table as Devices (header, sort chevron, rows, selection, a row opens the way a Devices row does), and every column
+  sorts on a header click, ascending first, again to reverse; Credentials sort for the first time (Name by default).
+
 ### Added — slice 8 follow-ups (2026-11-04)
 
 - Add table from a CSV file (D-74, 8.22): RFC 4180 decode, column types inferred (number, boolean, date, text;

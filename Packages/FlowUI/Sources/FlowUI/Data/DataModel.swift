@@ -76,6 +76,7 @@ final class DataModel {
 
     private(set) var summaries: [UserTableSummary] = []
     var overviewSearch = ""
+    /// The overview table's sort (D-102); its header's chevron follows it. Name ascending until a header is clicked.
     var overviewSort = RowSort(column: OverviewColumn.name.rawValue)
     /// Table → `flow/action` slugs of the Store actions writing it.
     private(set) var writers: [String: [String]] = [:]
@@ -261,47 +262,17 @@ final class DataModel {
         }
     }
 
-    /// The overview rows, searched by name or writer and sorted.
+    /// The user tables of the overview, searched by name or writer and in the overview's sort
+    /// (`DataOverviewListing`, the same order the table shows).
     var visibleSummaries: [UserTableSummary] {
         let term = overviewSearch.trimmingCharacters(in: .whitespaces).lowercased()
         let matching = term.isEmpty ? summaries : summaries.filter { summary in
             summary.name.lowercased().contains(term)
                 || (writers[summary.name] ?? []).contains { $0.lowercased().contains(term) }
         }
-        let column = OverviewColumn(rawValue: overviewSort.column) ?? .name
-        let sorted = matching.sorted { lhs, rhs in
-            let ordered = Self.overviewOrder(lhs, rhs, by: column, writers: writers, retention: retentionByTable)
-            return ordered ?? (lhs.name < rhs.name)
-        }
-        return overviewSort.ascending ? sorted : sorted.reversed()
-    }
-
-    /// `lhs < rhs` by `column`, or `nil` on a tie.
-    static func overviewOrder(
-        _ lhs: UserTableSummary, _ rhs: UserTableSummary, by column: OverviewColumn, writers: [String: [String]],
-        retention: [String: Int] = [:]
-    ) -> Bool? {
-        func compare<T: Comparable>(_ left: T, _ right: T) -> Bool? {
-            left == right ? nil : left < right
-        }
-        let distant = Date.distantPast
-        return switch column {
-        case .name: compare(lhs.name, rhs.name)
-        case .rows: compare(lhs.info.rowCount, rhs.info.rowCount)
-        case .size: compare(lhs.info.sizeBytes ?? 0, rhs.info.sizeBytes ?? 0)
-        case .lastWrite: compare(lhs.lastWriteAt ?? distant, rhs.lastWriteAt ?? distant)
-        case .retention: compare(retention[lhs.name] ?? Int.max, retention[rhs.name] ?? Int.max)
-        case .created: compare(lhs.tableCreatedAt ?? distant, rhs.tableCreatedAt ?? distant)
-        case .writtenBy: compare(writers[lhs.name]?.first ?? "", writers[rhs.name]?.first ?? "")
-        }
-    }
-
-    func toggleOverviewSort(_ column: OverviewColumn) {
-        if overviewSort.column == column.rawValue {
-            overviewSort.ascending.toggle()
-        } else {
-            overviewSort = RowSort(column: column.rawValue, ascending: column == .name || column == .writtenBy)
-        }
+        return DataOverviewListing.rows(
+            builtIn: [], user: matching, sort: overviewSort, writers: writers, retention: retentionByTable
+        ).map(\.summary)
     }
 
     var openSummary: UserTableSummary? {

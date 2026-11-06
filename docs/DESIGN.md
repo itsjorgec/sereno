@@ -563,6 +563,7 @@ the primary "Add <noun>" button.
     with "Open Home app" and "Re-sync now" buttons, so nobody hunts for a "+" that cannot exist. (If the Phase 1
     spike on `HMAccessorySetupManager` succeeds, this sheet becomes the pairing entry point.)
   - *Columns:* Name (type glyph, then name) · Room · Type · Controls · Readings · Last seen; sortable, values live.
+    This table is the model for every section table (§12, D-102).
     Every capability is a reading: its glyph and its value as written everywhere else ("72%", "Secured"), with the
     capability's name in the tooltip and the spoken label. Controls holds the writable capabilities (`on_off`,
     `brightness`, `color_temperature`, `color_hsb`, `lock`, `target_position`), Readings the rest with Battery last.
@@ -633,8 +634,10 @@ the primary "Add <noun>" button.
   Manual control also lives only on the page (PRD §11.9), with "Create Flow from this device" (sheet: capability +
   condition → new Flow with a Device Event trigger). Pairing is never offered here.
 - **Credentials view (§5.5):** a top-level section, not a Settings pane, because every HTTP action depends on it.
-  Table: Name (mono) · Kind (API key / Bearer token / Basic auth / Custom, where Custom is any secret value) · Created · Last used · Referenced by (N
-  actions, click to list them). Header row per D-78 (title, search, count, then "Add credential" (D-73); sheet: name with slug validation, kind, secret field
+  Table: a section table (§12, D-102): Name (mono) · Kind (API key / Bearer token / Basic auth / Custom, where Custom is any secret value) · Created · Last used · Referenced by (N
+  actions, click to list them). Every header sorts: Name ascending by default; Kind by its label; Created and Last
+  used treat "—" / "never" as the oldest (first when ascending); Referenced by by count. A row opens its Edit sheet
+  the way a Devices row opens its page. Header row per D-78 (title, search, count, then "Add credential" (D-73); sheet: name with slug validation, kind, secret field
   that is write-only and never shown again, optional note); row menu: Edit · Reveal usage · Delete… (blocked
   with an explanation while referenced). Secrets live in Keychain and never appear in exports, logs, or the UI.
 - **Data tab, Built-in tables (D-57, D-75, ADR 0030, shipped 2026-10-30):** the overview is one flat table (D-75): built-in
@@ -664,8 +667,9 @@ the primary "Add <noun>" button.
   another window is not undone. The log's kind markers (`reachable`,
   `device`) are not capabilities and never appear.
 - **Data tab (§9.3, expanded 2026-09-27 — see D-33):** built for people who work with data.
-  *Overview* is a table: Name · Rows · Size · Last write · Created · Written by (Flow/action slugs), sortable,
-  searchable, with the header row of D-78 ("Import…" (CSV/JSON with preview and inferred types) as the secondary action, then the primary "Add table" (D-73)), and a row
+  *Overview* is a section table (§12, D-102): Name · Rows · Size · Last write · Retention · Created · Written by
+  (Flow/action slugs); every header sorts (Name ascending by default), a row opens its table the way a Devices row
+  opens its page; searchable, with the header row of D-78 ("Import…" (CSV/JSON with preview and inferred types) as the secondary action, then the primary "Add table" (D-73)), and a row
   context menu (Open · Export… · Rename · Delete…).
   *Add table*: name plus optional typed columns (text / number / boolean / datetime / json). A user table is
   `user_<name>(id, data JSON, created_at, updated_at)`; each declared column becomes a generated column extracted
@@ -770,6 +774,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 33 | `FirstLaunch` ★ | permission sheet with recovery, sleep warning banner | — |
 | 34 | `DashboardsView`, `DashboardModel`, `DashboardToolbar` | section shell, breadcrumb, toolbar, undo, empty state (§14) | FlowStore |
 | 40 | `DashboardListView`, `DashboardListModel`, `NewDashboardSheet` | list page, sort, Add dashboard, Rename, Duplicate, Delete (§14.1, D-72) | 34 |
+| 43 | Section tables | one look and one behaviour for Devices, Credentials, the Data overview and the Dashboards list (D-102): a SwiftUI `Table` in the `DevicesTable` pattern, the system header, sort chevron, row height, separators and selection; a click on any header sorts by it (ascending first), a second click reverses; the sort lives in the section's model and the chevron follows it; ties fall back to the name, ascending in both directions; a row opens through the table's primary action, as a Devices row does, and the row menu is the context menu; empty and no-match states sit over the table; the first column in `Typography.body` and `textPrimary`, the rest `body` in `textSecondary`, monospace only for names the user types, counts right-aligned (`.numeric`); widths are min / ideal tokens (`Metrics.DeviceColumns`, `CredentialColumns`, `DataOverviewColumns`, `DashboardListColumns`). The Data grid (an open table, query results, the table panel) is not one: it needs a frozen first column, type tags, ⇧-click secondary sort and expandable cells, and is drawn to the same look | 27 |
 | 42 | `BadgePill` | small non-interactive pill after a name, e.g. "Built-in" on Data overview rows (D-75) | 26 |
 | 41 | `PrimaryAddButton` ★ | a section's primary action: accent "Add <noun>" with `plus`, trailing end of the section toolbar (D-73) | SwiftUI |
 | 35 | `DashboardGridView`, `GridGeometry`, `GridDragController`, `GridHandles` | 12-column grid, drag, resize, keyboard, float-up preview (§14) | 34 |
@@ -818,11 +823,10 @@ remembers which one is showing (and which dashboard) while the user visits other
 open dashboard (`ui.dashboards.lastOpen`), the list one crumb away, and a deleted or missing dashboard falls back to
 the list; clicking the Dashboards row while the section shows returns to the list.
 
-**List page** (`DashboardListView`, the Data overview pattern of §10): the strip is the header row of D-78: "Dashboards", a search
-field (name and description), the count ("3 dashboards", "1 of 3 dashboards" while searching) and, at the trailing end, the primary "Add dashboard" button (⌘⇧N, D-73). Below it a table with a
-pinned header: Name · Panels · Last updated · Description. Headers sort (name ascending by default; a second
-click flips the direction; empty descriptions sort last); rows highlight `surfaceHover` on hover; a click on a row
-opens that dashboard. The row context menu: Open, Rename…, Duplicate, Delete…. Rename changes the name only (the
+**List page** (`DashboardListView`, a section table of §12 / D-102): the strip is the header row of D-78: "Dashboards", a search
+field (name and description), the count ("3 dashboards", "1 of 3 dashboards" while searching) and, at the trailing end, the primary "Add dashboard" button (⌘⇧N, D-73). Below it the section table (D-102):
+Name · Panels · Last updated · Description. Every header sorts (name ascending by default; a second click reverses;
+empty descriptions sort last when ascending); a row opens that dashboard the way a Devices row opens its page. The row context menu: Open, Rename…, Duplicate, Delete…. Rename changes the name only (the
 slug stays); Duplicate saves "<name> copy" under the next free slug with new panel ids; Delete… asks in a sheet
 and deletes any dashboard, "Home" included. An empty list shows "No dashboards yet" with "Add dashboard". "Home"
 (`home`) is created once, on the first visit (`ensureHomeDashboard()`), so the list is not empty on day one; it is
