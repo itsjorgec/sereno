@@ -133,7 +133,7 @@ public extension UserTables {
     /// - Throws: ``UserTableError/invalidIdentifier(_:)`` or ``UserTableError/reservedColumnName(_:)`` before
     ///   any SQL runs; a GRDB `DatabaseError` if a table of that name already exists.
     func createTable(_ name: String, columns: [DeclaredColumn]) async throws {
-        try await database.write { db in
+        try await database.writeUserTables { db in
             try UserTables.createTable(name, columns: columns, db: db)
         }
     }
@@ -143,7 +143,7 @@ public extension UserTables {
     /// The data stays where it is: the column is computed from `data`, so existing rows become queryable
     /// through it immediately and no rewrite happens.
     func promoteColumn(_ name: String, type: ColumnType, in table: String) async throws {
-        try await database.write { db in
+        try await database.writeUserTables { db in
             try UserTables.promoteColumn(name, type: type, in: table, db: db)
         }
     }
@@ -154,7 +154,7 @@ public extension UserTables {
     /// - Note: the Store action's `upsert` mode is ``upsert(_:into:keyFields:)`` (`UserTables+Upsert.swift`).
     @discardableResult
     func insert(_ row: JSONValue, into table: String) async throws -> Int64 {
-        try await database.write { db in
+        try await database.writeUserTables { db in
             try UserTables.insert(row, into: table, db: db)
         }
     }
@@ -163,7 +163,7 @@ public extension UserTables {
     /// count (D-74). Refuses more than ``bulkInsertRowLimit`` rows; any row that is not an object rolls back all.
     @discardableResult
     func insert(rows: [JSONValue], into table: String) async throws -> Int {
-        try await database.write { db in
+        try await database.writeUserTables { db in
             try UserTables.insert(rows: rows, into: table, db: db)
         }
     }
@@ -179,7 +179,7 @@ public extension UserTables {
     ///
     /// - Throws: ``UserTableError/tableNotFound(_:)`` if there is no such table.
     func dropTable(_ name: String) async throws {
-        try await database.write { db in
+        try await database.writeUserTables { db in
             try UserTables.dropTable(name, db: db)
         }
     }
@@ -290,6 +290,35 @@ public extension UserTables {
         try db.execute(sql: "DROP TABLE \(physical.quoted)")
         try db.execute(sql: "DELETE FROM meta_user_table_columns WHERE \"table\" = ?", arguments: [name])
         try db.execute(sql: "DELETE FROM meta_user_tables WHERE \"table\" = ?", arguments: [name])
+    }
+}
+
+// MARK: - Write transaction
+
+extension AppDatabase {
+    /// One write transaction over user tables; every user-table write (Store action, Data tab, import) uses it.
+    ///
+    /// GRDB caches schema introspection (`tableExists`, `indexes(on:)`) per connection and clears that cache when
+    /// a DDL statement runs, never on rollback. A transaction that creates a table, grows a column or adds the
+    /// upsert index and then throws would leave the writer connection believing the rolled-back schema exists.
+    /// So when the transaction fails (in the body or at commit) the writer's schema cache is cleared before the
+    /// error propagates. Pool readers need nothing: they never saw the uncommitted schema, and GRDB re-checks
+    /// `PRAGMA schema_version` at the start of each read.
+    func writeUserTables<T: Sendable>(_ updates: @Sendable (Database) throws -> T) async throws -> T {
+        try await writer.writeWithoutTransaction { db in
+            do {
+                var result: T?
+                try db.inTransaction {
+                    result = try updates(db)
+                    return .commit
+                }
+                guard let result else { throw DatabaseError(resultCode: .SQLITE_MISUSE) }
+                return result
+            } catch {
+                db.clearSchemaCache()
+                throw error
+            }
+        }
     }
 }
 

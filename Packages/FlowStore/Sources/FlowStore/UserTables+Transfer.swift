@@ -556,7 +556,7 @@ public extension UserTables {
     /// row or nothing changed. Returns the number of rows inserted.
     @discardableResult
     func createTable(_ name: String, columns: [DeclaredColumn], rows: [JSONValue]) async throws -> Int {
-        try await database.write { db in
+        try await database.writeUserTables { db in
             try UserTables.createTable(name, columns: columns, db: db)
             return try UserTables.insert(rows: rows, into: name, db: db)
         }
@@ -582,7 +582,7 @@ public extension UserTables {
     /// One transaction: either every row lands or none does.
     @discardableResult
     func importRows(into table: String, preview: ImportPreview) async throws -> ImportResult {
-        try await database.write { db in try UserTables.importRows(into: table, preview: preview, db: db) }
+        try await database.writeUserTables { db in try UserTables.importRows(into: table, preview: preview, db: db) }
     }
 
     /// Infers types from CSV text and imports it.

@@ -156,7 +156,7 @@ public struct StoreExecutor: ActionExecutor {
         let indexed = request.each != nil
         do {
             let physical = try UserTables.physicalName(of: request.table)
-            let written = try await database.write { db in
+            let written = try await database.writeUserTables { db in
                 if try !db.tableExists(physical.rawValue) {
                     try UserTables.createTable(
                         request.table,

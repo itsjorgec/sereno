@@ -108,6 +108,8 @@ once it has a first release.
 
 ### Fixed — 2026-11-05
 
+- A Store (or Add table from CSV) that failed after creating a table, a column or the upsert index no longer breaks
+  every later write to that table until a relaunch: a failed user-table write now clears GRDB's schema cache.
 - Back and Forward stand down while a Credentials sheet (add, edit, replace secret, delete) is open (D-101).
 - With HomeKit access refused, the first-launch permission sheet now shows and stays: the hub no longer replaces the
   backend's "not authorized" with "disconnected" when the refused connect throws, so the pill reads "Not authorized"

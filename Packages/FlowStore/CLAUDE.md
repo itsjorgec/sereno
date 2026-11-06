@@ -98,6 +98,9 @@ cd Packages/FlowStore && swift test --parallel   # first resolve needs network f
   null in (or absent from) the first row becomes an indexed column the first time a scalar arrives. The type is
   fixed by that first scalar; existing (declared) columns are never altered. Its `ColumnCache` is keyed by
   `PRAGMA schema_version`, so any DDL invalidates it. Data-tab `insert` and import do not grow tables.
+- GRDB's schema introspection (`db.tableExists`, `db.indexes(on:)`) is cached per connection and cleared on DDL,
+  never on rollback. Run every user-table write through `AppDatabase.writeUserTables` (`UserTables.swift`), which
+  clears that cache when the transaction fails; a plain `database.write` that runs DDL and then throws poisons it.
 - `AppDatabase(writer:)` does not migrate; use `open(at:)` or `inMemory()`.
 - SQLite does not shrink the file after pruning without a `VACUUM`; the byte count is a payload proxy.
 - No binary `app-v<N>.sqlite` fixture exists yet because no release has shipped (`Migrator.swift` comment).
