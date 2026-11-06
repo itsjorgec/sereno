@@ -20,6 +20,8 @@
         /// The selected edge (task 6.14e); one selection at a time, so it is `nil` while nodes are selected.
         public private(set) var selectedEdge: Edge?
         public private(set) var runOverlay: CanvasRunOverlay?
+        /// Device names for node text (D-93); only names, rooms and types, never live values.
+        public private(set) var deviceNames: CanvasDeviceNames
 
         /// Canvas toggles (DESIGN §6); the canvas menu's ✓ items change them and report through
         /// `onOptionsChange`.
@@ -60,9 +62,12 @@
         private var viewportNotify: Task<Void, Never>?
         private var needsInitialFit = true
 
-        public init(host: any CanvasHost, options: CanvasOptions = CanvasOptions()) {
+        public init(
+            host: any CanvasHost, options: CanvasOptions = CanvasOptions(), deviceNames: CanvasDeviceNames = .notLoaded
+        ) {
             self.host = host
             self.options = options
+            self.deviceNames = deviceNames
             flow = host.flow
             selection = host.selection
             selectedEdge = host.selectedEdge
@@ -70,7 +75,7 @@
             var tuning = LayerTreeRenderer.defaultOptions
             tuning.levelOfDetailZoom = options.levelOfDetailZoom
             tuning.grid = true
-            renderer = LayerTreeRenderer(scene: CanvasScene(flow: host.flow), options: tuning)
+            renderer = LayerTreeRenderer(scene: CanvasScene(flow: host.flow, devices: deviceNames), options: tuning)
             super.init()
             containerView.controller = self
             containerView.install(rendererView: renderer.view)
@@ -100,7 +105,7 @@
             }
             pendingFlow = nil
             flow = newFlow
-            renderer.apply(scene: CanvasScene(flow: newFlow, overlay: runOverlay))
+            renderer.apply(scene: CanvasScene(flow: newFlow, overlay: runOverlay, devices: deviceNames))
             if let selectedEdge, !newFlow.edges.contains(selectedEdge) {
                 self.selectedEdge = nil
             }
@@ -130,8 +135,22 @@
         public func apply(runOverlay overlay: CanvasRunOverlay?) {
             guard overlay != runOverlay else { return }
             runOverlay = overlay
-            renderer.apply(scene: CanvasScene(flow: flow, overlay: overlay))
+            renderer.apply(scene: CanvasScene(flow: flow, overlay: overlay, devices: deviceNames))
             renderer.apply(runOverlay: overlay)
+        }
+
+        /// The Home's device names changed (first load, a rename, a device added or removed): the renderer diffs
+        /// and restyles only the nodes whose text changed (D-93). During a node drag the redraw waits for the
+        /// drag's end, like a Flow change does.
+        public func apply(deviceNames names: CanvasDeviceNames) {
+            guard names != deviceNames else { return }
+            deviceNames = names
+            if nodeDrag != nil {
+                pendingFlow = pendingFlow ?? flow
+                return
+            }
+            renderer.apply(scene: CanvasScene(flow: flow, overlay: runOverlay, devices: names))
+            (renderer.view as? LayerTreeCanvasView)?.invalidateAccessibilityElements()
         }
 
         /// Selection made on the canvas: shown at once, then reported to the host. Selecting nodes drops the

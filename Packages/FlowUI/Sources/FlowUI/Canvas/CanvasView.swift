@@ -19,6 +19,8 @@
         public let flow: Flow
         public let selection: Set<Slug>
         public let runOverlay: CanvasRunOverlay?
+        /// Device names for node text (D-93).
+        public let deviceNames: CanvasDeviceNames
         @Binding public var options: CanvasOptions
         public let commands: CanvasCommands?
         /// "Auto-layout ⇧⌥L" from the canvas menu; `nil` runs `host.autoLayout(nil)`.
@@ -29,6 +31,7 @@
             flow: Flow,
             selection: Set<Slug>,
             runOverlay: CanvasRunOverlay? = nil,
+            deviceNames: CanvasDeviceNames = .notLoaded,
             options: Binding<CanvasOptions>,
             commands: CanvasCommands? = nil,
             onAutoLayout: (() -> Void)? = nil
@@ -37,6 +40,7 @@
             self.flow = flow
             self.selection = selection
             self.runOverlay = runOverlay
+            self.deviceNames = deviceNames
             _options = options
             self.commands = commands
             self.onAutoLayout = onAutoLayout
@@ -60,7 +64,7 @@
 
         public func makeUIView(context: Context) -> CanvasContainerView {
             let initial = host.storedCanvasOptions ?? options
-            let controller = CanvasController(host: host, options: initial)
+            let controller = CanvasController(host: host, options: initial, deviceNames: deviceNames)
             let coordinator = context.coordinator
             coordinator.controller = controller
             coordinator.syncedOptions = options
@@ -91,6 +95,7 @@
             controller.apply(selection: selection)
             controller.apply(selectedEdge: host.selectedEdge)
             controller.apply(runOverlay: runOverlay)
+            controller.apply(deviceNames: deviceNames)
         }
 
         private func attach(_ controller: CanvasController, coordinator: Coordinator) {
