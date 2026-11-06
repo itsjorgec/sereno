@@ -41,4 +41,35 @@ struct DataReloadTests {
         #expect(model.columns.contains { $0.name == "door" })
         #expect(!model.columns.contains { $0.name == "temperature_c" })
     }
+
+    @Test("back in Data, a user table shows the rows written while the section was hidden, filters and sort kept")
+    func returnReloadsTheOpenTable() async throws {
+        let (model, tables) = try await makeModel()
+        await model.open("door_events")
+        await model.applyFilter(RowFilter(column: "door", op: .equals, value: "front"))
+        await model.toggleSort("id", additive: false)
+        model.select(1)
+        #expect(model.page?.matchingCount == 6)
+        model.stop()
+        // A Flow's Store action writes while Data is hidden (no event reaches a stopped model).
+        try await tables.insert(["door": .string("front"), "state": .string("open")], into: "door_events")
+        await model.start()
+        #expect(model.page?.matchingCount == 7, "the open page is read again")
+        #expect(model.summaries.first { $0.name == "door_events" }?.info.rowCount == 13)
+        #expect(model.grid.filters.map(\.value) == ["front"])
+        #expect(model.grid.sort.map(\.column) == ["id"])
+        #expect(model.selection == [1], "a selected row that still exists stays selected")
+    }
+
+    @Test("a table deleted while Data was hidden returns Data to the overview")
+    func droppedWhileHidden() async throws {
+        let (model, tables) = try await makeModel()
+        await model.open("door_events")
+        model.stop()
+        try await tables.dropTable("door_events")
+        await model.start()
+        #expect(model.openTable == nil)
+        #expect(model.page == nil)
+        #expect(!model.hasTable("door_events"))
+    }
 }

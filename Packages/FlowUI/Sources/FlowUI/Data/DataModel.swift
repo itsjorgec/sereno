@@ -166,7 +166,11 @@ final class DataModel {
 
     // MARK: - Lifecycle
 
-    /// Resolves the tables (waiting for the runtime to run), loads the overview and follows Store writes.
+    /// Resolves the tables (waiting for the runtime to run), loads the overview, reads the open table again and
+    /// follows Store writes. The model lives for the window (D-101) and is stopped while the section is hidden, when
+    /// no Store write reaches it: every `start()` therefore reloads the table list and the open page (filters, sort
+    /// and the selection of rows that still exist are kept), and a user table deleted meanwhile returns Data to the
+    /// overview.
     func start() async {
         while tables == nil, let runtime, !Task.isCancelled {
             tables = await runtime.userTables
@@ -179,8 +183,9 @@ final class DataModel {
             deviceLog = await runtime.deviceLog
         }
         await reloadOverview()
-        if openTable != nil, page == nil, !isQueryMode {
-            // Opened (with filters, from another section) before the tables were resolved.
+        if let openTable, !hasTable(openTable) {
+            resetState(to: nil, filters: [])
+        } else if openTable != nil {
             await reloadPage()
         }
         if let runtime, eventTask == nil {
