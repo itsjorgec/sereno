@@ -6,6 +6,7 @@
 
 import DeviceKit
 import FlowEngine
+import FlowStore
 import Foundation
 
 /// One reading in a Controls or Readings cell.
@@ -58,24 +59,18 @@ struct DeviceReadingCell: Hashable, Sendable {
     }
 }
 
-/// What the Capability filter can be set to (D-86): one standard capability, or every other characteristic.
-public enum DeviceCapabilityFilter: Hashable, Sendable {
-    case capability(Capability)
-    case other
-}
-
 enum DeviceReadings {
-    /// The Controls cell: the device's writable capabilities (D-31) in `Capability.standard` order; a filtered
-    /// capability leads (D-86).
-    static func controls(of device: Device, lead: DeviceCapabilityFilter? = nil) -> DeviceReadingCell {
+    /// The Controls cell: the device's writable capabilities (D-31) in `Capability.standard` order; the capability a
+    /// Capability filter names leads (D-104, `lead(for:in:)`).
+    static func controls(of device: Device, lead: Capability? = nil) -> DeviceReadingCell {
         let readings = standard(of: device).filter(\.isWritable).map { reading($0, on: device) }
         return DeviceReadingCell(readings: leading(readings, lead), unnamedOthers: [])
     }
 
     /// The Readings cell: the device's other standard capabilities in `Capability.standard` order with Battery
-    /// last, then the characteristics HomeKit names, then the unnamed ones as a count. A filtered capability, or
-    /// the named other characteristics under "Other characteristics", lead (D-86).
-    static func readings(of device: Device, lead: DeviceCapabilityFilter? = nil) -> DeviceReadingCell {
+    /// last, then the characteristics HomeKit names, then the unnamed ones as a count. The capability a Capability
+    /// filter names leads (D-104).
+    static func readings(of device: Device, lead: Capability? = nil) -> DeviceReadingCell {
         let standard = standard(of: device).filter { !$0.isWritable }
         let ordered = standard.filter { $0 != .battery } + standard.filter { $0 == .battery }
         var readings = ordered.map { reading($0, on: device) }
@@ -117,13 +112,32 @@ enum DeviceReadings {
         return Capability.standard.filter(present.contains)
     }
 
-    private static func leading(_ readings: [DeviceReading], _ lead: DeviceCapabilityFilter?) -> [DeviceReading] {
+    private static func leading(_ readings: [DeviceReading], _ lead: Capability?) -> [DeviceReading] {
         guard let lead else { return readings }
-        let leads: (DeviceReading) -> Bool = switch lead {
-        case let .capability(capability): { $0.capability == capability }
-        case .other: { $0.isOther }
+        return readings.filter { $0.capability == lead } + readings.filter { $0.capability != lead }
+    }
+
+    // MARK: Lead (D-104)
+
+    /// The capability that leads the Controls and Readings cells: the one capability of `devices` that the table's
+    /// Capability filters name. Only the filters that pick capabilities count ("is", "contains"); a capability is
+    /// named when one of its names in the table (as the Capability column writes them) passes the filter, by the
+    /// same rule the filter uses. Zero or several named capabilities lead nothing.
+    static func lead(for filters: [RowFilter], in devices: [Device]) -> Capability? {
+        let picking = filters.filter { $0.column == "capability" && [.equals, .contains].contains($0.op) }
+        guard !picking.isEmpty else { return nil }
+        var names: [Capability: Set<String>] = [:]
+        for device in devices {
+            for capability in device.capabilities {
+                names[capability, default: []].insert(DeviceLabels.name(of: capability, on: device))
+            }
         }
-        return readings.filter(leads) + readings.filter { !leads($0) }
+        let named = names.filter { _, names in
+            picking.contains { filter in
+                TableFilterMatcher.matches(filter, type: .text, value: .texts(Array(names)), now: .distantPast)
+            }
+        }
+        return named.count == 1 ? named.first?.key : nil
     }
 }
 

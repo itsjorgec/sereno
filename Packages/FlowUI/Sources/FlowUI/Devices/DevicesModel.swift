@@ -1,5 +1,5 @@
 // DevicesModel — the Devices view's state (DESIGN §10, task 6.9): the hub's devices, kept live from
-// `DeviceHub.events()`, search / Room / Type / Capability filters and the unreachable chip (the derived listing is in
+// `DeviceHub.events()`, search, the Filter chips (D-103, D-104) and the unreachable chip (the derived listing is in
 // DevicesModel+Listing.swift), sort, selection, the open device page (D-85; DevicesModel+Page.swift), manual writes
 // with the "Verifying…" state machine, and the HomeKit health for the pill and Settings › HomeKit.
 
@@ -24,34 +24,16 @@ public final class DevicesModel {
         didSet { revealOtherAccessoriesOnMatch() }
     }
 
-    public var roomFilter: String? {
-        didSet { revealOtherAccessoriesOnMatch() }
-    }
-
-    public var typeFilter: DeviceType? {
-        didSet { revealOtherAccessoriesOnMatch() }
-    }
-
     /// The "N unreachable" chip is on: only unreachable devices are listed (D-82). Ignored while none is.
     public var unreachableOnly = false {
         didSet { revealOtherAccessoriesOnMatch() }
     }
 
-    /// The Filter chips (D-103), ANDed with the search and the Room, Type and Capability popups, which stay
-    /// independent of them. Kept for the window's life with the rest of the table (D-101); not persisted.
+    /// The Filter chips (D-103), ANDed with the search and the unreachable chip; Room, Type and Capability filter
+    /// here (D-104). A filter never changes the sort. Kept for the window's life with the rest of the table (D-101);
+    /// not persisted.
     public var tableFilters: [RowFilter] = [] {
         didSet { revealOtherAccessoriesOnMatch() }
-    }
-
-    /// The Capability filter (D-86). Setting it sorts the column that holds it by its value, ascending.
-    public var capabilityFilter: DeviceCapabilityFilter? {
-        didSet {
-            if let capabilityFilter, capabilityFilter != oldValue {
-                sortColumn = DeviceReadingSort.column(for: capabilityFilter)
-                sortAscending = true
-            }
-            revealOtherAccessoriesOnMatch()
-        }
     }
 
     /// Whether the closing "Other accessories" group is open (D-84): collapsed by default, remembered across launches

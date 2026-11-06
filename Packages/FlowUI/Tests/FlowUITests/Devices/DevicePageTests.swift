@@ -1,6 +1,7 @@
 import DeviceKit
 import FlowEngine
 import FlowServices
+import FlowStore
 @testable import FlowUI
 import Foundation
 import SimulatedBackend
@@ -56,7 +57,7 @@ struct DevicePageTests {
 
     @Test func previousAndNextFollowTheFilter() async {
         let model = await model()
-        model.roomFilter = "Living Room"
+        model.tableFilters = [RowFilter(column: "room", op: .equals, value: "Living Room")]
         #expect(names(model, model.pageOrder) == ["Living Room Lamp", "Aqara Hub"])
         model.open(DeviceFixtures.lamp.id)
         #expect(model.pagePosition?.index == 1 && model.pagePosition?.count == 2)
@@ -68,7 +69,7 @@ struct DevicePageTests {
         #expect(model.openedID == DeviceFixtures.lamp.id)
 
         // A device outside the current filter keeps its page, without a position or neighbours.
-        model.roomFilter = "Bedroom"
+        model.tableFilters = [RowFilter(column: "room", op: .equals, value: "Bedroom")]
         #expect(model.openedDevice?.name == "Living Room Lamp")
         #expect(model.pagePosition == nil)
         #expect(model.previousDeviceID == nil && model.nextDeviceID == nil)
@@ -79,7 +80,8 @@ struct DevicePageTests {
     @Test func backRestoresTheTableAsItWasLeft() async {
         let model = await model()
         model.searchText = "o"
-        model.typeFilter = .sensor
+        let sensors = RowFilter(column: "type", op: .equals, value: DeviceLabels.typeName(.sensor))
+        model.tableFilters = [sensors]
         model.toggleSort(.room)
         model.otherAccessoriesExpanded = true
         let visible = model.visibleDevices.map(\.id)
@@ -87,7 +89,7 @@ struct DevicePageTests {
         #expect(model.openedDevice?.name == "Hall Motion")
         model.closePage()
         #expect(model.openedID == nil && model.pageFocus == nil)
-        #expect(model.searchText == "o" && model.typeFilter == .sensor)
+        #expect(model.searchText == "o" && model.tableFilters == [sensors])
         #expect(model.sortColumn == .room && model.sortAscending)
         #expect(model.otherAccessoriesExpanded)
         #expect(model.selectedID == DeviceFixtures.motion.id, "the row of the last device viewed stays selected")

@@ -33,7 +33,7 @@ struct DevicesTable: View {
         )
     }
 
-    /// The header's sort indicator follows the model, so a sort set elsewhere (the Capability filter) shows.
+    /// The header's sort indicator follows the model, so a sort set outside the header shows.
     private var sortOrder: Binding<[KeyPathComparator<DeviceRow>]> {
         Binding(
             get: { [Self.comparator(for: devices.sortColumn, ascending: devices.sortAscending)] },
@@ -96,7 +96,8 @@ struct DevicesTable: View {
         }
         .width(min: Columns.roomMin, ideal: Columns.roomIdeal)
         if !devices.isNarrow {
-            // Below `devicesNarrowWidth` Type leaves; the glyph before the name and the Type filter stay (D-82).
+            // Below `devicesNarrowWidth` Type leaves; the glyph before the name stays, and Type stays filterable
+            // through Filter (D-82, D-104).
             TableColumn("Type", value: \.typeName) { row in
                 if let device = row.device {
                     // An other accessory's type says nothing ("Unknown"), so it reads "—" (mockup 05).
@@ -109,7 +110,7 @@ struct DevicesTable: View {
         TableColumn("Controls", value: \.controlsKey) { row in
             if let device = row.device {
                 ReadingCellView(
-                    cell: DeviceReadings.controls(of: device, lead: devices.capabilityFilter),
+                    cell: DeviceReadings.controls(of: device, lead: devices.leadCapability),
                     dimmed: !device.reachable,
                     onSelect: { devices.open(device.id, focusing: $0) }
                 )
@@ -119,7 +120,7 @@ struct DevicesTable: View {
         TableColumn("Readings", value: \.readingsKey) { row in
             if let device = row.device {
                 ReadingCellView(
-                    cell: DeviceReadings.readings(of: device, lead: devices.capabilityFilter),
+                    cell: DeviceReadings.readings(of: device, lead: devices.leadCapability),
                     dimmed: !device.reachable,
                     onSelect: { devices.open(device.id, focusing: $0) }
                 )
