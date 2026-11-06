@@ -138,4 +138,33 @@ struct DataOverviewListingTests {
             }
         }
     }
+
+    @Test("the quick search is one rule: the model's visible tables are the listing's searched tables")
+    @MainActor
+    func modelAgreesWithListing() async throws {
+        let database = try AppDatabase.inMemory()
+        try await DataPreview.seed(database.userTables)
+        let defaults = try #require(UserDefaults(suiteName: "overview-search-\(UUID().uuidString)"))
+        let model = DataModel(runtime: nil, tables: database.userTables, defaults: defaults)
+        await model.start()
+        #expect(model.summaries.count >= 2)
+        for term in ["", "  ", "DOOR", "read", "nothing-matches", " door "] {
+            model.overviewSearch = term
+            let expected = DataOverviewListing.searched(model.summaries, writers: model.writers, search: term)
+            #expect(Set(model.visibleSummaries.map(\.name)) == Set(expected.map(\.name)), "search '\(term)'")
+        }
+    }
+
+    @Test("the quick search matches a name or a writer, trimmed and case-insensitive")
+    func searchedRule() {
+        let tables = user
+        func found(_ term: String) -> [String] {
+            DataOverviewListing.searched(tables, writers: writers, search: term).map(\.name)
+        }
+        #expect(found("") == ["zulu", "alpha", "mid"])
+        #expect(found("  ") == ["zulu", "alpha", "mid"])
+        #expect(found(" ALP ") == ["alpha"])
+        #expect(found("a_flow") == ["mid"], "by writer")
+        #expect(found("nope").isEmpty)
+    }
 }
