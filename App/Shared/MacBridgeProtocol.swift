@@ -41,7 +41,9 @@ import Foundation
     // MARK: D-101 (v4) — optional
 
     /// A mouse's side button was pressed while the observer is on (`setNavigationButtonsObserved(true)`):
-    /// `"back"` (AppKit button 3) or `"forward"` (button 4). The host runs Back / Forward in the key window.
+    /// `"back"` (AppKit button 3) or `"forward"` (button 4). The host has one callback slot, set by the newest
+    /// window's model (`HostServices.onNavigationButton`), so Back / Forward run in that window, not necessarily the
+    /// key window.
     @objc optional func bridgeNavigationButton(_ direction: String)
 }
 
