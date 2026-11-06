@@ -76,8 +76,12 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   first lies wholly after the second; `TableFilterMatcher` shares it. A cancelled read is interrupted by GRDB and
   surfaces as `CancellationError` (`ValueListCancelTests`).
 - Value-list timing: on an invented 40 000-row table; no index or migration was added.
-  Measured 2026-11-06: unsearched lists 10 to 55 ms (number lists about 55 ms), searched text lists 30 to 50 ms; for
-  the day-label search see the timing probe.
+  Measured 2026-11-06, warm: unsearched lists 10 to 52 ms (the slow ones are columns where every value is distinct,
+  about 37 to 52 ms; a 2 000-value number list about 5 ms), searched lists 16 to 50 ms, the day-label search about
+  19 ms (about 150 ms before the list query grouped first). The list query (`RowListSQL.distinctSQL`) groups in a
+  subquery ending in `LIMIT -1`, so SQLite does not push the search into the row scan, and searches the grouped keys
+  in the outer query, so `sereno_lower`, `sereno_number_key` and the day label run once per distinct value; never
+  write a search as a `HAVING` on the grouped column. `ValueListCallCountTests` pins the call counts.
   `VALUE_LIST_PROBE_PRINT=1 swift test --filter ValueListTiming` prints every measurement (`ValueListTimingTests`).
 - Errors: `FlowStoreError` for repositories, `UserTableError` and `RowQueryError` for user tables.
 
