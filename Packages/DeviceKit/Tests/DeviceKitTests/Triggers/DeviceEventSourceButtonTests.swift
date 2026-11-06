@@ -71,11 +71,12 @@ struct DeviceEventSourceButtonTests {
         let harness = try await Self.harness(cached: Self.single)
         try await harness.register(Self.button(["debounce_ms": 250]))
         await harness.change(Self.buttonID, .button, Self.single)
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(0.25))
+        await harness.waitForWindow(closingAt: Fix.t0.addingTimeInterval(0.25))
         await harness.change(Self.buttonID, .button, Self.single)
         #expect(await harness.settle().isEmpty)
         await harness.clock.advance(by: 0.25)
-        await harness.recorder.waitUntil { fires in fires.contains { $0.slug == "watch" } }
+        await harness.recorder
+            .waitUntil("a fire of the watch trigger") { fires in fires.contains { $0.slug == "watch" } }
         #expect(await harness.settle().count == 1)
     }
 

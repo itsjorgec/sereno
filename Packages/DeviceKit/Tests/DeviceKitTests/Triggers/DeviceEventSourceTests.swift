@@ -106,7 +106,7 @@ struct DeviceEventSourceTests {
         let harness = try await TriggerHarness.make()
         try await harness.register(Self.temperature("changed", nil, ["debounce_ms": 500]))
         await harness.change(Fix.sensorID, .temperature, 21)
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(0.5))
+        await harness.waitForWindow(closingAt: Fix.t0.addingTimeInterval(0.5))
         await harness.clock.advance(by: 0.1)
         await harness.change(Fix.sensorID, .temperature, 22)
         await harness.clock.advance(by: 0.1)
@@ -114,7 +114,7 @@ struct DeviceEventSourceTests {
         #expect(await harness.settle().isEmpty)
 
         await harness.clock.advance(to: Fix.t0.addingTimeInterval(0.5))
-        await harness.recorder.waitUntil { $0.count == 2 }
+        await harness.recorder.waitUntil("two fires (sentinel and watch)") { $0.count == 2 }
         let fires = await harness.settle()
         #expect(fires.count == 1)
         #expect(fires.first?.event["value"] == 23)
@@ -127,15 +127,16 @@ struct DeviceEventSourceTests {
         let harness = try await TriggerHarness.make()
         try await harness.register(Self.temperature("changed", nil, ["debounce_ms": 250]))
         await harness.change(Fix.sensorID, .temperature, 25)
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(0.25))
+        await harness.waitForWindow(closingAt: Fix.t0.addingTimeInterval(0.25))
         await harness.change(Fix.sensorID, .temperature, 20)
         _ = await harness.settle()
         await harness.clock.advance(by: 0.25)
         // A second window proves the first one closed without firing.
         await harness.change(Fix.sensorID, .temperature, 26)
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(0.5))
+        await harness.waitForWindow(closingAt: Fix.t0.addingTimeInterval(0.5))
         await harness.clock.advance(by: 0.25)
-        await harness.recorder.waitUntil { fires in fires.contains { $0.slug == "watch" } }
+        await harness.recorder
+            .waitUntil("a fire of the watch trigger") { fires in fires.contains { $0.slug == "watch" } }
         let fires = await harness.settle()
         #expect(fires.count == 1)
         #expect(fires.first?.event["value"] == 26)
@@ -146,7 +147,7 @@ struct DeviceEventSourceTests {
         let harness = try await TriggerHarness.make()
         let id = try await harness.register(Self.temperature("changed", nil, ["debounce_ms": 100]))
         await harness.change(Fix.sensorID, .temperature, 21)
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(0.1))
+        await harness.waitForWindow(closingAt: Fix.t0.addingTimeInterval(0.1))
         await harness.source.unregister(actionID: id)
         await harness.clock.advance(by: 1)
         #expect(await harness.settle().isEmpty)
@@ -298,7 +299,7 @@ struct DeviceEventSourceTests {
         let harness = try await TriggerHarness.make()
         try await harness.register(Self.temperature("changed", nil, ["debounce_ms": 100]))
         await harness.change(Fix.sensorID, .temperature, 21)
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(0.1))
+        await harness.waitForWindow(closingAt: Fix.t0.addingTimeInterval(0.1))
         await harness.source.stop()
         await harness.source.start()
         await harness.source.start()

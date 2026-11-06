@@ -1,34 +1,92 @@
 // TriggerTestSupport — a SimulatedBackend + DeviceHub + ManualClock harness for DeviceEventSource tests
-// (PRD §7.1 T1, ADR 0025 §3). Nothing sleeps on the wall clock.
+// (PRD §7.1 T1, ADR 0025 §3). Nothing sleeps on the wall clock; waits are bounded (see `Support.swift`).
 
 import DeviceKit
 import FlowEngine
 import Foundation
 import SimulatedBackend
+import Testing
 
-/// Collects fires and lets a test wait until a predicate over them holds.
+/// Collects fires and lets a test wait, boundedly, until a predicate over them holds.
 actor FireRecorder {
+    private enum Outcome {
+        case met, timedOut, cancelled
+    }
+
+    private struct Waiter {
+        let predicate: @Sendable ([DeviceTriggerFire]) -> Bool
+        let continuation: CheckedContinuation<Outcome, Never>
+    }
+
     private(set) var fires: [DeviceTriggerFire] = []
-    private var waiters: [(predicate: @Sendable ([DeviceTriggerFire]) -> Bool, CheckedContinuation<Void, Never>)] = []
+    private var waiters: [Int: Waiter] = [:]
+    private var nextWaiter = 0
 
     func record(_ fire: DeviceTriggerFire) {
         fires.append(fire)
-        var pending: [(predicate: @Sendable ([DeviceTriggerFire]) -> Bool, CheckedContinuation<Void, Never>)] = []
-        for waiter in waiters {
-            if waiter.predicate(fires) {
-                waiter.1.resume()
-            } else {
-                pending.append(waiter)
-            }
+        for (id, waiter) in waiters where waiter.predicate(fires) {
+            waiters[id] = nil
+            waiter.continuation.resume(returning: .met)
         }
-        waiters = pending
     }
 
-    func waitUntil(_ predicate: @escaping @Sendable ([DeviceTriggerFire]) -> Bool) async {
+    /// Returns `true` once `predicate` holds over the fires. After `timeout` of wall-clock time, or when the test
+    /// is cancelled, it records an issue naming `what` and the fires it had, and returns `false` (never hangs:
+    /// the continuation is resumed by the timer or the cancellation handler, see `Support.swift`).
+    @discardableResult
+    func waitUntil(
+        _ what: String,
+        timeout: Duration = testWaitLimit,
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ predicate: @escaping @Sendable ([DeviceTriggerFire]) -> Bool
+    ) async -> Bool {
         if predicate(fires) {
-            return
+            return true
         }
-        await withCheckedContinuation { waiters.append((predicate, $0)) }
+        let id = nextWaiter
+        nextWaiter += 1
+        let timer = Task { [weak self] in
+            do {
+                try await Task.sleep(for: timeout)
+            } catch {
+                return
+            }
+            await self?.end(id, .timedOut)
+        }
+        let outcome = await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Outcome, Never>) in
+                if Task.isCancelled {
+                    continuation.resume(returning: .cancelled)
+                } else {
+                    waiters[id] = Waiter(predicate: predicate, continuation: continuation)
+                }
+            }
+        } onCancel: {
+            Task { await self.end(id, .cancelled) }
+        }
+        timer.cancel()
+        guard outcome == .met else {
+            let why = outcome == .timedOut ? "after \(timeout)" : "on cancellation"
+            Issue.record(
+                "Gave up \(why) waiting for \(what); fires so far: \(describe())",
+                sourceLocation: sourceLocation
+            )
+            return false
+        }
+        return true
+    }
+
+    private func end(_ id: Int, _ outcome: Outcome) {
+        waiters.removeValue(forKey: id)?.continuation.resume(returning: outcome)
+    }
+
+    private func describe() -> String {
+        let items = fires.map { fire in
+            let value = fire.event["value"].map { "\($0)" } ?? "?"
+            let previous = fire.event["previous_value"].map { "\($0)" } ?? "?"
+            return "\(fire.slug) \(previous) -> \(value)"
+        }
+        return items.isEmpty ? "none" : "[" + items.joined(separator: "; ") + "]"
     }
 }
 
@@ -117,12 +175,21 @@ struct TriggerHarness {
         ))
     }
 
-    /// Waits until every event sent so far has been processed, then returns the non-sentinel fires.
-    func settle() async -> [DeviceTriggerFire] {
+    /// Waits until every event sent so far has been processed, then returns the non-sentinel fires. If the
+    /// sentinel never fires within ``testWaitLimit`` it records an issue and returns the fires it has.
+    func settle(sourceLocation: SourceLocation = #_sourceLocation) async -> [DeviceTriggerFire] {
         let sentinel = sentinelActionID
         let before = await recorder.fires.count { $0.actionID == sentinel }
         await change(Fix.sentinelID, Fix.sentinelCapability, .number(Double(before + 1)))
-        await recorder.waitUntil { fires in fires.count { $0.actionID == sentinel } > before }
+        await recorder.waitUntil(
+            "sentinel change #\(before + 1) (every earlier event processed)",
+            sourceLocation: sourceLocation
+        ) { fires in fires.count { $0.actionID == sentinel } > before }
         return await recorder.fires.filter { $0.actionID != sentinel }
+    }
+
+    /// Waits, boundedly, until the source has a debounce window closing at `deadline` on the manual clock.
+    func waitForWindow(closingAt deadline: Date, sourceLocation: SourceLocation = #_sourceLocation) async {
+        await waitForSleeper(on: clock, deadline: deadline, sourceLocation: sourceLocation)
     }
 }
