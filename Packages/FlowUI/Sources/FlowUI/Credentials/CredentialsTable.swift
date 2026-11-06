@@ -1,7 +1,8 @@
 // CredentialsTable — the Credentials table (DESIGN §10, D-102): Name · Kind · Created · Last used · Referenced by,
-// the system table in the `DevicesTable` pattern. A click on a header sorts by it (Name ascending by default), a
-// second click reverses; a row opens the way a Devices row does (its Edit sheet); the row menu is Edit… · Reveal
-// usage · Delete…. Never renders a credential value (ADR 0019): rows carry names and metadata only.
+// drawn by `SectionGrid` (D-106) in the system table's look. A click on a header sorts by it (Name ascending by
+// default), a second click reverses; a double click or ↩ on a row opens its Edit sheet, as the system table's primary
+// action did; the row menu is Edit… · Reveal usage · Delete…. Never renders a credential value (ADR 0019): rows carry
+// names and metadata only.
 
 import FlowStore
 import SwiftUI
@@ -9,143 +10,87 @@ import SwiftUI
 struct CredentialsTable: View {
     @Bindable var model: CredentialsModel
     let now: Date
-    @Binding var usagePopover: String?
     let onEdit: (String) -> Void
     let onDelete: (String) -> Void
     let onAdd: () -> Void
     let onOpenUse: (CredentialUse) -> Void
 
-    /// The header's sort indicator follows the model, as in Devices.
-    private var sortOrder: Binding<[KeyPathComparator<CredentialItem>]> {
+    /// The header's sort follows the model (D-102).
+    private var sort: Binding<SectionGridSort> {
         Binding(
-            get: { [Self.comparator(for: model.sort.column, ascending: model.sort.ascending)] },
-            set: { order in
-                guard let first = order.first, let column = Self.column(for: first.keyPath) else { return }
-                model.sort = CredentialSort(column: column, ascending: first.order == .forward)
+            get: { model.sort.grid },
+            set: { grid in
+                if let sort = CredentialSort(grid: grid) {
+                    model.sort = sort
+                }
             }
         )
     }
 
     var body: some View {
         let items = model.visibleItems
-        Table(of: CredentialItem.self, selection: $model.selectedName, sortOrder: sortOrder) {
-            columns
-        } rows: {
-            ForEach(items) { item in
-                TableRow(item)
-            }
-        }
-        .contextMenu(forSelectionType: String.self, menu: { names in
-            if let name = names.first, let item = model.item(named: name) {
-                menu(item)
-            }
-        }, primaryAction: { names in
-            // A click (or ↩) on a row opens it, as a Devices row opens its page: here, its Edit sheet.
-            if let name = names.first {
-                onEdit(name)
-            }
-        })
-        .overlay {
-            if model.isLoaded, items.isEmpty {
-                emptyState
-            }
-        }
-        .accessibilityLabel("Credentials")
-    }
-
-    @TableColumnBuilder<CredentialItem, KeyPathComparator<CredentialItem>>
-    private var columns: some TableColumnContent<CredentialItem, KeyPathComparator<CredentialItem>> {
-        TableColumn("Name", value: \.name) { item in
-            // Monospaced: the name is what the user types in `{{ credentials.name }}`.
-            Text(item.name)
-                .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-                .lineLimit(1)
-        }
-        .width(min: Columns.nameMin, ideal: Columns.nameIdeal)
-        TableColumn("Kind", value: \.kindLabel) { item in
-            cellText(item.kindLabel)
-        }
-        .width(min: Columns.kindMin, ideal: Columns.kindIdeal)
-        TableColumn("Created", value: \.createdKey) { item in
-            cellText(CredentialsFormat.created(item.createdAt))
-        }
-        .width(min: Columns.createdMin, ideal: Columns.createdIdeal)
-        TableColumn("Last used", value: \.lastUsedKey) { item in
-            cellText(CredentialsFormat.relative(item.lastUsedAt, now: now))
-        }
-        .width(min: Columns.lastUsedMin, ideal: Columns.lastUsedIdeal)
-        TableColumn("Referenced by", value: \.useCount) { item in
-            usageCell(item)
-        }
-        .width(min: Columns.referencedByMin, ideal: Columns.referencedByIdeal)
+        SectionGrid(
+            "Credentials",
+            rows: items,
+            columns: columns,
+            sort: sort,
+            selection: $model.selectedName,
+            activation: .doubleClick,
+            onOpen: onEdit,
+            context: now,
+            columnWidths: $model.columnWidths,
+            headerAccessory: nil,
+            rowMenu: { AnyView(menu($0)) },
+            emptyState: model.isLoaded && items.isEmpty ? AnyView(emptyState) : nil
+        )
     }
 
     private typealias Columns = DesignTokens.Metrics.CredentialColumns
 
-    private func cellText(_ text: String) -> some View {
-        Text(text)
-            .font(DesignTokens.Typography.body)
-            .foregroundStyle(DesignTokens.Colors.textSecondary)
-            .lineLimit(1)
+    private var columns: [SectionGridColumn<CredentialItem>] {
+        let now = now
+        let model = model
+        let onOpenUse = onOpenUse
+        return [
+            SectionGridColumn(
+                "Name", id: CredentialSortColumn.name.rawValue, width: (Columns.nameMin, Columns.nameIdeal)
+            ) { item in
+                // Monospaced: the name is what the user types in `{{ credentials.name }}`.
+                SectionGridText(item.name, style: .primary, isMonospaced: true)
+            },
+            SectionGridColumn(
+                "Kind", id: CredentialSortColumn.kind.rawValue, width: (Columns.kindMin, Columns.kindIdeal)
+            ) { item in
+                SectionGridText(item.kindLabel)
+            },
+            SectionGridColumn(
+                "Created", id: CredentialSortColumn.created.rawValue,
+                width: (Columns.createdMin, Columns.createdIdeal)
+            ) { item in
+                SectionGridText(CredentialsFormat.created(item.createdAt))
+            },
+            SectionGridColumn(
+                "Last used", id: CredentialSortColumn.lastUsed.rawValue,
+                width: (Columns.lastUsedMin, Columns.lastUsedIdeal)
+            ) { item in
+                SectionGridText(CredentialsFormat.relative(item.lastUsedAt, now: now))
+            },
+            SectionGridColumn(
+                "Referenced by", id: CredentialSortColumn.referencedBy.rawValue,
+                width: (Columns.referencedByMin, Columns.referencedByIdeal)
+            ) { item in
+                CredentialUsageCell(item: item, model: model, onOpenUse: onOpenUse)
+            },
+        ]
     }
 
     @ViewBuilder
     private func menu(_ item: CredentialItem) -> some View {
         Button("Edit…") { onEdit(item.name) }
-        Button("Reveal usage") { usagePopover = item.name }
+        Button("Reveal usage") { model.usagePopoverName = item.name }
             .disabled(item.uses.isEmpty)
         Divider()
         Button("Delete…", role: .destructive) { onDelete(item.name) }
-    }
-
-    // MARK: Referenced by
-
-    @ViewBuilder
-    private func usageCell(_ item: CredentialItem) -> some View {
-        if item.uses.isEmpty {
-            Text("—")
-                .font(DesignTokens.Typography.body)
-                .foregroundStyle(DesignTokens.Colors.textTertiary)
-        } else {
-            Button { usagePopover = item.name } label: {
-                Text(CredentialsFormat.usageLabel(item.useCount))
-                    .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.accent)
-            }
-            .buttonStyle(.plain)
-            .popover(isPresented: usageBinding(item.name), arrowEdge: .bottom) {
-                usagePopoverContent(item)
-            }
-            .accessibilityLabel("\(CredentialsFormat.usageLabel(item.useCount)) use \(item.name)")
-        }
-    }
-
-    private func usageBinding(_ name: String) -> Binding<Bool> {
-        Binding(
-            get: { usagePopover == name },
-            set: {
-                if !$0, usagePopover == name {
-                    usagePopover = nil
-                }
-            }
-        )
-    }
-
-    private func usagePopoverContent(_ item: CredentialItem) -> some View {
-        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            Text("Used by")
-                .font(DesignTokens.Typography.subtitle)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .padding(.horizontal, DesignTokens.Spacing.sp2)
-            CredentialUseList(uses: item.uses) { use in
-                usagePopover = nil
-                onOpenUse(use)
-            }
-        }
-        .padding(DesignTokens.Spacing.sp2)
-        .frame(minWidth: 230, alignment: .leading)
-        .background(DesignTokens.Colors.surfaceRaised)
     }
 
     // MARK: Empty state
@@ -180,30 +125,59 @@ struct CredentialsTable: View {
             )
         }
     }
+}
 
-    // MARK: Sort mapping
+/// The "Referenced by" cell: "—" or the count as a link that opens the list of uses. It reads the open popover from
+/// the model in its own body, so opening one redraws the usage cells, never the rows.
+private struct CredentialUsageCell: View {
+    let item: CredentialItem
+    let model: CredentialsModel
+    let onOpenUse: (CredentialUse) -> Void
+    @Environment(\.sectionGridRowIsSelected) private var isSelected
 
-    static func column(for keyPath: PartialKeyPath<CredentialItem>) -> CredentialSortColumn? {
-        switch keyPath {
-        case \CredentialItem.name: .name
-        case \CredentialItem.kindLabel: .kind
-        case \CredentialItem.createdKey: .created
-        case \CredentialItem.lastUsedKey: .lastUsed
-        case \CredentialItem.useCount: .referencedBy
-        default: nil
+    var body: some View {
+        if item.uses.isEmpty {
+            SectionGridText("—", style: .tertiary)
+        } else {
+            Button { model.usagePopoverName = item.name } label: {
+                Text(CredentialsFormat.usageLabel(item.useCount))
+                    .font(DesignTokens.Typography.body)
+                    .foregroundStyle(isSelected ? DesignTokens.Colors.textOnAccent : DesignTokens.Colors.accent)
+                    .underline(isSelected)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: isPresented, arrowEdge: .bottom) {
+                content
+            }
+            .accessibilityLabel("\(CredentialsFormat.usageLabel(item.useCount)) use \(item.name)")
         }
     }
 
-    static func comparator(
-        for column: CredentialSortColumn, ascending: Bool
-    ) -> KeyPathComparator<CredentialItem> {
-        let order: SortOrder = ascending ? .forward : .reverse
-        return switch column {
-        case .name: KeyPathComparator(\CredentialItem.name, order: order)
-        case .kind: KeyPathComparator(\CredentialItem.kindLabel, order: order)
-        case .created: KeyPathComparator(\CredentialItem.createdKey, order: order)
-        case .lastUsed: KeyPathComparator(\CredentialItem.lastUsedKey, order: order)
-        case .referencedBy: KeyPathComparator(\CredentialItem.useCount, order: order)
+    private var isPresented: Binding<Bool> {
+        Binding(
+            get: { model.usagePopoverName == item.name },
+            set: { [model, name = item.name] presented in
+                if !presented, model.usagePopoverName == name {
+                    model.usagePopoverName = nil
+                }
+            }
+        )
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+            Text("Used by")
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .padding(.horizontal, DesignTokens.Spacing.sp2)
+            CredentialUseList(uses: item.uses) { use in
+                model.usagePopoverName = nil
+                onOpenUse(use)
+            }
         }
+        .padding(DesignTokens.Spacing.sp2)
+        .frame(minWidth: 230, alignment: .leading)
+        .background(DesignTokens.Colors.surfaceRaised)
     }
 }

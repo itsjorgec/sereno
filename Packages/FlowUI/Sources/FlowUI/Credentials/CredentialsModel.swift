@@ -70,6 +70,12 @@ public final class CredentialsModel {
     public var sort = CredentialSort()
     /// The selected row's credential name.
     public var selectedName: String?
+    /// The credential whose "Referenced by" popover is open (a click on the count, or the row menu's Reveal usage).
+    /// Kept here, not in a view, so the one usage cell that shows it reads it in its own body (`SectionGrid` rows are
+    /// skipped while their row value is unchanged).
+    public var usagePopoverName: String?
+    /// Column widths the user dragged in the table, by column id; kept while the window lives.
+    public var columnWidths: [String: CGFloat] = [:]
     /// One of the section's sheets (add, edit, replace secret, delete) is up; the view sets it. Back and Forward
     /// stand down while it is (D-101).
     public internal(set) var isPresentingSheet = false

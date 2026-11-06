@@ -25,7 +25,20 @@ public struct CredentialSort: Sendable, Hashable {
     }
 }
 
-/// The values the table's columns sort by (the `Table`'s key paths).
+extension CredentialSort {
+    /// The sort as `SectionGrid`'s header binds it: the column id is the raw value (also the filter column id).
+    var grid: SectionGridSort {
+        SectionGridSort(column: column.rawValue, ascending: ascending)
+    }
+
+    /// The sort a header click asks for; `nil` for a column id the table does not have.
+    init?(grid: SectionGridSort) {
+        guard let column = CredentialSortColumn(rawValue: grid.column) else { return nil }
+        self.init(column: column, ascending: grid.ascending)
+    }
+}
+
+/// The values the table's columns sort by.
 extension CredentialItem {
     /// The Kind column as shown ("API key", "Bearer token", …).
     var kindLabel: String {
