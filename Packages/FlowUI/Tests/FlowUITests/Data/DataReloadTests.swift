@@ -61,6 +61,58 @@ struct DataReloadTests {
         #expect(model.selection == [1], "a selected row that still exists stays selected")
     }
 
+    @Test("Back to a table left in query mode: the editor with its text, no stale result; leaving it shows the rows")
+    func queryModeRestore() async throws {
+        let (model, _) = try await makeModel()
+        await model.open("readings")
+        model.setQueryMode(true)
+        model.queryText = "SELECT room FROM user_readings"
+        await model.runQuery()
+        #expect(model.queryResult?.rows.count == 48)
+        let left = model.place
+        // The "Data" crumb, another table queried, then Back to readings.
+        _ = model.restore(.dataOverview)
+        await model.open("door_events")
+        model.setQueryMode(true)
+        model.queryText = "SELECT door FROM user_door_events"
+        await model.runQuery()
+        #expect(model.restore(left), "the table's rows are read again")
+        await model.reloadPage()
+        #expect(model.openTable == "readings")
+        #expect(model.isQueryMode)
+        #expect(model.queryText == "SELECT room FROM user_readings", "the text it was left with")
+        #expect(model.queryResult == nil, "SQL is never run again on Back, and no other table's result shows")
+        #expect(model.content == .empty)
+        model.setQueryMode(false)
+        await model.pendingPageReload?.value
+        #expect(model.page?.matchingCount == 48, "leaving query mode shows the table's rows")
+        #expect(!model.content.rowIDs.isEmpty)
+    }
+
+    @Test("a query result never shows under another table")
+    func resultStaysWithItsTable() async throws {
+        let (model, _) = try await makeModel()
+        await model.open("readings")
+        model.setQueryMode(true)
+        await model.runQuery()
+        #expect(model.queryResult != nil)
+        await model.open("door_events")
+        model.setQueryMode(true)
+        #expect(model.queryResult == nil)
+        #expect(model.content == .empty)
+    }
+
+    @Test("leaving query mode reads the page again (rows written meanwhile show)")
+    func leavingQueryModeReloads() async throws {
+        let (model, tables) = try await makeModel()
+        await model.open("door_events")
+        model.setQueryMode(true)
+        try await tables.insert(["door": .string("back")], into: "door_events")
+        model.setQueryMode(false)
+        await model.pendingPageReload?.value
+        #expect(model.page?.matchingCount == 13)
+    }
+
     @Test("a table deleted while Data was hidden returns Data to the overview")
     func droppedWhileHidden() async throws {
         let (model, tables) = try await makeModel()

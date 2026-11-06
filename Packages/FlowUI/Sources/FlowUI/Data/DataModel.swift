@@ -139,6 +139,8 @@ final class DataModel {
     @ObservationIgnored var pageLoader: (@MainActor (String, RowQuery, PageRequest) async throws -> RowPage)?
     /// Counts page reads and grid resets; a read applies its answer only while it is still the newest.
     @ObservationIgnored private var pageGeneration = 0
+    /// The page read leaving query mode started (``setQueryMode(_:)``); tests await it.
+    @ObservationIgnored private(set) var pendingPageReload: Task<Void, Never>?
 
     enum Keys {
         static let history = "ui.data.queryHistory"
@@ -336,6 +338,9 @@ final class DataModel {
         page = nil
         columns = []
         errorMessage = nil
+        // A query result belongs to the grid it was run in; it never shows under another table or a reopened one.
+        queryResult = nil
+        queryError = nil
     }
 
     /// Reads the open table's page with the grid's filters, sort and paging. Only the newest read is applied: a read
@@ -537,13 +542,18 @@ final class DataModel {
 
     // MARK: - Import
 
-    /// Reads a picked file into a preview; `.json` by extension or a leading `[`/`{`, else CSV.
+    /// The Query toggle. Leaving query mode always reads the table's page again: Store writes made meanwhile are not
+    /// followed in query mode, and a place reopened in query mode may not have its rows yet.
     func setQueryMode(_ on: Bool) {
+        let wasOn = isQueryMode
         isQueryMode = on
         selection = []
         if on, queryText.isEmpty, let openTable {
             let source = isBuiltIn ? openTable : UserTables.tableNamePrefix + openTable
             queryText = "SELECT * FROM \(source) LIMIT 100"
+        }
+        if wasOn, !on, openTable != nil {
+            pendingPageReload = Task { [weak self] in await self?.reloadPage() }
         }
     }
 

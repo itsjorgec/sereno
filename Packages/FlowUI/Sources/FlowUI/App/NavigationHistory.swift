@@ -12,6 +12,9 @@ struct DataPlace: Hashable, Sendable {
     let table: String
     let filters: [DataFilterPreset]
     let isQueryMode: Bool
+    /// The SQL editor's text while query mode is on; `nil` outside it. Reopening the place shows this text and no
+    /// result: a query is never run again by Back / Forward.
+    var queryText: String?
 }
 
 /// Where the window is: a section plus what is open in it (D-101).
