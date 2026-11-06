@@ -11,6 +11,8 @@ struct ReadingCellView: View {
     let cell: DeviceReadingCell
     /// An unreachable device's last known values step down to secondary text (D-82).
     var dimmed = false
+    /// A click on one reading (D-81: opens the device page on that capability); `nil` leaves readings inert.
+    var onSelect: ((Capability) -> Void)?
 
     var body: some View {
         Group {
@@ -33,7 +35,7 @@ struct ReadingCellView: View {
     private func line(_ plan: (shown: [DeviceReading], overflow: ReadingFitPlan.Overflow?)) -> some View {
         HStack(spacing: DesignTokens.Spacing.sp3) {
             ForEach(plan.shown) { reading in
-                ReadingView(reading: reading, dimmed: dimmed)
+                ReadingView(reading: reading, dimmed: dimmed, onSelect: onSelect)
             }
             if let overflow = plan.overflow {
                 OverflowView(overflow: overflow, tooltip: cell.tooltip)
@@ -47,6 +49,8 @@ struct ReadingCellView: View {
 struct ReadingView: View {
     let reading: DeviceReading
     var dimmed = false
+    /// A click on the reading (D-81); `nil` leaves it inert.
+    var onSelect: ((Capability) -> Void)?
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp1) {
@@ -75,6 +79,7 @@ struct ReadingView: View {
         .help(reading.tooltip)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(reading.label)
+        .modifier(ReadingSelect(capability: reading.capability, onSelect: onSelect))
     }
 
     /// "On" reads in medium weight, "Off" in secondary text (mockup 05 "Rest").
@@ -98,6 +103,23 @@ struct ReadingView: View {
                 .frame(width: DesignTokens.Metrics.readingSwatchSize, height: DesignTokens.Metrics.readingSwatchSize)
         } else {
             Text(reading.text).foregroundStyle(DesignTokens.Colors.textSecondary)
+        }
+    }
+}
+
+/// Makes a reading clickable when the cell asks for it (D-81); the "+N" item never is (hover only).
+private struct ReadingSelect: ViewModifier {
+    let capability: Capability
+    let onSelect: ((Capability) -> Void)?
+
+    func body(content: Content) -> some View {
+        if let onSelect {
+            content
+                .onTapGesture { onSelect(capability) }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onSelect(capability) }
+        } else {
+            content
         }
     }
 }

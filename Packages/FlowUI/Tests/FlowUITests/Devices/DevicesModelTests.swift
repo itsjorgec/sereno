@@ -184,16 +184,27 @@ struct DevicesModelTests {
         #expect(model.state(of: .onOff, on: DeviceFixtures.climate.id) == .failed("Device is unreachable."))
     }
 
-    @Test func detailWidthIsClampedAndPersisted() {
+    @Test func otherAccessoriesOpenOrClosedIsRememberedButASearchOpeningIsNot() async {
         let store = defaults()
         let model = DevicesModel(hubProvider: { nil }, defaults: store)
-        #expect(model.detailWidth == DesignTokens.Metrics.detailPanelWidth)
-        model.detailWidth = 900
-        #expect(model.detailWidth == 520)
-        model.detailWidth = 100
-        #expect(model.detailWidth == 320)
-        #expect(store.double(forKey: "ui.deviceDetail.width") == 320)
-        #expect(DevicesModel(hubProvider: { nil }, defaults: store).detailWidth == 320)
+        #expect(!model.otherAccessoriesExpanded)
+        model.otherAccessoriesExpanded = true
+        #expect(store.bool(forKey: DevicesModel.otherAccessoriesKey))
+        #expect(DevicesModel(hubProvider: { nil }, defaults: store).otherAccessoriesExpanded)
+        model.otherAccessoriesExpanded = false
+        #expect(!DevicesModel(hubProvider: { nil }, defaults: store).otherAccessoriesExpanded)
+
+        // A search that opens the group on a match does not change what is remembered.
+        let hub = DeviceHub()
+        await hub.register(SimulatedBackend(id: "homekit", devices: DeviceFixtures.all + [DeviceFixtures.hub]))
+        await hub.connectAll()
+        let live = DevicesModel(hubProvider: { hub }, defaults: store, pollInterval: .milliseconds(5))
+        live.start()
+        await live.waitUntilLoaded()
+        live.searchText = "security system"
+        #expect(live.otherAccessoriesExpanded)
+        #expect(!store.bool(forKey: DevicesModel.otherAccessoriesKey))
+        live.stop()
     }
 
     @Test func healthComesFromTheStatus() {
