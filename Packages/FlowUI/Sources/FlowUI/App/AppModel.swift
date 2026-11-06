@@ -129,6 +129,9 @@ public final class AppModel {
     public internal(set) var devicesModel: DevicesModel
     /// The Data section's model, kept like `devicesModel`: the open table and its filters survive section switches.
     var dataModel: DataModel
+    /// The Credentials section's model while the section has one (`CredentialsView` sets it), so Back / Forward can
+    /// stand down under its sheets (D-101). Replaced when the section builds a new one.
+    var credentialsModel: CredentialsModel?
     /// The window's Back / Forward list (D-101); `AppModel+Navigation.swift` records and moves through it.
     var navigation = NavigationHistory(start: .flow(nil))
     /// The pane Settings shows while it is on screen (Settings reports it); `nil` otherwise.

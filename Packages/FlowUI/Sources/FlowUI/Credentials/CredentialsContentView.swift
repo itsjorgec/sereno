@@ -49,6 +49,8 @@ struct CredentialsContentView: View {
         .onChange(of: sheet != nil, initial: true) { _, presented in
             model.isPresentingSheet = presented
         }
+        // Leaving the section takes its sheet with it; a model kept by `AppModel` must not report one as up.
+        .onDisappear { model.isPresentingSheet = false }
     }
 
     // MARK: Toolbar

@@ -4,11 +4,13 @@
 
 import FlowEngine
 import FlowFormat
+import FlowServices
+import FlowStore
 @testable import FlowUI
 import Foundation
 import Testing
 
-@Suite("Back and Forward under the import sheet (D-101)", .timeLimit(.minutes(1)))
+@Suite("Back and Forward under the import and Credentials sheets (D-101)", .timeLimit(.minutes(1)))
 @MainActor
 struct NavigationBlockedTests {
     @Test func theImportSheetStandsBackAndForwardDownUntilItCloses() async throws {
@@ -35,6 +37,28 @@ struct NavigationBlockedTests {
         model.importFile(url)
         #expect(await model.makeImportModel(for: url) == nil)
         #expect(!model.isNavigationBlocked)
+        await model.stop()
+        await runtime.stop()
+    }
+
+    @Test func aCredentialsSheetStandsBackAndForwardDownOnlyInThatSection() async throws {
+        let runtime = try await ImportFixtures.runtime(devices: [])
+        let model = try await ImportFixtures.model(runtime)
+        let credentials = try CredentialsModel(
+            secretStore: InMemorySecretStore(), repository: CredentialRepository(database: AppDatabase.inMemory())
+        )
+        model.selectedSection = .credentials
+        #expect(!model.isNavigationBlocked, "no Credentials model yet")
+        model.credentialsModel = credentials
+        #expect(!model.isNavigationBlocked)
+        credentials.isPresentingSheet = true
+        #expect(model.isNavigationBlocked, "a Credentials sheet is up")
+        #expect(model.backPlace == nil && model.forwardPlace == nil)
+        model.selectedSection = .flows
+        #expect(!model.isNavigationBlocked, "the flag belongs to the Credentials section only")
+        model.selectedSection = .credentials
+        credentials.isPresentingSheet = false
+        #expect(!model.isNavigationBlocked, "the sheet closed")
         await model.stop()
         await runtime.stop()
     }

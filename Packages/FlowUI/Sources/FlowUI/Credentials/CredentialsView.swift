@@ -32,14 +32,20 @@ public struct CredentialsView: View {
     }
 
     private func connect() async {
-        guard credentials == nil, model.loadState == .loaded,
+        if let credentials {
+            model.credentialsModel = credentials
+            return
+        }
+        guard model.loadState == .loaded,
               let store = await model.runtime.secretStore,
               let repository = await model.runtime.credentialRepository else { return }
-        credentials = CredentialsModel(
+        let made = CredentialsModel(
             secretStore: store, repository: repository,
             flowSource: { [model] in model.currentFlows },
             now: { [model] in model.now() }
         )
+        credentials = made
+        model.credentialsModel = made
     }
 
     /// Opens the Flow and selects the action.
