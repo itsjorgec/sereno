@@ -42,6 +42,8 @@ once it has a first release.
   and the `changed` condition no longer drop it (ADR 0025 §3).
 - A button press missed while the app slept or a trigger was stopped no longer fires late when Sereno catches up after
   a wake or reconnect (ADR 0025 §3).
+- Test waits on the manual clock fail instead of hanging: `ManualClock.waitForSleeper` returns `false` when its task
+  is cancelled, and FlowEngine and FlowServices tests bound every clock, recorder and task wait to 5 s.
 - Devices capability chips never truncate: as many full chips as fit, then "+N"; hover shows all (D-79). The column
   widths are `DesignTokens.Metrics` tokens.
 - One Esc cancels the Add table, Rename table, Add dashboard and credential sheets from any field, including the
