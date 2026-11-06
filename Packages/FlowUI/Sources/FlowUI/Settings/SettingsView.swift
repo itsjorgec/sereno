@@ -22,6 +22,9 @@ struct SettingsView: View {
         .background(DesignTokens.Colors.surface)
         .onAppear(perform: consumeDeepLink)
         .onChange(of: model.settingsPane) { consumeDeepLink() }
+        // The pane is part of the Settings place Back / Forward return to (D-101).
+        .onChange(of: pane, initial: true) { model.settingsShownPane = pane }
+        .onDisappear { model.settingsShownPane = nil }
     }
 
     private func consumeDeepLink() {

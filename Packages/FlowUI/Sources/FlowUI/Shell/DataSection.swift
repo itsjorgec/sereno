@@ -1,35 +1,27 @@
-// DataSection — the main-area slot for the Data sidebar section (DESIGN §10): hosts the Data tab (task 6.11);
-// the model reloads from the store each time the section appears, and opens a table another section asked for.
+// DataSection — the main-area slot for the Data sidebar section (DESIGN §10): hosts the Data tab (task 6.11) over
+// `AppModel.dataModel`, which the window keeps so the open table and its filters survive a section switch and Back /
+// Forward (D-101); the model reloads from the store each time the section appears, and opens a table another section
+// asked for.
 
 import SwiftUI
 
 struct DataSection: View {
     let model: AppModel
-    @State private var data: DataModel?
 
     var body: some View {
-        Group {
-            if let data {
-                DataView(model: data, flows: model.currentFlows)
-            } else {
-                Color.clear
-            }
-        }
-        .onAppear {
-            let current = data ?? DataModel(runtime: model.runtime)
-            if data == nil {
-                data = current
-            }
-            takeDataRequest(into: current)
-        }
-        .onChange(of: model.pendingDataOpen) { takeDataRequest(into: data) }
+        DataView(model: model.dataModel, flows: model.currentFlows)
+            .onAppear(perform: takeDataRequest)
+            .onChange(of: model.pendingDataOpen) { takeDataRequest() }
     }
 
-    /// Opens a table another section asked for ("View history in Data", D-85), once.
-    private func takeDataRequest(into data: DataModel?) {
-        guard let data, let request = model.pendingDataOpen else { return }
+    /// Opens a table another section asked for ("View history in Data", D-85), once. The table and its filters are
+    /// set in the same turn the request is taken, so no turn shows (or records, D-101) the previous table.
+    private func takeDataRequest() {
+        guard let request = model.pendingDataOpen else { return }
+        let data = model.dataModel
+        data.begin(request)
         model.pendingDataOpen = nil
-        Task { await data.open(request) }
+        Task { await data.reloadPage() }
     }
 }
 

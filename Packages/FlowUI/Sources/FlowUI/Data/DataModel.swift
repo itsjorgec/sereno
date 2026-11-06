@@ -295,6 +295,15 @@ final class DataModel {
 
     /// Opens `table` and sets `filters` (``open(_:filters:)``), or with none clears the grid; always resets.
     func reset(to table: String?, filters: [DataFilterPreset]) async {
+        resetState(to: table, filters: filters)
+        if table != nil {
+            await reloadPage()
+        }
+    }
+
+    /// The synchronous half of ``reset(to:filters:)``: the table, the fresh grid and the filters are in place when it
+    /// returns, so a place recorded or reopened in the same turn reads them (D-101); the rows follow `reloadPage()`.
+    func resetState(to table: String?, filters: [DataFilterPreset]) {
         openTable = table
         autocomplete.openTable = table
         let density = grid.density
@@ -315,9 +324,6 @@ final class DataModel {
         page = nil
         columns = []
         errorMessage = nil
-        if table != nil {
-            await reloadPage()
-        }
     }
 
     func reloadPage() async {

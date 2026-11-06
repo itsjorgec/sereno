@@ -14,6 +14,7 @@ struct MenuModelTests {
         (.findInFlow, "⌘F"), (.findAcrossFlows, "⌘⇧F"), (.rename, "⌘L"), (.duplicate, "⌘D"),
         (.zoomIn, "⌘+"), (.zoomOut, "⌘−"), (.fit, "⌘0"), (.actualSize, "⌘⇧0"), (.autoLayout, "⇧⌥L"),
         (.importFlow, "⌘⇧I"), (.exportFlow, "⌘⇧E"), (.settings, "⌘,"),
+        (.back, "⌘["), (.forward, "⌘]"),
         (.dashboardsSection, "⌘5"), (.addDashboard, "⌘⇧N"), (.addPanel, "⌘⌥N"), (.toggleEditLayout, "⌘⌥E"), (
             .refreshDashboard,
             "⌘⌥R"

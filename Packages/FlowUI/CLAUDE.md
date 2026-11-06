@@ -88,8 +88,15 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
 ## Gotchas
 
 - The Devices table stays in the view hierarchy, hidden, while a device page is open, so sort, filters and scroll
-  survive; its selection binding ignores writes while a page is open. The page registers ⎋, ⌘[ and ⌘] only while no
+  survive; its selection binding ignores writes while a page is open. The page registers ⎋, ⇧⌘[ and ⇧⌘] only while no
   sheet or the exclusion confirmation is up (a registered ⎋ would take the sheet's).
+- Back / Forward (D-101): `AppModel+Navigation` derives `currentPlace` from the sections' own state and one
+  `withObservationTracking` loop records it a turn later, so navigation code never touches `NavigationHistory`
+  (pure, `App/NavigationHistory.swift`). A new place type or a new way to open one only has to show up in
+  `currentPlace` and `restore(_:)`; anything that sets a place across two turns records a stray entry, which is why
+  the Data section takes a request with the synchronous `DataModel.begin(_:)`. `AppModel.devicesModel` and
+  `dataModel` live for the window (sections keep their place); `isNavigationBlocked` lists the sheets that stand the
+  arrows down, and a new sheet must be added there. ⌘[ / ⌘] are menu items (`MenuCommand.back` / `.forward`).
 - `Metrics.detailPanelWidth` is no longer the device panel (there is none); popovers still use it as a width (the
   `capabilityColumn*` tokens are gone).
 - `LatestWinsWriter` is for controls that write to a device (the device page); the inspector's "Set to" slider edits the

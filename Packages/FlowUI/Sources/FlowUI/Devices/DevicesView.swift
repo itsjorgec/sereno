@@ -1,23 +1,24 @@
 // DevicesView — the Devices section (DESIGN §10, §11.9, D-36): toolbar (search, Room, Type and Capability (D-86)
 // popups, the "N unreachable" chip of D-82, Add device…) and the table, or one device's page in their place (D-85;
 // `DevicesModel.openedID` routes it), and the two sheets as overlays. While a page is open the table stays in the
-// hierarchy, hidden and inert, so it comes back with its scroll position.
+// hierarchy, hidden and inert, so it comes back with its scroll position. The model is `AppModel.devicesModel`, kept
+// for the window's life, so the table and the page survive a section switch and Back / Forward (D-101).
 
 import DeviceKit
 import SwiftUI
 
 public struct DevicesView: View {
     let model: AppModel
-    @State private var devices: DevicesModel
+    @Bindable private var devices: DevicesModel
 
     public init(model: AppModel) {
         self.model = model
-        _devices = State(initialValue: DevicesModel(appModel: model))
+        devices = model.devicesModel
     }
 
     init(model: AppModel, devices: DevicesModel) {
         self.model = model
-        _devices = State(initialValue: devices)
+        self.devices = devices
     }
 
     public var body: some View {

@@ -1,6 +1,7 @@
 // HostServices — the seam between FlowUI and the macOS-only services the App target owns (ADR 0028): the login
 // item (`SMAppService`), menu-bar mode and the Dock icon (the macOSBridge status item and activation policy), the
-// keep-awake power assertion, the sleep/wake evidence the bridge reports, and the D-28 resize cursors. FlowUI never
+// keep-awake power assertion, the sleep/wake evidence the bridge reports, the D-28 resize cursors and a mouse's
+// back / forward buttons (D-101). FlowUI never
 // imports AppKit or
 // ServiceManagement (ADR 0016); Settings › General and the sleep banner read `AppModel.hostStatus` and call the
 // setters. `NoHostServices` is what previews and `swift test` get.
@@ -108,6 +109,12 @@ public enum ResizeCursor: Sendable, Hashable {
     case rowResize
 }
 
+/// Back or Forward (D-101): the toolbar arrows, ⌘[ / ⌘], View › Back / Forward and a mouse's side buttons.
+public enum NavigationDirection: String, Sendable, Hashable {
+    case back
+    case forward
+}
+
 /// The host's side of ADR 0028: the App target implements it over `SMAppService`, `UserDefaults` and the bridge.
 /// Every setter is best-effort and reports the outcome through `status` / `onStatusChange`, never by throwing,
 /// except the login item, whose `SMAppService` error message the row shows.
@@ -118,6 +125,9 @@ public protocol HostServices: AnyObject {
     var onStatusChange: (@MainActor (HostStatus) -> Void)? { get set }
     /// The status-item menu's "Settings…" (D-41): the shell shows Settings in the window it just reopened.
     var onSettingsRequested: (@MainActor () -> Void)? { get set }
+    /// A mouse's back or forward side button was pressed (D-101; the bridge's `NSEvent` monitor, which UIKit cannot
+    /// replace). The host observes the buttons only while this is set.
+    var onNavigationButton: (@MainActor (NavigationDirection) -> Void)? { get set }
 
     /// Re-reads the login item's state (Settings › General appearing).
     func refreshLoginItem()
@@ -139,6 +149,12 @@ public protocol HostServices: AnyObject {
 public extension HostServices {
     /// Additive like the bridge (ADR 0028 §3): a host that predates resize cursors keeps the arrow.
     func setCursor(_: ResizeCursor?) {}
+
+    /// Additive (ADR 0028 §3): a host without the bridge's button monitor never calls it.
+    var onNavigationButton: (@MainActor (NavigationDirection) -> Void)? {
+        get { nil }
+        set {} // swiftlint:disable:this unused_setter_value
+    }
 }
 
 /// Everything unsupported: previews, `swift test`, and a build without the App target.
@@ -147,6 +163,7 @@ public final class NoHostServices: HostServices {
     public private(set) var status = HostStatus()
     public var onStatusChange: (@MainActor (HostStatus) -> Void)?
     public var onSettingsRequested: (@MainActor () -> Void)?
+    public var onNavigationButton: (@MainActor (NavigationDirection) -> Void)?
 
     public init() {}
 

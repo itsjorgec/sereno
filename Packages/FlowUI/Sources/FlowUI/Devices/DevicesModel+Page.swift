@@ -4,7 +4,26 @@
 // the view hierarchy, hidden, while a page is open). Plain state on the model, not a navigation stack.
 
 import DeviceKit
+import FlowServices
 import Foundation
+
+extension DevicesModel {
+    /// The runtime-backed model `AppModel` keeps for the window's life (D-101), built from the parts `init(appModel:)`
+    /// reads, so `AppModel` can make it before it is fully initialised.
+    static func live(
+        runtime: AppRuntime, observer: RuntimeObserver, defaults: UserDefaults, clock: @escaping @MainActor () -> Date
+    ) -> DevicesModel {
+        DevicesModel(
+            hubProvider: { await runtime.deviceHub },
+            isRunning: { await runtime.status.state == .running },
+            wake: { await runtime.wake() },
+            status: { [observer] in observer.status },
+            defaults: defaults,
+            clock: clock,
+            deviceLog: .runtime(runtime)
+        )
+    }
+}
 
 public extension DevicesModel {
     /// The device whose page is open, as last reported.

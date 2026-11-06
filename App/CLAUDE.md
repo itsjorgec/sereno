@@ -25,7 +25,7 @@ Repo-wide rules: see the root `CLAUDE.md`.
 | `Sereno/MenuBar.swift` | `UIMenuBuilder` from FlowUI's `MenuModel` | `MenuBar` |
 | `Sereno/ContentView.swift` | Picks shell, probe, diagnostics or perf harness | `ContentView` |
 | `Shared/MacBridgeProtocol.swift` | Contract between the two targets | `MacBridgeProtocol`, `MacBridgeDelegate` |
-| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver`, `SleepSettingsReader` |
+| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver`, `SleepSettingsReader`, `MouseButtonObserver` (D-101 back / forward buttons) |
 | `project.yml`, `Config/*.xcconfig` | Targets, settings, per-contributor values | `Local.xcconfig.example` |
 
 ## Invariants

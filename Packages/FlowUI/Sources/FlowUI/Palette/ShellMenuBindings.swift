@@ -32,6 +32,7 @@ enum ShellMenuBindings {
 
         always(.newFlow) { Task { await model.createFlow() } }
         always(.settings) { model.showSettings() }
+        bindNavigation(into: &bindings, model: model)
         always(.toggleSidebar) { model.toggleSidebar() }
         always(.toggleInspector) { model.toggleInspector() }
         // D-76: the drawer belongs to Flows; elsewhere ⌘3 is disabled and the palette hides the command.
@@ -96,6 +97,15 @@ enum ShellMenuBindings {
             )
         }
         return bindings
+    }
+
+    /// View › Back / Forward (D-101): one path with the toolbar arrows and the mouse buttons; off with nowhere to go
+    /// or while a sheet or the palette is up.
+    static func bindNavigation(into bindings: inout [MenuCommand: MenuBinding], model: AppModel) {
+        bindings[.back] = MenuBinding(isEnabled: { model.backPlace != nil }, perform: { model.navigate(.back) })
+        bindings[.forward] = MenuBinding(
+            isEnabled: { model.forwardPlace != nil }, perform: { model.navigate(.forward) }
+        )
     }
 
     /// View › Dashboards (D-63, D-72): ⌘5 always shows the section; ⌘⇧N (Add dashboard) works anywhere in it; the

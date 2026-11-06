@@ -25,7 +25,7 @@ struct DevicePageView: View {
     /// The Flows that use this device (`DeviceUsage.uses`).
     let uses: [DeviceFlowUse]
     let runs: [FlowID: FlowRunSummary]
-    /// ⎋, ⌘[ and ⌘] are registered (off while a sheet is up: a registered ⎋ would take the sheet's).
+    /// ⎋, ⇧⌘[ and ⇧⌘] are registered (off while a sheet is up: a registered ⎋ would take the sheet's).
     var keysEnabled = true
     var actions = DevicePageActions()
     @State private var width: CGFloat = 0
@@ -118,16 +118,16 @@ struct DevicePageView: View {
                     .accessibilityLabel("Device \(position.index) of \(position.count)")
             }
             HStack(spacing: 0) {
-                IconButton(systemImage: "chevron.up", label: "Previous device (⌘[)", density: .dense) {
+                IconButton(systemImage: "chevron.up", label: "Previous device (⇧⌘[)", density: .dense) {
                     devices.showPreviousDevice()
                 }
                 .disabled(devices.previousDeviceID == nil)
-                .keyboardShortcut(keys ? KeyboardShortcut("[", modifiers: .command) : nil)
-                IconButton(systemImage: "chevron.down", label: "Next device (⌘])", density: .dense) {
+                .keyboardShortcut(keys ? KeyboardShortcut("[", modifiers: [.command, .shift]) : nil)
+                IconButton(systemImage: "chevron.down", label: "Next device (⇧⌘])", density: .dense) {
                     devices.showNextDevice()
                 }
                 .disabled(devices.nextDeviceID == nil)
-                .keyboardShortcut(keys ? KeyboardShortcut("]", modifiers: .command) : nil)
+                .keyboardShortcut(keys ? KeyboardShortcut("]", modifiers: [.command, .shift]) : nil)
             }
             .padding(.trailing, DesignTokens.Spacing.sp2)
             PrimaryButton("Create Flow from this device", systemImage: "plus") { actions.createFlow(nil) }

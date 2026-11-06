@@ -8,7 +8,8 @@
 // Slice 7 (ADR 0028) implements the optional members: the status item (StatusItemController.swift), the Dock
 // icon through the activation policy, the keep-awake assertion and the sleep/wake observers
 // (PowerObserver.swift); slice 7c adds the resize cursors (CursorController.swift) and 7d.7 the sleep-timer read
-// (SleepSettingsReader.swift). The host owns every decision; this
+// (SleepSettingsReader.swift); D-101 the mouse's back / forward buttons (MouseButtonObserver.swift). The host owns
+// every decision; this
 // class only executes it and reports back.
 
 import AppKit
@@ -30,12 +31,14 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
     private let statusItem = StatusItemController()
     private let power = PowerObserver()
     private let cursor = CursorController()
+    private let mouseButtons = MouseButtonObserver()
 
     /// Weak, as the protocol documents: the host owns the bridge, not the other way round.
     public weak var delegate: (any MacBridgeDelegate)? {
         didSet {
             statusItem.delegate = delegate
             power.delegate = delegate
+            mouseButtons.delegate = delegate
         }
     }
 
@@ -100,5 +103,11 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
     /// D-61: the active power source's sleep timer (PowerObserver / SleepSettingsReader).
     public func sleepSettings() -> [String: Any]? {
         power.sleepSettings()
+    }
+
+    // MARK: D-101 (v4)
+
+    public func setNavigationButtonsObserved(_ on: Bool) {
+        mouseButtons.setObserving(on)
     }
 }

@@ -44,6 +44,17 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         }
     }
 
+    /// Set by each new `AppModel` (D-101): a mouse's back / forward button runs Back / Forward there. The bridge
+    /// observes the buttons only while it is set.
+    var onNavigationButton: (@MainActor (NavigationDirection) -> Void)? {
+        didSet {
+            let observed = onNavigationButton != nil
+            if observed != (oldValue != nil) {
+                bridge?.setNavigationButtonsObserved?(observed)
+            }
+        }
+    }
+
     /// The runtime the delegate events drive; `nil` in probe/perf launches.
     var runtimeHost: RuntimeHost?
 
@@ -196,6 +207,11 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         let policy = readSleepPolicy()
         status.sleepPolicy = policy
         Self.logger.notice("sleep settings changed: \(Self.describe(policy), privacy: .public)")
+    }
+
+    func bridgeNavigationButton(_ direction: String) {
+        guard let direction = NavigationDirection(rawValue: direction) else { return }
+        onNavigationButton?(direction)
     }
 
     func bridgeOpenRequested() {

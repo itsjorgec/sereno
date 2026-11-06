@@ -124,6 +124,17 @@ public final class AppModel {
     /// The list page or the open dashboard; kept in memory so leaving the section and coming back returns to the
     /// same place (D-72). A launch reopens the dashboard in `ui.dashboards.lastOpen`, else the list.
     public var dashboardRoute: DashboardRoute = .list
+    /// The Devices section's model, kept for the window's life so the table and an open device page survive section
+    /// switches and Back / Forward can reopen them (D-101); tests replace it.
+    public internal(set) var devicesModel: DevicesModel
+    /// The Data section's model, kept like `devicesModel`: the open table and its filters survive section switches.
+    var dataModel: DataModel
+    /// The window's Back / Forward list (D-101); `AppModel+Navigation.swift` records and moves through it.
+    var navigation = NavigationHistory(start: .flow(nil))
+    /// The pane Settings shows while it is on screen (Settings reports it); `nil` otherwise.
+    var settingsShownPane: SettingsPane?
+    /// Set while Back / Forward reopen a place, so reopening it is not recorded as a new visit.
+    @ObservationIgnored var isRestoringPlace = false
 
     public var sort: FlowSort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
@@ -202,6 +213,7 @@ public final class AppModel {
 
     /// The open dashboard no longer exists (deleted elsewhere): back to the list, nothing to reopen (D-72).
     func dashboardMissing(_ slug: Slug) {
+        navigation.removeAll { $0 == .dashboard(slug) }
         guard dashboardRoute == .open(slug) else { return }
         showDashboardList()
     }
@@ -224,13 +236,16 @@ public final class AppModel {
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.runtime = runtime
-        self.observer = observer ?? RuntimeObserver(runtime: runtime)
+        let observer = observer ?? RuntimeObserver(runtime: runtime)
+        self.observer = observer
         hostServices = services ?? NoHostServices()
         self.defaults = defaults
         self.clipboard = clipboard
         self.autosaveDelay = autosaveDelay
         self.pollInterval = pollInterval
         self.now = now
+        devicesModel = DevicesModel.live(runtime: runtime, observer: observer, defaults: defaults, clock: now)
+        dataModel = DataModel(runtime: runtime, defaults: defaults, now: now)
         sort = defaults.string(forKey: Keys.sort).flatMap(FlowSort.init(rawValue:)) ?? .name
         theme = defaults.string(forKey: Keys.theme).flatMap(ThemePreference.init(rawValue:)) ?? .system
         sleepBannerDismissed = defaults.bool(forKey: Keys.sleepBannerDismissed)
@@ -241,6 +256,9 @@ public final class AppModel {
         }
         hostServices.onStatusChange = { [weak self] status in self?.hostStatus = status }
         hostServices.onSettingsRequested = { [weak self] in self?.showSettings() }
+        hostServices.onNavigationButton = { [weak self] direction in self?.navigate(direction) }
+        navigation = NavigationHistory(start: currentPlace)
+        trackPlace()
     }
 
     // MARK: - Lifecycle

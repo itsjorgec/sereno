@@ -27,6 +27,8 @@ public enum KeyboardMap {
             entry(.testAction, "Test selected action with last event"),
             entry(.toggleEnabled, "Enable/disable selected"),
             entry(.toggleDrawer, "Toggle runs drawer"),
+            plain("⌘[ / ⌘]", "Back / forward (also the mouse's side buttons)"),
+            plain("⇧⌘[ / ⇧⌘]", "Previous / next device on a device page"),
             plain("⌘1 / ⌘2", "Toggle sidebar / inspector"),
             plain("⌘F / ⌘⇧F", "Find in Flow / across Flows"),
             entry(.rename, "Rename selected node"),
