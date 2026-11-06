@@ -69,6 +69,11 @@ final class DevicePickerModel {
     @ObservationIgnored private var boxes: [String: DevicePickerLiveDevice] = [:]
     @ObservationIgnored private var cache: (key: ListingKey, listing: DevicePickerListing)?
 
+    /// Where the pointer was last reported over a row, and whether the listing changed since it last moved
+    /// (``hover(_:at:)``).
+    @ObservationIgnored private var lastPointer: CGPoint?
+    @ObservationIgnored private var pointerHeld = false
+
     /// How many times the listing was computed (tests: never for a highlight or a reading).
     @ObservationIgnored private(set) var listingComputations = 0
     /// How many live devices a home update rewrote (tests: one changed device, one write).
@@ -185,9 +190,21 @@ final class DevicePickerModel {
         highlight.set(DevicePickerKeys.initial(listing, selection: selection, searching: searching), from: .list)
     }
 
-    /// The pointer entered a row (only choosable rows and the header take it; the header not while a search holds
-    /// its group open, when it is no stop).
-    func hover(_ id: String) {
+    /// The pointer is over a row (only choosable rows and the header take it; the header not while a search holds
+    /// its group open, when it is no stop). `location` is the pointer in global coordinates: after the listing
+    /// changed (a typed character, a structural update, the group opening), rows slide under a pointer that has not
+    /// moved and report it; those reports are ignored until the pointer is reported somewhere else, so ↩ after
+    /// typing takes the first match, not the row that slid under a resting pointer. A pointer first seen after the
+    /// change also waits for a move. `nil` (tests, accessibility) takes the highlight as before.
+    func hover(_ id: String, at location: CGPoint? = nil) {
+        if let location {
+            let moved = lastPointer.map { $0 != location } ?? false
+            lastPointer = location
+            if pointerHeld, !moved {
+                return
+            }
+            pointerHeld = false
+        }
         guard DevicePickerKeys.targets(listing, searching: searching).contains(id) else { return }
         highlight.set(id, from: .pointer)
     }
@@ -234,6 +251,7 @@ final class DevicePickerModel {
     }
 
     private func keepHighlight() {
+        pointerHeld = true
         highlight.set(DevicePickerKeys.keep(highlight.current, in: listing, searching: searching), from: .list)
     }
 

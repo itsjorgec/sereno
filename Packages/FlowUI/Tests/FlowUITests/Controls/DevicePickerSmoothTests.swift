@@ -292,6 +292,36 @@ struct DevicePickerNewKeysTests {
         #expect(model.highlight.current == inside && model.horizontal(-1) == nil, "typing hands ← back to the caret")
     }
 
+    @Test("After typing, rows moving under a still pointer do not take the highlight; a pointer move does")
+    func stillPointerAfterTyping() throws {
+        let model = LargeHome.model()
+        model.start(selection: [])
+        let still = CGPoint(x: 100, y: 200)
+        let before = DevicePickerKeys.targets(model.listing)
+        model.hover(before[3], at: still)
+        #expect(model.highlight.current == before[3])
+        model.setQuery("Device 1")
+        let first = try #require(DevicePickerKeys.targets(model.listing, searching: true).first)
+        #expect(model.highlight.current == first)
+        let under = try #require(DevicePickerKeys.targets(model.listing, searching: true).dropFirst(2).first)
+        model.hover(under, at: still)
+        #expect(model.highlight.current == first, "the row slid under the pointer: ↩ still takes the first match")
+        model.hover(under, at: CGPoint(x: 101, y: 200))
+        #expect(model.highlight.current == under, "the pointer moved: it takes the highlight again")
+    }
+
+    @Test("A pointer never seen before a listing change waits for a move before it takes the highlight")
+    func unseenPointerAfterTyping() {
+        let model = LargeHome.model()
+        model.start(selection: [])
+        model.setQuery("Device 2")
+        let targets = DevicePickerKeys.targets(model.listing, searching: true)
+        model.hover(targets[2], at: CGPoint(x: 10, y: 10))
+        #expect(model.highlight.current == targets[0])
+        model.hover(targets[2], at: CGPoint(x: 10, y: 12))
+        #expect(model.highlight.current == targets[2])
+    }
+
     @Test("While a search holds the group open, ← on a row inside moves the caret, even after the arrow keys")
     func leftWhileSearchHoldsOpen() throws {
         let model = model()
