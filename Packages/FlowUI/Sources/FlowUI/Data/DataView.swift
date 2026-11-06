@@ -205,6 +205,7 @@ struct DataSearchField: View {
                 .strokeBorder(focused ? DesignTokens.Colors.accent : DesignTokens.Colors.border, lineWidth: 1)
         )
         .onChange(of: focused) { _, isFocused in onFocusChange(isFocused) }
+        .holdsTextEntry(focused)
         .accessibilityLabel(placeholder)
     }
 }

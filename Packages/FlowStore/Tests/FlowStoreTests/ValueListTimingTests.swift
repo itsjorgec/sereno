@@ -71,19 +71,21 @@ struct ValueListTimingTests {
         let run: @Sendable (UserTables) async throws -> Int
     }
 
-    private static func viewProbe(_ label: String, _ expression: String, _ type: ColumnType) -> Probe {
+    private static func viewProbe(
+        _ label: String, _ expression: String, _ type: ColumnType, search: String = ""
+    ) -> Probe {
         Probe(label: "Device events · \(label)") { tables in
             let fragment = RowListSQL.distinctSQL(
-                expression: expression, type: type, source: ("FROM builtin_device_events", []), valueSearch: "",
+                expression: expression, type: type, source: ("FROM builtin_device_events", []), valueSearch: search,
                 limit: RowListSQL.listLimit
             )
             return try await tables.query(sql: fragment.sql, arguments: fragment.arguments, limit: 1000).rows.count
         }
     }
 
-    private static func tableProbe(_ label: String, _ column: String) -> Probe {
+    private static func tableProbe(_ label: String, _ column: String, search: String = "") -> Probe {
         Probe(label: "user table · \(label)") { tables in
-            try await tables.distinctValues(in: "events", column: column, now: now).values.count
+            try await tables.distinctValues(in: "events", column: column, valueSearch: search, now: now).values.count
         }
     }
 
@@ -97,6 +99,11 @@ struct ValueListTimingTests {
         tableProbe("token (40,000 values)", "token"),
         tableProbe("seen_at (30 days)", "seen_at"),
         tableProbe("reading (2,000 numbers)", "reading"),
+        // "Search values" (folded with `sereno_lower`, a Swift call per distinct key).
+        viewProbe("value, search \"1\"", "value", .text, search: "1"),
+        viewProbe("observed_at, search \"nov\"", "observed_at", .datetime, search: "nov"),
+        tableProbe("token, search \"T-1\"", "token", search: "T-1"),
+        tableProbe("capability, search \"É\"", "capability", search: "É"),
     ]
 
     @Test("every list on 40,000 rows answers within 5 s, cold and warm (a generous bound for a loaded machine)")

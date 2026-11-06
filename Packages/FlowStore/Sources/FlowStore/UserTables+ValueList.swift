@@ -381,9 +381,10 @@ public enum RowListSQL {
     /// `SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total, SUM(COUNT(*)) OVER () AS rows … GROUP BY k … ORDER BY …
     /// LIMIT limit` (the window sums run over every group, before the limit). `k` is the
     /// value's key expression (empty text and NULL are one entry; a date is its local day); `valueSearch` keeps the
-    /// keys containing it (ASCII case-insensitive, as "contains"), and "(Empty)" when its label does; a day also when
-    /// the label the checklist shows for it does ("Fri 6 Nov", `dayLabels`). Text orders case-insensitively then
-    /// exactly, numbers and booleans ascending, dates newest first; "(Empty)" is last.
+    /// keys containing it (case-insensitive in Unicode, `sereno_lower`, as the quick search), and "(Empty)" when its
+    /// label does; a day also when the label the checklist shows for it does ("Fri 6 Nov", `dayLabels`). Text orders
+    /// case-insensitively (ASCII, SQLite's `lower`) then exactly, numbers and booleans ascending, dates newest first;
+    /// "(Empty)" is last.
     public static func distinctSQL(
         expression: String, type: ColumnType, source: Fragment, valueSearch: String, limit: Int,
         dayLabels: DayLabelFormat = .current
@@ -402,14 +403,18 @@ public enum RowListSQL {
         var sql = "SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total, SUM(COUNT(*)) OVER () AS rows"
             + " FROM (SELECT \(key) AS k, \(expression) AS v \(source.sql)) GROUP BY k"
         var arguments = source.arguments
-        // ASCII-only folding, as SQLite's `lower` (and the in-memory lists): "É" stays "É" on both sides.
-        let term = asciiLowercased(valueSearch.trimmingCharacters(in: .whitespaces))
+        // Unicode case folding on both sides, as the quick search: `sereno_lower` is Swift's `lowercased()`, the
+        // term is lowercased by the same, and the in-memory lists fold the same way, so "é" finds "É" everywhere.
+        let term = valueSearch.trimmingCharacters(in: .whitespaces).lowercased()
         if !term.isEmpty {
-            sql += " HAVING ((k IS NULL AND ? = 1) OR instr(lower(CAST(k AS TEXT)), ?) > 0"
-            arguments += [.number(emptyLabel.lowercased().contains(term) ? 1 : 0), .text(term)]
+            let lower = Functions.lower
+            sql += " HAVING ((k IS NULL AND ? = 1) OR instr(\(lower)(CAST(k AS TEXT)), ?) > 0"
+            // "(Empty)" is matched as SQLite's `instr` matches, by Unicode scalars.
+            let findsEmpty = emptyLabel.lowercased().unicodeScalars.contains(term.unicodeScalars)
+            arguments += [.number(findsEmpty ? 1 : 0), .text(term)]
             if type == .datetime {
                 let label = dayLabels.sql(key: "k")
-                sql += " OR instr(lower(\(label.sql)), ?) > 0"
+                sql += " OR instr(\(lower)(\(label.sql)), ?) > 0"
                 arguments += label.arguments + [.text(term)]
             }
             sql += ")"
@@ -475,13 +480,6 @@ public enum RowListSQL {
 
     /// What the checklist calls the empty entry; the value search finds it by this label.
     public static let emptyLabel = "(Empty)"
-
-    /// `text` with ASCII capitals lowered and nothing else changed (SQLite's `lower` without ICU).
-    public static func asciiLowercased(_ text: String) -> String {
-        String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
-            (65 ... 90).contains(scalar.value) ? Unicode.Scalar(scalar.value + 32) ?? scalar : scalar
-        }))
-    }
 }
 
 /// How a date checklist names a day ("Fri, Nov 6, 2026" in the US, "Fri 6 Nov 2026" in Britain): the user locale's

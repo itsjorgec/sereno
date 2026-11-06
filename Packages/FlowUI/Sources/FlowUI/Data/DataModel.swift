@@ -593,6 +593,11 @@ extension DataModel {
             )
             let result = try await tables.query(sql: statement.sql, arguments: statement.arguments, limit: query.limit)
             return TableValueList(RowListSQL.values(from: result.rows, type: type))
+        } catch where error is CancellationError || Task.isCancelled {
+            // Not a failure: the menu asked again (another character typed) or closed, and GRDB interrupted SQLite
+            // (it surfaces the interrupt of a cancelled task as `CancellationError`). The caller drops the answer of
+            // a cancelled task, so no failure line is shown and no newer answer is replaced.
+            return .empty
         } catch {
             // Product words only: no raw error text in the menu, and nothing logged (it could name the table).
             return .failed(Self.valueListFailure)

@@ -228,17 +228,20 @@ struct UserTablesLocalDayTests {
         #expect(try await days("xyz").isEmpty)
     }
 
-    @Test("the value search folds ASCII only, on both sides, as SQLite's lower does")
-    func asciiFold() async throws {
+    @Test("the value search folds Unicode case on both sides, as the quick search; % and _ are plain text")
+    func unicodeFold() async throws {
         let tables = try AppDatabase.inMemory().userTables
         try await tables.createTable("names", columns: [DeclaredColumn(name: "name", type: .text)])
-        for name in ["École", "école", "Ecole"] {
+        for name in ["École", "école", "Ecole", "ÉTÉ", "50% off", "a_b", "ab"] {
             try await tables.insert(["name": .string(name)], into: "names")
         }
-        let upper = try await tables.distinctValues(in: "names", column: "name", valueSearch: "ÉC")
-        #expect(upper.values.map(\.value) == ["École"], "É is not folded to é")
-        let lower = try await tables.distinctValues(in: "names", column: "name", valueSearch: "cOLE")
-        #expect(lower.values.count == 3)
-        #expect(RowListSQL.asciiLowercased("ÉCOLE Ä") == "École Ä")
+        func search(_ term: String) async throws -> [String?] {
+            try await tables.distinctValues(in: "names", column: "name", valueSearch: term).values.map(\.value)
+        }
+        #expect(try await search("é") == ["École", "ÉTÉ", "école"], "é finds É and École")
+        #expect(try await search("ÉC") == ["École", "école"], "É folds to é")
+        #expect(try await search("cOLE").count == 3)
+        #expect(try await search("%") == ["50% off"], "% is plain text")
+        #expect(try await search("_") == ["a_b"], "_ is plain text")
     }
 }

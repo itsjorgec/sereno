@@ -26,7 +26,10 @@ struct ShellKeyCommands: View {
     var body: some View {
         @Bindable var launcher = model.palette
         return ZStack {
-            key("Keyboard Shortcuts", "?", [], enabled: !model.isEditingText) { model.palette.isHelpPresented = true }
+            key(
+                "Keyboard Shortcuts", "?", [],
+                enabled: Self.isHelpKeyEnabled(isEditingText: model.isEditingText, textEntry: TextEntryFocus.shared)
+            ) { model.palette.isHelpPresented = true }
             if let document = model.document, model.selectedSection == .flows,
                !Self.isPalettePresented(document: document.paletteRequest, model: model.palette.request)
             {
@@ -57,6 +60,15 @@ struct ShellKeyCommands: View {
         document != nil || model != nil
     }
 
+    /// The bare "?" opens the keyboard map only while no text is being typed: neither a field that reports to
+    /// `AppModel.isEditingText` (sidebar search, Flow name, inspector) nor one that holds `TextEntryFocus` (the
+    /// section tables' and the Data table's search fields, an open header menu) has focus. Whether Catalyst hands a
+    /// focused field the "?" before a modifier-less `keyboardShortcut` is not something the code can show, so the
+    /// key stands down rather than risk opening the map mid-word.
+    static func isHelpKeyEnabled(isEditingText: Bool, textEntry: TextEntryFocus) -> Bool {
+        !isEditingText && !textEntry.isActive
+    }
+
     private func key(
         _ title: String,
         _ key: KeyEquivalent,
@@ -67,6 +79,51 @@ struct ShellKeyCommands: View {
         Button(title, action: action)
             .keyboardShortcut(key, modifiers: modifiers)
             .disabled(!enabled)
+    }
+}
+
+/// Text entry outside the fields that report to `AppModel.isEditingText`: views whose models have no `AppModel`
+/// (the section tables' search fields, the Data table's search, a header menu while open) hold it while they take
+/// typing, so the shell's bare "?" stands down (`ShellKeyCommands.isHelpKeyEnabled`). One per process: a field in
+/// any window counts, which only ever stands a bare key down.
+@MainActor
+@Observable
+final class TextEntryFocus {
+    static let shared = TextEntryFocus()
+
+    private var holders: Set<UUID> = []
+
+    /// Whether any holder is typing.
+    var isActive: Bool {
+        !holders.isEmpty
+    }
+
+    /// Records whether `holder` takes typing now; a holder that goes away passes `false`.
+    func set(_ holder: UUID, holding: Bool) {
+        if holding {
+            holders.insert(holder)
+        } else {
+            holders.remove(holder)
+        }
+    }
+}
+
+extension View {
+    /// Holds `TextEntryFocus.shared` while `active` is true and this view is on screen.
+    func holdsTextEntry(_ active: Bool) -> some View {
+        modifier(TextEntryHold(active: active))
+    }
+}
+
+private struct TextEntryHold: ViewModifier {
+    let active: Bool
+    @State private var holder = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { TextEntryFocus.shared.set(holder, holding: active) }
+            .onChange(of: active) { _, now in TextEntryFocus.shared.set(holder, holding: now) }
+            .onDisappear { TextEntryFocus.shared.set(holder, holding: false) }
     }
 }
 

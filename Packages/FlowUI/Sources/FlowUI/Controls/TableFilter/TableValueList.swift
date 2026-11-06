@@ -119,16 +119,16 @@ enum TableValueLister {
                 counts[key, default: 0] += 1
             }
         }
-        let term = TableValueOrder.folded(query.search.trimmingCharacters(in: .whitespaces))
+        let term = TableValueOrder.searchFolded(query.search.trimmingCharacters(in: .whitespaces))
         let matching = counts.keys.filter { key in
             guard !term.isEmpty else { return true }
-            if TableValueOrder.contains(TableValueOrder.folded(key.value ?? RowListSQL.emptyLabel), term) {
+            if TableValueOrder.contains(TableValueOrder.searchFolded(key.value ?? RowListSQL.emptyLabel), term) {
                 return true
             }
             guard column.type == .datetime, let label = key.value.flatMap(dayLabels.label(forDayKey:)) else {
                 return false
             }
-            return TableValueOrder.contains(TableValueOrder.folded(label), term)
+            return TableValueOrder.contains(TableValueOrder.searchFolded(label), term)
         }
         let ordered = TableValueOrder.sorted(matching.map(\.value), type: column.type)
         let shown = ordered.prefix(max(1, query.limit)).map { key in
@@ -183,6 +183,13 @@ enum TableValueOrder {
         text.unicodeScalars.map { scalar in
             (65 ... 90).contains(scalar.value) ? scalar.value + 32 : scalar.value
         }
+    }
+
+    /// The text as "Search values" compares it: Swift's `lowercased()` (Unicode, as FlowStore's `sereno_lower` and
+    /// the quick search), as scalars, so "é" finds "É" and "École". Only the search folds this way; the order above
+    /// keeps SQLite's ASCII-only `lower`.
+    static func searchFolded(_ text: String) -> [UInt32] {
+        text.lowercased().unicodeScalars.map(\.value)
     }
 
     static func contains(_ haystack: [UInt32], _ needle: [UInt32]) -> Bool {
