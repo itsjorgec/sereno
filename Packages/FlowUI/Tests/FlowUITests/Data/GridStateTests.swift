@@ -101,7 +101,7 @@ struct GridStateTests {
 
     @Test("operators per column type, with value counts")
     func operatorsPerType() {
-        #expect(RowFilter.Operator.operators(for: .boolean) == [.isTrue, .isFalse])
+        #expect(RowFilter.Operator.operators(for: .boolean) == [.isTrue, .isFalse, .isAnyOf, .isNoneOf])
         #expect(RowFilter.Operator.operators(for: .json) == [.keyExists])
         #expect(RowFilter.Operator.operators(for: .number).contains(.between))
         #expect(RowFilter.Operator.between.valueCount == 2)

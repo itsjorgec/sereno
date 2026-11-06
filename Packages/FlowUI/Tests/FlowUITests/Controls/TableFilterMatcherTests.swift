@@ -97,7 +97,8 @@ struct TableFilterMatcherTests {
         #expect(!match(.lt, "10", type: .number, cell))
         #expect(match(.le, "10", type: .number, cell))
         #expect(match(.eq, "1e1", type: .number, cell))
-        for op in RowFilter.Operator.operators(for: .number) {
+        // The list operators read `values`, not `value`; "is none of" keeps NULL (D-106, the parity tests).
+        for op in RowFilter.Operator.operators(for: .number) where !op.takesValueList {
             #expect(!match(op, "10", "20", type: .number, .none), "NULL \(op.label)")
         }
     }

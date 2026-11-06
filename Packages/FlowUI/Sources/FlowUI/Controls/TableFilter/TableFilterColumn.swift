@@ -47,6 +47,10 @@ enum TableFilterValue: Sendable, Hashable {
     /// A cell that lists several texts (a device's capabilities or readings): a positive operator matches when any
     /// one matches, a negative one ("is not", "is empty") when none does; an empty list is `none`.
     case texts([String])
+    /// A cell that lists several things, filtered two ways (D-106): the conditions ("contains 75%") read `texts`, as
+    /// written in the cell, and the value checklist ticks by `keys` (a device's Controls and Readings tick by
+    /// capability name). An empty `keys` is the "(Empty)" entry.
+    case list(texts: [String], keys: [String])
     case number(Double)
     case boolean(Bool)
     case date(Date)
@@ -59,6 +63,24 @@ enum TableFilterValue: Sendable, Hashable {
     /// `date`, or `none` for `nil`.
     static func date(_ value: Date?) -> TableFilterValue {
         value.map { .date($0) } ?? .none
+    }
+
+    /// The value's entries in a value checklist (`RowFilter.values` keys, `RowListSQL`): `nil` is "(Empty)" (NULL or
+    /// empty text); a number in its shortest form, a boolean `true` / `false`, a date its UTC day; a list cell one
+    /// entry per item key. A value of another kind than `type` reads as written.
+    func listKeys(type: ColumnType) -> [String?] {
+        func entries(_ items: [String]) -> [String?] {
+            items.isEmpty ? [nil] : items.map { $0.isEmpty ? nil : $0 }
+        }
+        return switch self {
+        case .none: [nil]
+        case let .text(text): entries([text])
+        case let .texts(texts): entries(texts)
+        case let .list(_, keys): entries(keys)
+        case let .number(number): [RowListSQL.numberKey(number)]
+        case let .boolean(flag): [flag ? "true" : "false"]
+        case let .date(date): [RowListSQL.dayKey(of: date)]
+        }
     }
 }
 

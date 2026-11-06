@@ -1,6 +1,9 @@
 // DataTableView — one table (DESIGN §10 "Table view"; mockup 04 `#dataTableView`): breadcrumb `Data › <table> ▾`
 // with row count/size/last write, the grid toolbar (Filter, quick search, Columns, Density, Query, Export), the query
 // bar in query mode, filter chips, the grid and the footer with range, filtered count, page size and paging.
+// The view hosts the grid's header menus (D-106, `tableHeaderMenuHost`): they draw above the grid and close on a
+// click anywhere over the table view. A chip on a column the grid shows reopens that column's header menu; a chip on
+// a hidden column opens the Filter editor.
 
 import FlowStore
 import SwiftUI
@@ -27,6 +30,10 @@ struct DataTableView: View {
             footer
         }
         .onAppear { searchText = model.grid.search }
+        .background { HeaderMenuKeyGuard(model: model) }
+        .tableHeaderMenuHost(model.headerMenus)
+        .onChange(of: model.isQueryMode) { model.headerMenus.dismiss() }
+        .onChange(of: model.openTable) { model.headerMenus.dismiss() }
     }
 
     // MARK: Breadcrumb
@@ -101,10 +108,10 @@ struct DataTableView: View {
             if !model.isQueryMode {
                 TableFilterButton(
                     columns: filterColumns, presentation: $filterPresentation,
-                    defaultColumn: model.columns.first { $0.isGenerated }?.name
-                ) { filter in
-                    Task { await model.applyFilter(filter) }
-                }
+                    defaultColumn: model.columns.first { $0.isGenerated }?.name,
+                    values: { [model] in await model.valueList($0) }, tableFilters: model.grid.filters,
+                    onApply: { filter in Task { await model.applyFilter(filter) } }
+                )
                 DataSearchField(
                     placeholder: "Search rows", text: $searchText,
                     onFocusChange: { model.isEditingText = $0 },
@@ -202,9 +209,15 @@ struct DataTableView: View {
                     return TableFilterChipLabel(column: caption.column, value: caption.value, isIdentifier: true)
                 }
                 // A grid column's chip names it as SQL does, in monospace, even one not listed (a hidden column).
-                return TableFilterChipLabel(column: filter.column, isIdentifier: true)
+                let type = model.columns.first { $0.name == filter.column }?.type
+                return TableFilterChipLabel(column: filter.column, isIdentifier: true, type: type)
             },
-            onEdit: { filterPresentation.edit($0) },
+            onEdit: { filter in
+                // The column's header menu when the grid shows the column, else the Filter editor.
+                if !model.headerMenus.requestOpen(filter.column) {
+                    filterPresentation.edit(filter)
+                }
+            },
             onRemove: { filter in Task { await model.removeFilter(filter.id) } },
             onClear: {
                 Task {
@@ -279,6 +292,21 @@ struct DataTableView: View {
             .disabled(!model.grid.canGoBack())
         SecondaryButton("Next") { Task { await model.setPage(model.grid.pageIndex + 1) } }
             .disabled(!model.grid.canGoForward(matching: matching))
+    }
+}
+
+/// While a header menu is open its fields have the keys: the grid's ↩ (open row), ⌫ (delete rows), ⌘C and ⌘A stand
+/// down as they do for any Data text field (`DataModel.isEditingText`). Its own view, so opening a menu redraws only
+/// this.
+private struct HeaderMenuKeyGuard: View {
+    let model: DataModel
+
+    var body: some View {
+        Color.clear
+            .onChange(of: model.headerMenus.openColumn != nil) { _, isOpen in
+                model.isEditingText = isOpen
+            }
+            .accessibilityHidden(true)
     }
 }
 

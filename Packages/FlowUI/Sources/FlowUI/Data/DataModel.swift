@@ -148,6 +148,10 @@ final class DataModel {
     @ObservationIgnored private var pageGeneration = 0
     /// The page read leaving query mode started (``setQueryMode(_:)``); tests await it.
     @ObservationIgnored private(set) var pendingPageReload: Task<Void, Never>?
+    /// The open header menu of the table view (D-106); the table view hosts it, the header buttons and chips use it.
+    @ObservationIgnored let headerMenus = TableHeaderMenuCenter()
+    /// Answers a header menu's value list instead of the store (tests); `nil` reads `tables`.
+    @ObservationIgnored var valueLoader: (@MainActor (TableValueQuery) async -> TableValueList)?
 
     enum Keys {
         static let history = "ui.data.queryHistory"
@@ -558,6 +562,59 @@ final class DataModel {
     private func fail(_ error: any Error, doing what: String) {
         Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
         errorMessage = "Could not \(what): \(error)"
+    }
+}
+
+// MARK: - Header menus (D-106)
+
+extension DataModel {
+    /// The value list a header menu (or the Filter editor's checklist) shows for a column of the open table: its
+    /// distinct values with row counts under the other filters and the quick search. A user table reads it from
+    /// FlowStore (`UserTables.distinctValues`); Device events through the read-only query path like its page. A
+    /// failure comes back as the list's message, never as a thrown error. No list in query mode.
+    func valueList(_ query: TableValueQuery) async -> TableValueList {
+        if let valueLoader {
+            return await valueLoader(query)
+        }
+        guard let tables, let openTable, !isQueryMode else { return .empty }
+        let request = DistinctValuesRequest(
+            query: RowQuery(filters: query.otherFilters, search: grid.search), valueSearch: query.search,
+            limit: query.limit, now: now()
+        )
+        do {
+            guard isBuiltIn else {
+                return try await TableValueList(tables.distinctValues(
+                    in: openTable, column: query.column, filters: request.query.filters, search: request.query.search,
+                    valueSearch: request.valueSearch, limit: request.limit, now: request.now
+                ))
+            }
+            let columns = BuiltInTable.columns(of: openTable)
+            let type = columns.first { $0.name == query.column }?.type ?? .text
+            let statement = try BuiltInTable.distinctSQL(
+                view: openTable, columns: columns, column: query.column, request: request
+            )
+            let result = try await tables.query(sql: statement.sql, arguments: statement.arguments, limit: query.limit)
+            return TableValueList(RowListSQL.values(from: result.rows, type: type))
+        } catch {
+            return .failed("Could not list the values: \(error)")
+        }
+    }
+
+    /// A header menu's Apply: `filters` replace every filter on `column`, and the page reads again.
+    func replaceFilters(on column: String, with filters: [RowFilter]) async {
+        let kept = Set(filters.map(\.id))
+        for filter in grid.filters where filter.column == column && !kept.contains(filter.id) {
+            filterCaptions[filter.id] = nil
+        }
+        grid.replaceFilters(on: column, with: filters)
+        await reloadPage()
+    }
+
+    /// A header menu's sort row: sort by `column` alone.
+    func sort(by column: String, ascending: Bool) async {
+        guard !isQueryMode else { return }
+        grid.setSort(column, ascending: ascending)
+        await reloadPage()
     }
 }
 

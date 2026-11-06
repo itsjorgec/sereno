@@ -4,6 +4,8 @@
 //
 // - `DataGridScrollX`: how far the grid is scrolled sideways. Read only by the frozen column's slots
 //   (`DataGridFrozenSlot`) and the empty-state line (`DataGridScrollFollower`).
+// - `DataGridHeaderHover`: the header cell under the pointer, one flag per column, read only by that column's menu
+//   button (D-106).
 // - `DataGridHover`: the row under the pointer, as one `DataGridHotFlag` per row (the device picker's pattern,
 //   `Controls/Fields/DevicePickerHighlight.swift`). A row reads its own flag, and only when it has a JSON cell (the
 //   hover shows that cell's Copy JSON), so a hover change touches at most the two rows it moves between.
@@ -69,6 +71,44 @@ final class DataGridHover {
         current = key
         if let key {
             flags[key]?.isHot = true
+        }
+    }
+}
+
+/// The header cell under the pointer (D-106: its menu button shows), one `DataGridHotFlag` per column, so a hover
+/// redraws the two header buttons it moves between and nothing else.
+@MainActor
+final class DataGridHeaderHover {
+    private(set) var current: String?
+    private var flags: [String: DataGridHotFlag] = [:]
+
+    func flag(_ column: String) -> DataGridHotFlag {
+        if let flag = flags[column] {
+            return flag
+        }
+        let flag = DataGridHotFlag()
+        flag.isHot = column == current
+        flags[column] = flag
+        return flag
+    }
+
+    /// The pointer entered (`inside`) or left the header cell of `column`.
+    func pointer(_ inside: Bool, over column: String) {
+        if inside {
+            set(column)
+        } else if current == column {
+            set(nil)
+        }
+    }
+
+    func set(_ column: String?) {
+        guard column != current else { return }
+        if let old = current {
+            flags[old]?.isHot = false
+        }
+        current = column
+        if let column {
+            flags[column]?.isHot = true
         }
     }
 }

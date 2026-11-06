@@ -252,6 +252,27 @@ public struct GridState: Sendable, Hashable {
         pageIndex = 0
     }
 
+    /// A header menu's Apply (D-106): every filter on `column` gives way to `replacements`, which take the place of
+    /// the first one removed (the end when there was none), so the chips keep their order.
+    public mutating func replaceFilters(on column: String, with replacements: [RowFilter]) {
+        let at = filters.firstIndex { $0.column == column }
+        filters.removeAll { $0.column == column }
+        filters.insert(contentsOf: replacements, at: min(at ?? filters.count, filters.count))
+        pageIndex = 0
+    }
+
+    /// A header menu's sort row: `column` alone, in that direction.
+    public mutating func setSort(_ column: String, ascending: Bool) {
+        sort = [RowSort(column: column, ascending: ascending)]
+        pageIndex = 0
+    }
+
+    /// The header menu's view of a column's sort: whether it is a key and which way.
+    func headerSort(for column: String) -> TableHeaderSort {
+        guard let key = sort.first(where: { $0.column == column }) else { return .none }
+        return key.ascending ? .ascending : .descending
+    }
+
     // MARK: Paging
 
     public var offset: Int {

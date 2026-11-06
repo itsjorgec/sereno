@@ -122,6 +122,40 @@
             #expect(reload.grids == 0 && reload.rows == 0, "an unchanged page inside the table view: \(reload)")
         }
 
+        @Test("hovering a header redraws no row and not the grid (D-106: only the header buttons)")
+        func headerHover() async throws {
+            let harness = try await harness()
+            defer { harness.close() }
+            let counts = await harness.count {
+                harness.headerHover.pointer(true, over: "room")
+                harness.headerHover.pointer(false, over: "room")
+                harness.headerHover.pointer(true, over: "capability")
+            }
+            #expect(counts.grids == 0 && counts.rows == 0 && counts.cells == 0, "\(counts)")
+            #expect(counts.headers == 0, "the header row itself is not rebuilt: \(counts)")
+        }
+
+        @Test("opening and closing a header menu redraws no row and not the grid (D-106)")
+        func openHeaderMenu() async throws {
+            let harness = try await harness(inTableView: true)
+            defer { harness.close() }
+            harness.model.valueLoader = { _ in
+                TableValueList(
+                    items: [TableValueItem(value: "Kitchen", count: 100), TableValueItem(value: "Hall", count: 100)],
+                    distinctCount: 2, isCapped: false, rowCount: 200
+                )
+            }
+            let center = harness.model.headerMenus
+            let opened = await harness.count {
+                #expect(center.requestOpen("room"), "the room header's button is on screen")
+            }
+            #expect(center.openColumn == "room", "the button answered the request")
+            #expect(opened.grids == 0 && opened.rows == 0 && opened.cells == 0, "\(opened)")
+            let closed = await harness.count { center.dismiss() }
+            #expect(center.openColumn == nil)
+            #expect(closed.grids == 0 && closed.rows == 0 && closed.cells == 0, "\(closed)")
+        }
+
         @Test("query mode draws its result rows and a selection change there redraws none")
         func queryMode() async throws {
             let harness = try await harness()

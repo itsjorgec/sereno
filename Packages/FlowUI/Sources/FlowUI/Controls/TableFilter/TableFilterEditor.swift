@@ -1,7 +1,9 @@
 // TableFilterEditor — the one Filter popover of the app (DESIGN §10, D-103; mockup 04 `.popover`): Column, an
 // operator chosen from the column's type, and a value (two for "between"). The Data table and every section table
 // open it from their Filter button and from a chip. One ⎋ closes it from a focused field (`.escapeAction`); ↩ in a
-// value field applies, as does the default-action Apply button.
+// value field applies, as does the default-action Apply button. "is any of" / "is none of" (D-106) show the header
+// menu's value checklist instead of a value field (`TableValueChecklist` over a plain `TableValueSelection`: the
+// ticks start empty), when the table gives a value source; without one they are not offered.
 
 import FlowStore
 import SwiftUI
@@ -12,23 +14,33 @@ struct TableFilterEditor: View {
     /// Section tables refuse a value their column cannot read (the message under the field, Apply off), since an
     /// in-memory filter has no query to fail; the Data table lets FlowStore report it.
     let refusesInvalidValues: Bool
+    let values: ((TableValueQuery) async -> TableValueList)?
+    let tableFilters: [RowFilter]
     var onApply: (RowFilter) -> Void
     @State private var draft: RowFilter
+    /// The checklist of a list operator; rebuilt when the column or the operator changes.
+    @State private var checklist: TableValueSelection
     @Environment(\.dismiss) private var dismiss
 
     /// - Parameter defaultColumn: the column a new filter starts on; the first column when `nil` or unknown.
     init(
         columns: [TableFilterColumn], filter: RowFilter?, defaultColumn: String? = nil,
-        refusesInvalidValues: Bool = false, onApply: @escaping (RowFilter) -> Void
+        refusesInvalidValues: Bool = false, values: ((TableValueQuery) async -> TableValueList)? = nil,
+        tableFilters: [RowFilter] = [], onApply: @escaping (RowFilter) -> Void
     ) {
         self.columns = columns
         self.refusesInvalidValues = refusesInvalidValues
+        self.values = values
+        self.tableFilters = tableFilters
         self.onApply = onApply
         let first = columns.first { $0.id == defaultColumn } ?? columns.first
-        _draft = State(initialValue: filter ?? RowFilter(
+        let draft = filter ?? RowFilter(
             column: first?.id ?? "id",
             op: RowFilter.Operator.operators(for: first?.type ?? .number)[0]
-        ))
+        )
+        _draft = State(initialValue: draft)
+        let type = columns.first { $0.id == draft.column }?.type ?? .text
+        _checklist = State(initialValue: TableValueSelection(type: type, ticked: draft.values))
     }
 
     private var column: TableFilterColumn? {
@@ -40,13 +52,33 @@ struct TableFilterEditor: View {
     }
 
     private var operators: [RowFilter.Operator] {
-        RowFilter.Operator.operators(for: type)
+        Self.operators(for: type, hasValueLists: values != nil)
     }
 
-    /// Why the draft cannot be applied, when this editor refuses invalid values.
+    /// The column type's operators; the list operators only when the table can list values.
+    nonisolated static func operators(for type: ColumnType, hasValueLists: Bool) -> [RowFilter.Operator] {
+        RowFilter.Operator.operators(for: type).filter { hasValueLists || !$0.takesValueList }
+    }
+
+    /// The filter Apply would add: a list operator carries the ticked values.
+    private var staged: RowFilter {
+        guard draft.op.takesValueList else { return draft }
+        var filter = draft
+        filter.value = ""
+        filter.secondValue = ""
+        if case let .anyOf(keys) = checklist.outcome {
+            filter.values = keys
+        }
+        return filter
+    }
+
+    /// Why the draft cannot be applied, when this editor refuses invalid values (a list must tick something).
     private var problem: String? {
+        if draft.op.takesValueList, checklist.isEmptyOutcome {
+            return ""
+        }
         guard refusesInvalidValues, let column else { return nil }
-        return TableFilterMatcher.problem(with: draft, column: column)
+        return TableFilterMatcher.problem(with: staged, column: column)
     }
 
     /// The message under the fields: only once something is typed, so an empty field is not an error yet.
@@ -67,6 +99,7 @@ struct TableFilterEditor: View {
                         if !operators.contains(draft.op) {
                             draft.op = operators[0]
                         }
+                        resetChecklist()
                     }),
                     items: columns.map { PopupItem($0.id, title: $0.menuTitle) },
                     accessibilityLabel: "Column"
@@ -83,13 +116,22 @@ struct TableFilterEditor: View {
                     accessibilityLabel: "Operator"
                 )
             }
+            if draft.op.takesValueList, values != nil {
+                TableValueChecklist(
+                    selection: checklist, columnTitle: column?.title ?? draft.column, listHeight:
+                    DesignTokens.Metrics.HeaderMenu.editorListHeight,
+                    onTerm: { checklist.setTerm($0) }, onToggle: { checklist.toggle($0) },
+                    onToggleAll: { checklist.toggleAll() }, onSubmit: apply, onEscape: { dismiss() }
+                )
+                .task(id: valueQuery) { await loadValues() }
+            }
             if draft.op.valueCount > 0 {
                 LabeledRow(type == .json ? "Key" : "Value") { valueField($draft.value) }
             }
             if draft.op.valueCount > 1 {
                 LabeledRow("And") { valueField($draft.secondValue) }
             }
-            if let shownProblem {
+            if let shownProblem, !shownProblem.isEmpty {
                 FieldMessageText(text: shownProblem)
             }
             HStack {
@@ -107,7 +149,29 @@ struct TableFilterEditor: View {
 
     private func apply() {
         guard problem == nil else { return }
-        onApply(draft)
+        onApply(staged)
+    }
+
+    private func resetChecklist() {
+        checklist = TableValueSelection(type: type, ticked: [])
+    }
+
+    private var valueQuery: TableValueQuery {
+        TableValueQuery(
+            column: draft.column, search: checklist.term,
+            otherFilters: tableFilters.filter { $0.column != draft.column }
+        )
+    }
+
+    private func loadValues() async {
+        guard let values else { return }
+        if !checklist.list.items.isEmpty || checklist.isSearching {
+            try? await Task.sleep(for: DesignTokens.Metrics.HeaderMenu.searchDebounce)
+        }
+        guard !Task.isCancelled else { return }
+        let list = await values(valueQuery)
+        guard !Task.isCancelled else { return }
+        checklist.setList(list)
     }
 
     private func valueField(_ text: Binding<String>) -> some View {

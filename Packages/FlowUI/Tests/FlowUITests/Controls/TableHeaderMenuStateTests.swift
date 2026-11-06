@@ -1,0 +1,291 @@
+// TableHeaderMenuStateTests — the header menu as staged before Apply (D-106): conditions per type, what Apply and
+// Clear set, the checklist's query, the keyboard, the sort wording, and where the menu opens.
+
+import CoreGraphics
+import FlowStore
+@testable import FlowUI
+import Foundation
+import Testing
+
+@Suite("Header menu state (D-106)")
+struct TableHeaderMenuStateTests {
+    private static let room = TableFilterColumn(id: "room", title: "room", type: .text, isIdentifier: true)
+    private static let value = TableFilterColumn(id: "value", title: "value", type: .number, isIdentifier: true)
+    private static let time = TableFilterColumn(id: "time", title: "time", type: .datetime, isIdentifier: true)
+    private static let data = TableFilterColumn(id: "data", title: "data", type: .json, isIdentifier: true)
+
+    private static let list = TableValueList(
+        items: [TableValueItem(value: "Den", count: 4), TableValueItem(value: "Kitchen", count: 7)],
+        distinctCount: 2, isCapped: false, rowCount: 11
+    )
+
+    private func state(
+        _ column: TableFilterColumn, filters: [RowFilter] = [], canSort: Bool = true
+    ) -> TableHeaderMenuState {
+        var state = TableHeaderMenuState(column: column, filters: filters, canSort: canSort)
+        state.selection.setList(Self.list)
+        return state
+    }
+
+    // MARK: Apply and Clear
+
+    @Test("Apply with nothing staged removes the column's filters; Clear removes them too")
+    func applyNothing() {
+        let old = RowFilter(column: "room", op: .contains, value: "it")
+        var menu = state(Self.room, filters: [old])
+        menu.condition.op = nil
+        #expect(menu.apply() == .apply([]))
+        #expect(!menu.ownFilters.isEmpty, "Clear is on while the column has filters")
+    }
+
+    @Test("Apply sets the condition, then the list, keeping the ids of the filters they replace")
+    func applyBoth() throws {
+        let condition = RowFilter(column: "room", op: .contains, value: "e")
+        let list = RowFilter(column: "room", op: .isAnyOf, values: ["Den"])
+        let other = RowFilter(column: "value", op: .gt, value: "3")
+        var menu = state(Self.room, filters: [other, condition, list])
+        guard case let .apply(filters) = menu.apply() else {
+            Issue.record("Apply is on")
+            return
+        }
+        try #require(filters.count == 2)
+        #expect(filters[0].id == condition.id && filters[0].op == .contains && filters[0].value == "e")
+        #expect(filters[1].id == list.id && filters[1].values == ["Den"])
+        menu.selection.toggle("Kitchen")
+        #expect(menu.appliedFilters.count == 1, "every value ticked: the list filter goes")
+    }
+
+    @Test("an all-unticked list turns Apply off; Clear stays available")
+    func applyOff() {
+        var menu = state(Self.room)
+        menu.selection.toggleAll()
+        #expect(!menu.canApply)
+        #expect(menu.apply() == .none)
+    }
+
+    @Test("the checklist's query: the other columns' filters plus the staged condition, never this column's own")
+    func valueQuery() {
+        let mine = RowFilter(column: "room", op: .isAnyOf, values: ["Den"])
+        let other = RowFilter(column: "value", op: .gt, value: "3")
+        var menu = state(Self.room, filters: [mine, other])
+        #expect(menu.valueQuery(tableFilters: [mine, other]).otherFilters == [other])
+        menu.condition.op = .startsWith
+        menu.condition.value = "K"
+        let query = menu.valueQuery(tableFilters: [mine, other])
+        #expect(query.otherFilters.count == 2)
+        #expect(query.otherFilters.last?.op == .startsWith && query.otherFilters.last?.column == "room")
+        menu.setTerm("ki")
+        #expect(menu.valueQuery(tableFilters: []).search == "ki")
+    }
+
+    // MARK: Conditions
+
+    @Test("text: None stages nothing, a value-less operator stages itself, a typed value keeps its spaces")
+    func textCondition() {
+        var menu = state(Self.room)
+        #expect(menu.condition.op == nil && menu.stagedCondition == nil)
+        menu.condition.op = .isEmpty
+        #expect(menu.stagedCondition?.op == .isEmpty)
+        menu.condition.op = .equals
+        #expect(menu.stagedCondition == nil, "an empty value is no condition")
+        menu.condition.value = " Den "
+        #expect(menu.stagedCondition?.value == " Den ")
+        #expect(TableHeaderCondition.operators(for: .text).contains(.contains))
+        #expect(!TableHeaderCondition.operators(for: .text).contains(.isAnyOf), "the checklist is the list")
+    }
+
+    @Test("numbers: ≥ by default, trimmed, between needs both ends, a non-number is a problem")
+    func numberCondition() {
+        var menu = state(Self.value)
+        #expect(menu.condition.op == .ge)
+        menu.condition.value = " 12 "
+        #expect(menu.stagedCondition?.value == "12")
+        menu.condition.op = .between
+        #expect(menu.stagedCondition == nil)
+        menu.condition.secondValue = "20"
+        #expect(menu.stagedCondition?.secondValue == "20")
+        menu.condition.value = "abc"
+        #expect(menu.problem == "“abc” is not a number.")
+        #expect(!menu.canApply)
+        #expect(menu.valueQuery(tableFilters: []).otherFilters.isEmpty, "a broken condition does not narrow the list")
+    }
+
+    @Test("dates: a quick range is a condition; a second press clears it; typing a date clears it")
+    func quickRanges() {
+        var menu = state(Self.time)
+        menu.pickRange(.today)
+        #expect(menu.stagedCondition?.op == .today)
+        menu.pickRange(.today)
+        #expect(menu.stagedCondition == nil)
+        menu.pickRange(.last30Days)
+        #expect(menu.stagedCondition?.op == .last30Days)
+        #expect(TableHeaderCondition.quickRanges.map(\.title) == [
+            "Today", "Last 24 hours", "Last 7 days", "Last 30 days",
+        ])
+    }
+
+    @Test("dates: From / To include whole days, and reopen as typed")
+    func fromTo() {
+        var menu = state(Self.time)
+        menu.condition.from = "2026-11-01"
+        menu.condition.to = "2026-11-06"
+        let between = menu.stagedCondition
+        #expect(between?.op == .between)
+        #expect(between?.value == "2026-11-01" && between?.secondValue == "2026-11-06T23:59:59.999Z")
+        menu.condition.to = ""
+        let after = menu.stagedCondition
+        #expect(after?.op == .after && after?.value == "2026-10-31T23:59:59.999Z")
+        menu.condition.from = ""
+        menu.condition.to = "2026-11-06"
+        let before = menu.stagedCondition
+        #expect(before?.op == .before && before?.value == "2026-11-07")
+        for filter in [between, after, before].compactMap(\.self) {
+            let reopened = TableHeaderCondition(type: .datetime, filter: filter)
+            #expect(reopened.filter(column: "time", type: .datetime, id: filter.id) == filter, "\(filter.op)")
+        }
+        let reopened = TableHeaderCondition(type: .datetime, filter: between)
+        #expect(reopened.from == "2026-11-01" && reopened.to == "2026-11-06")
+    }
+
+    @Test("dates: a malformed day or From after To is a problem")
+    func dateProblems() {
+        var menu = state(Self.time)
+        menu.condition.from = "11/06/2026"
+        #expect(menu.problem == "Enter dates as YYYY-MM-DD.")
+        menu.condition.from = "2026-11-07"
+        menu.condition.to = "2026-11-06"
+        #expect(menu.problem == "From is after To.")
+        menu.condition.to = "2026-11-07"
+        #expect(menu.problem == nil, "one day: From and To the same")
+    }
+
+    @Test("JSON: Has key only, no checklist, no sort rows in the keyboard order")
+    func json() {
+        var menu = TableHeaderMenuState(column: Self.data, filters: [], canSort: false)
+        #expect(!menu.hasChecklist)
+        menu.condition.value = "flow"
+        #expect(menu.apply() == .apply([RowFilter(
+            id: menu.stagedCondition?.id ?? UUID(), column: "data", op: .keyExists, value: "flow"
+        )]) || menu.appliedFilters.first?.op == .keyExists)
+        #expect(menu.items.isEmpty)
+    }
+
+    @Test("a query result's menu only sorts")
+    func sortOnly() {
+        let menu = TableHeaderMenuState(column: Self.room, filters: [], canSort: true, canFilter: false)
+        #expect(menu.items == [.sort(ascending: true), .sort(ascending: false)])
+        #expect(!menu.canApply)
+    }
+
+    // MARK: Keyboard
+
+    @Test("↓ starts on Select all, moves through values, stops at the ends; Space ticks; ↩ applies")
+    func keyboard() {
+        var menu = state(Self.room)
+        menu.move(1)
+        #expect(menu.highlight == .all)
+        menu.move(1)
+        #expect(menu.highlight == .value("Den"))
+        let ticked = menu.space()
+        #expect(ticked)
+        #expect(menu.selection.outcome == .noneOf(["Den"]))
+        menu.move(1)
+        menu.move(1)
+        #expect(menu.highlight == .value("Kitchen"), "the last row holds")
+        for _ in 0 ..< 6 {
+            menu.move(-1)
+        }
+        #expect(menu.highlight == .sort(ascending: true))
+        let typed = menu.space()
+        #expect(!typed, "Space on a sort row types a space")
+        let sorted = menu.submit()
+        #expect(sorted == .sort(ascending: true))
+        menu.setTerm("k")
+        #expect(menu.highlight == nil, "typing leaves the list")
+        let applied = menu.submit()
+        guard case .apply = applied else {
+            Issue.record("↩ in the search applies")
+            return
+        }
+    }
+
+    @Test("dates: the quick ranges are in the arrow order and ↩ presses one")
+    func dateKeys() {
+        var menu = state(Self.time)
+        #expect(menu.items.prefix(6) == [
+            .sort(ascending: true), .sort(ascending: false), .range(.today), .range(.last24Hours),
+            .range(.last7Days), .range(.last30Days),
+        ])
+        menu.move(-1)
+        #expect(menu.highlight == .all)
+        menu.move(-1)
+        let pressed = menu.submit()
+        #expect(pressed == .none)
+        #expect(menu.condition.range == .last30Days)
+    }
+
+    @Test("sort wording per type")
+    func sortWords() {
+        #expect(TableHeaderMenuState.sortTitle(ascending: true, type: .text) == "Sort A → Z")
+        #expect(TableHeaderMenuState.sortTitle(ascending: false, type: .text) == "Sort Z → A")
+        #expect(TableHeaderMenuState.sortTitle(ascending: true, type: .number) == "Sort smallest first")
+        #expect(TableHeaderMenuState.sortTitle(ascending: false, type: .datetime) == "Sort newest first")
+    }
+}
+
+@Suite("Header menu placement (D-106, the owner's correction 2)")
+struct TableHeaderMenuPlacementTests {
+    private let width = DesignTokens.Metrics.HeaderMenu.width
+
+    @Test("right-aligned to the button where there is room, flipped to the column's leading edge where not")
+    func alignment() {
+        #expect(TableHeaderMenuPlacement.alignment(
+            buttonMaxX: 700, columnMinX: 560, tableMinX: 250, menuWidth: width
+        ) == .trailing)
+        #expect(TableHeaderMenuPlacement.alignment(
+            buttonMaxX: 250 + width, columnMinX: 300, tableMinX: 250, menuWidth: width
+        ) == .trailing, "exactly at the table's edge still fits")
+        #expect(TableHeaderMenuPlacement.alignment(
+            buttonMaxX: 420, columnMinX: 300, tableMinX: 250, menuWidth: width
+        ) == .leading)
+    }
+
+    @Test("the menu's trailing edge is the button's, under the header cell; flipped, its leading edge is the column's")
+    func origin() {
+        let bounds = CGRect(x: 240, y: 0, width: 1200, height: 800)
+        let menu = CGSize(width: width, height: 400)
+        let trailing = TableHeaderMenuPlacement.origin(
+            button: CGRect(x: 682, y: 111, width: 18, height: 18), column: CGRect(
+                x: 560,
+                y: 100,
+                width: 148,
+                height: 40
+            ),
+            tableMinX: nil, menu: menu, bounds: bounds
+        )
+        #expect(trailing.x == 700 - width)
+        #expect(trailing.y == 140 + DesignTokens.Metrics.HeaderMenu.gap, "under the header cell, never over it")
+        let flipped = TableHeaderMenuPlacement.origin(
+            button: CGRect(x: 380, y: 111, width: 18, height: 18), column: CGRect(
+                x: 280,
+                y: 100,
+                width: 126,
+                height: 40
+            ),
+            tableMinX: 270, menu: menu, bounds: bounds
+        )
+        #expect(flipped.x == 280)
+    }
+
+    @Test("kept inside the window: never past either side, moved up only as far as the window allows")
+    func clamped() {
+        let bounds = CGRect(x: 0, y: 0, width: 400, height: 300)
+        let menu = CGSize(width: width, height: 400)
+        let point = TableHeaderMenuPlacement.origin(
+            button: CGRect(x: 380, y: 10, width: 18, height: 18), column: CGRect(x: 300, y: 0, width: 100, height: 40),
+            tableMinX: 200, menu: menu, bounds: bounds
+        )
+        #expect(point.x == 400 - width, "flipped, then pulled back inside the right edge")
+        #expect(point.y == 0)
+    }
+}

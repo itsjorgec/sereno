@@ -156,11 +156,33 @@ enum BuiltInTable {
         try Statement(sql: "SELECT COUNT(*) FROM \(view)") + whereSQL(query, columns: columns, now: now)
     }
 
+    /// The value list of `column` (D-106) under the request's filters and search: FlowStore's grouped list query
+    /// (`RowListSQL.distinctSQL`) over the view, run through query mode's read-only path like the page. The column
+    /// comes from the fixed column table, never from user text.
+    static func distinctSQL(
+        view: String, columns: [Column], column name: String, request: DistinctValuesRequest
+    ) throws -> Statement {
+        guard let column = columns.first(where: { $0.name == name }) else { throw RowQueryError.unknownColumn(name) }
+        let filter = try whereSQL(request.query, columns: columns, now: request.now)
+        let (sql, arguments) = RowListSQL.distinctSQL(
+            expression: column.expression, type: column.type, source: ("FROM \(view)" + filter.sql, filter.arguments),
+            valueSearch: request.valueSearch, limit: request.limit
+        )
+        return Statement(sql: sql, arguments: arguments)
+    }
+
     static func condition(_ filter: RowFilter, column: Column, now: Date) throws -> Statement {
         guard RowFilter.Operator.operators(for: column.type).contains(filter.op) else {
             throw RowQueryError.operatorNotAllowed(column: column.name, op: filter.op.label)
         }
         let expr = column.expression
+        if filter.op.takesValueList || filter.op == .today || filter.op == .last30Days {
+            // The one builder FlowStore uses for user tables too (D-106), so the two cannot drift.
+            let (sql, arguments) = try RowListSQL.condition(
+                filter, expression: expr, type: column.type, column: column.name, now: now
+            )
+            return Statement(sql: sql, arguments: arguments)
+        }
         switch column.type {
         case .text: return textCondition(filter, expr: expr)
         case .number: return try numberCondition(filter, expr: expr, column: column.name)

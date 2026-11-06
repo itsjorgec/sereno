@@ -18,6 +18,7 @@
 
         let model: DataModel
         let hover = DataGridHover()
+        let headerHover = DataGridHeaderHover()
         let scrollX = DataGridScrollX()
         let window: NSWindow
         let host: NSHostingView<AnyView>
@@ -56,7 +57,7 @@
             await model.reloadPage()
             host = NSHostingView(rootView: inTableView
                 ? AnyView(DataTableView(model: model))
-                : AnyView(DataGrid(model: model, scroll: scrollX, hover: hover)))
+                : AnyView(DataGrid(model: model, scroll: scrollX, hover: hover, headerHover: headerHover)))
             window = NSWindow(
                 contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
                 backing: .buffered, defer: false

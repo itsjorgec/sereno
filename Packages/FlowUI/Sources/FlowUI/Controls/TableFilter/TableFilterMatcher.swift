@@ -15,6 +15,11 @@
 //   cells and bounds compare at the store's millisecond precision (`StoreTimestamp.normalized`); `before` / `after`
 //   are strict, `between` inclusive in either order; "last 24 h" / "last 7 d" are `>= now - span` with no upper
 //   bound, so a future date matches, as in SQL.
+// - "is any of" / "is none of" (D-106) read `RowFilter.values` as keys (`TableFilterValue.listKeys`): text exactly,
+//   numbers as numbers (`12.0` is `12`), booleans `true` / `false`, dates by UTC day; `nil` ("(Empty)") is NULL or "".
+//   "is none of" keeps an empty cell unless "(Empty)" is listed (`RowListSQL.condition`). A list cell matches "any
+//   of" when one item does, "none of" when none does; a cell with no items is empty.
+// - "today" is the UTC day of `now` (`[midnight, midnight + 1 d)`), "last 30 days" `>= now - 30 d`.
 // - a filter whose value cannot be read, on an unknown column or with an operator its type does not offer, matches
 //   nothing (SQL refuses the query instead; a section table has no query to refuse). The editor refuses such a
 //   value before it becomes a filter (`problem(with:column:)`).
@@ -26,6 +31,9 @@ enum TableFilterMatcher {
     /// Whether `value` (one row's value for the filter's column, of type `type`) satisfies `filter` at `now`.
     static func matches(_ filter: RowFilter, type: ColumnType, value: TableFilterValue, now: Date) -> Bool {
         guard RowFilter.Operator.operators(for: type).contains(filter.op) else { return false }
+        if filter.op.takesValueList {
+            return list(filter, type: type, value: value)
+        }
         switch type {
         case .text: return text(filter, value)
         case .number: return number(filter, value)
@@ -59,6 +67,9 @@ enum TableFilterMatcher {
     /// Why the editor cannot apply `filter` on `column`, in FlowStore's words ("“abc” is not a number (filter on
     /// Rows)."), or `nil` when it can. Text and boolean filters always can.
     static func problem(with filter: RowFilter, column: TableFilterColumn) -> String? {
+        if filter.op.takesValueList {
+            return listProblem(filter, column: column)
+        }
         let values = [filter.value, filter.secondValue].prefix(filter.op.valueCount)
         for value in values {
             switch column.type {
@@ -87,12 +98,52 @@ enum TableFilterMatcher {
         TypeInference.timestamp(from: text).flatMap(StoreTimestamp.date(from:))
     }
 
+    // MARK: Value lists
+
+    /// Why a list filter cannot run, as FlowStore words it, or `nil`.
+    private static func listProblem(_ filter: RowFilter, column: TableFilterColumn) -> String? {
+        guard filter.values.count <= RowListSQL.maxValues else {
+            return RowQueryError.tooManyValues(
+                column: column.title, count: filter.values.count, limit: RowListSQL.maxValues
+            ).description
+        }
+        for key in filter.values.compactMap(\.self) {
+            switch column.type {
+            case .boolean where key != "true" && key != "false":
+                return RowQueryError.invalidValue(column: column.title, value: key, expected: "true or false")
+                    .description
+            case .datetime where !RowListSQL.isDayKey(key):
+                return RowQueryError.invalidValue(column: column.title, value: key, expected: "a day (2026-09-30)")
+                    .description
+            default: continue
+            }
+        }
+        return nil
+    }
+
+    private static func list(_ filter: RowFilter, type: ColumnType, value: TableFilterValue) -> Bool {
+        let column = TableFilterColumn(id: filter.column, title: filter.column, type: type)
+        guard listProblem(filter, column: column) == nil else { return false }
+        let hasEmpty = filter.values.contains { $0 == nil || $0 == "" }
+        let listed = filter.values.compactMap(\.self).filter { !$0.isEmpty }
+        let numbers = type == .number ? Set(listed.compactMap(number)) : []
+        let hit = value.listKeys(type: type).contains { key in
+            guard let key else { return hasEmpty }
+            if type == .number, let cell = Double(key) {
+                return numbers.contains(cell)
+            }
+            return listed.contains { same($0, key) }
+        }
+        return filter.op == .isAnyOf ? hit : !hit
+    }
+
     // MARK: Text
 
     private static func text(_ filter: RowFilter, _ value: TableFilterValue) -> Bool {
         let cells: [String] = switch value {
         case let .text(text): [text]
         case let .texts(texts): texts
+        case let .list(texts, _): texts
         default: []
         }
         switch filter.op {
@@ -168,9 +219,12 @@ enum TableFilterMatcher {
         guard case let .date(raw) = value else { return false }
         let cell = StoreTimestamp.normalized(raw)
         switch filter.op {
-        case .last24Hours, .last7Days:
-            let span: TimeInterval = filter.op == .last24Hours ? 86400 : 7 * 86400
-            return cell >= StoreTimestamp.normalized(now.addingTimeInterval(-span))
+        case .last24Hours, .last7Days, .last30Days:
+            let days: TimeInterval = filter.op == .last24Hours ? 1 : (filter.op == .last7Days ? 7 : 30)
+            return cell >= StoreTimestamp.normalized(now.addingTimeInterval(-days * 86400))
+        case .today:
+            let start = RowListSQL.utcDayStart(of: now)
+            return cell >= start && cell < start.addingTimeInterval(86400)
         case .between:
             guard let first = date(filter.value), let second = date(filter.secondValue) else { return false }
             return min(first, second) ... max(first, second) ~= cell
