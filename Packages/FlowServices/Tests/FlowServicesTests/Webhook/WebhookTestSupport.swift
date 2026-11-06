@@ -93,6 +93,7 @@ enum WebhookClient {
         var request = try URLRequest(url: #require(URL(string: "http://127.0.0.1:\(port)\(path)")))
         request.httpMethod = method
         request.httpBody = body
+        request.timeoutInterval = Double(testWaitLimit.components.seconds) // fail instead of waiting 60 s
         for (name, value) in headers {
             request.setValue(value, forHTTPHeaderField: name)
         }
@@ -101,8 +102,15 @@ enum WebhookClient {
         return HTTPResult(status: http.statusCode, response: http, body: data)
     }
 
-    /// Opens a raw TCP connection, sends `bytes` (if any) and reads until the server closes it.
-    static func raw(port: UInt16, send bytes: Data?) async throws -> Data {
+    /// Opens a raw TCP connection, sends `bytes` (if any) and reads until the server closes it; after `timeout`
+    /// it records an issue and closes the connection itself, so a server that never closes fails the test. The
+    /// default is twice `testWaitLimit` so a test's own clock wait gives up (and reports the sleepers) first.
+    static func raw(
+        port: UInt16,
+        send bytes: Data?,
+        timeout: Duration = testWaitLimit * 2,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws -> Data {
         let connection = try NWConnection(
             host: "127.0.0.1",
             port: #require(NWEndpoint.Port(rawValue: port)),
@@ -110,6 +118,16 @@ enum WebhookClient {
         )
         connection.start(queue: DispatchQueue(label: "webhook-test-client"))
         defer { connection.cancel() }
+        let watchdog = Task {
+            do {
+                try await Task.sleep(for: timeout)
+            } catch {
+                return false
+            }
+            connection.cancel()
+            return true
+        }
+        defer { watchdog.cancel() }
         if let bytes {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 connection.send(content: bytes, completion: .contentProcessed { _ in continuation.resume() })
@@ -118,6 +136,14 @@ enum WebhookClient {
         var received = Data()
         while case let .data(chunk) = await connection.receiveChunk() {
             received.append(chunk)
+        }
+        watchdog.cancel()
+        if await watchdog.value {
+            let what = "the server to close the raw connection"
+            Issue.record(
+                "Gave up after \(timeout) waiting for \(what); received \(received.count) bytes",
+                sourceLocation: sourceLocation
+            )
         }
         return received
     }

@@ -118,7 +118,7 @@ struct DeviceEventRecorderTests {
         await harness.recorder.start()
         await harness.setTemperature(21, from: 20)
         try await harness.waitForStats("one buffered row") { $0.buffered == 1 }
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(1))
+        await waitForSleeper(on: harness.clock, deadline: Fix.t0.addingTimeInterval(1))
         await harness.clock.advance(by: 1)
         try await harness.waitForStats("one written") { $0.written == 1 }
         #expect(try await harness.entries().count == 1)
@@ -133,14 +133,14 @@ struct DeviceEventRecorderTests {
             await harness.setTemperature(Double(step), from: Double(step) - 1)
         }
         try await harness.waitForStats("three buffered") { $0.buffered == 3 }
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(1))
+        await waitForSleeper(on: harness.clock, deadline: Fix.t0.addingTimeInterval(1))
         await harness.clock.advance(by: 1)
         try await harness.waitForStats("three dropped") { $0.dropped == 3 }
 
         await harness.setTemperature(30, from: 2)
         await harness.setTemperature(31, from: 30)
         try await harness.waitForStats("two buffered") { $0.buffered == 2 }
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(2))
+        await waitForSleeper(on: harness.clock, deadline: Fix.t0.addingTimeInterval(2))
         await harness.clock.advance(by: 1)
         try await harness.waitForStats("two written") { $0.written == 2 }
 

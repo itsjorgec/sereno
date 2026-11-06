@@ -41,7 +41,7 @@ struct AppRuntimeTests {
         let flow = try await harness.save(Harness.flow("early", trigger: .deviceEvent, Harness.deviceTrigger()))
         #expect(await harness.runtime.status.registeredTriggers == ["device_event": 1])
 
-        await clock.waitForSleeper(deadline: RuntimeHarness.t0.addingTimeInterval(8))
+        await waitForSleeper(on: clock, deadline: RuntimeHarness.t0.addingTimeInterval(8))
         await clock.advance(by: 8)
         try await harness.waitUntil("slow backend connected") {
             await harness.runtime.status.backendStates["slow"] == .connected
@@ -96,7 +96,7 @@ struct AppRuntimeTests {
             ["mode": "interval", "expression": "1m"]
         ))
         #expect(await harness.runtime.status.registeredTriggers == ["schedule": 1])
-        await harness.clock.waitForSleeper(deadline: Harness.t0.addingTimeInterval(60))
+        await waitForSleeper(on: harness.clock, deadline: Harness.t0.addingTimeInterval(60))
         await harness.clock.advance(by: 60)
         let run = try await harness.finishedRun(of: flow.id)
         #expect(run.status == .succeeded)
