@@ -23,7 +23,8 @@ enum DataMetrics {
 
     /// The narrowest and widest a column can be dragged.
     static let columnWidthRange: ClosedRange<CGFloat> = 48 ... 900
-    /// `table.dgrid th { height: 26px }`.
+    /// `table.dgrid th { height: 26px }`: the CSV import previews and the older hand-made lists. The Data grid and
+    /// the table panel use `DesignTokens.Metrics.TableLook.headerHeight` (D-102).
     static let headerHeight: CGFloat = 26
     /// `.jpre { max-height: 200px }`: an expanded JSON cell scrolls past this.
     static let expandedJSONMaxHeight: CGFloat = 200
@@ -33,6 +34,8 @@ enum DataMetrics {
     static let searchWidth: CGFloat = 200
     /// Monospace size for ids, timestamps and JSON in the grid (`td.mono { font-size: 11px }`).
     static let monoSize: CGFloat = 11
+    /// Monospace size for a JSON cell in the grid: 12 pt mono reads at the size of 13 pt body text (D-102).
+    static let cellMonoSize: CGFloat = 12
     /// How many rows the import preview shows.
     static let importPreviewRows = 20
     /// The sort-order badge and type tag size (`.th-ord`, `.th-type { font-size: 9px }`).
@@ -51,7 +54,16 @@ public enum DataDensity: String, CaseIterable, Sendable, Hashable {
         }
     }
 
-    /// Vertical cell padding (`td { padding: 3px }`, `.is-comfortable td { padding: 7px }`).
+    /// A grid row's height: the system table's row (D-102), and one `sp2` more for Comfortable.
+    var rowHeight: CGFloat {
+        switch self {
+        case .compact: DesignTokens.Metrics.TableLook.rowHeight
+        case .comfortable: DesignTokens.Metrics.TableLook.rowHeight + DesignTokens.Spacing.sp2
+        }
+    }
+
+    /// Vertical cell padding (`td { padding: 3px }`, `.is-comfortable td { padding: 7px }`), for the CSV import
+    /// previews; the grid's rows use `rowHeight`.
     var verticalPadding: CGFloat {
         switch self {
         case .compact: 3
@@ -81,9 +93,15 @@ public struct GridColumn: Sendable, Hashable, Identifiable {
         self.init(name: info.name, type: info.type, isGenerated: info.isGenerated)
     }
 
-    /// DESIGN §10: monospace for id, timestamps and JSON.
+    /// Monospace for JSON only (D-102): ids, numbers and timestamps use the body font with tabular digits, as the
+    /// system table draws text.
     public var isMonospaced: Bool {
-        name == "id" || type == .datetime || type == .json
+        type == .json
+    }
+
+    /// Tabular digits for ids, numbers and timestamps, so a column of them lines up.
+    public var usesTabularDigits: Bool {
+        name == "id" || type == .number || type == .datetime
     }
 
     /// Numbers align right with tabular digits (`td.num`).
