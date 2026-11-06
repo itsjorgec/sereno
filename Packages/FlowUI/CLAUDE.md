@@ -97,12 +97,13 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   `currentPlace` and `restore(_:)`; anything that sets a place across two turns records a stray entry, which is why
   the Data section takes a request with the synchronous `DataModel.begin(_:)`. `AppModel.devicesModel` and
   `dataModel` live for the window (sections keep their place) but are started and stopped per visit
-  (`DevicesView` / `DataView` `onAppear`/`task` and `onDisappear`), so `start()` must be safe after `stop()`;
+  (`DevicesView` / `DataView` `.task` and `.onDisappear`), so `start()` must be safe after `stop()`;
   `isNavigationBlocked` lists what stands the arrows down (the ⌘K palette and help sheet, the HomeKit sheet,
   `pendingImport` and the import picker and export, and per section the Devices add-device / Flow draft / exclusion
   prompt, the Data sheet / import / export, the Dashboards sheet and panel editor), and a new sheet must be added
   there;
-  `CredentialsModel.isPresentingSheet` exists but the list does not read it yet. ⌘[ / ⌘] are menu items (`MenuCommand.back` / `.forward`).
+  `CredentialsModel.isPresentingSheet` exists but the list does not read it yet. ⌘[ / ⌘] are menu items
+  (`MenuCommand.back` / `.forward`).
 - The open device page and Devices follow `runtime.deviceLogFlushes()` (`DevicesModel.flushTask`, started in
   `start()`, cancelled in `stop()`) and re-read the log after each flush; do not add a second timer for it.
 - `Metrics.detailPanelWidth` is no longer the device panel (there is none); popovers still use it as a width (the
