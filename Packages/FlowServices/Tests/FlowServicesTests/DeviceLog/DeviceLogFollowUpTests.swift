@@ -30,7 +30,7 @@ struct DeviceLogFollowUpTests {
         let at = Fix.t0.addingTimeInterval(5)
         await harness.backend.simulate(.reachabilityChanged(device: Fix.lampID, reachable: false, at: at))
         try await harness.waitForStats("the reachability row") { $0.buffered == 1 }
-        await harness.clock.waitForSleeper(deadline: Fix.t0.addingTimeInterval(1))
+        await waitForSleeper(on: harness.clock, deadline: Fix.t0.addingTimeInterval(1))
         await harness.clock.advance(by: 1)
         try await harness.waitForStats("written") { $0.written == 1 }
 

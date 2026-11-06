@@ -67,7 +67,7 @@ struct URLSessionTransportTests {
         let hanging = Task { try await transport.perform(server.request("/hang"), options: options) }
         try await Task.sleep(for: .milliseconds(50))
         hanging.cancel()
-        await #expect(throws: CancellationError.self) { try await hanging.value }
+        await #expect(throws: CancellationError.self) { try await value(of: hanging, "the cancelled /hang request") }
 
         try await executorEndToEnd(transport, server)
         try await refused(transport)

@@ -149,21 +149,22 @@ actor Gate {
     }
 }
 
-/// An ordered log of labels with a way to wait for a count.
+/// An ordered log of labels with a way to wait for a count (bounded by `testWaitLimit`).
 actor Probe {
     private(set) var events: [String] = []
-    private var waiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
     func record(_ label: String) {
         events.append(label)
-        let ready = waiters.filter { events.count >= $0.count }
-        waiters.removeAll { events.count >= $0.count }
-        ready.forEach { $0.continuation.resume() }
     }
 
-    func waitFor(count: Int) async {
-        guard events.count < count else { return }
-        await withCheckedContinuation { waiters.append((count, $0)) }
+    @discardableResult
+    func waitFor(count: Int, sourceLocation: SourceLocation = #_sourceLocation) async -> Bool {
+        await waitUntil(
+            "\(count) probe event(s)",
+            sourceLocation: sourceLocation,
+            describe: { "events so far: \(self.events)" },
+            { self.events.count >= count }
+        )
     }
 
     var started: [String] {

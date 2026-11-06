@@ -162,7 +162,7 @@ struct WebhookServerTests {
             "respond_with": "wait for flow result",
         ]) else { return }
         async let result = WebhookClient.send(port: port, path: "/hooks/deploy?secret=s3cret")
-        await harness.clock.waitForSleeper(deadline: WebhookHarness.epoch.addingTimeInterval(30))
+        await waitForSleeper(on: harness.clock, deadline: WebhookHarness.epoch.addingTimeInterval(30))
         await harness.clock.advance(by: 30)
         let response = try await result
         #expect(response.status == 504)

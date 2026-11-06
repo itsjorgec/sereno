@@ -97,7 +97,7 @@ struct WebhookConnectionTests {
         let harness = WebhookHarness()
         guard let port = try await harness.start() else { return }
         async let reply = WebhookClient.raw(port: port, send: nil)
-        await harness.clock.waitForSleeper(deadline: WebhookHarness.epoch.addingTimeInterval(10))
+        await waitForSleeper(on: harness.clock, deadline: WebhookHarness.epoch.addingTimeInterval(10))
         await harness.clock.advance(by: 10)
         #expect(try await reply.isEmpty)
         #expect(await harness.recorder.fires.isEmpty)
@@ -109,7 +109,7 @@ struct WebhookConnectionTests {
         let harness = WebhookHarness()
         guard let port = try await harness.start() else { return }
         async let idle = WebhookClient.raw(port: port, send: Data("POST /hooks/deploy HTTP/1.1\r\n".utf8))
-        await harness.clock.waitForSleeper(deadline: WebhookHarness.epoch.addingTimeInterval(10))
+        await waitForSleeper(on: harness.clock, deadline: WebhookHarness.epoch.addingTimeInterval(10))
         await harness.server.stop()
         #expect(try await idle.isEmpty)
         #expect(await harness.server.state == .stopped)

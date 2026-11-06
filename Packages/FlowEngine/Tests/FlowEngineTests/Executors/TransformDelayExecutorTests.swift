@@ -72,10 +72,10 @@ struct DelayExecutorTests {
         )) }
         let deadline = RunnerHarness.t0.addingTimeInterval(seconds)
         if seconds > 0 {
-            await clock.waitForSleeper(deadline: deadline)
+            await waitForSleeper(on: clock, deadline: deadline)
             await clock.advance(to: deadline)
         }
-        return try await task.value.output
+        return try await value(of: task, "the delay to resume").output
     }
 
     @Test("A literal duration sleeps on the clock and reports delayed_ms and resumed_at")
@@ -126,8 +126,8 @@ struct DelayExecutorTests {
             try await DelayExecutor(clock: clock).execute(ExecutorInput.make(.delay, [:]))
         }
         let task = Task { try await DelayExecutor(clock: clock).execute(ExecutorInput.make(.delay, ["duration": 10])) }
-        await clock.waitForSleeper(deadline: RunnerHarness.t0 + 10)
+        await waitForSleeper(on: clock, deadline: RunnerHarness.t0 + 10)
         task.cancel()
-        await #expect(throws: CancellationError.self) { try await task.value }
+        await #expect(throws: CancellationError.self) { try await value(of: task, "the cancelled delay") }
     }
 }

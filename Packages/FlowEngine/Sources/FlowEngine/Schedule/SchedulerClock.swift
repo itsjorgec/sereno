@@ -49,12 +49,12 @@ public actor ManualClock: SchedulerClock {
 
     private struct Waiter {
         let deadline: Date?
-        let continuation: CheckedContinuation<Void, Never>
+        let continuation: CheckedContinuation<Bool, Never>
     }
 
     public private(set) var now: Date
     private var sleepers: [Int: Sleeper] = [:]
-    private var waiters: [Waiter] = []
+    private var waiters: [Int: Waiter] = [:]
     private var nextID = 0
 
     public init(now: Date) {
@@ -102,13 +102,25 @@ public actor ManualClock: SchedulerClock {
         advance(to: now.addingTimeInterval(interval))
     }
 
-    /// Returns once some task is asleep on this clock — with exactly `deadline` when one is given.
-    public func waitForSleeper(deadline: Date? = nil) async {
+    /// Returns `true` once some task is asleep on this clock — with exactly `deadline` when one is given — or
+    /// `false` as soon as the waiting task is cancelled, so a test whose sleeper never comes can still end.
+    @discardableResult
+    public func waitForSleeper(deadline: Date? = nil) async -> Bool {
         if hasSleeper(deadline) {
-            return
+            return true
         }
-        await withCheckedContinuation { continuation in
-            waiters.append(Waiter(deadline: deadline, continuation: continuation))
+        let id = nextID
+        nextID += 1
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+                if Task.isCancelled {
+                    continuation.resume(returning: false)
+                    return
+                }
+                waiters[id] = Waiter(deadline: deadline, continuation: continuation)
+            }
+        } onCancel: {
+            Task { await self.cancelWaiter(id) }
         }
     }
 
@@ -118,15 +130,14 @@ public actor ManualClock: SchedulerClock {
     }
 
     private func resumeWaiters() {
-        var pending: [Waiter] = []
-        for waiter in waiters {
-            if hasSleeper(waiter.deadline) {
-                waiter.continuation.resume()
-            } else {
-                pending.append(waiter)
-            }
+        for (id, waiter) in waiters where hasSleeper(waiter.deadline) {
+            waiters[id] = nil
+            waiter.continuation.resume(returning: true)
         }
-        waiters = pending
+    }
+
+    private func cancelWaiter(_ id: Int) {
+        waiters.removeValue(forKey: id)?.continuation.resume(returning: false)
     }
 
     private func cancelSleeper(_ id: Int) {

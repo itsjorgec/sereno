@@ -136,7 +136,7 @@ struct SendToFlowExecutorTests {
         let parent = Build.chain("caller", [Build.sendToFlow("call", target: "slow", timeout: 5)])
         let id = try await harness.start(parent)
         await probe.waitFor(count: 1)
-        await harness.clock.waitForSleeper(deadline: harness.at(5))
+        await waitForSleeper(on: harness.clock, deadline: harness.at(5))
         await harness.clock.advance(by: 5)
         let outcome = try #require(await harness.coordinator.completion(of: id))
         #expect(outcome.run.error?.code == "timeout")

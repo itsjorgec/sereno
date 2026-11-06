@@ -49,7 +49,7 @@ struct SchedulerTests {
         }
 
         func idle(until text: String) async {
-            await clock.waitForSleeper(deadline: Fix.date(text))
+            await waitForSleeper(on: clock, deadline: Fix.date(text))
         }
 
         var fires: [ScheduleFire] {
@@ -301,7 +301,7 @@ struct SchedulerTests {
     func registerWhileRunning() async throws {
         let harness = Harness(now: "2026-09-30T06:00:00-05:00")
         await harness.scheduler.start()
-        await harness.clock.waitForSleeper(deadline: .distantFuture)
+        await waitForSleeper(on: harness.clock, deadline: .distantFuture)
         try await harness.register(Self.daily("07:00"))
         await harness.idle(until: "2026-09-30T07:00:00-05:00")
         await harness.advance(to: "2026-09-30T07:00:00-05:00")
@@ -324,7 +324,7 @@ struct SchedulerTests {
         await harness.scheduler.start()
         await harness.idle(until: "2026-09-30T07:00:00-05:00")
         await harness.scheduler.unregister(actionID: id)
-        await harness.clock.waitForSleeper(deadline: .distantFuture)
+        await waitForSleeper(on: harness.clock, deadline: .distantFuture)
         await harness.advance(to: "2026-09-30T07:00:00-05:00")
         #expect(await harness.scheduler.nextOccurrence(for: id) == nil)
         #expect(await harness.fires.isEmpty)
@@ -358,9 +358,11 @@ struct SchedulerTests {
         await harness.scheduler.start() // idempotent
         await harness.idle(until: "2026-09-30T07:00:00-05:00")
         await harness.scheduler.stop()
-        while await !harness.clock.sleeperDeadlines.isEmpty {
-            await Task.yield()
-        }
+        await waitUntil(
+            "no sleeper left after stop()",
+            describe: { await "sleepers: \(harness.clock.sleeperDeadlines)" },
+            { await harness.clock.sleeperDeadlines.isEmpty }
+        )
         await harness.advance(to: "2026-09-30T07:30:00-05:00")
         #expect(await harness.fires.isEmpty)
         await harness.scheduler.start()
@@ -388,26 +390,21 @@ struct SchedulerTests {
     }
 }
 
-/// Collects fires from a ``Scheduler`` handler and lets a test wait for a count.
+/// Collects fires from a ``Scheduler`` handler and lets a test wait for a count (bounded by `testWaitLimit`).
 actor FireRecorder {
     private(set) var fires: [ScheduleFire] = []
-    private var waiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
     func record(_ fire: ScheduleFire) {
         fires.append(fire)
-        let ready = waiters.filter { $0.count <= fires.count }
-        waiters.removeAll { $0.count <= fires.count }
-        for waiter in ready {
-            waiter.continuation.resume()
-        }
     }
 
-    func waitFor(count: Int) async {
-        if fires.count >= count {
-            return
-        }
-        await withCheckedContinuation { continuation in
-            waiters.append((count, continuation))
-        }
+    @discardableResult
+    func waitFor(count: Int, sourceLocation: SourceLocation = #_sourceLocation) async -> Bool {
+        await waitUntil(
+            "\(count) schedule fire(s)",
+            sourceLocation: sourceLocation,
+            describe: { "fires so far: \(self.fires.map(\.slug.rawValue))" },
+            { self.fires.count >= count }
+        )
     }
 }
