@@ -6,7 +6,7 @@ import DeviceKit
 import SwiftUI
 
 /// One checklist row of the picker: a capability slug, its label (HomeKit's name when known, D-71) and, beside a
-/// HomeKit name, the short type ("Apple characteristic 0D").
+/// HomeKit name, the short type ("Characteristic 0000000D").
 struct ExclusionPickerRow: Sendable, Hashable, Identifiable {
     let slug: String
     let label: String

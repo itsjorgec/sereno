@@ -20,6 +20,9 @@ once it has a first release.
 
 ### Changed — 2026-11-05
 
+- Settings › Advanced uses the word "Other" for characteristics with no standard capability (D-83, D-89): an unnamed one
+  reads "Characteristic 1B1515F2" (first 8 characters of its id), replacing "Vendor characteristic …" and "Apple
+  characteristic …"; the hint under Excluded capabilities says "Other characteristics".
 - Device nodes on the canvas read as a sentence with the device's name, the capability's name and the formatted
   value ("Dining Lights · Brightness → 40%"); they follow renames and never show a device identifier (D-93).
 - The Runs & events drawer shows only in Flows; the sidebar "Runs" row switches to Flows first, and the selected run

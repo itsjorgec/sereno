@@ -49,7 +49,7 @@ struct AdvancedPane: View {
                 SettingsNote(
                     text: "Events from these capabilities are never recorded. "
                         + "Useful for chatty meters such as power state. "
-                        + "Vendor characteristics appear in Add exclusion… once a device reports them."
+                        + "Other characteristics appear in Add exclusion… once a device reports them."
                 )
             }
             SettingsGroup(title: "Engine") {
