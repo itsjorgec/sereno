@@ -1,8 +1,9 @@
 // DeviceConditionField — the controls of the Device Event trigger's "Fires when" group (D-92,
 // `mockups/06-flow-device-config.html` `condition`): segments for on/off and two named states, a popup with "how
-// often" beside each number choice otherwise, and the two number fields of "is between". The choices, the value
-// input and the edits come from `DeviceConditionForm`; a trigger's value is never a template (mockup `condMap`
-// note), so there is no `{{ }}` button here.
+// often" beside each number choice otherwise, the two number fields of "is between", and the Threshold or Value
+// number field with the `{{ }}` button of "Set to" (D-91), which swaps it for a template field and back (owner,
+// 2026-11-05, replacing the mockup `condMap` note that a trigger's value is never a template). The choices, the
+// value input, the edits and the swap rules come from `DeviceConditionForm`.
 
 import FlowEngine
 import SwiftUI
@@ -76,11 +77,55 @@ struct NumberPairControl: View {
     }
 }
 
+/// Threshold or Value: a number field with the capability's unit, or, while `showsTemplate`, the template field
+/// with what it must produce under it; the `{{ }}` button at the end of the row swaps them (``TemplateToggleButton``,
+/// as on "Set to"). The row owns the swap (``DeviceConditionForm/leavingTemplate(current:remembered:)``) because
+/// the template field takes the stacked label (D-48).
+struct ThresholdValueField<TemplateContent: View>: View {
+    let label: String
+    let form: DeviceConditionForm
+    let showsTemplate: Bool
+    @Binding var number: Double?
+    var placeholder = ""
+    let toggle: () -> Void
+    @ViewBuilder var template: () -> TemplateContent
+
+    var body: some View {
+        if showsTemplate {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                HStack(alignment: .top, spacing: DesignTokens.Spacing.sp2) {
+                    template()
+                    TemplateToggleButton(isOn: true, action: toggle)
+                }
+                Text(form.templateLine)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                NumberFieldControl(
+                    label, value: $number, unit: form.kind.unit, placeholder: placeholder, range: form.kind.range
+                )
+                Spacer(minLength: 0)
+                TemplateToggleButton(isOn: false, action: toggle)
+            }
+        }
+    }
+}
+
 #Preview("Fires when") {
     struct Demo: View {
         @State private var motion = "equals true"
         @State private var humidity = "crosses_above"
         @State private var pair: JSONValue? = [40, 60]
+        @State private var threshold: Double? = 60
+        @State private var templated = "{{ 50 + 10 }}"
+        @State private var showsTemplate = false
+        func toggle() {
+            showsTemplate.toggle()
+        }
+
         var body: some View {
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
                 LabeledRow("Fires when") {
@@ -106,6 +151,16 @@ struct NumberPairControl: View {
                         range: NumberRange(minimum: 0, maximum: 100),
                         value: $pair
                     )
+                }
+                LabeledRow("Threshold") {
+                    ThresholdValueField(
+                        label: "Threshold",
+                        form: DeviceConditionForm(config: ["capability": "humidity", "condition": "crosses_above"]),
+                        showsTemplate: showsTemplate, number: $threshold, placeholder: "60",
+                        toggle: toggle
+                    ) {
+                        TemplateFieldPlaceholder("Threshold", text: $templated)
+                    }
                 }
                 LabeledRow("Fires when") {
                     DeviceConditionChoiceControl(

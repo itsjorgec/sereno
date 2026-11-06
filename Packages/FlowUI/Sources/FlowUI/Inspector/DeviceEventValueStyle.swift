@@ -1,8 +1,10 @@
-// DeviceEventValueStyle — whether the Device Event trigger's value row (Threshold, Value, Range) is a text field or
-// its number control(s), decided when the row appears and again when the step, the capability or the condition
-// changes, never on a keystroke (D-92). A Flow from before the number controls may hold a template or typed text
-// there; the row then stays a text field while the owner types, even once the text reads as a number ("6") or as a
-// pair ("40 to 60"), so the field is not swapped for another under the cursor. Pure, so `swift test` covers it.
+// DeviceEventValueStyle — whether the Device Event trigger's Range is a text field or its two number fields,
+// decided when the row appears and again when the step, the capability or the condition changes, never on a
+// keystroke (D-92). A Flow from before the number fields may hold a template or typed text there; the row then stays
+// a text field while the owner types, even once the text reads as a pair ("40 to 60"), so the field is not swapped
+// for another under the cursor. Threshold and Value do not need it: their `{{ }}` button keeps the template field
+// until it is pressed (`InspectorFieldRow`, ``DeviceConditionForm/showsTemplate(_:prefersTemplate:)``). Pure, so
+// `swift test` covers it.
 
 import FlowEngine
 
@@ -34,17 +36,15 @@ struct DeviceEventValueStyle: Sendable, Hashable {
         return DeviceEventValueStyle(anchor: anchor, asText: remembered.asText || needs)
     }
 
-    /// Whether the stored value needs the text field: a Threshold or Value that is not a number, a Range that is
-    /// not a pair of numbers.
+    /// Whether the stored value needs the text field: a Range that is not a pair of numbers.
     static func needsText(_ config: [String: JSONValue]) -> Bool {
         needsText(DeviceConditionForm(config: config))
     }
 
     static func needsText(_ form: DeviceConditionForm) -> Bool {
         switch form.valueInput {
-        case .threshold, .exactly: form.value.map { $0.doubleValue == nil } ?? false
         case .range: !InspectorFieldCoding.isNumberPair(form.value)
-        case .none, .text: false
+        case .none, .text, .threshold, .exactly: false
         }
     }
 }

@@ -32,6 +32,8 @@ once it has a first release.
   device's value now marked, a hue strip for colour, and a `{{ }}` button that switches to a template and back,
   saying what it must produce and what it gives with the last event. "Fires when" is wired in (D-92): its own
   choices, two number fields for a range, and one sentence with the device's name and its value now.
+- A Device Event's Threshold and Value get the `{{ }}` button of "Set to": the number field swaps for a template field
+  and back, a stored template opens in it, and the sentence reads it as written; "is between" has none (owner, 2026-11-05).
 - The Capability field opens a list instead of a menu (D-89): Controls, Readings, Other, each row glyph · name · live
   value; in a Device Action what cannot be set is listed dimmed with the reason; counts for several devices and "Any
   device"; a footer with the identifier. An unnamed characteristic reads "Characteristic 1B1515F2" everywhere.

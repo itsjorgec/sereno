@@ -478,8 +478,12 @@ public struct DeviceConditionForm: Sendable, Hashable {
             ((low ... high).contains(now) ? " It is in that range now." : " It is outside that range now.")
     }
 
+    /// A template threshold reads as written, without the "now" clause: comparing it needs it rendered, and the
+    /// form never renders a trigger's value (see ``templateLine``).
     private func numberSummary(_ condition: DeviceEventConfig.Condition, noun: String, now: JSONValue?) -> String? {
-        guard let value, let bound = value.doubleValue else { return nil }
+        guard let value else { return nil }
+        let bound = value.doubleValue
+        guard bound != nil || CapabilityValueModel.isTemplate(value) else { return nil }
         let amount = text(value)
         let sentence = switch condition {
         case .crossesAbove: "Starts the Flow once each time \(noun) goes from \(amount) or less to more than \(amount)."
@@ -488,13 +492,67 @@ public struct DeviceConditionForm: Sendable, Hashable {
         case .lessThan: "Starts the Flow on every change that leaves \(noun) below \(amount)."
         default: "Starts the Flow each time \(noun) becomes exactly \(amount)."
         }
-        guard let now = now?.doubleValue else { return sentence }
+        guard let bound, let now = now?.doubleValue else { return sentence }
         let place = now > bound ? "above that" : now < bound ? "below that" : "at that"
         return sentence + " It is \(place) now."
     }
 
     private func text(_ value: JSONValue) -> String {
         DeviceConditionWording.valueText(value, capability: capability)
+    }
+
+    // MARK: - The {{ }} button (Threshold and Value)
+
+    /// Whether the value row has the `{{ }}` button, as on "Set to" (D-91): a single number, the Threshold of
+    /// "rises above", "drops below", "is above", "is below", or the Value of "becomes exactly". "Is between" has
+    /// none: `DeviceEventConfig` reads a `[low, high]` pair of numbers or one template string for the whole pair,
+    /// so a bound cannot hold a template of its own, and a template cannot produce a pair (there are no array
+    /// literals and nothing to refer to). Text values (a button's "sends exactly", an Other characteristic's
+    /// "becomes exactly") are typed as they are and can already hold a template.
+    public var offersTemplate: Bool {
+        valueInput == .threshold || valueInput == .exactly
+    }
+
+    /// Whether the value row shows the template field: the `{{ }}` button is on, or the stored value is one the
+    /// number field cannot show (a template, or text from an older Flow), so nothing stored is hidden.
+    public static func showsTemplate(_ value: JSONValue?, prefersTemplate: Bool) -> Bool {
+        prefersTemplate || value.map { $0.doubleValue == nil } ?? false
+    }
+
+    /// The value after the `{{ }}` button brings the number field back, by the rule of "Set to"
+    /// (``CapabilityValueModel/leavingTemplate(current:remembered:capability:)``): what is stored when it is a
+    /// number the capability accepts, else the number the row held when the button was pressed, else nothing. A
+    /// threshold has no natural starting value, so where "Set to" would start a slider at its low end the field
+    /// starts empty and the engine's "Threshold is required." shows.
+    public func leavingTemplate(current: JSONValue?, remembered: JSONValue?) -> JSONValue? {
+        [current, remembered].compactMap(\.self).first(where: acceptsNumber)
+    }
+
+    /// Whether `value` is a number the capability accepts as a threshold: its own check
+    /// (``CapabilityValueModel/accepts(_:for:)``) and the bounds the row states (0 to 100 for a percentage).
+    func acceptsNumber(_ value: JSONValue) -> Bool {
+        guard let number = value.doubleValue else { return false }
+        if let range = kind.range, !range.contains(number) {
+            return false
+        }
+        guard let capability, kind != .other else { return true }
+        return CapabilityValueModel.accepts(value, for: capability)
+    }
+
+    /// The line under the template field: what it must produce, and when it is worked out. Unlike "Set to" there
+    /// is no result "with the last event": a trigger's value is rendered once, when Sereno starts watching the
+    /// device, with no event and no run (DeviceKit `DeviceTriggerRegistration`, an empty context), so the form
+    /// never renders it, and nothing under `credentials` or anything else can be shown.
+    public var templateLine: String {
+        let range = kind.range
+        let produce = switch (range?.minimum, range?.maximum) {
+        case let (low?, high?): "Must produce a number from \(NumberRange.number(low)) to \(NumberRange.number(high))."
+        case let (low?, nil): "Must produce a number of \(NumberRange.number(low)) or more."
+        case let (nil, high?): "Must produce a number of \(NumberRange.number(high)) or less."
+        case (nil, nil): "Must produce a number."
+        }
+        return produce + " It is worked out once, when Sereno starts watching the device, before any event: a "
+            + "reference such as {{ trigger.value }} is empty there, and the Flow would not start."
     }
 }
 

@@ -406,19 +406,18 @@ extension ActionSchemas {
     /// in its words, with the value folded in for on/off and named states; the value row fits the kind
     /// (Threshold or Range with the unit, a number, or text); one sentence under the group says when the Flow
     /// starts. A stored condition that does not fit is listed, marked and explained, never rewritten.
-    /// `valueAsText` keeps a Threshold or Value row a text field while it is edited (``DeviceEventValueStyle``);
-    /// `nil` decides from the stored value.
+    /// The rows do not depend on `valueAsText`: it decides only whether Range is drawn as two number fields
+    /// (``InspectorFieldRow/wiring(of:in:valueAsText:)``, ``DeviceEventValueStyle``); Threshold and Value hold a
+    /// template behind their `{{ }}` button.
     public static func deviceEventFields(
-        for config: [String: JSONValue], valueAsText: Bool? = nil
+        for config: [String: JSONValue], valueAsText _: Bool? = nil
     ) -> [FieldSchema] {
         let form = DeviceConditionForm(config: config)
         // Whether there is a sentence does not depend on who it names or on the value now, so the rows can be
         // decided here; the row renders it with the device's name and live value (`Summary.deviceCondition`).
         let hasSummary = form.summary(subject: DeviceConditionForm.Subject(config: config)) != nil
         var rows = [deviceEventDevice, deviceEventCapability]
-        var value = valueRow(
-            form, hasSummary: hasSummary, asText: valueAsText ?? DeviceEventValueStyle.needsText(config)
-        )
+        var value = valueRow(form, hasSummary: hasSummary)
         var condition = conditionRow(form)
         // A stored condition that does not fit is explained by the control itself, under the popup.
         condition.help = value == nil && !hasSummary ? unchosenHelp(form) : nil
@@ -450,12 +449,11 @@ extension ActionSchemas {
         )
     }
 
-    /// The value row for the stored choice, `nil` when the value is folded in or not needed. A number row is a
-    /// text row when `asText` (its stored value is not a number, such as a template from an older Flow, or was
-    /// not when the row appeared), so nothing stored is hidden. While the summary sentence shows, the help line
-    /// steps aside, except the note on an Other characteristic.
-    static func valueRow(_ form: DeviceConditionForm, hasSummary: Bool, asText: Bool) -> FieldSchema? {
-        let isNumber = !asText
+    /// The value row for the stored choice, `nil` when the value is folded in or not needed. Threshold and Value
+    /// are a number field with the `{{ }}` button (template-capable, typed literals): the row shows the template
+    /// field for a stored template or text, so nothing stored is hidden (``DeviceConditionForm/offersTemplate``).
+    /// While the summary sentence shows, the help line steps aside, except the note on an Other characteristic.
+    static func valueRow(_ form: DeviceConditionForm, hasSummary: Bool) -> FieldSchema? {
         let unit = form.kind.unit
         let unitHelp = unit.map { " In \($0)." } ?? ""
         let otherNote = form.kind == .other
@@ -473,15 +471,10 @@ extension ActionSchemas {
             let fallback = form.kind.range?.text(unit: unit).map { $0 + "." }
                 ?? (form.valueInput == .threshold ? "The line the new value is compared with." : "The value to match.")
                 + unitHelp
-            return isNumber
-                ? FieldSchema(
-                    "value", label, .number(unit: unit), help: help(fallback), required: true, placeholder: "60",
-                    variant: label.lowercased(), range: form.kind.range
-                )
-                : FieldSchema(
-                    "value", label, .text, help: help(fallback), required: true, coding: .typedLiteral,
-                    placeholder: "60", variant: label.lowercased()
-                )
+            return FieldSchema(
+                "value", label, .number(unit: unit), help: help(fallback), required: true, template: true,
+                coding: .typedLiteral, placeholder: "60", variant: label.lowercased(), range: form.kind.range
+            )
         case .range:
             return FieldSchema(
                 "value", "Range", .text,
