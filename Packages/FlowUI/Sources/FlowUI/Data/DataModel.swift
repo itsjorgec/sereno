@@ -550,6 +550,15 @@ final class DataModel {
 
     // MARK: - Import
 
+    private func fail(_ error: any Error, doing what: String) {
+        Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
+        errorMessage = "Could not \(what): \(error)"
+    }
+}
+
+// MARK: - Query mode
+
+extension DataModel {
     /// The Query toggle. Leaving query mode always reads the table's page again: Store writes made meanwhile are not
     /// followed in query mode, and a place reopened in query mode may not have its rows yet.
     func setQueryMode(_ on: Bool) {
@@ -589,11 +598,6 @@ final class DataModel {
         history.insert(trimmed, at: 0)
         history = Array(history.prefix(Self.historyLimit))
         defaults.set(history, forKey: Keys.history)
-    }
-
-    private func fail(_ error: any Error, doing what: String) {
-        Self.logger.error("could not \(what, privacy: .public): \(String(describing: error), privacy: .public)")
-        errorMessage = "Could not \(what): \(error)"
     }
 }
 

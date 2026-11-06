@@ -325,15 +325,6 @@ public final class DevicesModel {
         HomeKitHealthSummary(status: status)
     }
 
-    public func toggleSort(_ column: DeviceSortColumn) {
-        if sortColumn == column {
-            sortAscending.toggle()
-        } else {
-            sortColumn = column
-            sortAscending = true
-        }
-    }
-
     // MARK: - Writes
 
     public func state(of capability: Capability, on id: DeviceID) -> VerifyState {
@@ -532,6 +523,17 @@ public final class DevicesModel {
         }
         if !writer.isActive(key) {
             pending[key] = nil
+        }
+    }
+}
+
+public extension DevicesModel {
+    func toggleSort(_ column: DeviceSortColumn) {
+        if sortColumn == column {
+            sortAscending.toggle()
+        } else {
+            sortColumn = column
+            sortAscending = true
         }
     }
 }
