@@ -466,4 +466,75 @@ struct DeviceLogSettingsRoundTripTests {
         try await model.saveDeviceLog()
         #expect(try await database.setting("device_log.retention_days") == nil)
     }
+
+    // MARK: Exclusions merge with changes made elsewhere
+
+    private func model(loading stored: [String]) async throws -> (SettingsModel, AppDatabase) {
+        let database = try AppDatabase.inMemory()
+        try await database.setSetting(
+            SettingsKey.deviceLogExcludedCapabilities, to: .array(stored.map(JSONValue.string))
+        )
+        let model = SettingsModel(runtime: ShellPreview.runtime(), database: database)
+        await model.loadDeviceLog()
+        #expect(model.deviceLog.excluded == stored)
+        return (model, database)
+    }
+
+    @Test func anExclusionAddedElsewhereSurvivesSave() async throws {
+        let (model, database) = try await model(loading: ["a"])
+        try await database.setDeviceLogCapability("b", excluded: true)
+        model.deviceLog.add(slug: "c")
+        try await model.saveDeviceLog()
+        #expect(try await database.deviceLogExcludedCapabilities() == ["a", "b", "c"])
+        #expect(model.deviceLog.excluded == ["a", "b", "c"], "the pane shows the merged stored list")
+    }
+
+    @Test func removingInThePaneAppliesAgainstTheCurrentList() async throws {
+        let (model, database) = try await model(loading: ["a", "b"])
+        try await database.setDeviceLogCapability("b", excluded: false)
+        model.deviceLog.remove(slug: "a")
+        try await model.saveDeviceLog()
+        #expect(try await database.deviceLogExcludedCapabilities().isEmpty)
+        #expect(model.deviceLog.excluded.isEmpty)
+    }
+
+    @Test func readdingWhatAnotherWriterRemovedStoresIt() async throws {
+        let (model, database) = try await model(loading: ["a"])
+        try await database.setDeviceLogCapability("b", excluded: true)
+        try await database.setDeviceLogCapability("b", excluded: false)
+        model.deviceLog.add(slug: "b")
+        try await model.saveDeviceLog()
+        #expect(try await database.deviceLogExcludedCapabilities() == ["a", "b"])
+    }
+
+    @Test func removingAndReaddingInThePaneIsNoChange() async throws {
+        let (model, database) = try await model(loading: ["a", "b"])
+        try await database.setDeviceLogCapability("b", excluded: false)
+        model.deviceLog.remove(slug: "b")
+        model.deviceLog.add(slug: "b")
+        try await model.saveDeviceLog()
+        #expect(try await database.deviceLogExcludedCapabilities() == ["a"], "the pane did not change b")
+    }
+
+    @Test func aSecondSaveOnlyAppliesWhatChangedSinceTheFirst() async throws {
+        let (model, database) = try await model(loading: ["a"])
+        model.deviceLog.add(slug: "b")
+        try await model.saveDeviceLog()
+        try await database.setDeviceLogCapability("b", excluded: false)
+        try await model.saveDeviceLog()
+        #expect(try await database.deviceLogExcludedCapabilities() == ["a"], "b was saved already, not re-added")
+    }
+
+    @Test func noChangeInThePaneDoesNotWriteTheList() async throws {
+        let (model, database) = try await model(loading: ["a"])
+        try await database.setDeviceLogCapability("b", excluded: true)
+        try await model.saveDeviceLog()
+        #expect(try await database.deviceLogExcludedCapabilities() == ["a", "b"])
+
+        let empty = try AppDatabase.inMemory()
+        let fresh = SettingsModel(runtime: ShellPreview.runtime(), database: empty)
+        await fresh.loadDeviceLog()
+        try await fresh.saveDeviceLog()
+        #expect(try await empty.setting("device_log.excluded_capabilities") == nil)
+    }
 }
