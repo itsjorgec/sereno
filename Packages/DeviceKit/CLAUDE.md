@@ -46,6 +46,11 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
 - `Device.capabilityNames` maps a `custom(…)` slug to HomeKit's own name for it (`localizedDescription`, else the
   metadata's manufacturer description, chosen by `HomeKitCharacteristicNaming`, D-71); read it through
   `Capability.displayName(in:)` / `Device.displayName(of:)`. FlowStore keeps it in `devices_cache.capability_names`.
+- `Device.hardware` (`Device.Hardware`: manufacturer, model, firmware; never the serial number) comes from
+  `HMAccessory`'s cached properties through `HAPAccessorySnapshot.hardware`. It is for the device page only: it is not
+  in `Device`'s `Codable` (so not in the cache, exports, backups or diagnostics) nor in the Flow event's `device`
+  shape. A change of it (`accessory(_:didUpdateFirmwareVersion:)` re-enumerates) is a `deviceAdded` upsert from
+  `HomeKitSession.diff`, never a `stateChanged`.
 - A Device Event trigger on an event-like capability (`button`, `valueKind == .event`) fires on every press: its
   previous value is ignored, so `changed` holds and `only_if_changed` never drops a repeat press. Reconcile (after a wake, a
   reload or a restart of the trigger) only records an event-like value, it never fires a missed press (ADR 0025 §3;

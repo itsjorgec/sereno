@@ -74,6 +74,8 @@ once it has a first release.
 - Docs: DESIGN §3, §8 and §10, DECISIONS (D-88, D-91, D-93, D-94, D-96 to D-98 status notes), PLAN follow-ups and the
   FlowUI, Canvas, FlowStore and FlowServices guides describe the review fixes (writes after leaving Devices, one
   capability rule, empty Home, canvas text beside a run's duration, `queryPlan` as test-only SPI).
+- Device page Details shows Manufacturer, Model and Firmware when HomeKit reports them (no row when it does not); a
+  firmware update refreshes them. They stay on the page: never logged, stored, exported or put in a Flow event.
 
 ### Fixed — 2026-11-05
 

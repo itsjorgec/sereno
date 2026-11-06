@@ -90,6 +90,16 @@ enum DevicePageLayout {
         return "\(type) in \(room)"
     }
 
+    /// The hardware rows of Details, in the order Manufacturer, Model, Firmware; a part the backend did not report
+    /// has no row (never "Unknown").
+    static func hardwareRows(of device: Device) -> [DevicePageDetailRow] {
+        guard let hardware = device.hardware else { return [] }
+        let rows: [(String, String?)] = [
+            ("Manufacturer", hardware.manufacturer), ("Model", hardware.model), ("Firmware", hardware.firmware),
+        ]
+        return rows.compactMap { title, value in value.map { DevicePageDetailRow(title: title, value: $0) } }
+    }
+
     /// "Copy accessory details" for an other accessory (mockup 05): types and names only, never values, to paste
     /// into a request for a standard capability.
     static func accessoryDetails(of device: Device) -> String {
@@ -100,6 +110,20 @@ enum DevicePageLayout {
             lines.append("Characteristic: \(id)\(name)")
         }
         return lines.joined(separator: "\n")
+    }
+}
+
+/// One label-value row of Details ("Manufacturer", "Aqara"); VoiceOver reads `accessibilityLabel`.
+struct DevicePageDetailRow: Identifiable, Hashable, Sendable {
+    let title: String
+    let value: String
+
+    var id: String {
+        title
+    }
+
+    var accessibilityLabel: String {
+        "\(title), \(value)"
     }
 }
 

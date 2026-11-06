@@ -25,7 +25,14 @@
                 name: accessory.name,
                 room: accessory.room?.name,
                 isReachable: accessory.isReachable,
-                services: accessory.services.map(snapshot(of:))
+                services: accessory.services.map(snapshot(of:)),
+                // Cached properties of `HMAccessory` (plain `readonly copy` strings, iOS 11 / Catalyst): reading
+                // them sends nothing to the accessory. The serial number is not read.
+                hardware: Device.Hardware.make(
+                    manufacturer: accessory.manufacturer,
+                    model: accessory.model,
+                    firmware: accessory.firmwareVersion
+                )
             )
         }
 

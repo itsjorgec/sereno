@@ -151,7 +151,8 @@ public enum HomeKitMapping {
                 reachable: accessory.isReachable,
                 lastSeen: nil,
                 state: state(of: merged, in: accessory),
-                capabilityNames: names(of: merged, in: accessory)
+                capabilityNames: names(of: merged, in: accessory),
+                hardware: accessory.hardware
             )
             return HomeKitMappedDevice(device: device, bindings: merged)
         }

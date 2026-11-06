@@ -239,5 +239,10 @@
         nonisolated func accessoryDidUpdateServices(_: HMAccessory) {
             sink.yield(.homesChanged)
         }
+
+        /// A firmware update: re-enumerate, so the device's `hardware` carries the new version.
+        nonisolated func accessory(_: HMAccessory, didUpdateFirmwareVersion _: String) {
+            sink.yield(.homesChanged)
+        }
     }
 #endif
