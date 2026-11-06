@@ -89,8 +89,11 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
 - The gate invocation is copied from `.github/workflows/ci.yml`; add `--skip-test` to reuse a previous coverage run.
 - Tests use Swift Testing. Runner tests load `Fixtures/runner/*.flow.json` from the repo root; the loader is
   `Tests/FlowEngineTests/Runtime/RunnerTestSupport.swift` and avoids FlowFormat on purpose.
-- Scheduler tests use `ManualClock`; never sleep in tests. `InMemoryRunStore` and `InMemoryFlowProvider` stand in
-  for FlowStore.
+- Scheduler tests use `ManualClock`; never sleep in tests. Every wait is bounded by `testWaitLimit` (5 s) and records an
+  issue instead of hanging: `waitForSleeper(on:deadline:)`, `bounded(_:_:)` and `FirstOutcome` in
+  `Tests/FlowEngineTests/Support/BoundedWaits.swift`. `ManualClock.waitForSleeper` returns `false` when its task is
+  cancelled (and `true` once a sleeper is there), so a cancelled wait ends.
+  `InMemoryRunStore` and `InMemoryFlowProvider` stand in for FlowStore.
 - Everything runs on plain macOS; nothing needs the app.
 
 ## Gotchas

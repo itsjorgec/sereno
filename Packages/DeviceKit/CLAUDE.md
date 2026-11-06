@@ -46,6 +46,11 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
 - `Device.capabilityNames` maps a `custom(…)` slug to HomeKit's own name for it (`localizedDescription`, else the
   metadata's manufacturer description, chosen by `HomeKitCharacteristicNaming`, D-71); read it through
   `Capability.displayName(in:)` / `Device.displayName(of:)`. FlowStore keeps it in `devices_cache.capability_names`.
+- A Device Event trigger on an event-like capability (`button`, `valueKind == .event`) fires on every press: its
+  previous value is ignored, so `changed` holds and `only_if_changed` never drops a repeat press. Reconcile (after a wake, a
+  reload or a restart of the trigger) only records an event-like value, it never fires a missed press (ADR 0025 §3;
+  `DeviceTriggerRegistration.fires`, `DeviceEventSource`). `HomeKitValues.pressLabels` (single, double, long) is
+  internal; FlowUI keeps its own copy.
 - Device Action: unreachable device is an error (`device_unreachable`); a value that does not match after the
   verify window is NOT an error, it emits `verified: false` so a Flow can branch (ADR 0025 §4).
 - Errors: `DeviceError` (hub and backends), `DeviceTriggerError`, `HomeKitMappingError`, and the codes in
@@ -90,6 +95,9 @@ cd Packages/DeviceKit && swift test --parallel
 - `HomeKitAdapter` has no tests: it compiles to an empty module under `swift test` on macOS. It is exercised only by
   the Catalyst app, with `scripts/homekit-probe.sh` (read-only by default; needs a signed build and a real Home).
 - No coverage gate applies.
+- Trigger tests use `TriggerHarness` (`Tests/DeviceKitTests/Triggers/TriggerTestSupport.swift`): `ManualClock`, a
+  sentinel trigger that proves earlier events are processed (`settle()`), and `waitUntil("what") { fires in … }` on its
+  recorder, which is bounded (5 s) and records an issue naming the fires it had instead of hanging.
 
 ## Gotchas
 

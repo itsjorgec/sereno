@@ -65,6 +65,9 @@ once it has a first release.
   sliders; D-95 stays Proposed until ADR 0033.
 - Data layer for "Changed … ago" (D-85, D-90): the newest logged change per capability, per device or for several
   devices in one indexed read (migration v008), and "Leave out of the device event log" through the runtime.
+- Docs: DESIGN §2, §3, §7, §8, §10 and §13 describe what was built (readings table, device page, device configuration in
+  a Flow, canvas node text, new tokens); DECISIONS amends D-81, D-85, D-88, D-89, D-93, D-96 and adds D-97 to D-100;
+  PLAN ticks the merged work and lists the follow-ups; the package guides are brought up to date.
 
 ### Fixed — 2026-11-05
 
