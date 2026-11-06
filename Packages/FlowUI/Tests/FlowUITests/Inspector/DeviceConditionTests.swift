@@ -205,7 +205,8 @@ struct DeviceConditionTests {
         #expect(form.choices.last?.title == "It is above (does not fit)")
         #expect(form.warning?.contains("does not fit Motion, which is on or off") == true)
         let condition = try row("condition", stored)
-        #expect(condition.help == form.warning)
+        #expect(condition.help == nil, "the control explains it under the popup, once")
+        #expect(InspectorFieldRow.wiring(of: condition, in: stored) == .conditionChoice)
         #expect(InspectorFieldCoding.text(condition, in: stored) == "greater_than")
         let value = try row("value", stored)
         #expect(InspectorFieldCoding.text(value, in: stored) == "3")
@@ -267,11 +268,22 @@ struct DeviceConditionTests {
         #expect(line(config("humidity", "crosses_above")) == nil)
     }
 
-    @Test("the summary sits under the last row of the group")
+    @Test("the summary sits under the last row of the group, as its own line, not the help line")
     func summaryPlacement() throws {
-        #expect(try row("condition", config("motion", "equals", true)).help
-            == "Starts the Flow when the device reports motion.")
-        #expect(try row("value", config("humidity", "crosses_above", 60)).help?.hasPrefix("Starts the Flow") == true)
+        let motion = config("motion", "equals", true)
+        #expect(try row("condition", motion).summary == .deviceCondition)
+        #expect(try row("condition", motion).help == nil)
+        let humid = config("humidity", "crosses_above", 60)
+        #expect(try row("condition", humid).summary == nil)
+        #expect(try row("value", humid).summary == .deviceCondition)
+        #expect(try row("value", humid).help == nil, "the sentence takes the help line's place")
+        let missing = config("temperature", "crosses_above")
+        #expect(
+            try row("value", missing).help == "The line the new value is compared with. In °C.",
+            "no sentence yet, so the help line says what to enter"
+        )
+        let other = config("custom(66)", "crosses_above", 50)
+        #expect(try row("value", other).help?.hasPrefix("Sereno does not know what kind of value") == true)
     }
 
     @Test("the inspector and the canvas share one source of words and formatted values")

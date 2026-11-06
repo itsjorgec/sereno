@@ -153,7 +153,8 @@ struct FormChecklistTests {
         let value = try Self.field(.deviceAction, "value")
         #expect(value.kind == .capabilityValue)
         #expect(value.coding == .typedLiteral)
-        #expect(!value.isStacked)
+        #expect(value.label == "Set to", "D-91: the row is labelled Set to, not Value")
+        #expect(value.isStacked, "D-48, D-91: it can become a template, so it is stacked")
     }
 
     @Test("schedule timing rows show one label per mode and carry the summary")

@@ -10,35 +10,47 @@ import Testing
 struct CapabilityValueFieldTests {
     typealias Model = CapabilityValueModel
 
-    @Test("booleans get a switch worded by the capability")
+    @Test("on/off kinds get two segments in the capability's words, not a switch (D-91)")
     func boolean() {
-        #expect(Model.editor(for: .onOff, value: true) == .toggle(on: "On", off: "Off"))
-        #expect(Model.editor(for: .motion, value: nil) == .toggle(on: "Motion", off: "Clear"))
+        #expect(Model.editor(for: .onOff, value: true)
+            == .segments([.init(value: true, title: "On"), .init(value: false, title: "Off")]))
+        #expect(Model.editor(for: .motion, value: nil)
+            == .segments([.init(value: true, title: "Motion"), .init(value: false, title: "Clear")]))
     }
 
-    @Test("numbers get their unit and range")
+    @Test("numbers get a slider over the model's range, the unit and the accepted range")
     func number() {
         #expect(Model.editor(for: .brightness, value: 50)
-            == .number(unit: "%", range: NumberRange(minimum: 0, maximum: 100)))
-        #expect(Model.editor(for: .colorTemperature, value: nil) == .number(unit: "K", range: .atLeast(0)))
-        #expect(Model.editor(for: .temperature, value: nil) == .number(unit: "°C", range: nil))
-        #expect(Model.help(for: Model.editor(for: .brightness, value: 50)) == "From 0 to 100%.")
+            == .number(unit: "%", range: NumberRange(minimum: 0, maximum: 100), track: 0 ... 100))
+        #expect(
+            Model.editor(for: .colorTemperature, value: nil)
+                == .number(unit: "K", range: .atLeast(0), track: 2000 ... 6500),
+            "the mockup's span; the model has none"
+        )
+        #expect(Model.editor(for: .humidity, value: nil) == .number(unit: "%", range: nil, track: 0 ... 100))
+        #expect(Model.editor(for: .temperature, value: nil) == .number(unit: "°C", range: nil, track: nil))
+        #expect(Model.help(for: Model.editor(for: .brightness, value: 50), capability: .brightness)
+            == "From 0 to 100%.")
     }
 
-    @Test("enumerations get a popup of names; lock offers commands only")
+    @Test("two or three states are segments, a lock offers its commands only, longer lists are a popup")
     func enumeration() {
-        guard case let .choice(lock) = Model.editor(for: .lock, value: "secured") else {
-            Issue.record("expected a popup")
+        guard case let .segments(lock) = Model.editor(for: .lock, value: "secured") else {
+            Issue.record("expected segments")
             return
         }
         #expect(lock.map(\.value) == ["secured", "unsecured"])
         #expect(lock.map(\.title) == ["Secured", "Unsecured"])
-        guard case let .choice(position) = Model.editor(for: .targetPosition, value: nil) else {
-            Issue.record("expected a popup")
+        guard case let .segments(position) = Model.editor(for: .targetPosition, value: nil) else {
+            Issue.record("expected segments")
             return
         }
-        #expect(position.map(\.value) == ["open", "closed"])
-        #expect(position.allSatisfy { !$0.title.isEmpty })
+        #expect(position.map(\.title) == ["Open", "Closed"])
+        guard case let .choice(moving) = Model.editor(for: .currentPosition, value: nil) else {
+            Issue.record("expected a popup for five states")
+            return
+        }
+        #expect(moving.count == 5 && moving.allSatisfy { !$0.title.isEmpty })
     }
 
     @Test("colour gets H/S/B fields; events and vendor characteristics get text")
@@ -46,7 +58,7 @@ struct CapabilityValueFieldTests {
         #expect(Model.editor(for: .colorHSB, value: nil) == .color)
         #expect(Model.editor(for: .button, value: nil) == .text)
         #expect(Model.editor(for: .custom("0000ABCD"), value: nil) == .text)
-        #expect(Model.help(for: .color) == "Hue 0–360°, saturation and brightness 0–100%.")
+        #expect(Model.help(for: .color, capability: .colorHSB) == "Hue 0 to 360°, saturation and brightness 0 to 100%.")
     }
 
     @Test("a template value, an unknown capability or the user's choice falls back to the template editor")
@@ -108,9 +120,15 @@ struct CapabilityValueFieldTests {
         #expect(Model.editor(for: known, value: written) != .template)
     }
 
-    @Test("the switch, number and popup read back what they wrote")
+    @Test("the segments, number and popup read back what they wrote")
     func readBack() {
-        #expect(Model.bool(true) && !Model.bool(nil) && !Model.bool("true"))
+        guard case let .segments(power) = Model.valueEditor(for: .onOff) else {
+            Issue.record("expected segments")
+            return
+        }
+        #expect(Model.segment(true, in: power) == "true" && Model.segment(false, in: power) == "false")
+        #expect(Model.segment("true", in: power) == nil, "a string is not the boolean")
+        #expect(Model.segment(nil, in: power) == nil)
         #expect(Model.number(72) == 72 && Model.number("72") == nil)
         #expect(Model.choice("open") == "open" && Model.choice(3) == "")
     }
