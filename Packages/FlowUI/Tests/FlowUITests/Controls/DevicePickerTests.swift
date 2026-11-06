@@ -232,12 +232,13 @@ struct DevicePickerKeysTests {
     @Test("Arrows walk the choosable rows, skip headings and dimmed rows, and stop at the ends")
     func arrows() {
         let targets = DevicePickerKeys.targets(listing)
-        #expect(targets.count == 4, "Back Door, Kitchen Lights, Ceiling Fan, Patio Lights")
+        #expect(targets.count == 5, "Back Door, Kitchen Lights, Ceiling Fan, Patio Lights, Other accessories")
+        #expect(targets.last == DevicePickerKeys.otherHeaderID, "the closed group's header, not its rows")
         #expect(DevicePickerKeys.move(nil, by: 1, in: listing) == targets.first)
         #expect(DevicePickerKeys.move(nil, by: -1, in: listing) == targets.last)
         #expect(DevicePickerKeys.move(targets[0], by: 1, in: listing) == targets[1])
         #expect(DevicePickerKeys.move(targets[0], by: -1, in: listing) == targets[0])
-        #expect(DevicePickerKeys.move(targets[3], by: 1, in: listing) == targets[3])
+        #expect(DevicePickerKeys.move(targets[4], by: 1, in: listing) == targets[4])
         #expect(DevicePickerKeys.keep("gone", in: listing) == targets.first)
         #expect(DevicePickerKeys.keep(targets[2], in: listing) == targets[2])
     }
@@ -268,12 +269,15 @@ struct DevicePickerKeysTests {
         #expect(DevicePickerKeys.submit(nil, in: listing, selection: [lock], allowsMultiple: true) == ([lock], true))
     }
 
-    @Test("Space on an empty search ticks without closing; any other typing is search")
+    @Test("Space ticks without closing on an empty search, or after an arrow key; otherwise it is typed")
     func space() throws {
         let targets = DevicePickerKeys.targets(listing)
-        #expect(DevicePickerKeys.isTickPress(old: "", new: " ", allowsMultiple: true))
-        #expect(!DevicePickerKeys.isTickPress(old: "", new: " ", allowsMultiple: false))
-        #expect(!DevicePickerKeys.isTickPress(old: "back", new: "back ", allowsMultiple: true))
+        let row = targets[1]
+        #expect(DevicePickerKeys.spaceTicks(query: "", highlight: row, arrowed: false, allowsMultiple: true))
+        #expect(!DevicePickerKeys.spaceTicks(query: "", highlight: row, arrowed: true, allowsMultiple: false))
+        #expect(!DevicePickerKeys.spaceTicks(query: "back", highlight: row, arrowed: false, allowsMultiple: true))
+        #expect(DevicePickerKeys.spaceTicks(query: "back", highlight: row, arrowed: true, allowsMultiple: true))
+        #expect(!DevicePickerKeys.spaceTicks(query: "", highlight: nil, arrowed: false, allowsMultiple: true))
         let lamp = try #require(DevicePickerKeys.value(of: targets[1], in: listing))
         #expect(DevicePickerKeys.tick(targets[1], in: listing, selection: []) == [lamp])
         #expect(DevicePickerKeys.tick(targets[1], in: listing, selection: [lamp]).isEmpty)

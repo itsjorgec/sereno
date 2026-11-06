@@ -4,6 +4,9 @@
 // readings: whole ones only, then "+N"), unreachable as the warning glyph and the word, "Other accessories (N)" last
 // and closed unless opened or matched (D-84). In a Device Action a device with nothing to set is dimmed, says so and
 // cannot be chosen. Keyboard per `DevicePickerKeys`. Read-only: nothing here writes to a device.
+//
+// What the list shows and the highlight live in `DevicePickerModel`, not in this view's state: a hover, a keyboard
+// move or a live reading redraws only the rows it touches (`DevicePickerRows`), and only the keyboard scrolls the list.
 
 import DeviceKit
 import SwiftUI
@@ -22,37 +25,41 @@ struct DevicePickerPopover: View {
     var homeLoaded = false
     let dismiss: () -> Void
 
-    @State private var query = ""
-    @State private var otherExpanded = false
-    @State private var highlight: String?
+    @State private var model: DevicePickerModel
     @State private var searchFocused = true
-    @Environment(\.colorScheme) private var colorScheme
 
     private typealias Size = DesignTokens.Metrics.DevicePicker
 
-    private var home: [Device] {
-        if let feed, !feed.devices.isEmpty {
-            return feed.devices
-        }
-        return devices
-    }
-
-    private var listing: DevicePickerListing {
-        DeviceListing.picker(
-            devices: home, query: query, mode: mode, allowsAny: allowsAny, suggest: suggestion,
-            otherExpanded: otherExpanded, homeLoaded: homeLoaded
-        )
+    init(
+        selection: Binding<[String]>, devices: [Device], feed: InspectorDeviceFeed?, mode: DevicePickerMode,
+        allowsAny: Bool, allowsMultiple: Bool, suggest: Capability?, homeLoaded: Bool = false,
+        dismiss: @escaping () -> Void
+    ) {
+        _selection = selection
+        self.devices = devices
+        self.feed = feed
+        self.mode = mode
+        self.allowsAny = allowsAny
+        self.allowsMultiple = allowsMultiple
+        self.suggest = suggest
+        self.homeLoaded = homeLoaded
+        self.dismiss = dismiss
+        // Cheap: the listing is computed on first read, not here (the parent may rebuild this view).
+        _model = State(initialValue: DevicePickerModel(
+            devices: devices, mode: mode, allowsAny: allowsAny,
+            suggestion: Self.suggestion(selection.wrappedValue, suggest: suggest), homeLoaded: homeLoaded
+        ))
     }
 
     /// The Suggested group is for an import's open device only (D-94).
-    private var suggestion: Capability? {
+    static func suggestion(_ selection: [String], suggest: Capability?) -> Capability? {
         selection.contains { UnmappedRef.ref(in: $0) != nil } ? suggest : nil
     }
 
     var body: some View {
-        let listing = listing
+        let listing = model.listing
         VStack(spacing: 0) {
-            searchStrip(listing)
+            searchStrip
             DesignTokens.Colors.border.frame(height: DesignTokens.Metrics.hairline)
             if let empty = listing.empty {
                 emptyView(empty)
@@ -66,16 +73,18 @@ struct DevicePickerPopover: View {
         }
         .frame(width: Size.width)
         .background(DesignTokens.Colors.surfaceRaised)
+        .background {
+            DevicePickerFeedRelay(feed: feed, devices: devices, model: model)
+        }
         .escapeAction { dismiss() }
         .submitAction(nil)
         .onAppear {
             feed?.watch()
-            highlight = DevicePickerKeys.initial(listing, selection: selection)
+            model.start(selection: selection)
         }
         .onDisappear { feed?.unwatch() }
-        .onChange(of: listing) { _, next in
-            highlight = DevicePickerKeys.keep(highlight, in: next)
-        }
+        .onChange(of: Self.suggestion(selection, suggest: suggest)) { _, next in model.setSuggestion(next) }
+        .onChange(of: homeLoaded) { _, next in model.setHomeLoaded(next) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Devices")
     }
@@ -102,19 +111,11 @@ struct DevicePickerPopover: View {
     // MARK: - Search
 
     private var queryBinding: Binding<String> {
-        Binding(
-            get: { query },
-            set: { new in
-                if DevicePickerKeys.isTickPress(old: query, new: new, allowsMultiple: allowsMultiple) {
-                    selection = DevicePickerKeys.tick(highlight, in: listing, selection: selection)
-                } else {
-                    query = new
-                }
-            }
-        )
+        let model = model
+        return Binding(get: { model.query }, set: { model.setQuery($0) })
     }
 
-    private func searchStrip(_ listing: DevicePickerListing) -> some View {
+    private var searchStrip: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
             Image(systemName: "magnifyingglass")
                 .font(DesignTokens.Typography.subtitle)
@@ -127,8 +128,11 @@ struct DevicePickerPopover: View {
                 focused: $searchFocused,
                 focusOnAppear: true,
                 onEscape: dismiss,
-                onMove: { delta in highlight = DevicePickerKeys.move(highlight, by: delta, in: listing) },
-                onSubmit: submit
+                onMove: { [model] delta in model.move(by: delta) },
+                onSubmit: submit,
+                onSpace: space,
+                claimsHorizontal: { [model] delta in model.horizontal(delta) != nil },
+                onHorizontal: { [model] delta in model.performHorizontal(delta) }
             )
         }
         .padding(.horizontal, DesignTokens.Spacing.sp3)
@@ -136,8 +140,13 @@ struct DevicePickerPopover: View {
     }
 
     private func submit() {
+        let current = model.highlight.current
+        if current == DevicePickerKeys.otherHeaderID {
+            model.setOtherExpanded(!model.otherExpanded)
+            return
+        }
         let result = DevicePickerKeys.submit(
-            highlight, in: listing, selection: selection, allowsMultiple: allowsMultiple
+            current, in: model.listing, selection: selection, allowsMultiple: allowsMultiple
         )
         selection = result.selection
         if result.dismiss {
@@ -145,168 +154,25 @@ struct DevicePickerPopover: View {
         }
     }
 
+    /// Space: ticks the highlighted row (or opens and closes the header) when D-88 says so; else it is typed.
+    private func space() -> Bool {
+        guard model.spaceTicks(allowsMultiple: allowsMultiple) else { return false }
+        let current = model.highlight.current
+        if current == DevicePickerKeys.otherHeaderID {
+            model.setOtherExpanded(!model.otherExpanded)
+        } else {
+            selection = DevicePickerKeys.tick(current, in: model.listing, selection: selection)
+        }
+        return true
+    }
+
     // MARK: - List
 
     private func list(_ listing: DevicePickerListing) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    if listing.showsAny {
-                        anyRow
-                    }
-                    ForEach(listing.sections) { section in
-                        Section {
-                            if section.isOpen {
-                                ForEach(section.rows) { row in
-                                    rowView(row)
-                                }
-                            }
-                        } header: {
-                            header(section)
-                        }
-                    }
-                }
-                .padding(.bottom, DesignTokens.Spacing.sp1)
-            }
-            .onChange(of: highlight) { _, id in
-                guard let id else { return }
-                proxy.scrollTo(id)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func header(_ section: DevicePickerSection) -> some View {
-        switch section.kind {
-        case .suggested, .room:
-            SectionHeader(section.title) {
-                if let help = section.help {
-                    Text(help)
-                        .font(DesignTokens.Typography.subtitle)
-                        .foregroundStyle(DesignTokens.Colors.textSecondary)
-                        .lineLimit(1)
-                }
-            }
-            .padding(.horizontal, DesignTokens.Spacing.sp3)
-            .background(DesignTokens.Colors.surfaceRaised)
-        case .otherAccessories:
-            Button {
-                otherExpanded.toggle()
-            } label: {
-                HStack(spacing: DesignTokens.Spacing.sp1) {
-                    Image(systemName: section.isOpen ? "chevron.down" : "chevron.right")
-                        .font(DesignTokens.Typography.ui(
-                            DesignTokens.Typography.fsXS, weight: DesignTokens.Typography.weightSemibold
-                        ))
-                        .frame(width: Size.glyphColumn)
-                    Text(section.title.uppercased())
-                        .font(DesignTokens.Typography.ui(
-                            DesignTokens.Typography.fsSM, weight: DesignTokens.Typography.weightSemibold
-                        ))
-                    Text("\(section.count)")
-                        .font(DesignTokens.Typography.subtitle)
-                        .foregroundStyle(DesignTokens.Colors.textTertiary)
-                    if let help = section.help {
-                        Text(help)
-                            .font(DesignTokens.Typography.subtitle)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .padding(.horizontal, DesignTokens.Spacing.sp3)
-                .frame(height: DesignTokens.Metrics.rowHeight)
-                .background(DesignTokens.Colors.surfaceRaised)
-                .overlay(alignment: .top) {
-                    DesignTokens.Colors.border.frame(height: DesignTokens.Metrics.hairline)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(section.title), \(section.count)")
-            .accessibilityValue(section.isOpen ? "Expanded" : "Collapsed")
-            .accessibilityHint(section.help ?? "")
-        }
-    }
-
-    private var anyRow: some View {
-        let isSelected = AnyDeviceChoice.isAny(selection)
-        let isHot = highlight == DevicePickerKeys.anyID
-        return Button { choose(AnyDeviceChoice.value) } label: {
-            HStack(spacing: DesignTokens.Spacing.sp2) {
-                PickerCheckmark(isSelected: isSelected)
-                Image(systemName: DeviceFieldDisplay.anyGlyph)
-                    .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    .frame(width: Size.glyphColumn)
-                Text(AnyDeviceChoice.title)
-                    .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.textPrimary)
-                Text(DeviceFieldText.anyRowDetail)
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, DesignTokens.Spacing.sp3)
-            .frame(height: DesignTokens.Metrics.rowHeight)
-            .background(rowFill(isSelected: isSelected, isHot: isHot))
-            .overlay {
-                if isHot {
-                    keyboardRing
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover {
-            if $0 {
-                highlight = DevicePickerKeys.anyID
-            }
-        }
-        .id(DevicePickerKeys.anyID)
-        .accessibilityLabel("\(AnyDeviceChoice.title), \(DeviceFieldText.anyRowDetail)")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private func rowView(_ row: DevicePickerRow) -> some View {
-        let id = row.device.id.rawValue
-        let isSelected = selection.contains(id)
-        let isHot = highlight == row.id
-        return Button { choose(id) } label: {
-            DevicePickerRowView(row: row, mode: mode, isSelected: isSelected)
-                .padding(.horizontal, DesignTokens.Spacing.sp3)
-                .frame(height: Size.rowTall)
-                .background(rowFill(isSelected: isSelected, isHot: isHot))
-                .overlay {
-                    if isHot {
-                        keyboardRing
-                    }
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!row.isChoosable)
-        .onHover {
-            if $0, row.isChoosable {
-                highlight = row.id
-            }
-        }
-        .id(row.id)
-        .pickerRowAccessibility(
-            label: DevicePickerRowView.spoken(row, mode: mode), isSelected: isSelected, isChoosable: row.isChoosable
-        ) { choose(id) }
-    }
-
-    private func rowFill(isSelected: Bool, isHot: Bool) -> Color {
-        if isHot {
-            return DesignTokens.Colors.surfaceHover
-        }
-        return isSelected ? DesignTokens.Colors.accentSoft(for: colorScheme) : .clear
-    }
-
-    private var keyboardRing: some View {
-        Rectangle().strokeBorder(DesignTokens.Colors.accent, lineWidth: DesignTokens.Metrics.hairline)
+        DevicePickerList(
+            listing: listing, model: model, selection: selection, mode: mode,
+            choose: choose, toggleOther: { [model] in model.setOtherExpanded(!model.otherExpanded) }
+        )
     }
 
     private func choose(_ value: String) {
@@ -360,6 +226,105 @@ struct DevicePickerPopover: View {
     }
 }
 
+/// Hands the Home to the model: the feed's live list while it has one, else the form's. Only this empty view reads
+/// the feed, so a feed update does not redraw the popover; the model rewrites only the rows whose device changed.
+private struct DevicePickerFeedRelay: View {
+    let feed: InspectorDeviceFeed?
+    let devices: [Device]
+    let model: DevicePickerModel
+
+    var body: some View {
+        let live = feed?.devices ?? []
+        let home = live.isEmpty ? devices : live
+        Color.clear
+            .onChange(of: home, initial: true) { _, next in model.update(devices: next) }
+            .accessibilityHidden(true)
+    }
+}
+
+/// The scrolling list. It never reads the highlight; it scrolls only on the model's scroll requests (keyboard and
+/// list moves), never for the pointer.
+private struct DevicePickerList: View {
+    let listing: DevicePickerListing
+    let model: DevicePickerModel
+    let selection: [String]
+    let mode: DevicePickerMode
+    let choose: (String) -> Void
+    let toggleOther: () -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                    if listing.showsAny {
+                        DevicePickerAnyRow(
+                            hot: model.highlight.flag(DevicePickerKeys.anyID),
+                            isSelected: AnyDeviceChoice.isAny(selection),
+                            choose: { choose(AnyDeviceChoice.value) },
+                            hover: { [model] in model.hover(DevicePickerKeys.anyID) }
+                        )
+                        .equatable()
+                        .id(DevicePickerKeys.anyID)
+                    }
+                    ForEach(listing.sections) { section in
+                        Section {
+                            if section.isOpen {
+                                ForEach(section.rows) { row in
+                                    rowView(row)
+                                }
+                            }
+                        } header: {
+                            header(section)
+                        }
+                    }
+                }
+                .padding(.bottom, DesignTokens.Spacing.sp1)
+            }
+            .onChange(of: model.highlight.scrollRequest) { _, request in
+                guard let request else { return }
+                proxy.scrollTo(request.id)
+            }
+        }
+    }
+
+    private func rowView(_ row: DevicePickerRow) -> some View {
+        let id = row.device.id.rawValue
+        let rowID = row.id
+        return DevicePickerDeviceRow(
+            row: row, live: model.liveDevice(for: row), hot: model.highlight.flag(rowID), mode: mode,
+            isSelected: selection.contains(id),
+            choose: { choose(id) },
+            hover: { [model] in model.hover(rowID) }
+        )
+        .equatable()
+        .id(rowID)
+    }
+
+    @ViewBuilder
+    private func header(_ section: DevicePickerSection) -> some View {
+        switch section.kind {
+        case .suggested, .room:
+            SectionHeader(section.title) {
+                if let help = section.help {
+                    Text(help)
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, DesignTokens.Spacing.sp3)
+            .background(DesignTokens.Colors.surfaceRaised)
+        case .otherAccessories:
+            DevicePickerOtherHeader(
+                section: section, hot: model.highlight.flag(DevicePickerKeys.otherHeaderID), toggle: toggleOther,
+                hover: { [model] in model.hover(DevicePickerKeys.otherHeaderID) }
+            )
+            .equatable()
+            .id(DevicePickerKeys.otherHeaderID)
+        }
+    }
+}
+
 /// A device or capability picker row read as one element: its full spoken label, selected when chosen, and, when
 /// it can be chosen, a button whose accessibility action does what a click does. A dimmed row is neither a button
 /// nor pressable; its label already says why ("Nothing to set", "read only, cannot be set").
@@ -406,171 +371,6 @@ struct PickerCheckmark: View {
             .opacity(isSelected ? 1 : 0)
             .frame(width: DesignTokens.Metrics.DevicePicker.glyphColumn)
             .accessibilityHidden(true)
-    }
-}
-
-/// One device row: tick, type glyph, the name line (name, type on a clash, room in Suggested, then unreachable or
-/// "Nothing to set" on the right), then the readings line.
-struct DevicePickerRowView: View {
-    let row: DevicePickerRow
-    let mode: DevicePickerMode
-    let isSelected: Bool
-
-    private var device: Device {
-        row.device
-    }
-
-    private var isDim: Bool {
-        !row.isChoosable
-    }
-
-    var body: some View {
-        HStack(alignment: .center, spacing: DesignTokens.Spacing.sp2) {
-            PickerCheckmark(isSelected: isSelected)
-            Image(systemName: DeviceLabels.symbol(for: device.type))
-                .font(DesignTokens.Typography.body)
-                .foregroundStyle(isDim ? DesignTokens.Colors.textTertiary : DesignTokens.Colors.textSecondary)
-                .frame(width: DesignTokens.Metrics.DevicePicker.glyphColumn)
-                .help(DeviceLabels.typeName(device.type))
-            VStack(alignment: .leading, spacing: 0) {
-                nameLine
-                PickerReadingLine(
-                    cell: Self.cell(row), dimmed: Self.dimmedReadings(row, mode: mode)
-                )
-            }
-        }
-    }
-
-    private var nameLine: some View {
-        HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sp1) {
-            Text(device.name)
-                .font(DesignTokens.Typography.body)
-                .foregroundStyle(isDim || DeviceTableListing.isOtherAccessory(device)
-                    ? DesignTokens.Colors.textSecondary : DesignTokens.Colors.textPrimary)
-                .lineLimit(1)
-                .layoutPriority(1)
-            if row.showsType {
-                Text(DeviceLabels.typeName(device.type))
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    .lineLimit(1)
-            }
-            if row.showsRoom, let room = device.room {
-                Text(room)
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: DesignTokens.Spacing.sp1)
-            trailing
-        }
-    }
-
-    @ViewBuilder
-    private var trailing: some View {
-        if !device.reachable {
-            HStack(spacing: DesignTokens.Spacing.sp1) {
-                Image(systemName: DeviceFieldDisplay.warningGlyph)
-                Text(DeviceValueFormatter.lastSeen(of: device, now: Date(), short: true))
-            }
-            .font(DesignTokens.Typography.subtitle)
-            .foregroundStyle(DesignTokens.Colors.danger)
-            .lineLimit(1)
-            .fixedSize()
-        } else if let reason = row.reason {
-            Text(reason)
-                .font(DesignTokens.Typography.subtitle)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .lineLimit(1)
-                .fixedSize()
-        }
-    }
-
-    /// Controls then Readings in one line (whole readings, then "+N"); a capability the search named leads.
-    static func cell(_ row: DevicePickerRow) -> DeviceReadingCell {
-        let controls = DeviceReadings.controls(of: row.device)
-        let readings = DeviceReadings.readings(of: row.device)
-        var all = controls.readings + readings.readings
-        if let lead = row.lead, let index = all.firstIndex(where: { $0.capability == lead }) {
-            all.insert(all.remove(at: index), at: 0)
-        }
-        return DeviceReadingCell(readings: all, unnamedOthers: readings.unnamedOthers)
-    }
-
-    /// The readings shown in quieter text: all of them on an unreachable or dimmed device (last known values),
-    /// the read-only ones in a Device Action (only Controls can be set there).
-    static func dimmedReadings(_ row: DevicePickerRow, mode: DevicePickerMode) -> Set<String> {
-        let all = cell(row).readings
-        if !row.device.reachable || !row.isChoosable {
-            return Set(all.map(\.id))
-        }
-        guard mode == .action else { return [] }
-        return Set(all.filter { !$0.capability.isWritable }.map(\.id))
-    }
-
-    /// What VoiceOver reads: "Back Door, Lock, Kitchen. Lock Secured, Battery 28%. Reachable."
-    static func spoken(_ row: DevicePickerRow, mode _: DevicePickerMode) -> String {
-        let device = row.device
-        let head = [device.name, DeviceLabels.typeName(device.type), device.room].compactMap(\.self)
-            .joined(separator: ", ")
-        let cell = cell(row)
-        let readings = (cell.readings.map(\.label) + cell.unnamedOthers).joined(separator: ", ")
-        var parts = [head]
-        if !readings.isEmpty {
-            parts.append(readings)
-        }
-        parts.append(device.reachable ? "Reachable" : DeviceValueFormatter.lastSeen(of: device, now: Date()))
-        if let reason = row.reason {
-            parts.append(reason)
-        }
-        return parts.joined(separator: ". ") + "."
-    }
-}
-
-/// A picker row's readings line: the Devices table's readings (`ReadingView`, `ReadingFitPlan`), whole ones only,
-/// as many as fit, then "+N"; some in quieter text.
-struct PickerReadingLine: View {
-    let cell: DeviceReadingCell
-    let dimmed: Set<String>
-
-    var body: some View {
-        Group {
-            if cell.isEmpty {
-                Text("Reports nothing yet")
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textTertiary)
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    ForEach(ReadingFitPlan.candidates(for: cell), id: \.self) { visible in
-                        line(ReadingFitPlan.plan(cell, visible: visible))
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityHidden(true)
-    }
-
-    private func line(_ plan: (shown: [DeviceReading], overflow: ReadingFitPlan.Overflow?)) -> some View {
-        HStack(spacing: DesignTokens.Spacing.sp3) {
-            ForEach(plan.shown) { reading in
-                ReadingView(reading: reading, dimmed: dimmed.contains(reading.id))
-            }
-            if let overflow = plan.overflow {
-                Group {
-                    if overflow.isOtherOnly {
-                        Text(overflow.label)
-                            .font(DesignTokens.Typography.body)
-                            .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    } else {
-                        Chip(overflow.label)
-                    }
-                }
-                .fixedSize()
-                .help(cell.tooltip)
-            }
-        }
-        .fixedSize()
     }
 }
 

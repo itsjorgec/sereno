@@ -4,7 +4,9 @@
 // table's wording); in a Device Action what cannot be set is listed dimmed under a heading that says why, and the
 // arrow keys skip it. Several devices and "Any device" show counts and spreads. A search field appears when the list is
 // long. The footer gives the highlighted row's identifier and kind of value, and when the chosen capability last
-// changed. Keyboard per `CapabilityListKeys`; one ⎋ closes. Read-only: nothing here writes to a device.
+// changed. Keyboard per `CapabilityListKeys`; one ⎋ closes. Read-only: nothing here writes to a device. The highlight
+// is a `PickerHighlight` (as in the device picker): a hover redraws the two rows it touches and the footer, never the
+// list, and only the keyboard scrolls the list.
 //
 // `CapabilityNowLineView` is the "Now" line under the closed field (D-90). Both get the inspector's devices and live
 // feeds through the `CapabilityFieldContext` the inspector row passes to `CapabilityPickerControl`.
@@ -28,10 +30,9 @@ struct CapabilityPickerPopover: View {
     let dismiss: () -> Void
 
     @State private var query = ""
-    @State private var highlight: String?
+    @State private var highlight = PickerHighlight()
     @State private var searchFocused = true
     @FocusState private var listFocused: Bool
-    @Environment(\.colorScheme) private var colorScheme
 
     private typealias Size = DesignTokens.Metrics.CapabilityPicker
 
@@ -95,12 +96,12 @@ struct CapabilityPickerPopover: View {
         }
         .onAppear {
             feed?.watch()
-            highlight = CapabilityListKeys.initial(listing, selection: selection)
+            highlight.set(CapabilityListKeys.initial(listing, selection: selection), from: .list)
             listFocused = !listing.showsSearch
         }
         .onDisappear { feed?.unwatch() }
         .onChange(of: listing) { _, next in
-            highlight = CapabilityListKeys.keep(highlight, in: next)
+            highlight.set(CapabilityListKeys.keep(highlight.current, in: next), from: .list)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(accessibilityTitle)
@@ -114,12 +115,12 @@ struct CapabilityPickerPopover: View {
     }
 
     private func move(_ delta: Int, _ listing: CapabilityListing) -> KeyPress.Result {
-        highlight = CapabilityListKeys.move(highlight, by: delta, in: listing)
+        highlight.set(CapabilityListKeys.move(highlight.current, by: delta, in: listing), from: .keyboard)
         return .handled
     }
 
     private func submit(_ listing: CapabilityListing) {
-        if let value = CapabilityListKeys.submit(highlight, in: listing) {
+        if let value = CapabilityListKeys.submit(highlight.current, in: listing) {
             choose(value)
         }
         dismiss()
@@ -156,7 +157,7 @@ struct CapabilityPickerPopover: View {
                 focused: $searchFocused,
                 focusOnAppear: true,
                 onEscape: dismiss,
-                onMove: { delta in highlight = CapabilityListKeys.move(highlight, by: delta, in: listing) },
+                onMove: { delta in _ = move(delta, listing) },
                 onSubmit: { submit(listing) }
             )
         }
@@ -191,9 +192,9 @@ struct CapabilityPickerPopover: View {
                 }
                 .padding(.bottom, DesignTokens.Spacing.sp1)
             }
-            .onChange(of: highlight) { _, id in
-                guard let id else { return }
-                proxy.scrollTo(id)
+            .onChange(of: highlight.scrollRequest) { _, request in
+                guard let request else { return }
+                proxy.scrollTo(request.id)
             }
         }
     }
@@ -215,51 +216,39 @@ struct CapabilityPickerPopover: View {
     }
 
     private func rowView(_ row: CapabilityListRow) -> some View {
-        let isSelected = row.id == selection
-        let isHot = highlight == row.id
-        return Button {
-            choose(row.id)
-            dismiss()
-        } label: {
-            CapabilityRowView(row: row, isSelected: isSelected)
-                .padding(.horizontal, DesignTokens.Spacing.sp3)
-                .frame(height: DesignTokens.Metrics.rowHeight)
-                .background(rowFill(isSelected: isSelected, isHot: isHot))
-                .overlay {
-                    if isHot {
-                        Rectangle().strokeBorder(DesignTokens.Colors.accent, lineWidth: DesignTokens.Metrics.hairline)
-                    }
-                }
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!row.isChoosable)
-        .onHover {
-            if $0, row.isChoosable {
-                highlight = row.id
-            }
-        }
-        .id(row.id)
-        .pickerRowAccessibility(label: row.spoken, isSelected: isSelected, isChoosable: row.isChoosable) {
-            choose(row.id)
-            dismiss()
-        }
-    }
-
-    private func rowFill(isSelected: Bool, isHot: Bool) -> Color {
-        if isHot {
-            return DesignTokens.Colors.surfaceHover
-        }
-        return isSelected ? DesignTokens.Colors.accentSoft(for: colorScheme) : .clear
+        let id = row.id
+        return CapabilityRowCell(
+            row: row, hot: highlight.flag(id), isSelected: id == selection,
+            choose: {
+                choose(id)
+                dismiss()
+            },
+            hover: { [highlight] in highlight.set(id, from: .pointer) }
+        )
+        .equatable()
+        .id(id)
     }
 
     // MARK: - Footer
 
+    private var footer: some View {
+        CapabilityPickerFooter(highlight: highlight, selection: selection, nowFeed: nowFeed, nowKey: nowKey)
+    }
+}
+
+/// The footer: the highlighted row's identifier and kind of value, and when the chosen capability last changed. It
+/// reads the highlight itself, so a hover redraws the footer and two rows, not the list.
+private struct CapabilityPickerFooter: View {
+    let highlight: PickerHighlight
+    let selection: String
+    let nowFeed: InspectorNowFeed?
+    let nowKey: CapabilityNowKey?
+
     private var footerCapability: Capability? {
-        (highlight ?? (selection.isEmpty ? nil : selection)).flatMap(Capability.init(string:))
+        (highlight.shown ?? (selection.isEmpty ? nil : selection)).flatMap(Capability.init(string:))
     }
 
-    private var footer: some View {
+    var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
             if let capability = footerCapability {
                 let footer = CapabilityListing.footer(for: capability)
@@ -283,6 +272,38 @@ struct CapabilityPickerPopover: View {
         .padding(.horizontal, DesignTokens.Spacing.sp3)
         .frame(height: DesignTokens.Metrics.DevicePicker.footerHeight)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// One capability row as a button; its own body reads its hot flag, and the list compares the rest.
+private struct CapabilityRowCell: View, Equatable {
+    let row: CapabilityListRow
+    let hot: PickerHotFlag
+    let isSelected: Bool
+    let choose: () -> Void
+    let hover: () -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.row == rhs.row && lhs.hot === rhs.hot && lhs.isSelected == rhs.isSelected
+    }
+
+    var body: some View {
+        let isHot = hot.isHot
+        Button(action: choose) {
+            CapabilityRowView(row: row, isSelected: isSelected)
+                .padding(.horizontal, DesignTokens.Spacing.sp3)
+                .frame(height: DesignTokens.Metrics.rowHeight)
+                .modifier(PickerRowChrome(isSelected: isSelected, isHot: isHot))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!row.isChoosable)
+        .onHover { inside in
+            if inside, row.isChoosable {
+                hover()
+            }
+        }
+        .pickerRowAccessibility(label: row.spoken, isSelected: isSelected, isChoosable: row.isChoosable, action: choose)
     }
 }
 
