@@ -27,6 +27,8 @@ once it has a first release.
 - Back and Forward across the window (D-101): arrows after the sidebar toggle in every section, ⌘[ / ⌘], View › Back /
   Forward and a mouse's side buttons; a device page's previous / next move to ⇧⌘[ / ⇧⌘]. Devices and Data keep their
   place while the window is open.
+- An open device page updates "Changed … ago" when the device event log writes new rows (a change made while Sereno
+  was not running shows without reopening the page); leaving Devices and returning no longer risks a second event feed.
 
 - Device Action "Set to" (D-91, D-48): its own line; segments for on/off and two-way states, a slider with the
   device's value now marked, a hue strip for colour, and a `{{ }}` button that switches to a template and back,
