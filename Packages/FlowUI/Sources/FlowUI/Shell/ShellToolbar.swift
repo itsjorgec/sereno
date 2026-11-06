@@ -1,4 +1,5 @@
-// ShellToolbar — the window toolbar (DESIGN §12 #12, mockup 01 `.toolbar`): Back / Forward (D-101), Flows popover (only while the sidebar is
+// ShellToolbar — the window toolbar (DESIGN §12 #12, mockup 01 `.toolbar`): Back / Forward (D-101), Flows popover (only
+// while the sidebar is
 // collapsed, D-77), inline-editable Flow name, enabled switch, Run ▶ / Test / Share, zoom percentage menu, theme menu,
 // pane toggles (D-49, D-58; the drawer toggle only in Flows, D-76).
 // 44 pt tall.

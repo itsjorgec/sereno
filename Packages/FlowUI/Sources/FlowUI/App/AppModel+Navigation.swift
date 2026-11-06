@@ -129,7 +129,11 @@ extension AppModel {
 
     /// The Devices table (closing the page) or a device page (`DevicesModel.open`, as a row click does).
     private func restoreDevices(_ place: NavigationPlace) {
-        let target: DeviceID? = if case let .device(id) = place { id } else { nil }
+        let target: DeviceID? = if case let .device(id) = place {
+            id
+        } else {
+            nil
+        }
         if devicesModel.openedID != target {
             if let target {
                 devicesModel.open(target)

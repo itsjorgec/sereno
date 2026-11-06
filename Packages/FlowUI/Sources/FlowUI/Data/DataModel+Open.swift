@@ -89,7 +89,8 @@ extension DataModel {
         return .dataTable(DataPlace(table: openTable, filters: filters, isQueryMode: isQueryMode))
     }
 
-    /// Reopens `place` as Back / Forward found it, synchronously; `true` when the rows must be reloaded. A table already
+    /// Reopens `place` as Back / Forward found it, synchronously; `true` when the rows must be reloaded. A table
+    /// already
     /// open with the same filters and mode is left as it is (its sort and page survive).
     func restore(_ place: NavigationPlace) -> Bool {
         switch place {

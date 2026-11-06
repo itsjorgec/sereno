@@ -60,7 +60,11 @@ struct NavigationScenarioTests {
         try await settle(app, at: .device(Self.den.id))
         app.showHistory(of: .brightness, on: Self.den)
         try await UITest.waitUntil("the Data table to be recorded") {
-            if case .dataTable = app.navigation.current { true } else { false }
+            if case .dataTable = app.navigation.current {
+                true
+            } else {
+                false
+            }
         }
         #expect(try dataTable(app).filters.map(\.filter.value) == [Self.den.id.rawValue, "brightness"])
         #expect(app.navigationLabel(.back) == "Back to Den Lights")
@@ -104,7 +108,11 @@ struct NavigationScenarioTests {
         app.dataModel.begin(request)
         app.pendingDataOpen = nil
         try await UITest.waitUntil("the Data table to be recorded") {
-            if case .dataTable = app.navigation.current { true } else { false }
+            if case .dataTable = app.navigation.current {
+                true
+            } else {
+                false
+            }
         }
         let count = app.navigation.entries.count
         app.dataModel.grid.filters.removeFirst()
