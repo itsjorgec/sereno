@@ -50,7 +50,7 @@ Decision, Consequences, Alternatives and Related (150 to 400 words, link instead
 and add a row to the index table in `adr/README.md`. Cite it from code comments and the guide that depends on it.
 
 **Add a decision row.** Append `| D-NN | date | decision | spec | mockup | phase 1 | status |` to the table in
-`DECISIONS.md` with the next number (the last is D-105). State the rule in the DESIGN section it names in the same
+`DECISIONS.md` with the next number (the last is D-106). State the rule in the DESIGN section it names in the same
 change. Use `Proposed` unless the owner already approved it.
 
 **Add a PLAN row.** Put a task in the current slice table with its files, owner model and status

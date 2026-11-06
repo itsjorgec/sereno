@@ -10,6 +10,8 @@ once it has a first release.
 
 ### Changed — 2026-11-06
 
+- Mockup 07 (Excel-style header menus) corrected and decision D-106 recorded: option B, the menu right-aligned to its
+  header button, sort rows flush left.
 - The confirming button of every delete confirmation is red (D-105): Data (table, rows) and Dashboards (dashboard)
   sheets join Credentials; `DangerButtonStyle` moves to `Controls/Buttons.swift`.
 - Every section table filters like an open Data table (D-103): Devices, Credentials, the Data overview and the
