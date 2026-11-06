@@ -52,33 +52,79 @@ public enum RowListSQL {
 
     // MARK: Conditions
 
-    /// "is any of", "is none of", "today" or "last 30 days" over `expression` (a quoted column or a fixed view
-    /// expression).
+    /// "is any of", "is none of", "today", "last 30 days" or "on" (From / To) over `expression` (a quoted column or a
+    /// fixed view expression).
     ///
     /// Empty is what "is empty" means for text, for every type: NULL or `''`. "is none of" keeps the rows whose value
     /// is empty unless "(Empty)" (`nil`) is in the list, as Excel keeps blanks unless "(Blanks)" is unticked; without
     /// that a NULL would drop out of every "none of" filter, since `NULL NOT IN (…)` is not true. An empty "any of"
     /// list matches nothing, an empty "none of" list everything. Numbers compare as numbers (`10` matches `10.0`),
-    /// booleans as 1 / 0, dates by their UTC day (`substr(value, 1, 10)`, the day rule of the stored timestamps).
+    /// booleans as 1 / 0, dates by their local day (``dayKeySQL(_:)``). "last 30 days" is a rolling span, `>= now -
+    /// 30 d` with no upper bound, the rule of "last 24 h" and "last 7 d".
     public static func condition(
         _ filter: RowFilter, expression: String, type: ColumnType, column: String, now: Date
     ) throws -> Fragment {
         switch filter.op {
         case .today:
-            let start = utcDayStart(of: now)
-            return (
-                "(\(expression) >= ? AND \(expression) < ?)",
+            // The local day of `now`, computed by SQLite from the bound instant with the same rule as each row's.
+            // The raw-text range only lets an index on the column narrow the scan; the day test decides.
+            (
+                "(\(expression) >= ? AND \(expression) < ? AND \(dayKeySQL(expression)) = date(?, 'localtime'))",
                 [
-                    .text(StoreTimestamp.string(from: start)),
-                    .text(StoreTimestamp.string(from: start.addingTimeInterval(86400))),
+                    .text(utcDayKey(of: now.addingTimeInterval(-dayMargin * 86400))),
+                    .text(utcDayKey(of: now.addingTimeInterval((dayMargin + 1) * 86400))),
+                    .text(StoreTimestamp.string(from: now)),
                 ]
             )
         case .last30Days:
-            return ("\(expression) >= ?", [.text(StoreTimestamp.string(from: now.addingTimeInterval(-30 * 86400)))])
+            ("\(expression) >= ?", [.text(StoreTimestamp.string(from: now.addingTimeInterval(-30 * 86400)))])
+        case .onDays:
+            try daysCondition(filter, expression: expression, column: column)
         default:
-            return try listCondition(filter, expression: expression, type: type, column: column)
+            try listCondition(filter, expression: expression, type: type, column: column)
         }
     }
+
+    /// "on" From / To: whole local days, both ends included, either end open; ends given in either order (as
+    /// "between"). A raw-text range around the days lets an index narrow the scan; the day test decides.
+    private static func daysCondition(_ filter: RowFilter, expression: String, column: String) throws -> Fragment {
+        guard let (from, to) = try dayBounds(filter, column: column) else {
+            throw RowQueryError.invalidValue(column: column, value: "", expected: "a day (2026-09-30)")
+        }
+        var parts: [String] = []
+        var arguments: [QueryArgument] = []
+        if let from {
+            parts += ["\(expression) >= ?", "\(dayKeySQL(expression)) >= ?"]
+            arguments += [.text(day(from, plus: -Int(dayMargin))), .text(from)]
+        }
+        if let to {
+            parts += ["\(expression) < ?", "\(dayKeySQL(expression)) <= ?"]
+            arguments += [.text(day(to, plus: Int(dayMargin) + 1)), .text(to)]
+        }
+        return ("(" + parts.joined(separator: " AND ") + ")", arguments)
+    }
+
+    /// The two ends of an "on" filter as day keys, ordered (`nil` = open), or `nil` when both are empty. A value that
+    /// is not a day (`yyyy-MM-dd`) is refused.
+    public static func dayBounds(_ filter: RowFilter, column: String) throws -> (from: String?, to: String?)? {
+        let ends = try [filter.value, filter.secondValue].map { text -> String? in
+            let trimmed = text.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { return nil }
+            guard isDayKey(trimmed) else {
+                throw RowQueryError.invalidValue(column: column, value: trimmed, expected: "a day (2026-09-30)")
+            }
+            return trimmed
+        }
+        switch (ends[0], ends[1]) {
+        case (nil, nil): return nil
+        case let (first?, second?): return (min(first, second), max(first, second))
+        case let (first, second): return (first, second)
+        }
+    }
+
+    /// How many days the raw-text index ranges reach past a local day: a row's written day is within two days of
+    /// its local day (offsets reach ±14 h), so four leaves room.
+    private static let dayMargin: TimeInterval = 4
 
     private static func listCondition(
         _ filter: RowFilter, expression: String, type: ColumnType, column: String
@@ -91,7 +137,7 @@ public enum RowListSQL {
             .map { try argument($0, type: type, column: column) }
         let hasEmpty = filter.values.contains { $0 == nil || $0 == "" }
         let marks = Array(repeating: "?", count: present.count).joined(separator: ", ")
-        let compared = type == .datetime ? "substr(\(expression), 1, 10)" : expression
+        let compared = type == .datetime ? dayListKeySQL(expression) : expression
         let isEmpty = "(\(expression) IS NULL OR \(expression) = '')"
         if filter.op == .isAnyOf {
             var parts: [String] = []
@@ -157,16 +203,49 @@ public enum RowListSQL {
         return style.format(date) == text
     }
 
-    /// Midnight UTC of `date`'s UTC day.
-    public static func utcDayStart(of date: Date) -> Date {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .gmt
-        return calendar.startOfDay(for: date)
+    // MARK: Days
+
+    // Every day notion of the header menus is the user's LOCAL day (D-106): "today", the date checklist's keys,
+    // "is any of" / "is none of" on a date column and "on" From / To. Timestamps stay stored in UTC; only the cut is
+    // local. SQL cuts with SQLite's `'localtime'` modifier, which converts each row with the offset in force at that
+    // row's own instant (the process's time zone, the same one `TimeZone.current` reads), so a day before and a day
+    // after a daylight-saving change are both cut right; a fixed offset would put an hour of rows on the wrong day
+    // for every day on the other side of the change. Swift (the in-memory tables, the "today" key of the menus) cuts
+    // with a `TimeZone` parameter that defaults to `.current`; tests pass a fixed zone. The older conditions
+    // ("before", "after", "between", "last 24 h", "last 7 d") keep their meaning: instants, a bare date being
+    // midnight UTC.
+
+    /// The local day of a stored timestamp in SQL: `yyyy-MM-dd`, NULL for NULL or text SQLite cannot read as a date.
+    public static func dayKeySQL(_ expression: String) -> String {
+        "date(\(expression), 'localtime')"
     }
 
-    /// The UTC day key of `date` (`2026-11-06`).
-    public static func dayKey(of date: Date) -> String {
+    /// A date column's checklist key in SQL: its local day; NULL for empty; text that is not a date as written.
+    static func dayListKeySQL(_ expression: String) -> String {
+        "CASE WHEN \(expression) IS NULL OR \(expression) = '' THEN NULL"
+            + " ELSE COALESCE(\(dayKeySQL(expression)), \(expression)) END"
+    }
+
+    /// The local day key of `date` in `timeZone` (`2026-11-06`).
+    public static func dayKey(of date: Date, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 1, parts.day ?? 1)
+    }
+
+    /// The UTC day of `date` (only for the raw-text index ranges, which compare stored UTC text).
+    static func utcDayKey(of date: Date) -> String {
         String(StoreTimestamp.string(from: date).prefix(10))
+    }
+
+    /// The day key `days` after `key` (calendar days; negative goes back).
+    public static func day(_ key: String, plus days: Int) -> String {
+        let style = Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day()
+        guard let date = try? style.parse(key) else { return key }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar.date(byAdding: .day, value: days, to: date).map(style.format) ?? key
     }
 
     /// A value read back from a list query as its key; `nil` for the empty entry.
@@ -196,14 +275,16 @@ public enum RowListSQL {
     /// The list's grouped query over `source` (`FROM … WHERE …`, its own arguments first):
     /// `SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total, SUM(COUNT(*)) OVER () AS rows … GROUP BY k … ORDER BY …
     /// LIMIT limit` (the window sums run over every group, before the limit). `k` is the
-    /// value's key expression (empty text and NULL are one entry; a date is its UTC day); `valueSearch` keeps the
-    /// keys containing it (ASCII case-insensitive, as "contains"), and "(Empty)" when its label does. Text orders
-    /// case-insensitively then exactly, numbers and booleans ascending, dates newest first; "(Empty)" is last.
+    /// value's key expression (empty text and NULL are one entry; a date is its local day); `valueSearch` keeps the
+    /// keys containing it (ASCII case-insensitive, as "contains"), and "(Empty)" when its label does; a day also when
+    /// the label the checklist shows for it does ("Fri 6 Nov", `dayLabels`). Text orders case-insensitively then
+    /// exactly, numbers and booleans ascending, dates newest first; "(Empty)" is last.
     public static func distinctSQL(
-        expression: String, type: ColumnType, source: Fragment, valueSearch: String, limit: Int
+        expression: String, type: ColumnType, source: Fragment, valueSearch: String, limit: Int,
+        dayLabels: DayLabelFormat = .current
     ) -> Fragment {
         let key = switch type {
-        case .datetime: "NULLIF(substr(\(expression), 1, 10), '')"
+        case .datetime: dayListKeySQL(expression)
         // Booleans list, order and search as the words their keys are, not as the stored 1 / 0.
         case .boolean:
             "CASE WHEN \(expression) IS NULL OR \(expression) = '' THEN NULL"
@@ -213,10 +294,17 @@ public enum RowListSQL {
         var sql = "SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total, SUM(COUNT(*)) OVER () AS rows"
             + " FROM (SELECT \(key) AS k \(source.sql)) GROUP BY k"
         var arguments = source.arguments
-        let term = valueSearch.trimmingCharacters(in: .whitespaces).lowercased()
+        // ASCII-only folding, as SQLite's `lower` (and the in-memory lists): "É" stays "É" on both sides.
+        let term = asciiLowercased(valueSearch.trimmingCharacters(in: .whitespaces))
         if !term.isEmpty {
-            sql += " HAVING ((k IS NULL AND ? = 1) OR instr(lower(CAST(k AS TEXT)), ?) > 0)"
+            sql += " HAVING ((k IS NULL AND ? = 1) OR instr(lower(CAST(k AS TEXT)), ?) > 0"
             arguments += [.number(emptyLabel.lowercased().contains(term) ? 1 : 0), .text(term)]
+            if type == .datetime {
+                let label = dayLabels.sql(key: "k")
+                sql += " OR instr(lower(\(label.sql)), ?) > 0"
+                arguments += label.arguments + [.text(term)]
+            }
+            sql += ")"
         }
         let order = switch type {
         case .text, .json: "k IS NULL, lower(k), k"
@@ -240,21 +328,171 @@ public enum RowListSQL {
 
     /// What the checklist calls the empty entry; the value search finds it by this label.
     public static let emptyLabel = "(Empty)"
+
+    /// `text` with ASCII capitals lowered and nothing else changed (SQLite's `lower` without ICU).
+    public static func asciiLowercased(_ text: String) -> String {
+        String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
+            (65 ... 90).contains(scalar.value) ? Unicode.Scalar(scalar.value + 32) ?? scalar : scalar
+        }))
+    }
+}
+
+/// How a date checklist names a day ("Fri, Nov 6, 2026" in the US, "Fri 6 Nov 2026" in Britain): the user locale's
+/// pattern for weekday, day, abbreviated month and year, rendered by this type both in Swift (the label the
+/// checklist shows) and in SQL (so the value search finds a day by what is shown: "nov", "Fri 6"). The two
+/// renderers share one parsed pattern and one set of names, so they cannot disagree. A pattern part this type does
+/// not know falls back to the British order.
+public struct DayLabelFormat: Sendable, Hashable {
+    /// A date field the format renders.
+    enum Field: Sendable, Hashable {
+        case weekday, weekdayWide, day, dayPadded, month, monthPadded, monthShort, monthWide, year, yearShort
+    }
+
+    enum Part: Sendable, Hashable {
+        case literal(String)
+        case field(Field)
+    }
+
+    let parts: [Part]
+    /// Sunday first, as `strftime('%w')` counts.
+    let weekdays: [String]
+    let weekdaysWide: [String]
+    let months: [String]
+    let monthsWide: [String]
+
+    /// The format of the user's current locale.
+    public static var current: DayLabelFormat {
+        DayLabelFormat(locale: .current)
+    }
+
+    public init(locale: Locale) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        weekdays = calendar.shortWeekdaySymbols
+        weekdaysWide = calendar.weekdaySymbols
+        months = calendar.shortMonthSymbols
+        monthsWide = calendar.monthSymbols
+        let pattern = DateFormatter.dateFormat(fromTemplate: "EEEdMMMy", options: 0, locale: locale) ?? ""
+        parts = Self.parse(pattern) ?? Self.parse("EEE d MMM y") ?? []
+    }
+
+    /// The label of a day key, or `nil` when `key` is not a day.
+    public func label(forDayKey key: String) -> String? {
+        guard RowListSQL.isDayKey(key), let year = Int(key.prefix(4)),
+              let month = Int(key.dropFirst(5).prefix(2)), let day = Int(key.suffix(2))
+        else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        guard let date = calendar.date(from: DateComponents(year: year, month: month, day: day)) else { return nil }
+        let weekday = calendar.component(.weekday, from: date) - 1
+        let fields: [Field: String] = [
+            .weekday: weekdays[weekday], .weekdayWide: weekdaysWide[weekday],
+            .day: String(day), .dayPadded: String(key.suffix(2)),
+            .month: String(month), .monthPadded: String(key.dropFirst(5).prefix(2)),
+            .monthShort: months[month - 1], .monthWide: monthsWide[month - 1],
+            .year: String(key.prefix(4)), .yearShort: String(key.dropFirst(2).prefix(2)),
+        ]
+        return parts.map { part in
+            switch part {
+            case let .literal(text): text
+            case let .field(field): fields[field] ?? ""
+            }
+        }.joined()
+    }
+
+    /// The same label in SQL over `key` (an expression holding a `yyyy-MM-dd` key; NULL for anything else), every
+    /// name and literal bound as a parameter.
+    public func sql(key: String) -> RowListSQL.Fragment {
+        func names(_ list: [String], over index: String) -> RowListSQL.Fragment {
+            (
+                "CASE \(index) " + list.indices.map { "WHEN \($0) THEN ?" }.joined(separator: " ") + " END",
+                list.map { .text($0) }
+            )
+        }
+        let weekday = "CAST(strftime('%w', \(key)) AS INTEGER)"
+        let month = "(CAST(substr(\(key), 6, 2) AS INTEGER) - 1)"
+        let fields: [Field: RowListSQL.Fragment] = [
+            .weekday: names(weekdays, over: weekday), .weekdayWide: names(weekdaysWide, over: weekday),
+            .day: ("CAST(CAST(substr(\(key), 9, 2) AS INTEGER) AS TEXT)", []),
+            .dayPadded: ("substr(\(key), 9, 2)", []),
+            .month: ("CAST(CAST(substr(\(key), 6, 2) AS INTEGER) AS TEXT)", []),
+            .monthPadded: ("substr(\(key), 6, 2)", []),
+            .monthShort: names(months, over: month), .monthWide: names(monthsWide, over: month),
+            .year: ("substr(\(key), 1, 4)", []), .yearShort: ("substr(\(key), 3, 2)", []),
+        ]
+        let pieces: [RowListSQL.Fragment] = parts.map { part in
+            switch part {
+            case let .literal(text): ("?", [.text(text)])
+            case let .field(field): fields[field] ?? ("''", [])
+            }
+        }
+        // A key that is not a day has no label (NULL), as in Swift.
+        let label = pieces.isEmpty ? "''" : pieces.map(\.sql).joined(separator: " || ")
+        return ("(CASE WHEN date(\(key)) IS \(key) THEN \(label) END)", pieces.flatMap(\.arguments))
+    }
+
+    /// The fields a run of one pattern letter stands for ("EEE" → weekday); a year of any other length is the year.
+    private static let fieldRuns: [String: Field] = [
+        "E": .weekday, "EE": .weekday, "EEE": .weekday, "ccc": .weekday, "eee": .weekday,
+        "EEEE": .weekdayWide, "cccc": .weekdayWide, "eeee": .weekdayWide,
+        "d": .day, "dd": .dayPadded,
+        "M": .month, "L": .month, "MM": .monthPadded, "LL": .monthPadded,
+        "MMM": .monthShort, "LLL": .monthShort, "MMMM": .monthWide, "LLLL": .monthWide,
+        "yy": .yearShort,
+    ]
+
+    /// A date pattern's parts; `nil` when it holds a field this type does not render.
+    static func parse(_ pattern: String) -> [Part]? {
+        var parts: [Part] = []
+        var rest = Substring(pattern)
+        var literal = ""
+        while let first = rest.first {
+            if first == "'" {
+                // '' is a quote; 'text' is literal text.
+                let quoted = rest.dropFirst().prefix { $0 != "'" }
+                literal += quoted.isEmpty ? "'" : quoted
+                rest = rest.dropFirst(quoted.count + 2)
+                continue
+            }
+            guard first.isLetter, first.isASCII else {
+                literal.append(first)
+                rest = rest.dropFirst()
+                continue
+            }
+            let run = String(rest.prefix { $0 == first })
+            rest = rest.dropFirst(run.count)
+            guard let field = fieldRuns[run] ?? (first == "y" ? .year : nil) else { return nil }
+            if !literal.isEmpty {
+                parts.append(.literal(literal))
+                literal = ""
+            }
+            parts.append(.field(field))
+        }
+        if !literal.isEmpty {
+            parts.append(.literal(literal))
+        }
+        return parts
+    }
 }
 
 /// What ``UserTables/distinctValues(in:column:request:db:)`` reads: the rows (filters and quick search), the value
-/// search, the cap and the clock of the day conditions.
+/// search, the cap, the clock of the day conditions and how the value search names a day.
 public struct DistinctValuesRequest: Sendable, Hashable {
     public var query: RowQuery
     public var valueSearch: String
     public var limit: Int
     public var now: Date
+    public var dayLabels: DayLabelFormat
 
-    public init(query: RowQuery, valueSearch: String = "", limit: Int = RowListSQL.listLimit, now: Date) {
+    public init(
+        query: RowQuery, valueSearch: String = "", limit: Int = RowListSQL.listLimit, now: Date,
+        dayLabels: DayLabelFormat = .current
+    ) {
         self.query = query
         self.valueSearch = valueSearch
         self.limit = limit
         self.now = now
+        self.dayLabels = dayLabels
     }
 }
 
@@ -265,21 +503,21 @@ public extension UserTables {
     /// table's own (never user text in SQL); a JSON column has no list.
     func distinctValues(
         in table: String, column: String, filters: [RowFilter] = [], search: String = "", valueSearch: String = "",
-        limit: Int = RowListSQL.listLimit, now: Date = Date()
+        limit: Int = RowListSQL.listLimit, now: Date = Date(), dayLabels: DayLabelFormat = .current
     ) async throws -> DistinctValues {
         try await database.read { db in
             try UserTables.distinctValues(
                 in: table, column: column,
                 request: DistinctValuesRequest(
                     query: RowQuery(filters: filters, search: search), valueSearch: valueSearch, limit: limit,
-                    now: now
+                    now: now, dayLabels: dayLabels
                 ),
                 db: db
             )
         }
     }
 
-    /// ``distinctValues(in:column:filters:search:valueSearch:limit:now:)`` inside a caller-owned transaction.
+    /// ``distinctValues(in:column:filters:search:valueSearch:limit:now:dayLabels:)`` inside a caller-owned transaction.
     static func distinctValues(
         in table: String, column: String,
         request: DistinctValuesRequest, db: Database
@@ -297,7 +535,8 @@ public extension UserTables {
         let (whereText, whereArguments) = try whereSQL(query, columns: columns, now: now).build(db)
         let fragment = try RowListSQL.distinctSQL(
             expression: SQLIdentifier(column).quoted, type: info.type,
-            source: ("FROM \(physical.quoted)\(whereText)", []), valueSearch: valueSearch, limit: limit
+            source: ("FROM \(physical.quoted)\(whereText)", []), valueSearch: valueSearch, limit: limit,
+            dayLabels: request.dayLabels
         )
         let arguments = whereArguments + StatementArguments(fragment.arguments.map(\.databaseValue))
         let rows = try Row.fetchAll(db, sql: fragment.sql, arguments: arguments).map { row in

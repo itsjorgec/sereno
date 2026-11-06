@@ -391,7 +391,7 @@ extension UserTables {
             throw RowQueryError.operatorNotAllowed(column: column.name, op: filter.op.label)
         }
         let col = try SQLIdentifier(column.name).quoted
-        if filter.op.takesValueList || filter.op == .today || filter.op == .last30Days {
+        if filter.op.isListOrDayOperator {
             let (sql, arguments) = try RowListSQL.condition(
                 filter, expression: col, type: column.type, column: column.name, now: now
             )
