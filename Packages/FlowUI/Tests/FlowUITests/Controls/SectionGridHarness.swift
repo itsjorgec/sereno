@@ -73,6 +73,32 @@
         }
     }
 
+    /// The one wait every hosted table test uses. Load-independent: it suspends (never spins the main run loop) in
+    /// 20 ms passes, each laying out and displaying the host, and returns only once at least `minimumPasses` have run
+    /// AND `signal()` (the probe counters) has not changed for `quietPasses` passes in a row, bounded at
+    /// `maximumPasses` (about 2 s, longer when the machine is slow, as each pass sleeps at least 20 ms). A test that
+    /// expects no redraw therefore still gives the update a real chance to arrive before it reads zero.
+    @MainActor
+    enum HostedSettle {
+        static func wait(
+            host: NSView, window: NSWindow, minimumPasses: Int = 4, quietPasses: Int = 3, maximumPasses: Int = 100,
+            signal: @MainActor ()
+                -> Int = { SectionGridProbe.grids + SectionGridProbe.headerCells + SectionGridProbe.rows }
+        ) async {
+            var quiet = 0
+            for pass in 0 ..< maximumPasses {
+                let before = signal()
+                try? await Task.sleep(for: .milliseconds(20))
+                host.layoutSubtreeIfNeeded()
+                window.displayIfNeeded()
+                quiet = signal() == before ? quiet + 1 : 0
+                if pass + 1 >= minimumPasses, quiet >= quietPasses {
+                    return
+                }
+            }
+        }
+    }
+
     @MainActor
     final class SectionGridHarness {
         let model: SectionGridFixtureModel
@@ -109,11 +135,7 @@
         /// Lets SwiftUI apply pending updates and lays the window out. It suspends rather than spinning the run loop,
         /// so the main queue stays free for the suites running beside it.
         func settle() async {
-            for _ in 0 ..< 4 {
-                try? await Task.sleep(for: .milliseconds(20))
-                host.layoutSubtreeIfNeeded()
-                window.displayIfNeeded()
-            }
+            await HostedSettle.wait(host: host, window: window)
         }
 
         /// Counts the bodies `action` evaluates once the window has settled.
