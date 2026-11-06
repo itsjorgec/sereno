@@ -71,6 +71,25 @@ struct TableFilterDateBoundTests {
         #expect(Self.matches(.before, "2026-11-07", cell: cell, in: .gmt))
     }
 
+    @Test("between an instant and the day it falls on: the day stays whole on its side, in the order typed")
+    func mixedBetween() {
+        // Chicago, 6 Nov: the local day runs 06:00Z on 6 Nov to 06:00Z on 7 Nov; 16:00Z is 10:00 there.
+        let zone = Self.chicago
+        let cut = "2026-11-06T16:00:00Z"
+        // Instant first: 10:00 to the end of the day (review F finding 13; it was the start of the day to 10:00).
+        #expect(Self.matches(.between, cut, "2026-11-06", cell: "2026-11-07T05:59:00.000Z", in: zone))
+        #expect(!Self.matches(.between, cut, "2026-11-06", cell: "2026-11-06T15:59:00.000Z", in: zone))
+        // Day first: the start of the day to 10:00.
+        #expect(Self.matches(.between, "2026-11-06", cut, cell: "2026-11-06T06:00:00.000Z", in: zone))
+        #expect(!Self.matches(.between, "2026-11-06", cut, cell: "2026-11-06T16:01:00.000Z", in: zone))
+        // Ends wholly the wrong way round still swap.
+        #expect(Self.matches(.between, "2026-11-08", cut, cell: "2026-11-08T12:00:00.000Z", in: zone))
+        #expect(Self.matches(.between, cut, "2026-11-04", cell: "2026-11-05T12:00:00.000Z", in: zone))
+        #expect(!Self.matches(.between, cut, "2026-11-04", cell: "2026-11-06T17:00:00.000Z", in: zone))
+        // In Auckland 16:00Z on 6 Nov is 05:00 on 7 Nov: wholly after 6 Nov, so the ends swap there.
+        #expect(Self.matches(.between, cut, "2026-11-06", cell: "2026-11-06T00:00:00.000Z", in: Self.auckland))
+    }
+
     @Test("a timestamp is an instant in every zone, as before")
     func instantsUnchanged() {
         let cell = "2026-11-06T18:00:00.000Z"
