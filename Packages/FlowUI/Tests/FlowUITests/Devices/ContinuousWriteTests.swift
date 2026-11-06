@@ -1,6 +1,7 @@
 // D-96: a continuous control follows the drag. Writes go latest-wins with one in flight per device and capability,
 // release sends the final value, echoes never move the shown value backwards, and a failure restores the device's
-// reported value. Every wait has a deadline so a regression fails instead of hanging.
+// reported value. Every scenario ends with nothing running and no pending value (`expectIdle`): a stuck pending value
+// makes the control lie about the device. Every wait has a deadline so a regression fails instead of hanging.
 
 import DeviceKit
 import FlowEngine
@@ -64,7 +65,9 @@ actor SlowBackend: DeviceBackend {
 struct ContinuousWriteTests {
     private let lamp = DeviceFixtures.lamp.id
 
-    private func model(_ backend: SlowBackend, verifyDelay: Duration = .milliseconds(20)) async -> DevicesModel {
+    private func model(
+        _ backend: SlowBackend, verifyDelay: Duration = .milliseconds(20), writeInterval: Duration = .milliseconds(2)
+    ) async -> DevicesModel {
         let hub = DeviceHub()
         await hub.register(backend)
         await hub.connectAll()
@@ -73,7 +76,7 @@ struct ContinuousWriteTests {
             defaults: UserDefaults(suiteName: "continuous-\(UUID().uuidString)") ?? UserDefaults(),
             pollInterval: .milliseconds(5),
             verifyDelay: verifyDelay,
-            writeInterval: .milliseconds(2)
+            writeInterval: writeInterval
         )
         model.start()
         await model.waitUntilLoaded()
@@ -94,11 +97,18 @@ struct ContinuousWriteTests {
         return await condition()
     }
 
+    /// The invariant after every scenario: no write, wait or verification left, and no pending value.
+    private func expectIdle(_ model: DevicesModel, sourceLocation: SourceLocation = #_sourceLocation) async {
+        let idle = await eventually { model.writesAreIdle }
+        #expect(idle, "writes still running or pending: \(model.pending)", sourceLocation: sourceLocation)
+        #expect(model.pending.isEmpty, sourceLocation: sourceLocation)
+    }
+
     private func shown(_ model: DevicesModel) -> Double? {
         model.displayedValue(of: .brightness, on: lamp)?.doubleValue
     }
 
-    /// Drags 10, 20, … 100 against a write that takes 30 ms, letting the run loop turn between values, then
+    /// Drags 10, 20, … 100 against a slow write, letting the run loop turn between values, then
     /// releases at 100. Records the shown value after every step until everything is settled.
     private func drag(_ model: DevicesModel, step: Duration = .milliseconds(4)) async -> [Double] {
         var seen: [Double] = []
@@ -113,7 +123,8 @@ struct ContinuousWriteTests {
     }
 
     @Test func dragWritesLatestWinsWithOneInFlightAndEndsOnTheReleasedValue() async {
-        let backend = SlowBackend(devices: DeviceFixtures.all, latency: .milliseconds(30))
+        // A write far slower than a drag step, so coalescing shows even on a loaded machine.
+        let backend = SlowBackend(devices: DeviceFixtures.all, latency: .milliseconds(60))
         let model = await model(backend)
         var seen = await drag(model)
         let settled = await eventually {
@@ -133,6 +144,7 @@ struct ContinuousWriteTests {
         #expect(seen.first == 10)
         #expect(model.value(of: .brightness, on: lamp) == .number(100))
         #expect(model.state(of: .brightness, on: lamp) == .verified(value: .number(100)))
+        await expectIdle(model)
     }
 
     @Test func theControlNeverWaitsForTheDevice() async {
@@ -151,6 +163,7 @@ struct ContinuousWriteTests {
         let done = await eventually { await backend.written == [.number(10), .number(90)] }
         #expect(done)
         #expect(await backend.maxInFlight == 1)
+        await expectIdle(model)
     }
 
     @Test func aSecondDragDuringVerificationIsAcceptedAtOnce() async {
@@ -175,6 +188,7 @@ struct ContinuousWriteTests {
         let sent = await eventually { await backend.written == [.number(30), .number(70)] }
         #expect(sent)
         model.stop()
+        await expectIdle(model)
     }
 
     @Test func releaseSendsTheFinalValueOnlyWhenItWasNotAlreadySent() async {
@@ -185,13 +199,73 @@ struct ContinuousWriteTests {
         #expect(first)
         // Release on the value already sent: no second write.
         model.release(.brightness, 40, on: lamp)
-        // Release on a value the drag never sent (the last change was swallowed): it goes out.
+        // A release that is a gesture of its own, on a value not sent: it goes out.
         model.release(.brightness, 45, on: lamp)
         let second = await eventually { await backend.written == [.number(40), .number(45)] }
         #expect(second)
-        let idle = await eventually { model.pending.isEmpty }
-        #expect(idle)
+        await expectIdle(model)
         #expect(await backend.written == [.number(40), .number(45)])
+    }
+
+    @Test func aValueSentInAnEarlierDragIsWrittenAgainAfterTheDeviceMoved() async {
+        // Review 2026-11-05: `lastSent` from a finished drag swallowed a change and release in the same turn.
+        let backend = SlowBackend(devices: DeviceFixtures.all, latency: .milliseconds(1))
+        let model = await model(backend)
+        model.set(.brightness, 40, on: lamp)
+        model.release(.brightness, 40, on: lamp)
+        await expectIdle(model)
+        #expect(await backend.written == [.number(40)])
+        // Elsewhere (the Home app, a Flow) the lamp goes to 80.
+        model.handle(.stateChanged(device: lamp, capability: .brightness, value: 80, previous: 40, at: Date()))
+        #expect(shown(model) == 80)
+        // A keyboard step: change and release in the same main-actor turn.
+        model.set(.brightness, 40, on: lamp)
+        model.release(.brightness, 40, on: lamp)
+        let sent = await eventually { await backend.written == [.number(40), .number(40)] }
+        #expect(sent)
+        await expectIdle(model)
+        #expect(await backend.written == [.number(40), .number(40)])
+        #expect(model.value(of: .brightness, on: lamp) == .number(40))
+        #expect(shown(model) == 40)
+    }
+
+    @Test func stopDuringTheIntervalDropsTheWaitingValueAndShowsTheDevice() async {
+        let backend = SlowBackend(devices: DeviceFixtures.all, latency: .milliseconds(30))
+        let model = await model(backend, writeInterval: .milliseconds(500))
+        model.set(.brightness, 10, on: lamp)
+        let started = await eventually { await backend.inFlight == 1 }
+        #expect(started)
+        model.set(.brightness, 20, on: lamp)
+        // 10 is written; 20 waits out the 500 ms interval.
+        let first = await eventually { await backend.written == [.number(10)] }
+        #expect(first)
+        #expect(shown(model) == 20)
+        model.stop()
+        #expect(model.writesAreIdle)
+        #expect(model.displayedValue(of: .brightness, on: lamp) == model.value(of: .brightness, on: lamp))
+        #expect(shown(model) == 10)
+        #expect(!model.state(of: .brightness, on: lamp).isBusy)
+        try? await Task.sleep(for: .milliseconds(600))
+        #expect(await backend.written == [.number(10)])
+        await expectIdle(model)
+    }
+
+    @Test func stopWithAWriteInFlightStartsNoVerificationAfterwards() async {
+        let backend = SlowBackend(devices: DeviceFixtures.all, latency: .milliseconds(50))
+        let model = await model(backend)
+        model.set(.brightness, 10, on: lamp)
+        let started = await eventually { await backend.inFlight == 1 }
+        #expect(started)
+        model.stop()
+        #expect(model.writesAreIdle)
+        #expect(model.state(of: .brightness, on: lamp) == .idle)
+        // The write returns after the stop; wait past it and past the 20 ms verify delay.
+        let returned = await eventually { await backend.inFlight == 0 }
+        #expect(returned)
+        try? await Task.sleep(for: .milliseconds(60))
+        #expect(model.writesAreIdle)
+        #expect(model.state(of: .brightness, on: lamp) == .idle)
+        #expect(model.displayedValue(of: .brightness, on: lamp) == model.value(of: .brightness, on: lamp))
     }
 
     @Test func aFailedWriteRestoresTheReportedValueAndShowsTheError() async {
@@ -205,8 +279,7 @@ struct ContinuousWriteTests {
         let failed = await eventually { model.state(of: .brightness, on: lamp) == .failed("Device is unreachable.") }
         #expect(failed)
         // Back to what the device reports, and the waiting value was dropped rather than sent.
-        let restored = await eventually { model.pending.isEmpty }
-        #expect(restored)
+        await expectIdle(model)
         #expect(shown(model) == 60)
         #expect(await backend.written.isEmpty)
     }
@@ -223,6 +296,7 @@ struct ContinuousWriteTests {
         #expect(done)
         #expect(await backend.maxInFlight == 1)
         #expect(await backend.written.last == .number(5000))
+        await expectIdle(model)
     }
 }
 
@@ -278,5 +352,57 @@ struct LatestWinsWriterTests {
         writer.finish(1, for: "k")
         #expect(writer.isActive("k"))
         writer.cancelAll()
+        #expect(!writer.hasActivePumps)
+    }
+
+    @Test func releaseSkipsOnlyAValueSentInTheSameGesture() async {
+        let writer = LatestWinsWriter<String, Int>(interval: .zero)
+        var sent: [Int] = []
+        var drained: [Int] = []
+        writer.send = { _, value in
+            sent.append(value)
+            return true
+        }
+        writer.drained = { _, value in drained.append(value) }
+        func idle() async -> Bool {
+            let deadline = ContinuousClock.now + .seconds(5)
+            while writer.hasActivePumps, ContinuousClock.now < deadline {
+                try? await Task.sleep(for: .milliseconds(1))
+            }
+            return !writer.hasActivePumps
+        }
+        // Same gesture: 7 already went out, so its release sends nothing.
+        writer.submit(7, for: "k")
+        #expect(await idle())
+        writer.finish(7, for: "k")
+        #expect(await idle())
+        #expect(sent == [7])
+        // A new gesture whose change and release land in one turn: the earlier 7 must not swallow it.
+        writer.submit(7, for: "k")
+        writer.finish(7, for: "k")
+        #expect(await idle())
+        #expect(sent == [7, 7])
+        #expect(drained == [7, 7])
+    }
+
+    @Test func aCancelledPumpNeverReportsDrained() async {
+        let writer = LatestWinsWriter<String, Int>(interval: .zero)
+        var started = false
+        var drained = 0
+        writer.send = { _, _ in
+            started = true
+            try? await Task.sleep(for: .milliseconds(20))
+            return true
+        }
+        writer.drained = { _, _ in drained += 1 }
+        writer.submit(1, for: "k")
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !started, ContinuousClock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        writer.cancelAll()
+        try? await Task.sleep(for: .milliseconds(40))
+        #expect(drained == 0)
+        #expect(!writer.hasActivePumps)
     }
 }
