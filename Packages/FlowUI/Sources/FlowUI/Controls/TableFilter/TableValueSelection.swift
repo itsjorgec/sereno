@@ -13,6 +13,9 @@
 //
 // A source caps its list (200): while a list is capped, or narrowed by a search, a selection never collapses to
 // "everything" by ticking what is shown, since values past the cap would silently join it.
+//
+// Ticks are exact: the set compares keys by Unicode scalars (`TableValueKey`), as the SQL and the lists do, so
+// "Café" (precomposed) and "Cafe" + a combining accent are two rows with two ticks.
 
 import FlowStore
 import Foundation
@@ -39,13 +42,15 @@ struct TableValueSelection: Equatable {
     let type: ColumnType
     let isPlain: Bool
     private(set) var mode: Mode
-    private(set) var set: Set<String?>
+    private(set) var set: Set<TableValueKey>
     /// The value search, as typed.
     private(set) var term = ""
     /// The search started from "everything" (Excel's search-then-OK rule applies).
     private(set) var isScoped = false
     /// The source's latest answer for the current search.
     private(set) var list: TableValueList = .empty
+    /// A first answer has arrived (until then the menu says it is loading, not "No values.").
+    private(set) var isLoaded = false
 
     /// A header menu over the column's current list filter (`nil`: everything ticked).
     init(type: ColumnType, filter: RowFilter?) {
@@ -54,10 +59,10 @@ struct TableValueSelection: Equatable {
         switch filter?.op {
         case .isAnyOf?:
             mode = .only
-            set = Set(filter?.values ?? [])
+            set = Self.keys(filter?.values ?? [])
         case .isNoneOf?:
             mode = filter?.values.isEmpty == true ? .all : .except
-            set = Set(filter?.values ?? [])
+            set = Self.keys(filter?.values ?? [])
         default:
             mode = .all
             set = []
@@ -69,7 +74,11 @@ struct TableValueSelection: Equatable {
         self.type = type
         isPlain = true
         mode = .only
-        set = Set(ticked)
+        set = Self.keys(ticked)
+    }
+
+    private static func keys(_ values: [String?]) -> Set<TableValueKey> {
+        Set(values.map(TableValueKey.init))
     }
 
     var isSearching: Bool {
@@ -83,8 +92,8 @@ struct TableValueSelection: Equatable {
     var entries: [TableValueItem] {
         var items = list.items
         guard !isSearching, mode != .all || isPlain else { return items }
-        let listed = Set(items.map(\.value))
-        let gone = TableValueOrder.sorted(set.filter { !listed.contains($0) }, type: type)
+        let listed = Set(items.map(\.key))
+        let gone = TableValueOrder.sorted(set.filter { !listed.contains($0) }.map(\.value), type: type)
         items += gone.map { TableValueItem(value: $0, count: 0) }
         return items
     }
@@ -101,8 +110,8 @@ struct TableValueSelection: Equatable {
     func isOn(_ key: String?) -> Bool {
         switch mode {
         case .all: !isPlain
-        case .only: set.contains(key)
-        case .except: !set.contains(key)
+        case .only: set.contains(TableValueKey(key))
+        case .except: !set.contains(TableValueKey(key))
         }
     }
 
@@ -110,6 +119,7 @@ struct TableValueSelection: Equatable {
 
     mutating func setList(_ list: TableValueList) {
         self.list = list
+        isLoaded = true
     }
 
     /// The value search changed. Starting a search from "everything" scopes Apply to the ticked results.
@@ -129,7 +139,8 @@ struct TableValueSelection: Equatable {
         set(key, on: !isOn(key))
     }
 
-    private mutating func set(_ key: String?, on: Bool) {
+    private mutating func set(_ value: String?, on: Bool) {
+        let key = TableValueKey(value)
         if isPlain {
             if on {
                 set.insert(key)
@@ -150,7 +161,7 @@ struct TableValueSelection: Equatable {
             } else {
                 set.remove(key)
             }
-            if listIsComplete, !keys.isEmpty, keys.allSatisfy(set.contains) {
+            if listIsComplete, !keys.isEmpty, keys.allSatisfy({ set.contains(TableValueKey($0)) }) {
                 mode = .all
                 set = []
             }
@@ -225,9 +236,14 @@ struct TableValueSelection: Equatable {
         isScoped && isSearching ? "Apply keeps only the ticked results." : nil
     }
 
+    /// "Loading values…" until the first answer.
+    var loadingNote: String? {
+        isLoaded ? nil : "Loading values…"
+    }
+
     /// "No values." / "No value matches “x”." when the list is empty.
     var emptyNote: String? {
-        guard entries.isEmpty else { return nil }
+        guard isLoaded, entries.isEmpty else { return nil }
         let text = term.trimmingCharacters(in: .whitespaces)
         return text.isEmpty ? "No values." : "No value matches “\(text)”."
     }
@@ -251,13 +267,15 @@ struct TableValueSelection: Equatable {
     /// Nothing would pass: Apply stays off ("Tick at least one value").
     var isEmptyOutcome: Bool {
         switch outcome {
-        case .all: false
-        case let .anyOf(keys): keys.isEmpty
-        case let .noneOf(values): listIsComplete && !keys.isEmpty && keys.allSatisfy(Set(values).contains)
+        case .all: return false
+        case let .anyOf(keys): return keys.isEmpty
+        case let .noneOf(values):
+            let excluded = Self.keys(values)
+            return listIsComplete && !keys.isEmpty && keys.allSatisfy { excluded.contains(TableValueKey($0)) }
         }
     }
 
-    private func ordered(_ keys: Set<String?>) -> [String?] {
-        TableValueOrder.sorted(Array(keys), type: type)
+    private func ordered(_ keys: Set<TableValueKey>) -> [String?] {
+        TableValueOrder.sorted(keys.map(\.value), type: type)
     }
 }

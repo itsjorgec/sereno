@@ -13,6 +13,26 @@ import Testing
 struct DataHeaderMenuTests {
     private static let anchor = Date(timeIntervalSince1970: 1_800_000_000) // 2027-01-15T08:00:00Z
 
+    /// The seeded Device events' timestamps with their room and capability, read straight from the view.
+    private struct Event {
+        let day: String
+        let room: String?
+        let capability: String
+    }
+
+    private func events(_ model: DataModel) async throws -> [Event] {
+        let tables = try #require(model.tables)
+        let result = try await tables.query(sql: "SELECT observed_at, room, capability FROM builtin_device_events")
+        return result.rows.map { row in
+            let date = row[0].stringValue.flatMap(StoreTimestamp.date(from:)) ?? .distantPast
+            // The local day in this process's zone, which SQLite's 'localtime' also follows.
+            return Event(
+                day: RowListSQL.dayKey(of: date, timeZone: .current), room: row[1].stringValue,
+                capability: row[2].stringValue ?? ""
+            )
+        }
+    }
+
     private func makeModel(open table: String) async throws -> DataModel {
         let database = try AppDatabase.inMemory()
         try await DataPreview.seed(database.userTables)
@@ -54,9 +74,10 @@ struct DataHeaderMenuTests {
             TableValueItem(value: nil, count: 3),
         ])
         let days = await model.valueList(TableValueQuery(column: "observed_at"))
-        #expect(days.items == [
-            TableValueItem(value: "2027-01-15", count: 17), TableValueItem(value: "2027-01-14", count: 23),
-        ])
+        let local = try await events(model).map(\.day)
+        #expect(days.items == Set(local).sorted(by: >).map { day in
+            TableValueItem(value: day, count: local.count { $0 == day })
+        }, "local days, newest first")
         let lamps = await model.valueList(TableValueQuery(
             column: "room", search: "liv", otherFilters: [RowFilter(column: "capability", op: .equals, value: "on")]
         ))
@@ -71,8 +92,11 @@ struct DataHeaderMenuTests {
         await model.replaceFilters(on: "room", with: [RowFilter(column: "room", op: .isNoneOf, values: ["Garage"])])
         #expect(model.page?.matchingCount == 23, "Living room and the three without a room")
         await model.replaceFilters(on: "observed_at", with: [RowFilter(column: "observed_at", op: .today)])
-        // Today (UTC) holds the 17 newest events; 6 of them are the Garage meter's.
-        #expect(model.page?.matchingCount == 11)
+        // Today is the local day of the model's clock; the Garage rows are already out.
+        let today = RowListSQL.dayKey(of: Self.anchor, timeZone: .current)
+        let expected = try await events(model).count { $0.day == today && $0.room != "Garage" }
+        #expect(model.page?.matchingCount == expected)
+        #expect(expected > 0)
     }
 
     // MARK: Apply and sort
@@ -121,13 +145,21 @@ struct DataHeaderMenuTests {
         #expect(!time.showsValue(for: today) && today.op.label == "today")
         let days = time.valueText(for: RowFilter(column: "time", op: .isAnyOf, values: ["2026-11-06"]))
         #expect(days.contains("6"), "\(days)")
-        let range = RowFilter(
+        let range = RowFilter(column: "time", op: .onDays, value: "2026-11-01", secondValue: "2026-11-06")
+        let words = time.valueText(for: range)
+        #expect(words.contains("1") && words.contains("6") && words.contains("–"), "\(words)")
+        let one = time.valueText(for: RowFilter(
             column: "time",
-            op: .between,
-            value: "2026-11-01",
-            secondValue: "2026-11-06T23:59:59.999Z"
-        )
-        #expect(time.valueText(for: range) == "2026-11-01 – 2026-11-06")
+            op: .onDays,
+            value: "2026-11-06",
+            secondValue: "2026-11-06"
+        ))
+        #expect(!one.contains("–"), "one day reads as the day")
+        #expect(time.valueText(for: RowFilter(column: "time", op: .onDays, value: "2026-11-01")).hasSuffix("or later"))
+        #expect(time.valueText(for: RowFilter(column: "time", op: .onDays, secondValue: "2026-11-06"))
+            .hasSuffix("or earlier"))
+        let between = RowFilter(column: "time", op: .between, value: "2026-11-01", secondValue: "2026-11-06")
+        #expect(time.valueText(for: between) == "2026-11-01 – 2026-11-06", "an older condition reads as written")
     }
 
     @Test("the Filter editor offers the list operators only with a value source")

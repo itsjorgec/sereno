@@ -3,7 +3,7 @@
 // (`TableValueLister`). An open Data table answers from SQL (`UserTables.distinctValues`, or `BuiltInTable.distinctSQL`
 // for Device events); a section table answers here over the same row-value function its filters use, so neither
 // needs code of its own. Keys follow `RowFilter.values`: `nil` is "(Empty)" (NULL or empty text), a number in its
-// shortest form, a boolean `true` / `false`, a date its UTC day. Pure and tested on macOS.
+// shortest form, a boolean `true` / `false`, a date its local day. Pure and tested on macOS.
 
 import FlowStore
 import Foundation
@@ -32,6 +32,11 @@ struct TableValueQuery: Sendable, Hashable {
 struct TableValueItem: Sendable, Hashable {
     let value: String?
     let count: Int
+
+    /// The key compared exactly (Unicode scalars), for sets and view identity.
+    var key: TableValueKey {
+        TableValueKey(value)
+    }
 }
 
 /// A column's value list as a source answers it.
@@ -88,17 +93,20 @@ enum TableValueLister {
     /// The distinct values of `column` over `rows` (already narrowed by the table's quick search and its own
     /// controls), under `query.otherFilters`, narrowed by `query.search`, in list order and capped at
     /// `query.limit`. A list cell counts once per item key (a device with two lights counts under "Brightness"
-    /// once); its rows then carry no total. `table` holds the table's D-103 declarations.
+    /// once); its rows then carry no total. `table` holds the table's D-103 declarations. Days are local days in
+    /// `timeZone`; the search finds a day by its key or by the label the checklist shows (`dayLabels`), as the SQL
+    /// lists do.
     static func values<Row>(
-        rows: [Row], column: TableFilterColumn, query: TableValueQuery, now: Date, table: TableRowValues<Row>
+        rows: [Row], column: TableFilterColumn, query: TableValueQuery, now: Date, table: TableRowValues<Row>,
+        timeZone: TimeZone = .current, dayLabels: DayLabelFormat = TableValueLabel.days
     ) -> TableValueList {
         guard column.type != .json else { return .empty }
         let value = table.value
         let kept = TableFilterMatcher.filter(
-            rows, by: query.otherFilters, columns: table.columns, now: now, value: value
+            rows, by: query.otherFilters, columns: table.columns, now: now, timeZone: timeZone, value: value
         )
         // Keyed by Unicode scalars, as SQLite compares text: "Café" and "Cafe\u{301}" are two values there.
-        var counts: [ValueKey: Int] = [:]
+        var counts: [TableValueKey: Int] = [:]
         var isListCell = false
         for row in kept {
             let cell = value(row, column.id)
@@ -107,49 +115,29 @@ enum TableValueLister {
             } else if case .texts = cell {
                 isListCell = true
             }
-            for key in Set(cell.listKeys(type: column.type).map(ValueKey.init)) {
+            for key in Set(cell.listKeys(type: column.type, timeZone: timeZone).map(TableValueKey.init)) {
                 counts[key, default: 0] += 1
             }
         }
         let term = TableValueOrder.folded(query.search.trimmingCharacters(in: .whitespaces))
         let matching = counts.keys.filter { key in
-            term.isEmpty || TableValueOrder.contains(TableValueOrder.folded(key.text ?? RowListSQL.emptyLabel), term)
+            guard !term.isEmpty else { return true }
+            if TableValueOrder.contains(TableValueOrder.folded(key.value ?? RowListSQL.emptyLabel), term) {
+                return true
+            }
+            guard column.type == .datetime, let label = key.value.flatMap(dayLabels.label(forDayKey:)) else {
+                return false
+            }
+            return TableValueOrder.contains(TableValueOrder.folded(label), term)
         }
-        let ordered = TableValueOrder.sorted(matching.map(\.text), type: column.type)
+        let ordered = TableValueOrder.sorted(matching.map(\.value), type: column.type)
         let shown = ordered.prefix(max(1, query.limit)).map { key in
-            TableValueItem(value: key, count: counts[ValueKey(key)] ?? 0)
+            TableValueItem(value: key, count: counts[TableValueKey(key)] ?? 0)
         }
         return TableValueList(
             items: Array(shown), distinctCount: ordered.count, isCapped: ordered.count > shown.count,
             rowCount: isListCell ? nil : matching.reduce(0) { $0 + (counts[$1] ?? 0) }
         )
-    }
-
-    /// A key compared by Unicode scalars (SQLite's BINARY collation), not by Swift's canonical equivalence.
-    private struct ValueKey: Hashable {
-        let text: String?
-
-        init(_ text: String?) {
-            self.text = text
-        }
-
-        static func == (lhs: ValueKey, rhs: ValueKey) -> Bool {
-            switch (lhs.text, rhs.text) {
-            case (nil, nil): true
-            case let (left?, right?): left.unicodeScalars.elementsEqual(right.unicodeScalars)
-            default: false
-            }
-        }
-
-        func hash(into hasher: inout Hasher) {
-            guard let text else {
-                hasher.combine(-1)
-                return
-            }
-            for scalar in text.unicodeScalars {
-                hasher.combine(scalar.value)
-            }
-        }
     }
 }
 
@@ -208,11 +196,14 @@ enum TableValueOrder {
 
 /// How a value key reads in the checklist and on a chip.
 enum TableValueLabel {
-    /// The checklist's line: "(Empty)", a day as "Fri 6 Nov 2026", anything else as its key.
+    /// The day labels of the user's locale, read once (the value search of the SQL lists uses the same format).
+    static let days = DayLabelFormat.current
+
+    /// The checklist's line: "(Empty)", a day as the locale writes it ("Fri, Nov 6, 2026"), anything else as its key.
     static func full(_ key: String?, type: ColumnType) -> String {
         guard let key else { return RowListSQL.emptyLabel }
-        guard type == .datetime, let date = day(key) else { return key }
-        return date.formatted(Date.FormatStyle(timeZone: .gmt).weekday(.abbreviated).day().month(.abbreviated).year())
+        guard type == .datetime else { return key }
+        return days.label(forDayKey: key) ?? key
     }
 
     /// The chip's form: a day as "6 Nov".

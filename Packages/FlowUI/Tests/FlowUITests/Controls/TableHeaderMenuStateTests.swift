@@ -124,39 +124,60 @@ struct TableHeaderMenuStateTests {
         ])
     }
 
-    @Test("dates: From / To include whole days, and reopen as typed")
+    private static let american = Locale(identifier: "en_US")
+
+    @Test("dates: From / To are whole local days (on), either end open, and reopen as typed")
     func fromTo() {
         var menu = state(Self.time)
         menu.condition.from = "2026-11-01"
         menu.condition.to = "2026-11-06"
-        let between = menu.stagedCondition
-        #expect(between?.op == .between)
-        #expect(between?.value == "2026-11-01" && between?.secondValue == "2026-11-06T23:59:59.999Z")
+        let both = menu.condition.filter(column: "time", type: .datetime, locale: Self.american)
+        #expect(both?.op == .onDays && both?.value == "2026-11-01" && both?.secondValue == "2026-11-06")
         menu.condition.to = ""
-        let after = menu.stagedCondition
-        #expect(after?.op == .after && after?.value == "2026-10-31T23:59:59.999Z")
+        let from = menu.condition.filter(column: "time", type: .datetime, locale: Self.american)
+        #expect(from?.op == .onDays && from?.value == "2026-11-01" && from?.secondValue == "")
         menu.condition.from = ""
-        menu.condition.to = "2026-11-06"
-        let before = menu.stagedCondition
-        #expect(before?.op == .before && before?.value == "2026-11-07")
-        for filter in [between, after, before].compactMap(\.self) {
+        menu.condition.to = "11/6/2026"
+        let to = menu.condition.filter(column: "time", type: .datetime, locale: Self.american)
+        #expect(to?.op == .onDays && to?.value == "" && to?.secondValue == "2026-11-06", "typed as written in the US")
+        for filter in [both, from, to].compactMap(\.self) {
             let reopened = TableHeaderCondition(type: .datetime, filter: filter)
-            #expect(reopened.filter(column: "time", type: .datetime, id: filter.id) == filter, "\(filter.op)")
+            #expect(reopened.filter(column: "time", type: .datetime, id: filter.id) == filter)
         }
-        let reopened = TableHeaderCondition(type: .datetime, filter: between)
-        #expect(reopened.from == "2026-11-01" && reopened.to == "2026-11-06")
+        menu.condition.to = ""
+        #expect(menu.stagedCondition == nil, "nothing typed: no condition")
     }
 
-    @Test("dates: a malformed day or From after To is a problem")
+    @Test("dates: an unreadable day says so under the field; From after To is refused")
     func dateProblems() {
         var menu = state(Self.time)
-        menu.condition.from = "11/06/2026"
-        #expect(menu.problem == "Enter dates as YYYY-MM-DD.")
-        menu.condition.from = "2026-11-07"
+        menu.condition.from = "2026-13-01"
+        #expect(menu.condition.problem(type: .datetime, locale: Self.american)
+            == "“2026-13-01” is not a date. Type a day such as 2026-11-06 or 11/6/2026.")
+        #expect(menu.stagedCondition == nil && !menu.canApply)
+        menu.condition.from = "2026-11-7"
         menu.condition.to = "2026-11-06"
         #expect(menu.problem == "From is after To.")
+        #expect(!menu.canApply)
         menu.condition.to = "2026-11-07"
         #expect(menu.problem == nil, "one day: From and To the same")
+        #expect(menu.stagedCondition?.value == "2026-11-07" && menu.stagedCondition?.secondValue == "2026-11-07")
+    }
+
+    @Test("dates: an older condition (before, after, between) is kept, not turned into days")
+    func olderDateConditionsKept() {
+        let before = RowFilter(column: "time", op: .before, value: "2026-11-06")
+        var menu = state(Self.time, filters: [before])
+        #expect(menu.condition.from.isEmpty && menu.condition.to.isEmpty)
+        #expect(menu.keptFilters == [before])
+        #expect(menu.keptNote == "1 more condition on this column, edit it in Filter.")
+        menu.pickRange(.today)
+        guard case let .apply(filters) = menu.apply() else {
+            Issue.record("Apply is on")
+            return
+        }
+        #expect(filters.map(\.op) == [.today, .before])
+        #expect(filters[1] == before)
     }
 
     @Test("JSON: Has key only, no checklist, no sort rows in the keyboard order")
@@ -185,13 +206,13 @@ struct TableHeaderMenuStateTests {
         menu.move(1)
         #expect(menu.highlight == .all)
         menu.move(1)
-        #expect(menu.highlight == .value("Den"))
+        #expect(menu.highlight == .value(TableValueKey("Den")))
         let ticked = menu.space()
         #expect(ticked)
         #expect(menu.selection.outcome == .noneOf(["Den"]))
         menu.move(1)
         menu.move(1)
-        #expect(menu.highlight == .value("Kitchen"), "the last row holds")
+        #expect(menu.highlight == .value(TableValueKey("Kitchen")), "the last row holds")
         for _ in 0 ..< 6 {
             menu.move(-1)
         }

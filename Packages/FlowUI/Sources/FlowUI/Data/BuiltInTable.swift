@@ -166,7 +166,7 @@ enum BuiltInTable {
         let filter = try whereSQL(request.query, columns: columns, now: request.now)
         let (sql, arguments) = RowListSQL.distinctSQL(
             expression: column.expression, type: column.type, source: ("FROM \(view)" + filter.sql, filter.arguments),
-            valueSearch: request.valueSearch, limit: request.limit
+            valueSearch: request.valueSearch, limit: request.limit, dayLabels: request.dayLabels
         )
         return Statement(sql: sql, arguments: arguments)
     }
@@ -176,7 +176,7 @@ enum BuiltInTable {
             throw RowQueryError.operatorNotAllowed(column: column.name, op: filter.op.label)
         }
         let expr = column.expression
-        if filter.op.takesValueList || filter.op == .today || filter.op == .last30Days {
+        if filter.op.isListOrDayOperator {
             // The one builder FlowStore uses for user tables too (D-106), so the two cannot drift.
             let (sql, arguments) = try RowListSQL.condition(
                 filter, expression: expr, type: column.type, column: column.name, now: now
