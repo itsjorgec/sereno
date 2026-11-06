@@ -355,18 +355,30 @@ final class DataModel {
                 try await tables.rows(in: openTable, query: grid.query, page: request, now: now())
             }
             guard generation == pageGeneration else { return }
-            columns = page.columns
-            grid.adopt(page.columns.map(GridColumn.init))
+            // Every write below is skipped when the value is unchanged (`update`): Device events reads its page again
+            // after every device-log flush, and an unchanged page must not rebuild the grid (2026-11-06).
+            update(\.columns, page.columns)
+            var adopted = grid
+            adopted.adopt(page.columns.map(GridColumn.init))
+            update(\.grid, adopted)
             if page.rows.isEmpty, page.matchingCount > 0, grid.pageIndex > 0 {
                 grid.clampPage(matching: page.matchingCount)
                 return await reloadPage()
             }
-            self.page = page
-            selection = selection.intersection(page.rows.map(\.id))
-            errorMessage = nil
+            update(\.page, page)
+            update(\.selection, selection.intersection(page.rows.map(\.id)))
+            update(\.errorMessage, nil)
         } catch {
             guard generation == pageGeneration else { return }
             errorMessage = String(describing: error)
+        }
+    }
+
+    /// Writes `value` only when it differs: an `@Observable` write invalidates every reader even when the value is
+    /// equal, so a live reload that changed nothing must not write.
+    private func update<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<DataModel, Value>, _ value: Value) {
+        if self[keyPath: keyPath] != value {
+            self[keyPath: keyPath] = value
         }
     }
 
@@ -381,13 +393,15 @@ final class DataModel {
             )
         }
         guard let page else { return .empty }
+        // The visible columns and where each sits in the stored row are worked out once, not per row.
+        let visible = grid.visibleColumns(page.columns.map(GridColumn.init))
+        let sources = visible.map { column in page.columns.firstIndex { $0.name == column.name } }
         return GridContent(
-            columns: grid.visibleColumns(page.columns.map(GridColumn.init)),
+            columns: visible,
             rowIDs: page.rows.map(\.id),
             values: page.rows.map { row in
-                grid.visibleColumns(page.columns.map(GridColumn.init)).map { column in
-                    page.columns.firstIndex { $0.name == column.name }.map { row.values[$0] } ?? .null
-                }
+                sources
+                    .map { index in index.flatMap { row.values.indices.contains($0) ? row.values[$0] : nil } ?? .null }
             }
         )
     }

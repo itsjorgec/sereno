@@ -14,6 +14,11 @@
 // frozen `id` column is offset by the horizontal scroll position, so it stays at the leading edge while the rest
 // scrolls under it. Rows are lazy, so a 500-row page only builds what is on screen.
 //
+// Keeping it cheap (2026-11-06, `DataGridInvalidationTests`): each row is an `Equatable` `DataGridRow` identified by
+// its table `id`, so a selection, a reload or a live row redraws only the rows that changed; the horizontal scroll
+// and the hovered row live in `DataGridLiveState`, read only by the frozen cells and the two rows a hover moves
+// between. Nothing that changes per frame may be read in this view's body.
+//
 // The scroll view pins its content top-leading (UI pass 2026-11-04): a plain `ScrollView` centred a page shorter
 // than the pane, leaving a blank band above the header. It is rebuilt per table and per mode, so a new table never
 // opens at the previous one's scroll offset with columns already slid under the frozen `id`.
@@ -24,30 +29,45 @@ import SwiftUI
 
 struct DataGrid: View {
     @Bindable var model: DataModel
-    @State private var scrollX: CGFloat = 0
-    /// Only shows a JSON cell's Copy button; the system table has no hover fill.
-    @State private var hoveredRow: Int?
+    /// The horizontal scroll and the hovered row live outside this view's state (`DataGridLiveState`): a change
+    /// redraws the frozen cells or the two rows involved, never the whole grid.
+    @State private var scroll: DataGridScrollX
+    @State private var hover: DataGridHover
     /// The query result's header sort; kept across runs while its column is in the result.
     @State private var resultSort: ResultSort?
 
+    /// `scroll` and `hover` are injectable for the invalidation tests; the app passes neither.
+    init(model: DataModel, scroll: DataGridScrollX = DataGridScrollX(), hover: DataGridHover = DataGridHover()) {
+        self.model = model
+        _scroll = State(initialValue: scroll)
+        _hover = State(initialValue: hover)
+    }
+
     var body: some View {
+        #if DEBUG
+            let _ = DataGridProbe.grid() // swiftlint:disable:this redundant_discardable_let
+        #endif
         let content = model.content
-        TopLeadingScrollView(onHorizontalScroll: { scrollX = $0 }, content: {
+        let layout = DataGridColumnLayout.layout(content.columns, model: model)
+        let hasJSON = content.values.contains { row in
+            zip(row, content.columns).contains { DataGridCell.isJSON($0, in: $1) }
+        }
+        TopLeadingScrollView(onHorizontalScroll: { [scroll] in scroll.set($0) }, content: {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
-                    ForEach(displayOrder(content), id: \.self) { index in
-                        row(index, content: content)
+                    ForEach(slots(content)) { slot in
+                        row(slot, content: content, layout: layout, hasJSON: hasJSON)
                     }
                     if content.values.isEmpty {
                         emptyRow(content)
                     }
                 } header: {
-                    header(content)
+                    header(content, layout: layout)
                 }
             }
         })
         .id(scrollIdentity)
-        .onChange(of: scrollIdentity) { scrollX = 0 }
+        .onChange(of: scrollIdentity) { scroll.set(0) }
         .background(DesignTokens.Colors.surface)
         .accessibilityLabel(model.isQueryMode ? "Query results" : "Table rows")
     }
@@ -56,18 +76,16 @@ struct DataGrid: View {
         ScrollIdentity(table: model.openTable, isQueryMode: model.isQueryMode)
     }
 
-    private func width(_ column: GridColumn) -> CGFloat {
-        model.grid.width(of: column)
-    }
-
-    private func isFrozen(_ column: GridColumn, at index: Int) -> Bool {
-        index == 0 && !model.isQueryMode && model.grid.isFrozen(column)
-    }
-
-    /// Row indices in display order: a page comes sorted from SQL; a query result is ordered here.
-    private func displayOrder(_ content: GridContent) -> [Int] {
-        guard model.isQueryMode else { return Array(content.values.indices) }
+    /// Rows in display order, identified by table `id` (a query result by position): a page comes sorted from SQL;
+    /// a query result is ordered here.
+    private func slots(_ content: GridContent) -> [DataGridRowSlot] {
+        guard model.isQueryMode else {
+            return content.rowIDs.indices.map { index in
+                DataGridRowSlot(id: content.rowIDs[index].map(DataGridRowKey.row) ?? .result(index), index: index)
+            }
+        }
         return DataGridResultSort.order(content.values, columns: content.columns.map(\.name), by: resultSort)
+            .map { DataGridRowSlot(id: .result($0), index: $0) }
     }
 
     private func sort(_ column: GridColumn, additive: Bool) {
@@ -84,24 +102,30 @@ struct DataGrid: View {
 
     // MARK: Header
 
-    private func header(_ content: GridContent) -> some View {
-        HStack(spacing: 0) {
-            ForEach(Array(content.columns.enumerated()), id: \.element.id) { index, column in
-                DataGridHeaderCell(
-                    column: column,
-                    width: width(column),
-                    badge: badge(for: column),
+    private func header(_ content: GridContent, layout: [DataGridColumnLayout]) -> some View {
+        #if DEBUG
+            _ = DataGridProbe.header()
+        #endif
+        return HStack(spacing: 0) {
+            ForEach(layout, id: \.column.id) { column in
+                let cell = DataGridHeaderCell(
+                    column: column.column,
+                    width: column.width,
+                    badge: badge(for: column.column),
                     allowsSecondarySort: !model.isQueryMode,
-                    onSort: { additive in sort(column, additive: additive) },
-                    onResize: { model.grid.resize(column.name, to: $0) },
-                    onResetWidth: { model.grid.widths[column.name] = nil }
+                    onSort: { additive in sort(column.column, additive: additive) },
+                    onResize: { model.grid.resize(column.column.name, to: $0) },
+                    onResetWidth: { model.grid.widths[column.column.name] = nil }
                 )
-                .dataGridCellChrome(
-                    isFirst: index == 0, isLast: index == content.columns.count - 1,
-                    isFrozen: isFrozen(column, at: index), showsFrozenEdge: scrollX > 0, showsSeparator: false
-                )
-                .offset(x: isFrozen(column, at: index) ? scrollX : 0)
-                .zIndex(isFrozen(column, at: index) ? 1 : 0)
+                if column.isFrozen {
+                    DataGridFrozenSlot(
+                        scroll: scroll, isFirst: column.isFirst, isLast: column.isLast, showsSeparator: false,
+                        content: cell
+                    )
+                    .zIndex(1)
+                } else {
+                    cell.dataGridCellChrome(isFirst: column.isFirst, isLast: column.isLast, showsSeparator: false)
+                }
             }
         }
         .background(DesignTokens.Colors.surface)
@@ -109,115 +133,43 @@ struct DataGrid: View {
 
     // MARK: Rows
 
-    private func row(_ index: Int, content: GridContent) -> some View {
-        let rowID = content.rowIDs[index]
-        let isSelected = rowID.map(model.selection.contains) ?? false
-        let values = content.values[index]
-        return HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(content.columns.enumerated()), id: \.element.id) { columnIndex, column in
-                let key = "\(rowID.map(String.init) ?? "q\(index)"):\(column.name)"
-                DataGridCell(
-                    value: values.indices.contains(columnIndex) ? values[columnIndex] : .null,
-                    column: column,
-                    density: model.grid.density,
-                    isExpanded: model.expandedCells.contains(key),
-                    showsCopy: hoveredRow == index,
-                    isFirstColumn: columnIndex == 0,
-                    isSelected: isSelected,
-                    truncation: model.isBuiltIn && column.name == "device" ? .middle : .tail,
-                    onToggleExpand: {
-                        if model.expandedCells.contains(key) {
-                            model.expandedCells.remove(key)
-                        } else {
-                            model.expandedCells.insert(key)
-                        }
-                    }
-                )
-                .frame(width: width(column), alignment: .topLeading)
-                .dataGridCellChrome(
-                    isFirst: columnIndex == 0, isLast: columnIndex == content.columns.count - 1,
-                    isSelected: isSelected, isFrozen: isFrozen(column, at: columnIndex), showsFrozenEdge: scrollX > 0
-                )
-                .offset(x: isFrozen(column, at: columnIndex) ? scrollX : 0)
-                .zIndex(isFrozen(column, at: columnIndex) ? 1 : 0)
-            }
-        }
-        .contentShape(Rectangle())
-        .onHover { inside in
-            if inside {
-                hoveredRow = index
-            } else if hoveredRow == index {
-                hoveredRow = nil
-            }
-        }
-        .modifier(DataRowGestures(rowID: rowID, model: model))
-        .contextMenu { rowMenu(rowID: rowID, values: values, columns: content.columns) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
-    }
-
-    @ViewBuilder
-    private func rowMenu(rowID: Int64?, values: [JSONValue], columns: [GridColumn]) -> some View {
-        let object = DataFormat.rowObject(columns: columns, values: values)
-        if let rowID {
-            Button("Open Row") { model.sheet = .rowDetail(rowID) }
-        }
-        Button("Copy JSON") { CopyJSON.copyToPasteboard(CopyJSON.prettyString(object)) }
-        if let rowID, !model.isQueryMode {
-            Button("Copy as CSV") {
-                if !model.selection.contains(rowID) {
-                    model.selection = [rowID]
-                }
-                if let csv = model.selectionCSV() {
-                    CopyJSON.copyToPasteboard(csv)
-                }
-            }
-            let keys = DataFormat.promotableKeys(
-                in: [object["data"] ?? .null], existing: Set(model.columns.map(\.name))
-            )
-            if !keys.isEmpty, !model.isBuiltIn {
-                Menu("Promote to Column") {
-                    ForEach(keys, id: \.self) { key in
-                        Button(key) { promote(key) }
-                    }
-                }
-            }
-            if !model.isBuiltIn {
-                Divider()
-                Button("Delete Rows…", role: .destructive) {
-                    if !model.selection.contains(rowID) {
-                        model.selection = [rowID]
-                    }
-                    model.sheet = .deleteRows
-                }
-            }
-        }
-    }
-
-    private func promote(_ key: String) {
-        let type = DataFormat.suggestedType(for: key, in: model.pageDataValues)
-        Task {
-            do {
-                try await model.promote(key, type: type)
-            } catch {
-                model.errorMessage = "Could not promote “\(key)”: \(error)"
-            }
-        }
+    private func row(
+        _ slot: DataGridRowSlot, content: GridContent, layout: [DataGridColumnLayout], hasJSON: Bool
+    ) -> DataGridRow {
+        let rowID = content.rowIDs[slot.index]
+        let expanded = model.expandedCells.isEmpty ? [] : Set(layout.compactMap { column in
+            model.expandedCells.contains(slot.id.expansionKey(column.column.name)) ? column.column.name : nil
+        })
+        return DataGridRow(
+            key: slot.id,
+            rowID: rowID,
+            values: content.values[slot.index],
+            columns: layout,
+            isSelected: rowID.map(model.selection.contains) ?? false,
+            expanded: expanded,
+            density: model.grid.density,
+            model: model,
+            scroll: scroll,
+            hover: hover,
+            hot: hasJSON ? hover.flag(slot.id) : nil
+        )
     }
 
     private func emptyRow(_ content: GridContent) -> some View {
-        let total = content.columns.reduce(0) { $0 + width($1) }
+        let total = content.columns.reduce(0) { $0 + model.grid.width(of: $1) }
         let message = model.isQueryMode
             ? (model.queryResult == nil ? "Run a query (⌘↩) to see results." : "The query returned no rows.")
             : (model.grid.query.isUnfiltered
                 ? (model.isBuiltIn ? "No device events recorded yet." : "This table has no rows yet.") :
                 "No rows match the filters.")
-        return Text(message)
-            .font(DesignTokens.Typography.body)
-            .foregroundStyle(DesignTokens.Colors.textTertiary)
-            .frame(width: max(total, DesignTokens.Metrics.sheetWidth))
-            .padding(.vertical, DesignTokens.Spacing.sp6)
-            .offset(x: scrollX)
+        return DataGridScrollFollower(
+            scroll: scroll,
+            content: Text(message)
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .frame(width: max(total, DesignTokens.Metrics.sheetWidth))
+                .padding(.vertical, DesignTokens.Spacing.sp6)
+        )
     }
 }
 
@@ -225,24 +177,6 @@ struct DataGrid: View {
 private struct ScrollIdentity: Hashable {
     let table: String?
     let isQueryMode: Bool
-}
-
-/// Click selects, ⌘-click toggles, ⇧-click extends; double-click opens the row detail.
-private struct DataRowGestures: ViewModifier {
-    let rowID: Int64?
-    let model: DataModel
-
-    func body(content: Content) -> some View {
-        if let rowID {
-            content
-                .onClick { modifiers in
-                    model.select(rowID, toggle: modifiers.command, extend: modifiers.shift)
-                }
-                .onClick(count: 2) { _ in model.sheet = .rowDetail(rowID) }
-        } else {
-            content
-        }
-    }
 }
 
 /// A header cell as the system table draws one (D-102): the name in small semibold accent, a chevron after it when
@@ -357,6 +291,9 @@ struct DataGridCell: View {
     var onToggleExpand: () -> Void
 
     var body: some View {
+        #if DEBUG
+            let _ = DataGridProbe.cell() // swiftlint:disable:this redundant_discardable_let
+        #endif
         Group {
             if isJSON {
                 jsonCell
@@ -376,6 +313,11 @@ struct DataGridCell: View {
     }
 
     private var isJSON: Bool {
+        Self.isJSON(value, in: column)
+    }
+
+    /// A JSON cell (collapsed with a disclosure and Copy JSON) rather than a line of text.
+    static func isJSON(_ value: JSONValue, in column: GridColumn) -> Bool {
         switch value {
         case .array, .object: true
         default: column.type == .json && !value.isNull

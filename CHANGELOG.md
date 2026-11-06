@@ -26,6 +26,8 @@ once it has a first release.
 
 ### Fixed — 2026-11-06
 
+- A Data table showing 500 rows (Device events with new rows arriving) stays smooth: hovering, scrolling sideways,
+  selecting and a live reload now redraw only the rows that changed, and a reload that found nothing new redraws nothing.
 - Credentials sheets (Add, Edit, Replace secret, Delete), Test action, the shortcuts help and the first-launch HomeKit
   sheet fit their content instead of floating in a page-sized system sheet; the delete text matches the Data one.
 - Device log runtime tests no longer flake under load: they wait for the post-connect device refresh (now counted
