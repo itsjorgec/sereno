@@ -302,13 +302,27 @@ private extension AppRuntime {
     }
 
     /// The declared output shape of `action` with its config (ADR 0033 §3: a `get` emits readings, a Store with
-    /// `each` adds `row_ids`) as a sample event: `"any"` leaves are `null`, other leaves keep their type name; an
-    /// object also gets `marker: true`.
+    /// `each` adds `row_ids`) as a sample event: `"any"` leaves are `null`, other leaves keep their type name, a
+    /// reading's `error` is `null` (``readingErrorsNulled(_:)``); an object also gets `marker: true`.
     static func sample(of action: Action, marker: String) -> JSONValue {
-        let shape = unknownsNulled(ActionConfigs.declaredOutputShape(for: action))
+        let shape = unknownsNulled(readingErrorsNulled(ActionConfigs.declaredOutputShape(for: action)))
         guard case var .object(members) = shape else { return shape }
         members[marker] = .bool(true)
         return .object(members)
+    }
+
+    /// Every `get` reading in `shape` with `error: null`. The declared reading shape keeps `error` as an object so
+    /// the autocomplete offers `error.code` and `error.message`, but the shape language has no "object or null",
+    /// and a sample stands for a successful reading, whose `error` is `null`: with the object, a Test run on the
+    /// declared shape would see every reading as failed (`{{ x.error }}` truthy).
+    static func readingErrorsNulled(_ shape: JSONValue) -> JSONValue {
+        switch shape {
+        case let .object(members) where shape == DeviceActionConfig.readingShape:
+            .object(members.merging(["error": .null]) { $1 })
+        case let .array(elements): .array(elements.map(readingErrorsNulled))
+        case let .object(members): .object(members.mapValues(readingErrorsNulled))
+        case .null, .bool, .number, .string: shape
+        }
     }
 
     static func unknownsNulled(_ shape: JSONValue) -> JSONValue {

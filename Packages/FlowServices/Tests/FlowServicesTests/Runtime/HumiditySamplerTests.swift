@@ -196,6 +196,56 @@ struct HumiditySamplerTests {
         await harness.runtime.stop()
     }
 
+    /// A reachable humidity sensor that has never reported a value, added to the hub.
+    private func addSilentSensor(_ harness: Harness) async throws -> DeviceID {
+        let id = DeviceID(backend: "homekit", accessory: "silent", service: "1")
+        await harness.backend.simulate(.deviceAdded(Device(
+            id: id, backend: "homekit", name: "Attic Sensor", room: "Attic", type: .sensor,
+            capabilities: [.humidity], reachable: true, lastSeen: nil, state: [:]
+        )))
+        try await harness.waitUntil("hub has the silent sensor") { await harness.runtime.deviceHub?.device(id) != nil }
+        return id
+    }
+
+    @Test("list form: a device that never reported the value is value null with error no_value, counted failed")
+    func neverReportedInList() async throws {
+        let harness = try await started()
+        let silent = try await addSilentSensor(harness)
+        let ids: [JSONValue] = [.string(Harness.climateID.rawValue), .string(silent.rawValue)]
+        let result = try await testEcho(harness, getFlow(["device_ids": .array(ids)]))
+        #expect(result.inputSource == .liveSample)
+        #expect(result.inputUsed["failed_count"] == 1)
+        let reading = try #require(result.inputUsed["readings"]?[1])
+        #expect(reading["value"] == .null)
+        #expect(reading["error"]?["code"] == "no_value")
+        #expect(result.inputUsed["readings"]?[0]?["error"] == .null)
+        await harness.runtime.stop()
+    }
+
+    @Test("single form on a device that never reported the value: the declared reading shape instead")
+    func neverReportedSingle() async throws {
+        let harness = try await started()
+        let silent = try await addSilentSensor(harness)
+        let result = try await testEcho(harness, getFlow(["device_id": .string(silent.rawValue)]))
+        #expect(result.inputSource == .declaredShape, "the action would fail with no_value")
+        await harness.runtime.stop()
+    }
+
+    @Test("the declared sample of a reading has error null, so a Test on it does not see every reading failed")
+    func declaredReadingErrorIsNull() async throws {
+        let harness = try await started()
+        let single = try await testEcho(harness, getFlow(["device_id": "homekit:nope:nope"]))
+        #expect(single.inputSource == .declaredShape)
+        #expect(single.inputUsed["error"] == .null)
+        var list = getFlow(["device_ids": ["homekit:nope:nope"]])
+        list.slug = "reader_list"
+        let many = try await testEcho(harness, list)
+        #expect(many.inputSource == .declaredShape)
+        #expect(many.inputUsed["readings"]?[0]?["error"] == .null)
+        #expect(many.inputUsed["readings"]?[0]?["observed_at"] != nil)
+        await harness.runtime.stop()
+    }
+
     @Test("a Store with each after an unknown-device get: declared shapes follow the config")
     func declaredShapesFollowConfig() async throws {
         let harness = try await started()

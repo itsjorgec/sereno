@@ -198,7 +198,7 @@ struct DeviceLogCatchUpTests {
 
     // MARK: - Reachability and late devices
 
-    @Test("an unreachable device writes nothing until it becomes reachable and reports")
+    @Test("a device unreachable at launch gets no catch-up row when it comes back; its first live change is logged")
     func unreachableThenReachable() async throws {
         var lamp = Fix.lamp
         lamp.reachable = false
@@ -207,25 +207,52 @@ struct DeviceLogCatchUpTests {
         await recorder.start()
         #expect(try await launch.newRows().isEmpty, "an unreachable device's values are not current")
 
+        // HomeKit only re-subscribes when a device comes back: the value it holds is its cache, not a reading.
         await launch.backend.setReachable(Fix.lampID, true)
-        try await waitFor("the catch-up row once reachable") {
+        try await waitFor("the reachability row") {
+            await launch.clock.advance(by: 1)
+            return try await launch.newRows().contains { $0.kind == .reachability }
+        }
+        await launch.clock.advance(by: 1)
+        #expect(try await launch.newRows().contains { $0.kind == .state } == false, "no row from a cached value")
+
+        let changedAt = Fix.t0.addingTimeInterval(30)
+        await launch.backend.simulate(.stateChanged(
+            device: Fix.lampID, capability: .onOff, value: true, previous: false, at: changedAt
+        ))
+        try await waitFor("the live row") {
             await launch.clock.advance(by: 1)
             return try await launch.newRows().contains { $0.kind == .state }
         }
         await recorder.stop()
         let states = try await launch.newRows().filter { $0.kind == .state }
-        #expect(states.count == 1)
-        #expect(states.first?.capability == "on_off")
-        #expect(states.first?.value == .bool(false))
+        #expect(states.count == 1, "\(states)")
+        #expect(states.first?.value == .bool(true))
+        #expect(states.first?.observedAt == changedAt)
     }
 
-    @Test("excluding the capability or switching the log off before the device reports writes nothing afterwards")
+    @Test("a device first seen unreachable is not compared when a home reload re-announces it reachable")
+    func unreachableThenReannounced() async throws {
+        var lamp = Fix.lamp
+        lamp.reachable = false
+        let launch = try await Launch(devices: [lamp], logged: [Self.state(Fix.lampID, "on_off", true)])
+        let recorder = launch.recorder()
+        await recorder.start()
+        await launch.backend.simulate(.deviceAdded(Fix.lamp))
+        try await waitFor("the cache shows the lamp reachable") {
+            await launch.clock.advance(by: 1)
+            return try await launch.repository.devices().first { $0.id == Fix.lampID.rawValue }?.reachable == true
+        }
+        await launch.clock.advance(by: 1)
+        await recorder.stop()
+        #expect(try await launch.newRows().contains { $0.kind == .state } == false)
+    }
+
+    @Test("excluding the capability or switching the log off before a late device joins writes nothing afterwards")
     func settingsChangedMidway() async throws {
         let settings = MutableSettings(enabled: true, excluded: [])
         for change in [MutableSettings.Change.exclude("on_off"), .switchOff] {
-            var lamp = Fix.lamp
-            lamp.reachable = false
-            let launch = try await Launch(devices: [lamp], logged: [Self.state(Fix.lampID, "on_off", true)])
+            let launch = try await Launch(logged: [Self.state(Fix.plugID, "on_off", true)])
             await settings.reset()
             let recorder = DeviceEventRecorder(
                 hub: launch.hub, sink: launch.repository, database: launch.database, clock: launch.clock,
@@ -234,11 +261,11 @@ struct DeviceLogCatchUpTests {
             await recorder.start()
             await settings.apply(change)
             await recorder.reloadSettings()
-            await launch.backend.setReachable(Fix.lampID, true)
-            // The flush that caches the reachability ran the catch-up for the device first.
-            try await waitFor("the cache shows the lamp reachable (\(change))") {
+            await launch.backend.simulate(.deviceAdded(Fix.plug))
+            // The flush that caches the plug ran the catch-up for it first.
+            try await waitFor("the cache holds the plug (\(change))") {
                 await launch.clock.advance(by: 1)
-                return try await launch.repository.devices().first { $0.id == Fix.lampID.rawValue }?.reachable == true
+                return try await launch.repository.devices().contains { $0.id == Fix.plugID.rawValue }
             }
             await recorder.stop()
             #expect(try await launch.newRows().contains { $0.kind == .state } == false, "\(change)")
@@ -262,27 +289,195 @@ struct DeviceLogCatchUpTests {
         #expect(state.previous == .bool(true))
     }
 
-    @Test("a live change seen before the comparison wins: no catch-up row for that capability")
+    @Test("a live row still buffered when the comparison runs wins: no catch-up row for that capability")
     func liveChangeFirst() async throws {
-        var lamp = Fix.lamp
-        lamp.reachable = false
-        let launch = try await Launch(devices: [lamp], logged: [Self.state(Fix.lampID, "on_off", true)])
+        let launch = try await Launch(
+            devices: [Fix.thermo], logged: [Self.state(Fix.lampID, "brightness", 10)]
+        )
         let recorder = launch.recorder()
         await recorder.start()
+        await launch.backend.simulate(.deviceAdded(Fix.lamp))
         await launch.backend.simulate(.stateChanged(
-            device: Fix.lampID, capability: .onOff, value: false, previous: true, at: Fix.t0
+            device: Fix.lampID, capability: .brightness, value: 70, previous: 40, at: Fix.t0
         ))
-        try await waitFor("the live row is buffered") { await recorder.stats().buffered == 1 }
-        await launch.backend.setReachable(Fix.lampID, true)
-        try await waitFor("the reachability row") {
-            await launch.clock.advance(by: 1)
-            return try await launch.newRows().contains { $0.kind == .reachability }
-        }
+        try await waitFor("the added and live rows are buffered") { await recorder.stats().buffered == 2 }
         await launch.clock.advance(by: 1)
         await recorder.stop()
         let states = try await launch.newRows().filter { $0.kind == .state }
         #expect(states.count == 1, "only the live row: \(states)")
+        #expect(states.first?.value == .number(70))
         #expect(states.first?.observedAt == Fix.t0)
+    }
+
+    @Test("a live change queued behind the connect that ran the catch-up is not logged twice; a later one is")
+    func noDoubleRowBehindConnect() async throws {
+        let clock = ManualClock(now: Fix.t0)
+        let backend = QuietBackend(devices: [Fix.lamp])
+        let hub = DeviceHub()
+        await hub.register(backend)
+        let database = try AppDatabase.inMemory()
+        let repository = DeviceLogRepository(database: database)
+        try await repository.append([Self.state(Fix.lampID, "on_off", false)])
+        let sink = GatedSink(base: repository)
+        let recorder = DeviceEventRecorder(hub: hub, sink: sink, database: database, clock: clock, flushInterval: 1)
+        await recorder.start()
+        await hub.connectAll()
+        await sink.arm()
+        // The post-connect refresh first sees the lamp and its catch-up waits on the store read...
+        await backend.announceConnected()
+        try await waitFor("the catch-up waits on the store") { await sink.arrived }
+        // ...while a change reaches the hub; its event waits behind the connect in the recorder's queue.
+        await backend.emit(.stateChanged(
+            device: Fix.lampID,
+            capability: .onOff,
+            value: true,
+            previous: false,
+            at: Fix.t0
+        ))
+        try await waitFor("the hub holds the change") { await hub.device(Fix.lampID)?.value(of: .onOff) == .bool(true) }
+        await sink.release()
+        let states = { try await repository.entries(matching: DeviceLogQuery(kinds: [.state])).reversed().dropFirst() }
+        try await waitFor("the catch-up row") {
+            await clock.advance(by: 1)
+            return try await !states().isEmpty
+        }
+        for _ in 0 ..< 3 {
+            await clock.advance(by: 1)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(try await states().map(\.value) == [.bool(true)], "one row for one change")
+
+        // A real change afterwards is logged as usual.
+        let later = await clock.now
+        await backend.emit(.stateChanged(
+            device: Fix.lampID,
+            capability: .onOff,
+            value: false,
+            previous: true,
+            at: later
+        ))
+        try await waitFor("the later live row") {
+            await clock.advance(by: 1)
+            return try await states().count == 2
+        }
+        await recorder.stop()
+        #expect(try await states().map(\.value) == [.bool(true), .bool(false)])
+    }
+}
+
+// MARK: - Turning the log on, or a capability back on, mid-run
+
+extension DeviceLogCatchUpTests {
+    /// A launch whose recorder reads `settings`, started, with the lamp's and thermometer's values logged as they
+    /// are now.
+    static func started(_ settings: MutableSettings) async throws -> (Launch, DeviceEventRecorder) {
+        let launch = try await Launch(logged: unchanged)
+        let recorder = DeviceEventRecorder(
+            hub: launch.hub, sink: launch.repository, database: launch.database, clock: launch.clock,
+            flushInterval: 1, settings: settings
+        )
+        await recorder.start()
+        return (launch, recorder)
+    }
+
+    /// The lamp's brightness changes live, and the hub holds the new value.
+    static func dim(_ launch: Launch, to value: Double, from previous: Double) async throws {
+        await launch.backend.simulate(.stateChanged(
+            device: Fix.lampID, capability: .brightness, value: .number(value), previous: .number(previous),
+            at: Fix.t0
+        ))
+        try await waitFor("the hub holds brightness \(value)") {
+            await launch.hub.device(Fix.lampID)?.value(of: .brightness) == .number(value)
+        }
+    }
+
+    /// Flushes until a `state` row exists (or a bounded wait records an issue), then a few more ticks.
+    static func flushRows(_ launch: Launch, expecting: Bool) async throws {
+        if expecting {
+            try await waitFor("a state row") {
+                await launch.clock.advance(by: 1)
+                return try await launch.newRows().contains { $0.kind == .state }
+            }
+        }
+        for _ in 0 ..< 3 {
+            await launch.clock.advance(by: 1)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+
+    @Test("log off at launch, a change while off, log turned on: the change gets one catch-up row")
+    func changeWhileOffAtLaunch() async throws {
+        let settings = MutableSettings(enabled: false, excluded: [])
+        let (launch, recorder) = try await Self.started(settings)
+        try await Self.dim(launch, to: 70, from: 40)
+        await settings.set(enabled: true)
+        await recorder.reloadSettings()
+        try await Self.flushRows(launch, expecting: true)
+        await recorder.stop()
+        let states = try await launch.newRows().filter { $0.kind == .state }
+        #expect(states.count == 1, "\(states)")
+        #expect(states.first?.capability == "brightness")
+        #expect(states.first?.value == .number(70))
+        #expect(states.first?.previous == .number(40))
+    }
+
+    @Test("a device compared before the log went off is compared again when it comes back on, once")
+    func changeWhileOffAfterCompare() async throws {
+        let settings = MutableSettings(enabled: true, excluded: [])
+        let (launch, recorder) = try await Self.started(settings)
+        #expect(try await launch.newRows().isEmpty, "compared at launch: nothing differs")
+        await settings.set(enabled: false)
+        await recorder.reloadSettings()
+        try await Self.dim(launch, to: 70, from: 40)
+        await settings.set(enabled: true)
+        await recorder.reloadSettings()
+        try await Self.flushRows(launch, expecting: true)
+
+        // Off and on again with nothing changed: no second row.
+        await settings.set(enabled: false)
+        await recorder.reloadSettings()
+        await settings.set(enabled: true)
+        await recorder.reloadSettings()
+        try await Self.flushRows(launch, expecting: false)
+        await recorder.stop()
+        let states = try await launch.newRows().filter { $0.kind == .state }
+        #expect(states.count == 1, "\(states)")
+        #expect(states.first?.value == .number(70))
+    }
+
+    @Test("a change to an excluded capability is caught up when the capability is included again")
+    func changeWhileExcluded() async throws {
+        let settings = MutableSettings(enabled: true, excluded: ["brightness"])
+        let (launch, recorder) = try await Self.started(settings)
+        try await Self.dim(launch, to: 70, from: 40)
+        await settings.set(excluded: [])
+        await recorder.reloadSettings()
+        try await Self.flushRows(launch, expecting: true)
+        await recorder.stop()
+        let states = try await launch.newRows().filter { $0.kind == .state }
+        #expect(states.map(\.capability) == ["brightness"], "\(states)")
+        #expect(states.first?.value == .number(70))
+    }
+
+    @Test("turning the log on does not compare a device that came back from unreachable: its values are a cache")
+    func turnOnSkipsCachedValues() async throws {
+        let settings = MutableSettings(enabled: false, excluded: [])
+        let (launch, recorder) = try await Self.started(settings)
+        try await Self.dim(launch, to: 70, from: 40)
+        await launch.backend.setReachable(Fix.lampID, false)
+        await launch.backend.setReachable(Fix.lampID, true)
+        await launch.backend.simulate(.stateChanged(
+            device: Fix.lampID, capability: .onOff, value: true, previous: false, at: Fix.t0
+        ))
+        try await waitFor("the hub holds on_off true") {
+            await launch.hub.device(Fix.lampID)?.value(of: .onOff) == .bool(true)
+        }
+        await settings.set(enabled: true)
+        await recorder.reloadSettings()
+        try await Self.flushRows(launch, expecting: true)
+        await recorder.stop()
+        let states = try await launch.newRows().filter { $0.kind == .state }
+        #expect(states.map(\.capability) == ["on_off"], "only the value notified since it came back: \(states)")
     }
 }
 
@@ -311,6 +506,14 @@ actor MutableSettings: DeviceLogSettingsSource {
     func reset() {
         enabled = true
         excluded = []
+    }
+
+    func set(enabled: Bool) {
+        self.enabled = enabled
+    }
+
+    func set(excluded: [String]) {
+        self.excluded = excluded
     }
 
     func apply(_ change: Change) {

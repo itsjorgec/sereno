@@ -9,9 +9,12 @@ import Foundation
 ///
 /// - Configuration errors fail the action in both forms, before any read: `device_not_found`,
 ///   `unsupported_capability` (the device does not report the capability), `invalid_config`.
+/// - A read that answers `null` (a device that never reported the value, a capability with nothing to read) is a
+///   failed reading with `no_value` (``readingOutcome(_:)``): a reading is a value, or `null` with an error.
 /// - **Single form** (`device_id` naming one device): emits the reading. A read that throws fails the action with
-///   the backend's `DeviceError` code (`device_unreachable`, `backend_unavailable`, …), one that does not answer
-///   in time with `timeout` (the runner's code); the runner applies `on_error` as for a failed `set`.
+///   the backend's `DeviceError` code (`device_unreachable`, `backend_unavailable`, …), one with no value with
+///   `no_value`, one that does not answer in time with `timeout` (the runner's code); the runner applies
+///   `on_error` as for a failed `set`.
 /// - **List form** (`device_ids[]` of any length, or `device_id: "any"`): emits
 ///   `{ capability, capability_name, readings, count, failed_count, observed_at }` and never fails because a device
 ///   did not answer: that reading has `value: null`, `value_text: null` and `error: { code, message }`. `"any"`
@@ -127,7 +130,7 @@ extension DeviceActionExecutor {
         let previous = await hub.lastKnownValue(target.id, capability) ?? target.device.value(of: capability)
         let outcome: Result<JSONValue, ActionError>
         switch await boundedRead(target.id, capability) {
-        case let .value(value): outcome = .success(value)
+        case let .value(value): outcome = Self.readingOutcome(value)
         case let .failed(error): outcome = .failure(error)
         case .cancelled: return nil
         }
@@ -199,6 +202,14 @@ extension DeviceActionExecutor {
 // MARK: - Shared JSON
 
 public extension DeviceActionExecutor {
+    /// What a read's value means for a reading (ADR 0033 §2, owner 2026-11-05: a reading is a value, or `null` with
+    /// an error): a value is a success; `null` (a device that never reported one, a capability with nothing to
+    /// read) is the failure `no_value`. Public so the inspector's live sample applies the same rule.
+    static func readingOutcome(_ value: JSONValue) -> Result<JSONValue, ActionError> {
+        guard value.isNull else { return .success(value) }
+        return .failure(ActionError(code: Code.noValue, message: "The device has no value for this capability."))
+    }
+
     /// One reading's JSON (ADR 0033 §3), the keys a `get` emits: `device`, `capability`, `capability_name`, `value`,
     /// `value_text`, `previous_value`, `observed_at` and `error`. A successful `outcome` gives its value (`value_text`
     /// `null` when the value is) and `error: null`; a failed one `value` and `value_text` `null` and

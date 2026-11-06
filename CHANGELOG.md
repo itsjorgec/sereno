@@ -122,6 +122,12 @@ once it has a first release.
 - "Changed … ago" is right after Sereno was not running: the first reading of each device after launch (or once it
   is reachable) is compared with the last logged value, and a difference is logged as a change observed then. Log only:
   it never fires a trigger or starts a Flow; buttons, excluded capabilities and a switched-off log are left alone.
+- "Changed … ago", after review: only values read in this run are compared, so a device unreachable at launch is
+  not caught up from HomeKit's cached value when it comes back (its time moves with its first live change); a change
+  seen while the log was off or the capability excluded is caught up when the log or the capability is turned back
+  on; a change arriving just after the connect is logged once, not twice; its log lines carry no stored value.
+- Device Action "Get state": a device with no value for the capability is a failed reading (`no_value`), never a
+  success with an empty value; a Test run on the declared shape no longer sees every reading as failed.
 - The canvas knows when the Home has answered, not just when it has devices: with an empty Home or HomeKit access
   refused, a node whose device is gone now reads "Missing device" (same rule as the inspector, `HomeAnswer`).
 - "View history in Data" uses the device-log index for the capability too (the page and count queries seek device, kind

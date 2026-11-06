@@ -194,6 +194,7 @@ struct HomeKitSessionTests {
         #expect(session.backendState == .notAuthorized)
         #expect(session.connectionError == .backendUnavailable(backend: "homekit", reason: "not_authorized"))
         #expect(session.connectionError?.code == "backend_unavailable")
+        #expect(session.connectionError?.isNotAuthorized == true, "DeviceHub reads it as refused access")
         #expect(session.health.authorization == .denied(restricted: false))
         #expect(session.health.lastError == "HomeKit access was denied")
         #expect(session.health.subscriptionCount == 0)
