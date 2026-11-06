@@ -76,6 +76,8 @@ once it has a first release.
 
 - "View history in Data" uses the device-log index for the capability too (the page and count queries seek device, kind
   and capability), and overlapping device-log settings reloads leave the newest exclusions in force.
+- A switch or choice on the device page that is waiting behind another write is no longer dropped when you leave
+  Devices: the final value you chose is always sent (D-96).
 - Device sliders (brightness, colour temperature, position, hue/saturation) follow the drag: the value shows at
   once, writes go latest-wins with one in flight, release sends the final value, and no control is locked while a
   write is verified (D-96).

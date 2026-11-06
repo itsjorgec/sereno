@@ -216,7 +216,7 @@ struct CapabilityRow: View {
                 DeviceLabels.name(of: capability, on: device),
                 isOn: Binding(
                     get: { shown?.boolValue ?? false },
-                    set: { set(.bool($0)) }
+                    set: { release(.bool($0)) }
                 )
             )
         case let .number(unit, _, _) where capability.isWritable:
@@ -232,7 +232,7 @@ struct CapabilityRow: View {
             SegmentedControl(
                 selection: Binding(
                     get: { shown?.stringValue ?? "" },
-                    set: { set(.string($0)) }
+                    set: { release(.string($0)) }
                 ),
                 options: Self.writableOptions(for: capability, values: values),
                 accessibilityLabel: DeviceLabels.name(of: capability, on: device),
