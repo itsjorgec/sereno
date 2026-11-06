@@ -77,6 +77,8 @@ struct TableHeaderMenu: View {
         .escapeAction { onClose() }
         .submitAction { requestApply() }
         .task(id: valueQuery) { await loadValues() }
+        // Typing goes to the menu's fields while it is open, so the shell's bare "?" stands down.
+        .holdsTextEntry(true)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sort and filter \(state.column.title)")
         .accessibilityAddTraits(.isModal)

@@ -165,7 +165,7 @@ struct TableFilterMatcherParityTests {
         let (tables, _) = try await makeTable()
         for column in Self.columns {
             for (search, others) in [
-                ("", [RowFilter]()), ("a", []), ("emp", []),
+                ("", [RowFilter]()), ("a", []), ("emp", []), ("é", []), ("É", []), ("ä", []), ("%", []), ("_", []),
                 ("", [RowFilter(column: "flag", op: .isTrue)]),
             ] where column.id != others.first?.column {
                 let sql = try await tables.distinctValues(
@@ -182,6 +182,28 @@ struct TableFilterMatcherParityTests {
                 #expect(memory.distinctCount == sql.distinctCount && memory.rowCount == sql.rowCount, "\(label)")
             }
         }
+    }
+
+    @Test("Search values folds Unicode case the same in SQL and in memory: é lists É and École")
+    func unicodeValueSearch() async throws {
+        let tables = try AppDatabase.inMemory().userTables
+        try await tables.createTable("names", columns: [DeclaredColumn(name: "name", type: .text)])
+        let names: [String?] = ["École", "école", "Ecole", "É", "Cafe\u{301}", "STRASSE", "50% off", "a_b", nil]
+        for name in names {
+            try await tables.insert(.object(["name": name.map(JSONValue.string) ?? .null]), into: "names")
+        }
+        let column = TableFilterColumn(id: "name", title: "name", type: .text)
+        for search in ["é", "É", "ÉC", "cole", "\u{301}", "strasse", "%", "_", "emp"] {
+            let sql = try await tables.distinctValues(in: "names", column: "name", valueSearch: search, now: Self.now)
+            let memory = TableValueLister.values(
+                rows: names, column: column, query: TableValueQuery(column: "name", search: search), now: Self.now,
+                table: TableRowValues(columns: [column]) { name, _ in .text(name) }
+            )
+            #expect(memory.items.map(\.value) == sql.values.map(\.value), "“\(search)”")
+            #expect(memory.items.map(\.count) == sql.values.map(\.count), "“\(search)”")
+        }
+        let accented = try await tables.distinctValues(in: "names", column: "name", valueSearch: "é", now: Self.now)
+        #expect(accented.values.map(\.value) == ["É", "École", "école"])
     }
 
     @Test("a value SQL refuses matches nothing in memory")

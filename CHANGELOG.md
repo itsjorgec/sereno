@@ -55,6 +55,9 @@ once it has a first release.
 
 ### Fixed — 2026-11-06
 
+- Header menus (D-106): "Search values" folds case in Unicode as the quick search does ("é" finds "É" and "École", in SQL
+  and in memory); a value read cancelled by further typing no longer shows "Could not list this column’s values."; the
+  bare "?" no longer opens the keyboard map while a section search, the Data table search or a header menu takes typing.
 - Header menus (review of D-106): ⌫ and ↩ typed in a Data table's header menu can no longer delete or open rows; Apply
   during a value search waits for that search's answer; a capped search refuses Apply instead of dropping rows; a menu
   opened over another starts from its own column; the menu never covers its header (the list shrinks to the room left)
