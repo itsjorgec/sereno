@@ -1,8 +1,9 @@
 // DesignTokens+TableColumns — column widths of the section tables built in the `DevicesTable` pattern (D-102):
-// Credentials, the Data overview and the Dashboards list. Min / ideal pairs like `Metrics.DeviceColumns`; the
-// system table hands out what is left over to the columns past their ideal width.
+// Credentials, the Data overview and the Dashboards list. Min / ideal pairs like `Metrics.DeviceColumns`; the table
+// hands out what is left over to the columns past their ideal width (`SectionGridWidths` for `SectionGrid` tables).
 
 import CoreGraphics
+import Foundation
 
 public extension DesignTokens.Metrics {
     /// Credentials: Name · Kind · Created · Last used · Referenced by.
@@ -47,5 +48,13 @@ public extension DesignTokens.Metrics {
         public static let updatedIdeal: CGFloat = 140
         public static let descriptionMin: CGFloat = 160
         public static let descriptionIdeal: CGFloat = 360
+    }
+
+    /// `SectionGrid`, the app-drawn section table (D-106), beyond what `TableLook` already gives it.
+    enum SectionGridLook {
+        /// Two clicks on one row this close together open it (a table whose rows open on a double click).
+        public static let doubleClickInterval: TimeInterval = 0.5
+        /// The disclosure chevron's box before the closing group's title (D-84).
+        public static let disclosureWidth: CGFloat = 16
     }
 }
