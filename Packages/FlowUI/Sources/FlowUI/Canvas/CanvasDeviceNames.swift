@@ -1,7 +1,8 @@
 // CanvasDeviceNames — what node text needs to know about the Home's devices (D-93, PRD §11.2): each device's
 // name, room, type and HomeKit's own capability names, looked up by id in O(1). Live values are left out on
 // purpose: the canvas shows what the Flow will do, not what the Home is doing, so a state change never touches
-// node text. `CanvasDeviceDirectory` keeps one current copy by following the hub's add/remove events.
+// node text. `CanvasDeviceDirectory` keeps one current copy by following the hub's add/remove events and
+// whether the Home has answered (`HomeAnswer`, the inspector's rule).
 
 import DeviceKit
 import Foundation
@@ -22,16 +23,16 @@ public struct CanvasDeviceNames: Sendable, Hashable {
 
     private var entries: [String: Entry]
 
-    /// Before the device list has arrived: nodes show the capability part only (D-93).
-    public static let notLoaded = CanvasDeviceNames(entries: [:])
+    /// Whether the Home has answered, so an absent device reads "Missing device" (D-93). Set explicitly, never
+    /// from the list's size: HomeKit connects ~8 s after launch and the hub is empty until then (the 7c.7 rule),
+    /// but an empty Home, or one whose access was refused, has answered with no devices.
+    public let isLoaded: Bool
 
-    /// Whether the list has arrived. An empty list counts as not loaded: HomeKit connects ~8 s after launch and
-    /// the hub is empty until then, so nothing reads "Missing device" before it has (the 7c.7 rule).
-    public var isLoaded: Bool {
-        !entries.isEmpty
-    }
+    /// Before the Home has answered: nodes show the capability part only (D-93).
+    public static let notLoaded = CanvasDeviceNames(entries: [:], isLoaded: false)
 
-    public init(devices: [Device]) {
+    /// The lookup over `devices`; `isLoaded` says whether the Home has answered (a list in hand usually has).
+    public init(devices: [Device], isLoaded: Bool = true) {
         var counts: [NameKey: Int] = [:]
         for device in devices {
             counts[NameKey(device), default: 0] += 1
@@ -47,11 +48,12 @@ public struct CanvasDeviceNames: Sendable, Hashable {
                 capabilityNames: device.capabilityNames
             )
         }
-        self.init(entries: entries)
+        self.init(entries: entries, isLoaded: isLoaded)
     }
 
-    private init(entries: [String: Entry]) {
+    private init(entries: [String: Entry], isLoaded: Bool) {
         self.entries = entries
+        self.isLoaded = isLoaded
     }
 
     public func entry(_ id: String) -> Entry? {
@@ -69,14 +71,18 @@ public struct CanvasDeviceNames: Sendable, Hashable {
     }
 }
 
-/// Follows the hub for the canvas: the list once, then only `deviceAdded` (also sent for a rename, a room or a
-/// type change) and `deviceRemoved`. State and reachability events are ignored, so they cost one `switch`.
-/// A burst of events (HomeKit's first connect) is published once, after `coalesce`.
+/// Follows the hub for the canvas: the list and whether the Home has answered once, then only `deviceAdded` (also
+/// sent for a rename, a room or a type change), `deviceRemoved` and the backend state change that first answers
+/// (`HomeAnswer`). State and reachability events are ignored, so they cost one `switch`. A burst of events
+/// (HomeKit's first connect) is published once, after `coalesce`.
 @MainActor
 @Observable
 public final class CanvasDeviceDirectory {
     public private(set) var names: CanvasDeviceNames = .notLoaded
     @ObservationIgnored private var devices: [DeviceID: Device] = [:]
+    @ObservationIgnored private var homeAnswered = false
+    /// How many times `names` has changed (tests: a flip of the loaded flag republishes once).
+    @ObservationIgnored private(set) var publishCount = 0
     @ObservationIgnored private var publishTask: Task<Void, Never>?
     @ObservationIgnored private let coalesce: Duration
 
@@ -101,6 +107,9 @@ public final class CanvasDeviceDirectory {
         guard let hub = found, !Task.isCancelled else { return }
         // Subscribe before listing so no change between the two is lost.
         let stream = await hub.events()
+        if await HomeAnswer.hasAnswered(hub) {
+            homeAnswered = true
+        }
         await replace(hub.devices())
         for await event in stream {
             guard !Task.isCancelled else { break }
@@ -112,7 +121,7 @@ public final class CanvasDeviceDirectory {
     /// Sets the whole list and publishes at once (the first load, tests).
     func replace(_ list: [Device]) {
         devices = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-        publishNow()
+        flush()
     }
 
     func handle(_ event: DeviceEvent) {
@@ -121,7 +130,10 @@ public final class CanvasDeviceDirectory {
             devices[device.id] = device
         case let .deviceRemoved(id):
             guard devices.removeValue(forKey: id) != nil else { return }
-        case .stateChanged, .reachabilityChanged, .backendStateChanged:
+        case let .backendStateChanged(_, state):
+            guard !homeAnswered, HomeAnswer.hasAnswered(after: state) else { return }
+            homeAnswered = true
+        case .stateChanged, .reachabilityChanged:
             return
         }
         schedulePublish()
@@ -132,16 +144,25 @@ public final class CanvasDeviceDirectory {
         publishTask = Task { [weak self, coalesce] in
             try? await Task.sleep(for: coalesce)
             guard !Task.isCancelled else { return }
-            self?.publishNow()
+            self?.flush()
         }
     }
 
-    private func publishNow() {
+    /// Whether a coalesced publish is waiting (tests: a reading schedules none).
+    var isPublishPending: Bool {
+        publishTask != nil
+    }
+
+    /// Publishes whatever is pending now (the end of a coalescing window, the first load, tests).
+    func flush() {
         publishTask?.cancel()
         publishTask = nil
-        let next = CanvasDeviceNames(devices: Array(devices.values))
+        // A list in hand counts as an answer too (as the inspector's field does), so nothing regresses when a
+        // backend lists devices before it reports its state.
+        let next = CanvasDeviceNames(devices: Array(devices.values), isLoaded: homeAnswered || !devices.isEmpty)
         if next != names {
             names = next
+            publishCount += 1
         }
     }
 }

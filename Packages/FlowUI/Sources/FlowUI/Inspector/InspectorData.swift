@@ -96,9 +96,7 @@ final class InspectorData {
         // Subscribe before listing so no change between the two is lost.
         let stream = await hub?.events()
         if let hub {
-            let state = await hub.backendState(DeviceKit.homeKitBackendID)
-            let failed = await hub.backendError(DeviceKit.homeKitBackendID) != nil
-            if Self.hasAnswered(state, failed: failed) {
+            if await HomeAnswer.hasAnswered(hub) {
                 liveHomeLoaded = true
             }
             await replace(hub.devices())
@@ -159,15 +157,9 @@ final class InspectorData {
         publishTask = nil
     }
 
-    /// Whether a backend in `state` has answered for the Home: connected or reconnecting (its devices are known,
-    /// possibly none), access refused, or a failed connect (`failed`, the hub's recorded error; the hub emits
-    /// `disconnected` only for that). Connecting, or never asked, has not.
+    /// Whether a backend in `state` has answered for the Home (the shared rule, ``HomeAnswer``).
     nonisolated static func hasAnswered(_ state: BackendState?, failed: Bool) -> Bool {
-        switch state {
-        case .connected?, .reconnecting?, .notAuthorized?: true
-        case .disconnected?: failed
-        case .connecting?, nil: false
-        }
+        HomeAnswer.hasAnswered(state, failed: failed)
     }
 
     /// Sets the whole list and publishes at once (the first load, previews, tests).
@@ -197,7 +189,7 @@ final class InspectorData {
             knownNames[id.rawValue] = gone.name
             directoryDirty = true
         case let .backendStateChanged(_, state):
-            guard !liveHomeLoaded, Self.hasAnswered(state, failed: state == .disconnected) else { return }
+            guard !liveHomeLoaded, HomeAnswer.hasAnswered(after: state) else { return }
             liveHomeLoaded = true
             directoryDirty = true
         }
