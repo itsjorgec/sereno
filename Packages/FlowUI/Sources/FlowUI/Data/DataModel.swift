@@ -207,6 +207,8 @@ final class DataModel {
         sheet = nil
         isImporting = false
         pendingExport = nil
+        // A field focused when ⌘[ left the section goes away without reporting that it lost focus.
+        isEditingText = false
         eventTask?.cancel()
         eventTask = nil
         refreshTask?.cancel()

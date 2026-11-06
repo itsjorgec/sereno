@@ -99,11 +99,17 @@ extension DataModel {
         switch place {
         case .dataOverview:
             guard openTable != nil else { return false }
+            // The table view and its focused field (search, SQL editor) go away without reporting the focus loss.
+            isEditingText = false
             resetState(to: nil, filters: [])
             return false
         case let .dataTable(target):
             if self.place == place {
                 return false
+            }
+            if openTable == nil {
+                // The overview and its search field go away.
+                isEditingText = false
             }
             resetState(to: target.table, filters: target.filters)
             isQueryMode = target.isQueryMode

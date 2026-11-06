@@ -113,6 +113,24 @@ struct DataReloadTests {
         #expect(model.page?.matchingCount == 13)
     }
 
+    @Test("⌘[ from a focused Data field: the grid's keys work again on return")
+    func editingFlagResets() async throws {
+        let (model, _) = try await makeModel()
+        await model.open("readings")
+        model.isEditingText = true // the search field or the SQL editor has focus
+        model.stop() // ⌘[ leaves the section; the field goes away without reporting its focus loss
+        #expect(!model.isEditingText)
+        await model.start()
+        model.isEditingText = true
+        _ = model.restore(.dataOverview) // Back within Data: the table's fields go away
+        #expect(!model.isEditingText)
+        await model.open("readings")
+        model.isEditingText = true
+        let other = NavigationPlace.dataTable(DataPlace(table: "door_events", filters: [], isQueryMode: false))
+        _ = model.restore(other)
+        #expect(model.isEditingText, "table to table keeps the toolbar and its focused field on screen")
+    }
+
     @Test("a table deleted while Data was hidden returns Data to the overview")
     func droppedWhileHidden() async throws {
         let (model, tables) = try await makeModel()
