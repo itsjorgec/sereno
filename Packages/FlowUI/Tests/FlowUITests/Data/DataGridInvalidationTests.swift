@@ -121,5 +121,21 @@
             let reload = await harness.count { await harness.model.reloadPage() }
             #expect(reload.grids == 0 && reload.rows == 0, "an unchanged page inside the table view: \(reload)")
         }
+
+        @Test("query mode draws its result rows and a selection change there redraws none")
+        func queryMode() async throws {
+            let harness = try await harness()
+            defer { harness.close() }
+            try await DataPreview.seed(harness.database.userTables)
+            let shown = await harness.count {
+                harness.model.setQueryMode(true)
+                harness.model.queryText = "SELECT * FROM user_readings"
+                await harness.model.runQuery()
+            }
+            #expect(harness.model.queryResult?.rows.count == 48)
+            #expect(shown.rows > 0 && shown.rows < 80, "\(shown)")
+            let selected = await harness.count { harness.model.selection = [3] }
+            #expect(selected.rows == 0, "\(selected)")
+        }
     }
 #endif

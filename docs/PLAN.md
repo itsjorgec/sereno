@@ -855,6 +855,10 @@ the running Catalyst app yet.
 - Follow-up: `DataMetrics.headerHeight` and `DataDensity.verticalPadding` are still used by the CSV import preview
   (`Data/DataCSVSheetParts.swift`, `Data/DataSheets.swift`), which keeps the old look; move it to `TableLook`. The
   device page's capability table and the Runs drawer lists were not part of this.
+- Grid performance, BUILT on `p1/grid-perf`: measured in a hosted 500-row harness (`DataGridInvalidationTests`), a
+  hover or a sideways scroll tick re-ran every drawn row (52 rows, 416 cells), a live row rebuilt every drawn cell;
+  now 0 rows, a selection 1-2 rows, an unchanged reload nothing. The stack was already lazy (about a screenful). Left:
+  a column-resize drag still redraws every drawn row per tick (widths are every row's input). OWED: the on-app feel.
 - Filters (D-103), BUILT on `p1/table-filters`: Devices, Credentials, the Data overview and the Dashboards list have
   the Data table's Filter button, editor and "Where" chips, one shared implementation (`Controls/TableFilter/`) that
   the Data table now uses too; section tables match in memory with the SQL rules (`TableFilterMatcher`, a parity

@@ -29,7 +29,7 @@
 
         let withJSON: Bool
         private let source: RowSource
-        private let database: AppDatabase
+        let database: AppDatabase
 
         /// `withJSON` adds a `data` JSON column (Copy JSON on hover); Device events has none. The `id` column is
         /// shown and pinned, so the frozen column is exercised.
