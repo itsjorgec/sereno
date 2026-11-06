@@ -66,6 +66,19 @@ public final class DeviceLogFlushBus: Sendable {
     }
 }
 
+/// Where the recorder reads `device_log.enabled` and `device_log.excluded_capabilities`; the database in the app.
+public protocol DeviceLogSettingsSource: Sendable {
+    func read() async throws -> (enabled: Bool, excluded: [String])
+}
+
+struct DatabaseDeviceLogSettings: DeviceLogSettingsSource {
+    let database: AppDatabase
+
+    func read() async throws -> (enabled: Bool, excluded: [String]) {
+        try await (database.deviceLogEnabled(), database.deviceLogExcludedCapabilities())
+    }
+}
+
 /// Records device events into the device log and keeps the device cache (ADR 0030 §2–3).
 ///
 /// - It consumes its own `DeviceHub.events()` subscription in a child task, so it never sits on the trigger
@@ -102,6 +115,7 @@ public actor DeviceEventRecorder {
     let hub: DeviceHub
     let sink: any DeviceLogSink
     let database: AppDatabase
+    let settings: any DeviceLogSettingsSource
     let clock: any SchedulerClock
     let flushInterval: TimeInterval
     let batchSize: Int
@@ -110,6 +124,9 @@ public actor DeviceEventRecorder {
 
     private var enabled = SettingsDefault.deviceLogEnabled
     private var excluded: Set<String> = []
+    /// Reload calls started so far, and the newest one whose read has been applied (see ``reloadSettings()``).
+    private var reloadsStarted = 0
+    private var reloadApplied = 0
     /// Device id → last known name, from the cache and the hub; the name snapshot of a `removed` row.
     private var names: [String: String] = [:]
     /// Ids the cache holds as present (not removed); a `deviceAdded` for one of these is not a join.
@@ -135,11 +152,13 @@ public actor DeviceEventRecorder {
         clock: any SchedulerClock = SystemClock(),
         flushInterval: TimeInterval = DeviceEventRecorder.defaultFlushInterval,
         batchSize: Int = DeviceEventRecorder.defaultBatchSize,
-        flushBus: DeviceLogFlushBus = DeviceLogFlushBus()
+        flushBus: DeviceLogFlushBus = DeviceLogFlushBus(),
+        settings: (any DeviceLogSettingsSource)? = nil
     ) {
         self.hub = hub
         self.sink = sink
         self.database = database
+        self.settings = settings ?? DatabaseDeviceLogSettings(database: database)
         self.clock = clock
         self.flushInterval = flushInterval
         self.batchSize = max(1, batchSize)
@@ -222,17 +241,26 @@ public actor DeviceEventRecorder {
     /// Re-reads `device_log.enabled` and `device_log.excluded_capabilities` (Settings or a device page changed
     /// them). Buffered rows the new settings would not record are dropped, so the change applies from now, not
     /// from the next flush.
+    ///
+    /// Calls may overlap (a device page and Settings, or exclude then undo). Each takes a ticket before it reads;
+    /// a read is applied only if no newer ticket has been applied, so the newest call's settings always win
+    /// however the reads finish. If the newest read fails, an older successful one still applies.
     public func reloadSettings() async {
+        reloadsStarted += 1
+        let ticket = reloadsStarted
+        let read: (enabled: Bool, excluded: Set<String>)
         do {
-            enabled = try await database.deviceLogEnabled()
-            excluded = try await Set(database.deviceLogExcludedCapabilities())
+            let values = try await settings.read()
+            read = (values.enabled, Set(values.excluded))
         } catch {
             Self.logger.error("device log settings not read: \(String(describing: error), privacy: .public)")
             return
         }
-        let enabled = enabled
-        let excluded = excluded
-        buffer.removeAll { !enabled || excluded.contains($0.capability) }
+        guard ticket > reloadApplied else { return }
+        reloadApplied = ticket
+        enabled = read.enabled
+        excluded = read.excluded
+        buffer.removeAll { !read.enabled || read.excluded.contains($0.capability) }
     }
 
     /// What the recorder records right now: whether the log is on and which capabilities it leaves out.
