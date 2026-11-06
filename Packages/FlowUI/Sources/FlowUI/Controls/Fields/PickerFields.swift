@@ -57,16 +57,25 @@ public enum AnyDeviceChoice {
     }
 }
 
-/// device → a searchable picker grouped by room that shows reachability; multi-select for `device_ids`. With
-/// `allowsAny`, an "Any device" row comes first (Device Event, ADR 0032 §2).
+/// device → the closed Device field and its picker (D-87, D-88, D-94). The field is one line in the label column:
+/// type glyph, name, then the room in secondary text (the type added when two devices in one room share the name);
+/// several devices read "3 devices" with their rooms and a chip each. The state line under it (unreachable, no
+/// longer in this Home, needs a device) shows only when there is something to say; ``showsStateLine`` leaves it to
+/// the inspector row, which shows it in place of the help line. The picker is ``DevicePickerPopover``. Multi-select
+/// for `device_ids`; with `allowsAny`, "Any device" comes first (Device Event, ADR 0032 §2). The stored value is
+/// the same list of device ids as before.
 public struct DevicePickerControl: View {
     @Binding private var selection: [String]
     private let devices: [Device]
     private let label: String
     private let allowsMultiple: Bool
     private let allowsAny: Bool
+    private let mode: DevicePickerMode
+    private let suggest: Capability?
+    private let lastKnownNames: [String: String]
+    private let showsStateLine: Bool
+    private let feed: InspectorDeviceFeed?
     @State private var isPresented = false
-    @State private var query = ""
     @State private var hovering = false
 
     public init(
@@ -74,191 +83,189 @@ public struct DevicePickerControl: View {
         devices: [Device],
         selection: Binding<[String]>,
         allowsMultiple: Bool = true,
-        allowsAny: Bool = false
+        allowsAny: Bool = false,
+        mode: DevicePickerMode = .trigger,
+        suggest: Capability? = nil,
+        lastKnownNames: [String: String] = [:],
+        showsStateLine: Bool = true
+    ) {
+        self.init(
+            label, devices: devices, selection: selection, allowsMultiple: allowsMultiple, allowsAny: allowsAny,
+            mode: mode, suggest: suggest, lastKnownNames: lastKnownNames, showsStateLine: showsStateLine, feed: nil
+        )
+    }
+
+    /// With the inspector's live feed, so the open picker's readings follow the Home.
+    init(
+        _ label: String,
+        devices: [Device],
+        selection: Binding<[String]>,
+        allowsMultiple: Bool,
+        allowsAny: Bool,
+        mode: DevicePickerMode,
+        suggest: Capability?,
+        lastKnownNames: [String: String],
+        showsStateLine: Bool,
+        feed: InspectorDeviceFeed?
     ) {
         self.label = label
         self.devices = devices
         _selection = selection
         self.allowsMultiple = allowsMultiple
         self.allowsAny = allowsAny
+        self.mode = mode
+        self.suggest = suggest
+        self.lastKnownNames = lastKnownNames
+        self.showsStateLine = showsStateLine
+        self.feed = feed
     }
 
-    private var known: Set<String> {
-        AnyDeviceChoice.known(devices: devices, allowsAny: allowsAny)
-    }
-
-    private var summaryText: String {
-        AnyDeviceChoice.summaryText(selection: selection, devices: devices, allowsAny: allowsAny)
-    }
-
-    private var summaryIsPlaceholder: Bool {
-        selection.isEmpty || (selection.count == 1 && UnmappedRef.ref(in: selection[0]) != nil)
+    private var display: DeviceFieldDisplay {
+        DeviceFieldDisplay.make(
+            selection: selection, devices: devices, allowsAny: allowsAny, now: Date(),
+            lastKnownName: { lastKnownNames[$0] }
+        )
     }
 
     public var body: some View {
+        let display = display
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            Button { isPresented.toggle() } label: {
-                HStack(spacing: DesignTokens.Spacing.sp1) {
-                    Text(summaryText)
-                        .font(DesignTokens.Typography.body)
-                        .foregroundStyle(summaryIsPlaceholder ? DesignTokens.Colors.textTertiary : DesignTokens.Colors
-                            .textPrimary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(DesignTokens.Typography.ui(
-                            DesignTokens.Typography.fsXS,
-                            weight: DesignTokens.Typography.weightSemibold
-                        ))
-                        .foregroundStyle(DesignTokens.Colors.textSecondary)
-                }
-                .padding(.horizontal, DesignTokens.Spacing.sp2)
-                .frame(minHeight: 24)
-                .background(
-                    hovering ? DesignTokens.Colors.surfaceHover : DesignTokens.Colors.surfaceRaised,
-                    in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                )
-                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                    .strokeBorder(DesignTokens.Colors.border, lineWidth: 1))
-                .contentShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
-            }
+            Button { isPresented.toggle() } label: { DeviceFieldLabel(
+                display: display,
+                isOpen: isPresented,
+                hovering: hovering
+            ) }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .accessibilityLabel(label)
-            .accessibilityValue(summaryText)
-            .popover(isPresented: $isPresented, arrowEdge: .bottom) { pickerList }
+            .accessibilityValue(display.accessibilityValue)
+            .accessibilityHint("Opens the device list")
+            .help([display.title, display.detail].compactMap(\.self).joined(separator: " \u{00B7} "))
+            .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+                DevicePickerPopover(
+                    selection: $selection, devices: devices, feed: feed, mode: mode, allowsAny: allowsAny,
+                    allowsMultiple: allowsMultiple, suggest: suggest, dismiss: { isPresented = false }
+                )
+            }
 
-            if selection.count > 1 || selection.contains(where: { !known.contains($0) && $0 != anyValue }) {
-                let missing = Set(UnmappedRef.missing(selection: selection, known: known))
+            if !display.chips.isEmpty {
                 ChipRow {
-                    ForEach(selection, id: \.self) { id in
-                        let unmapped = UnmappedRef.ref(in: id)
-                        Chip(
-                            UnmappedRef.chipText(for: id, devices: devices),
-                            style: unmapped != nil || missing.contains(id) ? .warning : .neutral
-                        ) {
-                            selection.removeAll { $0 == id }
+                    ForEach(display.chips) { chip in
+                        Chip(chip.text, systemImage: chip.glyph, style: chip.isWarning ? .warning : .neutral) {
+                            selection.removeAll { $0 == chip.id }
                         }
-                        .help(devices.first { $0.id.rawValue == id }?.name ?? id)
+                        .help(chip.help)
+                        .accessibilityLabel(chip.help)
                         .onTapGesture {
-                            if unmapped != nil {
+                            if UnmappedRef.ref(in: chip.id) != nil {
                                 isPresented = true
                             }
                         }
                     }
                 }
             }
-            ForEach(UnmappedRef.messages(selection: selection, known: known), id: \.self) { text in
-                FieldMessageView(message: .warning(text))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            if showsStateLine, let line = display.line {
+                DeviceStateLineView(line: line)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private var pickerList: some View {
-        VStack(spacing: 0) {
-            FieldTextInput(text: $query, prompt: "Search devices", accessibilityName: "Search devices")
-                .padding(DesignTokens.Spacing.sp2)
-            DesignTokens.Colors.border.frame(height: 1)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
-                    let showsAny = allowsAny && AnyDeviceChoice.isOffered(query: query)
-                    if showsAny {
-                        anyRow
-                    }
-                    let groups = DeviceListing.groups(devices: devices, query: query)
-                    ForEach(groups) { group in
-                        Section {
-                            ForEach(group.devices) { device in row(device) }
-                        } header: {
-                            SectionHeader(group.title)
-                                .padding(.horizontal, DesignTokens.Spacing.sp3)
-                                .background(DesignTokens.Colors.surfaceRaised)
-                        }
-                    }
-                    if groups.isEmpty, !showsAny {
-                        Text("No devices match.")
-                            .font(DesignTokens.Typography.subtitle)
-                            .foregroundStyle(DesignTokens.Colors.textTertiary)
-                            .padding(DesignTokens.Spacing.sp3)
-                    }
-                }
-            }
+/// The closed field's one line: glyph, name, room (the room gives way before the name), chevron.
+struct DeviceFieldLabel: View {
+    let display: DeviceFieldDisplay
+    let isOpen: Bool
+    let hovering: Bool
+
+    private var titleColor: Color {
+        switch display.tone {
+        case .placeholder: DesignTokens.Colors.textTertiary
+        case .normal, .warning, .danger: DesignTokens.Colors.textPrimary
         }
-        .frame(width: 280, height: 320)
-        .background(DesignTokens.Colors.surfaceRaised)
-        .escapeAction { isPresented = false }
-        .submitAction(nil)
     }
 
-    private var anyValue: String {
-        AnyDeviceChoice.value
+    private var glyphColor: Color {
+        display.tone == .warning ? DesignTokens.Colors.warning : DesignTokens.Colors.textSecondary
     }
 
-    /// "Any device": every device reporting the capability, current and future (ADR 0032 §2).
-    private var anyRow: some View {
-        let isSelected = AnyDeviceChoice.isAny(selection)
-        return Button { toggle(anyValue) } label: {
-            HStack(spacing: DesignTokens.Spacing.sp2) {
-                checkmark(isSelected)
-                Text(AnyDeviceChoice.title)
+    private var stroke: Color {
+        if isOpen {
+            return DesignTokens.Colors.accent
+        }
+        switch display.tone {
+        case .warning: return DesignTokens.Colors.warning
+        case .danger: return DesignTokens.Colors.danger
+        case .normal, .placeholder: return DesignTokens.Colors.border
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: DesignTokens.Spacing.sp1) {
+            if let glyph = display.glyph {
+                Image(systemName: glyph)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(glyphColor)
+                    .frame(width: DesignTokens.Metrics.DevicePicker.glyphColumn)
+            }
+            Text(display.title)
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(titleColor)
+                .lineLimit(1)
+                .layoutPriority(1)
+            if let detail = display.detail {
+                Text(detail)
                     .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
                     .lineLimit(1)
-                Spacer(minLength: 0)
             }
-            .padding(.horizontal, DesignTokens.Spacing.sp3)
-            .frame(minHeight: DesignTokens.Metrics.rowHeight)
-            .contentShape(Rectangle())
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(DesignTokens.Typography.ui(
+                    DesignTokens.Typography.fsXS,
+                    weight: DesignTokens.Typography.weightSemibold
+                ))
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(AnyDeviceChoice.title)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .padding(.horizontal, DesignTokens.Spacing.sp2)
+        .frame(height: DesignTokens.Metrics.DevicePicker.fieldHeight)
+        .background(
+            hovering ? DesignTokens.Colors.surfaceHover : DesignTokens.Colors.surfaceRaised,
+            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+        )
+        .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+            .strokeBorder(stroke, lineWidth: DesignTokens.Metrics.hairline))
+        .contentShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+    }
+}
+
+/// The line under the Device field (D-87): `warning` for what the owner has to fix, `danger` for an unreachable
+/// device, each with the warning glyph.
+struct DeviceStateLineView: View {
+    let line: DeviceFieldDisplay.StateLine
+
+    private var color: Color {
+        switch line.tone {
+        case .danger: DesignTokens.Colors.danger
+        case .warning: DesignTokens.Colors.warning
+        case .normal, .placeholder: DesignTokens.Colors.textSecondary
+        }
     }
 
-    private func checkmark(_ isSelected: Bool) -> some View {
-        Image(systemName: "checkmark")
-            .font(DesignTokens.Typography.ui(
-                DesignTokens.Typography.fsSM,
-                weight: DesignTokens.Typography.weightSemibold
-            ))
-            .foregroundStyle(DesignTokens.Colors.accent)
-            .opacity(isSelected ? 1 : 0)
-            .frame(width: 12)
-    }
-
-    private func row(_ device: Device) -> some View {
-        let id = device.id.rawValue
-        let isSelected = selection.contains(id)
-        return Button { toggle(id) } label: {
-            HStack(spacing: DesignTokens.Spacing.sp2) {
-                checkmark(isSelected)
-                Text(device.name)
-                    .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.textPrimary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Spacer(minLength: 0)
-                StatusDot(device.reachable ? .ok : .error, size: 6)
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sp1) {
+            if line.tone == .warning || line.tone == .danger {
+                Image(systemName: DeviceFieldDisplay.warningGlyph)
+                    .accessibilityHidden(true)
             }
-            .padding(.horizontal, DesignTokens.Spacing.sp3)
-            .frame(minHeight: DesignTokens.Metrics.rowHeight)
-            .contentShape(Rectangle())
+            Text(line.text)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(device.name)
-        .accessibilityValue(device.reachable ? "Reachable" : "Unreachable")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-
-    private func toggle(_ id: String) {
-        let result = UnmappedRef.choosing(id, in: selection, allowsMultiple: allowsMultiple)
-        selection = result.selection
-        if result.dismiss {
-            isPresented = false
-        }
+        .font(DesignTokens.Typography.subtitle)
+        .foregroundStyle(color)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(line.text)
     }
 }
 
@@ -417,29 +424,44 @@ public struct CredentialPickerControl: View {
     return ControlPreviewPair { Demo() }
 }
 
-#Preview("Long raw id (D-54)") {
+#Preview("Device field states (D-87, D-94)") {
     struct Demo: View {
-        @State private var ids = [
-            "homekit:00000000-0000-4000-8000-0000000000A1:00000000-0000-4000-8000-0000000000B2",
-        ]
+        @State private var chosen = [PickerPreviewData.devices[0].id.rawValue]
+        @State private var clash = [PickerPreviewData.devices[2].id.rawValue]
+        @State private var unreachable = [PickerPreviewData.devices[1].id.rawValue]
+        @State private var gone = ["homekit:00000000-0000-4000-8000-0000000000A1:00000000-0000-4000-8000-0000000000B2"]
+        @State private var named = ["homekit:GONE:1"]
+        @State private var open = ["$device.porch_lamp"]
+        @State private var any = [AnyDeviceChoice.value]
+        @State private var several = PickerPreviewData.devices.prefix(3).map(\.id.rawValue)
+        @State private var loading = [PickerPreviewData.devices[0].id.rawValue]
+        @State private var empty: [String] = []
         var body: some View {
-            LabeledRow("Device") {
-                DevicePickerControl(devices: PickerPreviewData.devices, selection: $ids, allowsMultiple: false)
-            }
-            .frame(width: 300)
-        }
-    }
-    return ControlPreviewPair { Demo() }
-}
-
-#Preview("Unmapped import") {
-    struct Demo: View {
-        @State private var ids: [String] = ["$device.lamp"]
-        var body: some View {
-            LabeledRow("Device") {
-                DevicePickerControl(devices: PickerPreviewData.devices, selection: $ids, allowsMultiple: false)
+            let devices = PickerPreviewData.devices
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+                row("Device", devices, $chosen)
+                row("Device", devices, $clash)
+                row("Device", devices, $unreachable)
+                row("Device", devices, $gone)
+                LabeledRow("Device") {
+                    DevicePickerControl(
+                        devices: devices, selection: $named, allowsMultiple: false,
+                        lastKnownNames: ["homekit:GONE:1": "Hall Lamp"]
+                    )
+                }
+                row("Device", devices, $open)
+                LabeledRow("Device") {
+                    DevicePickerControl(devices: devices, selection: $any, allowsMultiple: false, allowsAny: true)
+                }
+                LabeledRow("Devices") { DevicePickerControl(devices: devices, selection: $several, mode: .action) }
+                row("Device", [], $loading)
+                row("Device", devices, $empty)
             }
             .frame(width: 340)
+        }
+
+        private func row(_ label: String, _ devices: [Device], _ ids: Binding<[String]>) -> some View {
+            LabeledRow(label) { DevicePickerControl(devices: devices, selection: ids, allowsMultiple: false) }
         }
     }
     return ControlPreviewPair { Demo() }
@@ -456,11 +478,27 @@ enum PickerPreviewData {
                     .battery,
                     .custom("23B88013-D5E2-5300-9DF1-D51D90CADED9"),
                 ],
-                reachable: true, lastSeen: nil, state: [:]
+                reachable: true, lastSeen: nil, state: ["on_off": true, "brightness": 60, "battery": 80]
             ),
             Device(
-                id: DeviceID(backend: "hk", accessory: "2", service: "a"), backend: "hk", name: "Sensor",
-                room: nil, type: .sensor, capabilities: [.temperature], reachable: false, lastSeen: nil, state: [:]
+                id: DeviceID(backend: "hk", accessory: "2", service: "a"), backend: "hk", name: "Ceiling Fan",
+                room: "Office", type: .fan, capabilities: [.onOff], reachable: false,
+                lastSeen: Date(timeIntervalSinceNow: -2 * 86400), state: ["on_off": false]
+            ),
+            Device(
+                id: DeviceID(backend: "hk", accessory: "3", service: "a"), backend: "hk", name: "Back Door",
+                room: "Kitchen", type: .lock, capabilities: [.lock, .battery], reachable: true, lastSeen: nil,
+                state: ["lock": "secured", "battery": 28]
+            ),
+            Device(
+                id: DeviceID(backend: "hk", accessory: "4", service: "a"), backend: "hk", name: "Back Door",
+                room: "Kitchen", type: .sensor, capabilities: [.contact, .battery], reachable: true, lastSeen: nil,
+                state: ["contact": "closed", "battery": 91]
+            ),
+            Device(
+                id: DeviceID(backend: "hk", accessory: "5", service: "a"), backend: "hk", name: "Aqara Hub",
+                room: "Living Room", type: .unknown, capabilities: [.custom("66")], reachable: true, lastSeen: nil,
+                state: ["custom(66)": 3], capabilityNames: ["custom(66)": "Security System Current State"]
             ),
         ]
     }

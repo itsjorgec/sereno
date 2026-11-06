@@ -15,6 +15,10 @@ struct InspectorFormEnvironment {
     var controllers: TemplateControllers
     var onNewCredential: () -> Void
     var copyText: @MainActor (String) -> Void
+    /// Live device values for an open device picker (`InspectorData.feed`); `nil` shows the values of `devices`.
+    var deviceFeed: InspectorDeviceFeed?
+    /// The last name of each device that left the Home, by stored id (`InspectorData.knownNames`, D-94).
+    var lastKnownDeviceNames: [String: String] = [:]
 }
 
 struct InspectorFieldRow: View {
@@ -59,7 +63,11 @@ struct InspectorFieldRow: View {
                     .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
                     .accessibilityLabel("Summary: \(summary)")
             }
-            if let help {
+            if let deviceLine {
+                // D-87: the Device field's state line takes the help line's place, only when there is something to say.
+                DeviceStateLineView(line: deviceLine)
+                    .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
+            } else if let help {
                 Text(help)
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
@@ -113,7 +121,9 @@ struct InspectorFieldRow: View {
         case .device:
             DevicePickerControl(
                 field.label, devices: environment.devices, selection: deviceBinding,
-                allowsMultiple: field.allowsMultiple, allowsAny: field.allowsAnyDevice
+                allowsMultiple: field.allowsMultiple, allowsAny: field.allowsAnyDevice, mode: devicePickerMode,
+                suggest: capability, lastKnownNames: environment.lastKnownDeviceNames, showsStateLine: false,
+                feed: environment.deviceFeed
             )
         case .capability:
             CapabilityPickerControl(
@@ -167,12 +177,24 @@ struct InspectorFieldRow: View {
         return .error(InspectorFieldMessages.text(path: issue.field, message: issue.message, field: field))
     }
 
+    /// The Device field's state line (D-87): unreachable, no longer in this Home, needs a device.
+    private var deviceLine: DeviceFieldDisplay.StateLine? {
+        guard field.kind == .device else { return nil }
+        return DeviceFieldDisplay.make(
+            selection: InspectorFieldCoding.deviceIDs(in: config), devices: environment.devices,
+            allowsAny: field.allowsAnyDevice, now: Date(), lastKnownName: { environment.lastKnownDeviceNames[$0] }
+        ).line
+    }
+
+    /// The device picker's mode: a step whose capability must be writable (Device Action) dims the devices with
+    /// nothing to set (D-88).
+    private var devicePickerMode: DevicePickerMode {
+        let type = document.action(id: actionID)?.type ?? .deviceEvent
+        let writable = ActionSchemas.fields(for: type).first { $0.kind == .capability }?.writableOnly ?? false
+        return writable ? .action : .trigger
+    }
+
     private var help: String? {
-        if field.kind == .device, let device = chosenDevices.first, chosenDevices.count == 1, !device.reachable {
-            return "Unreachable" +
-                (device.lastSeen.map { " since " + $0.formatted(date: .abbreviated, time: .shortened) }
-                    ?? "")
-        }
         if field.kind == .capabilityValue {
             let editor = CapabilityValueModel.editor(
                 for: capability,
@@ -284,11 +306,6 @@ struct InspectorFieldRow: View {
                 write(edits)
             }
         )
-    }
-
-    private var chosenDevices: [Device] {
-        let ids = InspectorFieldCoding.deviceIDs(in: config)
-        return environment.devices.filter { ids.contains($0.id.rawValue) }
     }
 }
 
