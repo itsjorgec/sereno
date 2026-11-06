@@ -16,6 +16,8 @@ public protocol DeviceLogSink: Sendable {
     @discardableResult
     func setReachable(_ id: String, reachable: Bool, at date: Date) async throws -> Bool
     func devices(includingRemoved: Bool) async throws -> [DeviceCacheRow]
+    /// The newest `state` row's value and time per capability of each device, in one read (the launch catch-up).
+    func latestStates(deviceIDs: [String]) async throws -> [String: [String: DeviceLogLatestState]]
 }
 
 extension DeviceLogRepository: DeviceLogSink {}

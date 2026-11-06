@@ -65,6 +65,10 @@ actor FlakySink: DeviceLogSink {
     func devices(includingRemoved: Bool) async throws -> [DeviceCacheRow] {
         try await base.devices(includingRemoved: includingRemoved)
     }
+
+    func latestStates(deviceIDs: [String]) async throws -> [String: [String: DeviceLogLatestState]] {
+        try await base.latestStates(deviceIDs: deviceIDs)
+    }
 }
 
 /// A backend whose `connect()` emits nothing, like HomeKit before its first enumeration; `announceConnected()`

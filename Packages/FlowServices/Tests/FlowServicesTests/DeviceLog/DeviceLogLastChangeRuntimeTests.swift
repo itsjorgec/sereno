@@ -150,9 +150,10 @@ struct DeviceLogLastChangeRuntimeTests {
         try await harness.start()
         let runtime = harness.runtime
         let log = try #require(await runtime.deviceLog)
+        // The lamp's current values, so the launch catch-up has nothing to add whenever it runs.
         try await log.append([
-            Self.entry(Self.lampID, "on_off", true, at: 1),
-            Self.entry(Self.lampID, "brightness", 60, at: 2),
+            Self.entry(Self.lampID, "on_off", false, at: 1),
+            Self.entry(Self.lampID, "brightness", 40, at: 2),
         ])
 
         try await runtime.setCapabilityExcluded(.onOff, excluded: true)
