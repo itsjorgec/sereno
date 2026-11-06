@@ -77,12 +77,20 @@ struct NavigationHistory: Hashable, Sendable {
         entries[index]
     }
 
-    /// Records the place now on screen. Any change of location clears the forward list.
+    /// Records the place now on screen. Any change of location clears the forward list, except a fall-back: when the
+    /// shown entry's target is gone (`isAvailable` refuses it: a device page whose device left the Home bounced to the
+    /// table), the window did not go anywhere, so the dead entry is dropped and the place shown takes its spot
+    /// (merged with a neighbour that is the same location), Forward kept.
     @discardableResult
-    mutating func record(_ place: NavigationPlace) -> Recorded {
+    mutating func record(
+        _ place: NavigationPlace, isAvailable: (NavigationPlace) -> Bool = { _ in true }
+    ) -> Recorded {
         if place.isSameLocation(as: current) {
             entries[index] = place
             return .updated
+        }
+        if !isAvailable(current) {
+            return fallBack(to: place)
         }
         entries.removeSubrange((index + 1)...)
         if current.isReplaced(by: place) {
@@ -97,6 +105,22 @@ struct NavigationHistory: Hashable, Sendable {
             index -= overflow
         }
         return .appended
+    }
+
+    /// The shown entry is gone and `place` is what the window fell back to: drop the entry, put `place` in its spot.
+    private mutating func fallBack(to place: NavigationPlace) -> Recorded {
+        entries.remove(at: index)
+        if index > 0, entries[index - 1].isSameLocation(as: place) {
+            index -= 1
+            entries[index] = place
+            return .updated
+        }
+        if index < entries.count, entries[index].isSameLocation(as: place) {
+            entries[index] = place
+            return .updated
+        }
+        entries.insert(place, at: index)
+        return .replaced
     }
 
     /// What Back / Forward actually reopened replaces the entry they moved to, without touching the rest: the place

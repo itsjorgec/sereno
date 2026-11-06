@@ -38,6 +38,26 @@ struct NavigationHistoryTests {
         #expect(history.forwardTarget(isAvailable: Self.always) == nil)
     }
 
+    @Test("a shown place whose target is gone falls back in place: dead entry dropped, Forward kept")
+    func fallBackKeepsForward() {
+        var history = NavigationHistory(start: .devicesTable)
+        history.record(lamp)
+        history.record(.credentials)
+        _ = history.back(isAvailable: Self.always)
+        let lampGone = { (place: NavigationPlace) in place != lamp }
+        #expect(history.record(.devicesTable, isAvailable: lampGone) == .updated, "merged with the table before it")
+        #expect(history.entries == [.devicesTable, .credentials])
+        #expect(history.current == .devicesTable)
+        #expect(history.forwardTarget(isAvailable: Self.always) == .credentials)
+
+        var alone = NavigationHistory(start: lamp)
+        alone.record(.credentials)
+        _ = alone.back(isAvailable: Self.always)
+        #expect(alone.record(.devicesTable, isAvailable: lampGone) == .replaced)
+        #expect(alone.entries == [.devicesTable, .credentials])
+        #expect(alone.forwardTarget(isAvailable: Self.always) == .credentials)
+    }
+
     @Test("the same place twice is one entry; its filters update that entry")
     func samePlaceUpdates() {
         var history = NavigationHistory(start: .devicesTable)

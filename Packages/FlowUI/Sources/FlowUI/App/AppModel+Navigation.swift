@@ -57,7 +57,7 @@ extension AppModel {
     func recordCurrentPlace() {
         var history = navigation
         history.removeAll { !isAvailable($0) }
-        history.record(currentPlace)
+        history.record(currentPlace, isAvailable: isAvailable)
         if history != navigation {
             navigation = history
         }

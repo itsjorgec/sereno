@@ -76,6 +76,45 @@ struct NavigationRestoreTests {
         #expect(app.navigation.entries.count == 3, "nothing added, nothing cleared")
     }
 
+    @Test("a device that left the Home while Devices was hidden: Back falls back to the table, Forward kept")
+    func deviceGoneWhileHidden() async throws {
+        let app = try makeApp()
+        let den = NavigationScenarioTests.den
+        let backend = SimulatedBackend(id: "homekit", devices: DeviceFixtures.all + [den])
+        let hub = DeviceHub()
+        await hub.register(backend)
+        await hub.connectAll()
+        let devices = try DevicesModel(
+            hubProvider: { hub },
+            defaults: UITest.defaults(),
+            pollInterval: .milliseconds(5)
+        )
+        app.devicesModel = devices
+        devices.start()
+        await devices.waitUntilLoaded()
+        app.selectedSection = .devices
+        try await settle(app, at: .devicesTable)
+        devices.open(den.id)
+        try await settle(app, at: .device(den.id))
+        app.selectedSection = .credentials
+        devices.stop() // the Devices view disappears
+        try await settle(app, at: .credentials)
+        // Den leaves the Home while Devices is hidden: the stopped model still lists it.
+        await backend.simulate(.deviceRemoved(den.id))
+        try await UITest.waitUntil("the hub to drop Den") { await hub.device(den.id) == nil }
+        #expect(app.isAvailable(.device(den.id)), "a stopped section cannot know yet")
+        app.navigate(.back)
+        devices.start() // the Devices view appears again and lists the Home
+        await devices.waitUntilLoaded()
+        #expect(devices.openedID == nil, "the page bounced to the table")
+        try await settle(app, at: .devicesTable)
+        await drain()
+        #expect(!app.navigation.entries.contains(.device(den.id)), "the dead entry is dropped")
+        #expect(app.forwardPlace == .credentials, "the bounce is part of Back, not a new visit")
+        #expect(app.navigation.entries == [.flow(nil), .devicesTable, .credentials])
+        devices.stop()
+    }
+
     @Test("reopening a place exactly as recorded adds nothing and keeps Forward")
     func plainRestoreKeepsForward() async throws {
         let app = try makeApp()
