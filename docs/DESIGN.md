@@ -185,7 +185,9 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
     end of the line is cut at the end with an ellipsis instead.
   - A step with no usable device starts its line with "Choose a device" (none chosen, or an import left it open)
     or "Missing device" (it has left the Home) as a run in `warning`; the rest of the line stays in `textSecondary`.
-    Before the device list has arrived the node shows the capability part only.
+    While HomeKit is still connecting the node shows the capability part only (capability and value, no warning).
+    Once HomeKit has answered, including for an empty Home or refused access, a device that is not in the Home
+    reads "Missing device".
   - Hovering a node whose line is shortened or cut shows the whole line as a tooltip.
   - VoiceOver reads the whole line as the node's value, with the warning in words ("Needs a device", "Device is no
     longer in this Home"), not the shortened text.

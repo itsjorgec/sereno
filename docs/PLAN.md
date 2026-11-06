@@ -814,6 +814,8 @@ the running Catalyst app yet.
   value without a gesture; needs a real device.
 - Real-device checks owed for the write fixes (D-96): whether HomeKit echoes a write before the read-back returns, and
   that a write sent after leaving Devices lands.
+- The inspector's "Now" line still treats an empty device list as "not loaded" (`Controls/Fields/CapabilityNowLine.swift`,
+  line 77); harmless today, should use the shared `HomeAnswer` rule.
 
 **UI pass follow-ups (2026-11-05).**
 
