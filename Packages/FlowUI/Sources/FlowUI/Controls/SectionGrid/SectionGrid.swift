@@ -17,6 +17,9 @@
 // Keeping it cheap (the Data grid's rules, `Packages/FlowUI/CLAUDE.md`): each row is an `Equatable`
 // `SectionGridRow` keyed by `Row.ID`; header hover lives in `SectionGridHeaderHover`, read only by header cells; the
 // row callbacks and cell builders sit in `SectionGridActions`, a reference rows compare by identity.
+//
+// A disabled grid (`.disabled(true)`, the environment's `isEnabled`) takes no keyboard focus and no key: the Devices
+// table stays in the hierarchy, hidden and disabled, while a device page is open, and must not move or open anything.
 
 import SwiftUI
 
@@ -44,6 +47,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
     /// The closing group's header is the keyboard's stop; the selection binding (a row id) cannot say so.
     @State private var groupHeaderSelected = false
     @FocusState private var focused: Bool
+    @Environment(\.isEnabled) private var isEnabled
 
     /// - Parameters:
     ///   - label: the table's accessibility label ("Credentials").
@@ -119,7 +123,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
                     }
                 }
             }
-            .focusable()
+            .focusable(isEnabled)
             .focusEffectDisabled()
             .focused($focused)
             .onKeyPress(phases: .down) { press in
@@ -202,6 +206,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
     }
 
     private func click(_ stop: SectionGridStop<Row.ID>) {
+        guard isEnabled else { return }
         focused = true
         let outcome = actions.clicks.click(stop, at: ProcessInfo.processInfo.systemUptime, activation: activation)
         select(stop)
@@ -245,7 +250,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
     private func handle(
         _ press: KeyPress, items: [SectionGridItem<Row>], proxy: ScrollViewProxy
     ) -> KeyPress.Result {
-        guard !press.modifiers.contains(.command), !press.modifiers.contains(.control),
+        guard isEnabled, !press.modifiers.contains(.command), !press.modifiers.contains(.control),
               let key = Self.gridKey(press) else { return .ignored }
         let stops = items.map(\.id)
         let groupRows = group.map { Set($0.rows.map(\.id)) }

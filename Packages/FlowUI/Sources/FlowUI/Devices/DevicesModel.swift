@@ -51,6 +51,8 @@ public final class DevicesModel {
     public var tableWidth: CGFloat = 0
     public var sortColumn: DeviceSortColumn = .name
     public var sortAscending = true
+    /// Column widths the user dragged in the table, by column id; kept for the window's life, not persisted.
+    public var columnWidths: [String: CGFloat] = [:]
     /// The table's selected device; the device page's device while one is open.
     public var selectedID: DeviceID? {
         didSet {
@@ -173,7 +175,7 @@ public final class DevicesModel {
         tickTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
-                self?.now = self?.clock() ?? Date()
+                self?.tick()
             }
         }
     }
@@ -195,6 +197,11 @@ public final class DevicesModel {
         eventTask = nil
         flushTask = nil
         tickTask = nil
+    }
+
+    /// The clock moves on: the relative "Last seen" cells read it (every 30 s while the section shows).
+    func tick() {
+        now = clock()
     }
 
     /// Between `start()` and `stop()`: the section is showing.

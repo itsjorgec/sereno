@@ -1,8 +1,9 @@
 // DevicesView — the Devices section (DESIGN §10, §11.9, D-36): toolbar (search, Filter with its "Where" chips
 // (D-103; Room, Type and Capability filter there, D-104), the "N unreachable" chip of D-82, the count, Add device…)
 // and the table, or one device's page in their place (D-85; `DevicesModel.openedID` routes it), and the two sheets as
-// overlays. While a page is open the table stays in the hierarchy, hidden and inert, so it comes back with its scroll
-// position. The model is `AppModel.devicesModel`, kept for the window's life, so the table, its filters and the page
+// overlays. While a page is open the table stays in the hierarchy, hidden, inert and disabled (no focus, no keys), so
+// it comes back with its sort, filters, column widths and scroll position. The model is `AppModel.devicesModel`, kept
+// for the window's life, so the table, its filters and the page
 // survive a section switch and Back / Forward (D-101).
 
 import DeviceKit
@@ -29,6 +30,8 @@ public struct DevicesView: View {
                 toolbar
                 tableFilters.bar
                 DevicesTable(devices: devices)
+                    // Hidden under a page, the table takes no key: ↑ ↓ and ↩ belong to the page (D-85).
+                    .disabled(devices.openedID != nil)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .opacity(devices.openedID == nil ? 1 : 0)

@@ -1,7 +1,8 @@
 // DeviceReadingViews — the Controls and Readings cells of the Devices table (D-80, D-81, D-83): each reading is its
 // glyph and its value, named in the tooltip and the spoken label; a cell shows whole readings only, as many as fit
 // (`ViewThatFits`, D-79's approach), then "+N" whose tooltip lists every reading with its name. Read-only: nothing
-// here writes to a device.
+// here writes to a device. In a selected row every text is `textOnAccent` (`\.sectionGridRowIsSelected`). The cell
+// speaks every reading in full (not only those that fit), and each reading is a named accessibility action.
 
 import DeviceKit
 import SwiftUI
@@ -13,14 +14,14 @@ struct ReadingCellView: View {
     var dimmed = false
     /// A click on one reading (D-81: opens the device page on that capability); `nil` leaves readings inert.
     var onSelect: ((Capability) -> Void)?
+    @Environment(\.sectionGridRowIsSelected) private var isSelected
 
     var body: some View {
         Group {
             if cell.isEmpty {
                 Text(DeviceValueFormatter.placeholder)
                     .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.textTertiary)
-                    .accessibilityLabel("None")
+                    .foregroundStyle(isSelected ? DesignTokens.Colors.textOnAccent : DesignTokens.Colors.textTertiary)
             } else {
                 ViewThatFits(in: .horizontal) {
                     ForEach(ReadingFitPlan.candidates(for: cell), id: \.self) { visible in
@@ -30,6 +31,15 @@ struct ReadingCellView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(cell.isEmpty ? "None" : cell.tooltip.replacingOccurrences(of: "\n", with: ", "))
+        .accessibilityActions {
+            if let onSelect {
+                ForEach(cell.readings) { reading in
+                    Button("Open \(reading.name)") { onSelect(reading.capability) }
+                }
+            }
+        }
     }
 
     private func line(_ plan: (shown: [DeviceReading], overflow: ReadingFitPlan.Overflow?)) -> some View {
@@ -51,21 +61,22 @@ struct ReadingView: View {
     var dimmed = false
     /// A click on the reading (D-81); `nil` leaves it inert.
     var onSelect: ((Capability) -> Void)?
+    @Environment(\.sectionGridRowIsSelected) private var isSelected
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp1) {
             if reading.isOther {
                 Text(reading.name)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .foregroundStyle(secondary)
                 Text(reading.text)
-                    .foregroundStyle(dimmed ? DesignTokens.Colors.textSecondary : DesignTokens.Colors.textPrimary)
+                    .foregroundStyle(dimmed ? secondary : primary)
             } else if reading.capability == .colorHSB {
                 swatch
             } else {
                 if let symbol = DeviceLabels.symbol(for: reading.capability, value: reading.value) {
                     Image(systemName: symbol)
                         .font(DesignTokens.Typography.subtitle)
-                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                        .foregroundStyle(secondary)
                 }
                 Text(reading.text)
                     .fontWeight(isOn ? DesignTokens.Typography.weightMedium : DesignTokens.Typography.weightRegular)
@@ -89,9 +100,18 @@ struct ReadingView: View {
 
     private var valueColor: Color {
         if dimmed || (reading.capability == .onOff && reading.value?.boolValue != true) {
-            return DesignTokens.Colors.textSecondary
+            return secondary
         }
-        return DesignTokens.Colors.textPrimary
+        return primary
+    }
+
+    /// Text on the accent in a selected row, else the D-102 colours.
+    private var primary: Color {
+        isSelected ? DesignTokens.Colors.textOnAccent : DesignTokens.Colors.textPrimary
+    }
+
+    private var secondary: Color {
+        isSelected ? DesignTokens.Colors.textOnAccent : DesignTokens.Colors.textSecondary
     }
 
     @ViewBuilder
@@ -102,7 +122,7 @@ struct ReadingView: View {
                 .overlay(Circle().strokeBorder(DesignTokens.Colors.border, lineWidth: DesignTokens.Metrics.hairline))
                 .frame(width: DesignTokens.Metrics.readingSwatchSize, height: DesignTokens.Metrics.readingSwatchSize)
         } else {
-            Text(reading.text).foregroundStyle(DesignTokens.Colors.textSecondary)
+            Text(reading.text).foregroundStyle(secondary)
         }
     }
 }
@@ -128,13 +148,14 @@ private struct ReadingSelect: ViewModifier {
 private struct OverflowView: View {
     let overflow: ReadingFitPlan.Overflow
     let tooltip: String
+    @Environment(\.sectionGridRowIsSelected) private var isSelected
 
     var body: some View {
         Group {
             if overflow.isOtherOnly {
                 Text(overflow.label)
                     .font(DesignTokens.Typography.body)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .foregroundStyle(isSelected ? DesignTokens.Colors.textOnAccent : DesignTokens.Colors.textSecondary)
             } else {
                 Chip(overflow.label)
             }

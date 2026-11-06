@@ -18,6 +18,8 @@ once it has a first release.
 - The Data overview and the Dashboards list are drawn by `SectionGrid` (D-106) with the same columns, sort, row
   menus, filters and empty states; one click on a row opens it (↩ the selected one); dragged widths and the
   selection are kept for the window.
+- Devices is drawn by `SectionGrid` (D-106) with every behaviour it had; one click on a row now opens its page (D-85;
+  the system table opened on a double click on the Mac), and dragged column widths are kept for the window's life.
 - The confirming button of every delete confirmation is red (D-105): Data (table, rows) and Dashboards (dashboard)
   sheets join Credentials; `DangerButtonStyle` moves to `Controls/Buttons.swift`.
 - Every section table filters like an open Data table (D-103): Devices, Credentials, the Data overview and the
