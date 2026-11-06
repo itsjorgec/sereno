@@ -34,10 +34,9 @@ struct InspectorFieldRow: View {
     let actionID: ActionID
     let document: EditorDocument
     let environment: InspectorFormEnvironment
-    /// The Device Event Threshold or Value is in its template field (the `{{ }}` button is on).
-    @State private var prefersTemplate = false
-    /// The value the Threshold held when `{{ }}` was pressed, brought back if the template is left unusable.
-    @State private var valueBeforeTemplate: JSONValue?
+    /// The Device Event Threshold or Value's `{{ }}` state and the number held when it was pressed, both for the
+    /// capability they were set under (``ThresholdTemplateMemory``).
+    @State private var templateMemory = ThresholdTemplateMemory()
 
     private var config: [String: JSONValue] {
         document.action(id: actionID)?.config ?? [:]
@@ -88,7 +87,8 @@ struct InspectorFieldRow: View {
     /// text can show.
     private var showsValueTemplate: Bool {
         Self.wiring(of: field, in: config) == .numberOrTemplate && DeviceConditionForm.showsTemplate(
-            InspectorFieldCoding.stored(field, in: config), prefersTemplate: prefersTemplate
+            InspectorFieldCoding.stored(field, in: config),
+            prefersTemplate: templateMemory.prefersTemplate(for: templateKey)
         )
     }
 
@@ -126,9 +126,16 @@ struct InspectorFieldRow: View {
         .watchingNowFeed(environment.nowFeed, key: field.summary == .deviceCondition ? nowKey : nil)
         // Once the template field shows (a stored template, or one an undo brings back) it stays until `{{ }}` is
         // pressed, so typing a number into it never swaps it for the number field under the cursor (as "Set to").
+        // Per capability: another capability starts from its own stored value, as "Set to" does (`.id`).
         .onChange(of: showsValueTemplate, initial: true) { _, shows in
             if shows {
-                prefersTemplate = true
+                templateMemory.keepTemplate(for: templateKey)
+            }
+        }
+        // A template kept across a capability change shows all along, so the line above does not fire for it.
+        .onChange(of: watchedTemplateKey) { _, key in
+            if let key, showsValueTemplate {
+                templateMemory.keepTemplate(for: key)
             }
         }
     }
@@ -370,13 +377,24 @@ struct InspectorFieldRow: View {
     /// (``DeviceConditionForm/leavingTemplate(current:remembered:)``).
     private func toggleValueTemplate() {
         let stored = InspectorFieldCoding.stored(field, in: config)
+        let key = templateKey
         if showsValueTemplate {
-            prefersTemplate = false
-            valueBinding.wrappedValue = conditionForm.leavingTemplate(current: stored, remembered: valueBeforeTemplate)
+            let kept = templateMemory.leaving(current: stored, form: conditionForm, for: key)
+            templateMemory.leaveTemplate(for: key)
+            valueBinding.wrappedValue = kept
         } else {
-            valueBeforeTemplate = stored
-            prefersTemplate = true
+            templateMemory.enterTemplate(remembering: stored, for: key)
         }
+    }
+
+    /// What the Threshold or Value's `{{ }}` state belongs to.
+    private var templateKey: ThresholdTemplateMemory.Key {
+        ThresholdTemplateMemory.Key(config: config)
+    }
+
+    /// ``templateKey`` on the Threshold or Value row only; every other row watches nothing.
+    private var watchedTemplateKey: ThresholdTemplateMemory.Key? {
+        Self.wiring(of: field, in: config) == .numberOrTemplate ? templateKey : nil
     }
 
     private func write(_ edits: [String: JSONValue?]) {
@@ -469,6 +487,65 @@ struct InspectorFieldRow: View {
                 ))
             }
         )
+    }
+}
+
+/// The `{{ }}` state of a Device Event's Threshold or Value row (D-92), kept for the capability it was set under,
+/// as "Set to" keeps its own per capability (its control is re-identified by capability). A capability change, or a
+/// condition that leaves the conditions with the button ("is between", "changes") and comes back, starts over: the
+/// row shows what is stored (a template keeps the template field, a number the number field) and nothing
+/// remembered under another capability is brought back (60 % never comes back as 60 °C). Between the threshold
+/// conditions and "becomes exactly" the capability, and so the unit, is the same, so the state is kept. View state
+/// only: what a capability change does to the stored value stays ``CapabilityChoice``'s.
+struct ThresholdTemplateMemory: Equatable {
+    /// The capability as stored, and whether the condition has the `{{ }}` button.
+    struct Key: Equatable {
+        var capability: String?
+        var offersTemplate: Bool
+
+        init(config: [String: JSONValue]) {
+            capability = config["capability"]?.stringValue
+            offersTemplate = DeviceConditionForm(config: config).offersTemplate
+        }
+    }
+
+    private var key: Key?
+    private var prefers = false
+    private var remembered: JSONValue?
+
+    /// Whether the `{{ }}` button is on for `key` (never for another key's state).
+    func prefersTemplate(for key: Key) -> Bool {
+        self.key == key && prefers
+    }
+
+    /// The number held when `{{ }}` was pressed under `key`, else nothing.
+    func remembered(for key: Key) -> JSONValue? {
+        self.key == key ? remembered : nil
+    }
+
+    /// The value the row writes when `{{ }}` brings the number field back: the stored value when the capability
+    /// accepts it, else the number remembered under this key when the current capability and its range accept it,
+    /// else nothing (``DeviceConditionForm/leavingTemplate(current:remembered:)``).
+    func leaving(current: JSONValue?, form: DeviceConditionForm, for key: Key) -> JSONValue? {
+        form.leavingTemplate(current: current, remembered: remembered(for: key))
+    }
+
+    /// `{{ }}` pressed on: remember what was stored.
+    mutating func enterTemplate(remembering value: JSONValue?, for key: Key) {
+        self = ThresholdTemplateMemory(key: key, prefers: true, remembered: value)
+    }
+
+    /// The template field shows (a stored template, or one an undo brought back): keep it until `{{ }}` is pressed.
+    mutating func keepTemplate(for key: Key) {
+        if self.key != key {
+            self = ThresholdTemplateMemory(key: key)
+        }
+        prefers = true
+    }
+
+    /// `{{ }}` pressed off.
+    mutating func leaveTemplate(for key: Key) {
+        self = ThresholdTemplateMemory(key: key)
     }
 }
 

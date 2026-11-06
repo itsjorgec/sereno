@@ -108,6 +108,11 @@ once it has a first release.
 
 ### Fixed — 2026-11-05
 
+- Device picker: a search that matches only "Other accessories" then ↩ chooses the first match (the header is no
+  stop while a search holds it open); ← stays with the search caret unless the arrow keys reached the row; rows
+  sliding under a resting pointer after typing no longer take the highlight.
+- A trigger's Threshold or Value no longer keeps its `{{ }}` state, or brings back a number remembered under another
+  capability (60 % as 60 °C), after the capability changes.
 - Back and Forward stand down while a Credentials sheet (add, edit, replace secret, delete) is open (D-101).
 - With HomeKit access refused, the first-launch permission sheet now shows and stays: the hub no longer replaces the
   backend's "not authorized" with "disconnected" when the refused connect throws, so the pill reads "Not authorized"

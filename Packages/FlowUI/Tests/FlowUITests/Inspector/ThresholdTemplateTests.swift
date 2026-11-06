@@ -106,6 +106,57 @@ struct ThresholdTemplateTests {
         #expect(!DeviceConditionForm.showsTemplate(60, prefersTemplate: false))
     }
 
+    // MARK: - The row's {{ }} state follows the capability
+
+    @Test("a capability change resets the {{ }} state: a number shows its number field, nothing old is restored")
+    func templateStatePerCapability() {
+        var memory = ThresholdTemplateMemory()
+        let humid = config("humidity", "greater_than", 60)
+        let humidKey = ThresholdTemplateMemory.Key(config: humid)
+        memory.enterTemplate(remembering: 60, for: humidKey)
+        #expect(memory.prefersTemplate(for: humidKey))
+        // CapabilityChoice keeps 60 (Temperature accepts it); the row is now Temperature's.
+        let warm = config("temperature", "greater_than", 60)
+        let warmKey = ThresholdTemplateMemory.Key(config: warm)
+        #expect(!memory.prefersTemplate(for: warmKey), "the template field does not carry over")
+        #expect(!DeviceConditionForm.showsTemplate(60, prefersTemplate: memory.prefersTemplate(for: warmKey)))
+        // A template typed under Humidity, kept by CapabilityChoice, then `{{ }}` off under Temperature.
+        let templated = config("temperature", "greater_than", "{{ x }}")
+        #expect(
+            memory.leaving(current: "{{ x }}", form: DeviceConditionForm(config: templated), for: warmKey) == nil,
+            "60 % is not brought back as 60 °C: the field empties"
+        )
+        #expect(
+            memory.leaving(current: "{{ x }}", form: form("humidity", "greater_than", "{{ x }}"), for: humidKey)
+                == 60,
+            "on the capability it was remembered for, it comes back"
+        )
+    }
+
+    @Test("a remembered number comes back only if the current capability and its range accept it")
+    func rememberedMustFit() {
+        var memory = ThresholdTemplateMemory()
+        let key = ThresholdTemplateMemory.Key(config: config("humidity", "greater_than", 140))
+        memory.enterTemplate(remembering: 140, for: key)
+        #expect(memory.leaving(current: "{{ x }}", form: form("humidity", "greater_than", "{{ x }}"), for: key) == nil)
+    }
+
+    @Test("a new threshold condition keeps the state; leaving the conditions with the button resets it")
+    func templateStatePerCondition() {
+        var memory = ThresholdTemplateMemory()
+        let above = ThresholdTemplateMemory.Key(config: config("humidity", "greater_than", 60))
+        memory.enterTemplate(remembering: 60, for: above)
+        let below = ThresholdTemplateMemory.Key(config: config("humidity", "less_than", 60))
+        #expect(below == above, "same capability, same unit: the number still means the same")
+        #expect(memory.prefersTemplate(for: below))
+        let between = ThresholdTemplateMemory.Key(config: config("humidity", "between", [40, 60]))
+        #expect(between != above)
+        memory.keepTemplate(for: between)
+        #expect(!memory.prefersTemplate(for: above) && memory.remembered(for: above) == nil)
+        memory.leaveTemplate(for: above)
+        #expect(!memory.prefersTemplate(for: above))
+    }
+
     // MARK: - A stored template
 
     @Test("a stored template round-trips untouched through the form, for every single-value condition")
