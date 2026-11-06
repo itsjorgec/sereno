@@ -74,6 +74,9 @@ once it has a first release.
 - Docs: DESIGN §3, §8 and §10, DECISIONS (D-88, D-91, D-93, D-94, D-96 to D-98 status notes), PLAN follow-ups and the
   FlowUI, Canvas, FlowStore and FlowServices guides describe the review fixes (writes after leaving Devices, one
   capability rule, empty Home, canvas text beside a run's duration, `queryPlan` as test-only SPI).
+- Device Action "Get state", engine side (ADR 0033 §1–§3, 8b.1): `mode: "get"` reads a capability live from one
+  device (fails the step like a failed write) or from several or `"any"` (one `readings[]` event; a device that does
+  not answer within 5 s gives a `null` value with its `error`, never the last value); a get never writes.
 
 ### Fixed — 2026-11-05
 

@@ -4,7 +4,8 @@ import FlowEngine
 import Foundation
 
 /// Writes a rendered value to a capability on one or more devices through the `DeviceHub` and verifies it
-/// (PRD §7.2 A2, ADR 0025 §4).
+/// (`mode: "set"`, PRD §7.2 A2, ADR 0025 §4), or reads it (`mode: "get"`, ADR 0033 §2–§3; see
+/// `DeviceActionExecutor+Get.swift`).
 ///
 /// For each target, in order: the device must be known to the hub (`device_not_found`), the capability
 /// writable (D-31, `capability_not_writable`), the value valid for it (`invalid_value`), the capability one the
@@ -57,25 +58,29 @@ public struct DeviceActionExecutor: ActionExecutor {
         case expired
     }
 
-    private let hub: DeviceHub
-    private let clock: any SchedulerClock
+    let hub: DeviceHub
+    let clock: any SchedulerClock
     private let verifyTimeout: TimeInterval
     private let readBackAfter: TimeInterval
+    let readTimeout: TimeInterval
 
     /// - Parameters:
     ///   - verifyTimeout: how long to wait for a confirming notification before the final read (ADR 0025 §4).
     ///   - readBackAfter: when, after the write, to read the value back once while still listening (ADR 0026
     ///     §7); a value at or beyond `verifyTimeout` disables the early read.
+    ///   - readTimeout: how long a `get` waits for each device's read before it counts as failed (ADR 0033 §2).
     public init(
         hub: DeviceHub,
         clock: any SchedulerClock,
         verifyTimeout: TimeInterval = 5,
-        readBackAfter: TimeInterval = 1
+        readBackAfter: TimeInterval = 1,
+        readTimeout: TimeInterval = 5
     ) {
         self.hub = hub
         self.clock = clock
         self.verifyTimeout = verifyTimeout
         self.readBackAfter = readBackAfter
+        self.readTimeout = readTimeout
     }
 
     public func execute(_ input: ExecutionInput) async throws -> ExecutionResult {
@@ -86,14 +91,9 @@ public struct DeviceActionExecutor: ActionExecutor {
                 message: "capability is not a known capability."
             )
         }
-        let targets = try config.deviceIDs.map { raw throws(ActionError) in
-            guard let id = DeviceID(rawValue: raw) else {
-                throw ActionError(
-                    code: ActionError.RunnerCode.invalidConfig,
-                    message: "device_id is not a device id (backend:accessory:service)."
-                )
-            }
-            return id
+        let targets = try Self.deviceIDs(config)
+        if config.mode == .get {
+            return try await get(config, capability, targets)
         }
         let requested = try Template.renderValue(config.value, context: input.context)
         var results: [JSONValue] = []
@@ -247,6 +247,19 @@ public struct DeviceActionExecutor: ActionExecutor {
             return LooseValue.equal(value, requested) ? .readMatched(value) : .readInconclusive
         } catch {
             return .readInconclusive
+        }
+    }
+
+    /// The configured device ids, parsed; `invalid_config` for one that is not `backend:accessory:service`.
+    private static func deviceIDs(_ config: DeviceActionConfig) throws(ActionError) -> [DeviceID] {
+        try config.deviceIDs.map { raw throws(ActionError) in
+            guard let id = DeviceID(rawValue: raw) else {
+                throw ActionError(
+                    code: ActionError.RunnerCode.invalidConfig,
+                    message: "device_id is not a device id (backend:accessory:service)."
+                )
+            }
+            return id
         }
     }
 
