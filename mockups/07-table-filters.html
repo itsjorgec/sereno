@@ -1,0 +1,1393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sereno — Excel-style table filters</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<script src="shared/theme.js"></script>
+<style>
+/* Mockup 07 — Excel-style filtering, a proposal to click through (2026-11-06). Nothing here is built.
+   Three views behind one switcher:
+     Data table   the app's own grid: every header carries a sort-and-filter menu
+     Devices (A)  the system table: the header only sorts; the value checklist lives in the Filter editor
+     Devices (B)  the same table drawn by the app's own grid, so every header has the menu
+   All data is invented. No network. URL parameters (for screenshots) are listed at the end of the script. */
+
+/* PROPOSED TOKENS — the D-102 table look. The app already has these as Metrics.TableLook; tokens.css does not. */
+:root {
+  --tl-header-h: 40px;      /* TableLook.headerHeight */
+  --tl-row-h: 28px;         /* TableLook.rowHeight */
+  --tl-lead: 34px;          /* TableLook.leadingInset and separatorInset */
+  --tl-row-inset: 16px;     /* TableLook.rowInset: where the selection fill starts */
+  --tl-title-offset: 4px;   /* TableLook.headerTitleOffset */
+  --tl-chevron: 9px;        /* TableLook.chevronSize */
+  --hm-w: 284px;            /* header menu width */
+  --fe-w: 312px;            /* Filter editor width */
+  --notes-w: 430px;         /* notes panel */
+}
+
+button { appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 0;
+  background: transparent; font: inherit; color: inherit; cursor: default; text-align: inherit; }
+[hidden] { display: none !important; }
+.spacer { flex: 1; }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* ---------------------------------------------------------------- the mockup's own bar (not part of the app) */
+body { background: var(--surface-sunken); }
+.mock { height: 100%; display: flex; flex-direction: column; }
+.mockbar { flex: none; height: var(--toolbar-h); display: flex; align-items: center; gap: var(--sp-3);
+  padding: 0 var(--sp-4); }
+.mb-title { display: flex; align-items: baseline; gap: var(--sp-2); white-space: nowrap; }
+.mb-title b { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.mb-title span { font-size: var(--fs-sm); color: var(--text-secondary); }
+.seg { display: flex; padding: 2px; gap: 2px; border-radius: var(--r-control); background: var(--surface-active); flex: none; }
+.seg button { height: 22px; padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-sm);
+  font-weight: var(--fw-medium); color: var(--text-secondary); white-space: nowrap; }
+.seg button:hover { color: var(--text-primary); }
+.seg button[aria-selected="true"] { background: var(--surface-raised); color: var(--text-primary);
+  box-shadow: var(--shadow-node); }
+.mb-caption { flex: 1; min-width: 0; margin: 0; font-size: var(--fs-sm); color: var(--text-secondary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; -webkit-user-select: text; user-select: text; }
+.mb-error { color: var(--danger); font-size: var(--fs-sm); }
+.stage { flex: 1; min-height: 0; display: flex; gap: var(--sp-4); padding: 0 var(--sp-4) var(--sp-4); }
+
+/* ---------------------------------------------------------------- window shell (as mockups 04 and 05) */
+.win { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-node); box-shadow: var(--shadow-popover); overflow: hidden; }
+.toolbar { height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--sp-1);
+  padding: 0 var(--sp-2); border-bottom: 1px solid var(--border); background: var(--surface); }
+.lights { display: flex; gap: 8px; padding: 0 var(--sp-3) 0 var(--sp-1); }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: var(--border-strong); }
+.toolbar-btn { width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+  border-radius: var(--r-control); color: var(--text-secondary); }
+.toolbar-btn svg { width: 15px; height: 15px; }
+.toolbar-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.toolbar-btn.is-dim { color: var(--text-tertiary); }
+.body { flex: 1; display: flex; min-height: 0; }
+.sidebar { width: var(--sidebar-w); flex: none; display: flex; flex-direction: column;
+  border-right: 1px solid var(--border); background: var(--surface-sunken); min-height: 0; }
+.nav-list { padding: var(--sp-2); display: flex; flex-direction: column; gap: 1px; }
+.nav-item { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: 0 var(--sp-2); width: 100%;
+  border-radius: var(--r-control); font-size: var(--fs-md); color: var(--text-primary); }
+.nav-item svg { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
+.nav-item:hover { background: var(--surface-hover); }
+.nav-item.is-active { background: var(--accent-soft); color: var(--accent); }
+.nav-item.is-active svg { color: var(--accent); }
+.nav-item.is-stub { color: var(--text-secondary); }
+.sidebar-footer { margin-top: auto; border-top: 1px solid var(--border); }
+.main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+
+/* ---------------------------------------------------------------- section header (D-78) and controls */
+.view-toolbar { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: var(--toolbar-h);
+  padding: 0 var(--sp-3) 0 var(--sp-4); border-bottom: 1px solid var(--border); }
+.view-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); margin-right: var(--sp-1); }
+.crumbs { flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 var(--sp-4);
+  font-size: var(--fs-md); }
+.crumbs .crumb { color: var(--text-secondary); }
+.crumbs .crumb-sep { color: var(--text-tertiary); }
+.crumb-pop { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; margin-left: -6px;
+  border-radius: var(--r-control); font-weight: var(--fw-semibold); }
+.crumb-pop:hover { background: var(--surface-hover); }
+.crumb-pop svg { width: 9px; height: 9px; color: var(--text-tertiary); }
+.crumb-meta { font-size: var(--fs-sm); color: var(--text-secondary); margin-left: var(--sp-2); white-space: nowrap; }
+.search-field { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; width: 220px; flex: none;
+  border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--border); min-width: 0; }
+.search-field svg { width: 12px; height: 12px; color: var(--text-tertiary); flex: none; }
+.search-field input { border: 0; background: transparent; outline: none; font-size: var(--fs-sm); flex: 1;
+  min-width: 0; padding: 0; color: var(--text-primary); }
+.search-field input::placeholder { color: var(--text-tertiary); }
+.search-field:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
+.btn { height: 24px; padding: 0 var(--sp-3); border-radius: var(--r-control); border: 1px solid var(--border);
+  background: var(--surface-raised); font-size: var(--fs-sm); color: var(--text-primary); display: inline-flex;
+  align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none; }
+.btn:hover { background: var(--surface-hover); }
+.btn:active { background: var(--surface-active); }
+.btn svg { width: 12px; height: 12px; }
+.btn.is-open { background: var(--surface-active); }
+.btn.is-inert { color: var(--text-secondary); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.btn-primary:hover { background: var(--accent); opacity: 0.9; }
+.btn[disabled] { opacity: 0.45; pointer-events: none; }
+.btn kbd { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; opacity: 0.6;
+  font-size: var(--fs-xs); line-height: 1; }
+.text-btn { color: var(--accent); font-size: var(--fs-sm); height: 22px; padding: 0 6px; border-radius: var(--r-control); }
+.text-btn:hover { background: var(--surface-hover); }
+.text-btn[disabled] { color: var(--text-tertiary); pointer-events: none; }
+.count-label { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; }
+.alert-chip { display: flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; flex: none;
+  border-radius: var(--r-full); background: var(--danger-soft); color: var(--danger); font-size: var(--fs-sm);
+  white-space: nowrap; }
+.alert-chip svg { width: 12px; height: 12px; }
+.alert-chip[aria-pressed="true"] { background: var(--danger); color: var(--text-on-accent); }
+.icon-btn { width: 24px; height: 24px; flex: none; display: grid; place-items: center;
+  border-radius: var(--r-control); color: var(--text-secondary); }
+.icon-btn svg { width: 12px; height: 12px; }
+.icon-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.icon-btn[disabled] { color: var(--text-tertiary); pointer-events: none; }
+
+/* ---------------------------------------------------------------- "Where" row and chips (mockup 04, D-103) */
+.filter-bar { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  padding: 6px var(--sp-3) 6px var(--sp-4); border-bottom: 1px solid var(--border); background: var(--surface-sunken); }
+.filter-bar .fb-label { font-size: var(--fs-sm); color: var(--text-secondary); margin-right: 2px; }
+.fchip { display: inline-flex; align-items: center; height: 22px; padding: 0 3px 0 0;
+  border-radius: var(--r-full); background: var(--accent-soft); color: var(--accent);
+  font-size: var(--fs-sm); max-width: 420px; }
+.fchip:hover { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+.fc-main { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 4px 0 9px; min-width: 0;
+  border-radius: var(--r-full); }
+.fc-col.is-ident { font-family: var(--font-mono); }
+.fc-op { opacity: 0.7; white-space: nowrap; }
+.fc-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fc-val.is-ident { font-family: var(--font-mono); }
+.fc-x { width: 16px; height: 16px; flex: none; border-radius: 50%; display: grid; place-items: center; }
+.fc-x svg { width: 9px; height: 9px; }
+.fc-x:hover { background: var(--accent); color: var(--text-on-accent); }
+
+/* ---------------------------------------------------------------- the table, D-102 look (Metrics.TableLook) */
+.grid-wrap { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.grid { width: 100%; min-width: var(--min-w); }
+.thead, .tr { display: grid; grid-template-columns: var(--cols); align-items: center; }
+/* Header: 40 pt, no fill of its own and no rule under it; titles 11 pt semibold accent. */
+.thead { position: sticky; top: 0; z-index: 2; height: var(--tl-header-h); background: var(--surface); }
+.th { position: relative; display: flex; align-items: center; gap: 4px; height: 100%; min-width: 0;
+  padding: 0 var(--sp-2) 0 calc(var(--sp-3) + var(--tl-title-offset)); }
+.th:first-child { padding-left: calc(var(--tl-lead) + var(--tl-title-offset)); }
+.th-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--accent);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.th-chev { flex: none; width: var(--tl-chevron); height: var(--tl-chevron); color: var(--accent); display: grid; }
+.th-chev svg { width: var(--tl-chevron); height: var(--tl-chevron); }
+.th-type { flex: 0 1000 auto; min-width: 0; overflow: hidden; font-size: var(--fs-xs); color: var(--text-tertiary); letter-spacing: 0.04em;
+  text-transform: uppercase; }
+.th.num { justify-content: flex-end; }
+/* The header menu button: hidden until the header is hovered or focused; always there while the column is
+   filtered, and then filled with the accent. The rest of the header still sorts on a click. */
+.th-menu { flex: none; width: 18px; height: 18px; margin-left: auto; border-radius: var(--r-pill);
+  display: grid; place-items: center; color: var(--text-secondary); border: 1px solid var(--border);
+  background: var(--surface-raised); opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+.th.num .th-menu { margin-left: 2px; }
+.th-menu svg { width: 10px; height: 10px; }
+.th:hover .th-menu, .th-menu:focus-visible, .th-menu.is-open, .th-menu.is-on, .grid.is-reveal .th-menu { opacity: 1; }
+.th-menu:hover, .th-menu.is-open { background: var(--surface-active); color: var(--text-primary); }
+.th-menu.is-on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.th-menu.is-on:hover, .th-menu.is-on.is-open { background: var(--accent); color: var(--text-on-accent); opacity: 0.9; }
+.th-menu .g-filter { display: none; }
+.th-menu.is-on .g-filter { display: block; }
+.th-menu.is-on .g-chev { display: none; }
+
+/* Rows: 28 pt, body text, first column primary and the rest secondary; a 1 pt separator that starts under the
+   first column's text (34 pt in); no column lines, no hover fill; selection is an accent fill with rounded ends. */
+.tr { position: relative; isolation: isolate; height: var(--tl-row-h); font-size: var(--fs-md); }
+.tr::after { content: ""; position: absolute; left: var(--tl-lead); right: 0; bottom: 0; height: 1px;
+  background: var(--border); }
+.td { min-width: 0; padding: 0 var(--sp-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--text-secondary); }
+.td:first-child { padding-left: var(--tl-lead); color: var(--text-primary); }
+.td:last-child { padding-right: calc(var(--tl-row-inset) + var(--sp-1)); }
+.td.num { text-align: right; padding-right: calc(var(--sp-2) + 20px); }
+.td .null, .td .dash { color: var(--text-tertiary); }
+.td .unr { color: var(--danger); }
+.td .sep { color: var(--text-tertiary); padding: 0 5px; }
+.tr.is-selected::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0;
+  left: var(--tl-row-inset); right: var(--tl-row-inset); border-radius: var(--r-control); background: var(--accent); }
+.tr.is-selected::after { background: transparent; }
+.tr.is-selected .td, .tr.is-selected .td .null, .tr.is-selected .td .dash, .tr.is-selected .td .unr,
+.tr.is-selected .td .sep { color: var(--text-on-accent); }
+.grid-empty { padding: var(--sp-10) var(--sp-4); text-align: center; color: var(--text-tertiary); font-size: var(--fs-md); }
+.pager { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: 36px; padding: 0 var(--sp-3) 0 var(--sp-4);
+  border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-secondary); }
+.pager b { color: var(--text-primary); font-weight: var(--fw-medium); }
+
+/* ---------------------------------------------------------------- popovers (mockup 04's popover, menu and rows) */
+.popover { position: fixed; z-index: var(--z-popover); background: var(--surface-raised);
+  border: 1px solid var(--border); border-radius: var(--r-panel); box-shadow: var(--shadow-popover);
+  padding: 6px; max-height: calc(100vh - 16px); overflow: auto; outline: none; }
+.hmenu { width: var(--hm-w); }
+.fedit { width: var(--fe-w); }
+.pop-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em; padding: 3px 6px 6px; }
+.pop-sep { height: 1px; background: var(--border); margin: 5px 2px; }
+.pop-row { display: flex; align-items: center; gap: 6px; padding: 3px 6px; font-size: var(--fs-sm); }
+.pop-row > label { flex: none; width: 62px; color: var(--text-secondary); }
+.pop-row select, .pop-row input { flex: 1; min-width: 0; height: 24px; padding: 0 6px;
+  border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface);
+  font-size: var(--fs-sm); color: var(--text-primary); }
+.pop-row select.is-narrow { flex: none; width: 96px; }
+.pop-row input::placeholder { color: var(--text-tertiary); }
+.pop-row select:focus-visible, .pop-row input:focus-visible { outline-offset: -1px; }
+.pop-actions { display: flex; align-items: center; gap: 6px; padding: 8px 2px 2px; }
+.pop-hint { margin: 2px 6px 4px; font-size: var(--fs-sm); color: var(--text-tertiary); line-height: var(--lh-normal); }
+.pop-err { margin: 2px 6px; font-size: var(--fs-sm); color: var(--danger); }
+/* Sort items: a menu row, the current sort ticked. */
+.mi { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 8px; width: 100%;
+  border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--text-primary); }
+.mi .check { width: 12px; height: 12px; flex: none; color: var(--accent); display: grid; }
+.mi .check svg { width: 12px; height: 12px; }
+.mi:hover, .mi.is-active { background: var(--accent); color: var(--text-on-accent); }
+.mi:hover .check, .mi.is-active .check { color: var(--text-on-accent); }
+/* Date quick ranges. */
+.qr { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px 6px 5px; }
+.qr button { height: 22px; border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface);
+  font-size: var(--fs-sm); text-align: center; }
+.qr button:hover { background: var(--surface-hover); }
+.qr button.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.qr button.is-active { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* The value checklist: the one new control, shared by the header menu and the Filter editor. */
+.cl { display: flex; flex-direction: column; }
+.cl .search-field { width: auto; margin: 3px 6px 5px; }
+.cl-all, .cl-row { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 6px; flex: none;
+  border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--text-primary); }
+.cl-all:hover, .cl-row:hover { background: var(--surface-hover); }
+.cl-all.is-active, .cl-row.is-active { background: var(--surface-active); box-shadow: inset 0 0 0 2px var(--accent); }
+.cl-all { font-weight: var(--fw-medium); }
+.cl-all .cl-sub { flex: 1; font-weight: var(--fw-regular); color: var(--text-tertiary); }
+.cl-list { max-height: 240px; overflow-y: auto; overscroll-behavior: contain; }
+.fedit .cl-list { max-height: 168px; }
+.cl-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cl-all .cl-label { flex: none; }
+.cl-row.is-empty .cl-label, .cl-row.is-gone .cl-label { color: var(--text-secondary); }
+.cl-n { flex: none; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.cl-none { padding: var(--sp-3) 6px; font-size: var(--fs-sm); color: var(--text-tertiary); }
+.cl-note { margin: 5px 6px 0; font-size: var(--fs-sm); color: var(--text-secondary); line-height: var(--lh-normal); }
+.cb { width: 14px; height: 14px; flex: none; border-radius: var(--r-pill); border: 1px solid var(--border-strong);
+  background: var(--surface); display: grid; place-items: center; color: var(--text-on-accent); }
+.cb svg { width: 10px; height: 10px; display: none; }
+.cb.is-on, .cb.is-mixed { background: var(--accent); border-color: var(--accent); }
+.cb.is-on .g-check, .cb.is-mixed .g-dash { display: block; }
+
+/* ---------------------------------------------------------------- notes */
+.notes { width: var(--notes-w); flex: none; overflow: auto; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-node); padding: var(--sp-4) var(--sp-5) var(--sp-6);
+  -webkit-user-select: text; user-select: text; }
+.notes h2 { margin: 0 0 var(--sp-1); font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.notes h3 { margin: var(--sp-5) 0 var(--sp-1); font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+.notes p, .notes li { font-size: var(--fs-md); line-height: var(--lh-normal); }
+.notes p { margin: 0 0 var(--sp-2); }
+.notes ul, .notes ol { margin: 0 0 var(--sp-2); padding-left: var(--sp-5); }
+.notes li { margin-bottom: var(--sp-1); }
+.notes .lead { color: var(--text-secondary); }
+.notes b { font-weight: var(--fw-semibold); }
+.notes .opt { border: 1px solid var(--border); border-radius: var(--r-panel); padding: var(--sp-3);
+  margin-bottom: var(--sp-2); }
+.notes .opt h4 { margin: 0 0 var(--sp-1); font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.notes .opt .tag { font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 1px 6px; margin-left: 6px;
+  border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); vertical-align: 1px; }
+.notes .opt dl { margin: 0; display: grid; grid-template-columns: 44px 1fr; gap: 4px var(--sp-2);
+  font-size: var(--fs-md); line-height: var(--lh-normal); }
+.notes .opt dt { color: var(--text-secondary); font-size: var(--fs-sm); padding-top: 2px; }
+.notes .opt dd { margin: 0; }
+</style>
+</head>
+<body>
+<div class="mock">
+  <header class="mockbar">
+    <div class="mb-title"><b>Mockup 07</b><span>Excel-style filtering</span></div>
+    <div class="seg" role="tablist" aria-label="View" id="viewSeg">
+      <button role="tab" data-view="data">Data table</button>
+      <button role="tab" data-view="a">Devices (A)</button>
+      <button role="tab" data-view="b">Devices (B)</button>
+    </div>
+    <p class="mb-caption" id="caption"></p>
+    <button class="btn" id="notesBtn" aria-expanded="false" aria-controls="notes">Notes</button>
+    <button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button>
+  </header>
+
+  <div class="stage">
+    <div class="win" aria-label="Sereno window">
+      <div class="toolbar">
+        <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+        <button class="toolbar-btn is-dim" id="tbBack" aria-label="Back" title="Not part of this mockup"></button>
+        <button class="toolbar-btn is-dim" id="tbFwd" aria-label="Forward" title="Not part of this mockup"></button>
+      </div>
+      <div class="body">
+        <aside class="sidebar" aria-label="Sections">
+          <div class="nav-list" id="nav"></div>
+          <div class="sidebar-footer"><div class="nav-list" id="navFoot"></div></div>
+        </aside>
+        <main class="main" id="main"></main>
+      </div>
+    </div>
+
+    <aside class="notes" id="notes" hidden aria-label="Notes">
+      <h2>Notes</h2>
+      <p class="lead">A proposal to click through, on invented data. Nothing here is built and no decision is recorded.</p>
+
+      <h3>The constraint</h3>
+      <p>Devices, Credentials, the Data overview and the Dashboards list are the system table. Its header sorts and
+        nothing else: the app cannot put a button in it. An open Data table is the app’s own grid, and its header can
+        hold anything. So a menu in every header comes almost free on Data tables and costs a rebuild everywhere else.</p>
+
+      <h3>The choice</h3>
+      <div class="opt">
+        <h4>A · Header menus on Data tables, the checklist in the Filter editor <span class="tag">Orchestrator’s pick</span></h4>
+        <dl>
+          <dt>What</dt><dd>Open Data tables get the menu in each header (first view). The four section tables keep the
+            system header; their Filter editor gains “is any of” with the same checklist (second view). Picking rooms
+            is Filter, Room, tick, Add filter: no typing.</dd>
+          <dt>Cost</dt><dd>The checklist and its value counts, once, plus the header menu in the grid. No table is rebuilt.</dd>
+          <dt>Risk</dt><dd>Two ways into the same checklist, depending on where you are. On Devices a header still only sorts,
+            and a filter costs one click more than in B.</dd>
+        </dl>
+      </div>
+      <div class="opt">
+        <h4>B · Header menus on every table</h4>
+        <dl>
+          <dt>What</dt><dd>Devices, Credentials, the Data overview and the Dashboards list are drawn by the custom grid, so
+            every header has the menu (third view).</dd>
+          <dt>Cost</dt><dd>The four system tables are rebuilt on the custom grid. What the system gives for free is re-made by
+            hand: keyboard navigation, selection, column resizing and VoiceOver behaviour. This morning’s conversion to
+            the system table (D-102) is partly redone.</dd>
+          <dt>Risk</dt><dd>A hand-made table can drift from the system’s with each macOS release, and there is more to test.
+            The Filter button cannot go either: Capability and Reachable have no column on Devices, so there is no
+            header to hang their menu on.</dd>
+        </dl>
+      </div>
+
+      <h3>The same in both</h3>
+      <p>The checklist (search, Select all, a row count per value, “(Empty)”, the 200-value cap), the conditions, the
+        chips in the “Where” row, AND between filters and with search, and the “M of N” count.</p>
+
+      <h3>Decided in this mockup (say if wrong)</h3>
+      <ol>
+        <li><b>Ticks take effect on Apply, not live.</b> On a Data table every tick would re-run the page query, the
+          count and the other columns’ value lists; staging them costs one query, gives Cancel a meaning, and is what
+          Excel does. Sorting acts at once and closes the menu. Section tables could be live (they filter in memory),
+          but one rule everywhere is easier to learn.</li>
+        <li><b>Each list shows only the values the other filters leave</b>, with their row counts, as Excel does. The
+          cost: one grouped count each time a menu opens. On a Data table that reads the whole column unless it is
+          indexed, so a large table would show a spinner for a moment; section tables count in memory.</li>
+        <li><b>Two new conditions: “is any of” and “is none of”.</b> Unticking from everything gives “is none of” (a
+          value that appears later still passes); clearing and ticking gives “is any of” (it does not). The chip says
+          which, so the filter is never a hidden list.</li>
+        <li><b>Search, then Apply, keeps the ticked results</b> when you started from everything ticked (Excel’s rule).
+          With a selection already made, search only helps you find values to tick.</li>
+        <li><b>Cap of 200 values</b> per list, stated in the list; search reaches the rest.</li>
+        <li><b>Dates</b> get quick ranges and a From / To pair instead of the condition popup, then a checklist by day.
+          “Today” and “Last 30 days” are two new date conditions.</li>
+        <li><b>Numbers</b> open on the condition, with the checklist under it. <b>JSON</b> has “Has key” only.</li>
+        <li><b>Controls and Readings</b> (cells that list several things) tick by capability name; a device matches
+          when any of its items does. The condition still reads the text as written (“contains 75%”).</li>
+        <li><b>The header button</b> appears on hover as a chevron and stays, filled, while the column is filtered. The
+          rest of the header still sorts on a click.</li>
+        <li><b>A chip reopens its column’s header menu</b> where there is one, and the Filter editor otherwise.</li>
+        <li><b>Sort wording:</b> “Sort A → Z / Z → A” for text, “Sort smallest first / largest first” for numbers, “Sort oldest first / newest first” for dates.</li>
+      </ol>
+
+      <h3>Questions for you</h3>
+      <ol>
+        <li>A or B?</li>
+        <li>Apply on Apply (as drawn) or live on every tick?</li>
+        <li>Should “is any of” replace “is” and “is not”? As drawn both stay: “is any of” leads where a column has few
+          values, “is” leads where it has many.</li>
+        <li>Does the Filter button stay on Data tables once headers have menus? As drawn it stays: it is the keyboard
+          path and the only way to filter a hidden column.</li>
+        <li>Is “is none of” worth having, or should unticking always save the ticked list?</li>
+      </ol>
+
+      <h3>Not in this mockup</h3>
+      <p>Column resizing, the frozen id column, ⇧-click secondary sort, opening a row, and the Columns, Query, Export
+        and Add device buttons. Credentials, the Data overview and the Dashboards list are not drawn: they would behave
+        as Devices does in A or B.</p>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  /* Dark first; a stored choice from another mockup wins; ?theme=light|dark overrides for screenshots. */
+  try { if (!localStorage.getItem('sereno.theme')) Theme.set('dark', false); } catch (_) { Theme.set('dark', false); }
+  var QP = new URLSearchParams(location.search);
+  var forced = QP.get('theme');
+  if (forced === 'light' || forced === 'dark') Theme.set(forced, false);
+
+  window.addEventListener('error', function (e) {
+    var c = document.getElementById('caption');
+    if (c) { c.className = 'mb-caption mb-error'; c.textContent = 'Script error: ' + e.message + ' (line ' + e.lineno + ')'; }
+  });
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function fmtInt(n) { return Number(n).toLocaleString('en-US'); }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function toSet(a) { var o = {}; a.forEach(function (k) { o[k] = true; }); return o; }
+  function copy(o) { var c = {}; Object.keys(o).forEach(function (k) { c[k] = o[k]; }); return c; }
+  function svg(inner, sw, cls) {
+    return '<svg' + (cls ? ' class="' + cls + '"' : '') + ' viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 2) +
+      '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+  }
+  /* Middle truncation: a long value keeps its start and its end; the full text goes in the tooltip. */
+  function midTrunc(s, max) {
+    if (s.length <= max) return s;
+    var head = Math.ceil((max - 1) * 0.55), tail = max - 1 - head;
+    return s.slice(0, head).replace(/\s+$/, '') + '…' + s.slice(-tail).replace(/^\s+/, '');
+  }
+
+  /* ============================================================ glyphs (stand-ins for SF Symbols) */
+  var I = {
+    search: svg('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+    x: svg('<path d="M18 6 6 18M6 6l12 12"/>', 2.5),
+    check: svg('<path d="M20 6 9 17l-5-5"/>', 3),
+    chevR: svg('<path d="m9 18 6-6-6-6"/>', 2.5),
+    chevL: svg('<path d="m15 18-6-6 6-6"/>', 2.5),
+    chevD: svg('<path d="m6 9 6 6 6-6"/>', 2.5),
+    chevU: svg('<path d="m6 15 6-6 6 6"/>', 2.5),
+    filter: svg('<path d="M4 7h16M7 12h10M10 17h4"/>', 2.5),
+    plus: svg('<path d="M12 5v14M5 12h14"/>', 2.5),
+    alert: svg('<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>'),
+    flow: svg('<rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 6h4a2 2 0 0 1 2 2v7"/>'),
+    board: svg('<rect x="3" y="3" width="8" height="10" rx="1.5"/><rect x="13" y="3" width="8" height="6" rx="1.5"/><rect x="13" y="11" width="8" height="10" rx="1.5"/><rect x="3" y="15" width="8" height="6" rx="1.5"/>'),
+    device: svg('<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 22h8M12 18v4"/>'),
+    data: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>'),
+    key: svg('<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/>'),
+    gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>')
+  };
+  var CB = '<span class="cb">' + svg('<path d="M20 6 9 17l-5-5"/>', 3.5, 'g-check') + svg('<path d="M5 12h14"/>', 3.5, 'g-dash') + '</span>';
+  var HBTN = svg('<path d="m6 9 6 6 6-6"/>', 2.5, 'g-chev') + svg('<path d="M4 7h16M7 12h10M10 17h4"/>', 3, 'g-filter');
+
+  /* ============================================================ time (the mockup's "now" is fixed) */
+  var NOW = new Date(2026, 10, 6, 14, 30, 0).getTime();
+  var MIN = 60000, DAY = 86400000;
+  var WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function dayKey(ms) { var d = new Date(ms); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function dayStart(key) { var p = key.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]).getTime(); }
+  function addDays(key, n) { var p = key.split('-'); return dayKey(new Date(+p[0], +p[1] - 1, +p[2] + n).getTime()); }
+  function isDay(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(dayStart(s)); }
+  function fmtDay(key) { var d = new Date(dayStart(key)); return WD[d.getDay()] + ' ' + d.getDate() + ' ' + MO[d.getMonth()] + ' ' + d.getFullYear(); }
+  function shortDay(key) { var d = new Date(dayStart(key)); return d.getDate() + ' ' + MO[d.getMonth()]; }
+  function fmtTime(ms) { var d = new Date(ms); return dayKey(ms) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+  function relTime(ms) {
+    var d = NOW - ms;
+    if (d < 90000) return 'now';
+    if (d < 60 * MIN) return Math.round(d / MIN) + ' min ago';
+    if (d < 2 * DAY) return Math.round(d / (60 * MIN)) + ' h ago';
+    return Math.round(d / DAY) + ' d ago';
+  }
+  var TODAY = dayKey(NOW);
+
+  /* ============================================================ invented data
+     A made-up home: ten rooms, 27 devices. Nothing here is the owner's. */
+  function cap(name, text, gen, unit) { return { cap: name, text: text, gen: gen, unit: unit || '' }; }
+  function P(s) { return cap('Power', s, 'b'); }
+  function BR(n) { return cap('Brightness', 'Brightness ' + n + '%', [0, 100, 1], '%'); }
+  function CT(n) { return cap('Color temperature', 'Color temperature ' + n + ' K', [2200, 6500, 100], 'K'); }
+  function PW(n) { return cap('Power draw', 'Power draw ' + n + ' W', [0, 1800, 0.1], 'W'); }
+  function BAT(n) { return cap('Battery', 'Battery ' + n + '%', [5, 100, 1], '%'); }
+  function TMP(n) { return cap('Temperature', 'Temperature ' + n + '°', [15, 27, 0.1], '°C'); }
+  function HUM(n) { return cap('Humidity', 'Humidity ' + n + '%', [30, 70, 1], '%'); }
+  function CON(s) { return cap('Contact', s, 'b'); }
+  function POS(n) { return cap('Position', 'Position ' + n + '%', [0, 100, 5], '%'); }
+  var DEVICES = [
+    /* name, room, type, controls, readings, last seen (minutes ago), reachable, how chatty in the event log */
+    ['Counter strip', 'Kitchen', 'Light', [P('On'), BR(80), CT(3000)], [], 1, 1, 3],
+    ['Kettle outlet', 'Kitchen', 'Outlet', [P('Off')], [PW(0)], 4, 1, 2],
+    ['Fridge door', 'Kitchen', 'Sensor', [], [CON('Closed'), BAT(91)], 22, 1, 2],
+    ['Kitchen climate', 'Kitchen', 'Sensor', [], [TMP(21.6), HUM(44)], 2, 1, 6],
+    ['Reading lamp', 'Den', 'Light', [P('On'), BR(45)], [], 9, 1, 2],
+    ['Den thermostat', 'Den', 'Thermostat', [cap('Target temperature', 'Target 20.5°', [16, 24, 0.5], '°C'), cap('Mode', 'Heat', 'b')], [TMP(20.1), HUM(41)], 1, 1, 5],
+    ['Den blinds', 'Den', 'Window covering', [POS(60)], [], 190, 1, 1],
+    ['Den fan', 'Den', 'Fan', [P('On'), cap('Speed', 'Speed 33%', [0, 99, 33], '%')], [], 47, 1, 1],
+    ['Hall motion', 'Hallway', 'Sensor', [], [cap('Motion', 'No motion', 'b'), cap('Light level', 'Light level 12 lx', [0, 900, 1], 'lx'), BAT(78)], 3, 1, 6],
+    ['Hall sconces', 'Hallway', 'Light', [P('Off'), BR(0)], [], 75, 1, 2],
+    ['Front door lock', 'Hallway', 'Lock', [cap('Lock', 'Secured', 'b')], [BAT(64)], 130, 1, 1],
+    ['Drafting lamp', 'Study', 'Light', [P('On'), BR(70), CT(4200)], [], 6, 1, 2],
+    ['Study air monitor', 'Study', 'Sensor', [], [cap('Carbon dioxide', 'Carbon dioxide 612 ppm', [400, 1400, 1], 'ppm'), TMP(22.3), HUM(39)], 1, 1, 7],
+    ['Monitor outlet', 'Study', 'Outlet', [P('On')], [PW(86)], 2, 1, 4],
+    ['Pantry door', 'Pantry', 'Sensor', [], [CON('Closed'), BAT(55)], 312, 1, 1],
+    ['Bench light', 'Workshop', 'Light', [P('Off'), BR(0)], [], 1500, 1, 1],
+    ['Workshop door lock', 'Workshop', 'Lock', [cap('Lock', 'Secured', 'b')], [BAT(22)], 2950, 0, 1],
+    ['Greenhouse north bench soil moisture probe', 'Greenhouse', 'Sensor', [], [cap('Soil moisture', 'Soil moisture 31%', [10, 80, 1], '%'), TMP(17.2), BAT(48)], 11, 1, 5],
+    ['Greenhouse vent', 'Greenhouse', 'Window covering', [POS(0)], [], 240, 1, 1],
+    ['Grow lights', 'Greenhouse', 'Light', [P('On'), BR(100)], [], 35, 1, 2],
+    ['Attic leak sensor', 'Attic', 'Sensor', [], [cap('Leak', 'Dry', 'b'), BAT(12)], 6200, 0, 1],
+    ['Porch light', 'Porch', 'Light', [P('On'), BR(30)], [], 58, 1, 2],
+    ['Porch doorbell button', 'Porch', 'Button', [], [cap('Button', 'Last press single', 'n'), BAT(67)], 400, 1, 1],
+    ['Washer outlet', 'Laundry', 'Outlet', [P('On')], [PW(412)], 1, 1, 4],
+    ['Laundry humidity', 'Laundry', 'Sensor', [], [HUM(58), TMP(19.4)], 5, 1, 4],
+    ['Spare plug', 'Unassigned', 'Outlet', [P('Off')], [PW(0)], 9800, 0, 1],
+    ['Travel bridge', 'Unassigned', 'Bridge', [], [], 1, 1, 1]
+  ].map(function (a, i) {
+    var all = a[3].concat(a[4]);
+    return { id: i + 1, name: a[0], room: a[1], type: a[2], controls: a[3], readings: a[4],
+      caps: all.map(function (x) { return { cap: x.cap, text: x.cap }; }),
+      lastSeen: NOW - a[5] * MIN, reachable: !!a[6], weight: a[7],
+      _s: (a[0] + ' ' + a[1] + ' ' + a[2] + ' ' + all.map(function (x) { return x.text; }).join(' ')).toLowerCase() };
+  });
+
+  /* The Data table: 37,701 device events over 45 days, generated from the devices above with a fixed seed, so
+     every count in a checklist is a real count of these rows and the 200-value cap is a real cap. */
+  var N_EVENTS = 37701;
+  function mulberry32(a) {
+    return function () { a |= 0; a = a + 0x6D2B79F5 | 0; var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  function genValue(gen, rnd) {
+    if (gen === 'n') return null;
+    if (gen === 'b') return rnd() < 0.5 ? 1 : 0;
+    var steps = Math.round((gen[1] - gen[0]) / gen[2]);
+    return Math.round((gen[0] + Math.floor(rnd() * (steps + 1)) * gen[2]) * 10) / 10;
+  }
+  function buildEvents() {
+    var rnd = mulberry32(20261106), bag = [], rows = new Array(N_EVENTS);
+    var FLOWS = ['Evening lights', 'Greenhouse watering', 'Away mode', 'Laundry done'];
+    DEVICES.forEach(function (d) { for (var i = 0; i < d.weight; i++) bag.push(d); });
+    var span = 45 * DAY, step = span / N_EVENTS, start = NOW - span;
+    for (var i = 0; i < N_EVENTS; i++) {
+      var d = bag[Math.floor(rnd() * bag.length)], t = Math.floor(start + (i + rnd()) * step);
+      var all = d.controls.concat(d.readings), r = rnd();
+      var row = { id: i + 1, time: t, day: dayKey(t), device: d.name, room: d.room === 'Unassigned' ? '' : d.room,
+        capability: '', value: null, type: '', data: { source: 'homekit' } };
+      if (!all.length || ((!d.reachable || d.name === 'Hall motion') && r < 0.12)) {
+        row.type = rnd() < 0.5 ? 'unreachable' : 'reachable';
+      } else {
+        var idx = Math.floor(rnd() * all.length), c = all[idx];
+        row.capability = c.cap;
+        row.value = genValue(c.gen, rnd);
+        if (c.cap === 'Button') row.type = 'button_pressed';
+        else if (idx < d.controls.length) row.type = rnd() < 0.3 ? 'command' : 'state_changed';
+        else row.type = 'reading';
+        if (c.unit) row.data.unit = c.unit;
+        if (row.type === 'command') { row.data.source = 'flow'; row.data.flow = FLOWS[Math.floor(rnd() * FLOWS.length)]; row.data.run = 4000 + Math.floor(i / 9); }
+        else if (row.type === 'reading' && rnd() < 0.4) row.data.previous = genValue(c.gen, rnd);
+      }
+      rows[i] = row;
+    }
+    return rows;
+  }
+
+  /* ============================================================ conditions (FlowStore RowFilter.Operator, plus the new ones) */
+  var OPS = {
+    text: [['is', 'is', 1], ['is_not', 'is not', 1], ['contains', 'contains', 1], ['starts', 'starts with', 1], ['empty', 'is empty', 0], ['not_empty', 'is not empty', 0]],
+    number: [['eq', '=', 1], ['ne', '≠', 1], ['gt', '>', 1], ['ge', '≥', 1], ['lt', '<', 1], ['le', '≤', 1], ['between', 'between', 2]],
+    bool: [['true', 'is true', 0], ['false', 'is false', 0]],
+    date: [['before', 'before', 1], ['after', 'after', 1], ['between', 'between', 2], ['last_24h', 'last 24 hours', 0], ['last_7d', 'last 7 days', 0]],
+    json: [['has_key', 'has key', 1]]
+  };
+  var SET_OPS = [['any', 'is any of', 0], ['none', 'is none of', 0]];           /* new */
+  var NEW_DATE_OPS = [['today', 'today', 0], ['last_30d', 'last 30 days', 0]];  /* new, reached from the quick ranges */
+  var OP_LABEL = {}, OP_ARITY = {};
+  Object.keys(OPS).forEach(function (t) { OPS[t].forEach(function (o) { OP_LABEL[o[0]] = o[1]; OP_ARITY[o[0]] = o[2]; }); });
+  SET_OPS.concat(NEW_DATE_OPS).forEach(function (o) { OP_LABEL[o[0]] = o[1]; OP_ARITY[o[0]] = o[2]; });
+  function isSetOp(f) { return f.op === 'any' || f.op === 'none'; }
+  var SORT_WORDS = { text: ['A → Z', 'Z → A'], number: ['smallest first', 'largest first'], date: ['oldest first', 'newest first'], bool: ['no first', 'yes first'] };
+  var TYPE_TAG = { text: 'text', number: 'num', date: 'date', json: 'json', bool: 'bool' };
+
+  /* ============================================================ table engine */
+  function mkCol(c) {
+    var get = c.get || function (r) { return r[c.key]; };
+    c.raw = get;
+    if (c.type === 'text') {
+      if (c.list) {
+        /* A cell that lists several things: the checklist ticks by item name; a row matches when any item does. */
+        c.items = function (r) { var a = c.list(r); return a.length ? a.map(function (x) { return x.cap; }) : ['']; };
+        c.texts = function (r) { return c.list(r).map(function (x) { return x.text; }); };
+      } else {
+        c.items = function (r) { return [get(r) || '']; };
+        c.texts = function (r) { var v = get(r); return v ? [v] : []; };
+      }
+      c.sortVal = function (r) { var t = c.texts(r); return t.length ? t.join(', ').toLowerCase() : null; };
+    } else if (c.type === 'number') {
+      c.items = function (r) { var v = get(r); return [v === null || v === undefined ? '' : String(v)]; };
+      c.sortVal = function (r) { var v = get(r); return v === undefined ? null : v; };
+    } else if (c.type === 'date') {
+      c.items = function (r) { var v = get(r); return [v === null ? '' : (r.day || dayKey(v))]; };
+      c.sortVal = get;
+    } else if (c.type === 'bool') {
+      c.items = function (r) { return [get(r) ? 'Yes' : 'No']; };
+      c.sortVal = function (r) { return get(r) ? 1 : 0; };
+    } else {
+      c.items = function () { return ['']; };
+      c.sortVal = function (r) { return JSON.stringify(get(r)); };
+    }
+    c.label = function (k) { return k === '' ? '(Empty)' : c.type === 'date' ? fmtDay(k) : k; };
+    c.short = function (k) { return k === '' ? '(Empty)' : c.type === 'date' ? shortDay(k) : k; };
+    return c;
+  }
+  function mkTable(o) {
+    o.col = {};
+    o.cols.concat(o.extra || []).forEach(function (c) { o.col[c.key] = mkCol(c); });
+    o.fcols = o.fkeys.map(function (k) { return o.col[k]; });
+    o.filters = []; o.search = ''; o.page = 0; o.sel = null; o.onlyUnr = false; o.view = [];
+    return o;
+  }
+  function matchFilter(T, r, f) {
+    var c = T.col[f.col], i;
+    if (isSetOp(f)) {
+      var it = c.items(r), hit = false;
+      for (i = 0; i < it.length; i++) if (f.set[it[i]]) { hit = true; break; }
+      return f.op === 'any' ? hit : !hit;
+    }
+    if (c.type === 'text') {
+      var ts = c.texts(r), v = f.value, lv = v.toLowerCase();
+      switch (f.op) {
+        case 'is': return ts.indexOf(v) !== -1;
+        case 'is_not': return ts.indexOf(v) === -1;
+        case 'contains': return ts.some(function (t) { return t.toLowerCase().indexOf(lv) !== -1; });
+        case 'starts': return ts.some(function (t) { return t.toLowerCase().indexOf(lv) === 0; });
+        case 'empty': return ts.length === 0;
+        case 'not_empty': return ts.length > 0;
+      }
+      return true;
+    }
+    if (c.type === 'number') {
+      var n = c.raw(r), a = parseFloat(f.value), b = parseFloat(f.value2);
+      if (n === null || n === undefined) return false;
+      switch (f.op) {
+        case 'eq': return n === a; case 'ne': return n !== a;
+        case 'gt': return n > a; case 'ge': return n >= a;
+        case 'lt': return n < a; case 'le': return n <= a;
+        case 'between': return n >= Math.min(a, b) && n <= Math.max(a, b);
+      }
+      return true;
+    }
+    if (c.type === 'date') {
+      var t = c.raw(r);
+      if (t === null || t === undefined) return false;
+      switch (f.op) {
+        case 'before': return t < dayStart(f.value);
+        case 'after': return t >= dayStart(f.value) + DAY;
+        case 'between': return t >= dayStart(f.value) && t < dayStart(f.value2) + DAY;
+        case 'last_24h': return t >= NOW - DAY;
+        case 'last_7d': return t >= NOW - 7 * DAY;
+        case 'last_30d': return t >= NOW - 30 * DAY;
+        case 'today': return t >= dayStart(TODAY);
+      }
+      return true;
+    }
+    if (c.type === 'bool') return f.op === 'true' ? c.raw(r) === true : c.raw(r) !== true;
+    if (c.type === 'json') { var o = c.raw(r); return !!o && Object.prototype.hasOwnProperty.call(o, f.value); }
+    return true;
+  }
+  /* The rows left by search, the table's own controls and every filter except those on `skipCol` (that is what
+     makes a column's checklist show "the values still present under the other columns' filters"). */
+  function rowsFor(T, skipCol, extra) {
+    var fs = T.filters.filter(function (f) { return f.col !== skipCol; });
+    if (extra) fs = fs.concat(extra);
+    var q = T.search.trim().toLowerCase(), out = [], rows = T.rows, r, i, j, ok;
+    for (i = 0; i < rows.length; i++) {
+      r = rows[i];
+      if (T.onlyUnr && r.reachable) continue;
+      ok = true;
+      for (j = 0; j < fs.length; j++) if (!matchFilter(T, r, fs[j])) { ok = false; break; }
+      if (!ok) continue;
+      if (q && T.searchText(r).indexOf(q) === -1) continue;
+      out.push(r);
+    }
+    return out;
+  }
+  function sortRows(T, rows) {
+    var c = T.col[T.sort.key], dir = T.sort.dir;
+    var dec = rows.map(function (r) { return { r: r, v: c.sortVal(r) }; });
+    dec.sort(function (a, b) {          /* empty last in both directions; ties fall back to the table's own order */
+      if (a.v === null && b.v === null) return T.tie(a.r, b.r);
+      if (a.v === null) return 1;
+      if (b.v === null) return -1;
+      if (a.v < b.v) return -dir;
+      if (a.v > b.v) return dir;
+      return T.tie(a.r, b.r);
+    });
+    return dec.map(function (d) { return d.r; });
+  }
+  function sortKeys(c, keys) {
+    keys.sort(function (a, b) {
+      if (a === b) return 0;
+      if (a === '') return 1;
+      if (b === '') return -1;
+      if (c.type === 'number') return parseFloat(a) - parseFloat(b);
+      if (c.type === 'date') return a < b ? 1 : -1;
+      var la = a.toLowerCase(), lb = b.toLowerCase();
+      return la < lb ? -1 : la > lb ? 1 : 0;
+    });
+    return keys;
+  }
+  function chipParts(T, f) {
+    var c = T.col[f.col], val = '', full = '';
+    if (isSetOp(f)) {
+      var names = f.values.map(c.short);
+      val = names.slice(0, 2).join(', ') + (names.length > 2 ? ' +' + (names.length - 2) : '');
+      full = f.values.map(c.label).join(', ');
+    } else {
+      var n = OP_ARITY[f.op];
+      val = n === 2 ? f.value + ' – ' + f.value2 : n === 1 ? f.value : '';
+      full = val;
+    }
+    return { col: c.title, op: OP_LABEL[f.op], val: val, full: full, ident: !!T.ident };
+  }
+
+  /* ---- the three tables */
+  function nullable(v) { return v === '' || v === null || v === undefined ? '<span class="null">NULL</span>' : esc(v); }
+  function listCell(items) {
+    if (!items.length) return '<span class="dash">—</span>';
+    return items.map(function (x) { return esc(x.text); }).join('<span class="sep">·</span>');
+  }
+  function deviceTable(menus) {
+    return mkTable({
+      kind: 'devices', menus: menus, ident: false, minW: 1090, rows: DEVICES, noun: ['device', 'devices'],
+      sort: { key: 'name', dir: 1 },
+      tie: function (a, b) { return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1; },
+      searchText: function (r) { return r._s; },
+      cols: [
+        { key: 'name', title: 'Name', type: 'text', w: 'minmax(230px, 1.25fr)', cell: function (r) { return '<span title="' + esc(r.name) + '">' + esc(r.name) + '</span>'; } },
+        { key: 'room', title: 'Room', type: 'text', w: '128px' },
+        { key: 'type', title: 'Type', type: 'text', w: '146px' },
+        { key: 'controls', title: 'Controls', type: 'text', w: 'minmax(210px, 1.3fr)', list: function (r) { return r.controls; }, cell: function (r) { return listCell(r.controls); } },
+        { key: 'readings', title: 'Readings', type: 'text', w: 'minmax(230px, 1.5fr)', list: function (r) { return r.readings; }, cell: function (r) { return listCell(r.readings); } },
+        { key: 'seen', title: 'Last seen', type: 'date', w: '176px', get: function (r) { return r.lastSeen; },
+          cell: function (r) { return r.reachable ? esc(relTime(r.lastSeen)) : '<span class="unr">Unreachable · ' + esc(relTime(r.lastSeen)) + '</span>'; } }
+      ],
+      extra: [
+        { key: 'capability', title: 'Capability', type: 'text', list: function (r) { return r.caps; } },
+        { key: 'reachable', title: 'Reachable', type: 'bool', get: function (r) { return r.reachable; } }
+      ],
+      fkeys: ['name', 'room', 'type', 'capability', 'controls', 'readings', 'reachable', 'seen']
+    });
+  }
+  var TABLES = {
+    data: mkTable({
+      kind: 'data', menus: true, ident: true, minW: 1150, rows: buildEvents(), noun: ['row', 'rows'], pageSize: 100,
+      sort: { key: 'time', dir: -1 },
+      tie: function (a, b) { return a.id - b.id; },
+      searchText: function (r) { return (r.device + ' ' + r.room + ' ' + r.capability + ' ' + r.type + ' ' + (r.value === null ? '' : r.value)).toLowerCase(); },
+      cols: [
+        { key: 'id', title: 'id', type: 'number', w: '112px', cls: 'tnum' },
+        { key: 'time', title: 'time', type: 'date', w: '172px', cls: 'tnum', cell: function (r) { return fmtTime(r.time); } },
+        { key: 'device', title: 'device', type: 'text', w: 'minmax(180px, 1.2fr)', cell: function (r) { return '<span title="' + esc(r.device) + '">' + esc(r.device) + '</span>'; } },
+        { key: 'room', title: 'room', type: 'text', w: '120px', cell: function (r) { return nullable(r.room); } },
+        { key: 'capability', title: 'capability', type: 'text', w: '152px', cell: function (r) { return nullable(r.capability); } },
+        { key: 'value', title: 'value', type: 'number', w: '106px', cls: 'tnum num', num: true, cell: function (r) { return nullable(r.value); } },
+        { key: 'type', title: 'type', type: 'text', w: '130px' },
+        { key: 'data', title: 'data', type: 'json', w: 'minmax(200px, 1.5fr)', cls: 'mono', cell: function (r) { return esc(JSON.stringify(r.data)); } }
+      ],
+      fkeys: ['id', 'time', 'device', 'room', 'capability', 'value', 'type', 'data']
+    }),
+    a: deviceTable(false),
+    b: deviceTable(true)
+  };
+  var CAPTIONS = {
+    data: 'The app’s own grid: every header can carry a menu. Hover a header and click the button at its right edge. Try room, value, time and data.',
+    a: 'Option A. The system table: a header sorts and nothing else. The checklist lives in the Filter editor: click Filter, choose Room, tick.',
+    b: 'Option B. The same table drawn by the app’s own grid, so every header has the menu. Hover Room and click the button at its right edge.'
+  };
+  var VIEW = null, T = null, main = $('#main');
+
+  /* ============================================================ rendering */
+  function shell() {
+    var where = '<div class="filter-bar" id="where" hidden></div>';
+    var grid = '<div class="grid-wrap" id="gridWrap"><div class="grid' + (QP.get('reveal') ? ' is-reveal' : '') + '" id="grid" role="table" aria-label="' + (T.kind === 'data' ? 'Table rows' : 'Devices') +
+      '" style="--cols:' + T.cols.map(function (c) { return c.w; }).join(' ') + ';--min-w:' + T.minW + 'px"><div class="thead" id="thead" role="row"></div><div id="tbody" role="rowgroup"></div></div></div>';
+    var inert = ' title="Not part of this mockup"';
+    if (T.kind === 'data') {
+      return '<div class="crumbs"><span class="crumb">Data</span><span class="crumb-sep">›</span>' +
+        '<button class="crumb-pop"' + inert + '>Device events' + I.chevD + '</button>' +
+        '<span class="crumb-meta">' + fmtInt(T.rows.length) + ' rows · 6.4 MB · last write just now</span></div>' +
+        '<div class="view-toolbar"><label class="search-field">' + I.search + '<input type="text" id="q" placeholder="Search rows" aria-label="Search rows" spellcheck="false" autocomplete="off"></label>' +
+        '<button class="btn" id="filterBtn" aria-haspopup="dialog">' + I.filter + 'Filter</button>' +
+        '<button class="btn is-inert"' + inert + '>Columns</button><span class="spacer"></span>' +
+        '<button class="btn is-inert"' + inert + '>Query</button><button class="btn is-inert"' + inert + '>Export</button></div>' +
+        where + grid +
+        '<div class="pager"><span id="count"></span><span class="spacer"></span><span class="tnum" id="range"></span>' +
+        '<button class="icon-btn" data-page="-1" aria-label="Previous page">' + I.chevL + '</button>' +
+        '<button class="icon-btn" data-page="1" aria-label="Next page">' + I.chevR + '</button></div>';
+    }
+    var unr = T.rows.filter(function (r) { return !r.reachable; }).length;
+    return '<div class="view-toolbar"><span class="view-title">Devices</span>' +
+      '<label class="search-field">' + I.search + '<input type="text" id="q" placeholder="Search devices" aria-label="Search devices" spellcheck="false" autocomplete="off"></label>' +
+      '<button class="btn" id="filterBtn" aria-haspopup="dialog">' + I.filter + 'Filter</button>' +
+      '<button class="alert-chip" id="unrChip" aria-pressed="false" title="Show only the devices Sereno cannot reach">' + I.alert + unr + ' unreachable</button>' +
+      '<span class="spacer"></span><span class="count-label" id="count"></span>' +
+      '<button class="btn btn-primary"' + inert + '>' + I.plus + 'Add device</button></div>' + where + grid;
+  }
+  function renderHead() {
+    $('#thead').innerHTML = T.cols.map(function (c) {
+      var sorted = T.sort.key === c.key, filtered = T.filters.some(function (f) { return f.col === c.key; });
+      var title = '<span class="th-title">' + esc(c.title) + '</span>' +
+        (sorted ? '<span class="th-chev">' + (T.sort.dir === 1 ? I.chevU : I.chevD) + '</span>' : '') +
+        (T.kind === 'data' ? '<span class="th-type">' + TYPE_TAG[c.type] + '</span>' : '');
+      return '<div class="th' + (c.num ? ' num' : '') + '" role="columnheader" data-col="' + c.key + '" aria-sort="' +
+        (sorted ? (T.sort.dir === 1 ? 'ascending' : 'descending') : 'none') + '"' +
+        (T.menus ? '' : ' title="Click to sort. The system header cannot hold a menu."') + '>' + title +
+        (T.menus ? '<button class="th-menu' + (filtered ? ' is-on' : '') + '" data-menu="' + c.key + '" aria-haspopup="dialog" aria-label="Sort and filter ' +
+          esc(c.title) + (filtered ? ' (filtered)' : '') + '">' + HBTN + '</button>' : '') + '</div>';
+    }).join('');
+  }
+  function renderBody() {
+    var rows = T.view, from = 0, to = rows.length;
+    if (T.pageSize) { from = T.page * T.pageSize; to = Math.min(rows.length, from + T.pageSize); }
+    var html = '';
+    for (var i = from; i < to; i++) {
+      var r = rows[i];
+      html += '<div class="tr' + (T.sel === r.id ? ' is-selected' : '') + '" role="row" data-id="' + r.id + '">';
+      for (var j = 0; j < T.cols.length; j++) {
+        var c = T.cols[j];
+        html += '<div class="td' + (c.cls ? ' ' + c.cls : '') + '" role="cell">' + (c.cell ? c.cell(r) : esc(c.raw(r))) + '</div>';
+      }
+      html += '</div>';
+    }
+    if (!rows.length) html = '<div class="grid-empty">No ' + T.noun[0] + ' matches the current filters.</div>';
+    $('#tbody').innerHTML = html;
+    var narrowed = T.filters.length > 0 || T.search.trim() !== '' || T.onlyUnr;
+    $('#count').innerHTML = narrowed
+      ? '<b>' + fmtInt(rows.length) + '</b> of ' + fmtInt(T.rows.length) + ' ' + T.noun[1]
+      : fmtInt(T.rows.length) + ' ' + (T.rows.length === 1 ? T.noun[0] : T.noun[1]);
+    if (T.pageSize) {
+      $('#range').textContent = rows.length ? fmtInt(from + 1) + '–' + fmtInt(to) : '';
+      $('[data-page="-1"]').disabled = T.page === 0;
+      $('[data-page="1"]').disabled = to >= rows.length;
+    }
+  }
+  function renderWhere() {
+    var el = $('#where');
+    if (!T.filters.length) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    el.innerHTML = '<span class="fb-label">Where</span>' + T.filters.map(function (f, i) {
+      var p = chipParts(T, f);
+      return '<span class="fchip" title="' + esc(p.col + ' ' + p.op + (p.full ? ' ' + p.full : '')) + '">' +
+        '<button class="fc-main" data-chip="' + i + '" aria-label="Edit filter ' + esc(p.col + ' ' + p.op + ' ' + p.val) + '">' +
+        '<span class="fc-col' + (p.ident ? ' is-ident' : '') + '">' + esc(p.col) + '</span><span class="fc-op">' + esc(p.op) + '</span>' +
+        (p.val ? '<span class="fc-val' + (p.ident && !isSetOp(f) ? ' is-ident' : '') + '">' + esc(p.val) + '</span>' : '') + '</button>' +
+        '<button class="fc-x" data-chip-x="' + i + '" aria-label="Remove filter on ' + esc(p.col) + '">' + I.x + '</button></span>';
+    }).join('') + '<button class="text-btn" data-clear-all>Clear</button>';
+  }
+  function refresh() {
+    T.view = sortRows(T, rowsFor(T, null));
+    var maxPage = T.pageSize ? Math.max(0, Math.ceil(T.view.length / T.pageSize) - 1) : 0;
+    if (T.page > maxPage) T.page = maxPage;
+    renderHead(); renderBody(); renderWhere();
+    var chip = $('#unrChip'); if (chip) chip.setAttribute('aria-pressed', T.onlyUnr ? 'true' : 'false');
+  }
+  function setView(v) {
+    Pop.close(false);
+    VIEW = v; T = TABLES[v];
+    $all('#viewSeg button').forEach(function (b) { b.setAttribute('aria-selected', b.dataset.view === v ? 'true' : 'false'); });
+    $('#caption').textContent = CAPTIONS[v];
+    $all('#nav .nav-item').forEach(function (n) { n.classList.toggle('is-active', n.dataset.nav === T.kind); });
+    main.innerHTML = shell();
+    $('#q').value = T.search;
+    refresh();
+  }
+
+  /* ============================================================ popover host (one at a time) */
+  var Pop = (function () {
+    var el = null, opener = null, onClose = null, key = null;
+    function open(node, rect, o) {
+      close(false);
+      el = node; el.classList.add('popover'); el.tabIndex = -1;
+      document.body.appendChild(el);
+      opener = o.opener || null; onClose = o.onClose || null; key = o.key || null;
+      var w = el.offsetWidth, h = el.offsetHeight;
+      var left = Math.max(8, Math.min(rect.left, window.innerWidth - w - 8));
+      var top = rect.bottom + 4;
+      /* Leave room for the tallest state of the popover so that it never has to move while open. */
+      var room = o.room || h;
+      if (top + room > window.innerHeight - 8) top = Math.max(8, window.innerHeight - room - 8);
+      el.style.left = left + 'px'; el.style.top = top + 'px';
+    }
+    function close(refocus) {
+      if (!el) return;
+      var cb = onClose, op = opener;
+      el.remove(); el = null; opener = null; onClose = null; key = null;
+      if (cb) cb();
+      if (refocus && op && document.body.contains(op)) op.focus();
+    }
+    document.addEventListener('mousedown', function (e) {
+      if (el && !el.contains(e.target) && !(opener && opener.contains(e.target))) close(false);
+    }, true);
+    document.addEventListener('keydown', function (e) { if (el && e.key === 'Escape') { e.preventDefault(); close(true); } });
+    window.addEventListener('resize', function () { close(false); });
+    return { open: open, close: close, key: function () { return key; } };
+  })();
+
+  /* Keys inside a popover: ↑ ↓ move a highlight over the rows marked data-nav, Space ticks the highlighted row,
+     typing goes to the search field, ↩ applies, ⎋ cancels. Focus stays in the search field throughout, so the
+     highlight is drawn by hand (.is-active) and doubles as the focus ring. */
+  function wireKeys(node, o) {
+    var actKey = null, nav = false;
+    function items() { return $all('[data-nav]', node).filter(function (el) { return el.offsetParent !== null; }); }
+    function keyOf(el) { return el.dataset.act ? 'act:' + el.dataset.act + ':' + (el.dataset.arg || '') : 'k:' + el.dataset.k; }
+    function mark() {
+      $all('.is-active', node).forEach(function (el) { el.classList.remove('is-active'); });
+      if (!nav || actKey === null) return null;
+      var el = items().filter(function (x) { return keyOf(x) === actKey; })[0] || null;
+      if (el) el.classList.add('is-active');
+      return el;
+    }
+    node.addEventListener('keydown', function (e) {
+      var t = e.target, tag = t.tagName, search = o.search ? o.search() : null;
+      if (e.key === 'Enter') {
+        if (tag === 'BUTTON') return;                                    /* a focused button acts for itself */
+        e.preventDefault();
+        var cur = nav ? mark() : null;
+        if (cur && cur.dataset.act && cur.dataset.act !== 'all') cur.click(); else o.apply();
+        return;
+      }
+      if (tag === 'SELECT' || t.type === 'date') return;                 /* these use the arrow keys themselves */
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        var list = items(), idx = -1;
+        if (!list.length) return;
+        if (nav && actKey !== null) list.forEach(function (x, i) { if (keyOf(x) === actKey) idx = i; });
+        if (idx === -1) {
+          list.forEach(function (x, i) { if (idx === -1 && x.dataset.act === 'all') idx = i; });
+          if (idx === -1) idx = 0;
+        } else {
+          idx = Math.max(0, Math.min(list.length - 1, idx + (e.key === 'ArrowDown' ? 1 : -1)));
+        }
+        actKey = keyOf(list[idx]); nav = true;
+        var el = mark(); if (el) el.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      if (e.key === ' ') {
+        if (tag === 'BUTTON') return;
+        if (nav && (tag !== 'INPUT' || t === search)) { var a = mark(); if (a) { e.preventDefault(); a.click(); mark(); } }
+        return;
+      }
+      if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        if (tag !== 'INPUT' && search) search.focus();                   /* the character lands in the search field */
+        if (document.activeElement === search) { nav = false; mark(); }
+      }
+    });
+    return { remark: mark };
+  }
+
+  /* ============================================================ the value checklist
+     Shared by the header menu and the Filter editor. In the header menu it starts with everything ticked and
+     remembers the gesture: untick from everything = "is none of"; clear, then tick = "is any of". In the editor
+     (`plain`) the condition is already chosen, so it is just a set of ticks that starts empty. */
+  var CAP = 200;
+  function makeChecklist(o) {
+    var c = o.col, st = { mode: o.init.mode, set: o.init.set, term: '', scoped: false };
+    var root = document.createElement('div'); root.className = 'cl';
+    root.innerHTML =
+      '<label class="search-field">' + I.search + '<input type="text" placeholder="' + (c.type === 'date' ? 'Search days' : 'Search values') + '" aria-label="Search values" spellcheck="false" autocomplete="off"></label>' +
+      '<div class="cl-all" data-nav data-act="all" role="checkbox" aria-checked="true">' + CB + '<span class="cl-label">Select all</span><span class="cl-sub"></span><span class="cl-n"></span></div>' +
+      '<div class="cl-list" role="listbox" aria-multiselectable="true" aria-label="Values of ' + esc(c.title) + '"></div>' +
+      '<div class="cl-note" data-note="cap" hidden></div><div class="cl-note" data-note="scope" hidden>Apply keeps only the ticked results.</div>';
+    var input = $('input', root), allRow = $('.cl-all', root), list = $('.cl-list', root);
+    var keys = [], counts = {}, match = [], shown = [], totalRows = 0;
+
+    function compute() {
+      var rows = rowsFor(o.T, c.key, o.cond ? o.cond() : null), i, j, it;
+      totalRows = rows.length; counts = Object.create(null);
+      for (i = 0; i < rows.length; i++) { it = c.items(rows[i]); for (j = 0; j < it.length; j++) counts[it[j]] = (counts[it[j]] || 0) + 1; }
+      keys = Object.keys(counts);
+      /* A ticked or unticked value that the other filters have since removed stays in the list, with 0 rows. */
+      if (st.mode !== 'all') Object.keys(st.set).forEach(function (k) { if (!(k in counts)) { counts[k] = 0; keys.push(k); } });
+      sortKeys(c, keys);
+    }
+    function narrow() {
+      var t = st.term.trim().toLowerCase();
+      match = t ? keys.filter(function (k) { return c.label(k).toLowerCase().indexOf(t) !== -1; }) : keys;
+      shown = match.length > CAP ? match.slice(0, CAP) : match;
+    }
+    function isOn(k) { return st.mode === 'all' ? true : st.mode === 'only' ? !!st.set[k] : !st.set[k]; }
+    function setOn(k, on) {
+      if (o.plain) { if (on) st.set[k] = true; else delete st.set[k]; return; }
+      if (st.mode === 'all') { if (!on) { st.mode = 'except'; st.set = {}; st.set[k] = true; } return; }
+      if (st.mode === 'only') {
+        if (on) st.set[k] = true; else delete st.set[k];
+        if (keys.every(function (x) { return st.set[x]; })) { st.mode = 'all'; st.set = {}; }
+      } else {
+        if (on) delete st.set[k]; else st.set[k] = true;
+        if (!Object.keys(st.set).length) st.mode = 'all';
+      }
+    }
+    function toggleAll() {
+      var searching = st.term.trim() !== '';
+      if (searching || o.plain) {
+        var scope = searching ? match : keys, allOn = scope.length > 0 && scope.every(isOn);
+        scope.forEach(function (k) { setOn(k, !allOn); });
+      } else if (st.mode === 'all') { st.mode = 'only'; st.set = {}; }
+      else { st.mode = 'all'; st.set = {}; }
+      sync();
+    }
+    function draw() {
+      list.innerHTML = shown.map(function (k) {
+        var full = c.label(k), lab = midTrunc(full, 30);
+        return '<div class="cl-row' + (k === '' ? ' is-empty' : '') + (counts[k] === 0 ? ' is-gone' : '') + '" role="option" data-nav data-k="' + esc(k) + '"' +
+          (lab !== full ? ' title="' + esc(full) + '"' : '') + '>' + CB + '<span class="cl-label">' + esc(lab) + '</span><span class="cl-n">' + fmtInt(counts[k]) + '</span></div>';
+      }).join('') || '<div class="cl-none">' + (st.term.trim() ? 'No value matches “' + esc(st.term.trim()) + '”.' : 'No values.') + '</div>';
+      var capNote = $('[data-note="cap"]', root);
+      capNote.hidden = match.length <= CAP;
+      capNote.textContent = 'Showing ' + fmtInt(CAP) + ' of ' + fmtInt(match.length) + (st.term.trim() ? ' matching values. Type more to narrow them.' : ' values. Search to find others.');
+      sync();
+    }
+    function sync() {
+      $all('.cl-row', list).forEach(function (el) {
+        var on = isOn(el.dataset.k);
+        el.firstChild.className = 'cb' + (on ? ' is-on' : '');
+        el.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      var searching = st.term.trim() !== '', scope = searching ? match : keys, nOn = 0, rowsN = totalRows, i;
+      if (st.mode === 'all' && !o.plain) nOn = scope.length; else for (i = 0; i < scope.length; i++) if (isOn(scope[i])) nOn++;
+      if (searching) { rowsN = 0; for (i = 0; i < scope.length; i++) rowsN += counts[scope[i]]; }
+      var state = nOn === 0 ? '' : nOn === scope.length ? ' is-on' : ' is-mixed';
+      allRow.firstChild.className = 'cb' + state;
+      allRow.setAttribute('aria-checked', state === ' is-on' ? 'true' : state === ' is-mixed' ? 'mixed' : 'false');
+      $('.cl-label', allRow).textContent = searching ? 'Select all results' : 'Select all';
+      var unit = c.type === 'date' ? 'day' : 'value';
+      $('.cl-sub', allRow).textContent = fmtInt(scope.length) + ' ' + unit + (scope.length === 1 ? '' : 's');
+      $('.cl-n', allRow).textContent = c.list ? '' : fmtInt(rowsN);
+      $('[data-note="scope"]', root).hidden = !(st.scoped && searching);
+      if (o.onChange) o.onChange();
+    }
+    function result() {
+      var out;
+      if (o.plain) out = { mode: 'only', keys: keys.filter(function (k) { return st.set[k]; }) };
+      else if (st.scoped && st.term.trim()) out = { mode: 'only', keys: match.filter(isOn) };   /* Excel: search, then OK */
+      else if (st.mode === 'all') out = { mode: 'all', keys: [] };
+      else out = { mode: st.mode, keys: sortKeys(c, Object.keys(st.set)) };
+      out.empty = out.mode === 'only' ? out.keys.length === 0
+        : out.mode === 'except' ? keys.every(function (k) { return st.set[k]; }) : false;
+      return out;
+    }
+    function setTerm(t) {
+      var was = st.term.trim() !== '', now = t.trim() !== '';
+      if (!o.plain) { if (!was && now) st.scoped = st.mode === 'all'; if (!now) st.scoped = false; }
+      st.term = t; narrow(); draw();
+    }
+    input.addEventListener('input', function () { setTerm(input.value); });
+    root.addEventListener('mousedown', function (e) { if (e.target.closest('.cl-row, .cl-all')) e.preventDefault(); });   /* focus stays in the search field */
+    root.addEventListener('click', function (e) {
+      var row = e.target.closest('.cl-row');
+      if (row) { setOn(row.dataset.k, !isOn(row.dataset.k)); sync(); return; }
+      if (e.target.closest('.cl-all')) toggleAll();
+    });
+    function refresh() { compute(); narrow(); draw(); }
+    refresh();
+    return { el: root, input: input, refresh: refresh, result: result, st: st,
+      setTerm: function (t) { input.value = t; setTerm(t); } };
+  }
+
+  /* ============================================================ the header menu (Data table, Devices B) */
+  function openHeaderMenu(key, pre) {
+    var c = T.col[key], th = $('.th[data-col="' + key + '"]'), btn = th && $('.th-menu', th);
+    if (!btn) return;
+    if (Pop.key() === 'menu:' + key) { Pop.close(true); return; }
+    th.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    var mine = T.filters.filter(function (f) { return f.col === key; });
+    var valF = mine.filter(isSetOp)[0] || null, condF = mine.filter(function (f) { return !isSetOp(f); })[0] || null;
+    var node = document.createElement('div'); node.className = 'hmenu';
+    node.setAttribute('role', 'dialog'); node.setAttribute('aria-label', 'Sort and filter ' + c.title);
+    var words = SORT_WORDS[c.type], html = '', cl = null, qr = null;
+
+    if (words) {
+      html += [1, -1].map(function (dir) {
+        var on = T.sort.key === key && T.sort.dir === dir;
+        return '<button class="mi" data-nav data-act="sort" data-arg="' + dir + '" role="menuitemradio" aria-checked="' + on + '"><span class="check">' + (on ? I.check : '') +
+          '</span>Sort ' + words[dir === 1 ? 0 : 1] + '</button>';
+      }).join('') + '<div class="pop-sep"></div>';
+    }
+    if (c.type === 'text' || c.type === 'number') {
+      var ops = (c.type === 'text' ? [['', 'None', 0]] : []).concat(OPS[c.type]);
+      var cur = condF ? condF.op : (c.type === 'number' ? 'ge' : '');
+      html += '<div class="pop-row"><label for="hmOp">Condition</label><select id="hmOp">' + ops.map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>' +
+        '<input type="text" id="hmV1" aria-label="Value" spellcheck="false" autocomplete="off" value="' + esc(condF ? condF.value || '' : '') + '"></div>' +
+        '<div class="pop-row" id="hmRow2"><label for="hmV2">and</label><input type="text" id="hmV2" spellcheck="false" autocomplete="off" value="' + esc(condF ? condF.value2 || '' : '') + '"></div>';
+    } else if (c.type === 'date') {
+      var from = '', to = '';
+      if (condF) {
+        if (condF.op === 'between') { from = condF.value; to = condF.value2; }
+        else if (condF.op === 'before') to = addDays(condF.value, -1);
+        else if (condF.op === 'after') from = addDays(condF.value, 1);
+        else qr = condF.op;
+      }
+      html += '<div class="qr" role="group" aria-label="Quick ranges">' + [['today', 'Today'], ['last_24h', 'Last 24 hours'], ['last_7d', 'Last 7 days'], ['last_30d', 'Last 30 days']].map(function (q) {
+        return '<button data-nav data-act="qr" data-arg="' + q[0] + '" aria-pressed="false">' + q[1] + '</button>'; }).join('') + '</div>' +
+        '<div class="pop-row"><label for="hmFrom">From</label><input type="date" id="hmFrom" value="' + from + '"></div>' +
+        '<div class="pop-row"><label for="hmTo">To</label><input type="date" id="hmTo" value="' + to + '"></div>';
+    } else if (c.type === 'json') {
+      html += '<div class="pop-row"><label for="hmV1">Has key</label><input type="text" id="hmV1" placeholder="flow" spellcheck="false" autocomplete="off" value="' + esc(condF ? condF.value : '') + '"></div>' +
+        '<p class="pop-hint">A JSON column filters by key and has no value list. To sort or tick by a key’s values, promote the key to a column.</p>';
+    }
+    if (c.type !== 'json') html += '<div class="pop-sep"></div><div data-slot="cl"></div>';
+    html += '<p class="pop-err" id="hmErr" hidden></p>' +
+      '<div class="pop-actions"><button class="text-btn" data-do="clear" title="Remove every filter on this column"' + (mine.length ? '' : ' disabled') + '>Clear</button><span class="spacer"></span>' +
+      '<button class="btn" data-do="cancel">Cancel<kbd>⎋</kbd></button><button class="btn btn-primary" data-do="apply">Apply<kbd>↩</kbd></button></div>';
+    node.innerHTML = html;
+
+    var opSel = $('#hmOp', node), v1 = $('#hmV1', node), v2 = $('#hmV2', node), row2 = $('#hmRow2', node);
+    var fromEl = $('#hmFrom', node), toEl = $('#hmTo', node), errEl = $('#hmErr', node), applyBtn = $('[data-do="apply"]', node);
+
+    /* The condition as staged in the menu: { f: a filter or null, err: a message or null }. An empty value is no condition. */
+    function cond() {
+      var f = null, err = null, a, b;
+      if (c.type === 'text') {
+        if (opSel.value) {
+          if (OP_ARITY[opSel.value] === 0) f = { col: key, op: opSel.value, value: '', value2: '' };
+          else if (v1.value !== '') f = { col: key, op: opSel.value, value: v1.value, value2: '' };
+        }
+      } else if (c.type === 'number') {
+        a = v1.value.trim(); b = v2.value.trim();
+        var two = opSel.value === 'between';
+        if (a !== '' && (!two || b !== '')) {
+          if (isNaN(Number(a))) err = '“' + a + '” is not a number.';
+          else if (two && isNaN(Number(b))) err = '“' + b + '” is not a number.';
+          else f = { col: key, op: opSel.value, value: a, value2: two ? b : '' };
+        }
+      } else if (c.type === 'date') {
+        if (qr) f = { col: key, op: qr, value: '', value2: '' };
+        else if (fromEl.value || toEl.value) {
+          /* One end left open is filled in: From alone runs to today, To alone starts at the first row. */
+          a = fromEl.value || firstDay(); b = toEl.value || TODAY;
+          if (!isDay(a) || !isDay(b)) err = 'Enter dates as YYYY-MM-DD.';
+          else if (a > b) err = 'From is after To.';
+          else f = { col: key, op: 'between', value: a, value2: b };
+        }
+      } else if (c.type === 'json') {
+        if (v1.value.trim() !== '') f = { col: key, op: 'has_key', value: v1.value.trim(), value2: '' };
+      }
+      return { f: f, err: err };
+    }
+    function firstDay() { var m = Infinity; T.rows.forEach(function (r) { var t = c.raw(r); if (t !== null && t < m) m = t; }); return dayKey(m); }
+    function syncCond() {
+      if (opSel) {
+        var ar = OP_ARITY[opSel.value] || 0;
+        v1.hidden = ar === 0; row2.hidden = ar !== 2;
+        opSel.classList.toggle('is-narrow', ar !== 0);
+        v1.placeholder = c.type === 'number' ? 'number' : 'text';
+      }
+      $all('.qr button', node).forEach(function (b) { var on = b.dataset.arg === qr; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    }
+    function syncFoot() {
+      var cd = cond(), res = cl ? cl.result() : null;
+      errEl.hidden = !cd.err; errEl.textContent = cd.err || '';
+      applyBtn.disabled = !!cd.err || !!(res && res.empty);
+      applyBtn.title = res && res.empty ? 'Tick at least one value' : '';
+    }
+    function condChanged() { syncCond(); if (cl) cl.refresh(); else syncFoot(); }
+    syncCond();
+
+    var keys = wireKeys(node, { apply: apply, search: function () { return cl ? cl.input : null; } });
+    if (c.type !== 'json') {
+      var init = pre && pre.tick ? { mode: 'only', set: toSet(pre.tick) }
+        : valF ? { mode: valF.op === 'any' ? 'only' : 'except', set: copy(valF.set) } : { mode: 'all', set: {} };
+      cl = makeChecklist({ T: T, col: c, init: init, cond: function () { return cond().f; }, onChange: function () { syncFoot(); keys.remark(); } });
+      $('[data-slot="cl"]', node).appendChild(cl.el);
+    }
+    syncFoot();
+
+    function apply() {
+      var cd = cond(), res = cl ? cl.result() : { mode: 'all' };
+      if (cd.err || res.empty) return;
+      var at = T.filters.indexOf(mine[0]), add = [];
+      if (cd.f) add.push(cd.f);
+      if (res.mode !== 'all') add.push({ col: key, op: res.mode === 'only' ? 'any' : 'none', values: res.keys, set: toSet(res.keys), value: '', value2: '' });
+      T.filters = T.filters.filter(function (f) { return f !== valF && f !== condF; });
+      Array.prototype.splice.apply(T.filters, [at === -1 ? T.filters.length : Math.min(at, T.filters.length), 0].concat(add));
+      T.page = 0; Pop.close(true); refresh(); refocus();
+    }
+    function refocus() { var b = $('.th-menu[data-menu="' + key + '"]'); if (b) b.focus(); }
+
+    if (opSel) opSel.addEventListener('change', function () { condChanged(); if (!v1.hidden) v1.focus(); });
+    [v1, v2].forEach(function (el) { if (el) el.addEventListener('input', condChanged); });
+    [fromEl, toEl].forEach(function (el) { if (el) el.addEventListener('input', function () { qr = null; condChanged(); }); });
+    node.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.act === 'sort') { T.sort = { key: key, dir: +b.dataset.arg }; T.page = 0; Pop.close(false); refresh(); refocus(); }
+      else if (b.dataset.act === 'qr') { qr = qr === b.dataset.arg ? null : b.dataset.arg; fromEl.value = ''; toEl.value = ''; condChanged(); }
+      else if (b.dataset.do === 'clear') { T.filters = T.filters.filter(function (f) { return f.col !== key; }); T.page = 0; Pop.close(false); refresh(); refocus(); }
+      else if (b.dataset.do === 'cancel') Pop.close(true);
+      else if (b.dataset.do === 'apply') apply();
+    });
+
+    btn.classList.add('is-open');
+    var r = th.getBoundingClientRect();
+    Pop.open(node, { left: r.left + (th === th.parentNode.firstElementChild ? 26 : 6), bottom: r.bottom - 6 }, { opener: btn, key: 'menu:' + key,
+      onClose: function () { var b = $('.th-menu.is-open'); if (b) b.classList.remove('is-open'); } });
+    if (pre && pre.vs && cl) cl.setTerm(pre.vs);
+    /* Text opens on the value search; a number opens on its condition, the common case; a date on the menu itself. */
+    if (c.type === 'number' || c.type === 'json') v1.focus(); else if (c.type === 'date') node.focus(); else cl.input.focus();
+  }
+
+  /* ============================================================ the Filter editor (every table; D-103 plus the checklist) */
+  function fewValues(c) {
+    if (c.type !== 'text') return false;
+    if (c.list) return true;
+    if (c._few === undefined) {
+      var seen = Object.create(null), n = 0;
+      T.rows.forEach(function (r) { var k = c.items(r)[0]; if (!seen[k]) { seen[k] = 1; n++; } });
+      c._few = n <= 30 && n < T.rows.length;
+    }
+    return c._few;
+  }
+  function opsFor(c) {
+    if (c.type !== 'text') return OPS[c.type];
+    /* "is any of" leads where a column has few values (Room, Type, Capability); where every row differs (Name) it
+       follows "is" and "is not". */
+    return fewValues(c) ? SET_OPS.concat(OPS.text) : OPS.text.slice(0, 2).concat(SET_OPS, OPS.text.slice(2));
+  }
+  function openEditor(rect, opener, o) {
+    o = o || {};
+    var f = o.edit || null;
+    var cur = f ? { col: f.col, op: f.op, value: f.value || '', value2: f.value2 || '', set: copy(f.set || {}) }
+      : { col: o.col || T.fcols[0].key, op: '', value: '', value2: '', set: toSet(o.tick || []) };
+    var node = document.createElement('div'); node.className = 'fedit';
+    node.setAttribute('role', 'dialog'); node.setAttribute('aria-label', 'Filter');
+    var cl = null;
+    var keys = wireKeys(node, { apply: apply, search: function () { return cl ? cl.input : null; } });
+
+    function draw(focusFirst) {
+      var c = T.col[cur.col], ops = opsFor(c);
+      if (!ops.some(function (x) { return x[0] === cur.op; })) cur.op = ops[0][0];
+      var ar = OP_ARITY[cur.op], set = cur.op === 'any' || cur.op === 'none';
+      var kind = c.type === 'date' ? 'date' : 'text';
+      node.innerHTML = '<div class="pop-title">Filter</div>' +
+        '<div class="pop-row"><label for="feCol">Column</label><select id="feCol">' + T.fcols.map(function (x) {
+          return '<option value="' + x.key + '"' + (x.key === cur.col ? ' selected' : '') + '>' + esc(x.title) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="pop-row"><label for="feOp">Condition</label><select id="feOp">' + ops.map(function (x) {
+          return '<option value="' + x[0] + '"' + (x[0] === cur.op ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></div>' +
+        (set ? '<div data-slot="cl"></div>' : '') +
+        (!set && ar >= 1 ? '<div class="pop-row"><label for="feV1">' + (c.type === 'json' ? 'Key' : 'Value') + '</label><input type="' + kind + '" id="feV1" spellcheck="false" autocomplete="off" value="' + esc(cur.value) + '"></div>' : '') +
+        (ar === 2 ? '<div class="pop-row"><label for="feV2">and</label><input type="' + kind + '" id="feV2" spellcheck="false" autocomplete="off" value="' + esc(cur.value2) + '"></div>' : '') +
+        '<p class="pop-err" id="feErr" hidden></p>' +
+        '<div class="pop-actions"><span class="spacer"></span><button class="btn" data-do="cancel">Cancel<kbd>⎋</kbd></button>' +
+        '<button class="btn btn-primary" data-do="apply">' + (f ? 'Update' : 'Add filter') + '<kbd>↩</kbd></button></div>';
+      cl = null;
+      if (set) {
+        cl = makeChecklist({ T: T, col: c, plain: true, init: { mode: 'only', set: cur.set }, onChange: function () { syncFoot(); keys.remark(); } });
+        $('[data-slot="cl"]', node).appendChild(cl.el);
+      }
+      $('#feCol', node).addEventListener('change', function (e) { cur = { col: e.target.value, op: '', value: '', value2: '', set: {} }; draw(true); });
+      $('#feOp', node).addEventListener('change', function (e) { cur.op = e.target.value; draw(true); });
+      var v1 = $('#feV1', node), v2 = $('#feV2', node);
+      if (v1) v1.addEventListener('input', function () { cur.value = v1.value; syncFoot(); });
+      if (v2) v2.addEventListener('input', function () { cur.value2 = v2.value; syncFoot(); });
+      syncFoot();
+      if (focusFirst) { if (cl) cl.input.focus(); else if (v1) v1.focus(); else $('#feOp', node).focus(); }
+    }
+    function check() {       /* → an error message, '' when complete, or null when there is nothing to add yet */
+      var c = T.col[cur.col], ar = OP_ARITY[cur.op];
+      if (cur.op === 'any' || cur.op === 'none') return cl && !cl.result().empty ? '' : null;
+      if (ar === 0) return '';
+      var vals = ar === 2 ? [cur.value, cur.value2] : [cur.value];
+      if (vals.some(function (v) { return String(v).trim() === ''; })) return null;
+      if (c.type === 'number') { var bad = vals.filter(function (v) { return isNaN(Number(v)); })[0]; if (bad !== undefined) return '“' + bad + '” is not a number (filter on ' + c.title + ').'; }
+      if (c.type === 'date') { var badD = vals.filter(function (v) { return !isDay(v); })[0]; if (badD !== undefined) return '“' + badD + '” is not a date (filter on ' + c.title + ').'; }
+      return '';
+    }
+    function syncFoot() {
+      var e = check(), err = $('#feErr', node);
+      err.hidden = !e; err.textContent = e || '';
+      $('[data-do="apply"]', node).disabled = e !== '';
+    }
+    function apply() {
+      if (check() !== '') return;
+      var out = { col: cur.col, op: cur.op, value: '', value2: '' };
+      if (cur.op === 'any' || cur.op === 'none') { var res = cl.result(); out.values = res.keys; out.set = toSet(res.keys); }
+      else { out.value = String(cur.value).trim(); out.value2 = OP_ARITY[cur.op] === 2 ? String(cur.value2).trim() : ''; if (T.col[cur.col].type === 'text') out.value = cur.value; }
+      var at = f ? T.filters.indexOf(f) : -1;
+      if (at === -1) T.filters.push(out); else T.filters[at] = out;
+      T.page = 0; Pop.close(false); refresh();
+      var fb = $('#filterBtn'); if (fb) fb.focus();
+    }
+    node.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.do === 'cancel') Pop.close(true); else if (b.dataset.do === 'apply') apply();
+    });
+    draw(false);
+    if (opener) opener.classList.add('is-open');
+    /* Room for the tallest state (the checklist), so the editor does not jump when the condition changes. */
+    Pop.open(node, rect, { opener: opener, key: 'editor', room: 400, onClose: function () { var b = $('.btn.is-open'); if (b) b.classList.remove('is-open'); } });
+    if (o.vs && cl) cl.setTerm(o.vs);
+    if (cl) cl.input.focus(); else { var first = $('#feV1', node) || $('#feCol', node); first.focus(); }
+  }
+
+  /* ============================================================ events */
+  main.addEventListener('click', function (e) {
+    var t = e.target, el;
+    if ((el = t.closest('[data-menu]'))) { openHeaderMenu(el.dataset.menu); return; }
+    if ((el = t.closest('.th'))) {                    /* the header itself sorts: ascending first, then reversed */
+      var k = el.dataset.col;
+      T.sort = T.sort.key === k ? { key: k, dir: -T.sort.dir } : { key: k, dir: 1 };
+      T.page = 0; refresh(); return;
+    }
+    if ((el = t.closest('#filterBtn'))) {
+      if (Pop.key() === 'editor') Pop.close(true); else openEditor(el.getBoundingClientRect(), el);
+      return;
+    }
+    if ((el = t.closest('[data-chip-x]'))) { T.filters.splice(+el.dataset.chipX, 1); T.page = 0; refresh(); return; }
+    if ((el = t.closest('[data-chip]'))) {
+      /* A chip reopens its column's header menu where there is one, and the Filter editor otherwise. */
+      var f = T.filters[+el.dataset.chip];
+      if (T.menus && T.cols.some(function (c) { return c.key === f.col; })) openHeaderMenu(f.col);
+      else openEditor(el.getBoundingClientRect(), $('#filterBtn'), { edit: f });
+      return;
+    }
+    if (t.closest('[data-clear-all]')) { T.filters = []; T.page = 0; refresh(); return; }
+    if ((el = t.closest('#unrChip'))) { T.onlyUnr = !T.onlyUnr; refresh(); return; }
+    if ((el = t.closest('[data-page]'))) { T.page += +el.dataset.page; refresh(); $('#gridWrap').scrollTop = 0; return; }
+    if ((el = t.closest('.tr'))) { var id = +el.dataset.id; T.sel = T.sel === id ? null : id; renderBody(); return; }
+  });
+  main.addEventListener('input', function (e) {
+    if (e.target.id === 'q') { T.search = e.target.value; T.page = 0; T.view = sortRows(T, rowsFor(T, null)); renderBody(); }
+  });
+  $('#viewSeg').addEventListener('click', function (e) { var b = e.target.closest('button'); if (b) setView(b.dataset.view); });
+  $('#notesBtn').addEventListener('click', function () { setNotes($('#notes').hidden); });
+  function setNotes(on) {
+    Pop.close(false);
+    $('#notes').hidden = !on;
+    $('#notesBtn').setAttribute('aria-expanded', on ? 'true' : 'false');
+    $('#notesBtn').classList.toggle('is-open', on);
+  }
+
+  /* ============================================================ chrome */
+  $('#tbBack').innerHTML = I.chevL; $('#tbFwd').innerHTML = I.chevR;
+  $('#nav').innerHTML = [['flows', 'Flows', I.flow], ['dashboards', 'Dashboards', I.board], ['devices', 'Devices', I.device], ['data', 'Data', I.data], ['credentials', 'Credentials', I.key]].map(function (n) {
+    var live = n[0] === 'devices' || n[0] === 'data';
+    return '<button class="nav-item' + (live ? '' : ' is-stub') + '" data-nav="' + n[0] + '"' + (live ? '' : ' title="Not part of this mockup"') + '>' + n[2] + '<span>' + n[1] + '</span></button>';
+  }).join('');
+  $('#navFoot').innerHTML = '<button class="nav-item is-stub" title="Not part of this mockup">' + I.gear + '<span>Settings</span></button>';
+  var lastDevices = 'a';
+  $('#nav').addEventListener('click', function (e) {
+    var b = e.target.closest('.nav-item'); if (!b) return;
+    if (b.dataset.nav === 'data') setView('data');
+    else if (b.dataset.nav === 'devices') setView(VIEW === 'data' ? lastDevices : VIEW);
+  });
+
+  /* ============================================================ start, and the URL parameters for screenshots
+       view=data|a|b                 which view
+       theme=dark|light
+       f=col~op~v1|v2;col~op~v       filters to start with, e.g. f=room~any~Kitchen|Den;value~ge~20
+                                     (ops: any none is is_not contains starts empty not_empty eq ne gt ge lt le between
+                                      before after last_24h last_7d last_30d today true false has_key; "(Empty)" = empty)
+       sort=col:asc|desc             q=text (the quick search)        unr=1 (only unreachable devices)
+       open=col                      opens that column's header menu (data, b) or the Filter editor on it (a);
+                                     open=filter opens the editor on its first column
+       tick=v1|v2                    with open: values ticked in the open checklist, not yet applied
+       vs=text                       with open: the "Search values" field
+       row=N                         selects the Nth visible row        reveal=1 shows every header button
+       notes=1                       opens the notes */
+  var v0 = QP.get('view');
+  setView(TABLES[v0] ? v0 : 'data');
+  if (VIEW !== 'data') lastDevices = VIEW;
+  $('#viewSeg').addEventListener('click', function () { if (VIEW !== 'data') lastDevices = VIEW; });
+  function vals(s) { return (s || '').split('|').map(function (x) { return x === '(Empty)' ? '' : x; }); }
+  (QP.get('f') || '').split(';').forEach(function (part) {
+    var a = part.split('~'); if (a.length < 2 || !T.col[a[0]] || OP_ARITY[a[1]] === undefined) return;
+    var vs = vals(a[2]);
+    if (a[1] === 'any' || a[1] === 'none') T.filters.push({ col: a[0], op: a[1], values: sortKeys(T.col[a[0]], vs), set: toSet(vs), value: '', value2: '' });
+    else T.filters.push({ col: a[0], op: a[1], value: vs[0] || '', value2: vs[1] || '' });
+  });
+  var s0 = (QP.get('sort') || '').split(':');
+  if (T.col[s0[0]] && T.cols.indexOf(T.col[s0[0]]) !== -1) T.sort = { key: s0[0], dir: s0[1] === 'desc' ? -1 : 1 };
+  if (QP.get('q')) { T.search = QP.get('q'); $('#q').value = T.search; }
+  if (QP.get('unr') && T.kind === 'devices') T.onlyUnr = true;
+  refresh();
+  var row0 = parseInt(QP.get('row'), 10);
+  if (row0 && T.view[row0 - 1]) { T.sel = T.view[row0 - 1].id; renderBody(); }
+  if (QP.get('notes')) setNotes(true);
+  var open0 = QP.get('open');
+  if (open0) {
+    var pre = { tick: QP.get('tick') ? vals(QP.get('tick')) : null, vs: QP.get('vs') || '' };
+    var hasHeader = T.menus && T.cols.some(function (c) { return c.key === open0; });
+    if (hasHeader) openHeaderMenu(open0, pre);
+    else { var fb = $('#filterBtn'); openEditor(fb.getBoundingClientRect(), fb, { col: T.col[open0] ? open0 : undefined, tick: pre.tick, vs: pre.vs }); }
+  }
+})();
+</script>
+</body>
+</html>
