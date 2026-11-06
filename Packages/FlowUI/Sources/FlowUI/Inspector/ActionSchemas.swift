@@ -281,20 +281,12 @@ public enum ActionSchemas {
         guard action.type == .deviceAction,
               action.config["mode"]?.stringValue == DeviceActionConfig.Mode.get.rawValue
         else { return nil }
-        return isListForm(action.config) ? getListNote : getSingleNote
+        return DeviceActionConfig.isListForm(action.config) ? getListNote : getSingleNote
     }
 
     static let getSingleNote = "If the device does not answer within 5 seconds, this step fails."
     static let getListNote = "A device that does not answer within 5 seconds gets an empty value and an error; "
         + "the step still succeeds."
-
-    /// `DeviceActionConfig`'s list form: `device_ids[]` of any length, or `device_id: "any"`.
-    static func isListForm(_ config: [String: JSONValue]) -> Bool {
-        if let list = config["device_ids"], !list.isNull {
-            return true
-        }
-        return config["device_id"]?.stringValue == DeviceActionConfig.anyDevice
-    }
 
     static let condition: [FieldSchema] = [
         FieldSchema(
