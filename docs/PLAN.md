@@ -857,8 +857,11 @@ the running Catalyst app yet.
   the Data table's Filter button, editor and "Where" chips, one shared implementation (`Controls/TableFilter/`) that
   the Data table now uses too; section tables match in memory with the SQL rules (`TableFilterMatcher`, a parity
   test runs the same filters through FlowStore). OWED: the on-app check (popover placement under each header, the
-  chip row, ⎋ / ↩ in the editor, VoiceOver on chips). OPEN OWNER DECISION: whether the Devices Room, Type and
-  Capability popups should go now that Filter covers them. Left as is: the Data table's editor still applies a value
+  chip row, ⎋ / ↩ in the editor, VoiceOver on chips). Owner decision on the Devices Room, Type and Capability
+  popups: RESOLVED 2026-11-06: removed (D-104, `p1/devices-bar`); a Capability filter naming one capability leads
+  the Controls / Readings cells, and no filter changes the sort. Only the app can confirm: the bar without the
+  menus at the narrow width, the lead visible in the cells after adding "Capability is Brightness", and that adding
+  it leaves the sort chevron where it was. Left as is: the Data table's editor still applies a value
   it cannot read and shows FlowStore's error banner (section tables refuse it in the editor); turning that on for
   Data too is a one-argument change (`refusesInvalidValues`).
 

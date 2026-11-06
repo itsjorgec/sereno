@@ -555,8 +555,9 @@ the column cannot read is refused in the editor with FlowStore's message ("“ab
 A cell that lists several items matches when any item does ("Capability contains Humidity"), and "is not" / "is
 empty" when none does. Filterable columns, titled as the headers read:
 - Devices: Name, Room ("Unassigned" for none), Type, Capability (each capability's name), Controls and Readings (each
-  reading as written, "Brightness 75%"), all text; Reachable (boolean); Last seen (date). The Room, Type and
-  Capability popups and the unreachable chip stay and are independent of the chips.
+  reading as written, "Brightness 75%"), all text; Reachable (boolean); Last seen (date). Room, Type and
+  Capability are filtered here only (D-104: their menus are gone); the unreachable chip stays and is independent of
+  the chips. A Capability filter that names exactly one capability leads the Controls / Readings cells (below).
 - Credentials: Name, Kind (by its label), Created, Last used (never used is empty), Referenced by (number). No column
   or search ever sees a secret (ADR 0019).
 - Data overview: Name (as shown), Rows, Size (number, in bytes; the value field says so), Last write, Retention
@@ -577,8 +578,8 @@ matches" state, naming the search, the filters or both.
 - **Flows list:** search field (⌘F when the sidebar has focus), sort menu (name · updated · last run; default name),
   "+" (⌘N). Row: status dot (last run: ok / error / running / never), name (dimmed when disabled), relative time
   or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6.
-- **Devices view (§11.9; D-80 to D-86, mockup 05).** A readings table that opens a device as a full page.
-  - *Header* (D-78): title "Devices", search, Filter (D-103), Room, Type and Capability popups at natural width, then
+- **Devices view (§11.9; D-80 to D-86, D-104, mockup 05).** A readings table that opens a device as a full page.
+  - *Header* (D-78, D-104): title "Devices", search, Filter (D-103) with its "Where" chips under the bar, then
     the "N unreachable" chip (a `danger` toggle that filters to the unreachable devices; shown only while N is above
     zero), the count and the primary "Add device" button. Devices are never added here: pairing happens in Apple Home
     (PRD §3 C3) and new accessories appear automatically when HomeKit syncs. "Add device" opens a short sheet that
@@ -599,10 +600,14 @@ matches" state, naming the search, the filters or both.
     close the table under a group "Other accessories (N)", collapsed by default. Search and filters include it and
     open it on a match. Whether the user opened or closed it is remembered across launches
     (`ui.devices.otherAccessoriesExpanded`, D-100).
-  - *Capability filter.* After Type: the standard capabilities present in the Home, then "Other characteristics".
-    While it is set, that capability's reading leads its cell and the table sorts by its value.
-  - *Narrow rule.* Below 1100 pt of table width the Type column leaves and the unreachable chip shortens to the glyph
-    and N; the same width tightens the device page (below).
+  - *Leading capability* (D-104, replaces the Capability menu of D-86). While the Filter chips include a Capability
+    filter that names exactly one capability of the table (operator "is", or "contains" matching exactly one
+    capability name), that capability's reading leads its Controls or Readings cell, and when the user sorts that
+    column it orders by that capability's value. Zero or several named capabilities, or "is not", lead nothing. A
+    filter never changes the sort column or direction; only a header click does (D-102).
+  - *Narrow rule.* Below 1100 pt of table width the Type column leaves (the glyph before the name stays, and Type
+    stays filterable through Filter) and the unreachable chip shortens to the glyph and N; the same width tightens
+    the device page (below).
 - **Device page (D-85, mockup 05 "Chosen design").** A device opened from the table takes over the Devices section
   in place of the table, not beside it; there is no sliding panel.
   - *Header:* the breadcrumb "Devices › name" (the first crumb returns to the table; tooltip "Back to the table
