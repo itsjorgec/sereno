@@ -1,5 +1,6 @@
 import DeviceKit
 import FlowEngine
+import FlowStore
 @testable import FlowUI
 import Foundation
 import Testing
@@ -70,14 +71,55 @@ struct DeviceReadingsTests {
         #expect(!DeviceReadings.hasNoStandardCapability(DeviceFixtures.lamp))
     }
 
-    @Test func aFilteredCapabilityLeadsItsCell() {
+    @Test func aLeadingCapabilityLeadsItsCell() {
         let sensor = device([.temperature, .humidity, .battery, .custom("x")], names: ["custom(x)": "Volume"])
-        let lead = DeviceReadings.readings(of: sensor, lead: .capability(.battery))
+        let lead = DeviceReadings.readings(of: sensor, lead: .battery)
         #expect(lead.readings.map(\.capability) == [.battery, .temperature, .humidity, .custom("x")])
-        let other = DeviceReadings.readings(of: sensor, lead: .other)
+        let other = DeviceReadings.readings(of: sensor, lead: .custom("x"))
         #expect(other.readings.first?.capability == .custom("x"))
-        let absent = DeviceReadings.readings(of: sensor, lead: .capability(.co2))
+        let absent = DeviceReadings.readings(of: sensor, lead: .co2)
         #expect(absent.readings.map(\.capability) == [.temperature, .humidity, .battery, .custom("x")])
+        let control = DeviceReadings.controls(of: DeviceFixtures.lamp, lead: .colorTemperature)
+        #expect(control.readings.map(\.capability) == [.colorTemperature, .onOff, .brightness])
+    }
+
+    // MARK: Lead (D-104)
+
+    private func lead(_ filters: [RowFilter], in devices: [Device] = DeviceFixtures.all) -> Capability? {
+        DeviceReadings.lead(for: filters, in: devices)
+    }
+
+    private func capability(_ op: RowFilter.Operator, _ value: String) -> RowFilter {
+        RowFilter(column: "capability", op: op, value: value)
+    }
+
+    @Test("a Capability filter naming one capability leads it")
+    func oneMatchLeads() {
+        #expect(lead([capability(.equals, "Battery")]) == .battery)
+        #expect(lead([capability(.contains, "bright")]) == .brightness, "contains folds case, as the filter does")
+        #expect(lead([capability(.equals, "Battery"), capability(.notEquals, "Brightness")]) == .battery)
+        var climate = DeviceFixtures.climate
+        climate.capabilityNames = ["custom(vendor.x)": "Air Pressure"]
+        #expect(lead([capability(.equals, "Air Pressure")], in: [climate]) == .custom("vendor.x"))
+    }
+
+    @Test("zero or several named capabilities lead nothing")
+    func zeroOrSeveralLeadNothing() {
+        #expect(lead([]) == nil)
+        #expect(lead([capability(.equals, "CO₂")]) == nil, "not in the table")
+        #expect(lead([capability(.equals, "battery")]) == nil, "is compares exactly, as the filter does")
+        #expect(lead([capability(.contains, "temp")]) == nil, "Temperature and Color temperature")
+        #expect(lead([capability(.contains, "")]) == nil, "an empty contains names every capability")
+        #expect(lead([capability(.equals, "Battery"), capability(.equals, "Brightness")]) == nil)
+    }
+
+    @Test("only is and contains name a capability; other columns never lead")
+    func otherOperatorsLeadNothing() {
+        #expect(lead([capability(.notEquals, "Battery")]) == nil)
+        #expect(lead([capability(.startsWith, "Batt")]) == nil)
+        #expect(lead([capability(.isNotEmpty, "")]) == nil)
+        #expect(lead([RowFilter(column: "readings", op: .contains, value: "Battery")]) == nil)
+        #expect(lead([RowFilter(column: "name", op: .equals, value: "Battery")]) == nil)
     }
 }
 

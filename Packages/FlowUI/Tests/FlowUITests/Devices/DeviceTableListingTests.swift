@@ -1,5 +1,6 @@
 import DeviceKit
 import FlowEngine
+import FlowStore
 @testable import FlowUI
 import Foundation
 import Testing
@@ -29,16 +30,16 @@ struct DeviceTableListingTests {
         #expect(draft.action().name == "Bedroom Climate · Air Pressure")
     }
 
-    @Test func roomAndTypeFiltersCombine() {
-        #expect(DeviceTableListing.filter(all, room: "Bedroom").count == 1)
-        #expect(DeviceTableListing.filter(all, room: DeviceTableListing.noRoom).map(\.name) == ["Front Door"])
-        #expect(DeviceTableListing.filter(all, type: .sensor).count == 2)
-        #expect(DeviceTableListing.filter(all, room: "Bedroom", type: .light).isEmpty)
-    }
-
-    @Test func roomsAndTypesAreDistinctAndSorted() {
-        #expect(DeviceTableListing.rooms(in: all) == ["Bedroom", "Hallway", "Living Room", "Unassigned"])
-        #expect(DeviceTableListing.types(in: all) == [.light, .lock, .sensor])
+    /// What the removed Room and Type menus did, as Filter chips (D-104).
+    @Test func roomAndTypeChipsCombine() {
+        let bedroom = RowFilter(column: "room", op: .equals, value: "Bedroom")
+        let sensors = RowFilter(column: "type", op: .equals, value: DeviceLabels.typeName(.sensor))
+        let lights = RowFilter(column: "type", op: .equals, value: DeviceLabels.typeName(.light))
+        let noRoom = RowFilter(column: "room", op: .equals, value: DeviceTableListing.noRoom)
+        #expect(DeviceTableListing.filter(all, filters: [bedroom]).count == 1)
+        #expect(DeviceTableListing.filter(all, filters: [noRoom]).map(\.name) == ["Front Door"])
+        #expect(DeviceTableListing.filter(all, filters: [sensors]).count == 2)
+        #expect(DeviceTableListing.filter(all, filters: [bedroom, lights]).isEmpty)
     }
 
     @Test(arguments: [
@@ -63,7 +64,8 @@ struct DeviceTableListingTests {
     @Test func unreachableCountAndFilter() {
         #expect(DeviceTableListing.unreachableCount(in: all) == 1)
         #expect(DeviceTableListing.filter(all, unreachableOnly: true).map(\.name) == ["Bedroom Climate"])
-        #expect(DeviceTableListing.filter(all, room: "Hallway", unreachableOnly: true).isEmpty)
+        let hallway = RowFilter(column: "room", op: .equals, value: "Hallway")
+        #expect(DeviceTableListing.filter(all, unreachableOnly: true, filters: [hallway]).isEmpty)
         #expect(DeviceTableListing.visible(all, query: DeviceQuery(unreachableOnly: true)).count == 1)
     }
 
@@ -94,25 +96,17 @@ struct DeviceTableListingTests {
         #expect(split.other.map(\.name) == ["Aqara Hub"])
     }
 
-    @Test func capabilityChoicesAreStandardInOrderThenOther() {
-        let choices = DeviceTableListing.capabilities(in: all)
-        #expect(choices == [
-            .capability(.onOff), .capability(.brightness), .capability(.colorTemperature),
-            .capability(.temperature), .capability(.humidity), .capability(.motion), .capability(.lock),
-            .capability(.battery), .other,
-        ])
-        #expect(DeviceTableListing.title(of: .other) == "Other characteristics")
-        #expect(DeviceTableListing.title(of: .capability(.co2)) == "CO₂")
-        #expect(DeviceTableListing.capabilities(in: [DeviceFixtures.lamp]).last == .capability(.colorTemperature))
+    /// What the removed Capability menu did, as a Filter chip (D-104).
+    @Test func capabilityChipKeepsDevicesThatHaveIt() {
+        func named(_ value: String) -> [String] {
+            DeviceTableListing.filter(all, filters: [RowFilter(column: "capability", op: .equals, value: value)])
+                .map(\.name)
+        }
+        #expect(named("Battery") == ["Hall Motion"])
+        #expect(named("CO₂").isEmpty)
     }
 
-    @Test func capabilityFilterKeepsDevicesThatHaveIt() {
-        #expect(DeviceTableListing.filter(all, capability: .capability(.battery)).map(\.name) == ["Hall Motion"])
-        #expect(DeviceTableListing.filter(all, capability: .other).map(\.name) == ["Bedroom Climate"])
-        #expect(DeviceTableListing.filter(all, capability: .capability(.co2)).isEmpty)
-    }
-
-    @Test func aFilteredCapabilitySortsItsColumnByValue() {
+    @Test func aLeadingCapabilitySortsItsColumnByValue() {
         func sensor(_ n: Int, _ name: String, battery: JSONValue?) -> Device {
             Device(
                 id: DeviceFixtures.id(n), backend: "homekit", name: name, room: nil, type: .sensor,
@@ -128,7 +122,8 @@ struct DeviceTableListingTests {
             sensor(3, "C", battery: 28),
             sensor(4, "D", battery: nil),
         ]
-        let query = DeviceQuery(capability: .capability(.battery), sortColumn: .readings)
+        let battery = RowFilter(column: "capability", op: .equals, value: "Battery")
+        let query = DeviceQuery(filters: [battery], sortColumn: .readings)
         #expect(DeviceTableListing.visible(devices, query: query).map(\.name) == ["B", "C", "A", "D"])
         var descending = query
         descending.ascending = false
@@ -150,12 +145,12 @@ struct DeviceTableListingTests {
         #expect(Value(.null, text: "—") == .missing)
     }
 
-    @Test func aFilterBelongsToTheColumnThatHoldsIt() {
-        #expect(DeviceReadingSort.column(for: .capability(.brightness)) == .controls)
-        #expect(DeviceReadingSort.column(for: .capability(.battery)) == .readings)
-        #expect(DeviceReadingSort.column(for: .other) == .readings)
-        // A filter in the other column leaves this one sorting by its lead.
-        let key = DeviceReadingSort.key(DeviceFixtures.lamp, column: .controls, filter: .capability(.battery))
+    @Test func aLeadBelongsToTheColumnThatHoldsIt() {
+        #expect(DeviceReadingSort.holds(.controls, .brightness))
+        #expect(DeviceReadingSort.holds(.readings, .battery))
+        #expect(DeviceReadingSort.holds(.readings, .custom("vendor.x")))
+        // A lead in the other column leaves this one sorting by its own leading reading.
+        let key = DeviceReadingSort.key(DeviceFixtures.lamp, column: .controls, lead: .battery)
         #expect(key.rank == 0 && key.value == .number(1))
     }
 

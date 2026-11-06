@@ -1,6 +1,6 @@
 // SectionTableFilterTests — D-103 in each section table: the columns the Filter editor offers, each row's value as
 // the table shows it, and the filters as one more input of the pure listings, ANDed with search and (in Devices)
-// with the Room, Type and Capability popups, without touching the sort.
+// with the unreachable chip, without touching the sort.
 
 import DeviceKit
 import FlowEngine
@@ -43,13 +43,13 @@ struct SectionTableFilterTests {
         #expect(DeviceTableListing.filterValue(of: climate, column: "nope") == .none)
     }
 
-    private func names(_ filters: [RowFilter], room: String? = nil, search: String = "") -> [String] {
+    private func names(_ filters: [RowFilter], search: String = "") -> [String] {
         DeviceTableListing.visible(DeviceFixtures.all, query: DeviceQuery(
-            search: search, room: room, filters: filters, now: now
+            search: search, filters: filters, now: now
         )).map(\.name)
     }
 
-    @Test("Capability contains Humidity; Reachable; Last seen; ANDed with the Room popup and the search")
+    @Test("Capability contains Humidity; Reachable; Last seen; ANDed with each other and the search")
     func deviceFilters() {
         let humidity = RowFilter(column: "capability", op: .contains, value: "Humidity")
         #expect(names([humidity]) == ["Bedroom Climate"])
@@ -58,13 +58,14 @@ struct SectionTableFilterTests {
         let seen = RowFilter(column: "lastSeen", op: .before, value: "1970-01-01T00:16:00Z") // 960 s
         #expect(names([seen]) == ["Bedroom Climate"])
         #expect(names([RowFilter(column: "room", op: .equals, value: "Unassigned")]) == ["Front Door"])
-        #expect(names([RowFilter(column: "name", op: .contains, value: "o")], room: "Hallway") == ["Hall Motion"])
-        #expect(names([humidity], room: "Hallway").isEmpty, "the Room popup and the chip both apply")
+        let hallway = RowFilter(column: "room", op: .equals, value: "Hallway")
+        #expect(names([RowFilter(column: "name", op: .contains, value: "o"), hallway]) == ["Hall Motion"])
+        #expect(names([humidity, hallway]).isEmpty, "every chip applies")
         #expect(names([humidity], search: "lamp").isEmpty)
         #expect(names([RowFilter(column: "controls", op: .contains, value: "Brightness")]) == ["Living Room Lamp"])
     }
 
-    @Test("the model's chips narrow the count, keep the sort, and leave the popups alone")
+    @Test("the model's chips narrow the count and keep the sort")
     func devicesModel() async {
         let hub = DeviceHub()
         await hub.register(SimulatedBackend(id: "homekit", devices: DeviceFixtures.all))
@@ -80,7 +81,6 @@ struct SectionTableFilterTests {
         model.toggleSort(.name)
         model.tableFilters = [RowFilter(column: "reachable", op: .isTrue)]
         #expect(model.isNarrowed)
-        #expect(model.roomFilter == nil && model.typeFilter == nil && model.capabilityFilter == nil)
         #expect(model.visibleDevices.map(\.name) == ["Living Room Lamp", "Hall Motion", "Front Door"])
         #expect(model.sortColumn == .name && !model.sortAscending)
         model.tableFilters = []

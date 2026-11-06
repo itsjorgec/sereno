@@ -1,6 +1,7 @@
 import DeviceKit
 import FlowEngine
 import FlowServices
+import FlowStore
 @testable import FlowUI
 import Foundation
 import SimulatedBackend
@@ -36,9 +37,9 @@ struct DevicesModelTests {
         model.searchText = "motion"
         #expect(model.visibleDevices.map(\.name) == ["Hall Motion"])
         model.searchText = ""
-        model.roomFilter = "Bedroom"
+        model.tableFilters = [RowFilter(column: "room", op: .equals, value: "Bedroom")]
         #expect(model.visibleDevices.count == 1)
-        model.roomFilter = nil
+        model.tableFilters = []
         model.toggleSort(.name)
         #expect(model.sortAscending == false)
         #expect(model.visibleDevices.first?.name == "Living Room Lamp")
@@ -93,27 +94,27 @@ struct DevicesModelTests {
         model.otherAccessoriesExpanded = false
         model.searchText = ""
         #expect(!model.otherAccessoriesExpanded)
-        model.roomFilter = "Living Room"
+        model.tableFilters = [RowFilter(column: "room", op: .equals, value: "Living Room")]
         #expect(model.otherAccessoriesExpanded)
     }
 
-    @Test func capabilityFilterNarrowsAndSortsItsColumn() async {
+    /// D-104: a Capability filter narrows and leads the cells, and never changes the sort.
+    @Test func capabilityFilterNarrowsAndLeadsWithoutSorting() async {
         let model = await model(backend: SimulatedBackend(
             id: "homekit",
             devices: DeviceFixtures.all + [DeviceFixtures.hub]
         ))
-        #expect(model.capabilityChoices.last == .other)
-        model.capabilityFilter = .capability(.brightness)
-        #expect(model.sortColumn == .controls && model.sortAscending)
+        model.toggleSort(.room)
+        model.tableFilters = [RowFilter(column: "capability", op: .equals, value: "Brightness")]
+        #expect(model.sortColumn == .room && model.sortAscending, "a filter never changes the sort")
         #expect(model.visibleDevices.map(\.name) == ["Living Room Lamp"])
         #expect(model.isNarrowed)
-        model.capabilityFilter = .other
-        #expect(model.sortColumn == .readings)
-        // The hub has other characteristics, so the group opens on the match.
-        #expect(model.otherAccessoriesExpanded)
-        #expect(Set(model.visibleDevices.map(\.name)) == ["Bedroom Climate", "Aqara Hub"])
-        model.capabilityFilter = nil
-        #expect(model.sortColumn == .readings)
+        #expect(model.leadCapability == .brightness)
+        model.tableFilters = [RowFilter(column: "capability", op: .notEquals, value: "Brightness")]
+        #expect(model.leadCapability == nil)
+        #expect(model.sortColumn == .room)
+        model.tableFilters = []
+        #expect(model.leadCapability == nil)
         #expect(model.visibleDevices.count == 5)
     }
 

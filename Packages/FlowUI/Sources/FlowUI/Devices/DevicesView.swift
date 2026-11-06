@@ -1,9 +1,9 @@
 // DevicesView — the Devices section (DESIGN §10, §11.9, D-36): toolbar (search, Filter with its "Where" chips
-// (D-103), Room, Type and Capability (D-86) popups, the "N unreachable" chip of D-82, Add device…) and the table, or
-// one device's page in their place (D-85; `DevicesModel.openedID` routes it), and the two sheets as overlays. While a
-// page is open the table stays in the hierarchy, hidden and inert, so it comes back with its scroll position. The
-// model is `AppModel.devicesModel`, kept for the window's life, so the table, its filters and the page survive a
-// section switch and Back / Forward (D-101).
+// (D-103; Room, Type and Capability filter there, D-104), the "N unreachable" chip of D-82, the count, Add device…)
+// and the table, or one device's page in their place (D-85; `DevicesModel.openedID` routes it), and the two sheets as
+// overlays. While a page is open the table stays in the hierarchy, hidden and inert, so it comes back with its scroll
+// position. The model is `AppModel.devicesModel`, kept for the window's life, so the table, its filters and the page
+// survive a section switch and Back / Forward (D-101).
 
 import DeviceKit
 import SwiftUI
@@ -82,28 +82,6 @@ public struct DevicesView: View {
             addNoun: "device", addHelp: "Add a device", onAdd: { devices.showsAddDevice = true },
             filters: {
                 tableFilters.button
-                PopupButton(
-                    selection: $devices.roomFilter,
-                    items: devices.rooms.map { PopupItem($0, title: $0) },
-                    placeholder: "All rooms",
-                    actions: devices.roomFilter == nil ? [] : [PopupAction("All rooms") { devices.roomFilter = nil }],
-                    accessibilityLabel: "Room"
-                )
-                PopupButton(
-                    selection: $devices.typeFilter,
-                    items: devices.types.map { PopupItem($0, title: DeviceLabels.typeName($0)) },
-                    placeholder: "All types",
-                    actions: devices.typeFilter == nil ? [] : [PopupAction("All types") { devices.typeFilter = nil }],
-                    accessibilityLabel: "Type"
-                )
-                PopupButton(
-                    selection: $devices.capabilityFilter,
-                    items: devices.capabilityChoices.map { PopupItem($0, title: DeviceTableListing.title(of: $0)) },
-                    placeholder: "All capabilities",
-                    actions: devices.capabilityFilter == nil ? []
-                        : [PopupAction("All capabilities") { devices.capabilityFilter = nil }],
-                    accessibilityLabel: "Capability"
-                )
             },
             secondary: {
                 if devices.unreachableCount > 0 {
@@ -116,7 +94,7 @@ public struct DevicesView: View {
         )
     }
 
-    /// The Filter button and the "Where" chips (D-103), beside and independent of the popups.
+    /// The Filter button and the "Where" chips (D-103, D-104).
     private var tableFilters: SectionTableFilters {
         SectionTableFilters(
             columns: DeviceTableListing.filterColumns, filters: $devices.tableFilters,
