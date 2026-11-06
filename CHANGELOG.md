@@ -15,6 +15,9 @@ once it has a first release.
 - Credentials is drawn by `SectionGrid`, the app's own section table (D-106), in the same look and with the same
   sort, row menu, double-click / ↩ to edit, usage popover and empty states; columns resize from a header's edge
   (double-click resets). Devices, the Data overview and the Dashboards list follow in wave 2.
+- The Data overview and the Dashboards list are drawn by `SectionGrid` (D-106) with the same columns, sort, row
+  menus, filters and empty states; one click on a row opens it (↩ the selected one); dragged widths and the
+  selection are kept for the window.
 - The confirming button of every delete confirmation is red (D-105): Data (table, rows) and Dashboards (dashboard)
   sheets join Credentials; `DangerButtonStyle` moves to `Controls/Buttons.swift`.
 - Every section table filters like an open Data table (D-103): Devices, Credentials, the Data overview and the
