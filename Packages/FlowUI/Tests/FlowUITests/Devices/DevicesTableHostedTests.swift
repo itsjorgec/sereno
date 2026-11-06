@@ -60,19 +60,9 @@
         /// (bounded at about 2 s), so a loaded machine running other suites beside this one does not split one
         /// update across two measurements.
         func settle() async {
-            var quiet = 0
-            for pass in 0 ..< 100 {
-                let before = SectionGridProbe.grids + SectionGridProbe.headerCells + SectionGridProbe.rows
+            await HostedSettle.wait(host: host, window: window) {
+                SectionGridProbe.grids + SectionGridProbe.headerCells + SectionGridProbe.rows
                     + DevicesTableProbe.lastSeenCells
-                try? await Task.sleep(for: .milliseconds(20))
-                host.layoutSubtreeIfNeeded()
-                window.displayIfNeeded()
-                let after = SectionGridProbe.grids + SectionGridProbe.headerCells + SectionGridProbe.rows
-                    + DevicesTableProbe.lastSeenCells
-                quiet = after == before ? quiet + 1 : 0
-                if pass >= 3, quiet >= 3 {
-                    return
-                }
             }
         }
 

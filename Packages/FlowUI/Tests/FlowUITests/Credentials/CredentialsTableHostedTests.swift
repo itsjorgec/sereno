@@ -34,13 +34,9 @@
                 host.frame = CGRect(origin: .zero, size: size)
             }
 
-            /// Suspends rather than spinning the run loop (as `SectionGridHarness.settle`).
+            /// Waits until the probe counters settle (`HostedSettle`).
             func settle() async {
-                for _ in 0 ..< 4 {
-                    try? await Task.sleep(for: .milliseconds(20))
-                    host.layoutSubtreeIfNeeded()
-                    window.displayIfNeeded()
-                }
+                await HostedSettle.wait(host: host, window: window)
             }
 
             func count(_ action: () -> Void) async -> Int {
