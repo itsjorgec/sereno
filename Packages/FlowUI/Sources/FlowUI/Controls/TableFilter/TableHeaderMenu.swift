@@ -295,7 +295,8 @@ struct TableValueChecklist: View {
     var highlight: TableHeaderMenuItem?
     let listHeight: CGFloat
     var focusesSearch = true
-    let onTerm: (String) -> Void
+    /// Main-actor closures: a `Binding` setter must be sendable on Catalyst.
+    let onTerm: @MainActor (String) -> Void
     let onToggle: (String?) -> Void
     let onToggleAll: () -> Void
     var onMove: ((Int) -> Void)?
