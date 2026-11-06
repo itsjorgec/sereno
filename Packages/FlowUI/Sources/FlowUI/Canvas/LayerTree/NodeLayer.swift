@@ -2,6 +2,7 @@
 // (ADR 0015 option A), plus its states, run styling and level-of-detail.
 
 #if canImport(UIKit)
+    import CoreText
     import FlowEngine
     import UIKit
 
@@ -229,8 +230,8 @@
             if old?.name != new.name {
                 nameText.string = new.name
             }
-            if old?.subtitle != new.subtitle {
-                subtitleText.string = new.subtitle
+            if old?.subtitleLine != new.subtitleLine {
+                applySubtitle(style: style)
             }
             if old?.footer != new.footer, let footer = new.footer {
                 footerText?.string = footer
@@ -244,6 +245,35 @@
             if old?.enabled != new.enabled {
                 applyEnabled(style: style)
             }
+        }
+
+        /// The subtitle in `textSecondary`, with a leading "Choose a device" / "Missing device" in `warning`
+        /// (D-93). A plain line stays a plain string; only a line with a warning becomes an attributed string,
+        /// which carries its own font and colours (CATextLayer ignores `font` and `foregroundColor` then).
+        @MainActor
+        func applySubtitle(style: LayerTreeStyle) {
+            guard let line = node?.subtitleLine else { return }
+            subtitleText.foregroundColor = style.textSecondary
+            let length = line.warningLength
+            guard length > 0 else {
+                if (subtitleText.string as? String) != line.text {
+                    subtitleText.string = line.text
+                }
+                return
+            }
+            let text = NSMutableAttributedString(
+                string: line.text,
+                attributes: [
+                    NSAttributedString.Key(kCTFontAttributeName as String): NodeFonts.subtitle,
+                    NSAttributedString.Key(kCTForegroundColorAttributeName as String): style.textSecondary,
+                ]
+            )
+            text.addAttribute(
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String),
+                value: style.warning,
+                range: NSRange(location: 0, length: length)
+            )
+            subtitleText.string = text
         }
 
         /// Moves the card (and its ports with it) to `frame.origin`.
@@ -273,7 +303,7 @@
             stripe.fillColor = style.category(node.category)
             icon.contents = NodeIconTiles.tile(for: node.type, style: style)
             nameText.foregroundColor = style.textPrimary
-            subtitleText.foregroundColor = style.textSecondary
+            applySubtitle(style: style)
             footerText?.foregroundColor = node.errorMessage == nil ? style.textSecondary : style.danger
             footerDivider?.backgroundColor = style.border
             durationLabel?.foregroundColor = style.textSecondary

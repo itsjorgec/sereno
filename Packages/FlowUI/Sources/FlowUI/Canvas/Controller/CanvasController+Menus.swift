@@ -1,5 +1,6 @@
 // CanvasController+Menus — DESIGN §6 context menus (node, edge, canvas, output/input port) via
-// `UIContextMenuInteraction`, the run badge tooltip (DESIGN §9), and VoiceOver custom actions (DESIGN §11).
+// `UIContextMenuInteraction`, the run badge and shortened-subtitle tooltips (DESIGN §9, D-93), and VoiceOver
+// custom actions (DESIGN §11).
 
 #if canImport(UIKit)
     import FlowEngine
@@ -150,24 +151,36 @@
 
         // MARK: Tooltip
 
-        /// Hovering a run badge shows `code: message` (DESIGN §9).
+        /// Hovering a run badge shows `code: message` (DESIGN §9); hovering the rest of a node whose subtitle
+        /// is shortened shows the whole line (D-93). The system tooltip only appears while the pointer rests
+        /// with no button down, so it never takes part in a drag, a click, the context menu or a connection.
         public func toolTipInteraction(
             _: UIToolTipInteraction,
             configurationAt point: CGPoint
         ) -> UIToolTipConfiguration? {
-            guard let runOverlay, case let .node(slug) = renderer.hitTest(point),
-                  let tooltip = CanvasRunStyle.node(slug, in: runOverlay).tooltip,
+            guard nodeDrag == nil, connectionDrag == nil, marquee == nil,
+                  case let .node(slug) = renderer.hitTest(point),
                   let frame = renderer.nodeFrame(slug)
             else { return nil }
             let size = NodeMetrics.badgeSize + 2 * NodeMetrics.pulseSpread
+            let badgeLeft = frame.minX + NodeMetrics.badgeLeft - NodeMetrics.pulseSpread
             let badge = CGRect(
-                x: frame.minX + NodeMetrics.badgeLeft - NodeMetrics.pulseSpread,
+                x: badgeLeft,
                 y: frame.minY + NodeMetrics.badgeTop - NodeMetrics.pulseSpread,
                 width: size,
                 height: size
             ).applying(renderer.viewport.transform)
-            guard badge.contains(point) else { return nil }
-            return UIToolTipConfiguration(toolTip: tooltip, in: badge)
+            if badge.contains(point) {
+                guard let runOverlay, let tooltip = CanvasRunStyle.node(slug, in: runOverlay).tooltip else {
+                    return nil
+                }
+                return UIToolTipConfiguration(toolTip: tooltip, in: badge)
+            }
+            // The card left of the badge column, so moving onto the badge asks again.
+            let card = CGRect(x: frame.minX, y: frame.minY, width: badgeLeft - frame.minX, height: frame.height)
+                .applying(renderer.viewport.transform)
+            guard card.contains(point), let line = renderer.currentNode(slug)?.subtitleLine.toolTip else { return nil }
+            return UIToolTipConfiguration(toolTip: line, in: card)
         }
 
         // MARK: Accessibility

@@ -91,7 +91,8 @@
         static let tileRadius: CGFloat = 6
         static let glyphPointSize: CGFloat = 13
         static let nameSize: CGFloat = 13
-        static let subtitleSize: CGFloat = 11
+        /// The size `CanvasSubtitles` measures with (D-93), so the measured line and the drawn line agree.
+        static let subtitleSize: CGFloat = CanvasSubtitles.fontSize
         static let portLabelSize: CGFloat = 10
         static let nameLineHeight: CGFloat = 16
         static let subtitleLineHeight: CGFloat = 14

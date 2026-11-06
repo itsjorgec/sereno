@@ -36,6 +36,9 @@ once it has a first release.
 - The Device Event trigger's "Fires when" offers only the conditions that fit the capability, in its words (Motion
   / Clear, It becomes Secured, rises above, Single press …), with Threshold or Range in the unit and one sentence
   saying when the Flow starts; a saved condition that does not fit stays as saved and is marked (D-92).
+- Device node text fits the node by measured width: the device name shortens in the middle so the capability and
+  value stay whole, hovering a shortened node shows the full line, "Choose a device" / "Missing device" are drawn in
+  the warning colour, and VoiceOver reads the full line with the warning in words (D-93).
 
 ### Added — 2026-11-05
 

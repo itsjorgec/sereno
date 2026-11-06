@@ -6,25 +6,45 @@
 // Devices section formats it ("Dining Lights · Brightness → 40%"). A raw device identifier is never shown.
 // Flow slugs are still shown as stored (the inspector resolves names).
 
+import CoreGraphics
+import CoreText
 import DeviceKit
 import FlowEngine
 import FlowFormat
 import Foundation
+import Synchronization
 
 /// Per-type one-line summaries of an action's config (DESIGN §3: "derived from config per type; not
 /// user-editable"). Missing fields are skipped rather than printed as "undefined", and a config that yields
 /// nothing falls back to the type label. `devices` resolves device ids to names (D-93); without it, device
 /// nodes show the capability part only.
 public enum CanvasSubtitles {
-    // swiftlint:disable:next cyclomatic_complexity
+    /// The node's second line as drawn, its full form and its warning (D-93). `measure` decides how much of a
+    /// device name fits the line; the default measures the subtitle font at the node's subtitle width.
+    public static func subtitle(
+        for action: Action,
+        devices: CanvasDeviceNames = .notLoaded,
+        measure: CanvasTextMeasure = .subtitle
+    ) -> CanvasSubtitle {
+        switch action.type {
+        case .deviceEvent: line(deviceEvent(action.config, devices), label: action.type.label, measure: measure)
+        case .deviceAction: line(deviceAction(action.config, devices), label: action.type.label, measure: measure)
+        default: plain(summaryText(for: action), measure: measure)
+        }
+    }
+
+    /// The line as drawn (`subtitle(for:devices:measure:).text`).
     public static func summary(for action: Action, devices: CanvasDeviceNames = .notLoaded) -> String {
+        subtitle(for: action, devices: devices).text
+    }
+
+    private static func summaryText(for action: Action) -> String {
         let config = action.config
         let text = switch action.type {
-        case .deviceEvent: deviceEvent(config, devices)
+        case .deviceEvent, .deviceAction: ""
         case .schedule: schedule(config)
         case .webhook: webhook(config)
         case .httpRequest: httpRequest(config)
-        case .deviceAction: deviceAction(config, devices)
         case .condition: condition(config)
         case .transform: transform(config)
         case .delay: delay(config)
@@ -32,8 +52,7 @@ public enum CanvasSubtitles {
         case .notify: notify(config)
         case .sendToFlow: sendToFlow(config)
         }
-        let trimmed = text.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? action.type.label : trimmed
+        return trimmed(text, label: action.type.label)
     }
 
     /// The footer line (DESIGN §3, §9; D-06): the run's error message first, then the note, then
@@ -60,18 +79,20 @@ public enum CanvasSubtitles {
     public static let chooseDevice = UnmappedRef.summary
     public static let missingDevice = "Missing device"
 
-    /// About how many characters fit the subtitle line (206 pt of 11 pt text, DESIGN §3). Past it the device
-    /// name is shortened in the middle so the capability and value stay whole (D-93); the layer still cuts
-    /// at the end whatever is left over (a long template).
-    static let lineBudget = 40
-    /// The device name never shortens below this many characters.
-    static let minimumNameLength = 12
+    /// The subtitle line's size (DESIGN §2.1 `size.xs`, §3): 11 pt text in the 218 pt between the icon tile's
+    /// gap and the right padding of a 280 pt node (`NodeLayer.subtitleFrame` without a run duration).
+    public static let fontSize: CGFloat = 11
+    public static let lineWidth: CGFloat = CanvasGeometry.nodeWidth - 12
+        - (CanvasGeometry.nodeStripeWidth + 12 + CanvasGeometry.iconTileSize + 8)
+    /// The device name never shortens below this many characters, the ellipsis included: the mockup's
+    /// `min-width: 3ch` (`mockups/06-flow-device-config.html`, canvas), so the capability and value stay whole.
+    static let minimumNameLength = 3
 
     // MARK: Per type (sample-flow.js `ACTION_TYPES[*].summary`)
 
     /// `<device> · <Capability>[ <condition words> <value>]` (D-93): `changed` is the capability alone ("Any
     /// device · Leak"), the others read as in the trigger form's choices ("Humidity rises above 60%").
-    static func deviceEvent(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> String {
+    static func deviceEvent(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> DeviceLine {
         let device = devicePart(config, devices)
         let capability = string(config["capability"])
         let condition = string(config["condition"]) ?? DeviceEventConfig.Condition.changed.rawValue
@@ -82,7 +103,7 @@ public enum CanvasSubtitles {
             let words = conditionWords(condition, value: value, capability: capability, name: name)
             tail = [name, words].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " ")
         }
-        return line(device, tail)
+        return DeviceLine(device: device, tail: tail)
     }
 
     /// Solar modes: `sunset -15m`; otherwise `<mode> · <expression>`.
@@ -110,7 +131,7 @@ public enum CanvasSubtitles {
     }
 
     /// `<device> · <Capability> → <value>` (D-93): "Dining Lights · Brightness → 40%".
-    static func deviceAction(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> String {
+    static func deviceAction(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> DeviceLine {
         let device = devicePart(config, devices)
         let capability = string(config["capability"])
         var tail = capability.map { capabilityName($0, device.entry) } ?? ""
@@ -121,7 +142,7 @@ public enum CanvasSubtitles {
             // A template is the one part the layer may cut at the end (D-93), so it does not shorten the name.
             cuttable = value.stringValue.map(isTemplate) == true ? text.count : 0
         }
-        return line(device, tail, cuttable: cuttable)
+        return DeviceLine(device: device, tail: tail, cuttable: cuttable)
     }
 
     /// `N rule(s) · <match>`.
@@ -184,6 +205,16 @@ public enum CanvasSubtitles {
         var kind: Kind
         var text: String
         var entry: CanvasDeviceNames.Entry?
+        /// "Choose a device" / "Missing device": the part drawn in `warning` (D-93).
+        var warning: CanvasSubtitle.Warning?
+    }
+
+    /// A device node's parts before they are fitted to the line.
+    struct DeviceLine {
+        var device: DevicePart
+        var tail: String
+        /// The last `cuttable` characters of `tail` (a template) do not count against the line.
+        var cuttable = 0
     }
 
     static func devicePart(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> DevicePart {
@@ -193,7 +224,7 @@ public enum CanvasSubtitles {
             config["device_ids"]?.arrayValue?.compactMap { string($0) } ?? []
         }
         switch ids.count {
-        case 0: return DevicePart(kind: .fixed, text: chooseDevice)
+        case 0: return DevicePart(kind: .fixed, text: chooseDevice, warning: .needsDevice)
         case 1: break
         default: return DevicePart(kind: .fixed, text: "\(ids.count) devices")
         }
@@ -202,7 +233,7 @@ public enum CanvasSubtitles {
             return DevicePart(kind: .fixed, text: AnyDeviceChoice.title)
         }
         if id.hasPrefix(DeviceReference.prefix) {
-            return DevicePart(kind: .fixed, text: chooseDevice)
+            return DevicePart(kind: .fixed, text: chooseDevice, warning: .needsDevice)
         }
         if isTemplate(id) {
             return DevicePart(kind: .fixed, text: id)
@@ -210,23 +241,64 @@ public enum CanvasSubtitles {
         if let entry = devices.entry(id) {
             return DevicePart(kind: .name, text: entry.label, entry: entry)
         }
-        return devices.isLoaded ? DevicePart(kind: .fixed, text: missingDevice) : DevicePart(kind: .hidden, text: "")
+        guard devices.isLoaded else { return DevicePart(kind: .hidden, text: "") }
+        return DevicePart(kind: .fixed, text: missingDevice, warning: .missingDevice)
     }
 
-    /// The device part and the tail joined with " · "; a long device name is shortened in the middle (D-93).
-    /// The last `cuttable` characters of `tail` (a template) do not count against the line.
-    static func line(_ device: DevicePart, _ tail: String, cuttable: Int = 0) -> String {
-        switch device.kind {
-        case .hidden:
-            return tail
-        case .fixed:
-            return join(device.text, tail)
-        case .name:
-            guard !tail.isEmpty else { return device.text }
-            let room = lineBudget - (tail.count - cuttable) - 3
-            let limit = max(minimumNameLength, room)
-            return join(MiddleElision.text(device.text, limit: limit), tail)
+    /// The device part and the tail joined with " · " (D-93). When the line is wider than `measure` allows, a
+    /// device name is shortened in the middle, never below ``minimumNameLength`` characters, so the capability
+    /// and value stay whole; a template at the end does not count, the layer cuts it with an ellipsis instead.
+    static func line(_ parts: DeviceLine, label: String, measure: CanvasTextMeasure) -> CanvasSubtitle {
+        let device = parts.device
+        let full = trimmed(device.kind == .hidden ? parts.tail : join(device.text, parts.tail), label: label)
+        var text = full
+        if device.kind == .name, !parts.tail.isEmpty {
+            let counted = String(parts.tail.dropLast(parts.cuttable))
+            if !measure.fits(join(device.text, counted)) {
+                let room = measure.availableWidth - measure.width(" · " + counted)
+                text = trimmed(join(shortName(device.text, room: room, measure: measure), parts.tail), label: label)
+            }
         }
+        return CanvasSubtitle(
+            text: text, fullText: full, warning: device.warning, isShortened: text != full || !measure.fits(text)
+        )
+    }
+
+    /// A line with nothing to shorten: the layer cuts it at the end when it does not fit.
+    static func plain(_ text: String, measure: CanvasTextMeasure) -> CanvasSubtitle {
+        CanvasSubtitle(text: text, fullText: text, warning: nil, isShortened: !measure.fits(text))
+    }
+
+    /// The longest middle elision of `name` that fits `room` (binary search, each width cached by `measure`).
+    static func shortName(_ name: String, room: CGFloat, measure: CanvasTextMeasure) -> String {
+        guard name.count > minimumNameLength else { return name }
+        var low = minimumNameLength
+        var high = name.count - 1
+        var best = minimumNameLength
+        while low <= high {
+            let mid = (low + high) / 2
+            if measure.width(elide(name, limit: mid)) <= room {
+                best = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return elide(name, limit: best)
+    }
+
+    /// `MiddleElision.text`'s head and tail around "…", without a space against it ("Back…Lock)").
+    static func elide(_ name: String, limit: Int) -> String {
+        guard limit > 0, name.count > limit else { return limit > 0 ? name : "" }
+        let kept = limit - 1
+        let head = name.prefix((kept + 1) / 2).replacing(/\s+$/, with: "")
+        let tail = name.suffix(kept - (kept + 1) / 2).replacing(/^\s+/, with: "")
+        return head + "\u{2026}" + tail
+    }
+
+    private static func trimmed(_ text: String, label: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? label : trimmed
     }
 
     /// The capability's name on the device when known (HomeKit's own name for an Other one, D-71), else its
@@ -315,5 +387,126 @@ public enum CanvasSubtitles {
         }
         let path = components.path
         return path.count > 1 ? host + path : host
+    }
+}
+
+/// A node's second line (D-93): what the layer draws, the whole line for the tooltip, and the warning part.
+/// Equal values draw the same, so `CanvasSceneDiff` restyles a node only when its text or its warning changed.
+public struct CanvasSubtitle: Sendable, Hashable {
+    /// No usable device (D-93, D-94): the line starts with ``text`` in `warning`.
+    public enum Warning: Sendable, Hashable {
+        /// No device chosen, or an import left the device open: "Choose a device".
+        case needsDevice
+        /// The device has left the Home: "Missing device".
+        case missingDevice
+
+        /// The words on the node, always at the start of the line.
+        public var text: String {
+            switch self {
+            case .needsDevice: CanvasSubtitles.chooseDevice
+            case .missingDevice: CanvasSubtitles.missingDevice
+            }
+        }
+
+        /// The warning in words for VoiceOver.
+        public var spoken: String {
+            switch self {
+            case .needsDevice: "Needs a device"
+            case .missingDevice: "Device is no longer in this Home"
+            }
+        }
+    }
+
+    /// The line as drawn: a long device name may be shortened in the middle.
+    public var text: String
+    /// The whole line, never shortened (the tooltip).
+    public var fullText: String
+    public var warning: Warning?
+    /// The drawn line differs from the whole line or does not fit: hovering shows ``fullText``.
+    public var isShortened: Bool
+
+    public init(text: String, fullText: String? = nil, warning: Warning? = nil, isShortened: Bool = false) {
+        self.text = text
+        self.fullText = fullText ?? text
+        self.warning = warning
+        self.isShortened = isShortened
+    }
+
+    /// The hover text: the whole line, only when the node shows less of it.
+    public var toolTip: String? {
+        isShortened ? fullText : nil
+    }
+
+    /// How many UTF-16 units at the start of ``text`` are drawn in `warning` (0 when none).
+    public var warningLength: Int {
+        guard let warning, text.hasPrefix(warning.text) else { return 0 }
+        return warning.text.utf16.count
+    }
+
+    /// The whole line for VoiceOver, with the warning in words instead of the node's two-word form.
+    public var spokenText: String {
+        guard let warning, fullText.hasPrefix(warning.text) else { return fullText }
+        return warning.spoken + fullText.dropFirst(warning.text.count)
+    }
+}
+
+/// Measures node subtitle text (D-93). `.subtitle` measures the system font at ``CanvasSubtitles/fontSize``
+/// with Core Text, the font `NodeLayer` draws with, and caches each string's width, so a scene rebuild measures
+/// only text it has not seen; nothing is measured per frame. Tests inject their own widths.
+public struct CanvasTextMeasure: Sendable {
+    public var availableWidth: CGFloat
+    private let measure: @Sendable (String) -> CGFloat
+
+    public init(availableWidth: CGFloat, width: @escaping @Sendable (String) -> CGFloat) {
+        self.availableWidth = availableWidth
+        measure = width
+    }
+
+    public func width(_ text: String) -> CGFloat {
+        measure(text)
+    }
+
+    public func fits(_ text: String) -> Bool {
+        measure(text) <= availableWidth
+    }
+
+    /// The subtitle font at the node's subtitle width.
+    public static let subtitle = CanvasTextMeasure(availableWidth: CanvasSubtitles.lineWidth) {
+        SubtitleWidths.width(of: $0)
+    }
+}
+
+/// The width cache behind `CanvasTextMeasure.subtitle`: one Core Text line per distinct string, bounded.
+enum SubtitleWidths {
+    private struct State {
+        var font = CTFontCreateUIFontForLanguage(.system, CanvasSubtitles.fontSize, nil)
+        var widths: [String: CGFloat] = [:]
+    }
+
+    /// Past this many strings the cache starts over (a Flow has a few hundred subtitles at most).
+    static let capacity = 4096
+    private static let state = Mutex(State())
+
+    static func width(of text: String) -> CGFloat {
+        state.withLock { state in
+            if let cached = state.widths[text] {
+                return cached
+            }
+            guard let font = state.font else { return 0 }
+            let attributed = NSAttributedString(
+                string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]
+            )
+            let line = CTLineCreateWithAttributedString(attributed)
+            let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up)
+            if state.widths.count >= capacity {
+                state.widths.removeAll(keepingCapacity: true)
+            }
+            state.widths[text] = width
+            return width
+        }
+    }
+
+    static var count: Int {
+        state.withLock { $0.widths.count }
     }
 }

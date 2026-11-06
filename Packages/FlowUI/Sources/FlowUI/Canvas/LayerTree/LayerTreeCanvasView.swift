@@ -58,7 +58,7 @@
     }
 
     /// One node or port for VoiceOver (DESIGN §11): nodes are labelled "<name>, <type>, <status>" with the
-    /// subtitle as value; ports "<port> output of <name>".
+    /// whole subtitle as value (D-93); ports "<port> output of <name>".
     final class CanvasAccessibilityElement: UIAccessibilityElement {
         private weak var renderer: LayerTreeRenderer?
         let slug: Slug
@@ -119,7 +119,9 @@
                     port: nil
                 )
                 element.accessibilityLabel = Self.accessibilityLabel(node)
-                element.accessibilityValue = node.footer.map { "\(node.subtitle). \($0)" } ?? node.subtitle
+                // The whole line with the warning in words, never the shortened one (D-93).
+                let spoken = node.subtitleLine.spokenText
+                element.accessibilityValue = node.footer.map { "\(spoken). \($0)" } ?? spoken
                 element.accessibilityTraits = selection.contains(node.slug) ? [.button, .selected] : .button
                 elements.append(element)
                 var ports: [(CanvasPortKey, String)] = node.inputPort == nil ? [] : [(.input, "input of \(node.name)")]
