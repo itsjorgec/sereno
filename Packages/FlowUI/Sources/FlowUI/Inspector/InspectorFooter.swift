@@ -98,6 +98,7 @@ struct InspectorFooter: View {
                 }
             }
         }
+        .blocksNavigation(while: showsSheet)
     }
 
     /// A plain click tests at once; ⌥-click, or no run yet, asks first (#24).
