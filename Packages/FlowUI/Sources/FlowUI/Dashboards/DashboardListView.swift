@@ -1,7 +1,8 @@
 // DashboardListView — the Dashboards list page (D-72, DESIGN §14.1): the toolbar with the title, the count and the
 // primary "Add dashboard" (D-73), then a table Name · Panels · Last updated · Description drawn by `SectionGrid`
 // (D-106) in the system table's look (D-102): a click on a header sorts by it, a second click reverses; one click on a
-// row opens it (↩ opens the selected one). The row menu offers Open, Rename…, Duplicate and Delete…. The empty state offers "Add dashboard".
+// row opens it (↩ opens the selected one). The row menu offers Open, Rename…, Duplicate and Delete…. The empty state
+// offers "Add dashboard".
 
 import FlowEngine
 import FlowServices
