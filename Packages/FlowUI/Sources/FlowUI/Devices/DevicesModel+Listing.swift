@@ -10,7 +10,8 @@ public extension DevicesModel {
     var visibleDevices: [Device] {
         DeviceTableListing.visible(devices, query: DeviceQuery(
             search: searchText, room: roomFilter, type: typeFilter, unreachableOnly: showsOnlyUnreachable,
-            capability: capabilityFilter, sortColumn: sortColumn, ascending: sortAscending
+            capability: capabilityFilter, filters: tableFilters, now: now, sortColumn: sortColumn,
+            ascending: sortAscending
         ))
     }
 
@@ -32,7 +33,7 @@ public extension DevicesModel {
     /// Whether a search or a filter narrows the list (the count reads "M of N").
     var isNarrowed: Bool {
         SectionCount.isSearching(searchText) || roomFilter != nil || typeFilter != nil || capabilityFilter != nil
-            || showsOnlyUnreachable
+            || showsOnlyUnreachable || !tableFilters.isEmpty
     }
 
     /// The table's narrow layout (D-82).

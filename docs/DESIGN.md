@@ -540,9 +540,31 @@ Validated in `mockups/04-flows-list-and-devices.html`. This section supersedes t
 stub in mockup 01.
 
 **Section list-page header (D-78).** Dashboards, Devices, Data and Credentials share one header row (`SectionListHeader`), left to
-right: title · search field (fixed width, magnifier, "Search <plural>") · filter popups at natural width, if any · flexible
-space · count ("No <plural>", "1 <singular>", "N <plural>", "M of N <plural>" only while narrowed) · secondary actions ·
-the primary "Add <noun>" button.
+right: title · search field (fixed width, magnifier, "Search <plural>") · the Filter button (D-103), then filter
+popups at natural width, if any · flexible space · count ("No <plural>", "1 <singular>", "N <plural>", "M of N
+<plural>" only while narrowed) · secondary actions · the primary "Add <noun>" button.
+
+**Table filters (D-103).** Every section table filters the way an open Data table does, with the same controls
+(`Controls/TableFilter/`): "Filter" opens the editor (Column, an operator from the column's type, a value, two for
+"between"; ⎋ closes it, ↩ applies), each filter is a chip in a "Where" row under the header, shown only while one is
+set (click to edit, × to remove, "Clear" for all), and filters AND with each other, the search and a table's own
+controls. Section tables hold their rows in memory and match with the Data table's SQL rules (`TableFilterMatcher`:
+text "is" exact and case-sensitive, "contains" / "starts with" case-insensitive for ASCII, empty = none or "", a
+missing number, date or boolean matches no comparison, between inclusive, "last 24 h" counts back from now); a value
+the column cannot read is refused in the editor with FlowStore's message ("“abc” is not a number (filter on Rows).").
+A cell that lists several items matches when any item does ("Capability contains Humidity"), and "is not" / "is
+empty" when none does. Filterable columns, titled as the headers read:
+- Devices: Name, Room ("Unassigned" for none), Type, Capability (each capability's name), Controls and Readings (each
+  reading as written, "Brightness 75%"), all text; Reachable (boolean); Last seen (date). The Room, Type and
+  Capability popups and the unreachable chip stay and are independent of the chips.
+- Credentials: Name, Kind (by its label), Created, Last used (never used is empty), Referenced by (number). No column
+  or search ever sees a secret (ADR 0019).
+- Data overview: Name (as shown), Rows, Size (number, in bytes; the value field says so), Last write, Retention
+  (text as shown; a built-in table's "—" is empty), Created, Written by (the slugs as shown), Built-in (boolean).
+- Dashboards list: Name, Panels (number), Last updated (date), Description (a blank one is empty).
+Filters stay where the search stays (Devices and Data for the window, D-101; Credentials and Dashboards with their
+models), are not persisted and are not part of a Back / Forward place. An empty result shows the table's "No
+matches" state, naming the search, the filters or both.
 
 - **Sidebar (240 pt, source list):** navigation rows at the top — Dashboards, Flows, Devices, Data, Credentials
   (`AppSection` order) and Runs — then the Flows list, which is always present because Flows are the primary
@@ -556,12 +578,12 @@ the primary "Add <noun>" button.
   "+" (⌘N). Row: status dot (last run: ok / error / running / never), name (dimmed when disabled), relative time
   or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6.
 - **Devices view (§11.9; D-80 to D-86, mockup 05).** A readings table that opens a device as a full page.
-  - *Header* (D-78): title "Devices", search, Room, Type and Capability popups at natural width, then the "N
-    unreachable" chip (a `danger` toggle that filters to the unreachable devices; shown only while N is above zero),
-    the count and the primary "Add device" button. Devices are never added here: pairing happens in Apple Home (PRD
-    §3 C3) and new accessories appear automatically when HomeKit syncs. "Add device" opens a short sheet that says so,
-    with "Open Home app" and "Re-sync now" buttons, so nobody hunts for a "+" that cannot exist. (If the Phase 1
-    spike on `HMAccessorySetupManager` succeeds, this sheet becomes the pairing entry point.)
+  - *Header* (D-78): title "Devices", search, Filter (D-103), Room, Type and Capability popups at natural width, then
+    the "N unreachable" chip (a `danger` toggle that filters to the unreachable devices; shown only while N is above
+    zero), the count and the primary "Add device" button. Devices are never added here: pairing happens in Apple Home
+    (PRD §3 C3) and new accessories appear automatically when HomeKit syncs. "Add device" opens a short sheet that
+    says so, with "Open Home app" and "Re-sync now" buttons, so nobody hunts for a "+" that cannot exist. (If the
+    Phase 1 spike on `HMAccessorySetupManager` succeeds, this sheet becomes the pairing entry point.)
   - *Columns:* Name (type glyph, then name) · Room · Type · Controls · Readings · Last seen; sortable, values live.
     This table is the model for every section table (§12, D-102).
     Every capability is a reading: its glyph and its value as written everywhere else ("72%", "Secured"), with the
@@ -783,7 +805,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 33 | `FirstLaunch` ★ | permission sheet with recovery, sleep warning banner | — |
 | 34 | `DashboardsView`, `DashboardModel`, `DashboardToolbar` | section shell, breadcrumb, toolbar, undo, empty state (§14) | FlowStore |
 | 40 | `DashboardListView`, `DashboardListModel`, `NewDashboardSheet` | list page, sort, Add dashboard, Rename, Duplicate, Delete (§14.1, D-72) | 34 |
-| 43 | Section tables | one look and one behaviour for Devices, Credentials, the Data overview and the Dashboards list (D-102): a SwiftUI `Table` in the `DevicesTable` pattern, the system header, sort chevron, row height, separators and selection; a click on any header sorts by it (ascending first), a second click reverses; the sort lives in the section's model and the chevron follows it; ties fall back to the name, ascending in both directions; a row opens through the table's primary action, as a Devices row does, and the row menu is the context menu; empty and no-match states sit over the table; the first column in `Typography.body` and `textPrimary`, the rest `body` in `textSecondary`, monospace only for names the user types, counts right-aligned (`.numeric`); widths are min / ideal tokens (`Metrics.DeviceColumns`, `CredentialColumns`, `DataOverviewColumns`, `DashboardListColumns`). The Data grid (an open table, query results, the table panel) is not one: it needs a frozen first column, type tags, ⇧-click secondary sort and expandable cells, and is drawn to the same look | 27 |
+| 43 | Section tables | one look and one behaviour for Devices, Credentials, the Data overview and the Dashboards list (D-102): a SwiftUI `Table` in the `DevicesTable` pattern, the system header, sort chevron, row height, separators and selection; a click on any header sorts by it (ascending first), a second click reverses; the sort lives in the section's model and the chevron follows it; ties fall back to the name, ascending in both directions; a row opens through the table's primary action, as a Devices row does, and the row menu is the context menu; the Filter button and "Where" chips of D-103 (`TableFilterButton`, `TableFilterBar`, `TableFilterMatcher`) beside the search; empty and no-match states sit over the table; the first column in `Typography.body` and `textPrimary`, the rest `body` in `textSecondary`, monospace only for names the user types, counts right-aligned (`.numeric`); widths are min / ideal tokens (`Metrics.DeviceColumns`, `CredentialColumns`, `DataOverviewColumns`, `DashboardListColumns`). The Data grid (an open table, query results, the table panel) is not one: it needs a frozen first column, type tags, ⇧-click secondary sort and expandable cells, and is drawn to the same look | 27 |
 | 42 | `BadgePill` | small non-interactive pill after a name, e.g. "Built-in" on Data overview rows (D-75) | 26 |
 | 41 | `PrimaryAddButton` ★ | a section's primary action: accent "Add <noun>" with `plus`, trailing end of the section toolbar (D-73) | SwiftUI |
 | 35 | `DashboardGridView`, `GridGeometry`, `GridDragController`, `GridHandles` | 12-column grid, drag, resize, keyboard, float-up preview (§14) | 34 |

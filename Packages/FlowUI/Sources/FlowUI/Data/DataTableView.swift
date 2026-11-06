@@ -7,8 +7,7 @@ import SwiftUI
 
 struct DataTableView: View {
     @Bindable var model: DataModel
-    @State private var showsFilterEditor = false
-    @State private var editingFilter: RowFilter?
+    @State private var filterPresentation = TableFilterPresentation()
     @State private var showsColumns = false
     @State private var searchText = ""
 
@@ -100,15 +99,11 @@ struct DataTableView: View {
     private var gridToolbar: some View {
         DataToolbar {
             if !model.isQueryMode {
-                SecondaryButton("Filter", systemImage: "line.3.horizontal.decrease") {
-                    editingFilter = nil
-                    showsFilterEditor = true
-                }
-                .popover(isPresented: $showsFilterEditor) {
-                    DataFilterEditor(columns: model.columns.map(GridColumn.init), filter: editingFilter) { filter in
-                        showsFilterEditor = false
-                        Task { await model.applyFilter(filter) }
-                    }
+                TableFilterButton(
+                    columns: filterColumns, presentation: $filterPresentation,
+                    defaultColumn: model.columns.first { $0.isGenerated }?.name
+                ) { filter in
+                    Task { await model.applyFilter(filter) }
                 }
                 DataSearchField(
                     placeholder: "Search rows", text: $searchText,
@@ -195,23 +190,23 @@ struct DataTableView: View {
 
     // MARK: Filter chips
 
+    private var filterColumns: [TableFilterColumn] {
+        model.columns.map { TableFilterColumn(GridColumn($0)) }
+    }
+
     private var filterBar: some View {
-        HStack(spacing: DesignTokens.Spacing.sp1) {
-            Text("Where")
-                .font(DesignTokens.Typography.subtitle)
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-            ChipRow {
-                ForEach(model.grid.filters) { filter in
-                    DataFilterChip(filter: filter, caption: model.caption(for: filter)) {
-                        editingFilter = filter
-                        showsFilterEditor = true
-                    } onRemove: {
-                        Task { await model.removeFilter(filter.id) }
-                    }
+        TableFilterBar(
+            filters: model.grid.filters,
+            label: { filter in
+                if let caption = model.caption(for: filter) {
+                    return TableFilterChipLabel(column: caption.column, value: caption.value, isIdentifier: true)
                 }
-            }
-            Spacer(minLength: 0)
-            TextButton("Clear") {
+                // A grid column's chip names it as SQL does, in monospace, even one not listed (a hidden column).
+                return TableFilterChipLabel(column: filter.column, isIdentifier: true)
+            },
+            onEdit: { filterPresentation.edit($0) },
+            onRemove: { filter in Task { await model.removeFilter(filter.id) } },
+            onClear: {
                 Task {
                     for filter in model.grid.filters {
                         model.grid.removeFilter(filter.id)
@@ -219,11 +214,7 @@ struct DataTableView: View {
                     await model.reloadPage()
                 }
             }
-        }
-        .padding(.horizontal, DesignTokens.Spacing.sp3)
-        .padding(.vertical, DesignTokens.Spacing.sp1)
-        .background(DesignTokens.Colors.surfaceSunken)
-        .overlay(alignment: .bottom) { DesignTokens.Colors.border.frame(height: 1) }
+        )
     }
 
     // MARK: Footer
@@ -301,57 +292,5 @@ struct AnyButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         make(configuration)
-    }
-}
-
-/// One `column · operator · value` chip (mockup 04 `.fchip`).
-struct DataFilterChip: View {
-    let filter: RowFilter
-    /// Product words set with the filter ("device is Dining Lights"); the raw column and value otherwise.
-    var caption: DataFilterCaption?
-    var onEdit: () -> Void
-    var onRemove: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        HStack(spacing: DesignTokens.Spacing.sp1) {
-            Button(action: onEdit) {
-                HStack(spacing: DesignTokens.Spacing.sp1) {
-                    Text(columnText).font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
-                    Text(filter.op.label).font(DesignTokens.Typography.subtitle).opacity(0.7)
-                    if filter.op.valueCount > 0 {
-                        Text(valueText)
-                            .font(caption == nil ? DesignTokens.Typography.mono(DesignTokens.Typography.fsSM)
-                                : DesignTokens.Typography.subtitle)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Edit filter \(columnText) \(filter.op.label) \(valueText)")
-            Button(action: onRemove) {
-                Image(systemName: "xmark")
-                    .font(DesignTokens.Typography.ui(DataMetrics.badgeSize, weight: .semibold))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove filter on \(columnText)")
-        }
-        .foregroundStyle(DesignTokens.Colors.accent)
-        .padding(.leading, DesignTokens.Spacing.sp2)
-        .padding(.trailing, DesignTokens.Spacing.sp1)
-        .frame(minHeight: ControlDensity.dense.height)
-        .background(DesignTokens.Colors.accentSoft(for: colorScheme), in: Capsule())
-    }
-
-    private var columnText: String {
-        caption?.column ?? filter.column
-    }
-
-    private var valueText: String {
-        if let caption {
-            return caption.value
-        }
-        return filter.op.valueCount == 2 ? "\(filter.value) – \(filter.secondValue)" : filter.value
     }
 }

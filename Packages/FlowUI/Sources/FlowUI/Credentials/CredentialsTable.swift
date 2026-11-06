@@ -176,7 +176,7 @@ struct CredentialsTable: View {
             .background(DesignTokens.Colors.surface)
         } else {
             SectionPlaceholder(
-                symbol: "magnifyingglass", title: "No matches", message: "No credential matches the search."
+                symbol: "magnifyingglass", title: "No matches", message: "No credential matches the search and filters."
             )
         }
     }

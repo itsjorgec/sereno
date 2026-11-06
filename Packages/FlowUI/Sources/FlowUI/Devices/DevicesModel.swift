@@ -6,6 +6,7 @@
 import DeviceKit
 import FlowEngine
 import FlowServices
+import FlowStore
 import Foundation
 import Observation
 import os
@@ -33,6 +34,12 @@ public final class DevicesModel {
 
     /// The "N unreachable" chip is on: only unreachable devices are listed (D-82). Ignored while none is.
     public var unreachableOnly = false {
+        didSet { revealOtherAccessoriesOnMatch() }
+    }
+
+    /// The Filter chips (D-103), ANDed with the search and the Room, Type and Capability popups, which stay
+    /// independent of them. Kept for the window's life with the rest of the table (D-101); not persisted.
+    public var tableFilters: [RowFilter] = [] {
         didSet { revealOtherAccessoriesOnMatch() }
     }
 

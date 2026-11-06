@@ -25,10 +25,12 @@ struct CredentialsContentView: View {
 
     @State private var sheet: CredentialSheet?
     @State private var usagePopover: String?
+    @State private var filterPresentation = TableFilterPresentation()
 
     var body: some View {
         VStack(spacing: 0) {
             toolbar
+            tableFilters.bar
             CredentialsTable(
                 model: model, now: now, usagePopover: $usagePopover,
                 onEdit: { sheet = .edit($0) }, onDelete: { sheet = .delete($0) }, onAdd: { sheet = .create },
@@ -53,14 +55,22 @@ struct CredentialsContentView: View {
         SectionListHeader(
             title: "Credentials", search: $model.search, searchPlaceholder: "Search credentials",
             count: model.isLoaded ? countLabel : nil, addNoun: "credential", addHelp: "Add a credential",
-            onAdd: { sheet = .create }
+            onAdd: { sheet = .create },
+            filters: { tableFilters.button }
+        )
+    }
+
+    /// The Filter button and the "Where" chips (D-103).
+    private var tableFilters: SectionTableFilters {
+        SectionTableFilters(
+            columns: CredentialTableListing.filterColumns, filters: $model.filters, presentation: $filterPresentation
         )
     }
 
     private var countLabel: String {
         SectionCount.text(
             shown: model.visibleItems.count, total: model.items.count, singular: "credential",
-            plural: "credentials", filtered: SectionCount.isSearching(model.search)
+            plural: "credentials", filtered: model.isNarrowed
         )
     }
 

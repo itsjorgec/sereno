@@ -78,6 +78,8 @@ public final class DashboardListModel {
     public var errorMessage: String?
     /// The header's search: matches the name or description, case-insensitively (D-78).
     public var search = ""
+    /// The Filter chips (D-103), ANDed with the search; kept like the search, not persisted.
+    public var filters: [RowFilter] = []
 
     /// The `UserDefaults` key that records Home was seeded once (D-72).
     static let homeSeedKey = "ui.dashboards.homeSeeded"
@@ -107,9 +109,40 @@ public final class DashboardListModel {
         }
     }
 
-    /// The rows after the search, in the current sort.
+    /// The rows after the search and the Filter chips, in the current sort.
     public var sortedSummaries: [DashboardSummary] {
-        Self.sorted(Self.filter(summaries, search: search), by: sort)
+        Self.sorted(Self.filter(Self.filter(summaries, search: search), by: filters, now: Date()), by: sort)
+    }
+
+    /// Whether a search or a filter narrows the list (the count reads "M of N").
+    public var isNarrowed: Bool {
+        SectionCount.isSearching(search) || !filters.isEmpty
+    }
+
+    /// The Filter editor's columns, as the headers read.
+    nonisolated static let filterColumns: [TableFilterColumn] = [
+        TableFilterColumn(id: Column.name.rawValue, title: Column.name.title, type: .text),
+        TableFilterColumn(id: Column.panels.rawValue, title: Column.panels.title, type: .number),
+        TableFilterColumn(id: Column.updated.rawValue, title: Column.updated.title, type: .datetime),
+        TableFilterColumn(id: Column.description.rawValue, title: Column.description.title, type: .text),
+    ]
+
+    /// `summary`'s value for a filter column; a blank description (shown "—") is empty.
+    nonisolated static func filterValue(of summary: DashboardSummary, column: String) -> TableFilterValue {
+        switch Column(rawValue: column) {
+        case .name: .text(summary.name)
+        case .panels: .number(Double(summary.panelCount))
+        case .updated: .date(summary.updatedAt)
+        case .description: .text(summary.description?.nilIfBlank)
+        case nil: .none
+        }
+    }
+
+    /// `summaries` that pass every filter (D-103), matched at `now`, in their order.
+    nonisolated static func filter(
+        _ summaries: [DashboardSummary], by filters: [RowFilter], now: Date
+    ) -> [DashboardSummary] {
+        TableFilterMatcher.filter(summaries, by: filters, columns: filterColumns, now: now, value: filterValue)
     }
 
     /// `summaries` ordered by `sort` (D-102); ties fall back to the name, then the slug, ascending in both directions.

@@ -76,6 +76,8 @@ final class DataModel {
 
     private(set) var summaries: [UserTableSummary] = []
     var overviewSearch = ""
+    /// The overview's Filter chips (D-103), ANDed with its search; kept for the window's life like the search.
+    var overviewFilters: [RowFilter] = []
     /// The overview table's sort (D-102); its header's chevron follows it. Name ascending until a header is clicked.
     var overviewSort = RowSort(column: OverviewColumn.name.rawValue)
     /// Table → `flow/action` slugs of the Store actions writing it.
@@ -271,8 +273,22 @@ final class DataModel {
                 || (writers[summary.name] ?? []).contains { $0.lowercased().contains(term) }
         }
         return DataOverviewListing.rows(
-            builtIn: [], user: matching, sort: overviewSort, writers: writers, retention: retentionByTable
+            builtIn: [], user: matching, sort: overviewSort, writers: writers, retention: retentionByTable,
+            filters: overviewFilters, now: now()
         ).map(\.summary)
+    }
+
+    /// The overview table's rows: built-in and user tables searched, filtered and sorted together (D-75, D-103).
+    var overviewRows: [DataOverviewRow] {
+        DataOverviewListing.rows(
+            builtIn: visibleBuiltInSummaries, user: visibleSummaries, sort: overviewSort, writers: writers,
+            retention: retentionByTable, filters: overviewFilters, now: now()
+        )
+    }
+
+    /// Whether a search or a filter narrows the overview (the count reads "M of N").
+    var isOverviewNarrowed: Bool {
+        SectionCount.isSearching(overviewSearch) || !overviewFilters.isEmpty
     }
 
     var openSummary: UserTableSummary? {

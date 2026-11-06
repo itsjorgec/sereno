@@ -64,6 +64,8 @@ public final class CredentialsModel {
     /// A one-line, secret-free error for the view to show; cleared by the next successful operation.
     public private(set) var errorMessage: String?
     public var search = ""
+    /// The Filter chips (D-103), ANDed with the search; kept like the search, not persisted.
+    public var filters: [RowFilter] = []
     /// The table's sort (D-102); the header's chevron follows it. Name ascending until the user clicks a header.
     public var sort = CredentialSort()
     /// The selected row's credential name.
@@ -98,12 +100,19 @@ public final class CredentialsModel {
         items.map(\.name)
     }
 
-    /// The table rows after the search filter, in the table's sort.
+    /// The table rows after the search and the Filter chips, in the table's sort.
     public var visibleItems: [CredentialItem] {
         let query = search.trimmingCharacters(in: .whitespaces).lowercased()
         let matching = query.isEmpty ? items
             : items.filter { $0.name.contains(query) || ($0.note?.lowercased().contains(query) ?? false) }
-        return CredentialTableListing.sorted(matching, by: sort)
+        return CredentialTableListing.sorted(
+            CredentialTableListing.filtered(matching, by: filters, now: now()), by: sort
+        )
+    }
+
+    /// Whether a search or a filter narrows the table (the count reads "M of N").
+    public var isNarrowed: Bool {
+        SectionCount.isSearching(search) || !filters.isEmpty
     }
 
     public func item(named name: String) -> CredentialItem? {

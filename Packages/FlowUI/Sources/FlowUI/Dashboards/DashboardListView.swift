@@ -11,6 +11,7 @@ struct DashboardListView: View {
     @Bindable var model: DashboardListModel
     var onOpen: (Slug) -> Void
     @State private var selection: Slug?
+    @State private var filterPresentation = TableFilterPresentation()
 
     typealias Column = DashboardListModel.Column
 
@@ -20,8 +21,10 @@ struct DashboardListView: View {
                 title: AppSection.dashboards.label, search: $model.search, searchPlaceholder: "Search dashboards",
                 count: model.phase == .loaded ? countLabel : nil, addNoun: "dashboard",
                 addHelp: DashboardToolbar.tooltip("Add a dashboard", .addDashboard),
-                addEnabled: model.phase == .loaded, onAdd: { model.sheet = .add }
+                addEnabled: model.phase == .loaded, onAdd: { model.sheet = .add },
+                filters: { tableFilters.button }
             )
+            tableFilters.bar
             if let message = model.errorMessage {
                 DataErrorBanner(message: message) { model.errorMessage = nil }
             }
@@ -45,7 +48,14 @@ struct DashboardListView: View {
     private var countLabel: String {
         SectionCount.text(
             shown: model.sortedSummaries.count, total: model.summaries.count, singular: "dashboard",
-            plural: "dashboards", filtered: SectionCount.isSearching(model.search)
+            plural: "dashboards", filtered: model.isNarrowed
+        )
+    }
+
+    /// The Filter button and the "Where" chips (D-103).
+    private var tableFilters: SectionTableFilters {
+        SectionTableFilters(
+            columns: DashboardListModel.filterColumns, filters: $model.filters, presentation: $filterPresentation
         )
     }
 
@@ -136,8 +146,11 @@ struct DashboardListView: View {
                 emptyState
             } else {
                 SectionPlaceholder(
-                    symbol: "magnifyingglass", title: "No dashboards match “\(model.search)”",
-                    message: "Try a different search."
+                    symbol: "magnifyingglass",
+                    title: SectionNoMatch.title(
+                        plural: "dashboards", search: model.search, hasFilters: !model.filters.isEmpty
+                    ),
+                    message: model.filters.isEmpty ? "Try a different search." : "Try a different search or filter."
                 )
             }
         }

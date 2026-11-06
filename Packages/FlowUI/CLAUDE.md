@@ -135,6 +135,10 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   to open, empty states as an `.overlay`, widths in `Theme/DesignTokens+TableColumns.swift`. A new list follows it
   (D-102); the Data grid is the one exception. The grid and the table panel share `DataGridCellChrome`
   (`Data/DataGridLook.swift`) and `Metrics.TableLook`; query-result and panel sorting is `DataGridResultSort`.
+  Filters (D-103): a new table declares its `TableFilterColumn`s and a value function (`TableFilterValue` per row and
+  column), keeps `[RowFilter]` in its model and passes them to its listing, and puts `SectionTableFilters` in the
+  header's filter slot and under it. `TableFilterMatcher` mirrors FlowStore's SQL (`UserTables.condition`);
+  `TableFilterMatcherParityTests` pins it, so change both together.
 - `NavigationSplitView` is not used: D-19/D-28 need the hand-made 6 pt `ResizeHandle` (ADR 0027 §1).
 - Resize cursors on Catalyst need the bridge; UIKit resets them on pointer move, so the handle re-sends on hover.
 - ⌘F needs an open Flow and yields to the sidebar search when focused (D-05); ⌘K and ⌘⇧F work without one.

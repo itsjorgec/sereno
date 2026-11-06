@@ -1,6 +1,8 @@
-// CredentialTableListing — the Credentials table's order (D-102): every column sorts, Name ascending by default.
-// Pure, so the rules are tested without a view. Rows carry names and metadata only, never a secret (ADR 0019).
+// CredentialTableListing — the Credentials table's order (D-102): every column sorts, Name ascending by default; and
+// its Filter chips (D-103): every column filters. Pure, so the rules are tested without a view. Rows carry names and
+// metadata only, never a secret (ADR 0019): no filter column and no search can see a value.
 
+import FlowStore
 import Foundation
 
 /// The Credentials table's sortable columns, in display order.
@@ -42,6 +44,32 @@ extension CredentialItem {
 }
 
 enum CredentialTableListing {
+    /// The Filter editor's columns, as the headers read. Never the secret: there is no such column (ADR 0019).
+    static let filterColumns: [TableFilterColumn] = [
+        TableFilterColumn(id: CredentialSortColumn.name.rawValue, title: "Name", type: .text),
+        TableFilterColumn(id: CredentialSortColumn.kind.rawValue, title: "Kind", type: .text),
+        TableFilterColumn(id: CredentialSortColumn.created.rawValue, title: "Created", type: .datetime),
+        TableFilterColumn(id: CredentialSortColumn.lastUsed.rawValue, title: "Last used", type: .datetime),
+        TableFilterColumn(id: CredentialSortColumn.referencedBy.rawValue, title: "Referenced by", type: .number),
+    ]
+
+    /// `item`'s value for a filter column: Kind by its label; no creation date and "never" used are empty.
+    static func filterValue(of item: CredentialItem, column: String) -> TableFilterValue {
+        switch CredentialSortColumn(rawValue: column) {
+        case .name: .text(item.name)
+        case .kind: .text(item.kindLabel)
+        case .created: .date(item.createdAt)
+        case .lastUsed: .date(item.lastUsedAt)
+        case .referencedBy: .number(Double(item.useCount))
+        case nil: .none
+        }
+    }
+
+    /// `items` that pass every filter (D-103), matched at `now`, in their order.
+    static func filtered(_ items: [CredentialItem], by filters: [RowFilter], now: Date) -> [CredentialItem] {
+        TableFilterMatcher.filter(items, by: filters, columns: filterColumns, now: now, value: filterValue(of:column:))
+    }
+
     /// `items` ordered by `sort`; ties fall back to the name, ascending in both directions, so the order is stable.
     static func sorted(_ items: [CredentialItem], by sort: CredentialSort) -> [CredentialItem] {
         items.sorted { lhs, rhs in

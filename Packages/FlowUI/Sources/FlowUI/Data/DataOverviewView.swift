@@ -9,20 +9,23 @@ import SwiftUI
 struct DataOverviewView: View {
     @Bindable var model: DataModel
     @State private var selected: String?
+    @State private var filterPresentation = TableFilterPresentation()
 
     var body: some View {
-        let rows = visibleRows
+        let rows = model.overviewRows
         VStack(spacing: 0) {
             SectionListHeader(
                 title: "Data", search: $model.overviewSearch, searchPlaceholder: "Search tables",
                 count: countLabel(shown: rows.count), addNoun: "table", addHelp: "Add a table",
                 addEnabled: model.isAvailable, onAdd: { model.sheet = .newTable },
                 onSearchFocusChange: { model.isEditingText = $0 },
+                filters: { tableFilters.button },
                 secondary: {
                     SecondaryButton("Import…") { model.isImporting = true }
                         .disabled(!model.isAvailable)
                 }
             )
+            tableFilters.bar
             if let message = model.errorMessage {
                 DataErrorBanner(message: message) { model.errorMessage = nil }
             }
@@ -33,15 +36,15 @@ struct DataOverviewView: View {
     private func countLabel(shown: Int) -> String {
         SectionCount.text(
             shown: shown, total: model.summaries.count + model.builtInSummaries.count,
-            singular: "table", plural: "tables", filtered: SectionCount.isSearching(model.overviewSearch)
+            singular: "table", plural: "tables", filtered: model.isOverviewNarrowed
         )
     }
 
-    /// Built-in and user tables as one list, sorted together by the active column (D-75).
-    private var visibleRows: [DataOverviewRow] {
-        DataOverviewListing.rows(
-            builtIn: model.visibleBuiltInSummaries, user: model.visibleSummaries, sort: model.overviewSort,
-            writers: model.writers, retention: model.retentionByTable
+    /// The Filter button and the "Where" chips (D-103).
+    private var tableFilters: SectionTableFilters {
+        SectionTableFilters(
+            columns: DataOverviewListing.filterColumns, filters: $model.overviewFilters,
+            presentation: $filterPresentation
         )
     }
 
@@ -200,13 +203,23 @@ struct DataOverviewView: View {
 
     // MARK: Empty
 
+    /// "No tables yet", or what narrowed the list to nothing: the search, the filters, or both.
+    private var noMatchTitle: String {
+        if model.summaries.isEmpty {
+            return "No tables yet"
+        }
+        return SectionNoMatch.title(
+            plural: "tables", search: model.overviewSearch, hasFilters: !model.overviewFilters.isEmpty
+        )
+    }
+
     private var emptyState: some View {
         VStack(spacing: DesignTokens.Spacing.sp2) {
             Image(systemName: AppSection.data.symbol)
                 .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXL * 2))
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
                 .accessibilityHidden(true)
-            Text(model.summaries.isEmpty ? "No tables yet" : "No tables match “\(model.overviewSearch)”")
+            Text(noMatchTitle)
                 .font(DesignTokens.Typography.panelTitle)
                 .foregroundStyle(DesignTokens.Colors.textPrimary)
             if model.summaries.isEmpty {
