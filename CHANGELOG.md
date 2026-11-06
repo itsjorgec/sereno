@@ -70,6 +70,8 @@ once it has a first release.
 - Device node text fits the node by measured width: the device name shortens in the middle so the capability and
   value stay whole, hovering a shortened node shows the full line, "Choose a device" / "Missing device" are drawn in
   the warning colour, and VoiceOver reads the full line with the warning in words (D-93).
+- Docs: D-85, D-88, D-92, D-95 and D-101 brought in line with what was built, DESIGN §7, §8 and §10, TEMPLATE (`item`
+  in a Store row, trigger thresholds), ADR 0030 note, PLAN slice 8b and follow-ups, and the package guides.
 
 ### Added — 2026-11-05
 

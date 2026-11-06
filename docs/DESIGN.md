@@ -318,13 +318,17 @@ Devices and the device pickers (D-85, D-88, D-89):
 - ↩ on the selected table row opens the device page; ⎋ on the page returns to the table as it was left.
 - ⇧⌘[ / ⇧⌘] on the page: previous / next device in the table's order (D-99; moved from ⌘[ / ⌘] by D-101).
 - In a picker: ↑ ↓ move through the choosable rows (headings and dimmed rows are skipped), ↩ chooses and closes, ⎋
-  closes. In the device picker, when several devices are allowed and the search is empty, Space ticks or unticks the
-  highlighted device without closing and ↩ finishes (ticking the highlighted row first if it is not ticked).
+  closes. In the device picker, when several devices are allowed, Space ticks or unticks the highlighted device
+  without closing and ↩ finishes (ticking the highlighted row first if it is not ticked). Space ticks only when the
+  search is empty or the row was reached with ↑ ↓ since the last typed character; otherwise it types a space, and a
+  single-device picker always types (`DevicePickerKeys.spaceTicks`).
+- The "Other accessories" header is a keyboard stop (↓ reaches it after the last room). On it → opens the group, ←
+  closes it, ↩ or Space toggles it without closing the picker; ← on a row inside the open group moves to the header;
+  elsewhere ← / → move the caret (`DevicePickerKeys.horizontal`).
 
 ⇧⌘[ and ⇧⌘] stop at the first and last device (no wrap) and are off while a sheet or the exclusion confirmation is
 up, as is the page's ⎋, so one ⎋ cancels the confirmation and does not also leave the page. The capability list
-takes ↑ ↓ ↩ ⎋ and has no Space tick. Not built: Space to tick while a search is typed, → / ← to open and close "Other
-accessories" in the device picker (clicking works), ← / → on the inspector's "Set to" slider.
+takes ↑ ↓ ↩ ⎋ and has no Space tick. Not built: ← / → on the inspector's "Set to" slider.
 
 Inside the inspector: ⇥ moves between fields; `{{` opens autocomplete (↑↓ → ← ↩ ⇥ ⎋ as in §8); ⎋ returns focus to
 the canvas. While a ⌘K palette is up, ⎋ closes the palette and the shell's bare ⎋/↩ commands (Deselect, Focus
@@ -362,7 +366,10 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   the inspector height, default 360 pt, remembered as `ui.inspector.footerHeight`, D-50). Actions whose output is
   fully determined by their configuration and inputs (Transform, Condition) show the real computed output; Store,
   Send to Flow, and Notify additionally show what was written / sent / shown; device and network actions show the
-  real response in the app.
+  real response in the app. After a Get state step with no recorded run, Test on the next action uses a live sample
+  built from the values the hub already holds, never a read (`AppRuntime.deviceReadSample`): a value never reported is
+  null with `error` null, and an unreachable device in the list form carries `error.code` `device_unreachable`. The
+  SAMPLE EVENT tree itself still comes from recorded runs and declared shapes.
 - **Field kinds → controls:** text → text field; template → template editor; number → numeric field with unit suffix;
   boolean → switch; select → popup button; json → structured key/value editor with a "Raw JSON" escape hatch, string
   values are template editors; device → searchable picker grouped by room with live readings, shows reachability;
@@ -415,12 +422,29 @@ Validated in `mockups/02-inspector-autocomplete.html`.
     under a template the row says what it must produce and shows what it gives with the last event, shortened in the
     middle at 80 characters when longer (the full text is what VoiceOver reads). The slider edits the Flow's stored
     value and commits on release; it does not write to the device.
+  - **Mode (Device Action, D-95).** The first row: "Set state" · "Get state". Set state is the form above and stores
+    no `mode` key; Get state stores `"mode": "get"`, has no "Set to", Transition or Verify rows, offers "Any device"
+    and several devices in the Device field, and lists every capability the devices report, not only the settable
+    ones. A line under the rows states the failure rule: one device, "If the device does not answer within 5 seconds,
+    this step fails."; several devices or "Any device", "A device that does not answer within 5 seconds gets an empty
+    value and an error; the step still succeeds." (`ActionSchemas.getSingleNote`, `getListNote`). Switching mode is one
+    undo step and removes what the other mode cannot use (`CapabilityChoice.edits(choosingMode:in:devices:)`). The
+    canvas reads "Get · Humidity · Bathroom Climate", "· 3 devices" or "· Any device", with the device warning first
+    ("Missing device · Get · Humidity").
+  - **For each (Store).** A template row above Row, "For each", help "Writes one row per item of this list. Inside the
+    row, {{ item }} is the current one." (`StoreConfig.each`; insert and upsert). `item` is offered in the Row's
+    autocomplete only while "For each" is set (`StoreConfig.hasEach`).
   - **Fires when (Device Event).** The choices are only those that fit the capability's kind of value, in its words
     (Motion / Clear, It becomes Secured, It rises above, Single press, …); on/off and named states fold the value into
     the choice and need no second field; numbers get a Threshold or a Range ("is between") with the unit, in number
     fields 56 pt wide. "Only if changed" does not apply to a button, which fires on every press. One sentence under the
     row says when the Flow starts, with the device's name and, for numbers, where the reading is now ("Starts the Flow
-    when Entry Motion reports motion.", "… It is below that now."). A trigger's value is never a template; whether its
+    when Entry Motion reports motion.", "… It is below that now."). Threshold ("rises above", "drops below", "is above",
+    "is below") and Value ("becomes exactly") on a number capability have the `{{ }}` button of "Set to" (D-92); "is
+    between" and text values have none (the former stores a pair of numbers). A trigger's value is otherwise never a
+    template, and a threshold template cannot refer to anything: it is worked out once, when Sereno starts watching
+    the device, with no event (`DeviceTriggerRegistration.parse`), so the line under the field says so, the sentence
+    under the row has no "now" clause, and validation warns with `trigger_value_reference`. Whether its
     value row is a text field or number field(s) is decided when the row appears and when the step, the capability or
     the condition changes, never on a keystroke, so a field is not swapped under the cursor (a Flow from before may hold
     text there, and it stays text).
@@ -584,9 +608,9 @@ the primary "Add <noun>" button.
   - *Used in Flows* (beside the card, below it under 1100 pt, next to Details): the Flows that use this device as a
     Device Event trigger or a Device Action target, each opening that Flow, with "starts on Motion", "sets On / off
     and Brightness", "· Flow is off"; "Not used in any Flow yet." with Create Flow when none do. A Device Event on "Any
-    device" does not count. *Details:* Room, Type, Last seen and the device ID in monospace with copy; an other
-    accessory adds "Copy accessory details" (types and names only, never values). Manufacturer, model and firmware are
-    not shown because the device model does not carry them.
+    device" does not count. *Details:* Room, Type, Last seen, then Manufacturer, Model and Firmware where
+    HomeKit reports them (a row is absent otherwise; `Device.Hardware`; no serial number), then the device ID in
+    monospace with copy; an other accessory adds "Copy accessory details" (types and names only, never values).
   - *Narrow rule:* below 1100 pt the card's columns tighten and Used in Flows and Details sit side by side under the
     card instead of beside it.
   - *States:* a device that leaves the Home while its page is open returns to the table with a notice ("*Name* is no

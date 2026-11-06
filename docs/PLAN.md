@@ -9,8 +9,8 @@
 > D-42 accepted after Jorge's hands-on pass; 1 513 tests).
 > **Slice 8 (dashboards and the humidity dogfood) was designed 2026-10-31** (this file, "Phase 1 — slice 8";
 > ADR 0031, ADR 0032; D-63 to D-70 proposed). **Slice 8 wave 1 code merged 2026-10-31, integration and hands-on
-> pending.** **Next: slice 8 wave 2 (8.13 to 8.19, then the 8.20 docs close) and slice 8b (ADR 0033, awaiting the
-> owner's answers); main is `7bda826`.**
+> pending.** **Next: slice 8 wave 2 (8.13 to 8.19, then the 8.20 docs close) and slice 8b (ADR 0033, accepted
+> 2026-11-05, built; 8b.2 and 8b.6 open); main is `7bda826`.**
 > Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
@@ -629,40 +629,11 @@ Also landed 2026-11-04 (no table row):
   `FlowUI/Resources/Samples/*`,
   tests.
 
-### Proposed decision rows (to append to `docs/DECISIONS.md`; spec text goes to DESIGN §14 unless noted)
+### Decision row
 
-- **D-63** (2026-10-31) Dashboards is a top-level sidebar section after Data (`AppSection.dashboards`); the main
-  area shows `Dashboards › <name> ▾` like the Data tab breadcrumb; toolbar: Add panel…, Edit layout (toggle),
-  Refresh; the empty state offers "Add panel…" and, when a `user_humidity` table or humidity events exist, "Add
-  humidity panels" with the three ADR 0032 queries. Wave 1 has one dashboard, "Home" (`home`). Spec §14. Proposed.
-- **D-64** (2026-10-31) Dashboard grid: 12 columns, row height `dashboard.rowH` 60 pt, gutter `sp.3`, panel minimum
-  2×2, default 6×4, panels float up to fill gaps; in Edit layout the header grip drags (ghost at the target cell,
-  live preview) and a bottom-right `ResizeHandle` resizes in column/row steps; arrows move and ⇧-arrows resize the
-  selected panel by one cell, ↩ opens its editor, ⌫ deletes after a confirm sheet; one undo entry per drop or
-  resize. Spec §14. Proposed.
-- **D-65** (2026-10-31) Panel card: `surfaceRaised`, `r.panel`, `border` hairline; header with title (`fs.md`
-  medium, "Untitled panel" when empty), a drag grip in edit mode and a menu (Edit…, Duplicate, Delete…); body is
-  the visualization; footer `fs.sm` `textSecondary` with "Updated 12 s ago · 240 rows", a `warning` "Truncated at
-  1000 rows" chip when `isTruncated`, and inline states: loading, "No rows", the SQL error with its offset, "Took
-  longer than 2 s". Spec §14. Proposed.
-- **D-66** (2026-10-31) Panel editor is a sheet of `dashboard.editorW` 720 pt: Title; Visualization (segmented
-  stat · table · bar · line); SQL in `SQLEditor` with the Data tab autocomplete, ⌘↩ previews; a preview of the
-  chosen visualization; Refresh popup (Manual · 5 s · 30 s · 1 min · 5 min · 15 min · 1 h); per-visualization
-  options (stat: unit, decimals; bar: x, y; line: x, series) defaulting from the result's column types; footer
-  Cancel / Save. Labels follow D-47 and D-60. Spec §14. Proposed.
-- **D-67** (2026-10-31) Chart colours are existing tokens, in series order `accent`, `cat.device`, `cat.trigger`,
-  `cat.logic`, `cat.io`, `cat.data`, repeating with reduced opacity after six; axes and grid lines `border`;
-  stat values `textPrimary` (thresholds colour them in wave 2); no new colorsets. Spec §2.4 note and §14.
-  Proposed.
-- **D-68** (2026-10-31) Every user table has a retention: the Data tab table header menu and overview context menu
-  gain "Retention…" (Keep forever (default) · 30 · 90 · 365 days · custom); the overview shows a Retention column;
-  Settings › Advanced "Prune now" says it prunes runs, the device log and user tables. Spec §10. Proposed.
-- **D-69** (2026-10-31) Sample Flows: `Fixtures/samples/` holds importable samples, first `humidity-history`; wave
-  2 offers them from the Flows empty state and a ⌘K "New Flow from sample…" command; imported samples stay
-  disabled until the user enables them (ADR 0029 §1). Spec §10 Flows list. Proposed.
-- **D-70** (2026-10-31, wave 2) Time range: a toolbar picker (Last 1 h · 6 h · 24 h · 7 d · 30 d · Custom…)
-  stored per dashboard, bound into panels as `:from` and `:to`; panels that do not use them show a `textTertiary`
-  "no time range" marker in the footer. Spec §14. Proposed.
+Superseded: the Device Action form rule is D-95 in `docs/DECISIONS.md` (accepted 2026-11-05, built). Its canvas text
+is D-93's: "Get · Humidity · Bathroom Climate", "· 3 devices", "· Any device", not the device id this section once
+proposed.
 
 ### Hands-on checklist for Jorge (after wave 1)
 
@@ -753,7 +724,7 @@ configuration inside a Flow) was approved the same day; its work is in the block
 - [x] Documents and tests (DESIGN §10 rewritten 2026-11-05; table, page and listing logic have tests; previews)
 
 **Device page and Flow device configuration (agreed 2026-11-05, D-85, D-87 to D-96).** The owner chose a full page for
-the device detail (D-85), approved mockup 06 with its assumed answers (D-87 to D-94; D-95 waits for ADR 0033) and added
+the device detail (D-85), approved mockup 06 with its assumed answers (D-87 to D-94; D-95 accepted with ADR 0033 and built) and added
 the live slider rule (D-96) after hands-on use. Order of building; sizes are the orchestrated days from the mockups'
 cost tables. About 3.25 days for mockup 05's remainder and 7 for mockup 06, less the pieces counted twice.
 
@@ -777,7 +748,7 @@ cost tables. About 3.25 days for mockup 05's remainder and 7 for mockup 06, less
 - [x] DESIGN §8, §3 and §10 rewrite (2026-11-05)
 - [x] Remove the unused `capabilityColumn*` tokens from `Theme/DesignTokens.swift` (done in review; `detailPanelWidth`
   keeps its name though it is now only a popover width: renaming it is still open)
-- [ ] ⏸ Mode row, Set state / Get state (D-95): waits for ADR 0033
+- [x] Mode row, Set state / Get state (D-95): built 2026-11-05 (slice 8b.4); owner sign-off after hands-on
 
 Owed for all of the above: the owner's hands-on check of the built app. Nothing in the two blocks has been seen on
 the running Catalyst app yet.
@@ -790,26 +761,42 @@ the running Catalyst app yet.
   Catalyst).
 - A real HomeKit check: a button press on a real button, and a slider drag on a real light (latest-wins writes, final
   value on release, no stale jump back).
-- Manufacturer, model and firmware are not shown on the device page: `Device` does not carry them.
+- Done 2026-11-05, unverified on a real Home: the device page Details shows Manufacturer, Model and Firmware where
+  HomeKit reports them (`Device.Hardware`; no serial number; D-85 note). A firmware update re-emits the device as
+  `deviceAdded`, never a state change, so no log row (`DeviceLogHardwareTests`).
 - The capability model has no ranges for colour temperature, humidity and battery (`valueKind`), so their sliders
   and number fields have no bounds.
 - Press labels (`HomeKitValues.pressLabels`) are internal to DeviceKit; FlowUI keeps its own copy of
   single / double / long.
 - A stale device echo after verification can move a control back to the old value.
-- Device picker: Space to tick while a search is typed, and → / ← to open and close "Other accessories", are not
-  built (clicking works).
+- Done 2026-11-05 (D-88 note): Space to tick and → / ← on "Other accessories" in the device picker; the highlight no
+  longer redraws or scrolls the list. Unverified on Catalyst: the smoothness itself, unclaimed ← / → moving the
+  caret, hardware Space.
 - The inspector's "Set to" slider has no ← / → keys.
 - "+N" in the table lists its readings on hover only; D-81's "or Space" is not built.
-- DECIDED (owner, 2026-11-05), in progress: "Changed … ago" is wrong after downtime. A value that changed while
-  Sereno was not running shows the old change time. Fix, as proposed: the recorder writes a row when the first reading
-  after launch differs from the last logged value.
-- DECIDED (owner, 2026-11-05), in progress: a trigger's threshold can hold a template from an older Flow, but the form
-  cannot create one. The threshold gets a `{{ }}` button as on "Set to".
+- DONE (owner decision, 2026-11-05): "Changed … ago" after downtime. Once per device per run the recorder writes one
+  `state` row for a value that differs from the newest logged one (`DeviceLogCatchUp`, ADR 0030 note); the open device
+  page follows `runtime.deviceLogFlushes()` (`DevicesModel.flushTask`). Known minor race: two rows with the same value
+  close together.
+- BUILT (owner decision, 2026-11-05): the trigger threshold has the `{{ }}` button (D-92 note). OPEN OWNER DECISION:
+  a trigger's value is rendered once at registration with an empty context (`DeviceTriggerRegistration.parse`), so a
+  template that refers to anything renders to null and the trigger never fires; validation warns
+  (`trigger_value_reference`) and the line under the field says so. Options: keep the button as it is, remove it, or
+  write an ADR to render thresholds with shared values.
+- OPEN OWNER DECISION: Devices and Data keep their state for the window's life (the Data sidebar item returns to the
+  last table, the Devices table keeps its search and filters), part of D-101. The rest of D-101 is accepted.
 - DECIDED (owner, 2026-11-05): the device page stays a full page, not a docked pane (D-85 stands).
-- DECIDED (owner, 2026-11-05), being built: global Back / Forward navigation, requested by the owner (D-101; its row
-  and DESIGN text come with that work).
-- Follow-up: the first-launch HomeKit sheet waits for a "not authorized" state that the hub may overwrite with
-  "disconnected" on a denied connect (check `FirstLaunchView` and the hub's `connectAll` error path).
+- BUILT (owner request, 2026-11-05): global Back / Forward (D-101; `NavigationHistory.swift`,
+  `AppModel+Navigation.swift`, `App/macOSBridge/MouseButtonObserver.swift`). Not built: trackpad swipe. With several
+  windows the mouse callback and the menu relay follow the last window opened. Unverified on Catalyst: mouse side
+  buttons, ⇧⌘[ / ⇧⌘] matching, menu enablement, toolbar layout. `isNavigationBlocked` does not read
+  `CredentialsModel.isPresentingSheet` yet (8b.6 wiring).
+- Fixed 2026-11-05, needs a real first launch with access refused: a refused Home keeps reading `notAuthorized` after
+  the failed connect (`DeviceHub.state(afterFailedConnect:reported:)`, `DeviceError.isNotAuthorized`), so the
+  permission sheet shows. Still open: after access is granted while Sereno runs, `connectAll` has already returned, so
+  `recorder.refreshDevices()` and `deviceSource.reconcile()` do not run again; the adapter's `connect()` waits with no
+  bound if HomeKit sends no authorisation callback; `HomeKitSession.connectionError` hardcodes "not_authorized"
+  instead of `DeviceError.notAuthorizedReason`.
 - Follow-up: per-event main-actor work on the device page is linear in the device count (memoise at hundreds of
   devices).
 - Follow-up: a capability filter on the `reachable` / `device` markers has no three-column index seek.
@@ -817,8 +804,21 @@ the running Catalyst app yet.
   value without a gesture; needs a real device.
 - Real-device checks owed for the write fixes (D-96): whether HomeKit echoes a write before the read-back returns, and
   that a write sent after leaving Devices lands.
-- The inspector's "Now" line still treats an empty device list as "not loaded" (`Controls/Fields/CapabilityNowLine.swift`,
-  line 77); harmless today, should use the shared `HomeAnswer` rule.
+- The inspector's "Now" line: `CapabilityNowSnapshot.make(..., homeAnswered:)` takes the shared `HomeAnswer` rule, but
+  `InspectorData.snapshot(for:in:)` does not pass it yet, so an empty Home still reads as "not loaded"; harmless today.
+- Owner's wording "one device" against the config form: `device_ids[]` with one entry follows the list rule (a
+  device that does not answer gives a null reading, not a failed step).
+- On-app pass and real-device checks for everything built after the 22:11 build of 2026-11-05 (Get state, Store "For
+  each", the humidity sampler, the threshold button, Back / Forward, the picker keys, the hardware rows, the catch-up
+  rows); the owner relaunched a build of 94dcc92 at about 23:50.
+- The SAMPLE EVENT tree does not show live values (the live Get sample reaches Test only; it needs a public runtime
+  call).
+- Canvas: a long template on a trigger shortens the device name (only the Device Action line sets `cuttable`).
+- `ActionSchemas.isListForm` repeats the private list-form rule of `DeviceActionConfig`.
+- Two wall-clock tests fail under heavy load (`TemplateEditTimeTests` "10 000 parse + render passes ... under 2 s",
+  `JSONTreeModelTests` 50 ms): make them load-independent.
+- The device page's capability help lines say a Flow can set or start on these but not that it can read them (Get
+  state); `DevicePageSectionKind.help` still carries the pre-0033 comment.
 
 **UI pass follow-ups (2026-11-05).**
 
@@ -880,8 +880,7 @@ the Dashboards page and panel editor steps above "so confusing".
 - The panel card ⋯ menu sits inside a grid slot with tap gestures; unverified by eye.
 - The exclusion picker popover placement and the `.help` tooltips on Catalyst are unverified.
 - Which HomeKit characteristic names the owner's Home returns is unknown until hands-on.
-- ADR 0033 (Device Action `get`/`set`) is Proposed, the slice 8b table is added, and it awaits the owner's seven
-  answers.
+- ADR 0033 (Device Action `get`/`set`) was accepted by the owner on 2026-11-05 (slice 8b below).
 - Run now with a Store action writes placeholder rows into a user table. By design, Run now uses the declared output
   shape as the trigger event (`AppRuntime+UI.swift`, `sample(of:marker: "synthetic")`), so the owner's first run wrote
   a row of `"string"` placeholders and `value: null` into `user_humidity`. Proposal: Run now uses the live trigger
@@ -910,17 +909,16 @@ event per action (`readings[]` for several devices), Store `each` for one row pe
 `humidity-sampler` sample Flow. Owner's request of 2026-10-31 ("Get state, set state … copy the functionality in a
 Shortcut"). Jorge accepted ADR 0033 on 2026-11-05 with the failure policy changed (one device asked for and not
 answering fails the action; in a list that reading is null with an error; never the last known value, ADR 0033 §2),
-and its PRD edits are applied; the D row below is numbered by the orchestrator at merge
-(two other branches are appending rows). Shared rules as in slice 8. LOE ≈ 3 orchestrated days.
+and its PRD edits are applied; its D row is D-95. Shared rules as in slice 8. LOE ≈ 3 orchestrated days.
 
 | id | task | files (exclusive, lists below) | owner model | status |
 |---|---|---|---|---|
-| 8b.1 | `DeviceActionConfig.mode`, config-aware shape, executor get branch (ADR 0033 §1–§3) | P | Opus | ◐ |
-| 8b.2 | Read path review: `DeviceHub.read`, HomeKit `readValue` cost, research note (no seam) | Q | Opus | ☐ |
-| 8b.3 | Store `each`: config, a row per `item`, one transaction, cap, `row_ids` (ADR 0033 §4) | R | Opus | ◐ |
-| 8b.4 | Mode control, per-mode rows, picker, Store "For each", `item` root, subtitles, sample | S | Opus | ☐ |
-| 8b.5 | `humidity-sampler.flow.json`, Fixtures README, TEMPLATE, DESIGN §8, D row, CHANGELOG, PRD | T | Sonnet | ☐ |
-| 8b.6 | Integration: merge `--no-ff`, swiftformat, check-imports, CI, build, security, D number | — | Fable | ☐ |
+| 8b.1 | `DeviceActionConfig.mode`, config-aware shape, executor get branch (ADR 0033 §1–§3) | P | Opus | ☑ |
+| 8b.2 | Read path review: `DeviceHub.read`, HomeKit `readValue` cost, research note (no seam) | Q | Opus | ☐ (research note needs the real Home) |
+| 8b.3 | Store `each`: config, a row per `item`, one transaction, cap, `row_ids` (ADR 0033 §4) | R | Opus | ☑ |
+| 8b.4 | Mode control, per-mode rows, picker, Store "For each", `item` root, subtitles, sample | S | Opus | ☑ |
+| 8b.5 | `humidity-sampler.flow.json`, Fixtures README, TEMPLATE, DESIGN §8, D row, CHANGELOG, PRD | T | Sonnet | ☑ (docs pass B closes what is left) |
+| 8b.6 | Integration: merge `--no-ff`, swiftformat, check-imports, CI, build, security, D number | — | Fable | ◐ |
 
 8b.1 and 8b.3 touch FlowEngine configs in different files. 8b.2 (2026-11-05): the per-read timeout moved into the
 executor (8b.1, ADR 0033 §2), so the hub, the adapter and the simulated backend are not changed for it and 8b.2 is

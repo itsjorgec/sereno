@@ -117,7 +117,7 @@ the dashboard panels in ADR 0032 §4 need no change:
 
 A failed reading renders `value` to `null` (`round` returns `null` for `null`, `docs/TEMPLATE.md`).
 
-### 5. Inspector, canvas and samples (proposed D row in `docs/PLAN.md` slice 8b)
+### 5. Inspector, canvas and samples (D-95)
 
 A "Mode" segmented control (`SegmentedControl`, D-29) is the first row of the Device Action form, Set state ·
 Get state, stored as `mode`; the other rows use `FieldSchema.visibility` `.when(key: "mode", isOneOf:)` as
