@@ -242,18 +242,36 @@ enum TableFilterMatcher {
             return cell >= StoreTimestamp.normalized(now.addingTimeInterval(-days * 86400))
         case .today, .onDays:
             return localDay(filter, cell: cell, now: now, timeZone: timeZone)
-        case .between:
-            guard let first = date(filter.value), let second = date(filter.secondValue) else { return false }
-            return min(first, second) ... max(first, second) ~= cell
-        case .before:
-            guard let bound = date(filter.value) else { return false }
-            return cell < bound
-        case .after:
-            guard let bound = date(filter.value) else { return false }
-            return cell > bound
+        case .before, .after, .between:
+            return bounded(filter, cell: cell, timeZone: timeZone)
         default:
             return false
         }
+    }
+
+    /// "before", "after", "between" as `RowListSQL.dateCondition`: a bare date is a local day in `timeZone`, a
+    /// timestamp an instant.
+    private static func bounded(_ filter: RowFilter, cell: Date, timeZone: TimeZone) -> Bool {
+        let day = RowListSQL.dayKey(of: cell, timeZone: timeZone)
+        /// -1, 0, 1: the cell before, inside or after `bound` (a day, or one instant).
+        func side(_ bound: RowListSQL.DateBound) -> Int? {
+            switch bound {
+            case let .day(key): return day < key ? -1 : (day > key ? 1 : 0)
+            case let .instant(text):
+                guard let instant = StoreTimestamp.date(from: text) else { return nil }
+                return cell < instant ? -1 : (cell > instant ? 1 : 0)
+            }
+        }
+        if filter.op == .between {
+            guard let (low, high) = try? RowListSQL.dateBounds(filter, column: filter.column),
+                  let lower = side(low), let upper = side(high)
+            else { return false }
+            return lower >= 0 && upper <= 0
+        }
+        guard let bound = try? RowListSQL.dateBound(filter.value, column: filter.column),
+              let position = side(bound)
+        else { return false }
+        return filter.op == .before ? position < 0 : position > 0
     }
 
     /// "today" and "on" From / To: the cell's local day in `timeZone` against `now`'s, or against the days.

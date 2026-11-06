@@ -28,6 +28,8 @@ struct SectionGridFocus: ViewModifier {
             .focusable(isEnabled)
             .focusEffectDisabled()
             .focused($focused)
+            // A header menu opened with the pointer gives the keyboard back here when it closes (D-106).
+            .tableHeaderMenuReturnsFocus($focused, isEnabled: isEnabled)
             .onKeyPress(phases: .down, action: onKey)
             .onChange(of: request.token) { focused = true }
     }

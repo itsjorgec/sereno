@@ -230,13 +230,6 @@ enum BuiltInTable {
         return Statement(sql: "\(expr) \(symbol) ?", arguments: [.number(value)])
     }
 
-    private static func timestamp(_ text: String, column: String) throws -> QueryArgument {
-        guard let value = TypeInference.timestamp(from: text) else {
-            throw RowQueryError.invalidValue(column: column, value: text, expected: "a date (2026-09-30 or ISO-8601)")
-        }
-        return .text(value)
-    }
-
     private static func datetimeCondition(
         _ filter: RowFilter, expr: String, column: String, now: Date
     ) throws -> Statement {
@@ -247,22 +240,10 @@ enum BuiltInTable {
                 sql: "\(expr) >= ?",
                 arguments: [.text(StoreTimestamp.string(from: now.addingTimeInterval(-span)))]
             )
-        case .between:
-            let bounds = try [timestamp(filter.value, column: column), timestamp(filter.secondValue, column: column)]
-            let ordered = bounds.sorted { lhs, rhs in
-                if case let .text(left) = lhs, case let .text(right) = rhs {
-                    return left < right
-                }
-                return false
-            }
-            return Statement(sql: "\(expr) BETWEEN ? AND ?", arguments: ordered)
         default:
-            return try Statement(
-                sql: "\(expr) \(filter.op == .before ? "<" : ">") ?", arguments: [timestamp(
-                    filter.value,
-                    column: column
-                )]
-            )
+            // "before", "after", "between": a bare date is a local day, a timestamp an instant; FlowStore's builder.
+            let (sql, arguments) = try RowListSQL.dateCondition(filter, expression: expr, column: column)
+            return Statement(sql: sql, arguments: arguments)
         }
     }
 

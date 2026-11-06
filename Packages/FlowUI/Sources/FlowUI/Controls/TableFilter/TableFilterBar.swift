@@ -93,6 +93,9 @@ struct TableFilterChipLabel: Hashable {
         if filter.op == .onDays {
             return Self.days(filter)
         }
+        if type == .datetime, let words = Self.boundDays(filter) {
+            return words
+        }
         return filter.op.valueCount == 2 ? "\(filter.value) – \(filter.secondValue)" : filter.value
     }
 
@@ -109,6 +112,16 @@ struct TableFilterChipLabel: Hashable {
         case let (nil, to?): return "\(day(to)) or earlier"
         case (nil, nil): return ""
         }
+    }
+
+    /// "before" / "after" / "between" whose values are all bare dates (local days), in words: "6 Nov", "1 Nov and
+    /// 6 Nov" (earlier first); `nil` for any other filter, so a timestamp keeps the value as written.
+    static func boundDays(_ filter: RowFilter) -> String? {
+        guard TableDayInput.takesBounds(filter.op, type: .datetime) else { return nil }
+        let keys = [filter.value, filter.secondValue].prefix(filter.op.valueCount)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        guard keys.allSatisfy(RowListSQL.isDayKey) else { return nil }
+        return keys.sorted().map { TableValueLabel.short($0, type: .datetime) }.joined(separator: " and ")
     }
 
     /// The whole filter in words, for VoiceOver and the tooltip (every entry of a list).

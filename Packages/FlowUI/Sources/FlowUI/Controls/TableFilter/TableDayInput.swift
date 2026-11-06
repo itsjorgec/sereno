@@ -69,6 +69,25 @@ enum TableDayInput: Equatable {
         return numericOrder(locale).compactMap { values[$0] }.joined(separator: separator)
     }
 
+    /// A value of "before", "after" or "between" on a date column, as typed in the Filter editor: a day in any form
+    /// `parse` reads becomes its key (FlowStore reads a bare date as that local day); a full timestamp FlowStore
+    /// reads (`2026-11-06T18:00:00Z`) stays as typed (an instant); empty stays empty; `nil` when it is neither (the
+    /// field shows `message(for:)`).
+    static func boundValue(_ text: String, locale: Locale = .current) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        switch parse(trimmed, locale: locale) {
+        case .empty: return ""
+        case let .day(key): return key
+        case .unreadable:
+            return trimmed.count > 10 && TypeInference.timestamp(from: trimmed) != nil ? trimmed : nil
+        }
+    }
+
+    /// Whether `op` on a column of `type` takes `boundValue`s.
+    static func takesBounds(_ op: RowFilter.Operator, type: ColumnType) -> Bool {
+        type == .datetime && (op == .before || op == .after || op == .between)
+    }
+
     /// The message under a field holding `text`.
     static func message(for text: String, locale: Locale = .current) -> String {
         "“\(text)” is not a date. Type a day such as 2026-11-06 or \(example(locale))."

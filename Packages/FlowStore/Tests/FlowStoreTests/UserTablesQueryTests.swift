@@ -175,7 +175,7 @@ struct UserTablesQueryTests {
         #expect(ids(no) == [2, 3])
     }
 
-    @Test("datetime operators: before, after (date-only accepted), between, last 24 h relative to now")
+    @Test("datetime operators: before, after (a bare date is a local day), between, last 24 h relative to now")
     func datetimeFilters() async throws {
         let tables = try await makeReadings().userTables
         func matching(_ filter: RowFilter) async throws -> [Int64] {
@@ -185,9 +185,21 @@ struct UserTablesQueryTests {
         }
         #expect(try await matching(RowFilter(column: "seen_at", op: .before, value: "2026-09-29")) == [1])
         #expect(try await matching(RowFilter(column: "seen_at", op: .after, value: "2026-09-29T12:00:00Z")) == [3, 4])
+        // Two bare dates are local days, both included (UserTablesLocalDayTests pins the rule per zone).
+        let seen: [Int64: String] = [
+            1: "2026-09-28T10:00:00.000Z", 2: "2026-09-29T10:00:00.000Z", 3: "2026-09-30T09:00:00.000Z",
+            4: "2026-09-30T11:00:00.000Z",
+        ]
+        let local = seen.filter { _, text in
+            let day = RowListSQL.dayKey(of: StoreTimestamp.date(from: text) ?? now)
+            return day >= "2026-09-29" && day <= "2026-09-30"
+        }.keys.sorted()
         #expect(try await matching(
             RowFilter(column: "seen_at", op: .between, value: "2026-09-30", secondValue: "2026-09-29")
-        ) == [2])
+        ) == local)
+        #expect(try await matching(RowFilter(
+            column: "seen_at", op: .between, value: "2026-09-30T00:00:00Z", secondValue: "2026-09-29T00:00:00Z"
+        )) == [2])
         #expect(try await matching(RowFilter(column: "seen_at", op: .last24Hours)) == [3, 4])
         #expect(try await matching(RowFilter(column: "seen_at", op: .last7Days)) == [1, 2, 3, 4])
     }

@@ -159,7 +159,15 @@ struct DataHeaderMenuTests {
         #expect(time.valueText(for: RowFilter(column: "time", op: .onDays, secondValue: "2026-11-06"))
             .hasSuffix("or earlier"))
         let between = RowFilter(column: "time", op: .between, value: "2026-11-01", secondValue: "2026-11-06")
-        #expect(time.valueText(for: between) == "2026-11-01 – 2026-11-06", "an older condition reads as written")
+        let short = { (key: String) in TableValueLabel.short(key, type: .datetime) }
+        #expect(
+            time.valueText(for: between) == "\(short("2026-11-01")) and \(short("2026-11-06"))",
+            "bare dates as days"
+        )
+        let stamps = RowFilter(
+            column: "time", op: .between, value: "2026-11-01T00:00:00Z", secondValue: "2026-11-06T00:00:00Z"
+        )
+        #expect(time.valueText(for: stamps) == "2026-11-01T00:00:00Z – 2026-11-06T00:00:00Z", "timestamps as written")
     }
 
     @Test("the Filter editor offers the list operators only with a value source")

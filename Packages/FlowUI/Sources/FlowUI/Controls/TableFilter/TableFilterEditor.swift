@@ -5,6 +5,8 @@
 // menu's value checklist instead of a value field (`TableValueChecklist` over a plain `TableValueSelection`: the
 // ticks start empty), when the table gives a value source; without one they are not offered. "on" (local days, the
 // header menu's From / To) labels its fields From and To and reads them as the menu does (`TableDayInput`).
+// "before" / "after" / "between" on a date column read a day in the same forms (it becomes a local day,
+// `RowListSQL.dateCondition`) or a full timestamp (an instant), in every table, with the menu's message otherwise.
 
 import FlowStore
 import SwiftUI
@@ -72,6 +74,9 @@ struct TableFilterEditor: View {
             }
             return filter
         }
+        if TableDayInput.takesBounds(draft.op, type: type) {
+            return Self.boundFilter(draft)
+        }
         guard draft.op.takesValueList else { return draft }
         var filter = draft
         filter.value = ""
@@ -94,8 +99,32 @@ struct TableFilterEditor: View {
             }
             return condition.filter(column: draft.column, type: .datetime) == nil ? "" : nil
         }
+        if TableDayInput.takesBounds(draft.op, type: type) {
+            return Self.boundProblem(draft)
+        }
         guard refusesInvalidValues, let column else { return nil }
         return TableFilterMatcher.problem(with: staged, column: column)
+    }
+
+    /// "before" / "after" / "between" on a date column with each typed day as its key ("11/6/2026" → "2026-11-06");
+    /// a timestamp, or text that is neither, is kept as typed.
+    nonisolated static func boundFilter(_ draft: RowFilter, locale: Locale = .current) -> RowFilter {
+        var filter = draft
+        filter.value = TableDayInput.boundValue(draft.value, locale: locale) ?? draft.value
+        if draft.op == .between {
+            filter.secondValue = TableDayInput.boundValue(draft.secondValue, locale: locale) ?? draft.secondValue
+        }
+        return filter
+    }
+
+    /// Why "before" / "after" / "between" on a date column cannot apply: an unreadable value (the header menu's
+    /// message), or "" while a field is empty. The same rule in every table, whether or not it refuses other values.
+    nonisolated static func boundProblem(_ filter: RowFilter, locale: Locale = .current) -> String? {
+        let texts = [filter.value, filter.secondValue].prefix(filter.op.valueCount)
+        for text in texts where TableDayInput.boundValue(text, locale: locale) == nil {
+            return TableDayInput.message(for: text.trimmingCharacters(in: .whitespaces), locale: locale)
+        }
+        return texts.contains { TableDayInput.boundValue($0, locale: locale) == "" } ? "" : nil
     }
 
     /// The message under the fields: only once something is typed, so an empty field is not an error yet.

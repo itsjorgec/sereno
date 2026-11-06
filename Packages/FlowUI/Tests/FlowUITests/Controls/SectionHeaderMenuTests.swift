@@ -150,7 +150,9 @@ struct SectionHeaderMenuTests {
         let unreachable = await model.headerValues(TableValueQuery(column: "name"))
         #expect(Self.keys(unreachable) == ["Bedroom Climate"])
         let days = await model.headerValues(TableValueQuery(column: "lastSeen"))
-        #expect(Self.keys(days) == ["1970-01-01"])
+        // Days are local days (D-106): the climate sensor's last-seen instant, 500 s after the epoch, is 1 Jan 1970
+        // in UTC and 31 Dec 1969 in Chicago. The list and the matcher both cut in `TimeZone.current`.
+        #expect(Self.keys(days) == [RowListSQL.dayKey(of: Date(timeIntervalSince1970: 500), timeZone: .current)])
     }
 
     // MARK: Credentials
