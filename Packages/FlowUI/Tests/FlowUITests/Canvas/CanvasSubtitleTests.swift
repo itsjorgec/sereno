@@ -1,42 +1,97 @@
 // CanvasSubtitleTests — node subtitles per type (DESIGN §3; `mockups/shared/sample-flow.js` `summary`) and
 // the footer line (D-06, DESIGN §9).
 
+import DeviceKit
 import FlowEngine
 @testable import FlowUI
 import Testing
 
 @Suite("Canvas subtitles and footers")
 struct CanvasSubtitleTests {
-    private func summary(_ type: ActionType, _ config: [String: JSONValue]) -> String {
-        CanvasSubtitles.summary(for: Action(slug: "a", type: type, name: "A", config: config))
+    private func summary(
+        _ type: ActionType, _ config: [String: JSONValue], _ devices: CanvasDeviceNames = .notLoaded
+    ) -> String {
+        CanvasSubtitles.summary(for: Action(slug: "a", type: type, name: "A", config: config), devices: devices)
     }
 
-    @Test("Device Event: device · capability condition, the value only when not `changed`")
-    func deviceEvent() {
-        #expect(summary(.deviceEvent, ["device_id": "hall", "capability": "motion", "condition": "changed"])
-            == "hall · motion changed")
+    @Test("Device Event before the device list arrives: the capability part only, never the identifier")
+    func deviceEventNotLoaded() {
+        #expect(summary(.deviceEvent, ["device_id": .string(DeviceTexts.climateID), "capability": "motion"])
+            == "Motion")
         #expect(summary(.deviceEvent, [
-            "device_id": "t",
-            "capability": "temperature",
-            "condition": "greater_than",
-            "value": 24,
-        ]) == "t · temperature greater_than 24")
+            "device_id": .string(DeviceTexts.climateID),
+            "capability": "humidity",
+            "condition": "crosses_above",
+            "value": 60,
+        ]) == "Humidity rises above 60%")
         #expect(summary(.deviceEvent, ["device_ids": ["a", "b", "c"], "capability": "on_off"])
-            == "3 devices · on_off changed")
-        #expect(summary(.deviceEvent, [:]) == "No device · changed")
+            == "3 devices · On / off")
+        #expect(summary(.deviceEvent, [:]) == "Choose a device")
+    }
+
+    @Test("Device Event: name · capability in the trigger's words (D-93)")
+    func deviceEvent() {
+        let names = DeviceTexts.names
+        let climate = DeviceTexts.climateID
+        // 43 characters: the name gives way, the condition and value stay whole (D-93).
+        let humid = summary(.deviceEvent, [
+            "device_id": .string(climate), "capability": "humidity", "condition": "crosses_above", "value": 60,
+        ], names)
+        #expect(humid == "Bathro\u{2026}limate · Humidity rises above 60%")
+        #expect(summary(.deviceEvent, [
+            "device_id": .string(DeviceTexts.motionID), "capability": "humidity", "condition": "between",
+            "value": [40, 60],
+        ], names) == "Entry Motion · Humidity is between 40% and 60%")
+        #expect(summary(.deviceEvent, [
+            "device_id": .string(DeviceTexts.motionID), "capability": "temperature", "condition": "less_than",
+            "value": 18,
+        ], names) == "Entry Motion · Temperature is below 18 °C")
+        #expect(summary(.deviceEvent, ["device_id": .string(DeviceTexts.motionID), "capability": "motion"], names)
+            == "Entry Motion · Motion")
+        #expect(summary(.deviceEvent, [
+            "device_id": .string(DeviceTexts.motionID), "capability": "motion", "condition": "equals", "value": true,
+        ], names) == "Entry Motion · Motion")
+        #expect(summary(.deviceEvent, [
+            "device_id": .string(DeviceTexts.lockID), "capability": "lock", "condition": "equals",
+            "value": "unsecured",
+        ], names) == "Back Do\u{2026} (Lock) · Lock becomes Unsecured")
+        #expect(summary(.deviceEvent, [
+            "device_id": .string(DeviceTexts.contactID), "capability": "contact", "condition": "changed",
+        ], names) == "Back Door (Door) · Contact")
     }
 
     @Test("Device Event on \"any\": Any device · the capability by name (ADR 0032 §2)")
     func deviceEventAnyDevice() {
         #expect(summary(.deviceEvent, ["device_id": "any", "capability": "humidity"]) == "Any device · Humidity")
-        #expect(summary(.deviceEvent, ["device_id": "any", "capability": "on_off", "condition": "changed"])
-            == "Any device · On / off")
+        #expect(summary(.deviceEvent, ["device_id": "any", "capability": "leak", "condition": "changed"])
+            == "Any device · Leak")
         #expect(summary(.deviceEvent, [
             "device_id": "any", "capability": "humidity", "condition": "greater_than", "value": 70,
-        ]) == "Any device · Humidity greater_than 70")
+        ]) == "Any device · Humidity is above 70%")
         #expect(summary(.deviceEvent, ["device_id": "any"]) == "Any device")
         #expect(summary(.deviceEvent, ["device_id": "any", "capability": "custom(sentinel)"])
             == "Any device · " + DeviceLabels.name(of: .custom("sentinel")))
+    }
+
+    @Test("No usable device: Choose a device (open import), Missing device (left the Home), never the id")
+    func unusableDevice() {
+        let names = DeviceTexts.names
+        let gone = "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000099:00000043-0000-1000-8000-0026BB765291"
+        let action: [String: JSONValue] = ["device_id": .string(gone), "capability": "on_off", "value": false]
+        #expect(summary(.deviceAction, action, names) == "Missing device · On / off → Off")
+        #expect(summary(.deviceAction, action) == "On / off → Off")
+        #expect(summary(
+            .deviceAction,
+            ["device_id": "$device.porch_lamp", "capability": "on_off", "value": true],
+            names
+        )
+            == "Choose a device · On / off → On")
+        #expect(summary(.deviceAction, ["device_id": "$device.porch_lamp", "capability": "on_off", "value": true])
+            == "Choose a device · On / off → On")
+        #expect(summary(.deviceAction, [:], names) == "Choose a device")
+        for text in [summary(.deviceAction, action, names), summary(.deviceAction, action)] {
+            #expect(!text.contains("homekit:"))
+        }
     }
 
     @Test("Schedule: solar with signed offset, else mode · expression")
@@ -63,14 +118,46 @@ struct CanvasSubtitleTests {
         #expect(summary(.httpRequest, [:]) == "GET")
     }
 
-    @Test("Device Action: device · capability → value (JSON for non-strings)")
+    @Test("Device Action: name · capability → formatted value (D-93)")
     func deviceAction() {
-        #expect(summary(.deviceAction, ["device_id": "lamp", "capability": "on_off", "value": true])
-            == "lamp · on_off → true")
-        #expect(summary(.deviceAction, ["device_id": "lamp", "capability": "brightness", "value": 42.5])
-            == "lamp · brightness → 42.5")
-        #expect(summary(.deviceAction, ["device_id": "lamp", "capability": "color", "value": ["h": 10]])
-            == "lamp · color → {\"h\":10}")
+        let names = DeviceTexts.names
+        let lights = DeviceTexts.lightsID
+        #expect(summary(.deviceAction, ["device_id": .string(lights), "capability": "brightness", "value": 40], names)
+            == "Dining Lights · Brightness → 40%")
+        #expect(summary(.deviceAction, ["device_id": .string(lights), "capability": "on_off", "value": true], names)
+            == "Dining Lights · On / off → On")
+        #expect(summary(
+            .deviceAction,
+            ["device_id": .string(DeviceTexts.lockID), "capability": "lock", "value": "secured"],
+            names
+        ) == "Back Door (Lock) · Lock → Secured")
+        #expect(summary(.deviceAction, [
+            "device_ids": [.string(lights), .string(DeviceTexts.lockID), "x"], "capability": "on_off", "value": false,
+        ], names) == "3 devices · On / off → Off")
+        #expect(summary(.deviceAction, [
+            "device_id": .string(DeviceTexts.motionID), "capability": "color_temperature", "value": 2700,
+        ], names) == "Entry Motion · \(DeviceLabels.name(of: .colorTemperature)) → 2700 K")
+    }
+
+    @Test("Device Action: a template value is shown as written, not evaluated")
+    func deviceActionTemplate() {
+        #expect(summary(.deviceAction, [
+            "device_id": .string(DeviceTexts.lightsID), "capability": "brightness",
+            "value": "{{ trigger.value / 2 | round }}",
+        ], DeviceTexts.names) == "Dining Lights · Brightness → {{ trigger.value / 2 | round }}")
+    }
+
+    @Test("A long device name shortens in the middle; the capability and value stay whole")
+    func longName() {
+        let id = "homekit:A:B"
+        let names = CanvasDeviceNames(devices: [
+            DeviceTexts.device(id, "Downstairs Guest Bathroom Ceiling Lights", room: "Guest", type: .light),
+        ])
+        let text = summary(.deviceAction, ["device_id": .string(id), "capability": "brightness", "value": 40], names)
+        #expect(text.hasSuffix(" · Brightness → 40%"))
+        #expect(text.hasPrefix("Downst"))
+        #expect(text.contains("\u{2026}"))
+        #expect(text.count <= CanvasSubtitles.lineBudget)
     }
 
     @Test("Condition, Transform, Delay, Store, Notify, Send to Flow")
@@ -121,4 +208,47 @@ struct CanvasSubtitleTests {
         #expect(scene.node("b")?.footer == "Flow return")
         #expect(scene.node("b")?.isReturn == true)
     }
+
+    @Test("The scene names devices once the list arrives and follows a rename")
+    func sceneDeviceNames() {
+        let flow = Flow(slug: "f", name: "F", actions: [
+            Action(slug: "dim", type: .deviceAction, name: "Dim", config: [
+                "device_id": .string(DeviceTexts.lightsID), "capability": "brightness", "value": 40,
+            ]),
+        ])
+        #expect(CanvasScene(flow: flow).node("dim")?.subtitle == "Brightness → 40%")
+        #expect(CanvasScene(flow: flow, devices: DeviceTexts.names).node("dim")?.subtitle
+            == "Dining Lights · Brightness → 40%")
+        var renamed = DeviceTexts.all
+        renamed[0].name = "Table Lights"
+        #expect(CanvasScene(flow: flow, devices: CanvasDeviceNames(devices: renamed)).node("dim")?.subtitle
+            == "Table Lights · Brightness → 40%")
+    }
+}
+
+/// A small Home for node text: two devices named "Back Door" in one room (so the type is added, D-87).
+enum DeviceTexts {
+    static let lightsID = "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000011:00000043-0000-1000-8000-0026BB765291"
+    static let climateID = "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000007:0000008A-0000-1000-8000-0026BB765291"
+    static let motionID = "homekit:M:S"
+    static let lockID = "homekit:L:S"
+    static let contactID = "homekit:C:S"
+
+    static func device(_ id: String, _ name: String, room: String?, type: DeviceType) -> Device {
+        Device(
+            id: DeviceID(rawValue: id) ?? DeviceID(backend: "homekit", accessory: "x", service: "y"),
+            backend: "homekit", name: name, room: room, type: type, capabilities: [],
+            reachable: true, lastSeen: nil, state: [:]
+        )
+    }
+
+    static let all: [Device] = [
+        device(lightsID, "Dining Lights", room: "Dining Room", type: .light),
+        device(climateID, "Bathroom Climate", room: "Bathroom", type: .sensor),
+        device(motionID, "Entry Motion", room: "Hall", type: .sensor),
+        device(lockID, "Back Door", room: "Kitchen", type: .lock),
+        device(contactID, "Back Door", room: "Kitchen", type: .door),
+    ]
+
+    static let names = CanvasDeviceNames(devices: all)
 }
