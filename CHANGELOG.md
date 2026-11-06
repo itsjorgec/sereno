@@ -30,6 +30,9 @@ once it has a first release.
 
 - Docs: decisions D-80 to D-86 recorded for the Devices readings table (columns, readings, unreachable chip, "Other"
   wording, Other accessories group, drill-down detail, Capability filter); D-79 is superseded by D-80.
+- Docs: D-85 accepted (the device detail is a full page); decisions D-87 to D-96 recorded for device configuration
+  inside a Flow (Device field and pickers, "Set to", "Fires when", canvas text, "Choose a device") and for live
+  sliders; D-95 stays Proposed until ADR 0033.
 
 ### Fixed — 2026-11-05
 
