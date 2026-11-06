@@ -104,7 +104,7 @@ struct FlowGetModeValidationTests {
     }
 
     @Test("item stays unresolved in the other Store fields and in other actions")
-    func itemElsewhere() throws {
+    func itemElsewhere() {
         let store: [String: JSONValue] = [
             "table": "humidity", "each": "{{ get_humidity.readings }}", "row": Self.row,
             "mode": "upsert", "key_fields": ["{{ item.x }}"],
