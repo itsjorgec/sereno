@@ -245,8 +245,9 @@ public enum CanvasSubtitles {
         return DeviceValueFormatter.format(value, for: capability)
     }
 
-    /// The trigger's condition in words (the mockup's "Fires when" choices). An `equals` whose value reads as
-    /// the capability's own name ("Motion" on Motion) is just the name.
+    /// The trigger's condition in words (the mockup's "Fires when" choices, from `DeviceConditionWording`, the one
+    /// source the inspector shares). An `equals` whose value reads as the capability's own name ("Motion" on
+    /// Motion) is just the name.
     static func conditionWords(_ condition: String, value: JSONValue?, capability: String?, name: String?) -> String? {
         let text = value.map { valueText($0, capability: capability) }
         let words: String
@@ -256,17 +257,15 @@ public enum CanvasSubtitles {
             if let text, text == name {
                 return nil
             }
-            words = "becomes"
-        case .greaterThan: words = "is above"
-        case .lessThan: words = "is below"
-        case .crossesAbove: words = "rises above"
-        case .crossesBelow: words = "drops below"
+            words = DeviceConditionWording.phrase(.equals)
         case .between:
             if let pair = value?.arrayValue, pair.count == 2 {
-                let low = valueText(pair[0], capability: capability)
-                return "is between \(low) and \(valueText(pair[1], capability: capability))"
+                return DeviceConditionWording.between(
+                    valueText(pair[0], capability: capability), valueText(pair[1], capability: capability)
+                )
             }
-            words = "is between"
+            words = DeviceConditionWording.phrase(.between)
+        case let known?: words = DeviceConditionWording.phrase(known)
         case nil: words = condition
         }
         return [words, text].compactMap(\.self).joined(separator: " ")

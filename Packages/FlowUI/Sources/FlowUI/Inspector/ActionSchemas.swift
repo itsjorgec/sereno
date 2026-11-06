@@ -27,9 +27,10 @@ public enum ActionSchemas {
         visibleFields(for: action.type, config: action.config)
     }
 
-    /// The rows of `type` that show for `config`.
+    /// The rows of `type` that show for `config`. The Device Event trigger's rows follow the chosen capability
+    /// (D-92, ``deviceEventFields(for:)``).
     public static func visibleFields(for type: ActionType, config: [String: JSONValue]) -> [FieldSchema] {
-        let all = fields(for: type)
+        let all = type == .deviceEvent ? deviceEventFields(for: config) : fields(for: type)
         return all.filter { isVisible($0, config: config, among: all) }
     }
 
@@ -72,26 +73,15 @@ public enum ActionSchemas {
 
     // MARK: - Triggers (PRD §7.1)
 
+    /// Every row the trigger can show, in order; ``deviceEventFields(for:)`` picks and words them for one config.
+    /// The condition list here is the full seven, as offered for an Other characteristic.
     static let deviceEvent: [FieldSchema] = [
-        FieldSchema("device_id", "Device", .device, required: true, allowsAnyDevice: true),
-        FieldSchema("capability", "Capability", .capability, required: true),
+        deviceEventDevice,
+        deviceEventCapability,
+        conditionRow(DeviceConditionForm(config: ["capability": "custom(0)"])),
         FieldSchema(
-            "condition", "Fires when", options(DeviceEventConfig.Condition.self) { condition in
-                switch condition {
-                case .changed: "It changes"
-                case .equals: "It becomes equal to"
-                case .greaterThan: "It is greater than"
-                case .lessThan: "It is less than"
-                case .between: "It is between"
-                case .crossesAbove: "It crosses above"
-                case .crossesBelow: "It crosses below"
-                }
-            },
-            default: .string(DeviceEventConfig.Condition.changed.rawValue)
-        ),
-        FieldSchema(
-            "value", "Value", .template,
-            help: "Compared with the new value. For \u{201C}is between\u{201D}, enter [low, high].",
+            "value", "Value", .text,
+            help: "Compared with the new value, as typed: a number, true or false, or text.",
             required: true,
             visible: .when(key: "condition", isOneOf: Set(
                 DeviceEventConfig.Condition.allCases.filter { $0 != .changed }.map(\.rawValue)
@@ -99,15 +89,8 @@ public enum ActionSchemas {
             coding: .typedLiteral,
             placeholder: "30"
         ),
-        FieldSchema(
-            "debounce_ms", "Debounce", .number(unit: "ms"),
-            help: "Waits this long for the value to settle before firing; 0 fires at once.",
-            default: 0, placeholder: "0", range: .atLeast(0)
-        ),
-        FieldSchema(
-            "only_if_changed", "Only if changed", .boolean,
-            help: "Ignores a report that repeats the current value.", default: true
-        ),
+        deviceEventDebounce,
+        onlyIfChanged(applies: true),
     ]
 
     static let schedule: [FieldSchema] = [
@@ -388,4 +371,104 @@ public enum ActionSchemas {
             default: [:], template: true
         ),
     ]
+}
+
+// MARK: - Device Event rows by kind of capability (D-92)
+
+extension ActionSchemas {
+    static let deviceEventDevice = FieldSchema(
+        "device_id", "Device", .device, required: true, allowsAnyDevice: true
+    )
+    static let deviceEventCapability = FieldSchema("capability", "Capability", .capability, required: true)
+    static let deviceEventDebounce = FieldSchema(
+        "debounce_ms", "Debounce", .number(unit: "ms"),
+        help: "Waits this long for the value to settle before firing; 0 fires at once.",
+        default: 0, placeholder: "0", range: .atLeast(0)
+    )
+
+    /// "Only if changed" stays under every kind (mockup `condMap`); a button explains that it does not apply,
+    /// because every press starts the Flow (DeviceKit `DeviceTriggerRegistration.fires`).
+    static func onlyIfChanged(applies: Bool) -> FieldSchema {
+        FieldSchema(
+            "only_if_changed", "Only if changed", .boolean,
+            help: applies
+                ? "Ignores a report that repeats the current value."
+                : "Does not apply to a button: every press starts the Flow, even the same press twice.",
+            default: true
+        )
+    }
+
+    /// The trigger's rows for `config` (D-92): "Fires when" offers only the conditions that fit the capability,
+    /// in its words, with the value folded in for on/off and named states; the value row fits the kind
+    /// (Threshold or Range with the unit, a number, or text); one sentence under the group says when the Flow
+    /// starts. A stored condition that does not fit is listed, marked and explained, never rewritten.
+    public static func deviceEventFields(for config: [String: JSONValue]) -> [FieldSchema] {
+        let form = DeviceConditionForm(config: config)
+        let summary = form.summary(subject: DeviceConditionForm.Subject(config: config))
+        var rows = [deviceEventDevice, deviceEventCapability]
+        let value = valueRow(form, summary: summary)
+        var condition = conditionRow(form)
+        condition.help = form.warning ?? (value == nil ? summary ?? unchosenHelp(form) : nil)
+        rows.append(condition)
+        if let value {
+            rows.append(value)
+        }
+        rows.append(deviceEventDebounce)
+        rows.append(onlyIfChanged(applies: form.onlyIfChangedApplies))
+        return rows
+    }
+
+    static func unchosenHelp(_ form: DeviceConditionForm) -> String? {
+        form.kind == .unchosen ? "Choose a capability to see the conditions that fit it." : nil
+    }
+
+    static func conditionRow(_ form: DeviceConditionForm) -> FieldSchema {
+        FieldSchema(
+            "condition", "Fires when",
+            .select(form.choices.map { FieldKind.Option(value: $0.id, title: $0.title) }),
+            default: .string(DeviceEventConfig.Condition.changed.rawValue),
+            coding: .deviceCondition,
+            optionEdits: form.choiceEdits
+        )
+    }
+
+    /// The value row for the stored choice, `nil` when the value is folded in or not needed. A number row whose
+    /// stored value is not a number (a template from an older Flow) is a text row, so nothing stored is hidden.
+    static func valueRow(_ form: DeviceConditionForm, summary: String?) -> FieldSchema? {
+        let isNumber = form.value.map { $0.doubleValue != nil } ?? true
+        let unit = form.kind.unit
+        let unitHelp = unit.map { " In \($0)." } ?? ""
+        switch form.valueInput {
+        case .none:
+            return nil
+        case .threshold, .exactly:
+            let label = form.valueInput == .threshold ? "Threshold" : "Value"
+            let help = summary ?? form.kind.range?.text(unit: unit).map { $0 + "." }
+                ?? (form.valueInput == .threshold ? "The line the new value is compared with." : "The value to match.")
+                + unitHelp
+            return isNumber
+                ? FieldSchema(
+                    "value", label, .number(unit: unit), help: help, required: true, placeholder: "60",
+                    variant: label.lowercased(), range: form.kind.range
+                )
+                : FieldSchema(
+                    "value", label, .text, help: help, required: true, coding: .typedLiteral, placeholder: "60",
+                    variant: label.lowercased()
+                )
+        case .range:
+            return FieldSchema(
+                "value", "Range", .text,
+                help: summary ?? "Two numbers, low then high; both ends count." + unitHelp,
+                required: true, coding: .numberPair, placeholder: "40 to 60", variant: "range"
+            )
+        case .text:
+            let help = form.kind == .button
+                ? "Compared with what the button sends, as typed."
+                : "Compared with the new value, as typed: a number, true or false, or text."
+            return FieldSchema(
+                "value", "Value", .text, help: summary ?? help, required: true, coding: .typedLiteral,
+                placeholder: form.kind == .button ? "{\"press\": \"single\"}" : "30", variant: "text"
+            )
+        }
+    }
 }

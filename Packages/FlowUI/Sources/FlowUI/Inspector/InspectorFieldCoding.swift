@@ -25,6 +25,8 @@ public enum InspectorFieldCoding {
         switch field.coding {
         case .plain: return FieldValueCoding.string(from: value)
         case .typedLiteral: return literalText(value)
+        case .deviceCondition: return DeviceConditionForm(config: config).selected.id
+        case .numberPair: return pairText(stored(field, in: config))
         }
     }
 
@@ -49,8 +51,49 @@ public enum InspectorFieldCoding {
         switch field.coding {
         case .plain: return [field.key: .string(text)]
         case .typedLiteral: return [field.key: typedValue(text)]
+        case .deviceCondition: return field.optionEdits[text] ?? [field.key: .string(text)]
+        case .numberPair: return [field.key: pairValue(text)]
         }
     }
+
+    // MARK: - Number pairs ("is between")
+
+    /// `[40, 60]` as "40 to 60"; a template or anything else as its literal text, so nothing stored is hidden.
+    public static func pairText(_ value: JSONValue?) -> String {
+        guard let value else { return "" }
+        if let pair = value.arrayValue, pair.count == 2, let low = pair[0].doubleValue, let high = pair[1].doubleValue {
+            return FieldValueCoding.numberText(low) + pairSeparator + FieldValueCoding.numberText(high)
+        }
+        if let text = value.stringValue {
+            return text
+        }
+        return literalText(value)
+    }
+
+    /// "40 to 60" (or `[40, 60]`) as `[40, 60]`; a template, or text that is not yet two whole numbers ("40 to",
+    /// "40 to 60."), is kept as typed so the field never rewrites what is being typed (the engine reports it).
+    public static func pairValue(_ text: String) -> JSONValue {
+        if Template.containsExpression(text) {
+            return .string(text)
+        }
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.hasPrefix("["), case let .array(items) = typedValue(trimmed), items.count == 2,
+           items.allSatisfy({ $0.doubleValue != nil })
+        {
+            return .array(items)
+        }
+        let parts = trimmed.components(separatedBy: pairSeparator)
+        guard parts.count == 2 else { return .string(text) }
+        let numbers = parts.compactMap { part -> Double? in
+            guard case let .value(number) = FieldValueCoding.parseNumber(part),
+                  FieldValueCoding.numberText(number) == part
+            else { return nil }
+            return number
+        }
+        return numbers.count == 2 ? .array(numbers.map(JSONValue.number)) : .string(text)
+    }
+
+    static let pairSeparator = " to "
 
     /// The config edits for a device selection: one device is `device_id`, several are `device_ids[]` (only when
     /// the field allows it), none removes both (PRD §7.2 A2 "device_id (or device_ids[])").
@@ -172,9 +215,27 @@ public enum InspectorFieldMessages {
         return field.label + ", item \(index + 1)"
     }
 
-    /// The row message for an issue on `path`.
+    /// The row message for an issue on `path`, with the trigger's value messages in product words (D-92).
     public static func text(path: String, message: String, field: FieldSchema) -> String {
-        sentence(subject: subject(of: path, in: field), message: message)
+        if path == field.key, let product = conditionValueMessage(message, field: field) {
+            return product
+        }
+        return sentence(subject: subject(of: path, in: field), message: message)
+    }
+
+    /// The Device Event value messages (`DeviceEventConfig.readValue`) as the form's words: "Enter two numbers,
+    /// low then high, such as 40 to 60." instead of "expected a [low, high] pair of numbers for \"between\"".
+    static func conditionValueMessage(_ message: String, field: FieldSchema) -> String? {
+        if message.contains("[low, high] pair") {
+            return "Enter two numbers, low then high, such as 40 to 60."
+        }
+        if message.hasPrefix("the low bound must not exceed the high bound") {
+            return "The first number must not be more than the second."
+        }
+        if message.hasPrefix("expected a number for \"") {
+            return field.label + " must be a number."
+        }
+        return nil
     }
 
     /// `["X-Key"]` → `X-Key`.
