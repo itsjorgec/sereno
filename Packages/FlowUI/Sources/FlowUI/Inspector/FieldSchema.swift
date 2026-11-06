@@ -22,6 +22,11 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         /// Text that is not a template is stored as a D-17 typed literal (`72` → number, `true` → bool,
         /// `[10, 20]` → array, `"x"` → string); used where the engine compares typed values.
         case typedLiteral
+        /// A "Fires when" choice (D-92): the option's value names the stored condition, with the value folded in
+        /// for on/off and named states (`equals true`); choosing one writes ``FieldSchema/optionEdits``.
+        case deviceCondition
+        /// Two numbers typed as "40 to 60", stored as `[40, 60]` (the trigger's "is between").
+        case numberPair
     }
 
     /// A computed line shown under the row in place of a static help line.
@@ -70,6 +75,9 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
     public var range: NumberRange?
     /// A computed line under the row (the schedule summary).
     public var summary: Summary?
+    /// The config edits each select option makes, by option value, when choosing it writes more than this row's
+    /// key (the "Fires when" choice also sets or clears `value`); empty for plain selects.
+    public var optionEdits: [String: [String: JSONValue?]]
 
     public var id: String {
         variant.isEmpty ? key : key + ":" + variant
@@ -95,7 +103,8 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         placeholder: String? = nil,
         variant: String = "",
         range: NumberRange? = nil,
-        summary: Summary? = nil
+        summary: Summary? = nil,
+        optionEdits: [String: [String: JSONValue?]] = [:]
     ) {
         self.key = key
         self.label = label
@@ -117,6 +126,7 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         self.variant = variant
         self.range = range
         self.summary = summary
+        self.optionEdits = optionEdits
     }
 
     /// Whether the label stacks above the control (D-15): JSON, rules and multi-line templates.

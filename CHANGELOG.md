@@ -33,6 +33,9 @@ once it has a first release.
 - The toolbar's Flow chooser shows only while the sidebar is collapsed (D-77).
 - Every section list page has one header row, `SectionListHeader`: title, search, filters, count, actions, Add
   button; Dashboards gains a search (D-78).
+- The Device Event trigger's "Fires when" offers only the conditions that fit the capability, in its words (Motion
+  / Clear, It becomes Secured, rises above, Single press …), with Threshold or Range in the unit and one sentence
+  saying when the Flow starts; a saved condition that does not fit stays as saved and is marked (D-92).
 
 ### Added — 2026-11-05
 

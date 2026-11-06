@@ -101,6 +101,8 @@ enum SchemaFixtures {
         case "timezone": "Europe/Madrid"
         case "fail_on_status": "4xx,5xx"
         case "table": "readings"
+        // The Device Event value row is a typed text row until a capability is chosen (D-92).
+        case "value": config["condition"]?.stringValue == "between" ? [10, 20] : 30
         default: "my_hook"
         }
     }
