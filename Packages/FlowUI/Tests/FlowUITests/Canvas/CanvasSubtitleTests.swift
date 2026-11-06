@@ -33,19 +33,19 @@ struct CanvasSubtitleTests {
     func deviceEvent() {
         let names = DeviceTexts.names
         let climate = DeviceTexts.climateID
-        // 43 characters: the name gives way, the condition and value stay whole (D-93).
+        // 240 pt of 11 pt text in a 218 pt line: the name gives way, the condition and value stay whole (D-93).
         let humid = summary(.deviceEvent, [
             "device_id": .string(climate), "capability": "humidity", "condition": "crosses_above", "value": 60,
         ], names)
-        #expect(humid == "Bathro\u{2026}limate · Humidity rises above 60%")
+        #expect(humid == "Bathr\u{2026}imate · Humidity rises above 60%")
         #expect(summary(.deviceEvent, [
             "device_id": .string(DeviceTexts.motionID), "capability": "humidity", "condition": "between",
             "value": [40, 60],
-        ], names) == "Entry Motion · Humidity is between 40% and 60%")
+        ], names) == "E\u{2026}n · Humidity is between 40% and 60%")
         #expect(summary(.deviceEvent, [
             "device_id": .string(DeviceTexts.motionID), "capability": "temperature", "condition": "less_than",
             "value": 18,
-        ], names) == "Entry Motion · Temperature is below 18 °C")
+        ], names) == "Entry\u{2026}otion · Temperature is below 18 °C")
         #expect(summary(.deviceEvent, ["device_id": .string(DeviceTexts.motionID), "capability": "motion"], names)
             == "Entry Motion · Motion")
         #expect(summary(.deviceEvent, [
@@ -54,7 +54,7 @@ struct CanvasSubtitleTests {
         #expect(summary(.deviceEvent, [
             "device_id": .string(DeviceTexts.lockID), "capability": "lock", "condition": "equals",
             "value": "unsecured",
-        ], names) == "Back Do\u{2026} (Lock) · Lock becomes Unsecured")
+        ], names) == "Back\u{2026}Lock) · Lock becomes Unsecured")
         #expect(summary(.deviceEvent, [
             "device_id": .string(DeviceTexts.contactID), "capability": "contact", "condition": "changed",
         ], names) == "Back Door (Door) · Contact")
@@ -136,7 +136,7 @@ struct CanvasSubtitleTests {
         ], names) == "3 devices · On / off → Off")
         #expect(summary(.deviceAction, [
             "device_id": .string(DeviceTexts.motionID), "capability": "color_temperature", "value": 2700,
-        ], names) == "Entry Motion · \(DeviceLabels.name(of: .colorTemperature)) → 2700 K")
+        ], names) == "Entry\u{2026}tion · \(DeviceLabels.name(of: .colorTemperature)) → 2700 K")
     }
 
     @Test("Device Action: a template value is shown as written, not evaluated")
@@ -157,7 +157,7 @@ struct CanvasSubtitleTests {
         #expect(text.hasSuffix(" · Brightness → 40%"))
         #expect(text.hasPrefix("Downst"))
         #expect(text.contains("\u{2026}"))
-        #expect(text.count <= CanvasSubtitles.lineBudget)
+        #expect(CanvasTextMeasure.subtitle.fits(text))
     }
 
     @Test("Condition, Transform, Delay, Store, Notify, Send to Flow")
