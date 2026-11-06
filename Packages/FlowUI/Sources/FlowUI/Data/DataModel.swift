@@ -134,6 +134,11 @@ final class DataModel {
     @ObservationIgnored var pendingBuiltInReload: Task<Void, Never>?
     /// How many times ``reloadBuiltIn()`` finished; tests read it to see flushes coalesce.
     @ObservationIgnored var builtInReloads = 0
+    /// Reads a user table's page instead of the store (tests hold a read here to answer it late); `nil` reads
+    /// `tables`.
+    @ObservationIgnored var pageLoader: (@MainActor (String, RowQuery, PageRequest) async throws -> RowPage)?
+    /// Counts page reads and grid resets; a read applies its answer only while it is still the newest.
+    @ObservationIgnored private var pageGeneration = 0
 
     enum Keys {
         static let history = "ui.data.queryHistory"
@@ -304,6 +309,8 @@ final class DataModel {
     /// The synchronous half of ``reset(to:filters:)``: the table, the fresh grid and the filters are in place when it
     /// returns, so a place recorded or reopened in the same turn reads them (D-101); the rows follow `reloadPage()`.
     func resetState(to table: String?, filters: [DataFilterPreset]) {
+        // A read still in flight was for the grid being replaced.
+        pageGeneration += 1
         openTable = table
         autocomplete.openTable = table
         let density = grid.density
@@ -326,15 +333,23 @@ final class DataModel {
         errorMessage = nil
     }
 
+    /// Reads the open table's page with the grid's filters, sort and paging. Only the newest read is applied: a read
+    /// that answers after another one started, or after the table changed (`resetState`), is dropped, so one table's
+    /// rows (and the ids that feed selection and Delete Rows) never land under another (Back / Forward, D-101).
     func reloadPage() async {
         guard let tables, let openTable else { return }
+        pageGeneration += 1
+        let generation = pageGeneration
         do {
             let request = PageRequest(offset: grid.offset, limit: grid.pageSize)
             let page = if isBuiltIn {
                 try await builtInPage(of: openTable, tables: tables, query: grid.query, page: request)
+            } else if let pageLoader {
+                try await pageLoader(openTable, grid.query, request)
             } else {
                 try await tables.rows(in: openTable, query: grid.query, page: request, now: now())
             }
+            guard generation == pageGeneration else { return }
             columns = page.columns
             grid.adopt(page.columns.map(GridColumn.init))
             if page.rows.isEmpty, page.matchingCount > 0, grid.pageIndex > 0 {
@@ -345,6 +360,7 @@ final class DataModel {
             selection = selection.intersection(page.rows.map(\.id))
             errorMessage = nil
         } catch {
+            guard generation == pageGeneration else { return }
             errorMessage = String(describing: error)
         }
     }
