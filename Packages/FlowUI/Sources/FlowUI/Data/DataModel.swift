@@ -200,7 +200,13 @@ final class DataModel {
         }
     }
 
+    /// The section left (the view disappeared). The model lives for the window (D-101), so its sheet, file picker and
+    /// save panel go with the section, or they would be up again on return with Back and Forward blocked; the open
+    /// table, its filters and query mode stay (they are the place).
     func stop() {
+        sheet = nil
+        isImporting = false
+        pendingExport = nil
         eventTask?.cancel()
         eventTask = nil
         refreshTask?.cancel()

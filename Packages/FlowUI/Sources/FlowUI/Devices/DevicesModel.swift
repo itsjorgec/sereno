@@ -189,7 +189,13 @@ public final class DevicesModel {
         }
     }
 
+    /// The section left (the view disappeared). The model lives for the window (D-101), so its sheets go with the
+    /// section: they are drawn over the Devices view only, and one left set would be up again on return, with Back
+    /// and Forward blocked under it. The open page and the table's state stay (they are places).
     public func stop() {
+        showsAddDevice = false
+        flowDraft = nil
+        exclusionPrompt = nil
         loadTask?.cancel()
         eventTask?.cancel()
         flushTask?.cancel()
