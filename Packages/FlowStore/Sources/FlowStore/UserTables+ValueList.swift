@@ -25,15 +25,18 @@ public struct DistinctValues: Sendable, Hashable {
     public let values: [DistinctValue]
     /// How many distinct values (the empty entry counts as one) match, before the cap.
     public let distinctCount: Int
+    /// How many rows hold one of the matching values, before the cap ("Select all  37,701").
+    public let rowCount: Int
 
     /// More values matched than the list holds.
     public var isCapped: Bool {
         distinctCount > values.count
     }
 
-    public init(values: [DistinctValue], distinctCount: Int) {
+    public init(values: [DistinctValue], distinctCount: Int, rowCount: Int) {
         self.values = values
         self.distinctCount = distinctCount
+        self.rowCount = rowCount
     }
 }
 
@@ -83,8 +86,10 @@ public enum RowListSQL {
         guard filter.values.count <= maxValues else {
             throw RowQueryError.tooManyValues(column: column, count: filter.values.count, limit: maxValues)
         }
-        let present = try filter.values.compactMap(\.self).map { try argument($0, type: type, column: column) }
-        let hasEmpty = filter.values.contains(nil)
+        // An empty text entry is the "(Empty)" entry too (the lists never produce one; a hand-made filter might).
+        let present = try filter.values.compactMap(\.self).filter { !$0.isEmpty }
+            .map { try argument($0, type: type, column: column) }
+        let hasEmpty = filter.values.contains { $0 == nil || $0 == "" }
         let marks = Array(repeating: "?", count: present.count).joined(separator: ", ")
         let compared = type == .datetime ? "substr(\(expression), 1, 10)" : expression
         let isEmpty = "(\(expression) IS NULL OR \(expression) = '')"
@@ -189,15 +194,23 @@ public enum RowListSQL {
     // MARK: Value lists
 
     /// The list's grouped query over `source` (`FROM … WHERE …`, its own arguments first):
-    /// `SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total … GROUP BY k … ORDER BY … LIMIT limit`. `k` is the
+    /// `SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total, SUM(COUNT(*)) OVER () AS rows … GROUP BY k … ORDER BY …
+    /// LIMIT limit` (the window sums run over every group, before the limit). `k` is the
     /// value's key expression (empty text and NULL are one entry; a date is its UTC day); `valueSearch` keeps the
     /// keys containing it (ASCII case-insensitive, as "contains"), and "(Empty)" when its label does. Text orders
     /// case-insensitively then exactly, numbers and booleans ascending, dates newest first; "(Empty)" is last.
     public static func distinctSQL(
         expression: String, type: ColumnType, source: Fragment, valueSearch: String, limit: Int
     ) -> Fragment {
-        let key = type == .datetime ? "NULLIF(substr(\(expression), 1, 10), '')" : "NULLIF(\(expression), '')"
-        var sql = "SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total"
+        let key = switch type {
+        case .datetime: "NULLIF(substr(\(expression), 1, 10), '')"
+        // Booleans list, order and search as the words their keys are, not as the stored 1 / 0.
+        case .boolean:
+            "CASE WHEN \(expression) IS NULL OR \(expression) = '' THEN NULL"
+                + " WHEN \(expression) THEN 'true' ELSE 'false' END"
+        default: "NULLIF(\(expression), '')"
+        }
+        var sql = "SELECT k, COUNT(*) AS n, COUNT(*) OVER () AS total, SUM(COUNT(*)) OVER () AS rows"
             + " FROM (SELECT \(key) AS k \(source.sql)) GROUP BY k"
         var arguments = source.arguments
         let term = valueSearch.trimmingCharacters(in: .whitespaces).lowercased()
@@ -214,12 +227,15 @@ public enum RowListSQL {
         return (sql, arguments)
     }
 
-    /// The list from the rows of ``distinctSQL(expression:type:source:valueSearch:limit:)`` (`k`, `n`, `total`).
+    /// The list from the rows of ``distinctSQL(expression:type:source:valueSearch:limit:)`` (`k`, `n`, `total`,
+    /// `rows`).
     public static func values(from rows: [[JSONValue]], type: ColumnType) -> DistinctValues {
         let values = rows.map { row in
             DistinctValue(value: key(from: row[0], type: type), count: row[1].intValue ?? 0)
         }
-        return DistinctValues(values: values, distinctCount: rows.first?[2].intValue ?? 0)
+        return DistinctValues(
+            values: values, distinctCount: rows.first?[2].intValue ?? 0, rowCount: rows.first?[3].intValue ?? 0
+        )
     }
 
     /// What the checklist calls the empty entry; the value search finds it by this label.
@@ -285,7 +301,10 @@ public extension UserTables {
         )
         let arguments = whereArguments + StatementArguments(fragment.arguments.map(\.databaseValue))
         let rows = try Row.fetchAll(db, sql: fragment.sql, arguments: arguments).map { row in
-            [jsonValue(row[0], as: .text), jsonValue(row[1], as: .number), jsonValue(row[2], as: .number)]
+            [
+                jsonValue(row[0], as: .text), jsonValue(row[1], as: .number), jsonValue(row[2], as: .number),
+                jsonValue(row[3], as: .number),
+            ]
         }
         return RowListSQL.values(from: rows, type: info.type)
     }

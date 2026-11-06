@@ -174,7 +174,7 @@ struct UserTablesValueListTests {
             DistinctValue(value: "Attic", count: 1), DistinctValue(value: "attic", count: 2),
             DistinctValue(value: "garage", count: 1), DistinctValue(value: nil, count: 2),
         ])
-        #expect(list.distinctCount == 4 && !list.isCapped)
+        #expect(list.distinctCount == 4 && !list.isCapped && list.rowCount == 6)
     }
 
     @Test("the list follows the other filters and the quick search (cross-filtering)")
@@ -199,6 +199,7 @@ struct UserTablesValueListTests {
         #expect(at.values.map(\.value) == ["Attic", "attic"])
         let empty = try await tables.distinctValues(in: "readings", column: "room", valueSearch: "empt", now: now)
         #expect(empty.values == [DistinctValue(value: nil, count: 2)])
+        #expect(at.rowCount == 3 && empty.rowCount == 2)
     }
 
     @Test("the cap keeps the first values and reports how many there are")
@@ -207,6 +208,7 @@ struct UserTablesValueListTests {
         let capped = try await tables.distinctValues(in: "readings", column: "room", limit: 2, now: now)
         #expect(capped.values.map(\.value) == ["Attic", "attic"])
         #expect(capped.distinctCount == 4 && capped.isCapped)
+        #expect(capped.rowCount == 6, "the row count covers the values past the cap")
     }
 
     @Test("numbers order numerically, dates by day newest first, booleans false then true")
