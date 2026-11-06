@@ -28,29 +28,29 @@ struct PickerHomeLoadingTests {
     ])
     func aKnownLampResolvesByNameWhateverTheConfigShape(_ config: [String: JSONValue]) {
         let ids = InspectorFieldCoding.deviceIDs(in: config)
-        let known = Set([lamp.id.rawValue])
         #expect(ids == [Self.lampID])
-        #expect(UnmappedRef.summaryText(selection: ids, devices: [lamp]) == "Lamp")
-        #expect(UnmappedRef.messages(selection: ids, known: known).isEmpty)
-        #expect(UnmappedRef.missing(selection: ids, known: known).isEmpty)
+        let field = DeviceFieldDisplay.make(selection: ids, devices: [lamp])
+        #expect(field.title == "Lamp")
+        #expect(field.line == nil)
     }
 
     @Test func anUnknownIDInDeviceIDsIsReportedOnceTheHomeHasLoaded() {
         let ids = InspectorFieldCoding.deviceIDs(in: ["device_ids": [.string(Self.lampID), "homekit:X:Y"]])
-        let known = Set([lamp.id.rawValue])
-        #expect(UnmappedRef.messages(selection: ids, known: known) == [UnmappedRef.notInHome])
-        #expect(UnmappedRef.missing(selection: ids, known: known) == ["homekit:X:Y"])
+        let field = DeviceFieldDisplay.make(selection: ids, devices: [lamp])
+        #expect(field.line?.text == DeviceFieldText.goneCountLine(1))
+        #expect(field.chips.map(\.text) == ["Lamp", DeviceFieldText.noLongerInHome])
     }
 
     // MARK: - The cause: an empty device list is "not loaded", not "not in this Home"
 
     @Test func anEmptyDeviceListNeverReportsDevicesAsMissing() {
-        let ids = [Self.lampID]
-        #expect(UnmappedRef.messages(selection: ids, known: []).isEmpty)
-        #expect(UnmappedRef.missing(selection: ids, known: []).isEmpty)
+        let single = DeviceFieldDisplay.make(selection: [Self.lampID], devices: [])
+        #expect(single.title == DeviceFieldText.loading && single.line == nil)
+        let several = DeviceFieldDisplay.make(selection: [Self.lampID, "homekit:X:Y"], devices: [])
+        #expect(several.line == nil && several.chips.isEmpty)
         // An unmapped import ref is still reported: it is never a device id.
-        #expect(UnmappedRef
-            .messages(selection: ["$device.lamp"], known: []) == [DeviceFieldText.importLine(ref: "lamp")])
+        #expect(DeviceFieldDisplay.make(selection: ["$device.lamp"], devices: []).line?.text
+            == DeviceFieldText.importLine(ref: "lamp"))
     }
 
     // MARK: - D-54: raw ids are middle-elided before they reach a chip
@@ -71,9 +71,7 @@ struct PickerHomeLoadingTests {
     }
 
     @Test func chipTitlesNameKnownDevicesAndNeverShowAnID() {
-        #expect(UnmappedRef.chipText(for: Self.lampID, devices: [lamp]) == "Lamp")
-        #expect(UnmappedRef.chipText(for: "$device.lamp", devices: [lamp]) == "Choose a device · lamp")
-        #expect(UnmappedRef.chipText(for: Self.lampID, devices: []) == "Loading devices…")
-        #expect(UnmappedRef.chipText(for: "homekit:X:Y", devices: [lamp]) == "No longer in this Home")
+        let field = DeviceFieldDisplay.make(selection: [Self.lampID, "$device.lamp", "homekit:X:Y"], devices: [lamp])
+        #expect(field.chips.map(\.text) == ["Lamp", "Choose a device \u{00B7} lamp", "No longer in this Home"])
     }
 }

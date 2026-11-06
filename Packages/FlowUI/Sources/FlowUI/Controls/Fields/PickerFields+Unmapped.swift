@@ -8,9 +8,8 @@ import FlowFormat
 /// An imported Flow whose device was left open keeps the symbolic id `$device.<ref>` in its config (D-46). It reads
 /// "Choose a device" with the name the Flow's author used (D-94); the word "Unmapped" is no longer shown.
 public enum UnmappedRef {
+    /// What a step whose device an import left open reads (the canvas subtitle, D-93, D-94).
     public static let summary = DeviceFieldText.chooseDevice
-    /// The line for selected ids the loaded Home does not have (D-94).
-    public static let notInHome = DeviceFieldText.goneLine
 
     /// The text after `$device.`, or `nil` when `id` is not a symbolic reference.
     public static func ref(in id: String) -> String? {
@@ -26,47 +25,6 @@ public enum UnmappedRef {
     /// The index of the first unmapped entry in `selection`.
     public static func firstIndex(in selection: [String]) -> Int? {
         selection.firstIndex { ref(in: $0) != nil }
-    }
-
-    /// The collapsed picker's summary line; an unmapped single selection reads "Choose a device".
-    public static func summaryText(selection: [String], devices: [Device]) -> String {
-        if selection.count == 1, ref(in: selection[0]) != nil {
-            return summary
-        }
-        return DeviceListing.summary(selection: selection, devices: devices)
-    }
-
-    /// The selected device ids the loaded Home does not have. An empty `known` means the device list has not
-    /// loaded yet (HomeKit connects ~8 s after launch), so nothing is reported missing until it has (7c.7).
-    public static func missing(selection: [String], known: Set<String>) -> [String] {
-        guard !known.isEmpty else { return [] }
-        return selection.filter { ref(in: $0) == nil && !known.contains($0) }
-    }
-
-    /// The warnings for `selection` (D-94): the import sentence with the first open entry's name, then the
-    /// "no longer in this Home" sentence for ids the loaded Home does not have.
-    public static func messages(selection: [String], known: Set<String>) -> [String] {
-        var result: [String] = []
-        if let index = firstIndex(in: selection), let open = ref(in: selection[index]) {
-            result.append(DeviceFieldText.importLine(ref: open))
-        }
-        if !missing(selection: selection, known: known).isEmpty {
-            result.append(notInHome)
-        }
-        return result
-    }
-
-    /// A selected entry's chip text: "Choose a device · <ref>", the device's name, else "No longer in this Home"
-    /// ("Loading devices…" before the list has arrived), elided in the middle so it never widens the inspector
-    /// (D-54). Never the raw id (D-87).
-    public static func chipText(for id: String, devices: [Device]) -> String {
-        if let open = ref(in: id) {
-            return MiddleElision.chip(chipTitle(open))
-        }
-        if let device = devices.first(where: { $0.id.rawValue == id }) {
-            return MiddleElision.chip(device.name)
-        }
-        return devices.isEmpty ? DeviceFieldText.loading : DeviceFieldText.noLongerInHome
     }
 
     /// The selection after the user picks `id`: the first unmapped entry is replaced, otherwise a normal toggle
@@ -114,10 +72,26 @@ public enum MiddleElision {
     }
 }
 
-public enum CapabilityPickerItems {
-    /// The name for a stored capability string, falling back to the string itself.
-    public static func name(for stored: String) -> String {
-        Capability(string: stored).map { DeviceLabels.name(of: $0) } ?? stored
+/// What the inspector tells the Capability field beyond its options: the Home, the stored device selection, the
+/// step's mode and the live feeds. The choice itself is written through the field's binding.
+struct CapabilityFieldContext {
+    var devices: [Device]
+    /// The stored device ids of the action (`device_id` / `device_ids`).
+    var selection: [String]
+    var mode: DevicePickerMode
+    var deviceFeed: InspectorDeviceFeed?
+    var nowFeed: InspectorNowFeed?
+
+    /// The chosen devices as the list describes them.
+    var scope: CapabilityListScope {
+        .make(selection: selection, devices: devices)
+    }
+
+    /// What the "Now" line follows for the stored `capability` string; `nil` before a device and a capability
+    /// are chosen.
+    func nowKey(selection capability: String) -> CapabilityNowKey? {
+        guard !selection.isEmpty, let capability = Capability(string: capability) else { return nil }
+        return CapabilityNowKey(selection: selection, capability: capability)
     }
 }
 
@@ -130,6 +104,18 @@ public struct CapabilityFieldDisplay: Sendable, Hashable {
     public var tone: DeviceFieldDisplay.Tone
     /// The line under the field when the capability cannot be used as chosen; it takes the "Now" line's place.
     public var warning: String?
+
+    /// What VoiceOver reads for the field's value: the name, then the warning when there is one.
+    public var accessibilityValue: String {
+        ([title] + [warning].compactMap(\.self)).joined(separator: ", ")
+    }
+
+    /// The field inside the inspector (`context` given) or outside it (the options only).
+    static func make(
+        selection: String, offered: [Capability], context: CapabilityFieldContext?
+    ) -> CapabilityFieldDisplay {
+        make(selection: selection, offered: offered, scope: context?.scope ?? .none)
+    }
 
     /// The field for the stored `selection` given the field's options `offered` (already filtered for the step)
     /// and the chosen devices' `scope`.

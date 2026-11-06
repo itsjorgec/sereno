@@ -42,19 +42,6 @@ public enum AnyDeviceChoice {
         let chosen = devices.filter { selection.contains($0.id.rawValue) }
         return CapabilityFilter.options(chosen: chosen, writableOnly: writableOnly)
     }
-
-    /// The collapsed picker's summary: "Any device" for the sentinel, else the unmapped-aware summary.
-    public static func summaryText(selection: [String], devices: [Device], allowsAny: Bool) -> String {
-        allowsAny && isAny(selection) ? title : UnmappedRef.summaryText(selection: selection, devices: devices)
-    }
-
-    /// The ids the picker treats as known: the Home's devices, plus the sentinel where it is offered, so "any"
-    /// is never flagged "not in this Home" (D-43). Empty while the Home loads, as ``UnmappedRef/missing``
-    /// expects.
-    public static func known(devices: [Device], allowsAny: Bool) -> Set<String> {
-        let ids = Set(devices.map(\.id.rawValue))
-        return allowsAny && !ids.isEmpty ? ids.union([value]) : ids
-    }
 }
 
 /// device → the closed Device field and its picker (D-87, D-88, D-94). The field is one line in the label column:
@@ -270,24 +257,39 @@ struct DeviceStateLineView: View {
 }
 
 /// capability → the closed Capability field (glyph and name) and its list (D-89), with the "Now" line under it
-/// (D-90). The list is ``CapabilityPickerPopover``; inside the inspector it gets the Home, the device selection, the
-/// live feeds and the edit that also resets the trigger's condition from ``CapabilityFieldContext`` in the
-/// environment, and lists every capability of the chosen device(s) with live values (dimmed with the reason where a
-/// Device Action cannot set them). Outside it, it lists `capabilities` plainly. The stored value is the same
-/// capability string as before.
+/// (D-90). The list is ``CapabilityPickerPopover``; given a ``CapabilityFieldContext`` (the inspector row passes
+/// one) it lists every capability of the chosen device(s) with live values (dimmed with the reason where a Device
+/// Action cannot set them). Without one it lists `capabilities` plainly. A choice is written through `selection`;
+/// the inspector's binding adds the trigger's condition reset (``CapabilityChoice``) in the same edit. The stored
+/// value is the same capability string as before. ``showsStateLine`` leaves the line under the field to the
+/// inspector row, which shows it in place of the help line, as for the Device field.
 public struct CapabilityPickerControl: View {
     @Binding private var selection: String
     private let capabilities: [Capability]
     private let label: String
-    @Environment(\.capabilityFieldContext) private var context
+    private let context: CapabilityFieldContext?
+    private let showsStateLine: Bool
     @State private var isPresented = false
     @State private var hovering = false
 
     /// Offers exactly `capabilities` (already filtered).
     public init(_ label: String = "Capability", capabilities: [Capability], selection: Binding<String>) {
+        self.init(label, capabilities: capabilities, selection: selection, context: nil, showsStateLine: true)
+    }
+
+    /// With the inspector's context: the Home, the step's devices and mode, the live feeds.
+    init(
+        _ label: String,
+        capabilities: [Capability],
+        selection: Binding<String>,
+        context: CapabilityFieldContext?,
+        showsStateLine: Bool
+    ) {
         self.label = label
         self.capabilities = capabilities
         _selection = selection
+        self.context = context
+        self.showsStateLine = showsStateLine
     }
 
     /// Offers the intersection of the chosen devices' capabilities.
@@ -301,20 +303,12 @@ public struct CapabilityPickerControl: View {
         )
     }
 
-    private var scope: CapabilityListScope {
-        guard let context else { return .none }
-        return .make(selection: context.selection, devices: context.devices)
-    }
-
     private var display: CapabilityFieldDisplay {
-        CapabilityFieldDisplay.make(selection: selection, offered: capabilities, scope: scope)
+        CapabilityFieldDisplay.make(selection: selection, offered: capabilities, context: context)
     }
 
     private var nowKey: CapabilityNowKey? {
-        guard let context, !context.selection.isEmpty, let capability = Capability(string: selection) else {
-            return nil
-        }
-        return CapabilityNowKey(selection: context.selection, capability: capability)
+        context?.nowKey(selection: selection)
     }
 
     public var body: some View {
@@ -330,31 +324,37 @@ public struct CapabilityPickerControl: View {
             .onHover { hovering = $0 }
             .disabled(capabilities.isEmpty && selection.isEmpty && context == nil)
             .accessibilityLabel(label)
-            .accessibilityValue(display.title)
+            .accessibilityValue(display.accessibilityValue)
             .accessibilityHint("Opens the capability list")
             .help(display.title)
             .popover(isPresented: $isPresented, arrowEdge: .bottom) {
                 CapabilityPickerPopover(
                     selection: selection, deviceSelection: context?.selection ?? [], devices: context?.devices ?? [],
                     offered: context == nil ? capabilities : nil, feed: context?.deviceFeed,
-                    mode: context?.mode ?? .trigger, nowFeed: context?.nowFeed, nowKey: nowKey, choose: choose,
-                    dismiss: { isPresented = false }
+                    mode: context?.mode ?? .trigger, nowFeed: context?.nowFeed, nowKey: nowKey,
+                    choose: { selection = $0 }, dismiss: { isPresented = false }
                 )
             }
-            if let warning = display.warning {
-                DeviceStateLineView(line: DeviceFieldDisplay.StateLine(text: warning, tone: .warning))
-            } else if let nowKey, let feed = context?.nowFeed {
-                CapabilityNowLineView(key: nowKey, feed: feed)
+            if showsStateLine {
+                CapabilityStateLine(display: display, nowKey: nowKey, feed: context?.nowFeed)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    private func choose(_ value: String) {
-        if let write = context?.choose {
-            write(value)
-        } else {
-            selection = value
+/// The line under the Capability field: the warning when the capability cannot be used as chosen, else the "Now"
+/// line (D-90); nothing when there is nothing to say.
+struct CapabilityStateLine: View {
+    let display: CapabilityFieldDisplay
+    let nowKey: CapabilityNowKey?
+    let feed: InspectorNowFeed?
+
+    var body: some View {
+        if let warning = display.warning {
+            DeviceStateLineView(line: DeviceFieldDisplay.StateLine(text: warning, tone: .warning))
+        } else if let nowKey, let feed {
+            CapabilityNowLineView(key: nowKey, feed: feed)
         }
     }
 }
@@ -533,15 +533,17 @@ public struct CredentialPickerControl: View {
             let devices = PickerPreviewData.devices
             return LabeledRow("Capability") {
                 CapabilityPickerControl(
+                    "Capability",
                     capabilities: AnyDeviceChoice.capabilityOptions(
                         selection: ids, devices: devices, writableOnly: mode == .action
                     ),
-                    selection: value
+                    selection: value,
+                    context: CapabilityFieldContext(
+                        devices: devices, selection: ids, mode: mode, deviceFeed: data.feed, nowFeed: data.nowFeed
+                    ),
+                    showsStateLine: true
                 )
             }
-            .environment(\.capabilityFieldContext, CapabilityFieldContext(
-                devices: devices, selection: ids, mode: mode, deviceFeed: data.feed, nowFeed: data.nowFeed
-            ))
         }
     }
     return ControlPreviewPair { Demo() }

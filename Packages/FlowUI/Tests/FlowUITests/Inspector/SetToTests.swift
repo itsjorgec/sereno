@@ -321,18 +321,17 @@ struct FiresWhenWiringTests {
         let humid: [String: JSONValue] = [
             "device_id": "homekit:C:1", "capability": "humidity", "condition": "crosses_above", "value": 60,
         ]
-        #expect(InspectorFieldCoding.conditionEdits(choosing: "temperature", in: humid).isEmpty, "a number still fits")
-        #expect(InspectorFieldCoding.conditionEdits(choosing: "motion", in: humid)
-            == ["condition": "changed", "value": InspectorFieldCoding.removal])
+        func choose(_ capability: String, _ config: [String: JSONValue]) -> [String: JSONValue?] {
+            CapabilityChoice.edits(choosing: capability, in: config, type: .deviceEvent)
+        }
+        let reset: [String: JSONValue?] = ["condition": "changed", "value": InspectorFieldCoding.removal]
+        #expect(choose("temperature", humid) == ["capability": "temperature"], "a number still fits")
+        #expect(choose("motion", humid) == reset.merging(["capability": "motion"]) { own, _ in own })
         let motion: [String: JSONValue] = ["capability": "motion", "condition": "equals", "value": true]
-        #expect(InspectorFieldCoding.conditionEdits(choosing: "occupancy", in: motion).isEmpty, "true still folds")
-        #expect(InspectorFieldCoding.conditionEdits(choosing: "lock", in: motion)
-            == ["condition": "changed", "value": InspectorFieldCoding.removal])
+        #expect(choose("occupancy", motion) == ["capability": "occupancy"], "true still folds")
+        #expect(choose("lock", motion) == reset.merging(["capability": "lock"]) { own, _ in own })
         let stale: [String: JSONValue] = ["capability": "motion", "condition": "greater_than", "value": 3]
-        #expect(
-            InspectorFieldCoding.conditionEdits(choosing: "motion", in: stale).isEmpty,
-            "the same capability again rewrites nothing"
-        )
+        #expect(choose("motion", stale) == ["capability": "motion"], "the same capability again rewrites nothing else")
     }
 
     @Test("the banner says Threshold or Range for a Device Event's value, from the row the form shows")

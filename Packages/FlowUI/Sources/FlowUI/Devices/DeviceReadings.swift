@@ -45,7 +45,7 @@ struct DeviceReading: Identifiable, Hashable, Sendable {
 struct DeviceReadingCell: Hashable, Sendable {
     var readings: [DeviceReading]
     /// Other characteristics HomeKit gives no name for: counted, never shown one by one (D-83). Each line is
-    /// "Vendor characteristic · 1B1515F2 0" for the "+N" tooltip.
+    /// "Characteristic 1B1515F2 0" for the "+N" tooltip (D-89).
     var unnamedOthers: [String]
 
     var isEmpty: Bool {

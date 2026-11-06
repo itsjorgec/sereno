@@ -89,11 +89,6 @@ public struct DeviceFieldDisplay: Sendable, Hashable {
         ([title, detail].compactMap(\.self) + [line?.text].compactMap(\.self)).joined(separator: ", ")
     }
 
-    /// Whether choosing from the picker is what the field asks for (the open-import chip and the field).
-    public var needsChoice: Bool {
-        tone == .warning
-    }
-
     public static let warningGlyph = "exclamationmark.triangle"
     public static let anyGlyph = "asterisk.circle"
 
@@ -217,9 +212,8 @@ public struct DeviceFieldDisplay: Sendable, Hashable {
         for id: String, byID: [String: Device], lastKnownName: (String) -> String?
     ) -> Chip {
         if let ref = UnmappedRef.ref(in: id) {
-            let text = "\(DeviceFieldText.chooseDevice) \u{00B7} \(ref)"
             return Chip(
-                id: id, text: MiddleElision.chip(text), glyph: warningGlyph, isWarning: true,
+                id: id, text: MiddleElision.chip(UnmappedRef.chipTitle(ref)), glyph: warningGlyph, isWarning: true,
                 help: DeviceFieldText.importLine(ref: ref)
             )
         }

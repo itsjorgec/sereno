@@ -29,6 +29,9 @@ once it has a first release.
   device"; a footer with the identifier. An unnamed characteristic reads "Characteristic 1B1515F2" everywhere.
 - Under the Capability field, "Now *value* · changed *when*" follows the device live while the inspector is open (D-90);
   a trigger's condition resets to "It changes" when a new capability no longer fits it.
+- One rule for a new capability, whether chosen in the list or picked because the device changed: a trigger's
+  condition that no longer fits resets to "It changes", one that fits stays, a value that no longer suits is cleared,
+  and one Undo restores it all. The "Set to" mark and the "Fires when" sentence follow the same live reading as "Now".
 - Settings › Advanced uses the word "Other" for characteristics with no standard capability (D-83, D-89): an unnamed one
   reads "Characteristic 1B1515F2" (first 8 characters of its id), replacing "Vendor characteristic …" and "Apple
   characteristic …"; the hint under Excluded capabilities says "Other characteristics".

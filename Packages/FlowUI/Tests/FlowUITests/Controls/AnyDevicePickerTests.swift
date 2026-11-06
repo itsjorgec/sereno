@@ -44,28 +44,26 @@ struct AnyDevicePickerTests {
         #expect(UnmappedRef.choosing("any", in: [], allowsMultiple: false).selection == ["any"])
     }
 
-    @Test("the summary reads \"Any device\" only where the row is offered")
+    @Test("the field reads \"Any device\" only where the row is offered, never the raw value")
     func summary() {
         let devices = [lamp, bath]
-        #expect(AnyDeviceChoice.summaryText(selection: ["any"], devices: devices, allowsAny: true) == "Any device")
-        #expect(AnyDeviceChoice.summaryText(selection: [lamp.id.rawValue], devices: devices, allowsAny: true)
-            == "Lamp")
-        #expect(AnyDeviceChoice.summaryText(selection: [], devices: devices, allowsAny: true) == "Choose a device…")
-        #expect(
-            AnyDeviceChoice.summaryText(selection: ["any"], devices: devices, allowsAny: false)
-                == "No longer in this Home",
-            "never the raw value"
-        )
+        func title(_ selection: [String], allowsAny: Bool = true) -> String {
+            DeviceFieldDisplay.make(selection: selection, devices: devices, allowsAny: allowsAny).title
+        }
+        #expect(title(["any"]) == "Any device")
+        #expect(title([lamp.id.rawValue]) == "Lamp")
+        #expect(title([]) == "Choose a device\u{2026}")
+        #expect(title(["any"], allowsAny: false) == DeviceFieldText.unnamedGone, "never the raw value")
     }
 
     @Test("\"any\" is never flagged as not in this Home (D-43)")
     func notFlaggedMissing() {
-        let known = AnyDeviceChoice.known(devices: [lamp, bath], allowsAny: true)
-        #expect(UnmappedRef.missing(selection: ["any"], known: known).isEmpty)
-        #expect(UnmappedRef.messages(selection: ["any"], known: known).isEmpty)
-        #expect(AnyDeviceChoice.known(devices: [], allowsAny: true).isEmpty, "the Home has not loaded yet")
-        let elsewhere = AnyDeviceChoice.known(devices: [lamp], allowsAny: false)
-        #expect(UnmappedRef.missing(selection: ["any"], known: elsewhere) == ["any"], "Device Action has no row")
+        let any = DeviceFieldDisplay.make(selection: ["any"], devices: [lamp, bath], allowsAny: true)
+        #expect(any.line == nil && any.tone == .normal)
+        let loading = DeviceFieldDisplay.make(selection: ["any"], devices: [], allowsAny: true)
+        #expect(loading.line == nil, "the Home has not loaded yet")
+        let elsewhere = DeviceFieldDisplay.make(selection: ["any"], devices: [lamp], allowsAny: false)
+        #expect(elsewhere.line?.text == DeviceFieldText.goneLine, "Device Action has no row")
     }
 
     @Test("with \"any\" the capability popup offers the union across every device, so Humidity is there")
