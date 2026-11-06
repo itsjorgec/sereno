@@ -107,6 +107,8 @@ public final class DevicesModel {
     @ObservationIgnored private let verifyDelay: Duration
     @ObservationIgnored let deviceLog: DeviceLogAccess
     @ObservationIgnored var logTask: Task<Void, Never>?
+    /// "Record again" (DevicesModel+Log): not cancelled by a refresh or `stop()`, so the write commits.
+    @ObservationIgnored var exclusionTask: Task<Void, Never>?
     @ObservationIgnored var logGeneration = 0
     @ObservationIgnored private var hub: DeviceHub?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -161,8 +163,8 @@ public final class DevicesModel {
         writer = LatestWinsWriter(interval: writeInterval)
         now = clock()
         otherAccessoriesExpanded = defaults.bool(forKey: Self.otherAccessoriesKey)
-        writer.send = { [weak self] key, value in
-            await self?.send(value, for: key) ?? false
+        writer.send = { [weak self] key, value, reporting in
+            await self?.send(value, for: key, reporting: reporting) ?? .failedUnreported
         }
         writer.drained = { [weak self] key, value in
             self?.drained(key, lastValue: value)
@@ -192,6 +194,11 @@ public final class DevicesModel {
         loadTask = nil
         eventTask = nil
         tickTask = nil
+    }
+
+    /// Between `start()` and `stop()`: the section is showing.
+    var isStarted: Bool {
+        loadTask != nil
     }
 
     /// Waits for the initial load (tests).
@@ -317,10 +324,20 @@ public final class DevicesModel {
         verification[VerifyKey(id, capability)] ?? .idle
     }
 
+    /// Forgets the device's write statuses (it is no longer selected). A write still in flight finishes, but its
+    /// generation moves on so its outcome changes no state, and a verification still waiting is cancelled.
     public func clearVerification(for id: DeviceID) {
         for key in verification.keys where key.device == id {
             verification[key] = nil
-            generations[key] = nil
+        }
+        for key in generations.keys where key.device == id {
+            generations[key, default: 0] += 1
+        }
+        for key in confirmTasks.keys where key.device == id {
+            confirmTasks.removeValue(forKey: key)?.cancel()
+        }
+        for key in earlyValues.keys where key.device == id {
+            earlyValues[key] = nil
         }
         for key in pending.keys where key.device == id {
             pending[key] = nil
@@ -385,12 +402,26 @@ public final class DevicesModel {
         return key
     }
 
-    /// One write through the hub (the `LatestWinsWriter` calls it, one at a time per key). Returns `false` on
-    /// failure, which drops any waiting value and returns the control to the device's reported value.
-    private func send(_ value: JSONValue, for key: VerifyKey) async -> Bool {
+    /// One write through the hub (the `LatestWinsWriter` calls it, one at a time per key). A reported failure
+    /// drops any waiting value and returns the control to the device's reported value (D-96). A failure whose
+    /// status was cleared meanwhile (`stop()`, a deselection) shows nothing, and a value asked for since still goes
+    /// out. An unreported write (after `stop()`) touches no status at all.
+    private func send(
+        _ value: JSONValue, for key: VerifyKey, reporting: Bool
+    ) async -> LatestWinsWriter<VerifyKey, JSONValue>.Outcome {
         guard let hub else {
             pending[key] = nil
-            return false
+            return .failed
+        }
+        guard reporting else {
+            do {
+                try await hub.write(key.device, key.capability, value)
+            } catch {
+                Self.logWriteFailure(error)
+                return .failedUnreported
+            }
+            applyWritten(value, for: key)
+            return .sent
         }
         let generation = (generations[key] ?? 0) + 1
         generations[key] = generation
@@ -400,18 +431,20 @@ public final class DevicesModel {
         do {
             try await hub.write(key.device, key.capability, value)
         } catch {
-            Self.logger.error("write failed: \(String(describing: error), privacy: .public)")
-            // After `stop()` or a deselection the generation moved on: that state is no longer ours to set.
+            Self.logWriteFailure(error)
             if generations[key] == generation {
                 verification[key] = .failed(Self.message(for: error))
                 pending[key] = nil
+                return .failed
             }
-            return false
+            // The status of this write was cleared while it was in flight: no longer ours to show.
+            if !writer.isWaiting(key) {
+                pending[key] = nil
+            }
+            return .failedUnreported
         }
-        if let index = devices.firstIndex(where: { $0.id == key.device }) {
-            devices[index].state[key.capability.stringValue] = value
-        }
-        return true
+        applyWritten(value, for: key)
+        return .sent
     }
 
     /// Every write of `key` went out and the last, `lastValue`, succeeded: only that value is verified. The
@@ -442,11 +475,13 @@ public final class DevicesModel {
         }
     }
 
-    /// `stop()`: cancels every write and verification. Nothing can settle a value still shown, so every control
-    /// shows the device's value again; Writing… / Verifying… rows go back to no status (the outcome is unknown),
-    /// finished outcomes stay. Generations move on so a write returning late changes no state.
+    /// `stop()`: values the user released still go out (D-96), unreported: the writer's pump for that key keeps
+    /// running until its last value is sent, then ends; the waiting value of a drag not released yet is dropped.
+    /// Verifications are cancelled. Every control shows the device's value again; Writing… / Verifying… rows go
+    /// back to no status (the outcome is unknown), finished outcomes stay. Generations move on so a write returning
+    /// late changes no state.
     private func stopWrites() {
-        writer.cancelAll()
+        writer.stopReporting()
         for task in confirmTasks.values {
             task.cancel()
         }
@@ -461,6 +496,33 @@ public final class DevicesModel {
         }
     }
 
+    /// Waits `verifyDelay`, then reads the value back unless a notification already settled the state. Either way
+    /// the control then shows the device's value again, unless a newer write has started (D-96).
+    private func confirm(_ key: VerifyKey, generation: Int, hub: DeviceHub) async {
+        try? await Task.sleep(for: verifyDelay)
+        guard !Task.isCancelled, generations[key] == generation else { return }
+        if case .verifying? = verification[key] {
+            let readBack = try? await hub.read(key.device, key.capability)
+            guard !Task.isCancelled, generations[key] == generation else { return }
+            // A notification may have settled the state while the read was in flight (the adapter publishes one
+            // just before the read returns): it stays, with the value it carried; the shown value is released below
+            // either way.
+            if let current = verification[key], case .verifying = current {
+                verification[key] = VerifyTracker.finish(current, readBack: readBack)
+                if let readBack, let index = devices.firstIndex(where: { $0.id == key.device }) {
+                    devices[index].state[key.capability.stringValue] = readBack
+                }
+            }
+        }
+        if !writer.isActive(key) {
+            pending[key] = nil
+        }
+    }
+}
+
+// MARK: - Write helpers
+
+extension DevicesModel {
     private func writeProblem(_ capability: Capability, _ value: JSONValue, _ id: DeviceID) -> String? {
         if !capability.isWritable {
             return "Not writable."
@@ -474,22 +536,20 @@ public final class DevicesModel {
         return nil
     }
 
-    /// Waits `verifyDelay`, then reads the value back unless a notification already settled the state. Either way
-    /// the control then shows the device's value again, unless a newer write has started (D-96).
-    private func confirm(_ key: VerifyKey, generation: Int, hub: DeviceHub) async {
-        try? await Task.sleep(for: verifyDelay)
-        guard !Task.isCancelled, generations[key] == generation else { return }
-        if let state = verification[key], case .verifying = state {
-            let readBack = try? await hub.read(key.device, key.capability)
-            guard !Task.isCancelled, generations[key] == generation, case .verifying = verification[key] else { return }
-            verification[key] = VerifyTracker.finish(state, readBack: readBack)
-            if let readBack, let index = devices.firstIndex(where: { $0.id == key.device }) {
-                devices[index].state[key.capability.stringValue] = readBack
-            }
+    private func applyWritten(_ value: JSONValue, for key: VerifyKey) {
+        if let index = devices.firstIndex(where: { $0.id == key.device }) {
+            devices[index].state[key.capability.stringValue] = value
         }
-        if !writer.isActive(key) {
-            pending[key] = nil
-        }
+    }
+
+    private static func logWriteFailure(_ error: any Error) {
+        logger.error("write failed: \(logDescription(of: error), privacy: .public)")
+    }
+
+    /// What a public log line may say about a write error: device errors carry device ids and values, so only the
+    /// error's code, or its type for any other error.
+    static func logDescription(of error: any Error) -> String {
+        (error as? DeviceError)?.code ?? String(describing: type(of: error))
     }
 
     static func message(for error: any Error) -> String {

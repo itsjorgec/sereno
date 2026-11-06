@@ -46,9 +46,25 @@ actor GatedBackend: DeviceBackend {
     private(set) var written: [JSONValue] = []
     private(set) var inFlight = 0
     private(set) var maxInFlight = 0
+    /// When set, every read waits at its own gate until `openRead()`.
+    private let holdsReads: Bool
+    private var readGates: [CheckedContinuation<Void, Never>] = []
 
-    init(devices: [Device]) {
+    init(devices: [Device], holdsReads: Bool = false) {
         devicesByID = Dictionary(uniqueKeysWithValues: devices.map { ($0.id, $0) })
+        self.holdsReads = holdsReads
+    }
+
+    /// Reads waiting at the read gate.
+    var heldReads: Int {
+        readGates.count
+    }
+
+    /// Lets the oldest held read return the device's value as it is then.
+    func openRead() {
+        if !readGates.isEmpty {
+            readGates.removeFirst().resume()
+        }
     }
 
     /// Writes waiting at the gate.
@@ -67,6 +83,9 @@ actor GatedBackend: DeviceBackend {
     /// Cleanup: no write stays suspended after a test, even a failed one.
     func openAll() {
         while open() {}
+        while !readGates.isEmpty {
+            openRead()
+        }
     }
 
     func connect() async throws {}
@@ -75,7 +94,10 @@ actor GatedBackend: DeviceBackend {
     }
 
     func read(_ device: DeviceID, _ cap: Capability) async throws -> JSONValue {
-        devicesByID[device]?.value(of: cap) ?? .null
+        if holdsReads {
+            await withCheckedContinuation { readGates.append($0) }
+        }
+        return devicesByID[device]?.value(of: cap) ?? .null
     }
 
     func write(_ device: DeviceID, _ cap: Capability, _ value: JSONValue) async throws {
@@ -308,8 +330,9 @@ struct ContinuousWriteTests {
         await backend.openAll()
     }
 
-    @Test func stopDuringTheIntervalDropsTheWaitingValueAndShowsTheDevice() async {
-        // An hour-long interval: once 10 is written, 20 waits for as long as the test needs.
+    @Test func stopDuringTheIntervalDropsTheWaitingValueOfADragNotReleasedAndShowsTheDevice() async {
+        // An hour-long interval: once 10 is written, 20 waits for as long as the test needs. The drag is still
+        // open (no release), so leaving the section may drop 20; a released value is sent (next test).
         let backend = GatedBackend(devices: DeviceFixtures.all)
         let model = await model(backend, writeInterval: Self.hour)
         model.set(.brightness, 10, on: lamp)
@@ -319,7 +342,8 @@ struct ContinuousWriteTests {
         await until("the model applied the write of 10") { model.value(of: .brightness, on: lamp) == .number(10) }
         #expect(shown(model) == 20)
         model.stop()
-        #expect(model.writesAreIdle)
+        #expect(model.pending.isEmpty)
+        await until("the paused pump ended") { model.writesAreIdle }
         #expect(model.displayedValue(of: .brightness, on: lamp) == model.value(of: .brightness, on: lamp))
         #expect(shown(model) == 10)
         #expect(!model.state(of: .brightness, on: lamp).isBusy)
@@ -336,7 +360,7 @@ struct ContinuousWriteTests {
         model.set(.brightness, 10, on: lamp)
         await held(backend, [10])
         model.stop()
-        #expect(model.writesAreIdle)
+        #expect(model.pending.isEmpty)
         #expect(model.state(of: .brightness, on: lamp) == .idle)
         #expect(shown(model) == 60)
         // The write returns after the stop: the device's value is updated, nothing else starts.
@@ -369,167 +393,152 @@ struct ContinuousWriteTests {
         #expect(model.value(of: .colorTemperature, on: lamp) == .number(5000))
         await backend.openAll()
     }
-}
 
-/// A main-actor gate: `wait()` suspends until the test calls `open()`, oldest first.
-@MainActor
-final class TestGate {
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    var count: Int {
-        waiters.count
+    @Test func anEchoDuringTheReadBackStillReleasesTheShownValue() async {
+        // Review 2026-11-05: the adapter publishes `stateChanged` just before its read returns. That verified the
+        // write while the read-back was in flight, and the shown value then stayed on the asked-for one for good.
+        let backend = GatedBackend(devices: DeviceFixtures.all, holdsReads: true)
+        let model = await model(backend)
+        model.set(.brightness, 30, on: lamp)
+        model.release(.brightness, 30, on: lamp)
+        await held(backend, [30])
+        await backend.open()
+        await until("the read-back is held") { await backend.heldReads == 1 }
+        #expect(model.state(of: .brightness, on: lamp) == .verifying(expected: 30))
+        echo(model, 30)
+        #expect(model.state(of: .brightness, on: lamp) == .verified(value: 30))
+        await backend.openRead()
+        await expectIdle(model, backend)
+        #expect(model.state(of: .brightness, on: lamp) == .verified(value: 30))
+        // A later change at the wall shows.
+        echo(model, 45)
+        #expect(shown(model) == 45)
+        await backend.openAll()
     }
 
-    func wait() async {
-        await withCheckedContinuation { waiters.append($0) }
+    @Test func leavingRightAfterReleaseStillSendsTheReleasedValueOnce() async {
+        // Review 2026-11-05: release on 80 while 63 is in flight, then leave the section within the write's
+        // latency. D-96: the final value is always sent on release. It goes out unreported, once.
+        let backend = GatedBackend(devices: DeviceFixtures.all)
+        let model = await model(backend)
+        model.set(.brightness, 63, on: lamp)
+        await held(backend, [63])
+        model.set(.brightness, 80, on: lamp)
+        model.release(.brightness, 80, on: lamp)
+        model.stop()
+        #expect(model.pending.isEmpty)
+        #expect(shown(model) == 60)
+        #expect(model.state(of: .brightness, on: lamp) == .idle)
+        await backend.open()
+        await held(backend, [63, 80])
+        #expect(model.state(of: .brightness, on: lamp) == .idle, "nothing reports a write after stop")
+        await backend.open()
+        await expectIdle(model, backend)
+        #expect(await backend.started == [63, 80])
+        #expect(await backend.written == [63, 80])
+        #expect(await backend.maxInFlight == 1)
+        #expect(model.value(of: .brightness, on: lamp) == .number(80))
+        #expect(model.state(of: .brightness, on: lamp) == .idle)
+        await backend.openAll()
     }
 
-    func open() {
-        if !waiters.isEmpty {
-            waiters.removeFirst().resume()
-        }
+    @Test func comingBackWhileAReleasedValueIsStillSendingReportsTheNewDrag() async {
+        let backend = GatedBackend(devices: DeviceFixtures.all)
+        let model = await model(backend)
+        model.set(.brightness, 63, on: lamp)
+        model.release(.brightness, 63, on: lamp)
+        await held(backend, [63])
+        model.stop()
+        model.start()
+        await model.waitUntilLoaded()
+        // 63 is still in flight: the new value waits for it (one in flight), then goes out reported.
+        model.set(.brightness, 90, on: lamp)
+        model.release(.brightness, 90, on: lamp)
+        #expect(shown(model) == 90)
+        await backend.open()
+        await held(backend, [63, 90])
+        #expect(model.state(of: .brightness, on: lamp) == .writing)
+        await backend.open()
+        await expectIdle(model, backend)
+        #expect(await backend.maxInFlight == 1)
+        #expect(model.state(of: .brightness, on: lamp) == .verified(value: 90))
+        #expect(shown(model) == 90)
+        await backend.openAll()
     }
 
-    func openAll() {
-        while !waiters.isEmpty {
-            open()
-        }
-    }
-}
-
-@MainActor
-struct LatestWinsWriterTests {
-    @Test func replacesTheWaitingValueAndKeepsOneInFlight() async {
-        let writer = LatestWinsWriter<String, Int>(interval: .zero)
-        let gate = TestGate()
-        var sent: [Int] = []
-        var inFlight = 0
-        var maxInFlight = 0
-        writer.send = { _, value in
-            inFlight += 1
-            maxInFlight = max(maxInFlight, inFlight)
-            await gate.wait()
-            sent.append(value)
-            inFlight -= 1
-            return true
-        }
-        writer.submit(1, for: "k")
-        await until("1 in flight") { gate.count == 1 }
-        for value in 2 ... 10 {
-            writer.submit(value, for: "k")
-        }
-        writer.finish(10, for: "k")
-        gate.open()
-        await until("10 in flight") { gate.count == 1 && sent == [1] }
-        gate.open()
-        await until("idle") { !writer.hasActivePumps }
-        #expect(sent == [1, 10])
-        #expect(maxInFlight == 1)
-        gate.openAll()
+    @Test func aFailedWriteLeftBehindByNavigationStillSendsTheNewerValue() async {
+        // Review 2026-11-05: 50 in flight on a slow device; ⌘] then ⌘[; drag to 60; 50 fails. The failure's status
+        // was cleared by the navigation, so it shows nothing, and the 60 the user asked for since is still sent.
+        let backend = GatedBackend(devices: DeviceFixtures.all)
+        let model = await model(backend)
+        model.open(lamp)
+        model.set(.brightness, 50, on: lamp)
+        model.release(.brightness, 50, on: lamp)
+        await held(backend, [50])
+        model.open(DeviceFixtures.motion.id)
+        model.open(lamp)
+        model.set(.brightness, 60, on: lamp)
+        model.release(.brightness, 60, on: lamp)
+        #expect(shown(model) == 60)
+        await backend.open(succeed: false)
+        await held(backend, [50, 60])
+        #expect(shown(model) == 60)
+        #expect(model.state(of: .brightness, on: lamp) == .writing)
+        await backend.open()
+        await expectIdle(model, backend)
+        #expect(await backend.written == [60])
+        #expect(model.state(of: .brightness, on: lamp) == .verified(value: 60))
+        #expect(shown(model) == 60)
+        await backend.openAll()
     }
 
-    @Test func aFailureDropsTheWaitingValue() async {
-        let writer = LatestWinsWriter<String, Int>(interval: .zero)
-        let gate = TestGate()
-        var sent: [Int] = []
-        writer.send = { _, value in
-            await gate.wait()
-            sent.append(value)
-            return false
-        }
-        writer.submit(1, for: "k")
-        await until("1 in flight") { gate.count == 1 }
-        writer.submit(2, for: "k")
-        gate.open()
-        await until("idle after the failure") { !writer.hasActivePumps }
-        #expect(sent == [1])
-        // After a failure the same value can be sent again on release.
-        writer.finish(1, for: "k")
-        #expect(writer.isActive("k"))
-        await until("1 in flight again") { gate.count == 1 }
-        gate.open()
-        await until("idle") { !writer.hasActivePumps }
-        #expect(sent == [1, 1])
-        gate.openAll()
+    @Test func aFailedWriteLeftBehindByNavigationWithNothingNewerShowsTheDevice() async {
+        let backend = GatedBackend(devices: DeviceFixtures.all)
+        let model = await model(backend)
+        model.open(lamp)
+        model.set(.brightness, 50, on: lamp)
+        await held(backend, [50])
+        model.open(DeviceFixtures.motion.id)
+        model.open(lamp)
+        await backend.open(succeed: false)
+        await expectIdle(model, backend)
+        #expect(model.state(of: .brightness, on: lamp) == .idle)
+        #expect(shown(model) == 60)
     }
 
-    @Test func consecutiveWritesWaitOutTheInterval() async {
-        // The interval sleep goes through the `sleep` seam, so the test sees what was asked for and decides when
-        // it ends; an hour-long interval means some of it always remains, however loaded the machine.
-        let sendGate = TestGate()
-        let sleepGate = TestGate()
-        var slept: [Duration] = []
-        let writer = LatestWinsWriter<String, Int>(interval: .seconds(3600)) { duration in
-            slept.append(duration)
-            await sleepGate.wait()
-        }
-        var sent: [Int] = []
-        writer.send = { _, value in
-            await sendGate.wait()
-            sent.append(value)
-            return true
-        }
-        writer.submit(1, for: "k")
-        await until("1 in flight") { sendGate.count == 1 }
-        writer.submit(2, for: "k")
-        sendGate.open()
-        await until("the interval sleep") { sleepGate.count == 1 }
-        #expect(sent == [1])
-        #expect(slept.count == 1)
-        #expect(slept.first.map { $0 > .seconds(3500) && $0 <= .seconds(3600) } == true)
-        // A newer value during the pause replaces 2: the value is read after the pause.
-        writer.submit(3, for: "k")
-        sleepGate.open()
-        await until("3 in flight") { sendGate.count == 1 }
-        sendGate.open()
-        await until("idle") { !writer.hasActivePumps }
-        #expect(sent == [1, 3])
-        sendGate.openAll()
-        sleepGate.openAll()
+    @Test func navigatingAwayCancelsAWaitingVerification() async {
+        // The verification of a device no longer shown is cancelled, not left sleeping in `confirmTasks` (where it
+        // also kept a skipped release's value on screen).
+        let backend = GatedBackend(devices: DeviceFixtures.all)
+        let model = await model(backend, verifyDelay: Self.hour)
+        model.open(lamp)
+        model.set(.brightness, 30, on: lamp)
+        model.release(.brightness, 30, on: lamp)
+        await held(backend, [30])
+        await backend.open()
+        await until("Verifying… 30") { model.state(of: .brightness, on: lamp) == .verifying(expected: 30) }
+        model.open(DeviceFixtures.motion.id)
+        model.open(lamp)
+        await expectIdle(model, backend)
+        // A new drag after coming back writes and verifies as before.
+        model.set(.brightness, 30, on: lamp)
+        await held(backend, [30, 30])
+        await backend.open()
+        model.release(.brightness, 30, on: lamp)
+        await until("Verifying… 30 again") { model.state(of: .brightness, on: lamp) == .verifying(expected: 30) }
+        model.stop()
+        await expectIdle(model, backend)
+        await backend.openAll()
     }
 
-    @Test func releaseSkipsOnlyAValueSentInTheSameGesture() async {
-        let writer = LatestWinsWriter<String, Int>(interval: .zero)
-        var sent: [Int] = []
-        var drained: [Int] = []
-        writer.send = { _, value in
-            sent.append(value)
-            return true
-        }
-        writer.drained = { _, value in drained.append(value) }
-        // Same gesture: 7 already went out, so its release sends nothing.
-        writer.submit(7, for: "k")
-        await until("7 sent") { !writer.hasActivePumps }
-        writer.finish(7, for: "k")
-        #expect(!writer.hasActivePumps)
-        #expect(sent == [7])
-        // A new gesture whose change and release land in one turn: the earlier 7 must not swallow it.
-        writer.submit(7, for: "k")
-        writer.finish(7, for: "k")
-        await until("7 sent again") { !writer.hasActivePumps }
-        #expect(sent == [7, 7])
-        #expect(drained == [7, 7])
+    @Test func aWriteFailureLogsNoDeviceID() {
+        let description = DevicesModel.logDescription(of: DeviceError.unreachable(lamp))
+        #expect(description == "device_unreachable")
+        #expect(!description.contains(lamp.accessory))
+        #expect(DevicesModel.logDescription(of: WriteBoom(detail: "secret")) == "WriteBoom")
     }
 
-    @Test func aCancelledPumpNeverReportsDrained() async {
-        let writer = LatestWinsWriter<String, Int>(interval: .zero)
-        let gate = TestGate()
-        var returned = false
-        var drained = 0
-        writer.send = { _, _ in
-            await gate.wait()
-            returned = true
-            return true
-        }
-        writer.drained = { _, _ in drained += 1 }
-        writer.submit(1, for: "k")
-        await until("1 in flight") { gate.count == 1 }
-        writer.cancelAll()
-        #expect(!writer.hasActivePumps)
-        gate.open()
-        await until("the send returned") { returned }
-        await Task.yield()
-        #expect(drained == 0)
-        #expect(!writer.hasActivePumps)
+    private struct WriteBoom: Error {
+        let detail: String
     }
 }

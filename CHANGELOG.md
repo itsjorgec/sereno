@@ -77,6 +77,10 @@ once it has a first release.
 - Device sliders (brightness, colour temperature, position, hue/saturation) follow the drag: the value shows at
   once, writes go latest-wins with one in flight, release sends the final value, and no control is locked while a
   write is verified (D-96).
+- Device sliders, after review: writes keep the 100 ms spacing across drags; a released value is still sent when
+  you leave Devices right after; a value set after coming back to a device whose earlier write failed is still
+  sent; the shown value no longer sticks when the device confirms during the read-back; "Record again" in the
+  device event log is no longer undone by a refresh; write failures log no accessory ids.
 - A Device Event trigger on a button fires on every press, including a repeat of the same press; "Only if changed"
   and the `changed` condition no longer drop it (ADR 0025 §3).
 - Settings › Advanced saves only the exclusions you changed in that pane, applied to the current list, so a capability

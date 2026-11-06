@@ -92,8 +92,9 @@ extension DevicesModel {
         }
     }
 
-    /// Waits for the read in flight, if any (tests).
+    /// Waits for a "Record again" in flight and the read in flight, if any (tests).
     func pageLogLoaded() async {
+        await exclusionTask?.value
         await logTask?.value
     }
 
@@ -146,11 +147,11 @@ extension DevicesModel {
     // MARK: Leave out / record again
 
     /// The row menu's log item: asks first when it leaves the capability out (every device); records it again at
-    /// once.
+    /// once. The write runs in its own task, as "Leave out" does: a page refresh, previous / next or leaving the
+    /// section does not cancel it, and it ends when the setting is written.
     func toggleLogExclusion(_ capability: Capability) {
         if logRecording?.isExcluded(capability) == true {
-            logTask?.cancel()
-            logTask = Task { [weak self] in
+            exclusionTask = Task { [weak self] in
                 await self?.setLogExclusion(capability, excluded: false)
             }
         } else {
@@ -169,8 +170,10 @@ extension DevicesModel {
         exclusionPrompt = nil
     }
 
-    /// Writes the setting, updates the cell and the menu at once, then re-reads the log for the open page.
+    /// Writes the setting, updates the cell and the menu at once, then re-reads the log for the page if it still
+    /// shows the same device and the section is still showing.
     func setLogExclusion(_ capability: Capability, excluded: Bool) async {
+        let shown = openedID
         do {
             try await deviceLog.setExcluded(capability, excluded)
         } catch {
@@ -188,7 +191,8 @@ extension DevicesModel {
             }
             logRecording = recording
         }
+        guard isStarted, shown != nil, openedID == shown else { return }
         refreshPageLog()
-        await pageLogLoaded()
+        await logTask?.value
     }
 }
