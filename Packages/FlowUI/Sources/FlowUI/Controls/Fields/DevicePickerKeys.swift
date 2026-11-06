@@ -112,12 +112,15 @@ enum DevicePickerKeys {
         case open
         /// ← on the open header (not while a search holds the group open).
         case close
-        /// ← on a row inside the open group.
+        /// ← on a row inside the open group, reached with the arrow keys, while no search holds the group open.
         case toHeader
     }
 
+    /// `arrowed`: the highlight was reached with the arrow keys since the last typed character (the Space rule's
+    /// condition). A row the pointer rests on never takes ← from the caret; nor does any row while a search holds
+    /// the group open, since there is no header stop to go to then.
     static func horizontal(
-        _ delta: Int, current: String?, in listing: DevicePickerListing, searching: Bool
+        _ delta: Int, current: String?, in listing: DevicePickerListing, searching: Bool, arrowed: Bool
     ) -> Horizontal? {
         guard let current, let other = listing.sections.first(where: { $0.kind == .otherAccessories }) else {
             return nil
@@ -131,7 +134,7 @@ enum DevicePickerKeys {
             }
             return nil
         }
-        if delta < 0, other.isOpen, other.rows.contains(where: { $0.id == current }) {
+        if delta < 0, arrowed, !searching, other.isOpen, other.rows.contains(where: { $0.id == current }) {
             return .toHeader
         }
         return nil

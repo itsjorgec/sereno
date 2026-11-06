@@ -215,7 +215,10 @@ final class DevicePickerModel {
 
     /// What ← / → would do now; `nil` leaves the key to the search field's caret.
     func horizontal(_ delta: Int) -> DevicePickerKeys.Horizontal? {
-        DevicePickerKeys.horizontal(delta, current: highlight.current, in: listing, searching: searching)
+        DevicePickerKeys.horizontal(
+            delta, current: highlight.current, in: listing, searching: searching,
+            arrowed: highlight.source == .keyboard
+        )
     }
 
     /// ← / →; returns whether the picker took the key.
