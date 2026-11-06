@@ -7,6 +7,8 @@ import SwiftUI
     struct ShellCanvas: View {
         let document: EditorDocument
         let model: AppModel
+        /// Device names for node text (D-93), kept by the shell so switching Flows never reloads them.
+        let devices: CanvasDeviceDirectory
         @State private var commands = CanvasCommands()
         @State private var options = CanvasOptions()
 
@@ -16,6 +18,7 @@ import SwiftUI
                 flow: document.flow,
                 selection: document.selection,
                 runOverlay: model.runOverlay,
+                deviceNames: devices.names,
                 options: $options,
                 commands: commands
             )
@@ -38,6 +41,7 @@ import SwiftUI
     struct ShellCanvas: View {
         let document: EditorDocument
         let model: AppModel
+        let devices: CanvasDeviceDirectory
 
         var body: some View {
             CanvasPlaceholder(document: document)

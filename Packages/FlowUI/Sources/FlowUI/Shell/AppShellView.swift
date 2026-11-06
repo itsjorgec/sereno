@@ -8,6 +8,8 @@ import SwiftUI
 /// The Sereno window.
 public struct AppShellView: View {
     @State private var model: AppModel
+    /// Device names for canvas node text (D-93), followed for the window's life.
+    @State private var canvasDevices = CanvasDeviceDirectory()
     @Environment(\.undoManager) private var undoManager
 
     /// The window for `runtime`; pass the host's `observer` to share its status poll and its `services` (login
@@ -76,6 +78,7 @@ public struct AppShellView: View {
         .frame(minWidth: DesignTokens.Metrics.minimumWindow.width, minHeight: DesignTokens.Metrics.minimumWindow.height)
         .preferredColorScheme(model.theme.colorScheme)
         .task { model.start() }
+        .task { [runtime = model.runtime] in await canvasDevices.follow { await runtime.deviceHub } }
         .onAppear { model.attach(undoManager: undoManager) }
         .onChange(of: undoManager) { _, manager in model.attach(undoManager: manager) }
     }
@@ -161,7 +164,7 @@ public struct AppShellView: View {
     @ViewBuilder
     private var canvasContent: some View {
         if let document = model.document {
-            ShellCanvas(document: document, model: model)
+            ShellCanvas(document: document, model: model, devices: canvasDevices)
                 .id(document.flow.id)
                 .simultaneousGesture(TapGesture().onEnded { model.sidebarActive = false })
         } else {

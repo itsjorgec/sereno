@@ -151,7 +151,10 @@ public struct CanvasScene: Sendable, Hashable {
     ///
     /// With a run overlay, each node's badge shows its execution status and a failed node's footer starts
     /// with the error message (DESIGN §9); dimming and edge styles are the renderer's (`CanvasRunStyle`).
-    public init(flow: Flow, overlay: CanvasRunOverlay? = nil) {
+    ///
+    /// `devices` gives device nodes their names (D-93); a node's text depends only on names, rooms and types,
+    /// never on live values, so a state change in the Home does not rebuild the scene.
+    public init(flow: Flow, overlay: CanvasRunOverlay? = nil, devices: CanvasDeviceNames = .notLoaded) {
         var errorPortUsers: Set<Slug> = []
         for edge in flow.edges where edge.port == .error {
             errorPortUsers.insert(edge.from)
@@ -168,7 +171,7 @@ public struct CanvasScene: Sendable, Hashable {
             return CanvasNode(
                 slug: action.slug,
                 name: action.name,
-                subtitle: CanvasScene.subtitle(for: action),
+                subtitle: CanvasSubtitles.summary(for: action, devices: devices),
                 type: action.type,
                 footer: footer,
                 notes: action.notes,
@@ -230,11 +233,6 @@ public struct CanvasScene: Sendable, Hashable {
 
     public func node(_ slug: Slug) -> CanvasNode? {
         nodeIndex[slug].map { nodes[$0] }
-    }
-
-    /// The one-line summary under the name (DESIGN §3; `CanvasSubtitles`).
-    static func subtitle(for action: Action) -> String {
-        CanvasSubtitles.summary(for: action)
     }
 }
 

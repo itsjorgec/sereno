@@ -20,6 +20,8 @@ once it has a first release.
 
 ### Changed — 2026-11-05
 
+- Device nodes on the canvas read as a sentence with the device's name, the capability's name and the formatted
+  value ("Dining Lights · Brightness → 40%"); they follow renames and never show a device identifier (D-93).
 - The Runs & events drawer shows only in Flows; the sidebar "Runs" row switches to Flows first, and the selected run
   is not kept across a section switch (D-76).
 - The toolbar's Flow chooser shows only while the sidebar is collapsed (D-77).

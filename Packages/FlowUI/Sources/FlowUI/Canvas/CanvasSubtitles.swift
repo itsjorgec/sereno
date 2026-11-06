@@ -1,27 +1,30 @@
 // CanvasSubtitles — the one-line node summary and the footer line (DESIGN §3, D-06), ported from the
 // `summary` functions of `mockups/shared/sample-flow.js`.
 //
-// UIKit-free so `swift test` covers every type. The canvas has no device list, so device ids are shown
-// raw; Flow slugs likewise (the inspector resolves names). A Device Event on `device_id: "any"` reads
-// "Any device · <Capability>" so its reach is visible on the canvas (ADR 0032 §2).
+// UIKit-free so `swift test` covers every type. A node that names a device reads like a sentence (D-93, PRD
+// §11.2): the device's name from `CanvasDeviceNames`, the capability's name and the value formatted the way the
+// Devices section formats it ("Dining Lights · Brightness → 40%"). A raw device identifier is never shown.
+// Flow slugs are still shown as stored (the inspector resolves names).
 
 import DeviceKit
 import FlowEngine
+import FlowFormat
 import Foundation
 
 /// Per-type one-line summaries of an action's config (DESIGN §3: "derived from config per type; not
 /// user-editable"). Missing fields are skipped rather than printed as "undefined", and a config that yields
-/// nothing falls back to the type label.
+/// nothing falls back to the type label. `devices` resolves device ids to names (D-93); without it, device
+/// nodes show the capability part only.
 public enum CanvasSubtitles {
     // swiftlint:disable:next cyclomatic_complexity
-    public static func summary(for action: Action) -> String {
+    public static func summary(for action: Action, devices: CanvasDeviceNames = .notLoaded) -> String {
         let config = action.config
         let text = switch action.type {
-        case .deviceEvent: deviceEvent(config)
+        case .deviceEvent: deviceEvent(config, devices)
         case .schedule: schedule(config)
         case .webhook: webhook(config)
         case .httpRequest: httpRequest(config)
-        case .deviceAction: deviceAction(config)
+        case .deviceAction: deviceAction(config, devices)
         case .condition: condition(config)
         case .transform: transform(config)
         case .delay: delay(config)
@@ -53,25 +56,33 @@ public enum CanvasSubtitles {
     /// D-06: the Flow-return marker.
     public static let returnFooter = "Flow return"
 
+    /// D-93: what stands in the device's place when there is no usable device.
+    public static let chooseDevice = UnmappedRef.summary
+    public static let missingDevice = "Missing device"
+
+    /// About how many characters fit the subtitle line (206 pt of 11 pt text, DESIGN §3). Past it the device
+    /// name is shortened in the middle so the capability and value stay whole (D-93); the layer still cuts
+    /// at the end whatever is left over (a long template).
+    static let lineBudget = 40
+    /// The device name never shortens below this many characters.
+    static let minimumNameLength = 12
+
     // MARK: Per type (sample-flow.js `ACTION_TYPES[*].summary`)
 
-    /// `<device> · <capability> <condition>[ <value>]`; the value only when the condition is not `changed`.
-    /// `device_id: "any"` reads `Any device · <Capability name>[ <condition> <value>]` (ADR 0032 §2).
-    static func deviceEvent(_ config: [String: JSONValue]) -> String {
-        let condition = string(config["condition"]) ?? "changed"
-        if string(config["device_id"]) == DeviceEventConfig.anyDevice {
-            let capability = string(config["capability"]).map { Capability(string: $0)?.displayName ?? $0 }
-            var tail = [capability, condition == "changed" ? nil : condition].compactMap(\.self).joined(separator: " ")
-            if condition != "changed", let value = config["value"], !value.isNull {
-                tail += " " + format(value)
-            }
-            return join(AnyDeviceChoice.title, tail)
+    /// `<device> · <Capability>[ <condition words> <value>]` (D-93): `changed` is the capability alone ("Any
+    /// device · Leak"), the others read as in the trigger form's choices ("Humidity rises above 60%").
+    static func deviceEvent(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> String {
+        let device = devicePart(config, devices)
+        let capability = string(config["capability"])
+        let condition = string(config["condition"]) ?? DeviceEventConfig.Condition.changed.rawValue
+        let name = capability.map { capabilityName($0, device.entry) }
+        var tail = name ?? ""
+        if condition != DeviceEventConfig.Condition.changed.rawValue {
+            let value = config["value"].flatMap { $0.isNull ? nil : $0 }
+            let words = conditionWords(condition, value: value, capability: capability, name: name)
+            tail = [name, words].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " ")
         }
-        var tail = [string(config["capability"]), condition].compactMap(\.self).joined(separator: " ")
-        if condition != "changed", let value = config["value"], !value.isNull {
-            tail += " " + format(value)
-        }
-        return join(device(config), tail)
+        return line(device, tail)
     }
 
     /// Solar modes: `sunset -15m`; otherwise `<mode> · <expression>`.
@@ -98,13 +109,19 @@ public enum CanvasSubtitles {
         return "\(method) \(shortURL(url))"
     }
 
-    /// `<device> · <capability> → <value>`.
-    static func deviceAction(_ config: [String: JSONValue]) -> String {
-        var tail = string(config["capability"]) ?? ""
+    /// `<device> · <Capability> → <value>` (D-93): "Dining Lights · Brightness → 40%".
+    static func deviceAction(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> String {
+        let device = devicePart(config, devices)
+        let capability = string(config["capability"])
+        var tail = capability.map { capabilityName($0, device.entry) } ?? ""
+        var cuttable = 0
         if let value = config["value"], !value.isNull {
-            tail += (tail.isEmpty ? "" : " ") + "→ " + format(value)
+            let text = valueText(value, capability: capability)
+            tail += (tail.isEmpty ? "" : " ") + "→ " + text
+            // A template is the one part the layer may cut at the end (D-93), so it does not shorten the name.
+            cuttable = value.stringValue.map(isTemplate) == true ? text.count : 0
         }
-        return join(device(config), tail)
+        return line(device, tail, cuttable: cuttable)
     }
 
     /// `N rule(s) · <match>`.
@@ -153,16 +170,110 @@ public enum CanvasSubtitles {
 
     // MARK: Helpers
 
-    private static func device(_ config: [String: JSONValue]) -> String {
-        if let id = string(config["device_id"]) {
-            return id
+    /// What a device node shows in the device's place (D-93).
+    struct DevicePart {
+        enum Kind: Equatable {
+            /// The device's name (shortened first when the line is long).
+            case name
+            /// "Any device", "3 devices", "Choose a device", "Missing device" or a template: kept whole.
+            case fixed
+            /// The device list has not arrived: nothing, so the identifier never flashes.
+            case hidden
         }
-        let ids = config["device_ids"]?.arrayValue?.compactMap(\.stringValue) ?? []
+
+        var kind: Kind
+        var text: String
+        var entry: CanvasDeviceNames.Entry?
+    }
+
+    static func devicePart(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> DevicePart {
+        let ids: [String] = if let id = string(config["device_id"]) {
+            [id]
+        } else {
+            config["device_ids"]?.arrayValue?.compactMap { string($0) } ?? []
+        }
         switch ids.count {
-        case 0: return "No device"
-        case 1: return ids[0]
-        default: return "\(ids.count) devices"
+        case 0: return DevicePart(kind: .fixed, text: chooseDevice)
+        case 1: break
+        default: return DevicePart(kind: .fixed, text: "\(ids.count) devices")
         }
+        let id = ids[0]
+        if id == DeviceEventConfig.anyDevice {
+            return DevicePart(kind: .fixed, text: AnyDeviceChoice.title)
+        }
+        if id.hasPrefix(DeviceReference.prefix) {
+            return DevicePart(kind: .fixed, text: chooseDevice)
+        }
+        if isTemplate(id) {
+            return DevicePart(kind: .fixed, text: id)
+        }
+        if let entry = devices.entry(id) {
+            return DevicePart(kind: .name, text: entry.label, entry: entry)
+        }
+        return devices.isLoaded ? DevicePart(kind: .fixed, text: missingDevice) : DevicePart(kind: .hidden, text: "")
+    }
+
+    /// The device part and the tail joined with " · "; a long device name is shortened in the middle (D-93).
+    /// The last `cuttable` characters of `tail` (a template) do not count against the line.
+    static func line(_ device: DevicePart, _ tail: String, cuttable: Int = 0) -> String {
+        switch device.kind {
+        case .hidden:
+            return tail
+        case .fixed:
+            return join(device.text, tail)
+        case .name:
+            guard !tail.isEmpty else { return device.text }
+            let room = lineBudget - (tail.count - cuttable) - 3
+            let limit = max(minimumNameLength, room)
+            return join(MiddleElision.text(device.text, limit: limit), tail)
+        }
+    }
+
+    /// The capability's name on the device when known (HomeKit's own name for an Other one, D-71), else its
+    /// standard name, else the stored text.
+    static func capabilityName(_ stored: String, _ entry: CanvasDeviceNames.Entry?) -> String {
+        guard let capability = Capability(string: stored) else { return stored }
+        return capability.displayName(in: entry?.capabilityNames ?? [:])
+    }
+
+    /// A value as the Devices section writes it (`DeviceValueFormatter`, D-44); a template as written.
+    static func valueText(_ value: JSONValue, capability: String?) -> String {
+        if let text = value.stringValue, isTemplate(text) {
+            return text
+        }
+        guard let capability = capability.flatMap(Capability.init(string:)) else { return format(value) }
+        return DeviceValueFormatter.format(value, for: capability)
+    }
+
+    /// The trigger's condition in words (the mockup's "Fires when" choices). An `equals` whose value reads as
+    /// the capability's own name ("Motion" on Motion) is just the name.
+    static func conditionWords(_ condition: String, value: JSONValue?, capability: String?, name: String?) -> String? {
+        let text = value.map { valueText($0, capability: capability) }
+        let words: String
+        switch DeviceEventConfig.Condition(rawValue: condition) {
+        case .changed: return nil
+        case .equals:
+            if let text, text == name {
+                return nil
+            }
+            words = "becomes"
+        case .greaterThan: words = "is above"
+        case .lessThan: words = "is below"
+        case .crossesAbove: words = "rises above"
+        case .crossesBelow: words = "drops below"
+        case .between:
+            if let pair = value?.arrayValue, pair.count == 2 {
+                let low = valueText(pair[0], capability: capability)
+                return "is between \(low) and \(valueText(pair[1], capability: capability))"
+            }
+            words = "is between"
+        case nil: words = condition
+        }
+        return [words, text].compactMap(\.self).joined(separator: " ")
+    }
+
+    private static func isTemplate(_ text: String) -> Bool {
+        text.contains("{{")
     }
 
     private static func string(_ value: JSONValue?) -> String? {
