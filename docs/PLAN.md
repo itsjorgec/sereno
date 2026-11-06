@@ -884,8 +884,11 @@ the running Catalyst app yet.
 | HM.5 | The Data overview and the Dashboards list onto `SectionGrid` with header menus; Credentials' header menus | `Data/DataOverview*`, `Dashboards/DashboardList*`, `Credentials/` | Opus | ☑ |
 | HM.6 | Docs pass (DESIGN §10 / §12, guides), independent review, full checks, on-app pass | docs, review | Fable / Sonnet | ◐ |
 
-HM.1 to HM.5 are merged on `main` (2026-11-06, `dbb89b9`); HM.6: this docs pass is written, the review, the checks
-and the on-app pass are not done.
+HM.1 to HM.5 are merged on `main` (2026-11-06, `dbb89b9`); HM.6: the docs pass is written; an independent read-only
+review (Fable) ran the same day and found no security problem (every value is a bound parameter, column names are
+validated and quoted, the 1 000-value cap is enforced before the statement is built, nothing new is persisted,
+exported or logged) and its findings are fixed and merged (`4651b1a`). Still owed: the on-app pass (nothing of D-106
+has been seen in the running app) and the owner's sign-off.
 
 Built as drawn unless the owner says otherwise: Apply on the button; 'is any of' / 'is none of' beside 'is'; the
 Filter button stays.
@@ -904,6 +907,9 @@ Awaiting the owner (built, not yet accepted; D-106 itself is accepted, option B)
    the owner; no answer yet).
 5. A bare-date VALUE stored in a cell ("2026-11-06") is read as midnight UTC, so west of UTC it lists under the previous
    day; CSV import converts bare dates to `…T00:00:00.000Z`. Needs a decision that covers import too.
+6. Accept or change D-107 (how a row opens) and D-108 (local days).
+7. A keyboard shortcut to open a column's menu?
+8. Fix bare-date cell values and CSV import together (see 5)?
 
 Open items (D-106):
 - Nothing of D-106 has been seen in the running app; the on-app pass is owed, with D-102's side-by-side comparison of
@@ -915,8 +921,13 @@ Open items (D-106):
 - When ↑ scrolls a row into view it can sit partly under the sticky header.
 - If the Mac's time zone changes while the app runs, Swift may keep the old zone until relaunch while SQLite follows
   the new one.
-- The two "opening a menu redraws nothing" hosted tests (`SectionHeaderMenuHostedTests`) were not put through a
-  negative control; the other "0 redraws" tests were, and went red when the rule was broken.
+- The bare "?" stands down while a search field or a header menu holds `TextEntryFocus`; text fields that report to
+  no editing flag (the Filter editor's fields, the device / capability picker searches, Settings fields) do not.
+- Only the running app can confirm: the value list shrinking in a short window, the menu closing on a sideways
+  scroll, ⌫ in "Search values", fast typing then ↩, the menu staying open while live Device events reload, focus
+  return, Tab reaching the header buttons, a single click opening a row without fighting cell clicks.
+- Closed 2026-11-06: the two "opening a menu redraws nothing" hosted tests now have a negative control (done by the
+  reviewer).
 
 **UI pass follow-ups (2026-11-05).**
 
