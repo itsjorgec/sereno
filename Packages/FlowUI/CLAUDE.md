@@ -23,8 +23,8 @@ All under `Sources/FlowUI/`.
 |---|---|---|
 | `App/` | Root state, editor document, undo, clipboard | `AppModel`, `EditorDocument`, `UndoStack`, `HostServices` |
 | `Shell/` | Window layout, toolbar, sidebar, panes | `AppShellView`, `SidebarView`, `ResizeHandle` |
-| `Inspector/` | Generated config forms, footer, test; `InspectorData` is the Home as the form sees it (devices, live `feed` while a picker is open, `knownNames` for devices that left) | `ActionSchemas`, `FieldSchema`, `InspectorFieldRow`, `InspectorData` |
-| `Controls/` | Shared controls and field kinds. `Fields/` holds the device configuration: `DeviceFieldDisplay` (closed Device field and its state line), `DevicePickerPopover` + `DevicePickerKeys`, `CapabilityListing` + `CapabilityPickerPopover` (capability list), `CapabilityNowLine`, `CapabilityValueField` + `SetToControls` ("Set to"), `DeviceConditionField` + `Controls/DeviceConditionWording` ("Fires when", also the canvas wording), `CapabilityChoice` (what a new capability resets). Pure parts are UIKit-free and tested directly | `FieldKind`, `Buttons`, `Chips`, `Toast` |
+| `Inspector/` | Generated config forms, footer, test; `InspectorData` is the Home as the form sees it (devices, live `feed` while a picker is open, `knownNames` for devices that left) | `ActionSchemas`, `FieldSchema`, `InspectorFieldRow`, `InspectorData` (`isHomeLoaded`, `InspectorNowFeed`), `DeviceEventValueStyle` |
+| `Controls/` | Shared controls and field kinds. `Fields/` holds the device configuration: `DeviceFieldDisplay` (closed Device field and its state line), `DevicePickerPopover` + `DevicePickerKeys`, `CapabilityListing` + `CapabilityPickerPopover` (capability list), `CapabilityNowLine`, `CapabilityValueField` + `SetToControls` ("Set to"), `DeviceConditionField` + `Controls/DeviceConditionWording` ("Fires when", also the canvas wording), `CapabilityChoice` (the one rule for a capability pick and a device pick: what resets, what is cleared, what is kept). Pure parts are UIKit-free and tested directly | `FieldKind`, `Buttons`, `Chips`, `Toast` |
 | `Template/` | `{{ }}` editor, pills, autocomplete | `TemplateEditor`, `AutocompleteModel`, `PillSegmenter` |
 | `Palette/` | Command palette, menu model, keymap | `MenuCommand`, `ShellMenuBindings`, `KeyboardMap` |
 | `Runs/` | Runs drawer | `RunsDrawerView`, `RunsModel`, `RunStepsPane` |
@@ -90,9 +90,18 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
 - The Devices table stays in the view hierarchy, hidden, while a device page is open, so sort, filters and scroll
   survive; its selection binding ignores writes while a page is open. The page registers ⎋, ⌘[ and ⌘] only while no
   sheet or the exclusion confirmation is up (a registered ⎋ would take the sheet's).
-- `Metrics.detailPanelWidth` is no longer the device panel (there is none); popovers still use it as a width.
+- `Metrics.detailPanelWidth` is no longer the device panel (there is none); popovers still use it as a width (the
+  `capabilityColumn*` tokens are gone).
 - `LatestWinsWriter` is for controls that write to a device (the device page); the inspector's "Set to" slider edits the
-  Flow's stored value and commits on release.
+  Flow's stored value and commits on release. `send` returns an `Outcome` (`sent`, `failed`, `failedUnreported`) and is
+  told whether it may report; `stopReporting()` (from `DevicesModel.stop()`) drops the waiting value of a drag not yet
+  released but lets released values go out, unreported. A switch or choice is its own release: `DeviceControls` calls
+  `release`, not `set`, for them. The 100 ms spacing is kept across bursts (`lastStarts`).
+- Inspector: `CapabilityChoice` is the only place a capability or device pick becomes config edits (one `setConfig`, one
+  undo step); `InspectorNowFeed` is the one live feed for "Now", the "Set to" mark and the "now" clause;
+  `InspectorData.isHomeLoaded` (hub has answered: connected, reconnecting, access refused or failed connect) gives the
+  device picker its empty state; `DeviceEventValueStyle` decides text or number for the trigger's value per step,
+  capability and condition, never per keystroke.
 - Device-log exclusion is global: the page's menu item asks first (`DeviceLogExclusionWording`) and the setting is shared
   with Settings › Advanced, which saves only the exclusions changed in its own pane.
 - UIKit files compile to nothing under `swift test`; a green test run does not prove the Catalyst build. Run

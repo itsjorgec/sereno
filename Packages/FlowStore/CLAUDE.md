@@ -47,7 +47,9 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 - User tables are named `user_<slug>`; metadata tables are `meta_user_tables` and `meta_user_table_columns`, which
   sit outside the `user_` prefix so the SQL query guard refuses them. Identifiers are validated by `SQLIdentifier`.
 - Query mode (`UserTables.query`) runs one read-only `SELECT`/`WITH`, checked with `sqlite3_stmt_readonly` and the
-  SQLite authorizer, on a read-only connection. Do not relax it.
+  SQLite authorizer, on a read-only connection. Do not relax it. `UserTables.queryPlan` (`UserTables+QueryPlan.swift`)
+  is `@_spi(Testing)`: tests only (`@_spi(Testing) import FlowStore`), to pin which index a Data query seeks; it applies
+  the same guards as query mode and never executes the statement.
 - Size caps: event payloads over 256 KB (`PayloadTruncation.limitBytes`) become a `{ "$truncated": true, "bytes": n }`
   marker. Retention defaults are 30 days and 500 MB (`SettingsDefault`); `RunRepository.prune(olderThan:maxBytes:)`
   never deletes `running` runs.
