@@ -231,6 +231,21 @@ struct HumiditySamplerTests {
         await harness.runtime.stop()
     }
 
+    @Test("the declared sample of a reading has error null, so a Test on it does not see every reading failed")
+    func declaredReadingErrorIsNull() async throws {
+        let harness = try await started()
+        let single = try await testEcho(harness, getFlow(["device_id": "homekit:nope:nope"]))
+        #expect(single.inputSource == .declaredShape)
+        #expect(single.inputUsed["error"] == .null)
+        var list = getFlow(["device_ids": ["homekit:nope:nope"]])
+        list.slug = "reader_list"
+        let many = try await testEcho(harness, list)
+        #expect(many.inputSource == .declaredShape)
+        #expect(many.inputUsed["readings"]?[0]?["error"] == .null)
+        #expect(many.inputUsed["readings"]?[0]?["observed_at"] != nil)
+        await harness.runtime.stop()
+    }
+
     @Test("a Store with each after an unknown-device get: declared shapes follow the config")
     func declaredShapesFollowConfig() async throws {
         let harness = try await started()
