@@ -588,7 +588,8 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   condition; "Search values"; "Select all" with the count of rows it covers; the checklist, one line per distinct
   value with its row count and an empty value as "(Empty)"; Clear, Cancel (⎋) and Apply (↩). A JSON column has
   "Has key" and no sort or checklist. A list capped at 200 values says "Showing 200 of N values. Search to find
-  others."
+  others." Ticked values beyond the cap are not listed as "0 rows", and "Select all" shows mixed unless the state
+  of the unseen values is known.
 - *Conditions.* Text: Condition ("None", then the operators of the type) with a value field. Numbers: the
   condition comes first and the value field has focus when the menu opens. Dates: Today, Last 24 hours, Last 7
   days, Last 30 days, then From / To (whole days, both ends included, either end may stay empty). "is any of" and "is
@@ -596,17 +597,28 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
 - *Ticks.* Nothing applies until Apply (the menu is staged, `TableHeaderMenuState`). Starting from all ticked and
   unticking some saves "is none of" those; clearing all and ticking some saves "is any of" those. "is none of" keeps
   the rows with an empty value unless "(Empty)" is in its list (Excel's blanks rule); empty means NULL or "". A
-  list of more than 1 000 values is refused (`RowQueryError.tooManyValues`).
+  list of more than 1 000 values is refused (`RowQueryError.tooManyValues`). A search whose results are capped
+  (more than 200 values match) refuses Apply and says "Showing 200 of N matching values. Type more to narrow them
+  before you apply." (unseen matches have no defined tick state, so the menu does not fetch more). Apply (or ↩)
+  pressed while a search is still loading waits for that search's answer, then applies; the hint reads
+  "Searching…" and typing again withdraws the waiting Apply.
 - *What the list shows.* Only the values still present under the filters of the other columns and the quick search,
   each with its row count; the column's own filter does not hide its own values. A list cell (Controls, Readings,
   Written by) ticks by item and a row matches when any item does.
+- *Matching details.* "Search values" and the quick search fold case with Unicode rules, in SQL and in memory
+  (`sereno_lower`); the list's own order stays ASCII. A JSON object or array value in Device events' Value /
+  Previous menu is listed by its stored text and ticks exactly its rows. Number lists keep integers beyond 2^53
+  exact, and a number search matches the label shown. Text in a date column that is not a date is listed as
+  written and can be ticked (compared as written). Changing a condition in the Filter editor drops what the new
+  condition does not take.
 - *Days* (D-108, proposed). Every day is the user's local day, in the
   checklist (one line per day, written as the locale does), in
   "Today", in From / To and in "before" / "after" / "between" with a bare date (before D = earlier than that local
   day, after D = later than that local day, between A and B = the start of A to the end of B). A full timestamp with
   a zone is an instant; one without a zone is refused. Typed days accept `2026-11-6`, `2026/11/6` and the locale's
   numeric order (`TableDayInput`); an unreadable day shows a message under the field, and From after To is refused.
-  Last 24 hours, 7 days and 30 days are rolling windows from now.
+  Last 24 hours, 7 days and 30 days are rolling windows from now. "between" with one bare day and one timestamp
+  keeps the order typed and swaps its ends only when the first end lies wholly after the second.
 - *More than the menu shows.* The menu edits one condition and one checklist per column. Other filters on the same
   column survive Apply and are named under the list ("2 more conditions on this column, edit them in Filter.").
   Clear removes every filter on the column.
@@ -615,12 +627,21 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   menu; for a column with no header menu (Devices Capability, Reachable; the Data overview's Built-in) or a hidden
   one (Type in a narrow window) it opens the Filter editor.
 - *Keys.* ↑ ↓ move through the menu's rows, Space ticks the highlighted value, typing goes to "Search values", ↩
-  applies, ⎋ cancels. While the menu is open the table's own keys stand down; closing it returns focus to the
+  applies, ⎋ cancels. While the menu is open the Data table's key commands are off whatever had focus before
+  (they read the menu, never a text-editing flag), and the section tables handle keys only while their grid has
+  focus. The bare "?" (help) also stands down while the menu is open or a section / Data search field has focus;
+  other text fields (the Filter editor, the device and capability pickers, Settings) do not report yet (PLAN open
+  item). Closing the menu returns focus to the
   header button if it was opened from the keyboard, else to the table. An open menu does not block Back / Forward;
   leaving the place, opening a row or presenting a sheet closes it. No shortcut opens a column's menu, and the
   header buttons are probably reachable by keyboard only with macOS Keyboard navigation on (PLAN open item).
 - *Loading.* The menu draws at once ("Loading values…"); the checklist loads off the main actor and an answer is
-  used only if it answers the menu's current question.
+  used only if it answers the menu's current question. A read that fails says "Could not list this column's
+  values." (never the raw error); a read cancelled by more typing or a closed menu is quiet.
+- *Position.* The menu's top is always under its header; the value list shrinks to the room left, never below three
+  rows (`Metrics.HeaderMenu.minListHeight`). It closes on a window resize, when its button moves (sideways scroll,
+  column resize) and when its column leaves the table. Each opening has its own identity: a menu opened over
+  another starts from its own column's state.
 - *Per table.* Devices: Name, Room, Type, Controls, Readings and Last seen have menus; an unreachable device is
   listed under the day it was last seen, a never-seen one under "(Empty)". A menu "is any of" that names exactly one
   capability leads the Controls / Readings cells (the leading-capability rule below); the sort never changes.
