@@ -327,7 +327,13 @@ struct DeviceLogCatchUpTests {
         await backend.announceConnected()
         try await waitFor("the catch-up waits on the store") { await sink.arrived }
         // ...while a change reaches the hub; its event waits behind the connect in the recorder's queue.
-        await backend.emit(.stateChanged(device: Fix.lampID, capability: .onOff, value: true, previous: false, at: Fix.t0))
+        await backend.emit(.stateChanged(
+            device: Fix.lampID,
+            capability: .onOff,
+            value: true,
+            previous: false,
+            at: Fix.t0
+        ))
         try await waitFor("the hub holds the change") { await hub.device(Fix.lampID)?.value(of: .onOff) == .bool(true) }
         await sink.release()
         let states = { try await repository.entries(matching: DeviceLogQuery(kinds: [.state])).reversed().dropFirst() }
@@ -343,7 +349,13 @@ struct DeviceLogCatchUpTests {
 
         // A real change afterwards is logged as usual.
         let later = await clock.now
-        await backend.emit(.stateChanged(device: Fix.lampID, capability: .onOff, value: false, previous: true, at: later))
+        await backend.emit(.stateChanged(
+            device: Fix.lampID,
+            capability: .onOff,
+            value: false,
+            previous: true,
+            at: later
+        ))
         try await waitFor("the later live row") {
             await clock.advance(by: 1)
             return try await states().count == 2
@@ -351,9 +363,11 @@ struct DeviceLogCatchUpTests {
         await recorder.stop()
         #expect(try await states().map(\.value) == [.bool(true), .bool(false)])
     }
+}
 
-    // MARK: - Turning the log on, or a capability back on, mid-run
+// MARK: - Turning the log on, or a capability back on, mid-run
 
+extension DeviceLogCatchUpTests {
     /// A launch whose recorder reads `settings`, started, with the lamp's and thermometer's values logged as they
     /// are now.
     static func started(_ settings: MutableSettings) async throws -> (Launch, DeviceEventRecorder) {

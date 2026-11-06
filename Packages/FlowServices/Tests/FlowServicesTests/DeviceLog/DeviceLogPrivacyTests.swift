@@ -10,7 +10,11 @@ import Testing
 struct DeviceLogPrivacyTests {
     @Test("a stored value in an error's description never reaches the log summary")
     func storedValueNotLogged() {
-        let error = FlowStoreError.invalidStoredValue(table: "device_state_log", column: "value", value: "Front Door 42")
+        let error = FlowStoreError.invalidStoredValue(
+            table: "device_state_log",
+            column: "value",
+            value: "Front Door 42"
+        )
         #expect(String(describing: error).contains("Front Door 42"), "the description does carry the value")
         let summary = DeviceEventRecorder.logSummary(of: error)
         #expect(!summary.contains("Front Door"))
