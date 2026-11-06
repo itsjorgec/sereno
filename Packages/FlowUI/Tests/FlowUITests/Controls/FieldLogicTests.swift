@@ -196,7 +196,8 @@ struct DeviceListingTests {
     @Test func summaryText() {
         #expect(DeviceListing.summary(selection: [], devices: devices) == "Choose a device…")
         #expect(DeviceListing.summary(selection: ["hk:1:s"], devices: devices) == "Lamp")
-        #expect(DeviceListing.summary(selection: ["hk:zz:s"], devices: devices) == "hk:zz:s")
+        #expect(DeviceListing.summary(selection: ["hk:zz:s"], devices: devices) == "No longer in this Home")
+        #expect(DeviceListing.summary(selection: ["hk:zz:s"], devices: []) == "Loading devices…")
         #expect(DeviceListing.summary(selection: ["hk:1:s", "hk:2:s"], devices: devices) == "2 devices")
     }
 }

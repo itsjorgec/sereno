@@ -51,7 +51,11 @@ struct AnyDevicePickerTests {
         #expect(AnyDeviceChoice.summaryText(selection: [lamp.id.rawValue], devices: devices, allowsAny: true)
             == "Lamp")
         #expect(AnyDeviceChoice.summaryText(selection: [], devices: devices, allowsAny: true) == "Choose a device…")
-        #expect(AnyDeviceChoice.summaryText(selection: ["any"], devices: devices, allowsAny: false) == "any")
+        #expect(
+            AnyDeviceChoice.summaryText(selection: ["any"], devices: devices, allowsAny: false)
+                == "No longer in this Home",
+            "never the raw value"
+        )
     }
 
     @Test("\"any\" is never flagged as not in this Home (D-43)")

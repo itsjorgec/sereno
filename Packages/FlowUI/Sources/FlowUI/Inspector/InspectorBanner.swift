@@ -23,8 +23,9 @@ public struct InspectorBanner: Sendable, Hashable {
     /// The top-level config key the click focuses, `nil` when no issue names a field.
     public private(set) var jumpKey: String?
 
-    /// The banner of `action` given the document's issues.
-    public init(issues: [FlowIssue], action: Slug, type: ActionType? = nil) {
+    /// The banner of `action` given the document's issues. With the action's `config`, an imported device still
+    /// open heads the warnings with the field's sentence (D-94).
+    public init(issues: [FlowIssue], action: Slug, type: ActionType? = nil, config: [String: JSONValue]? = nil) {
         let own = issues.filter { $0.action == action }
         let templates = TemplateValidationSummary(flowIssues: own, action: action)
         let templateCodes: Set<FlowIssue.Code> = [.templateSyntax, .unresolvedReference, .offPathReference]
@@ -42,6 +43,8 @@ public struct InspectorBanner: Sendable, Hashable {
         default: lines.append(Line(text: "\(configErrors.count) configuration errors", style: .error))
         }
         lines += otherErrors.map { Line(text: $0.message, style: .error) }
+        let deviceLines = config.map(Self.deviceLines) ?? []
+        lines += deviceLines
         if let unresolved = templates.unresolvedLine {
             lines.append(Line(text: unresolved, style: .warning))
         }
@@ -54,7 +57,14 @@ public struct InspectorBanner: Sendable, Hashable {
         let firstTemplate = templates.jumpTarget?.field
         let firstWarning = own.first { $0.severity == .warning && $0.field != nil }
         let field = firstError?.field ?? firstTemplate ?? firstWarning?.field
-        jumpKey = field.map(InspectorFieldCoding.topLevelKey(of:))
+        jumpKey = field.map(InspectorFieldCoding.topLevelKey(of:)) ?? (deviceLines.isEmpty ? nil : "device_id")
+    }
+
+    /// The import sentence for the first device an import left open, "Choose a device" in the field (D-94).
+    static func deviceLines(_ config: [String: JSONValue]) -> [Line] {
+        let ids = InspectorFieldCoding.deviceIDs(in: config)
+        guard let open = ids.lazy.compactMap(UnmappedRef.ref(in:)).first else { return [] }
+        return [Line(text: DeviceFieldText.importLine(ref: open), style: .warning)]
     }
 
     public var isEmpty: Bool {

@@ -26,6 +26,10 @@ once it has a first release.
 - A device opens as a full page in place of the Devices table (D-85): "Devices › name", "N of M" with previous and
   next (⌘[ ⌘]), Controls / Readings / Other characteristics rows with a menu each, Used in Flows and Details; Esc
   returns to the table as it was left. The sliding detail panel is gone; "Other accessories" remembers open/closed.
+- The Device field reads glyph, name and room on one line (the type added when two devices in one room share a
+  name), with a line under it only for unreachable, no longer in this Home, an import's open device ("Choose a
+  device", never "Unmapped") or loading; its picker is a 360 pt list of rooms with each device's readings, live,
+  dimming in a Device Action what has nothing to set, with Suggested and "Other accessories" groups (D-87, D-88, D-94).
 - Device nodes on the canvas read as a sentence with the device's name, the capability's name and the formatted
   value ("Dining Lights · Brightness → 40%"); they follow renames and never show a device identifier (D-93).
 - The Runs & events drawer shows only in Flows; the sidebar "Runs" row switches to Flows first, and the selected run

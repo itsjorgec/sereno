@@ -265,6 +265,24 @@ public extension DesignTokens {
             /// How long a capability opened from a table reading stays highlighted (D-81).
             public static let focusHighlight: Duration = .seconds(2)
         }
+
+        /// The device picker and the closed Device field (D-87, D-88; mockup 06 "Tokens").
+        public enum DevicePicker {
+            /// `devicePickerWidth` — the popover's width; it does not shrink with the inspector.
+            public static let width: CGFloat = 360
+            /// `devicePickerHeight` — the popover's tallest height; a shorter list takes less.
+            public static let height: CGFloat = 440
+            /// `pickerRowTall` — a device row with its readings line.
+            public static let rowTall: CGFloat = 44
+            /// The search strip at the top of the popover.
+            public static let searchHeight: CGFloat = 40
+            /// The keyboard-hint and count strip at the bottom of the popover.
+            public static let footerHeight: CGFloat = 28
+            /// The column for the tick and for the type glyph in a row and in the closed field.
+            public static let glyphColumn: CGFloat = 14
+            /// `controlHeight` — the closed Device field's height.
+            public static let fieldHeight: CGFloat = 24
+        }
     }
 }
 

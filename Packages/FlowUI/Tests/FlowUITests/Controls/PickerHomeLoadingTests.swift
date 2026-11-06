@@ -49,7 +49,8 @@ struct PickerHomeLoadingTests {
         #expect(UnmappedRef.messages(selection: ids, known: []).isEmpty)
         #expect(UnmappedRef.missing(selection: ids, known: []).isEmpty)
         // An unmapped import ref is still reported: it is never a device id.
-        #expect(UnmappedRef.messages(selection: ["$device.lamp"], known: []) == [UnmappedRef.message])
+        #expect(UnmappedRef
+            .messages(selection: ["$device.lamp"], known: []) == [DeviceFieldText.importLine(ref: "lamp")])
     }
 
     // MARK: - D-54: raw ids are middle-elided before they reach a chip
@@ -69,9 +70,10 @@ struct PickerHomeLoadingTests {
         #expect(MiddleElision.text("abcdef", limit: 0) == "")
     }
 
-    @Test func chipTitlesNameKnownDevicesAndElideTheRest() {
+    @Test func chipTitlesNameKnownDevicesAndNeverShowAnID() {
         #expect(UnmappedRef.chipText(for: Self.lampID, devices: [lamp]) == "Lamp")
-        #expect(UnmappedRef.chipText(for: "$device.lamp", devices: [lamp]) == "Unmapped: lamp")
-        #expect(UnmappedRef.chipText(for: Self.lampID, devices: []).count == MiddleElision.chipLimit)
+        #expect(UnmappedRef.chipText(for: "$device.lamp", devices: [lamp]) == "Choose a device · lamp")
+        #expect(UnmappedRef.chipText(for: Self.lampID, devices: []) == "Loading devices…")
+        #expect(UnmappedRef.chipText(for: "homekit:X:Y", devices: [lamp]) == "No longer in this Home")
     }
 }

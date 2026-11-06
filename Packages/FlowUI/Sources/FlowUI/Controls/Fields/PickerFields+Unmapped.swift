@@ -4,11 +4,12 @@
 import DeviceKit
 import FlowFormat
 
-/// An imported Flow whose device was left unmapped keeps the symbolic id `$device.<ref>` in its config (D-46).
+/// An imported Flow whose device was left open keeps the symbolic id `$device.<ref>` in its config (D-46). It reads
+/// "Choose a device" with the name the Flow's author used (D-94); the word "Unmapped" is no longer shown.
 public enum UnmappedRef {
-    public static let message = "Choose one of your devices to finish the import."
-    public static let summary = "Choose a device"
-    public static let notInHome = "Some selected devices are not in this Home."
+    public static let summary = DeviceFieldText.chooseDevice
+    /// The line for selected ids the loaded Home does not have (D-94).
+    public static let notInHome = DeviceFieldText.goneLine
 
     /// The text after `$device.`, or `nil` when `id` is not a symbolic reference.
     public static func ref(in id: String) -> String? {
@@ -16,8 +17,9 @@ public enum UnmappedRef {
         return String(id.dropFirst(DeviceReference.prefix.count))
     }
 
+    /// The chip of an open import entry in a several-device selection: "Choose a device · porch_lamp".
     public static func chipTitle(_ ref: String) -> String {
-        "Unmapped: \(ref)"
+        "\(DeviceFieldText.chooseDevice) \u{00B7} \(ref)"
     }
 
     /// The index of the first unmapped entry in `selection`.
@@ -33,7 +35,6 @@ public enum UnmappedRef {
         return DeviceListing.summary(selection: selection, devices: devices)
     }
 
-    /// The warnings under the control: the D-46 sentence for unmapped ids, the old one for other unknown ids.
     /// The selected device ids the loaded Home does not have. An empty `known` means the device list has not
     /// loaded yet (HomeKit connects ~8 s after launch), so nothing is reported missing until it has (7c.7).
     public static func missing(selection: [String], known: Set<String>) -> [String] {
@@ -41,10 +42,12 @@ public enum UnmappedRef {
         return selection.filter { ref(in: $0) == nil && !known.contains($0) }
     }
 
+    /// The warnings for `selection` (D-94): the import sentence with the first open entry's name, then the
+    /// "no longer in this Home" sentence for ids the loaded Home does not have.
     public static func messages(selection: [String], known: Set<String>) -> [String] {
         var result: [String] = []
-        if firstIndex(in: selection) != nil {
-            result.append(message)
+        if let index = firstIndex(in: selection), let open = ref(in: selection[index]) {
+            result.append(DeviceFieldText.importLine(ref: open))
         }
         if !missing(selection: selection, known: known).isEmpty {
             result.append(notInHome)
@@ -52,16 +55,17 @@ public enum UnmappedRef {
         return result
     }
 
-    /// A selected entry's chip text: "Unmapped: <ref>", the device's name, else the raw id elided in the middle
-    /// so it never widens the inspector (D-54).
+    /// A selected entry's chip text: "Choose a device · <ref>", the device's name, else "No longer in this Home"
+    /// ("Loading devices…" before the list has arrived), elided in the middle so it never widens the inspector
+    /// (D-54). Never the raw id (D-87).
     public static func chipText(for id: String, devices: [Device]) -> String {
-        if let unmapped = ref(in: id) {
-            return MiddleElision.chip(chipTitle(unmapped))
+        if let open = ref(in: id) {
+            return MiddleElision.chip(chipTitle(open))
         }
         if let device = devices.first(where: { $0.id.rawValue == id }) {
             return MiddleElision.chip(device.name)
         }
-        return MiddleElision.chip(id)
+        return devices.isEmpty ? DeviceFieldText.loading : DeviceFieldText.noLongerInHome
     }
 
     /// The selection after the user picks `id`: the first unmapped entry is replaced, otherwise a normal toggle
