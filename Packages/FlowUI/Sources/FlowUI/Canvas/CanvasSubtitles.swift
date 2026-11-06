@@ -74,6 +74,9 @@ public enum CanvasSubtitles {
     /// D-06: the Flow-return marker.
     public static let returnFooter = "Flow return"
 
+    /// The first word of a Device Action node in Get state (ADR 0033 §5).
+    public static let getWord = "Get"
+
     /// D-93: what stands in the device's place when there is no usable device.
     public static let chooseDevice = UnmappedRef.summary
     public static let missingDevice = "Missing device"
@@ -129,10 +132,16 @@ public enum CanvasSubtitles {
         return "\(method) \(shortURL(url))"
     }
 
-    /// `<device> · <Capability> → <value>` (D-93): "Dining Lights · Brightness → 40%".
+    /// `<device> · <Capability> → <value>` (D-93): "Dining Lights · Brightness → 40%". In Get state (ADR 0033
+    /// §5): `Get · <Capability> · <device>`, "Get · Humidity · Den Sensor", "Get · Humidity · 3 devices",
+    /// "Get · Humidity · Any device".
     static func deviceAction(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> DeviceLine {
         let device = devicePart(config, devices)
         let capability = string(config["capability"])
+        if string(config["mode"]) == DeviceActionConfig.Mode.get.rawValue {
+            let name = capability.map { capabilityName($0, device.entry) }
+            return DeviceLine(device: device, tail: join(getWord, name), deviceLast: true)
+        }
         var tail = capability.map { capabilityName($0, device.entry) } ?? ""
         var cuttable = 0
         if let value = config["value"], !value.isNull {
@@ -214,6 +223,16 @@ public enum CanvasSubtitles {
         var tail: String
         /// The last `cuttable` characters of `tail` (a template) do not count against the line.
         var cuttable = 0
+        /// The device ends the line ("Get · Humidity · Den Sensor"). A warning ("Choose a device", "Missing
+        /// device") still leads it, because the node draws the warning as the line's leading run (D-93).
+        var deviceLast = false
+
+        /// The line's parts in drawing order, the device part as `device`.
+        func joined(device text: String) -> String {
+            deviceLast && device.warning == nil
+                ? CanvasSubtitles.join(tail, text)
+                : CanvasSubtitles.join(text, tail)
+        }
     }
 
     static func devicePart(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> DevicePart {
@@ -249,13 +268,14 @@ public enum CanvasSubtitles {
     /// and value stay whole; a template at the end does not count, the layer cuts it with an ellipsis instead.
     static func line(_ parts: DeviceLine, label: String, measure: CanvasTextMeasure) -> CanvasSubtitle {
         let device = parts.device
-        let full = trimmed(device.kind == .hidden ? parts.tail : join(device.text, parts.tail), label: label)
+        let full = trimmed(device.kind == .hidden ? parts.tail : parts.joined(device: device.text), label: label)
         var text = full
         if device.kind == .name, !parts.tail.isEmpty {
-            let counted = String(parts.tail.dropLast(parts.cuttable))
-            if !measure.fits(join(device.text, counted)) {
-                let room = measure.availableWidth - measure.width(" · " + counted)
-                text = trimmed(join(shortName(device.text, room: room, measure: measure), parts.tail), label: label)
+            var counted = parts
+            counted.tail = String(parts.tail.dropLast(parts.cuttable))
+            if !measure.fits(counted.joined(device: device.text)) {
+                let room = measure.availableWidth - measure.width(" · " + counted.tail)
+                text = trimmed(parts.joined(device: shortName(device.text, room: room, measure: measure)), label: label)
             }
         }
         return CanvasSubtitle(

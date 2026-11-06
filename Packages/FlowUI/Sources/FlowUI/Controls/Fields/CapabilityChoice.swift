@@ -5,7 +5,9 @@
 // new capability does not accept is removed, so the engine's "Set to is required." shows; a template is kept.
 // Choosing devices that do not offer the stored capability picks the first one the capability list shows, through
 // the same rule; devices that share nothing keep the stored capability, so its field warns and unticking restores
-// the step. The fitting judgements are `DeviceConditionForm`'s and `CapabilityValueModel`'s. Each result is applied
+// the step. Switching a Device Action between Set state and Get state (ADR 0033 §5) removes what the new mode cannot
+// use: to Get state `value`, `verify` and `transition_ms`; to Set state "Any device" and a capability that cannot be
+// set (re-picked from the devices' Controls when there are some). The fitting judgements are `DeviceConditionForm`'s and `CapabilityValueModel`'s. Each result is applied
 // as one `EditorDocument.setConfig`, so one choice is one undo step. Pure, so `swift test` covers it.
 
 import DeviceKit
@@ -63,7 +65,7 @@ enum CapabilityChoice {
         devices: [Device]
     ) -> [String: JSONValue?] {
         var edits = InspectorFieldCoding.edits(forDevices: ids, field: field)
-        let writableOnly = ActionSchemas.fields(for: type).first { $0.kind == .capability }?.writableOnly ?? false
+        let writableOnly = writableOnly(type: type, config: config)
         let offered = AnyDeviceChoice.capabilityOptions(selection: ids, devices: devices, writableOnly: writableOnly)
         let chosen = devices.filter { ids.contains($0.id.rawValue) }
         let resolved = !chosen.isEmpty || (AnyDeviceChoice.isAny(ids) && !devices.isEmpty)
@@ -74,6 +76,48 @@ enum CapabilityChoice {
         let names = chosen.count == 1 ? chosen[0].capabilityNames : [:]
         let capability = Self.edits(choosing: first.stringValue, in: config, type: type, capabilityNames: names)
         edits.merge(capability) { own, _ in own }
+        return edits
+    }
+
+    /// Whether the step's Capability row offers only capabilities that can be set: a Device Action in Set state.
+    static func writableOnly(type: ActionType, config: [String: JSONValue]) -> Bool {
+        ActionSchemas.visibleFields(for: type, config: config).first { $0.kind == .capability }?.writableOnly ?? false
+    }
+
+    /// The edits for choosing the Device Action mode `mode` (`set` or `get`), one edit and so one undo step;
+    /// choosing the mode already in force writes nothing. Set state is stored by removing `mode` (absent reads as
+    /// `set`), so a Flow switched to Get state and back is byte-identical to one never switched. To Get state:
+    /// `mode: "get"` and `value`, `verify`, `transition_ms` removed (templates included: Get state reads none of
+    /// them). To Set state: `device_id: "any"` is removed (only valid in Get state), and a stored capability that
+    /// cannot be set is replaced by the first Control the remaining devices share (``firstListed``), else removed.
+    static func edits(
+        choosingMode mode: String, in config: [String: JSONValue], devices: [Device]
+    ) -> [String: JSONValue?] {
+        let set = DeviceActionConfig.Mode.set.rawValue
+        let current = config["mode"].flatMap { $0.isNull ? nil : $0.stringValue } ?? set
+        guard mode != current else { return [:] }
+        guard mode == set else {
+            return [
+                "mode": .string(mode), "value": InspectorFieldCoding.removal,
+                "verify": InspectorFieldCoding.removal, "transition_ms": InspectorFieldCoding.removal,
+            ]
+        }
+        var edits: [String: JSONValue?] = ["mode": InspectorFieldCoding.removal]
+        var ids = InspectorFieldCoding.deviceIDs(in: config)
+        if AnyDeviceChoice.isAny(ids), config["device_ids"] == nil {
+            edits["device_id"] = .some(InspectorFieldCoding.removal)
+            ids = []
+        }
+        guard let stored = config["capability"]?.stringValue, !stored.isEmpty,
+              Capability(string: stored)?.isWritable != true
+        else { return edits }
+        let chosen = devices.filter { ids.contains($0.id.rawValue) }
+        let offered = CapabilityFilter.options(chosen: chosen, writableOnly: true)
+        if !chosen.isEmpty, let first = firstListed(offered) {
+            edits["capability"] = .string(first.stringValue)
+        } else {
+            edits["capability"] = .some(InspectorFieldCoding.removal)
+        }
         return edits
     }
 

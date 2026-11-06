@@ -28,10 +28,18 @@ public enum UnmappedRef {
     }
 
     /// The selection after the user picks `id`: the first unmapped entry is replaced, otherwise a normal toggle
-    /// (single-select replaces everything). `dismiss` is true when the picker should close.
+    /// (single-select replaces everything). `dismiss` is true when the picker should close. "Any device" stands
+    /// alone (a Device Action in Get state offers it beside several devices, ADR 0033 §5): choosing it replaces
+    /// the selection and closes; ticking a device while it is chosen starts a list with that device.
     public static func choosing(
         _ id: String, in selection: [String], allowsMultiple: Bool
     ) -> (selection: [String], dismiss: Bool) {
+        if id == AnyDeviceChoice.value {
+            return ([id], true)
+        }
+        if AnyDeviceChoice.isAny(selection) {
+            return ([id], !allowsMultiple)
+        }
         if let index = firstIndex(in: selection) {
             var next = selection
             if next.contains(id) {

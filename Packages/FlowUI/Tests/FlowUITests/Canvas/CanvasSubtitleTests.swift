@@ -160,6 +160,62 @@ struct CanvasSubtitleTests {
         #expect(CanvasTextMeasure.subtitle.fits(text))
     }
 
+    @Test("Device Action in Get state: Get · capability · device (ADR 0033 §5); Set state unchanged")
+    func deviceActionGet() {
+        let names = DeviceTexts.names
+        let climate = DeviceTexts.climateID
+        #expect(summary(.deviceAction, ["mode": "get", "device_id": .string(climate), "capability": "humidity"], names)
+            == "Get · Humidity · Bathroom Climate")
+        #expect(summary(.deviceAction, [
+            "mode": "get", "device_ids": [.string(climate), .string(DeviceTexts.motionID), "x"],
+            "capability": "humidity",
+        ], names) == "Get · Humidity · 3 devices")
+        #expect(summary(.deviceAction, ["mode": "get", "device_id": "any", "capability": "humidity"])
+            == "Get · Humidity · Any device")
+        #expect(summary(.deviceAction, ["mode": "get", "device_id": "any"]) == "Get · Any device")
+        #expect(summary(.deviceAction, ["mode": "get", "device_id": .string(climate), "capability": "humidity"])
+            == "Get · Humidity", "before the device list arrives: never the identifier")
+        #expect(summary(.deviceAction, ["mode": "set", "device_id": "any", "capability": "on_off", "value": true])
+            == "Any device · On / off → On")
+    }
+
+    @Test("Get state with no usable device leads with the warning, drawn in warning; VoiceOver reads it in words")
+    func deviceActionGetWarnings() {
+        let names = DeviceTexts.names
+        let gone = "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000099:00000043-0000-1000-8000-0026BB765291"
+        func line(_ config: [String: JSONValue]) -> CanvasSubtitle {
+            CanvasSubtitles.subtitle(
+                for: Action(slug: "a", type: .deviceAction, name: "A", config: config), devices: names
+            )
+        }
+        let missing = line(["mode": "get", "device_id": .string(gone), "capability": "humidity"])
+        #expect(missing.text == "Missing device · Get · Humidity")
+        #expect(missing.warning == .missingDevice && missing.warningLength == "Missing device".utf16.count)
+        #expect(missing.spokenText == "Device is no longer in this Home · Get · Humidity")
+        let open = line(["mode": "get", "device_id": "$device.den", "capability": "humidity"])
+        #expect(open.text == "Choose a device · Get · Humidity" && open.warning == .needsDevice)
+        #expect(line(["mode": "get"]).text == "Choose a device · Get")
+    }
+
+    @Test("Get state: a long device name at the end shortens in the middle; the full line is the tooltip")
+    func deviceActionGetShortens() {
+        let id = "homekit:A:B"
+        let names = CanvasDeviceNames(devices: [
+            DeviceTexts.device(id, "Downstairs Guest Bathroom Ceiling Humidity Sensor", room: "Guest", type: .sensor),
+        ])
+        let line = CanvasSubtitles.subtitle(
+            for: Action(slug: "a", type: .deviceAction, name: "A", config: [
+                "mode": "get", "device_id": .string(id), "capability": "humidity",
+            ]),
+            devices: names
+        )
+        #expect(line.text.hasPrefix("Get · Humidity · Downst"))
+        #expect(line.text.contains("\u{2026}") && line.text.hasSuffix("Sensor"))
+        #expect(CanvasTextMeasure.subtitle.fits(line.text))
+        #expect(line.fullText == "Get · Humidity · Downstairs Guest Bathroom Ceiling Humidity Sensor")
+        #expect(line.toolTip == line.fullText && line.spokenText == line.fullText)
+    }
+
     @Test("Condition, Transform, Delay, Store, Notify, Send to Flow")
     func logicAndData() {
         #expect(summary(.condition, ["rules": [[:]], "match": "any"]) == "1 rule · any")
