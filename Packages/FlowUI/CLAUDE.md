@@ -100,7 +100,7 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
 - Inspector: `CapabilityChoice` is the only place a capability or device pick becomes config edits (one `setConfig`, one
   undo step); `InspectorNowFeed` is the one live feed for "Now", the "Set to" mark and the "now" clause;
   `InspectorData.isHomeLoaded` (hub has answered: connected, reconnecting, access refused or failed connect) gives the
-  device picker its empty state; `DeviceEventValueStyle` decides text or number for the trigger's value per step,
+  device picker its empty state; the rule is `Controls/Fields/HomeAnswer`, one rule shared with the canvas; `DeviceEventValueStyle` decides text or number for the trigger's value per step,
   capability and condition, never per keystroke.
 - Device-log exclusion is global: the page's menu item asks first (`DeviceLogExclusionWording`) and the setting is shared
   with Settings › Advanced, which saves only the exclusions changed in its own pane.
