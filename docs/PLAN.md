@@ -852,6 +852,14 @@ the running Catalyst app yet.
 - Follow-up: `DataMetrics.headerHeight` and `DataDensity.verticalPadding` are still used by the CSV import preview
   (`Data/DataCSVSheetParts.swift`, `Data/DataSheets.swift`), which keeps the old look; move it to `TableLook`. The
   device page's capability table and the Runs drawer lists were not part of this.
+- Filters (D-103), BUILT on `p1/table-filters`: Devices, Credentials, the Data overview and the Dashboards list have
+  the Data table's Filter button, editor and "Where" chips, one shared implementation (`Controls/TableFilter/`) that
+  the Data table now uses too; section tables match in memory with the SQL rules (`TableFilterMatcher`, a parity
+  test runs the same filters through FlowStore). OWED: the on-app check (popover placement under each header, the
+  chip row, ⎋ / ↩ in the editor, VoiceOver on chips). OPEN OWNER DECISION: whether the Devices Room, Type and
+  Capability popups should go now that Filter covers them. Left as is: the Data table's editor still applies a value
+  it cannot read and shows FlowStore's error banner (section tables refuse it in the editor); turning that on for
+  Data too is a one-argument change (`refusesInvalidValues`).
 
 **UI pass follow-ups (2026-11-05).**
 

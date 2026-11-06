@@ -10,6 +10,9 @@ once it has a first release.
 
 ### Changed — 2026-11-06
 
+- Every section table filters like an open Data table (D-103): Devices, Credentials, the Data overview and the
+  Dashboards list have a Filter button, conditions by column type and removable "Where" chips, ANDed with the search.
+
 - The Data grid and the dashboard table panel look like the Devices table (D-102): accent header titles with a
   chevron on the sorted column, 28 pt rows of body text, light inset separators, no column lines; a header click now
   sorts query results and table panels too (in memory, NULL last).
