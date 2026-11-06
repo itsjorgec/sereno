@@ -127,15 +127,26 @@ struct InspectorNowFeedTests {
     }
 
     @Test("Loading from a runtime sets the last known name and the log's last changes")
-    func runtimeHookups() async {
+    func runtimeHookups() async throws {
         let runtime = UITest.runtime()
         let data = InspectorData()
-        let task = Task { await data.load(runtime: runtime, flow: UITest.chain()) }
-        await task.value
+        let done = Done()
+        let task = Task {
+            await data.load(runtime: runtime, flow: UITest.chain())
+            done.value = true
+        }
+        // A stopped runtime has no hub, so the load returns at once; bounded rather than awaited.
+        try await UITest.waitUntil("the load to return") { done.value }
+        task.cancel()
         #expect(data.lastKnownName != nil && data.lastChanges != nil)
         #expect(await data.lastKnownName?("homekit:GONE:S") == nil, "a stopped runtime knows no names")
         #expect(await data.lastChanges?([lamp.id]) == nil, "a stopped runtime has no log")
     }
+}
+
+@MainActor
+private final class Done {
+    var value = false
 }
 
 private actor Asked {

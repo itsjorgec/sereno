@@ -22,15 +22,19 @@ public enum ActionSchemas {
         .notify: notify, .sendToFlow: sendToFlow,
     ]
 
-    /// The rows of `action`'s form that show for its current config (mode-dependent rows hidden).
-    public static func visibleFields(for action: Action) -> [FieldSchema] {
-        visibleFields(for: action.type, config: action.config)
+    /// The rows of `action`'s form that show for its current config (mode-dependent rows hidden). `valueAsText`
+    /// is the Device Event value row's control as the inspector decided it (``DeviceEventValueStyle``); `nil`
+    /// decides from the stored value.
+    public static func visibleFields(for action: Action, valueAsText: Bool? = nil) -> [FieldSchema] {
+        visibleFields(for: action.type, config: action.config, valueAsText: valueAsText)
     }
 
     /// The rows of `type` that show for `config`. The Device Event trigger's rows follow the chosen capability
-    /// (D-92, ``deviceEventFields(for:)``).
-    public static func visibleFields(for type: ActionType, config: [String: JSONValue]) -> [FieldSchema] {
-        let all = type == .deviceEvent ? deviceEventFields(for: config) : fields(for: type)
+    /// (D-92, ``deviceEventFields(for:valueAsText:)``).
+    public static func visibleFields(
+        for type: ActionType, config: [String: JSONValue], valueAsText: Bool? = nil
+    ) -> [FieldSchema] {
+        let all = type == .deviceEvent ? deviceEventFields(for: config, valueAsText: valueAsText) : fields(for: type)
         return all.filter { isVisible($0, config: config, among: all) }
     }
 
@@ -402,13 +406,19 @@ extension ActionSchemas {
     /// in its words, with the value folded in for on/off and named states; the value row fits the kind
     /// (Threshold or Range with the unit, a number, or text); one sentence under the group says when the Flow
     /// starts. A stored condition that does not fit is listed, marked and explained, never rewritten.
-    public static func deviceEventFields(for config: [String: JSONValue]) -> [FieldSchema] {
+    /// `valueAsText` keeps a Threshold or Value row a text field while it is edited (``DeviceEventValueStyle``);
+    /// `nil` decides from the stored value.
+    public static func deviceEventFields(
+        for config: [String: JSONValue], valueAsText: Bool? = nil
+    ) -> [FieldSchema] {
         let form = DeviceConditionForm(config: config)
         // Whether there is a sentence does not depend on who it names or on the value now, so the rows can be
         // decided here; the row renders it with the device's name and live value (`Summary.deviceCondition`).
         let hasSummary = form.summary(subject: DeviceConditionForm.Subject(config: config)) != nil
         var rows = [deviceEventDevice, deviceEventCapability]
-        var value = valueRow(form, hasSummary: hasSummary)
+        var value = valueRow(
+            form, hasSummary: hasSummary, asText: valueAsText ?? DeviceEventValueStyle.needsText(config)
+        )
         var condition = conditionRow(form)
         // A stored condition that does not fit is explained by the control itself, under the popup.
         condition.help = value == nil && !hasSummary ? unchosenHelp(form) : nil
@@ -440,11 +450,12 @@ extension ActionSchemas {
         )
     }
 
-    /// The value row for the stored choice, `nil` when the value is folded in or not needed. A number row whose
-    /// stored value is not a number (a template from an older Flow) is a text row, so nothing stored is hidden.
-    /// While the summary sentence shows, the help line steps aside, except the note on an Other characteristic.
-    static func valueRow(_ form: DeviceConditionForm, hasSummary: Bool) -> FieldSchema? {
-        let isNumber = form.value.map { $0.doubleValue != nil } ?? true
+    /// The value row for the stored choice, `nil` when the value is folded in or not needed. A number row is a
+    /// text row when `asText` (its stored value is not a number, such as a template from an older Flow, or was
+    /// not when the row appeared), so nothing stored is hidden. While the summary sentence shows, the help line
+    /// steps aside, except the note on an Other characteristic.
+    static func valueRow(_ form: DeviceConditionForm, hasSummary: Bool, asText: Bool) -> FieldSchema? {
+        let isNumber = !asText
         let unit = form.kind.unit
         let unitHelp = unit.map { " In \($0)." } ?? ""
         let otherNote = form.kind == .other

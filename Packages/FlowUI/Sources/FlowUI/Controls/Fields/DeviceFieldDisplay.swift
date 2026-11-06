@@ -11,6 +11,7 @@ import Foundation
 public enum DeviceFieldText {
     public static let placeholder = "Choose a device…"
     public static let loading = "Loading devices…"
+    public static let noDevices = "No devices in this Home"
     public static let chooseDevice = "Choose a device"
     public static let noLongerInHome = "No longer in this Home"
     public static let unnamedGone = "A device no longer in this Home"
@@ -93,24 +94,28 @@ public struct DeviceFieldDisplay: Sendable, Hashable {
     public static let anyGlyph = "asterisk.circle"
 
     /// The field for `selection` (the stored ids) against the Home's `devices`. An empty `devices` means the
-    /// list has not arrived (HomeKit connects ~8 s after launch, the 7c.7 rule). `lastKnownName` names a device
-    /// that has left the Home when anything remembers it (D-94).
+    /// list has not arrived (HomeKit connects ~8 s after launch, the 7c.7 rule) unless `homeLoaded` says the Home
+    /// has answered (an empty Home, or access denied), when a stored device reads "No longer in this Home".
+    /// `lastKnownName` names a device that has left the Home when anything remembers it (D-94).
     public static func make(
         selection: [String],
         devices: [Device],
         allowsAny: Bool = false,
+        homeLoaded: Bool = false,
         now: Date = Date(),
         lastKnownName: (String) -> String? = { _ in nil }
     ) -> DeviceFieldDisplay {
         let byID = Dictionary(devices.map { ($0.id.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
-        let isLoaded = !devices.isEmpty
+        let isLoaded = homeLoaded || !devices.isEmpty
         switch selection.count {
         case 0:
             return DeviceFieldDisplay(title: DeviceFieldText.placeholder, tone: .placeholder)
-        case 1:
-            return single(
-                selection[0], devices: devices, allowsAny: allowsAny, now: now, lastKnownName: lastKnownName
+        case 1 where allowsAny && selection[0] == AnyDeviceChoice.value:
+            return DeviceFieldDisplay(
+                glyph: anyGlyph, title: AnyDeviceChoice.title, detail: DeviceFieldText.anyDetail, tone: .normal
             )
+        case 1:
+            return single(selection[0], devices: devices, isLoaded: isLoaded, now: now, lastKnownName: lastKnownName)
         default:
             return several(selection, byID: byID, isLoaded: isLoaded, lastKnownName: lastKnownName)
         }
@@ -121,7 +126,7 @@ public struct DeviceFieldDisplay: Sendable, Hashable {
     private static func single(
         _ id: String,
         devices: [Device],
-        allowsAny: Bool,
+        isLoaded: Bool,
         now: Date,
         lastKnownName: (String) -> String?
     ) -> DeviceFieldDisplay {
@@ -129,11 +134,6 @@ public struct DeviceFieldDisplay: Sendable, Hashable {
             return DeviceFieldDisplay(
                 glyph: warningGlyph, title: DeviceFieldText.chooseDevice, tone: .warning,
                 line: StateLine(text: DeviceFieldText.importLine(ref: ref), tone: .warning)
-            )
-        }
-        if allowsAny, id == AnyDeviceChoice.value {
-            return DeviceFieldDisplay(
-                glyph: anyGlyph, title: AnyDeviceChoice.title, detail: DeviceFieldText.anyDetail, tone: .normal
             )
         }
         if let device = devices.first(where: { $0.id.rawValue == id }) {
@@ -148,7 +148,7 @@ public struct DeviceFieldDisplay: Sendable, Hashable {
                     ? nil : StateLine(text: DeviceFieldText.unreachableLine(device, now: now), tone: .danger)
             )
         }
-        guard !devices.isEmpty else {
+        guard isLoaded else {
             return DeviceFieldDisplay(title: DeviceFieldText.loading, tone: .placeholder)
         }
         let name = lastKnownName(id)

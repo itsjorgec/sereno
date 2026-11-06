@@ -169,6 +169,30 @@ struct SetToTests {
             capability: .brightness, text: "{{ credentials.token }}", samples: ["credentials": ["token": "•••"]]
         )
         #expect(secret.result == nil, "a credential is never rendered (ADR 0019)")
+        let withSecret: [String: JSONValue] = ["trigger": ["value": 60, "key": "token"], "credentials": ["token": "s3"]]
+        for text in [
+            "{{ trigger.missing | default: credentials.token }}",
+            "{{ trigger.value | default: credentials.token }}",
+            "{{ credentials[\"token\"] }}",
+            "{{ credentials[trigger.key] }}",
+            "{{ trigger[credentials.token] }}",
+        ] {
+            let line = Model.templateLine(capability: .brightness, text: text, samples: withSecret)
+            #expect(line.result == nil && line.fullResult == nil, "nothing rendered for \(text): \(line.text)")
+        }
+    }
+
+    @Test("a long result is shortened in the middle under the template; VoiceOver hears it whole")
+    func longResultElided() {
+        let body = String(repeating: "abcdefghij", count: 50)
+        let samples: [String: JSONValue] = ["fetch": ["body": .string(body)]]
+        let line = Model.templateLine(capability: .brightness, text: "{{ fetch.body }}", samples: samples)
+        let result = line.result ?? ""
+        #expect(result.count == Model.resultLimit, "\(result.count)")
+        #expect(result.contains("\u{2026}") && result.hasPrefix("abc"))
+        #expect(line.spoken.contains(InspectorFieldCoding.literalText(.string(body))))
+        let short = Model.templateLine(capability: .brightness, text: "{{ fetch.n }}", samples: ["fetch": ["n": 60]])
+        #expect(short.result == "60" && short.fullResult == nil && short.spoken == short.text)
     }
 
     // MARK: - Checks in product words

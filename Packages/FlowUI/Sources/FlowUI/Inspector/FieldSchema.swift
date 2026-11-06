@@ -132,16 +132,6 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         self.optionEdits = optionEdits
     }
 
-    /// Whether the label stacks above the control (D-15): JSON, rules and multi-line templates; and "Set to",
-    /// which always has its own line so nothing moves when it switches to a template (D-48, D-91).
-    public var isStacked: Bool {
-        switch kind {
-        case .json, .rules, .capabilityValue: true
-        case .template: isMultiline
-        default: false
-        }
-    }
-
     /// Every key this row writes.
     public var writtenKeys: [String] {
         [key] + relatedKeys

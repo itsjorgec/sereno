@@ -154,7 +154,10 @@ struct FormChecklistTests {
         #expect(value.kind == .capabilityValue)
         #expect(value.coding == .typedLiteral)
         #expect(value.label == "Set to", "D-91: the row is labelled Set to, not Value")
-        #expect(value.isStacked, "D-48, D-91: it can become a template, so it is stacked")
+        #expect(
+            InspectorFieldRow.Layout.for(kind: value.kind) == .stacked,
+            "D-48, D-91: it can become a template, so it is stacked"
+        )
     }
 
     @Test("schedule timing rows show one label per mode and carry the summary")

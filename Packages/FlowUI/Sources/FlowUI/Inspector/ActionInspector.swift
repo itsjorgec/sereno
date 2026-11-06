@@ -13,6 +13,8 @@ struct ActionInspector: View {
 
     @State private var controllers = TemplateControllers()
     @State private var slugDraft = ""
+    /// The Device Event value row's control, kept while it is edited (``DeviceEventValueStyle``).
+    @State private var valueStyle: DeviceEventValueStyle?
     @FocusState private var focus: Focus?
     @AppStorage(Self.sampleCollapsedKey) private var sampleCollapsed = false
 
@@ -228,6 +230,7 @@ struct ActionInspector: View {
     // MARK: - Configuration
 
     private func configuration(_ context: TemplateContext) -> some View {
+        let style = DeviceEventValueStyle.current(remembered: valueStyle, action: action.id, config: action.config)
         let environment = InspectorFormEnvironment(
             context: context,
             devices: data.devices,
@@ -243,15 +246,18 @@ struct ActionInspector: View {
             },
             deviceFeed: data.feed,
             nowFeed: data.nowFeed,
-            lastKnownDeviceNames: data.knownNames
+            lastKnownDeviceNames: data.knownNames,
+            homeLoaded: data.isHomeLoaded,
+            deviceValueAsText: style.asText
         )
         return VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
             SectionHeader("Configuration")
-            ForEach(ActionSchemas.visibleFields(for: action)) { field in
+            ForEach(ActionSchemas.visibleFields(for: action, valueAsText: style.asText)) { field in
                 InspectorFieldRow(field: field, actionID: action.id, document: document, environment: environment)
                     .id(field.id)
             }
         }
+        .onChange(of: style, initial: true) { _, new in valueStyle = new }
     }
 
     // MARK: - Sample event (D-13)

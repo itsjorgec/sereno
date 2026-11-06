@@ -23,6 +23,10 @@ struct InspectorFormEnvironment {
     var nowFeed: InspectorNowFeed?
     /// The last name of each device that left the Home, by stored id (`InspectorData.knownNames`, D-94).
     var lastKnownDeviceNames: [String: String] = [:]
+    /// The Home has answered, so an empty device list is the Home's (`InspectorData.isHomeLoaded`, D-94).
+    var homeLoaded = false
+    /// The Device Event value row is a text field, as decided when it appeared (``DeviceEventValueStyle``).
+    var deviceValueAsText = false
 }
 
 struct InspectorFieldRow: View {
@@ -35,13 +39,13 @@ struct InspectorFieldRow: View {
         document.action(id: actionID)?.config ?? [:]
     }
 
-    /// Where the label sits (D-48): above the control for JSON, rules, every template and the Device Action's
-    /// "Set to", which can become a template and always has its own line (D-91); in the 96 pt column for the
-    /// plain single-line controls.
+    /// Where the label sits, the one rule for it (D-15, D-48): above the control for JSON, rules, every template
+    /// (one-line or multi-line) and the Device Action's "Set to", which can become a template and always has its
+    /// own line (D-91); in the 96 pt column for the plain single-line controls.
     enum Layout: Equatable {
         case inline, stacked
 
-        static func `for`(kind: FieldKind, multiline _: Bool) -> Layout {
+        static func `for`(kind: FieldKind) -> Layout {
             switch kind {
             case .json, .rules, .template, .capabilityValue: .stacked
             default: .inline
@@ -51,22 +55,26 @@ struct InspectorFieldRow: View {
 
     /// The Device Event controls that replace a plain row (D-92): "Fires when" as segments or a popup with how
     /// often each choice fires, and "Range" as two number fields while what is stored is a pair (a template or
-    /// typed text from an older Flow keeps the text field, so nothing stored is hidden).
+    /// typed text from an older Flow keeps the text field, so nothing stored is hidden). `valueAsText` keeps the
+    /// text field while it is edited, even once the text reads as a pair (``DeviceEventValueStyle``).
     enum Wiring: Equatable {
         case standard, conditionChoice, numberPair
     }
 
-    nonisolated static func wiring(of field: FieldSchema, in config: [String: JSONValue]) -> Wiring {
+    nonisolated static func wiring(
+        of field: FieldSchema, in config: [String: JSONValue], valueAsText: Bool = false
+    ) -> Wiring {
         switch (field.kind, field.coding) {
         case (.select, .deviceCondition): .conditionChoice
         case (.text, .numberPair):
-            InspectorFieldCoding.isNumberPair(InspectorFieldCoding.stored(field, in: config)) ? .numberPair : .standard
+            !valueAsText && InspectorFieldCoding.isNumberPair(InspectorFieldCoding.stored(field, in: config))
+                ? .numberPair : .standard
         default: .standard
         }
     }
 
     private var isStacked: Bool {
-        Layout.for(kind: field.kind, multiline: field.isMultiline) == .stacked
+        Layout.for(kind: field.kind) == .stacked
     }
 
     var body: some View {
@@ -99,6 +107,8 @@ struct InspectorFieldRow: View {
                     .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
             }
         }
+        // The "Fires when" sentence may be empty, so its reading is watched from the row, which always renders.
+        .watchingNowFeed(environment.nowFeed, key: field.summary == .deviceCondition ? nowKey : nil)
     }
 
     // MARK: - Control mapping (DESIGN §8 "Field kinds → controls")
@@ -106,7 +116,9 @@ struct InspectorFieldRow: View {
     @ViewBuilder
     private var control: some View {
         switch field.kind {
-        case .text where Self.wiring(of: field, in: config) == .numberPair:
+        case .text where Self.wiring(
+            of: field, in: config, valueAsText: environment.deviceValueAsText
+        ) == .numberPair:
             NumberPairControl(
                 label: field.label, unit: conditionForm.kind.unit, range: conditionForm.kind.range, value: valueBinding
             )
@@ -153,7 +165,7 @@ struct InspectorFieldRow: View {
                 field.label, devices: environment.devices, selection: deviceBinding,
                 allowsMultiple: field.allowsMultiple, allowsAny: field.allowsAnyDevice, mode: devicePickerMode,
                 suggest: capability, lastKnownNames: environment.lastKnownDeviceNames, showsStateLine: false,
-                feed: environment.deviceFeed
+                feed: environment.deviceFeed, homeLoaded: environment.homeLoaded
             )
         case .capability:
             CapabilityPickerControl(
@@ -191,6 +203,7 @@ struct InspectorFieldRow: View {
                     )
                 }
             }
+            .watchingNowFeed(environment.nowFeed, key: nowKey)
             .id(capability?.stringValue ?? "")
         }
     }
@@ -214,7 +227,8 @@ struct InspectorFieldRow: View {
         guard field.kind == .device else { return nil }
         return DeviceFieldDisplay.make(
             selection: InspectorFieldCoding.deviceIDs(in: config), devices: environment.devices,
-            allowsAny: field.allowsAnyDevice, now: Date(), lastKnownName: { environment.lastKnownDeviceNames[$0] }
+            allowsAny: field.allowsAnyDevice, homeLoaded: environment.homeLoaded, now: Date(),
+            lastKnownName: { environment.lastKnownDeviceNames[$0] }
         ).line
     }
 
@@ -259,6 +273,11 @@ struct InspectorFieldRow: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
             .accessibilityLabel("Summary: \(text)")
+    }
+
+    /// The (device, capability) the "Set to" mark and the "Fires when" sentence follow, `nil` without one device.
+    private var nowKey: CapabilityNowKey? {
+        InspectorNowFeed.key(device: singleDevice, capability: capability)
     }
 
     /// The one device this step names, as loaded (`nil` for none, several or Any device).
@@ -383,28 +402,41 @@ struct InspectorFieldRow: View {
     }
 }
 
-/// Hands `content` the step's one device with the chosen capability's reading as it is now: it follows that
-/// (device, capability) through the "Now" feed while it is on screen, the key the Capability field's "Now" line
-/// watches too, so the "Set to" mark and the "Fires when" sentence move with a reading without the device list
-/// being republished or the form rebuilt. A reading of any other device or capability costs nothing here.
+/// Hands `content` the step's one device with the chosen capability's reading as it is now, from the "Now" feed,
+/// so the "Set to" mark and the "Fires when" sentence move with a reading without the device list being
+/// republished or the form rebuilt (only this view's body reads the feed). It does not watch the key itself: the
+/// content can be empty, and modifiers on empty content may never appear or disappear. The row watches with
+/// ``NowFeedWatchModifier`` on a view that always renders.
 struct LiveCapabilityReading<Content: View>: View {
     let feed: InspectorNowFeed?
     let device: Device?
     let capability: Capability?
     @ViewBuilder let content: (Device?) -> Content
 
-    private var key: CapabilityNowKey? {
-        InspectorNowFeed.key(device: device, capability: capability)
-    }
-
     var body: some View {
         content(feed?.reading(capability, on: device) ?? device)
-            .onAppear { key.map { feed?.watch($0) } }
-            .onDisappear { key.map { feed?.unwatch($0) } }
-            .onChange(of: key) { old, new in
-                old.map { feed?.unwatch($0) }
-                new.map { feed?.watch($0) }
-            }
+    }
+}
+
+/// Watches `key` on the "Now" feed while the view is on screen, the key the Capability field's "Now" line watches
+/// too; hiding the view or changing the key releases exactly the key watched (``NowFeedWatch``).
+struct NowFeedWatchModifier: ViewModifier {
+    let feed: InspectorNowFeed?
+    let key: CapabilityNowKey?
+    @State private var watch = NowFeedWatch()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { watch.show(key, on: feed) }
+            .onDisappear { watch.hide(on: feed) }
+            .onChange(of: key) { _, new in watch.show(new, on: feed) }
+    }
+}
+
+extension View {
+    /// See ``NowFeedWatchModifier``.
+    func watchingNowFeed(_ feed: InspectorNowFeed?, key: CapabilityNowKey?) -> some View {
+        modifier(NowFeedWatchModifier(feed: feed, key: key))
     }
 }
 

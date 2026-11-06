@@ -74,6 +74,10 @@ once it has a first release.
 
 ### Fixed — 2026-11-05
 
+- Flow inspector: a Device Action's "Set to" is cleared when a new capability cannot take it (On to Brightness), a
+  device pick keeps the capability when the devices share none and picks Controls first, colour temperature leaves a
+  template at 2000 K, "changed … ago" survives a reload, an empty Home or denied HomeKit ends "Loading devices…",
+  the trigger's value row no longer swaps its field while typed over, and picker rows are buttons to VoiceOver.
 - Device sliders (brightness, colour temperature, position, hue/saturation) follow the drag: the value shows at
   once, writes go latest-wins with one in flight, release sends the final value, and no control is locked while a
   write is verified (D-96).

@@ -137,6 +137,35 @@ struct InspectorIntegrationTests {
         #expect(document.action(id: id)?.config == before)
     }
 
+    @Test("A Device Action's new capability drops a Set to it rejects, and one undo restores both")
+    func actionCapabilityChangeIsOneUndo() throws {
+        let before: [String: JSONValue] = [
+            "device_id": .string(lamp.id.rawValue), "capability": "on_off", "value": true,
+        ]
+        let (document, id) = try document(.deviceAction, before)
+        choose("brightness", document, id)
+        #expect(document.action(id: id)?.config == ["device_id": .string(lamp.id.rawValue), "capability": "brightness"])
+        let issues = try ActionConfigs.issues(for: #require(document.action(id: id)))
+        #expect(issues.contains { $0.field == "value" }, "the engine now says Set to is required: \(issues)")
+        #expect(document.undoStack.undoCount == 1)
+        document.undo()
+        #expect(document.action(id: id)?.config == before)
+    }
+
+    @Test("Ticking a device that shares nothing keeps the capability; one undo restores the devices")
+    func tickWithNothingSharedIsOneUndo() throws {
+        let before: [String: JSONValue] = [
+            "device_id": .string(lamp.id.rawValue), "capability": "on_off", "value": true,
+        ]
+        let (document, id) = try document(.deviceAction, before)
+        try chooseDevices([lamp.id.rawValue, DeviceFixtures.lock.id.rawValue], document, id, home: DeviceFixtures.all)
+        let after = try #require(document.action(id: id)?.config)
+        #expect(after["capability"] == "on_off" && after["value"] == true, "\(after)")
+        #expect(document.undoStack.undoCount == 1)
+        document.undo()
+        #expect(document.action(id: id)?.config == before)
+    }
+
     // MARK: - One live feed
 
     private func loaded() -> InspectorData {

@@ -1,10 +1,12 @@
-// CapabilityChoice — the config edits for choosing a capability or a device (D-89, D-92 hand-off), the one place
-// this rule lives. Choosing a capability stores it, and on a Device Event trigger resets the condition when the
+// CapabilityChoice — the config edits for choosing a capability or a device (D-89, D-91, D-92 hand-off), the one
+// place this rule lives. Choosing a capability stores it, and on a Device Event trigger resets the condition when the
 // stored one no longer fits the new capability ("It changes", value cleared). A condition that still fits is kept,
-// and its value is kept when it still suits the condition's input. Choosing devices that do not offer the stored
-// capability picks the first one they do, through the same rule. The fitting judgement is `DeviceConditionForm`'s.
-// Each result is applied as one `EditorDocument.setConfig`, so one choice is one undo step. Pure, so `swift test`
-// covers it.
+// and its value is kept when it still suits the condition's input. On a Device Action a literal "Set to" value the
+// new capability does not accept is removed, so the engine's "Set to is required." shows; a template is kept.
+// Choosing devices that do not offer the stored capability picks the first one the capability list shows, through
+// the same rule; devices that share nothing keep the stored capability, so its field warns and unticking restores
+// the step. The fitting judgements are `DeviceConditionForm`'s and `CapabilityValueModel`'s. Each result is applied
+// as one `EditorDocument.setConfig`, so one choice is one undo step. Pure, so `swift test` covers it.
 
 import DeviceKit
 import FlowEngine
@@ -21,9 +23,16 @@ enum CapabilityChoice {
         var edits: [String: JSONValue?] = [
             "capability": capability.isEmpty ? InspectorFieldCoding.removal : .string(capability),
         ]
-        guard type == .deviceEvent, !capability.isEmpty,
-              config["capability"]?.stringValue != capability
-        else { return edits }
+        guard !capability.isEmpty, config["capability"]?.stringValue != capability else { return edits }
+        if type == .deviceAction {
+            if let stored = Capability(string: capability), let value = config["value"],
+               !CapabilityValueModel.isTemplate(value), !CapabilityValueModel.accepts(value, for: stored)
+            {
+                edits["value"] = .some(InspectorFieldCoding.removal)
+            }
+            return edits
+        }
+        guard type == .deviceEvent else { return edits }
         var next = config
         next["capability"] = .string(capability)
         let form = DeviceConditionForm(config: next, capabilityNames: capabilityNames)
@@ -42,9 +51,10 @@ enum CapabilityChoice {
     }
 
     /// The edits for choosing the devices `ids` in the device `field`: the device keys and, when the chosen
-    /// devices do not offer the stored capability, the first capability they do offer, with the condition rule of
-    /// ``edits(choosing:in:type:capabilityNames:)``. While the Home has not loaded (or no chosen device is in it)
-    /// nothing can be judged, so only the devices change.
+    /// devices do not offer the stored capability, the first capability the list shows for them (``firstListed``),
+    /// with the rules of ``edits(choosing:in:type:capabilityNames:)``. While the Home has not loaded (or no chosen
+    /// device is in it) nothing can be judged, and when the devices share no capability there is nothing to pick:
+    /// in both cases only the devices change, so the stored capability stays (its field says why it does not fit).
     static func edits(
         choosingDevices ids: [String],
         field: FieldSchema,
@@ -58,12 +68,18 @@ enum CapabilityChoice {
         let chosen = devices.filter { ids.contains($0.id.rawValue) }
         let resolved = !chosen.isEmpty || (AnyDeviceChoice.isAny(ids) && !devices.isEmpty)
         let current = config["capability"]?.stringValue ?? ""
-        guard resolved, !offered.contains(where: { $0.stringValue == current }) else { return edits }
+        guard resolved, !offered.contains(where: { $0.stringValue == current }),
+              let first = firstListed(offered)
+        else { return edits }
         let names = chosen.count == 1 ? chosen[0].capabilityNames : [:]
-        let capability = Self.edits(
-            choosing: offered.first?.stringValue ?? "", in: config, type: type, capabilityNames: names
-        )
+        let capability = Self.edits(choosing: first.stringValue, in: config, type: type, capabilityNames: names)
         edits.merge(capability) { own, _ in own }
         return edits
+    }
+
+    /// The first of `offered` in the capability list's order (``CapabilityListing``): Controls, then Readings
+    /// (Battery last), then Other characteristics.
+    static func firstListed(_ offered: [Capability]) -> Capability? {
+        CapabilityListing.listOrder(offered).first
     }
 }

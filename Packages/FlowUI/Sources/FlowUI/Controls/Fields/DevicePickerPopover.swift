@@ -17,6 +17,9 @@ struct DevicePickerPopover: View {
     let allowsAny: Bool
     let allowsMultiple: Bool
     let suggest: Capability?
+    /// The Home has answered (HomeKit connected, an empty Home, or access denied), so an empty list is the Home's,
+    /// not "Loading devices…" (D-94).
+    var homeLoaded = false
     let dismiss: () -> Void
 
     @State private var query = ""
@@ -37,7 +40,7 @@ struct DevicePickerPopover: View {
     private var listing: DevicePickerListing {
         DeviceListing.picker(
             devices: home, query: query, mode: mode, allowsAny: allowsAny, suggest: suggestion,
-            otherExpanded: otherExpanded
+            otherExpanded: otherExpanded, homeLoaded: homeLoaded
         )
     }
 
@@ -290,9 +293,9 @@ struct DevicePickerPopover: View {
             }
         }
         .id(row.id)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DevicePickerRowView.spoken(row, mode: mode))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .pickerRowAccessibility(
+            label: DevicePickerRowView.spoken(row, mode: mode), isSelected: isSelected, isChoosable: row.isChoosable
+        ) { choose(id) }
     }
 
     private func rowFill(isSelected: Bool, isHot: Bool) -> Color {
@@ -354,6 +357,39 @@ struct DevicePickerPopover: View {
             return "esc close"
         }
         return allowsMultiple ? "↑↓ move  space tick  ↩ done  esc close" : "↑↓ move  ↩ choose  esc close"
+    }
+}
+
+/// A device or capability picker row read as one element: its full spoken label, selected when chosen, and, when
+/// it can be chosen, a button whose accessibility action does what a click does. A dimmed row is neither a button
+/// nor pressable; its label already says why ("Nothing to set", "read only, cannot be set").
+struct PickerRowAccessibility: ViewModifier {
+    let label: String
+    let isSelected: Bool
+    let isChoosable: Bool
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        let element = content
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        if isChoosable {
+            element
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default, action)
+        } else {
+            element
+        }
+    }
+}
+
+extension View {
+    /// See ``PickerRowAccessibility``.
+    func pickerRowAccessibility(
+        label: String, isSelected: Bool, isChoosable: Bool, action: @escaping () -> Void
+    ) -> some View {
+        modifier(PickerRowAccessibility(label: label, isSelected: isSelected, isChoosable: isChoosable, action: action))
     }
 }
 
@@ -555,6 +591,10 @@ struct PickerReadingLine: View {
                 DevicePickerPopover(
                     selection: $trigger, devices: [], feed: nil, mode: .trigger,
                     allowsAny: true, allowsMultiple: false, suggest: nil, dismiss: {}
+                )
+                DevicePickerPopover(
+                    selection: $trigger, devices: [], feed: nil, mode: .trigger,
+                    allowsAny: true, allowsMultiple: false, suggest: nil, homeLoaded: true, dismiss: {}
                 )
             }
         }
