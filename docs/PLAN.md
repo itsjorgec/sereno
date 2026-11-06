@@ -845,13 +845,15 @@ the running Catalyst app yet.
   owner: in the Data and Dashboards delete sheets ↩ triggers the red Delete button (`.defaultAction`).
 - BUILT and merged: Credentials, the Data overview and the Dashboards list are system tables like Devices; the Data
   grid and the table panel draw the same look; query results and table panels sort on a header click in memory
-  (`DataGridResultSort`).
+  (`DataGridResultSort`). Later the same day (D-106) the four section tables left the system `Table` for the app's
+  own `SectionGrid`, in the same look (block below).
 - OWED, on-app comparison: the grid's values were measured from an older screenshot (selection colour and shape,
   header height, chevron, the table panel in small cards, and whether a row opens on one click or two).
 - Behaviour changes for the owner to confirm: rows in Credentials, the Data overview and the Dashboards list now open
   with the Devices gesture; the Data overview's Rows, Size, Last write, Retention and Created now sort ascending on
   the first click (they started descending); the hover highlight is gone from those lists; the Data overview's
-  "Written by" is no longer monospaced; ids and timestamps in the grid are no longer monospaced.
+  "Written by" is no longer monospaced; ids and timestamps in the grid are no longer monospaced. Which gesture each
+  table uses is now in the D-106 block below (Credentials opens on a double click, the rest on one).
 - Follow-up: `DataMetrics.headerHeight` and `DataDensity.verticalPadding` are still used by the CSV import preview
   (`Data/DataCSVSheetParts.swift`, `Data/DataSheets.swift`), which keeps the old look; move it to `TableLook`. The
   device page's capability table and the Runs drawer lists were not part of this.
@@ -875,17 +877,46 @@ the running Catalyst app yet.
 
 | id | task | files (exclusive) | owner model | status |
 |---|---|---|---|---|
-| HM.1 | Menu core: conditions, value lists with counts, the header menu, the Data table's headers | FlowStore `UserTables*`, FlowUI `Controls/TableFilter/`, `Data/` | Opus | ◐ |
-| HM.2 | `SectionGrid`, the app's own table for section tables, proven on Credentials | FlowUI `Controls/SectionGrid/`, `Credentials/` | Opus | ◐ |
-| HM.3 | Mockup 07 corrections and this decision | `mockups/07-table-filters.html`, docs | Sonnet | ◐ |
-| HM.4 | Devices onto `SectionGrid` with header menus | `Devices/` | Opus | ☐ |
-| HM.5 | The Data overview and the Dashboards list onto `SectionGrid` with header menus; Credentials' header menus | `Data/DataOverview*`, `Dashboards/DashboardList*`, `Credentials/` | Opus | ☐ |
-| HM.6 | Docs pass (DESIGN §10 / §12, guides), independent review, full checks, on-app pass | docs, review | Fable / Sonnet | ☐ |
+| HM.1 | Menu core: conditions, value lists with counts, the header menu, the Data table's headers | FlowStore `UserTables*`, FlowUI `Controls/TableFilter/`, `Data/` | Opus | ☑ |
+| HM.2 | `SectionGrid`, the app's own table for section tables, proven on Credentials | FlowUI `Controls/SectionGrid/`, `Credentials/` | Opus | ☑ |
+| HM.3 | Mockup 07 corrections and this decision | `mockups/07-table-filters.html`, docs | Sonnet | ☑ |
+| HM.4 | Devices onto `SectionGrid` with header menus | `Devices/` | Opus | ☑ |
+| HM.5 | The Data overview and the Dashboards list onto `SectionGrid` with header menus; Credentials' header menus | `Data/DataOverview*`, `Dashboards/DashboardList*`, `Credentials/` | Opus | ☑ |
+| HM.6 | Docs pass (DESIGN §10 / §12, guides), independent review, full checks, on-app pass | docs, review | Fable / Sonnet | ◐ |
+
+HM.1 to HM.5 are merged on `main` (2026-11-06, `dbb89b9`); HM.6: this docs pass is written, the review, the checks
+and the on-app pass are not done.
 
 Built as drawn unless the owner says otherwise: Apply on the button; 'is any of' / 'is none of' beside 'is'; the
 Filter button stays.
 Risk accepted by the owner: the section tables' keyboard, selection, resizing and VoiceOver behaviour are re-made by
 hand.
+
+Awaiting the owner (built, not yet accepted; D-106 itself is accepted, option B):
+1. Built as drawn in the mockup: ticks apply on the Apply button (not live); "is any of" / "is none of" sit beside
+   "is" / "is not"; the Filter button stays on every table.
+2. How a row opens: Devices, the Data overview and the Dashboards list on one click (`activation: .singleClick`);
+   Credentials on a double click (one click selects); Return opens the selected row in all four. Before today all four
+   were system tables whose primary action on the Mac was a double click.
+3. Not rebuilt from the system table: type-to-select, multiple selection, column reordering, deselect by clicking
+   empty space, grey selection in an inactive window, a focus ring.
+4. Bare dates typed in "before" / "after" / "between" mean the user's local day (the orchestrator's call, reported to
+   the owner; no answer yet).
+5. A bare-date VALUE stored in a cell ("2026-11-06") is read as midnight UTC, so west of UTC it lists under the previous
+   day; CSV import converts bare dates to `…T00:00:00.000Z`. Needs a decision that covers import too.
+
+Open items (D-106):
+- Nothing of D-106 has been seen in the running app; the on-app pass is owed, with D-102's side-by-side comparison of
+  the Data grid and the Devices table.
+- "before <timestamp>" in SQL matches empty-text cells; the in-memory matcher (`TableFilterMatcher`) does not (older
+  than today, pinned in a test).
+- The header menu buttons are probably reachable by keyboard only with macOS Keyboard navigation on; no shortcut opens
+  a column's menu.
+- When ↑ scrolls a row into view it can sit partly under the sticky header.
+- If the Mac's time zone changes while the app runs, Swift may keep the old zone until relaunch while SQLite follows
+  the new one.
+- The two "opening a menu redraws nothing" hosted tests (`SectionHeaderMenuHostedTests`) were not put through a
+  negative control; the other "0 redraws" tests were, and went red when the rule was broken.
 
 **UI pass follow-ups (2026-11-05).**
 
