@@ -24,6 +24,10 @@ once it has a first release.
   redraws it (two rows redraw), the list is computed once per search or Home change, a live reading redraws only its
   row, and a row's readings are measured once. Device picker keys (D-88): Space ticks while a search is typed once
   a row was reached with ↑ ↓ (else it types a space); → / ← open and close "Other accessories" from its header.
+- Back and Forward across the window (D-101): arrows after the sidebar toggle in every section, ⌘[ / ⌘], View › Back /
+  Forward and a mouse's side buttons; a device page's previous / next move to ⇧⌘[ / ⇧⌘]. Devices and Data keep their
+  place while the window is open.
+
 - Device Action "Set to" (D-91, D-48): its own line; segments for on/off and two-way states, a slider with the
   device's value now marked, a hue strip for colour, and a `{{ }}` button that switches to a template and back,
   saying what it must produce and what it gives with the last event. "Fires when" is wired in (D-92): its own

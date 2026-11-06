@@ -308,6 +308,12 @@ public extension DesignTokens {
             /// The "Now" line's "changed … ago" is re-read this often while it shows.
             public static let nowRefresh: TimeInterval = 30
         }
+
+        /// The toolbar's Back and Forward arrows (D-101, DESIGN §2.2).
+        public enum NavigationArrows {
+            /// `navArrowSpacing` — the gap between Back and Forward; they read as one pair.
+            public static let spacing: CGFloat = 2
+        }
     }
 }
 

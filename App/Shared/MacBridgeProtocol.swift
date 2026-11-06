@@ -10,7 +10,8 @@
 //
 // Versioning (ADR 0028 §3): the slice-1 members (`init`, `install`, `bridgeVersion`) are required; everything
 // slice 7 added (v2) and slice 7c added (v3, `setCursor`; 7d.7 `sleepSettings` and the delegate's
-// `bridgeSleepSettingsChanged`) is `@objc optional`, so an older bundle still loads and the host calls
+// `bridgeSleepSettingsChanged`) and D-101 added (v4, `setNavigationButtonsObserved` and the delegate's
+// `bridgeNavigationButton`) is `@objc optional`, so an older bundle still loads and the host calls
 // `bridge.member?(…)`.
 // Values crossing the boundary are Foundation types only (String, Bool, Int, [String: Any], [[String: String]]).
 
@@ -36,6 +37,12 @@ import Foundation
 
     /// The active power source or its sleep timer changed (D-61); the host re-reads `sleepSettings()`.
     @objc optional func bridgeSleepSettingsChanged()
+
+    // MARK: D-101 (v4) — optional
+
+    /// A mouse's side button was pressed while the observer is on (`setNavigationButtonsObserved(true)`):
+    /// `"back"` (AppKit button 3) or `"forward"` (button 4). The host runs Back / Forward in the key window.
+    @objc optional func bridgeNavigationButton(_ direction: String)
 }
 
 /// Implemented by `MacBridge`, the principal class of macOSBridge.bundle.
@@ -98,4 +105,11 @@ import Foundation
     /// `["source": "ac" | "battery" | "ups" | "unknown", "sleepMinutes": Int (0 = never), "sleepDisabled": Bool]`,
     /// or `nil` when IOKit has no answer. Changes arrive as `MacBridgeDelegate.bridgeSleepSettingsChanged`.
     @objc optional func sleepSettings() -> [String: Any]?
+
+    // MARK: D-101 (v4) — optional
+
+    /// Starts (`true`) or stops observing a mouse's back and forward side buttons, which UIKit on Catalyst never
+    /// delivers: an `NSEvent` local monitor for `.otherMouseDown` that reacts to button numbers 3 and 4 only and
+    /// returns every other event untouched. Presses arrive as `MacBridgeDelegate.bridgeNavigationButton(_:)`.
+    @objc optional func setNavigationButtonsObserved(_ on: Bool)
 }

@@ -58,6 +58,8 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
     /// Flow
     case runFlow, testAction, autoLayout, setAsReturn, commandPalette, findInFlow, findAcrossFlows
     // View
+    /// Back / Forward across the window (D-101).
+    case back, forward
     case toggleSidebar, toggleInspector, toggleDrawer, zoomIn, zoomOut, fit, actualSize
     case toggleGrid, toggleSnap, toggleMinimap
     // View › Dashboards (D-63, D-72, D-73)
@@ -98,6 +100,8 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .commandPalette: "Command Palette…"
         case .findInFlow: "Find in Flow…"
         case .findAcrossFlows: "Find Across Flows…"
+        case .back: "Back"
+        case .forward: "Forward"
         case .toggleSidebar: "Toggle Sidebar"
         case .toggleInspector: "Toggle Inspector"
         case .toggleDrawer: "Toggle Runs Drawer"
@@ -137,6 +141,8 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .commandPalette: KeyShortcut("k")
         case .findInFlow: KeyShortcut("f")
         case .findAcrossFlows: KeyShortcut("f", [.command, .shift])
+        case .back: KeyShortcut("[")
+        case .forward: KeyShortcut("]")
         case .toggleSidebar: KeyShortcut("1")
         case .toggleInspector: KeyShortcut("2")
         case .toggleDrawer: KeyShortcut("3")
@@ -168,7 +174,8 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
     /// Whether the ⌘K palette's Commands group lists it.
     public var inPalette: Bool {
         switch self {
-        case .commandPalette, .rename: false
+        // Back and Forward are off while the palette is up (D-101), so it does not list them.
+        case .commandPalette, .rename, .back, .forward: false
         default: routing == .relay
         }
     }
@@ -204,6 +211,7 @@ public enum MenuModel {
     ])
 
     public static let view = Menu(title: "View", items: [
+        .command(.back), .command(.forward), .separator,
         .command(.toggleSidebar), .command(.toggleInspector), .command(.toggleDrawer), .separator,
         .command(.dashboardsSection), .command(.addDashboard), .command(.addPanel), .command(.toggleEditLayout),
         .command(.refreshDashboard),

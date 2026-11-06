@@ -1,6 +1,7 @@
 // DataModel+Open — opening the Data section from another section with filters already set (D-85 "View history in
 // Data"): the request `AppModel` carries across the section switch, the filter presets and the product words their
-// chips read. The filters are ordinary `RowFilter`s, so the values are bound inside FlowStore like any other.
+// chips read. The filters are ordinary `RowFilter`s, so the values are bound inside FlowStore like any other. Also
+// Data as a Back / Forward place (D-101): `place`, `restore(_:)`, `hasTable(_:)`.
 
 import FlowStore
 import Foundation
@@ -23,6 +24,12 @@ struct DataFilterPreset: Hashable, Sendable {
     init(_ filter: RowFilter, column: String? = nil, value: String? = nil) {
         self.filter = filter
         caption = value.map { DataFilterCaption(column: column ?? filter.column, value: $0, filter: filter) }
+    }
+
+    /// A filter as it stands in a table, with the caption it still has (a Back / Forward entry, D-101).
+    init(_ filter: RowFilter, caption: DataFilterCaption?) {
+        self.filter = filter
+        self.caption = caption
     }
 }
 
@@ -65,5 +72,46 @@ extension DataModel {
 
     func open(_ request: DataOpenRequest) async {
         await open(request.table, filters: request.filters)
+    }
+
+    /// The synchronous half of ``open(_:)``: the table and its filters are set when it returns, the rows follow
+    /// `reloadPage()` (the Data section takes a request this way so no turn shows the previous table, D-101).
+    func begin(_ request: DataOpenRequest) {
+        isQueryMode = false
+        resetState(to: request.table, filters: request.filters)
+    }
+
+    /// Where Data stands, as a Back / Forward place (D-101): the overview, or the open table with its filters (each
+    /// with the chip words it still has) and query mode.
+    var place: NavigationPlace {
+        guard let openTable else { return .dataOverview }
+        let filters = grid.filters.map { DataFilterPreset($0, caption: caption(for: $0)) }
+        return .dataTable(DataPlace(table: openTable, filters: filters, isQueryMode: isQueryMode))
+    }
+
+    /// Reopens `place` as Back / Forward found it, synchronously; `true` when the rows must be reloaded. A table already
+    /// open with the same filters and mode is left as it is (its sort and page survive).
+    func restore(_ place: NavigationPlace) -> Bool {
+        switch place {
+        case .dataOverview:
+            guard openTable != nil else { return false }
+            resetState(to: nil, filters: [])
+            return false
+        case let .dataTable(target):
+            if self.place == place {
+                return false
+            }
+            resetState(to: target.table, filters: target.filters)
+            isQueryMode = target.isQueryMode
+            return !target.isQueryMode
+        default:
+            return false
+        }
+    }
+
+    /// Whether `table` can still be opened: a built-in, or a user table the overview lists. Before the overview has
+    /// loaded nothing is known to be gone.
+    func hasTable(_ table: String) -> Bool {
+        !isAvailable || BuiltInTable.isBuiltIn(table) || summaries.contains { $0.name == table }
     }
 }

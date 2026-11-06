@@ -1,4 +1,4 @@
-// ShellToolbar — the window toolbar (DESIGN §12 #12, mockup 01 `.toolbar`): Flows popover (only while the sidebar is
+// ShellToolbar — the window toolbar (DESIGN §12 #12, mockup 01 `.toolbar`): Back / Forward (D-101), Flows popover (only while the sidebar is
 // collapsed, D-77), inline-editable Flow name, enabled switch, Run ▶ / Test / Share, zoom percentage menu, theme menu,
 // pane toggles (D-49, D-58; the drawer toggle only in Flows, D-76).
 // 44 pt tall.
@@ -15,6 +15,7 @@ struct ShellToolbar: View {
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
             paneToggle(.sidebar)
+            navigationArrows
             // D-77: the chooser repeats the sidebar's Flows list, so it shows only while the sidebar is collapsed.
             if model.showsFlowChooser {
                 flowsButton
@@ -126,6 +127,33 @@ struct ShellToolbar: View {
         .buttonStyle(IconButtonStyle())
         .accessibilityLabel(tooltip)
         .help(tooltip)
+    }
+
+    // MARK: Back / Forward (D-101)
+
+    private var navigationArrows: some View {
+        HStack(spacing: DesignTokens.Metrics.NavigationArrows.spacing) {
+            navigationArrow(.back, symbol: "chevron.backward", command: .back, enabled: model.backPlace != nil)
+            navigationArrow(.forward, symbol: "chevron.forward", command: .forward, enabled: model.forwardPlace != nil)
+        }
+    }
+
+    /// One arrow: off with nowhere to go; the tooltip names the destination and the key ("Back to Den Lights (⌘[)"),
+    /// the spoken label the destination.
+    private func navigationArrow(
+        _ direction: NavigationDirection, symbol: String, command: MenuCommand, enabled: Bool
+    ) -> some View {
+        let label = model.navigationLabel(direction)
+        let key = command.shortcut?.display ?? ""
+        return Button {
+            model.navigate(direction)
+        } label: {
+            Image(systemName: symbol)
+        }
+        .buttonStyle(IconButtonStyle())
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+        .help("\(label) (\(key))")
     }
 
     private var separator: some View {
