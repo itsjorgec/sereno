@@ -67,11 +67,28 @@ struct TableFilterMatcherParityTests {
             ("2026-09-14T13:33:20.000Z", "2026-09-20T13:33:20.000Z"),
         ]
         for (value, second) in dates {
-            for op in RowFilter.Operator.operators(for: .datetime) {
+            for op in RowFilter.Operator.operators(for: .datetime) where !op.takesValueList {
                 all.append(RowFilter(column: "at", op: op, value: value, secondValue: second))
             }
         }
-        return all
+        return all + listFilters
+    }()
+
+    /// "is any of" / "is none of" (D-106) over every type, with and without "(Empty)", and empty lists.
+    private static let listFilters: [RowFilter] = {
+        let lists: [(String, [[String?]])] = [
+            ("label", [
+                ["Kitchen"], ["kitchen"], [nil], ["Kitchen", nil], ["Caf\u{E9}"], ["Cafe\u{301}", "a_b"], [], [""],
+            ]),
+            ("n", [["10"], ["10.0", "-3"], ["1000"], [nil], ["0", nil], [], [" 15 "]]),
+            ("flag", [["true"], ["false"], [nil], ["true", nil], []]),
+            ("at", [["2026-09-21"], ["2026-09-21", "2026-10-01"], [nil], ["2026-09-30", nil], []]),
+        ]
+        return lists.flatMap { column, values in
+            values.flatMap { list in
+                [RowFilter.Operator.isAnyOf, .isNoneOf].map { RowFilter(column: column, op: $0, values: list) }
+            }
+        }
     }()
 
     private func makeTable() async throws -> (UserTables, [Int64]) {
@@ -116,6 +133,41 @@ struct TableFilterMatcherParityTests {
         }
     }
 
+    @Test("the list and day conditions pick the same rows in memory as in SQL (D-106)")
+    func listParity() async throws {
+        let (tables, ids) = try await makeTable()
+        let days = [RowFilter(column: "at", op: .today), RowFilter(column: "at", op: .last30Days)]
+        for filter in Self.listFilters + days {
+            let sql = try await sqlIDs(filter, in: tables)
+            let memory = memoryIDs(filter, ids: ids)
+            #expect(sql == memory, "\(filter.column) \(filter.op.label) \(filter.values)")
+        }
+    }
+
+    @Test("a column's value list is the same from SQL and from memory: values, counts, order")
+    func valueListParity() async throws {
+        let (tables, _) = try await makeTable()
+        for column in Self.columns {
+            for (search, others) in [
+                ("", [RowFilter]()), ("a", []), ("emp", []),
+                ("", [RowFilter(column: "flag", op: .isTrue)]),
+            ] where column.id != others.first?.column {
+                let sql = try await tables.distinctValues(
+                    in: "parity", column: column.id, filters: others, valueSearch: search, now: Self.now
+                )
+                let memory = TableValueLister.values(
+                    rows: Self.fixtures, column: column,
+                    query: TableValueQuery(column: column.id, search: search, otherFilters: others),
+                    now: Self.now, table: TableRowValues(columns: Self.columns, value: Self.value)
+                )
+                let label = "\(column.id) “\(search)” \(others.map(\.op.label))"
+                #expect(memory.items.map(\.value) == sql.values.map(\.value), "\(label)")
+                #expect(memory.items.map(\.count) == sql.values.map(\.count), "\(label)")
+                #expect(memory.distinctCount == sql.distinctCount && memory.rowCount == sql.rowCount, "\(label)")
+            }
+        }
+    }
+
     @Test("a value SQL refuses matches nothing in memory")
     func refused() async throws {
         let (tables, ids) = try await makeTable()
@@ -124,6 +176,9 @@ struct TableFilterMatcherParityTests {
             RowFilter(column: "n", op: .between, value: "1", secondValue: ""),
             RowFilter(column: "at", op: .before, value: "yesterday"),
             RowFilter(column: "at", op: .between, value: "2026-09-01", secondValue: "2026-9-3"),
+            RowFilter(column: "flag", op: .isNoneOf, values: ["yes"]),
+            RowFilter(column: "at", op: .isNoneOf, values: ["2026-9-21"]),
+            RowFilter(column: "label", op: .isNoneOf, values: (0 ... RowListSQL.maxValues).map { "\($0)" }),
         ]
         for filter in refused {
             await #expect(throws: RowQueryError.self) { try await sqlIDs(filter, in: tables) }
