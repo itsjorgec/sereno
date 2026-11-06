@@ -28,7 +28,7 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 | `CredentialRepository.swift` | Credential names and metadata only | `CredentialRepository` |
 | `SettingsKeys.swift` | Settings keys, defaults, typed accessors | `SettingsKey`, `SettingsDefault` |
 | `DashboardRepository.swift` | Dashboards, one row per dashboard, panels as JSON (ADR 0031 §1) | `DashboardRepository`, `DashboardRecord` |
-| `UserTables*.swift`, `SQLIdentifier` | `user_*` tables, Data tab and panel queries; `UserTables+Retention` (per-table retention), `UserTables+QueryDeadline` (panel query deadline, `tablesRead`) | `UserTables`, `ColumnType`, `QueryResult` |
+| `UserTables*.swift`, `SQLIdentifier` | `user_*` tables, Data tab and panel queries; `UserTables+Retention` (per-table retention), `UserTables+QueryDeadline` (panel query deadline, `tablesRead`); `UserTables+RowFilter` (`RowFilter`, its `Operator`s and `values`); `UserTables+ValueList` (`RowListSQL`: filter conditions, `dateCondition`, local-day keys; `distinctValues`) | `UserTables`, `ColumnType`, `QueryResult` |
 | `CSVColumnInference.swift`, `CSVFormat.decode` | Add table from CSV (D-74): RFC 4180 decode to `CSVTable` (ragged rows, 50 MB and 200 000-row caps), column names and types inferred, cells converted; `UserTables.insert(rows:into:)` and `createTable(_:columns:rows:)` write in one transaction | `CSVTable`, `InferredColumn`, `CSVColumnInference`, `BulkInsertError` |
 | `Executors/StoreExecutor.swift` | The Store action; with `each` (ADR 0033 §4) one row per element in one transaction, codes `each_not_array` / `each_too_long` | `StoreExecutor` |
 | `PayloadTruncation`, `StoreTimestamp` | 256 KB payload cap; UTC timestamps | `PayloadTruncation`, `StoreTimestamp` |
@@ -53,6 +53,19 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 - Size caps: event payloads over 256 KB (`PayloadTruncation.limitBytes`) become a `{ "$truncated": true, "bytes": n }`
   marker. Retention defaults are 30 days and 500 MB (`SettingsDefault`); `RunRepository.prune(olderThan:maxBytes:)`
   never deletes `running` runs.
+- Header-menu filters (D-106). `RowFilter.Operator` has `isAnyOf` / `isNoneOf` (`RowFilter.values: [String?]`, `nil` =
+  an empty cell, NULL or ''), `today`, `last30Days` and `onDays` (whole days, both ends included, either end open).
+  "is none of" keeps empty rows unless `nil` is in `values`; a list over `RowListSQL.maxValues` is
+  `RowQueryError.tooManyValues`. `UserTables.distinctValues` answers a checklist (value, row count, under the other
+  columns' filters and the search, capped); Device events reach it through `BuiltInTable` in FlowUI.
+- A day is the user's local day. `RowListSQL.dateCondition` is the one builder for user tables, Device events and
+  value lists: SQL compares `date(x, 'localtime')` plus a raw-text range of about 4 days either side so an index
+  stays usable; memory (`TableFilterMatcher`, `RowListSQL.dayKey(of:timeZone:)`) uses an injected `TimeZone`, default
+  `.current`. "before" / "after" / "between" with a bare date mean that local day; a full timestamp with a zone is an
+  instant; one without a zone is refused. Changing the Mac's time zone while the app runs can leave Swift on the old
+  zone until relaunch while SQLite follows the new one. A bare-date VALUE in a cell is read as midnight UTC (open).
+- Value-list timing: on an invented 40 000-row table a list takes 10 to 40 ms; no index or migration was added.
+  `VALUE_LIST_PROBE_PRINT=1 swift test --filter ValueListTiming` prints every measurement (`ValueListTimingTests`).
 - Errors: `FlowStoreError` for repositories, `UserTableError` and `RowQueryError` for user tables.
 
 ## How to extend

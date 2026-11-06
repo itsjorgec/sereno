@@ -24,7 +24,7 @@ All under `Sources/FlowUI/`.
 | `App/` | Root state, editor document, undo, clipboard, Back / Forward | `AppModel`, `AppModel+Navigation`, `NavigationHistory`, `EditorDocument`, `UndoStack`, `HostServices` |
 | `Shell/` | Window layout, toolbar, sidebar, panes | `AppShellView`, `SidebarView`, `ResizeHandle` |
 | `Inspector/` | Generated config forms, footer, test; `InspectorData` is the Home as the form sees it (devices, live `feed` while a picker is open, `knownNames` for devices that left) | `ActionSchemas`, `FieldSchema`, `InspectorFieldRow`, `InspectorData` (`isHomeLoaded`, `InspectorNowFeed`), `DeviceEventValueStyle` |
-| `Controls/` | Shared controls and field kinds. `Fields/` holds the device configuration: `DeviceFieldDisplay` (closed Device field and its state line), `DevicePickerPopover` + `DevicePickerModel` (listing and highlight state), `DevicePickerRows`, `DevicePickerHighlight`, `DevicePickerReadingFit` and `DevicePickerKeys` (the pure key rules: Space, the "Other accessories" header stop, ← / →), `CapabilityListing` + `CapabilityPickerPopover` (capability list), `CapabilityNowLine`, `CapabilityValueField` + `SetToControls` ("Set to"), `DeviceConditionField` + `Controls/DeviceConditionWording` ("Fires when", also the canvas wording), `CapabilityChoice` (the one rule for a capability pick and a device pick: what resets, what is cleared, what is kept). Pure parts are UIKit-free and tested directly | `FieldKind`, `Buttons`, `Chips`, `Toast` |
+| `Controls/` | Shared controls and field kinds. `Fields/` holds the device configuration: `DeviceFieldDisplay` (closed Device field and its state line), `DevicePickerPopover` + `DevicePickerModel` (listing and highlight state), `DevicePickerRows`, `DevicePickerHighlight`, `DevicePickerReadingFit` and `DevicePickerKeys` (the pure key rules: Space, the "Other accessories" header stop, ← / →), `CapabilityListing` + `CapabilityPickerPopover` (capability list), `CapabilityNowLine`, `CapabilityValueField` + `SetToControls` ("Set to"), `DeviceConditionField` + `Controls/DeviceConditionWording` ("Fires when", also the canvas wording), `CapabilityChoice` (the one rule for a capability pick and a device pick: what resets, what is cleared, what is kept). `SectionGrid/` is the section tables' own table (`SectionGrid`, `SectionGridColumn`, `SectionGridRow`, `SectionGridHeader`, `SectionGridWidths`, `SectionGridKeys`, `SectionGridFocus`, `SectionGridProbe` for DEBUG counts, `SectionTableHeaderMenu`). `TableFilter/` is the Filter button, editor, chips and matcher (D-103) and the header menu (D-106): `TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeaderMenuState` (the pure staging model), `TableHeaderMenuPlacement`, `TableValueList` (`TableValueLister`, `TableRowValues`), `TableValueSelection`, `TableDayInput`. Pure parts are UIKit-free and tested directly | `FieldKind`, `Buttons`, `Chips`, `Toast` |
 | `Template/` | `{{ }}` editor, pills, autocomplete | `TemplateEditor`, `AutocompleteModel`, `PillSegmenter` |
 | `Palette/` | Command palette, menu model, keymap | `MenuCommand`, `ShellMenuBindings`, `KeyboardMap` |
 | `Runs/` | Runs drawer | `RunsDrawerView`, `RunsModel`, `RunStepsPane` |
@@ -131,8 +131,8 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   with Settings › Advanced, which saves only the exclusions changed in its own pane.
 - UIKit files compile to nothing under `swift test`; a green test run does not prove the Catalyst build. Run
   `scripts/build-app.sh --no-sign` before claiming UI work done.
-- Section tables (D-102, D-106) are drawn by `Controls/SectionGrid/SectionGrid`, the app's own table in the system
-  table's look (`Metrics.TableLook`, `dataGridCellChrome`), so a header can host D-106's menu. A section passes its
+- Section tables (D-102, D-106) are drawn by `Controls/SectionGrid/SectionGrid`, the app's own table in the look the
+  system table had (`Metrics.TableLook`, `dataGridCellChrome`), so a header can host D-106's menu. A section passes its
   row values (`Identifiable & Equatable`, ordered by its pure listing function), `SectionGridColumn`s (id = the
   model's sort column = `TableFilterColumn.id`, min / ideal widths from `Theme/DesignTokens+TableColumns.swift`,
   `.numeric` for counts, a cell builder; `SectionGridText` reads `\.sectionGridRowIsSelected` for text on the accent),
@@ -142,9 +142,16 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   `headerAccessory` (the D-106 contract). Rows are `Equatable` and skipped while their inputs are equal, so a cell
   must not capture state that changes without its row (put it in `context`, or read it from an `@Observable` model
   in the cell's own body, as `CredentialUsageCell` does). `SectionGridInvalidationTests` counts bodies over 500
-  hosted rows; keep its bounds. Credentials is on it; Devices, the Data overview and the Dashboards list are still
-  SwiftUI `Table`s in the `DevicesTable` pattern (`KeyPathComparator` sort binding, `contextMenu(forSelectionType:
-  primaryAction:)`) until wave 2. The Data grid is separate (frozen column, type tags, ⇧-click sort, expandable
+  hosted rows; keep its bounds. All four section tables are on it: `Devices/DevicesTable` (`DevicesTable.headers`
+  maps its columns), `Credentials/CredentialsTable`, `Data/DataOverviewView` + `DataOverviewGrid`,
+  `Dashboards/DashboardListView` + `DashboardListGrid`. The header menu (D-106) is hosted outside the scroll view
+  (`.tableHeaderMenuHost(_:)` in `Controls/TableFilter/`), so opening it redraws no row, and keyboard focus lives in
+  `SectionGridFocus`, which takes focus back when a menu closes
+  (`.tableHeaderMenuReturnsFocus`). Hosted count tests extend the one `.serialized` suite
+  `SectionGridInvalidationTests` (the probe is global) and wait with `HostedSettle.wait`
+  (`Tests/FlowUITests/Controls/SectionGridHarness.swift`) until redraws go quiet, never a fixed sleep. A disabled
+  grid (`.disabled`) takes no focus, keys or clicks (the Devices table under a device page). The Data grid is
+  separate (frozen column, type tags, ⇧-click sort, expandable
   cells). The grid and the table panel share `DataGridCellChrome`
   (`Data/DataGridLook.swift`) and `Metrics.TableLook`; query-result and panel sorting is `DataGridResultSort`.
   Filters (D-103): a new table declares its `TableFilterColumn`s and a value function (`TableFilterValue` per row and

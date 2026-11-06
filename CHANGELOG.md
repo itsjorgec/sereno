@@ -18,7 +18,7 @@ once it has a first release.
   header button, sort rows flush left.
 - Credentials is drawn by `SectionGrid`, the app's own section table (D-106), in the same look and with the same
   sort, row menu, double-click / ↩ to edit, usage popover and empty states; columns resize from a header's edge
-  (double-click resets). Devices, the Data overview and the Dashboards list follow in wave 2.
+  (double-click resets). Devices, the Data overview and the Dashboards list followed the same day (next entries).
 - The Data overview and the Dashboards list are drawn by `SectionGrid` (D-106) with the same columns, sort, row
   menus, filters and empty states; one click on a row opens it (↩ the selected one); dragged widths and the
   selection are kept for the window.
@@ -47,6 +47,7 @@ once it has a first release.
 - One table for every section (D-102): Credentials, the Data overview and the Dashboards list are now the same system
   table as Devices (header, sort chevron, rows, selection, a row opens the way a Devices row does), and every column
   sorts on a header click, ascending first, again to reverse; Credentials sort for the first time (Name by default).
+  (Later the same day, D-106 replaced the system table with `SectionGrid` in the same look; entries above.)
 
 ### Fixed — 2026-11-06
 
