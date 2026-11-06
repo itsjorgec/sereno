@@ -144,7 +144,7 @@ struct FlowValidationTests {
 
     @Test("Every code has a message and a stable raw value")
     func codesAreComplete() {
-        #expect(FlowIssue.Code.allCases.count == 21)
+        #expect(FlowIssue.Code.allCases.count == 22)
         #expect(FlowIssue.Code.templateSyntax.rawValue == "template_syntax")
         #expect(FlowIssue.Code.reservedSlug.rawValue == "reserved_slug")
         #expect(FlowIssue.Code.cycle.rawValue == "cycle")

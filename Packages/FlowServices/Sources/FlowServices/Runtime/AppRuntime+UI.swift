@@ -106,7 +106,7 @@ public extension AppRuntime {
     func runFlow(flowID: FlowID) async throws -> RunID {
         let (system, flow) = try await stored(flowID)
         let trigger = try firstTrigger(of: flow)
-        let event = Self.sample(of: trigger.type, marker: "synthetic")
+        let event = Self.sample(of: trigger, marker: "synthetic")
         return try await system.coordinator.start(flow: flow, trigger: trigger, event: event)
     }
 
@@ -125,7 +125,7 @@ public extension AppRuntime {
         guard let action = flow.action(actionSlug) else { throw AppRuntimeUIError.actionNotFound(actionSlug) }
         if action.isTrigger {
             return try await system.coordinator.start(
-                flow: flow, trigger: action, event: Self.sample(of: action.type, marker: "synthetic")
+                flow: flow, trigger: action, event: Self.sample(of: action, marker: "synthetic")
             )
         }
         let trigger = try firstTrigger(of: flow)
@@ -301,10 +301,11 @@ private extension AppRuntime {
         return synthetic
     }
 
-    /// The declared output shape of `type` as a sample event: `"any"` leaves are `null`, other leaves keep
-    /// their type name; an object also gets `marker: true`.
-    static func sample(of type: ActionType, marker: String) -> JSONValue {
-        let shape = unknownsNulled(ActionConfigs.declaredOutputShape(for: type))
+    /// The declared output shape of `action` with its config (ADR 0033 §3: a `get` emits readings, a Store with
+    /// `each` adds `row_ids`) as a sample event: `"any"` leaves are `null`, other leaves keep their type name; an
+    /// object also gets `marker: true`.
+    static func sample(of action: Action, marker: String) -> JSONValue {
+        let shape = unknownsNulled(ActionConfigs.declaredOutputShape(for: action))
         guard case var .object(members) = shape else { return shape }
         members[marker] = .bool(true)
         return .object(members)
@@ -323,13 +324,13 @@ private extension AppRuntime {
     /// orphan) the Flow's first trigger's.
     func declaredInput(for action: Action, in flow: Flow, marker: String) -> JSONValue {
         if action.isTrigger {
-            return Self.sample(of: action.type, marker: marker)
+            return Self.sample(of: action, marker: marker)
         }
         if let edge = flow.graph.incomingEdges(to: action.slug).first, let source = flow.action(edge.from) {
-            return Self.sample(of: source.type, marker: marker)
+            return Self.sample(of: source, marker: marker)
         }
         if let trigger = flow.actions.first(where: \.isTrigger) {
-            return Self.sample(of: trigger.type, marker: marker)
+            return Self.sample(of: trigger, marker: marker)
         }
         return .null
     }
@@ -348,10 +349,10 @@ private extension AppRuntime {
         var context: [String: JSONValue] = [:]
         for slug in ancestors {
             if let upstream = flow.action(slug) {
-                context[slug.rawValue] = Self.sample(of: upstream.type, marker: "declared_shape")
+                context[slug.rawValue] = Self.sample(of: upstream, marker: "declared_shape")
             }
         }
-        var trigger = flow.actions.first(where: \.isTrigger).map { Self.sample(of: $0.type, marker: "declared_shape") }
+        var trigger = flow.actions.first(where: \.isTrigger).map { Self.sample(of: $0, marker: "declared_shape") }
             ?? .null
         if let history {
             for execution in history.executions where ancestors.contains(execution.actionSlug) {

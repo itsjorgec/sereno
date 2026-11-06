@@ -94,6 +94,10 @@ once it has a first release.
 - Device Action "Get state", engine side (ADR 0033 §1–§3, 8b.1): `mode: "get"` reads a capability live from one
   device (fails the step like a failed write) or from several or `"any"` (one `readings[]` event; a device that does
   not answer within 5 s gives a `null` value with its `error`, never the last value); a get never writes.
+- "Humidity sampler" sample Flow (ADR 0033 §7): every 30 minutes reads every humidity sensor and stores one row per
+  sensor in `humidity` (NULL for one that does not answer). `item` validates in a Store row with `each`; Test uses a
+  live sample after a get, from the values the hub holds (no read); a Device Event threshold that refers to other
+  values (`{{ env.limit }}`) now warns `trigger_value_reference`, since it is worked out before any event exists.
 
 ### Fixed — 2026-11-05
 

@@ -7,21 +7,23 @@ import Foundation
 extension AppRuntime {
     /// The sample of what reaches `action` when no run recorded it, or `nil` when none can be built (then the
     /// caller falls back to the declared shape). A trigger gets its own sample; any other action gets its first
-    /// predecessor's when that is a trigger, or the Flow's first trigger's when it has no predecessor.
+    /// predecessor's when that is a trigger or a Device Action in `get` mode (ADR 0033 §5,
+    /// `AppRuntime+DeviceReadSample`), or the Flow's first trigger's when it has no predecessor.
     func liveSampleInput(for action: Action, in flow: Flow, system: RuntimeSystem) async -> JSONValue? {
-        let trigger: Action? = if action.isTrigger {
+        let source: Action? = if action.isTrigger {
             action
         } else if let edge = flow.graph.incomingEdges(to: action.slug).first {
-            flow.action(edge.from).flatMap { $0.isTrigger ? $0 : nil }
+            flow.action(edge.from)
         } else {
             flow.actions.first(where: \.isTrigger)
         }
-        guard let trigger else { return nil }
+        guard let source else { return nil }
         let now = await clock.now
-        let sample: JSONValue? = switch trigger.type {
-        case .deviceEvent: await deviceEventSample(trigger.config, hub: system.hub, now: now)
-        case .schedule: await scheduleSample(trigger, in: flow, system: system, now: now)
-        case .webhook: Self.webhookSample(trigger.config, now: now)
+        let sample: JSONValue? = switch source.type {
+        case .deviceEvent: await deviceEventSample(source.config, hub: system.hub, now: now)
+        case .schedule: await scheduleSample(source, in: flow, system: system, now: now)
+        case .webhook: Self.webhookSample(source.config, now: now)
+        case .deviceAction: await deviceReadSample(source.config, hub: system.hub, now: now)
         default: nil
         }
         guard case var .object(members)? = sample else { return nil }

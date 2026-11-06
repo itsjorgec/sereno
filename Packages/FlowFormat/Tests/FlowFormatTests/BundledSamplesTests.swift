@@ -18,6 +18,7 @@ struct BundledSamplesTests {
 
     @Test func samplesAreFound() {
         #expect(Self.samples.contains("humidity-history.flow.json"))
+        #expect(Self.samples.contains("humidity-sampler.flow.json"))
     }
 
     @Test("validates with no issues, needs no device mapping, imports disabled", arguments: samples)
@@ -46,6 +47,35 @@ struct BundledSamplesTests {
 
         let exported = try FlowExporter.document(from: flow) { _ in nil }
         #expect(exported.actions.first { $0.slug == "capture_humidity" }?.config["device_id"] == "any")
+        #expect(exported.deviceRefs == nil)
+    }
+
+    @Test func humiditySamplerReadsAnyDeviceAndStoresEach() throws {
+        let document = try FlowFormat.decode(Fixtures.repoData("samples/humidity-sampler.flow.json"))
+        #expect(document.flow.slug == "humidity_sampler")
+        let flow = try FlowImporter.flow(from: document)
+
+        let trigger = try #require(flow.action("every_30_minutes"))
+        let schedule = try #require(ScheduleConfig(config: trigger.config))
+        #expect(schedule.mode == .interval)
+        #expect(schedule.interval?.seconds == 1800)
+
+        let get = try #require(flow.action("get_humidity"))
+        let read = try #require(DeviceActionConfig(config: get.config))
+        #expect(read.mode == .get)
+        #expect(read.isAnyDevice && read.isListForm)
+        #expect(read.capability == "humidity")
+        #expect(ActionConfigs.declaredOutputShape(for: get) == DeviceActionConfig.readingsShape)
+
+        let store = try #require(flow.action("store_readings"))
+        let config = try #require(StoreConfig(config: store.config))
+        #expect(config.table == "humidity", "the table Humidity history writes (ADR 0032 section 1)")
+        #expect(config.each?.raw == "{{ get_humidity.readings }}")
+        #expect(config.row.objectValue?.keys.sorted() == ["device", "device_id", "observed_at", "room", "value"])
+        #expect(ActionConfigs.declaredOutputShape(for: store) == StoreConfig.eachOutputShape)
+
+        let exported = try FlowExporter.document(from: flow) { _ in nil }
+        #expect(exported.actions.first { $0.slug == "get_humidity" }?.config["device_id"] == "any")
         #expect(exported.deviceRefs == nil)
     }
 }

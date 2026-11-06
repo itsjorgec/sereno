@@ -67,15 +67,13 @@ extension DeviceActionExecutor {
                 false
             }
         })
-        let name = targets.first?.device.displayName(of: capability) ?? capability.displayName
-        return ExecutionResult(output: [
-            "capability": .string(capability.stringValue),
-            "capability_name": .string(name),
-            "readings": .array(readings.map { Self.json($0, capability) }),
-            "count": .number(Double(readings.count)),
-            "failed_count": .number(Double(failed)),
-            "observed_at": .string(DeviceJSON.iso(observedAt)),
-        ])
+        return ExecutionResult(output: Self.readingsJSON(
+            capability,
+            devices: targets.map(\.device),
+            readings: readings.map { Self.json($0, capability) },
+            failedCount: failed,
+            observedAt: observedAt
+        ))
     }
 
     // MARK: - Targets
@@ -191,21 +189,62 @@ extension DeviceActionExecutor {
     /// `value_text` and `previous_value` (PRD §7.1 T1), plus `observed_at` and `error` (`null` on success). A failed
     /// reading's `value` and `value_text` are `null`; nothing stands in for them.
     private static func json(_ reading: Reading, _ capability: Capability) -> JSONValue {
-        let device = reading.target.device
-        let value = (try? reading.outcome.get()) ?? .null
-        let error: JSONValue = switch reading.outcome {
+        readingJSON(
+            reading.target.device, capability, outcome: reading.outcome, previous: reading.previous,
+            observedAt: reading.observedAt
+        )
+    }
+}
+
+// MARK: - Shared JSON
+
+public extension DeviceActionExecutor {
+    /// One reading's JSON (ADR 0033 §3), the keys a `get` emits: `device`, `capability`, `capability_name`, `value`,
+    /// `value_text`, `previous_value`, `observed_at` and `error`. A successful `outcome` gives its value (`value_text`
+    /// `null` when the value is) and `error: null`; a failed one `value` and `value_text` `null` and
+    /// `error: { code, message }`. Public so the inspector's live sample (FlowServices) builds exactly what the
+    /// executor emits.
+    static func readingJSON(
+        _ device: Device,
+        _ capability: Capability,
+        outcome: Result<JSONValue, ActionError>,
+        previous: JSONValue?,
+        observedAt: Date
+    ) -> JSONValue {
+        let value = (try? outcome.get()) ?? .null
+        let error: JSONValue = switch outcome {
         case .success: .null
         case let .failure(failure): ["code": .string(failure.code), "message": .string(failure.message)]
         }
         return [
-            "device": DeviceJSON.summary(reading.target.id, device),
+            "device": DeviceJSON.summary(device.id, device),
             "capability": .string(capability.stringValue),
             "capability_name": .string(device.displayName(of: capability)),
             "value": value,
             "value_text": value.isNull ? .null : .string(CapabilityValueFormatter.text(value, for: capability)),
-            "previous_value": reading.previous ?? .null,
-            "observed_at": .string(DeviceJSON.iso(reading.observedAt)),
+            "previous_value": previous ?? .null,
+            "observed_at": .string(DeviceJSON.iso(observedAt)),
             "error": error,
+        ]
+    }
+
+    /// The list form's event (ADR 0033 §3): `{ capability, capability_name, readings, count, failed_count,
+    /// observed_at }`. `capability_name` is the first device's name for the capability, else the generic one.
+    static func readingsJSON(
+        _ capability: Capability,
+        devices: [Device],
+        readings: [JSONValue],
+        failedCount: Int,
+        observedAt: Date
+    ) -> JSONValue {
+        let name = devices.first?.displayName(of: capability) ?? capability.displayName
+        return [
+            "capability": .string(capability.stringValue),
+            "capability_name": .string(name),
+            "readings": .array(readings),
+            "count": .number(Double(readings.count)),
+            "failed_count": .number(Double(failedCount)),
+            "observed_at": .string(DeviceJSON.iso(observedAt)),
         ]
     }
 }
