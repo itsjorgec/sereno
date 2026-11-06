@@ -14,7 +14,13 @@
 // the button falls back to the system popover, so it is still self-contained.
 //
 // Frames are measured into plain reference boxes (`TableHeaderAnchorBox`), not state: a horizontal scroll moves every
-// header cell, and writing state there would redraw the headers on every scroll tick.
+// header cell, and writing state there would redraw the headers on every scroll tick. The menu is placed from the
+// frames measured when it opened, so it closes when they stop being true: when its button moves (a horizontal scroll,
+// a column resized, the header pushed down), when the host's frame changes (the window resized), and when its column
+// leaves the table.
+//
+// Each presentation has its own identity, so a menu opened over another (a chip or a second header button, without a
+// close in between) starts from its own column's state, never the previous menu's.
 //
 // Focus: the menu's field takes the keyboard while it is open. When it closes (Apply, Cancel, ⎋, a sort row, a click
 // outside) the center posts a `focusRequest`: back to the header button when the menu was opened from the keyboard
@@ -30,6 +36,8 @@ import SwiftUI
 @Observable
 final class TableHeaderMenuCenter {
     struct Presentation {
+        /// One per opening: the drawn menu's identity, so its staged state never carries over to the next menu.
+        let id = UUID()
         let columnID: String
         /// The button's and its header cell's frames in global coordinates, and the table's leading edge.
         let button: CGRect
@@ -85,7 +93,7 @@ final class TableHeaderMenuCenter {
     /// on screen to answer (`registered`); the caller falls back to the Filter editor when not.
     @discardableResult
     func requestOpen(_ column: String) -> Bool {
-        guard registered.contains(column) else { return false }
+        guard registered[column, default: 0] > 0 else { return false }
         pendingOpen = column
         return true
     }
@@ -94,15 +102,29 @@ final class TableHeaderMenuCenter {
         pendingOpen = nil
     }
 
-    /// The columns whose header buttons are on screen.
-    @ObservationIgnored private var registered: Set<String> = []
+    /// The columns whose header buttons are on screen, counted: a rebuilt header can show a column's new button
+    /// before the old one goes, and the old one's leaving must not unregister the column.
+    @ObservationIgnored private var registered: [String: Int] = [:]
 
     func register(_ column: String) {
-        registered.insert(column)
+        registered[column, default: 0] += 1
     }
 
+    /// A button left. When it was the column's last one and that column's menu is open, the menu closes a turn later
+    /// unless a button for the column came back meanwhile (a rebuild, not a column leaving).
     func unregister(_ column: String) {
-        registered.remove(column)
+        let count = registered[column, default: 0] - 1
+        registered[column] = count > 0 ? count : nil
+        guard count <= 0, openColumn == column else { return }
+        Task { @MainActor [weak self] in
+            self?.closeIfGone(column)
+        }
+    }
+
+    /// Closes the open menu of `column` when no button for it is on screen.
+    func closeIfGone(_ column: String) {
+        guard registered[column] == nil, openColumn == column else { return }
+        dismiss()
     }
 }
 
@@ -177,7 +199,14 @@ private struct TableHeaderMenuHost: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.tableHeaderMenuCenter, center)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frame] in frame.frame = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [frame, center] new in
+                // The menu was placed in the old frame (a window resize): close it rather than leave it misplaced.
+                let moved = frame.frame != .zero && frame.frame != new
+                frame.frame = new
+                if moved {
+                    center.dismiss()
+                }
+            }
             .overlay(alignment: .topLeading) { TableHeaderMenuOverlay(center: center, host: frame) }
             .onDisappear { center.dismiss(restoringFocus: false) }
     }
@@ -203,6 +232,11 @@ private struct TableHeaderMenuOverlay: View {
                     .onTapGesture { center.dismiss() }
                     .accessibilityHidden(true)
                 presented.content
+                    .id(presented.id)
+                    .environment(
+                        \.tableHeaderMenuAvailableHeight,
+                        TableHeaderMenuPlacement.availableHeight(top: origin.y, bounds: bounds)
+                    )
                     .fixedSize()
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { menuSize = $0 }
                     .offset(x: origin.x - bounds.minX, y: origin.y - bounds.minY)
@@ -288,7 +322,14 @@ struct TableHeaderMenuButton: View {
         .focused($isFocused)
         .opacity(isShown ? 1 : 0)
         .allowsHitTesting(isShown)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [anchor] in anchor.frame = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { [anchor, center, id = column.id] new in
+            // The open menu was placed from the old frame: a horizontal scroll or a resized column closes it.
+            let moved = anchor.frame != .zero && anchor.frame != new
+            anchor.frame = new
+            if moved, center?.openColumn == id {
+                center?.dismiss()
+            }
+        }
         .onAppear { center?.register(column.id) }
         .onDisappear { center?.unregister(column.id) }
         .onChange(of: center?.pendingOpen) { _, requested in

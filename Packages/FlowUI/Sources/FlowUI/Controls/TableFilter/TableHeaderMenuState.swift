@@ -181,6 +181,8 @@ struct TableHeaderMenuState: Equatable {
     var selection: TableValueSelection
     /// The arrow keys' highlight; `nil` while typing.
     private(set) var highlight: TableHeaderMenuItem?
+    /// Apply (or ↩) came while a scoped search's answer was on the way: it applies when the answer lands.
+    private(set) var isApplyDeferred = false
 
     init(column: TableFilterColumn, filters: [RowFilter], canSort: Bool, canFilter: Bool = true) {
         self.column = column
@@ -224,7 +226,7 @@ struct TableHeaderMenuState: Equatable {
     @discardableResult
     mutating func receive(_ list: TableValueList, for query: TableValueQuery, tableFilters: [RowFilter]) -> Bool {
         guard hasChecklist, query == valueQuery(tableFilters: tableFilters) else { return false }
-        selection.setList(list)
+        selection.setList(list, for: query.search)
         return true
     }
 
@@ -247,8 +249,26 @@ struct TableHeaderMenuState: Equatable {
         condition.problem(type: column.type)
     }
 
+    /// Whether Apply is on. While a scoped search's answer is on the way it is (Apply then waits for the answer);
+    /// otherwise the list must tick something and a scoped search must not be capped.
     var canApply: Bool {
-        canFilter && problem == nil && !(hasChecklist && selection.isEmptyOutcome)
+        guard canFilter, problem == nil else { return false }
+        guard hasChecklist, !isAwaitingList else { return true }
+        return !selection.isEmptyOutcome && !selection.isCappedScope
+    }
+
+    /// The checklist stages what a search answer lists, and the answer to the current search has not arrived.
+    var isAwaitingList: Bool {
+        hasChecklist && selection.awaitsList
+    }
+
+    /// Why Apply is off, for its tooltip.
+    var applyHelp: String {
+        guard hasChecklist, !isAwaitingList else { return "" }
+        if selection.isCappedScope {
+            return "Type more to narrow the list"
+        }
+        return selection.isEmptyOutcome ? "Tick at least one value" : ""
     }
 
     /// The filters Apply sets on this column: the staged condition, then the list, then the kept filters.
@@ -271,8 +291,28 @@ struct TableHeaderMenuState: Equatable {
 
     // MARK: Gestures
 
+    /// What Apply does now: nothing while the answer to the current search is on the way (see `requestApply()`).
     func apply() -> TableHeaderMenuAction {
-        canApply ? .apply(appliedFilters) : .none
+        canApply && !isAwaitingList ? .apply(appliedFilters) : .none
+    }
+
+    /// Apply or ↩: applies now, or, while the answer to the current search is on the way, once it lands
+    /// (`takeDeferredApply()`), so a fast typist's ↩ applies what was typed, never the list shown before.
+    mutating func requestApply() -> TableHeaderMenuAction {
+        if isAwaitingList, canApply {
+            isApplyDeferred = true
+            return .none
+        }
+        isApplyDeferred = false
+        return apply()
+    }
+
+    /// The deferred Apply, once the answer it waited for has been taken (`.none` when there is none, or when the
+    /// answer leaves nothing to apply: the menu then stays open and says why).
+    mutating func takeDeferredApply() -> TableHeaderMenuAction {
+        guard isApplyDeferred, !isAwaitingList else { return .none }
+        isApplyDeferred = false
+        return apply()
     }
 
     /// Toggles a quick range (a second press clears it) and empties From / To.
@@ -282,7 +322,11 @@ struct TableHeaderMenuState: Equatable {
         condition.to = ""
     }
 
+    /// Typing again withdraws a deferred Apply: it was for the search as it stood.
     mutating func setTerm(_ text: String) {
+        if text != selection.term {
+            isApplyDeferred = false
+        }
         selection.setTerm(text)
         highlight = nil
     }
@@ -336,7 +380,7 @@ struct TableHeaderMenuState: Equatable {
         case let .range(op)?:
             pickRange(op)
             return .none
-        default: return apply()
+        default: return requestApply()
         }
     }
 

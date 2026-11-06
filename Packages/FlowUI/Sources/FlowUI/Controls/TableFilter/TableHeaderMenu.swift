@@ -12,7 +12,12 @@
 //
 // The menu draws at once; the checklist says "Loading values…" until the source answers, and the answer is taken
 // only if it still answers the menu's current question (`TableHeaderMenuState.receive`), so a slow list never
-// replaces a newer one. The source runs off the main actor (FlowStore reads), so typing never waits for it.
+// replaces a newer one. The source runs off the main actor (FlowStore reads), so typing never waits for it. Apply or ↩
+// during a scoped search whose answer is still on the way waits for that answer ("Searching…"), then applies.
+//
+// Height: the host passes the room below the menu's top edge (`\.tableHeaderMenuAvailableHeight`); the menu measures
+// its fixed part (everything but the value list) and gives the list what is left, never less than three rows
+// (`TableHeaderMenuPlacement.listHeight`).
 
 import FlowStore
 import SwiftUI
@@ -26,6 +31,10 @@ struct TableHeaderMenu: View {
     let onClose: () -> Void
     @State private var hasLoaded = false
     @State private var searchFocused = true
+    @Environment(\.tableHeaderMenuAvailableHeight) private var availableHeight
+    /// The menu's measured height and the value list's within it: their difference is the fixed part.
+    @State private var menuHeight: CGFloat = 0
+    @State private var shownListHeight: CGFloat = 0
 
     private typealias Size = DesignTokens.Metrics.HeaderMenu
 
@@ -59,13 +68,14 @@ struct TableHeaderMenu: View {
         }
         .padding(Size.padding)
         .frame(width: Size.width)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
         .background(DesignTokens.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
         .overlay {
             RoundedRectangle(cornerRadius: DesignTokens.Radius.panel).strokeBorder(DesignTokens.Colors.border)
         }
         .tokenShadow(.popover)
         .escapeAction { onClose() }
-        .submitAction { act(state.apply()) }
+        .submitAction { requestApply() }
         .task(id: valueQuery) { await loadValues() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sort and filter \(state.column.title)")
@@ -86,12 +96,30 @@ struct TableHeaderMenu: View {
         guard !Task.isCancelled else { return }
         if state.receive(list, for: query, tableFilters: tableFilters) {
             hasLoaded = true
+            // An Apply that waited for this answer.
+            var next = state
+            let action = next.takeDeferredApply()
+            state = next
+            act(action)
         }
     }
 
     private func act(_ action: TableHeaderMenuAction) {
         guard action != .none else { return }
         onAction(action)
+    }
+
+    /// Apply / ↩ outside a highlighted row: now, or when the current search's answer lands.
+    private func requestApply() {
+        var next = state
+        let action = next.requestApply()
+        state = next
+        act(action)
+    }
+
+    /// The value list's height: its usual height, or what the window leaves under the header (D-106).
+    private var listHeight: CGFloat {
+        TableHeaderMenuPlacement.listHeight(available: availableHeight, chrome: menuHeight - shownListHeight)
     }
 
     // MARK: Sort
@@ -163,7 +191,7 @@ struct TableHeaderMenu: View {
                         EscapeAwareTextField(
                             placeholder: "number", text: $state.condition.value, bordered: true,
                             accessibilityName: "Value", focusOnAppear: true, onEscape: onClose,
-                            onSubmit: { act(state.apply()) }
+                            onSubmit: { requestApply() }
                         )
                     } else {
                         RoundedTextField("text", text: $state.condition.value)
@@ -235,7 +263,7 @@ struct TableHeaderMenu: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
                         .strokeBorder(
                             isOn || isHighlighted ? DesignTokens.Colors.accent : DesignTokens.Colors.border,
-                            lineWidth: isHighlighted ? 2 : 1
+                            lineWidth: isHighlighted ? Size.highlightStroke : DesignTokens.Metrics.hairline
                         )
                 }
                 .contentShape(Rectangle())
@@ -268,7 +296,7 @@ struct TableHeaderMenu: View {
             selection: state.selection,
             columnTitle: state.column.title,
             highlight: state.highlight,
-            listHeight: Size.listHeight,
+            listHeight: listHeight,
             focusesSearch: type != .json && !state.focusesConditionValue,
             onTerm: { state.setTerm($0) },
             onToggle: { state.selection.toggle($0) },
@@ -281,7 +309,8 @@ struct TableHeaderMenu: View {
                 state = next
                 act(action)
             },
-            onEscape: onClose
+            onEscape: onClose,
+            onListHeight: { shownListHeight = $0 }
         )
     }
 
@@ -295,10 +324,10 @@ struct TableHeaderMenu: View {
             Spacer(minLength: 0)
             SecondaryButton("Cancel", density: .dense, action: onClose)
                 .keyboardShortcut(.cancelAction)
-            PrimaryButton("Apply", density: .dense) { act(state.apply()) }
+            PrimaryButton("Apply", density: .dense) { requestApply() }
                 .keyboardShortcut(.defaultAction)
                 .disabled(!state.canApply)
-                .help(state.hasChecklist && state.selection.isEmptyOutcome ? "Tick at least one value" : "")
+                .help(state.applyHelp)
         }
         .padding(.top, DesignTokens.Spacing.sp2)
         .padding(.horizontal, DesignTokens.Spacing.sp1 / 2)
@@ -322,6 +351,8 @@ struct TableValueChecklist: View {
     var onSpace: (() -> Bool)?
     var onSubmit: () -> Void = {}
     let onEscape: () -> Void
+    /// The scrolling list's height as laid out (0 while a note stands in for it), for a menu that fits it to the room.
+    var onListHeight: ((CGFloat) -> Void)?
 
     private typealias Size = DesignTokens.Metrics.HeaderMenu
 
@@ -410,6 +441,8 @@ struct TableValueChecklist: View {
                     }
                 }
                 .frame(height: min(listHeight, CGFloat(entries.count) * Size.rowHeight))
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onListHeight?($0) }
+                .onDisappear { onListHeight?(0) }
                 .onChange(of: highlight) { _, item in
                     if case let .value(key)? = item {
                         proxy.scrollTo(key)
@@ -480,7 +513,9 @@ struct TableMenuRow<Label: View>: View {
                 .overlay {
                     if isHighlighted {
                         RoundedRectangle(cornerRadius: DesignTokens.Radius.pill)
-                            .strokeBorder(DesignTokens.Colors.accent, lineWidth: 2)
+                            .strokeBorder(
+                                DesignTokens.Colors.accent, lineWidth: DesignTokens.Metrics.HeaderMenu.highlightStroke
+                            )
                     }
                 }
                 .contentShape(Rectangle())

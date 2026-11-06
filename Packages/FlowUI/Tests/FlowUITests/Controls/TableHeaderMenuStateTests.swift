@@ -261,13 +261,13 @@ struct TableHeaderMenuPlacementTests {
     @Test("right-aligned to the button where there is room, flipped to the column's leading edge where not")
     func alignment() {
         #expect(TableHeaderMenuPlacement.alignment(
-            buttonMaxX: 700, columnMinX: 560, tableMinX: 250, menuWidth: width
+            buttonMaxX: 700, tableMinX: 250, menuWidth: width
         ) == .trailing)
         #expect(TableHeaderMenuPlacement.alignment(
-            buttonMaxX: 250 + width, columnMinX: 300, tableMinX: 250, menuWidth: width
+            buttonMaxX: 250 + width, tableMinX: 250, menuWidth: width
         ) == .trailing, "exactly at the table's edge still fits")
         #expect(TableHeaderMenuPlacement.alignment(
-            buttonMaxX: 420, columnMinX: 300, tableMinX: 250, menuWidth: width
+            buttonMaxX: 420, tableMinX: 250, menuWidth: width
         ) == .leading)
     }
 
@@ -298,7 +298,7 @@ struct TableHeaderMenuPlacementTests {
         #expect(flipped.x == 280)
     }
 
-    @Test("kept inside the window: never past either side, moved up only as far as the window allows")
+    @Test("kept inside the window sideways; a menu taller than the room stays under its header (review P9)")
     func clamped() {
         let bounds = CGRect(x: 0, y: 0, width: 400, height: 300)
         let menu = CGSize(width: width, height: 400)
@@ -307,6 +307,33 @@ struct TableHeaderMenuPlacementTests {
             tableMinX: 200, menu: menu, bounds: bounds
         )
         #expect(point.x == 400 - width, "flipped, then pulled back inside the right edge")
-        #expect(point.y == 0)
+        #expect(point.y == 40 + DesignTokens.Metrics.HeaderMenu.gap, "never moved up over its own header")
+        // The reviewer's case: host 300 pt tall from y 50, header bottom at y 83, a 420 pt menu.
+        let probe = TableHeaderMenuPlacement.origin(
+            button: CGRect(x: 700, y: 60, width: 18, height: 18), column: CGRect(x: 600, y: 55, width: 124, height: 28),
+            tableMinX: 200, menu: CGSize(width: width, height: 420),
+            bounds: CGRect(x: 200, y: 50, width: 900, height: 300)
+        )
+        #expect(probe.y >= 83, "under the header, not at y 50: \(probe)")
+    }
+
+    @Test("the value list shrinks to the room under the header, never below three rows")
+    func listHeight() {
+        typealias Size = DesignTokens.Metrics.HeaderMenu
+        let gap = Size.gap
+        #expect(TableHeaderMenuPlacement.availableHeight(top: 85, bounds: CGRect(x: 0, y: 50, width: 900, height: 300))
+            == 350 - 85 - gap)
+        #expect(TableHeaderMenuPlacement.availableHeight(top: 400, bounds: CGRect(x: 0, y: 0, width: 9, height: 300))
+            == 0)
+        // Room for everything: the usual height.
+        #expect(TableHeaderMenuPlacement.listHeight(available: 700, chrome: 300) == Size.listHeight)
+        // 120 pt left after a 300 pt fixed part: the list takes 120.
+        #expect(TableHeaderMenuPlacement.listHeight(available: 420, chrome: 300) == 120)
+        // Less than three rows left: three rows (the menu's foot then runs past the host).
+        #expect(TableHeaderMenuPlacement.listHeight(available: 320, chrome: 300) == Size.minListHeight)
+        #expect(Size.minListHeight == 3 * Size.rowHeight)
+        // Not measured yet, or no host (the system popover): the usual height.
+        #expect(TableHeaderMenuPlacement.listHeight(available: 200, chrome: 0) == Size.listHeight)
+        #expect(TableHeaderMenuPlacement.listHeight(available: nil, chrome: 300) == Size.listHeight)
     }
 }

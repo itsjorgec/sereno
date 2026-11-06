@@ -30,7 +30,6 @@ struct DataTableView: View {
             footer
         }
         .onAppear { searchText = model.grid.search }
-        .background { HeaderMenuKeyGuard(model: model) }
         .tableHeaderMenuHost(model.headerMenus)
         .onChange(of: model.isQueryMode) { model.headerMenus.dismiss() }
         .onChange(of: model.openTable) { model.headerMenus.dismiss() }
@@ -292,21 +291,6 @@ struct DataTableView: View {
             .disabled(!model.grid.canGoBack())
         SecondaryButton("Next") { Task { await model.setPage(model.grid.pageIndex + 1) } }
             .disabled(!model.grid.canGoForward(matching: matching))
-    }
-}
-
-/// While a header menu is open its fields have the keys: the grid's ↩ (open row), ⌫ (delete rows), ⌘C and ⌘A stand
-/// down as they do for any Data text field (`DataModel.isEditingText`). Its own view, so opening a menu redraws only
-/// this.
-private struct HeaderMenuKeyGuard: View {
-    let model: DataModel
-
-    var body: some View {
-        Color.clear
-            .onChange(of: model.headerMenus.openColumn != nil) { _, isOpen in
-                model.isEditingText = isOpen
-            }
-            .accessibilityHidden(true)
     }
 }
 
