@@ -275,6 +275,29 @@ struct DeviceActionGetTests {
         #expect(!context.forField("row", type: .store, config: cleared).rootOrder.contains("item"))
     }
 
+    @Test("the Row offers item exactly when validation binds it (StoreConfig.hasEach): text without {{ }} does not")
+    func itemFollowsValidationRule() throws {
+        let config = try #require(Self.sampler.action("save")).config
+        let context = storeContext()
+        let values: [JSONValue?] = [
+            nil, "", "  ", "get_humidity.readings", "{{", "}} {{", 3, ["{{ x }}"], "{{ get_humidity.readings }}",
+            "rows: {{ get_humidity.readings }}", "{{ nope( }}",
+        ]
+        for value in values {
+            var edited = config
+            edited["each"] = value
+            let offered = context.forField("row", type: .store, config: edited).rootOrder.contains("item")
+            #expect(offered == StoreConfig.hasEach(edited), "each = \(String(describing: value))")
+            #expect(!context.forField("key_fields", type: .store, config: edited).rootOrder.contains("item"))
+        }
+        var plain = config
+        plain["each"] = "get_humidity.readings"
+        #expect(
+            !context.forField("row", type: .store, config: plain).rootOrder.contains("item"),
+            "the case that used to differ: validation does not bind item for text without {{ }}"
+        )
+    }
+
     @Test("item is untyped when the list is not known, and sampled from the first element when a run has one")
     func itemShapes() throws {
         let context = storeContext()
