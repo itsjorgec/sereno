@@ -1,0 +1,289 @@
+// DevicePage — the pure side of the device page (D-85, mockup 05 "Chosen design"): its sections (Controls,
+// Readings, Other characteristics; an empty one is left out), the Flows that use the device ("Used in Flows"), the
+// previous / next order of the table, and the per-capability menu. No SwiftUI, so it is tested directly.
+
+import DeviceKit
+import FlowEngine
+import Foundation
+
+// MARK: - Sections
+
+/// One of the three capability sections of the page, in page order (D-85).
+enum DevicePageSectionKind: String, CaseIterable, Hashable, Sendable {
+    case controls
+    case readings
+    case other
+
+    var title: String {
+        switch self {
+        case .controls: "Controls"
+        case .readings: "Readings"
+        case .other: "Other characteristics"
+        }
+    }
+
+    /// The one line saying what a Flow can do with them (D-85: "set", "start when it changes"; never "read" until
+    /// ADR 0033 is accepted).
+    var help: String {
+        switch self {
+        case .controls: "A Flow can set these, and can start when they change."
+        case .readings: "A Flow can start when these change."
+        case .other: "Not standard capabilities, shown as HomeKit sends them. A Flow can start when one changes."
+        }
+    }
+}
+
+struct DevicePageSection: Identifiable, Hashable, Sendable {
+    let kind: DevicePageSectionKind
+    let capabilities: [Capability]
+
+    var id: DevicePageSectionKind {
+        kind
+    }
+}
+
+enum DevicePageLayout {
+    /// The page's capability sections in order: Controls (the writable capabilities of D-31), Readings (the other
+    /// standard ones, Battery last, D-80), Other characteristics (every `custom(…)`, named or not, D-83). Empty
+    /// sections are left out.
+    static func sections(of device: Device) -> [DevicePageSection] {
+        let controls = DeviceReadings.controls(of: device).readings.map(\.capability)
+        let readings = DeviceReadings.readings(of: device).readings.filter { !$0.isOther }.map(\.capability)
+        let other = device.capabilities.filter(\.isVendor)
+        return [
+            DevicePageSection(kind: .controls, capabilities: controls),
+            DevicePageSection(kind: .readings, capabilities: readings),
+            DevicePageSection(kind: .other, capabilities: other),
+        ].filter { !$0.capabilities.isEmpty }
+    }
+
+    /// The characteristic's id inside `custom(…)`; `nil` for a standard capability.
+    static func characteristicID(of capability: Capability) -> String? {
+        if case let .custom(id) = capability {
+            return id
+        }
+        return nil
+    }
+
+    /// The row's name: the capability's name; an other characteristic reads HomeKit's name when it gives one,
+    /// else "Characteristic" and the first 8 characters of its id (mockup 05; the word "Other" stays the group's).
+    static func name(of capability: Capability, on device: Device) -> String {
+        guard let id = characteristicID(of: capability), !DeviceReadings.isNamed(capability, on: device) else {
+            return DeviceLabels.name(of: capability, on: device)
+        }
+        return "Characteristic " + id.prefix(8).uppercased()
+    }
+
+    /// The short id shown after a named other characteristic's name, in monospace (mockup 05).
+    static func shortID(of capability: Capability, on device: Device) -> String? {
+        guard let id = characteristicID(of: capability), DeviceReadings.isNamed(capability, on: device) else {
+            return nil
+        }
+        return String(id.prefix(8)).uppercased()
+    }
+
+    /// "Light in Dining Room", "Unknown type in Living Room", "Lock" (no room).
+    static func typeAndRoom(of device: Device) -> String {
+        let type = DeviceTableListing.isOtherAccessory(device) || device.type == .unknown
+            ? "Unknown type" : DeviceLabels.typeName(device.type)
+        guard let room = device.room, !room.isEmpty else { return type }
+        return "\(type) in \(room)"
+    }
+
+    /// "Copy accessory details" for an other accessory (mockup 05): types and names only, never values, to paste
+    /// into a request for a standard capability.
+    static func accessoryDetails(of device: Device) -> String {
+        var lines = ["Accessory: \(device.name)", "Type: \(device.type.rawValue)"]
+        for capability in device.capabilities {
+            let id = characteristicID(of: capability) ?? capability.stringValue
+            let name = device.capabilityNames[capability.stringValue].map { " (\($0))" } ?? ""
+            lines.append("Characteristic: \(id)\(name)")
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
+// MARK: - Used in Flows
+
+/// One Flow that uses the device: as a trigger (Device Event on this device) or as an action (Device Action whose
+/// `device_id` or `device_ids[]` names it). A Device Event on "Any device" is not a use of this device.
+struct DeviceFlowUse: Identifiable, Hashable, Sendable {
+    let flowID: FlowID
+    let name: String
+    let enabled: Bool
+    /// The capabilities its Device Events start on, in first-seen order.
+    var startsOn: [Capability] = []
+    /// The capabilities its Device Actions set, in first-seen order.
+    var sets: [Capability] = []
+
+    var id: FlowID {
+        flowID
+    }
+
+    var capabilities: Set<Capability> {
+        Set(startsOn + sets)
+    }
+
+    /// "sets On / off and Brightness", "starts on Motion · Flow is off" (mockup 05 "Used in Flows").
+    func summary(on device: Device) -> String {
+        var parts: [String] = []
+        if !startsOn.isEmpty {
+            parts.append("starts on " + DeviceUsage.list(startsOn.map { DevicePageLayout.name(of: $0, on: device) }))
+        }
+        if !sets.isEmpty {
+            parts.append("sets " + DeviceUsage.list(sets.map { DevicePageLayout.name(of: $0, on: device) }))
+        }
+        let text = parts.isEmpty ? "uses this device" : parts.joined(separator: ", ")
+        return enabled ? text : text + " · Flow is off"
+    }
+}
+
+enum DeviceUsage {
+    /// The Flows that use `device`, by name. Reads the Flows already loaded (`AppModel.currentFlows`); no store query.
+    static func uses(of device: DeviceID, in flows: [Flow]) -> [DeviceFlowUse] {
+        let raw = device.rawValue
+        var uses: [DeviceFlowUse] = []
+        for flow in flows {
+            var use = DeviceFlowUse(flowID: flow.id, name: flow.name, enabled: flow.enabled)
+            // A use whose capability is missing or unreadable still lists the Flow.
+            var used = false
+            for action in flow.actions {
+                let capability = action.config["capability"]?.stringValue.flatMap(Capability.init(string:))
+                switch action.type {
+                case .deviceEvent:
+                    // "any" never equals a device id, so an Any device trigger is not counted.
+                    guard action.config["device_id"]?.stringValue == raw else { continue }
+                    used = true
+                    if let capability, !use.startsOn.contains(capability) {
+                        use.startsOn.append(capability)
+                    }
+                case .deviceAction:
+                    guard deviceIDs(in: action.config).contains(raw) else { continue }
+                    used = true
+                    if let capability, !use.sets.contains(capability) {
+                        use.sets.append(capability)
+                    }
+                default:
+                    continue
+                }
+            }
+            if used {
+                uses.append(use)
+            }
+        }
+        return uses.sorted {
+            let order = $0.name.localizedStandardCompare($1.name)
+            return order == .orderedSame ? $0.flowID.description < $1.flowID.description : order == .orderedAscending
+        }
+    }
+
+    /// How many of `uses` involve `capability`: the row's "Used in" cell.
+    static func flowCount(using capability: Capability, in uses: [DeviceFlowUse]) -> Int {
+        uses.count { $0.capabilities.contains(capability) }
+    }
+
+    /// "1 Flow", "2 Flows"; `nil` for none (the cell reads "—").
+    static func usedText(_ count: Int) -> String? {
+        switch count {
+        case 0: nil
+        case 1: "1 Flow"
+        default: "\(count) Flows"
+        }
+    }
+
+    /// `device_id`, or every entry of `device_ids[]` (one id or an array).
+    static func deviceIDs(in config: [String: JSONValue]) -> [String] {
+        if let id = config["device_id"]?.stringValue {
+            return [id]
+        }
+        switch config["device_ids"] {
+        case let .array(values): return values.compactMap(\.stringValue)
+        case let .string(id): return [id]
+        default: return []
+        }
+    }
+
+    /// "A", "A and B", "A, B and C".
+    static func list(_ names: [String]) -> String {
+        guard names.count > 1, let last = names.last else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + " and " + last
+    }
+}
+
+// MARK: - Previous / next
+
+enum DevicePageNavigation {
+    /// The table's order as shown: its body, then the "Other accessories" group (D-84), both already searched,
+    /// filtered and sorted. The group counts whether it is open or closed: its devices are in the filter.
+    static func order(main: [Device], other: [Device]) -> [DeviceID] {
+        (main + other).map(\.id)
+    }
+
+    /// 1-based position of `id` and the count: "12 of 67". `nil` when the device is not in the current order.
+    static func position(of id: DeviceID, in order: [DeviceID]) -> (index: Int, count: Int)? {
+        order.firstIndex(of: id).map { ($0 + 1, order.count) }
+    }
+
+    /// The device `step` places away from `id` (−1 previous, +1 next); `nil` at either end (no wrap), or when `id`
+    /// is no longer in the order.
+    static func neighbour(of id: DeviceID, in order: [DeviceID], step: Int) -> DeviceID? {
+        guard let index = order.firstIndex(of: id) else { return nil }
+        let next = index + step
+        return order.indices.contains(next) ? order[next] : nil
+    }
+}
+
+/// A capability the page scrolls to and briefly highlights (a reading clicked in the table, D-81). `token` makes a
+/// second click on the same reading a new request.
+struct DevicePageFocus: Hashable, Sendable {
+    let capability: Capability
+    let token: Int
+}
+
+// MARK: - Per-capability menu
+
+/// The menu at the end of each capability row (D-85), in mockup order. Items that are not available yet are hidden,
+/// never shown disabled.
+enum DeviceCapabilityMenuItem: CaseIterable, Hashable, Sendable {
+    case createFlow
+    case viewHistory
+    case leaveOutOfLog
+    case copyID
+
+    /// Whether the item is wired. The two device-event-log items wait for their own change.
+    var isAvailable: Bool {
+        switch self {
+        case .createFlow, .copyID: true
+        // HOOK(view-history): route Devices → Data › Device events with this device and capability as filters,
+        // then return true here and handle `.viewHistory` in `DevicePageView.perform(_:on:)`.
+        case .viewHistory: false
+        // HOOK(leave-out-of-log): add the capability to `device_log.excluded_capabilities`, then return true here and
+        // handle `.leaveOutOfLog` in `DevicePageView.perform(_:on:)`.
+        case .leaveOutOfLog: false
+        }
+    }
+
+    /// Whether a separator precedes the item (mockup 05: between the history and log items).
+    var startsGroup: Bool {
+        self == .leaveOutOfLog
+    }
+
+    func title(for capability: Capability, on device: Device) -> String {
+        switch self {
+        case .createFlow: "Create Flow when \(DevicePageLayout.name(of: capability, on: device)) changes…"
+        case .viewHistory: "View history in Data"
+        case .leaveOutOfLog: "Leave out of the device event log"
+        case .copyID: capability.isVendor ? "Copy characteristic ID" : "Copy slug"
+        }
+    }
+
+    /// What "Copy slug" / "Copy characteristic ID" copies: `brightness`, or the id inside `custom(…)`.
+    static func copyText(for capability: Capability) -> String {
+        DevicePageLayout.characteristicID(of: capability) ?? capability.stringValue
+    }
+
+    /// The items the menu shows: the available ones, in order.
+    static var shown: [DeviceCapabilityMenuItem] {
+        allCases.filter(\.isAvailable)
+    }
+}

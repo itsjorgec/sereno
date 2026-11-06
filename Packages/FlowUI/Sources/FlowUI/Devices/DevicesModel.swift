@@ -1,7 +1,7 @@
 // DevicesModel — the Devices view's state (DESIGN §10, task 6.9): the hub's devices, kept live from
 // `DeviceHub.events()`, search / Room / Type / Capability filters and the unreachable chip (the derived listing is in
-// DevicesModel+Listing.swift), sort, selection, the detail panel's width, manual writes with
-// the "Verifying…" state machine, and the HomeKit health for the pill and Settings › HomeKit.
+// DevicesModel+Listing.swift), sort, selection, the open device page (D-85; DevicesModel+Page.swift), manual writes
+// with the "Verifying…" state machine, and the HomeKit health for the pill and Settings › HomeKit.
 
 import DeviceKit
 import FlowEngine
@@ -14,8 +14,7 @@ import os
 @Observable
 public final class DevicesModel {
     static let logger = Logger(subsystem: "sereno.ui", category: "devices")
-    static let detailWidthKey = "ui.deviceDetail.width"
-    static let detailRange = DesignTokens.Metrics.PaneLimits.detailPanel
+    static let otherAccessoriesKey = "ui.devices.otherAccessoriesExpanded"
 
     /// Every device as last listed, with live updates applied.
     public private(set) var devices: [Device] = []
@@ -48,14 +47,22 @@ public final class DevicesModel {
         }
     }
 
-    /// Whether the closing "Other accessories" group is open (D-84): collapsed by default, kept for as long as this
-    /// model lives (not persisted), and opened by a search or filter that matches one of its devices.
-    public var otherAccessoriesExpanded = false
+    /// Whether the closing "Other accessories" group is open (D-84): collapsed by default, remembered across launches
+    /// (the user's own open or close), and opened by a search or filter that matches one of its devices (not
+    /// remembered: that opening follows the search).
+    public var otherAccessoriesExpanded = false {
+        didSet {
+            if !isRevealingOtherAccessories, otherAccessoriesExpanded != oldValue {
+                defaults.set(otherAccessoriesExpanded, forKey: Self.otherAccessoriesKey)
+            }
+        }
+    }
+
     /// The table's measured width; below `Metrics.devicesNarrowWidth` it takes its narrow layout (D-82).
     public var tableWidth: CGFloat = 0
     public var sortColumn: DeviceSortColumn = .name
     public var sortAscending = true
-    /// The device whose detail panel is open.
+    /// The table's selected device; the device page's device while one is open.
     public var selectedID: DeviceID? {
         didSet {
             if selectedID != oldValue, let oldValue {
@@ -68,21 +75,18 @@ public final class DevicesModel {
     public var showsAddDevice = false
     /// The Create Flow sheet's draft; `nil` when closed.
     public var flowDraft: DeviceFlowDraft?
+    /// The device whose page replaces the table (D-85); `nil` shows the table.
+    public internal(set) var openedID: DeviceID?
+    /// The capability the page scrolls to and highlights (a reading clicked in the table, D-81).
+    var pageFocus: DevicePageFocus?
+    /// A one-line message for the window's toast ("… is no longer in this Home."); the view hands it on and clears it.
+    public var notice: String?
     /// The clock the relative "Last seen" column reads; ticks every 30 s.
     public private(set) var now: Date
     public private(set) var verification: [VerifyKey: VerifyState] = [:]
     /// The value a control asked for and the device has not settled yet (D-96): what the control shows, so it
     /// follows the drag and an echo of an earlier write never moves the thumb backwards.
     public private(set) var pending: [VerifyKey: JSONValue] = [:]
-    public var detailWidth: CGFloat {
-        didSet {
-            let clamped = PaneLayout.clamp(detailWidth, to: Self.detailRange)
-            if clamped != detailWidth {
-                detailWidth = clamped
-            }
-            defaults.set(Double(detailWidth), forKey: Self.detailWidthKey)
-        }
-    }
 
     @ObservationIgnored private let hubProvider: @Sendable () async -> DeviceHub?
     @ObservationIgnored private let isRunning: @Sendable () async -> Bool
@@ -100,6 +104,11 @@ public final class DevicesModel {
     @ObservationIgnored private var earlyValues: [VerifyKey: JSONValue] = [:]
     @ObservationIgnored private let writer: LatestWinsWriter<VerifyKey, JSONValue>
     @ObservationIgnored private var confirmTasks: [VerifyKey: Task<Void, Never>] = [:]
+    /// Set while a search or filter opens the group, so that opening is not remembered.
+    @ObservationIgnored var isRevealingOtherAccessories = false
+    /// The open page's device name, for the notice when it leaves the Home.
+    @ObservationIgnored var openedName = ""
+    @ObservationIgnored var focusTokens = 0
 
     /// The app's models: the runtime's hub and the observer's status.
     public convenience init(appModel: AppModel, verifyDelay: Duration = .seconds(1)) {
@@ -136,10 +145,7 @@ public final class DevicesModel {
         self.verifyDelay = verifyDelay
         writer = LatestWinsWriter(interval: writeInterval)
         now = clock()
-        let stored = defaults.object(forKey: Self.detailWidthKey) as? Double
-        detailWidth = PaneLayout.clamp(
-            stored.map { CGFloat($0) } ?? DesignTokens.Metrics.detailPanelWidth, to: Self.detailRange
-        )
+        otherAccessoriesExpanded = defaults.bool(forKey: Self.otherAccessoriesKey)
         writer.send = { [weak self] key, value in
             await self?.send(value, for: key) ?? false
         }
@@ -196,6 +202,7 @@ public final class DevicesModel {
         }
         devices = await hub.devices()
         loadState = .loaded
+        reconcilePage()
     }
 
     /// "Re-sync now" (D-36): the runtime's wake path reconciles by state diff and re-subscribes.
@@ -203,6 +210,7 @@ public final class DevicesModel {
         await wakeRuntime()
         if let hub {
             devices = await hub.devices()
+            reconcilePage()
         }
     }
 
@@ -234,6 +242,7 @@ public final class DevicesModel {
             // The chip leaves at zero (D-82); it comes back off, not still filtering.
             unreachableOnly = false
         }
+        reconcilePage()
     }
 
     private func applyState(_ id: DeviceID, _ capability: Capability, _ value: JSONValue, at date: Date) {

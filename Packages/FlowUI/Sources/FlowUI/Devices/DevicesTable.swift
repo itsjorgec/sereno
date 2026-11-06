@@ -1,7 +1,8 @@
 // DevicesTable — the Devices table (DESIGN §10, mockup 05 option A, D-80): Name (type glyph, then name) · Room ·
 // Type · Controls · Readings · Last seen, sortable, live. An unreachable row says so in Last seen (D-82); below
-// 1 100 pt the Type column leaves. A row click (a reading included) selects the device and opens the detail panel
-// beside it. Accessories of type unknown with nothing standard close the table under "Other accessories" (D-84).
+// 1 100 pt the Type column leaves. A click on a row (or ↩) opens the device's page in place of the table; a click
+// on one reading opens it on that capability (D-81, D-85). Accessories of type unknown with nothing standard close the
+// table under "Other accessories" (D-84).
 // The table never writes to a device (D-81).
 
 import DeviceKit
@@ -16,11 +17,13 @@ struct DevicesTable: View {
         return (groups.main.map(DeviceRow.init), groups.other.map(DeviceRow.init))
     }
 
-    /// Selecting a device opens its panel; selecting the group header selects no device.
+    /// The table's selection; the group header selects no device. While a page is open the hidden table never
+    /// moves the selection (the page's device is the selected row).
     private var selection: Binding<DeviceRowID?> {
         Binding(
             get: { devices.selectedID.map(DeviceRowID.device) },
             set: { id in
+                guard devices.openedID == nil else { return }
                 if case let .device(deviceID) = id {
                     devices.selectedID = deviceID
                 } else {
@@ -63,6 +66,12 @@ struct DevicesTable: View {
                 }
             }
         }
+        .contextMenu(forSelectionType: DeviceRowID.self, menu: { _ in EmptyView() }, primaryAction: { ids in
+            // A click (or ↩) on a device row opens its page at the top (D-85).
+            if case let .device(id)? = ids.first {
+                devices.open(id)
+            }
+        })
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { devices.tableWidth = $0 }
         .overlay {
             if groups.main.isEmpty, groups.other.isEmpty {
@@ -100,7 +109,9 @@ struct DevicesTable: View {
         TableColumn("Controls", value: \.controlsKey) { row in
             if let device = row.device {
                 ReadingCellView(
-                    cell: DeviceReadings.controls(of: device, lead: devices.capabilityFilter), dimmed: !device.reachable
+                    cell: DeviceReadings.controls(of: device, lead: devices.capabilityFilter),
+                    dimmed: !device.reachable,
+                    onSelect: { devices.open(device.id, focusing: $0) }
                 )
             }
         }
@@ -108,7 +119,9 @@ struct DevicesTable: View {
         TableColumn("Readings", value: \.readingsKey) { row in
             if let device = row.device {
                 ReadingCellView(
-                    cell: DeviceReadings.readings(of: device, lead: devices.capabilityFilter), dimmed: !device.reachable
+                    cell: DeviceReadings.readings(of: device, lead: devices.capabilityFilter),
+                    dimmed: !device.reachable,
+                    onSelect: { devices.open(device.id, focusing: $0) }
                 )
             } else {
                 OtherAccessoriesHeader.Hint()

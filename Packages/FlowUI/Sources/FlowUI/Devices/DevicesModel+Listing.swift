@@ -56,7 +56,10 @@ public extension DevicesModel {
     /// Search and filters include the "Other accessories" group and open it on a match (D-84).
     internal func revealOtherAccessoriesOnMatch() {
         if isNarrowed, !otherAccessoriesExpanded, !visibleGroups.other.isEmpty {
+            // Not remembered: the user's own open or close is what persists.
+            isRevealingOtherAccessories = true
             otherAccessoriesExpanded = true
+            isRevealingOtherAccessories = false
         }
     }
 }

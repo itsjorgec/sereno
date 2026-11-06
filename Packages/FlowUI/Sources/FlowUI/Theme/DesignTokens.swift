@@ -232,6 +232,39 @@ public extension DesignTokens {
             /// Device detail panel width range, 320–520 pt (DESIGN.md §2.2; D-19).
             public static let detailPanel: ClosedRange<CGFloat> = 320 ... 520
         }
+
+        /// The device page (D-85; mockup 05 "Chosen design", `.pg-*`): the capability card's columns at full width
+        /// and below `devicesNarrowWidth` (`…Mid`), the side column, and the reading-click highlight.
+        public enum DevicePage {
+            /// Glyph column of a capability row.
+            public static let glyphColumn: CGFloat = 18
+            public static let nameColumn: CGFloat = 184
+            public static let nameColumnMid: CGFloat = 178
+            /// "Changed" column: the change time, or Writing… / Verifying… / the write's outcome.
+            public static let changedColumn: CGFloat = 136
+            public static let changedColumnMid: CGFloat = 116
+            /// "Used in" column ("2 Flows").
+            public static let usedColumn: CGFloat = 72
+            public static let usedColumnMid: CGFloat = 56
+            /// The row's menu button.
+            public static let menuColumn: CGFloat = 24
+            /// A capability row's minimum height.
+            public static let rowMinHeight: CGFloat = 44
+            /// The card's column header row.
+            public static let headerRowHeight: CGFloat = 28
+            /// Used in Flows and Details beside the card at full width.
+            public static let sideColumnWidth: CGFloat = 312
+            /// Details' label column ("Device ID").
+            public static let detailsLabelWidth: CGFloat = 76
+            /// The type glyph's tile before the device's type and room.
+            public static let identityTileSize: CGFloat = 32
+            /// A colour swatch in the glyph column.
+            public static let swatchSize: CGFloat = 14
+            /// The opacity of a control that is off (unreachable device, HomeKit not connected).
+            public static let disabledControlOpacity: Double = 0.5
+            /// How long a capability opened from a table reading stays highlighted (D-81).
+            public static let focusHighlight: Duration = .seconds(2)
+        }
     }
 }
 

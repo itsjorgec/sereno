@@ -1,6 +1,7 @@
 // DevicesView — the Devices section (DESIGN §10, §11.9, D-36): toolbar (search, Room, Type and Capability (D-86)
-// popups, the "N unreachable" chip of D-82, Add device…), the table, the detail panel sliding in from the right
-// with a D-28 resize handle, and the two sheets as overlays.
+// popups, the "N unreachable" chip of D-82, Add device…) and the table, or one device's page in their place (D-85;
+// `DevicesModel.openedID` routes it), and the two sheets as overlays. While a page is open the table stays in the
+// hierarchy, hidden and inert, so it comes back with its scroll position.
 
 import DeviceKit
 import SwiftUI
@@ -26,7 +27,10 @@ public struct DevicesView: View {
                 DevicesTable(devices: devices)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay(alignment: .trailing) { detail }
+            .opacity(devices.openedID == nil ? 1 : 0)
+            .allowsHitTesting(devices.openedID == nil)
+            .accessibilityHidden(devices.openedID != nil)
+            page
             if devices.showsAddDevice {
                 SheetOverlay(dismiss: { devices.showsAddDevice = false }, content: {
                     AddDeviceSheet(
@@ -52,13 +56,18 @@ public struct DevicesView: View {
             }
         }
         .background(DesignTokens.Colors.surface)
-        .tokenAnimation(DesignTokens.Motion.slow, value: devices.selectedID)
+        .tokenAnimation(DesignTokens.Motion.base, value: devices.openedID)
         .tokenAnimation(DesignTokens.Motion.base, value: devices.showsAddDevice)
         .tokenAnimation(DesignTokens.Motion.base, value: devices.flowDraft != nil)
         .task {
             devices.start()
         }
         .onDisappear { devices.stop() }
+        .onChange(of: devices.notice) { _, notice in
+            guard let notice else { return }
+            model.message = notice
+            devices.notice = nil
+        }
     }
 
     // MARK: Toolbar
@@ -109,31 +118,29 @@ public struct DevicesView: View {
         )
     }
 
+    // MARK: Device page (D-85)
+
     @ViewBuilder
-    private var detail: some View {
-        if let device = devices.selectedDevice {
-            DeviceDetailPanel(
+    private var page: some View {
+        if let device = devices.openedDevice {
+            DevicePageView(
                 devices: devices,
                 device: device,
-                onCopyID: {
-                    CopyJSON.copyToPasteboard(device.id.rawValue)
-                    model.message = "Copied"
-                },
-                onCreateFlow: { devices.flowDraft = DeviceFlowDraft(device: device) }
-            )
-            .frame(width: devices.detailWidth)
-            .overlay(alignment: .leading) { DesignTokens.Colors.border.frame(width: 1) }
-            .overlay(alignment: .leading) {
-                ResizeHandle(
-                    .vertical, label: "Resize device panel", size: $devices.detailWidth,
-                    range: DevicesModel.detailRange, defaultSize: DesignTokens.Metrics.detailPanelWidth,
-                    direction: -1
+                uses: DeviceUsage.uses(of: device.id, in: model.currentFlows),
+                runs: model.runSummaries,
+                keysEnabled: !devices.showsAddDevice && devices.flowDraft == nil,
+                actions: DevicePageActions(
+                    back: { devices.closePage() },
+                    createFlow: { devices.flowDraft = DeviceFlowDraft(device: device, capability: $0) },
+                    copy: { text in
+                        CopyJSON.copyToPasteboard(text)
+                        model.message = "Copied"
+                    },
+                    openFlow: { model.open($0) }
                 )
-                .offset(x: -DesignTokens.Metrics.resizeHandleHitSize / 2)
-            }
-            .tokenShadow(.popover)
+            )
             .id(device.id)
-            .transition(.move(edge: .trailing))
+            .transition(.opacity)
         }
     }
 
@@ -162,8 +169,8 @@ public struct DevicesView: View {
         )
 }
 
-#Preview("Devices — detail") {
-    DevicesView(model: ShellPreview.model(), devices: DevicesPreview.model(selecting: "Living Room Lamp"))
+#Preview("Devices — device page") {
+    DevicesView(model: ShellPreview.model(), devices: DevicesPreview.model(opening: "Living Room Lamp"))
         .frame(
             width: DesignTokens.Metrics.minimumWindow.width * 1.3,
             height: DesignTokens.Metrics.minimumWindow.height * 1.1
