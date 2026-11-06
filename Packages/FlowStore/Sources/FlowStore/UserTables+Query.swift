@@ -256,12 +256,12 @@ public extension UserTables {
     /// Deletes the rows with these ids and returns how many went.
     @discardableResult
     func deleteRows(ids: [Int64], in table: String) async throws -> Int {
-        try await database.write { db in try UserTables.deleteRows(ids: ids, in: table, db: db) }
+        try await database.writeUserTables { db in try UserTables.deleteRows(ids: ids, in: table, db: db) }
     }
 
     /// Renames `user_<old>` to `user_<new>` and renames its indexes to match.
     func renameTable(_ name: String, to newName: String) async throws {
-        try await database.write { db in try UserTables.renameTable(name, to: newName, db: db) }
+        try await database.writeUserTables { db in try UserTables.renameTable(name, to: newName, db: db) }
     }
 
     /// CSV of the rows `query` matches (every row when `nil`), in its sort order (DESIGN §10 "Export").

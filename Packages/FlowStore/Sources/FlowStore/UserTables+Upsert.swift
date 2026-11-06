@@ -10,7 +10,7 @@ public extension UserTables {
     /// generated columns named in `keyFields` (see ``ensureUniqueKey(_:on:db:)``).
     @discardableResult
     func upsert(_ row: JSONValue, into table: String, keyFields: [String]) async throws -> Int64 {
-        try await database.write { db in
+        try await database.writeUserTables { db in
             try UserTables.upsert(row, into: table, keyFields: keyFields, db: db)
         }
     }

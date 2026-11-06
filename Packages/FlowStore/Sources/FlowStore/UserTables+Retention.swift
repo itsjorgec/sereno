@@ -23,7 +23,7 @@ public extension UserTables {
         if let days, days < 1 {
             throw UserTableRetentionError.invalidDays(days)
         }
-        try await database.write { db in
+        try await database.writeUserTables { db in
             let physical = try UserTables.physicalName(of: table)
             guard try db.tableExists(physical.rawValue) else { throw UserTableError.tableNotFound(table) }
             // A table created outside `createTable` may lack its meta row; create it rather than lose the value.
@@ -62,7 +62,7 @@ public extension UserTables {
         var deleted: [String: Int] = [:]
         for (table, days) in policies.sorted(by: { $0.key < $1.key }) {
             let cutoff = StoreTimestamp.string(from: now.addingTimeInterval(-Double(days) * 86400))
-            let count = try await database.write { db -> Int? in
+            let count = try await database.writeUserTables { db -> Int? in
                 guard let physical = try? UserTables.physicalName(of: table),
                       try db.tableExists(physical.rawValue) else { return nil }
                 try db.execute(sql: "DELETE FROM \(physical.quoted) WHERE created_at < ?", arguments: [cutoff])
