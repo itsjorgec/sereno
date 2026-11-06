@@ -134,17 +134,40 @@ struct TableFilterMatcherTests {
 
     // MARK: Date
 
-    @Test("before / after are strict; a bare date is midnight UTC")
+    private func match(
+        _ op: RowFilter.Operator, _ value: String = "", _ second: String = "", in zone: TimeZone,
+        _ cell: TableFilterValue
+    ) -> Bool {
+        TableFilterMatcher.matches(
+            RowFilter(column: "c", op: op, value: value, secondValue: second), type: .datetime, value: cell, now: now,
+            timeZone: zone
+        )
+    }
+
+    private static let chicago = TimeZone(identifier: "America/Chicago") ?? .gmt
+
+    @Test("before / after a timestamp are strict instants, with or without an offset")
     func dates() throws {
         let midnight = try #require(StoreTimestamp.date(from: "2026-09-30T00:00:00.000Z"))
-        #expect(match(.before, "2026-09-30", type: .datetime, .date(midnight.addingTimeInterval(-0.001))))
-        #expect(!match(.before, "2026-09-30", type: .datetime, .date(midnight)))
-        #expect(!match(.after, "2026-09-30", type: .datetime, .date(midnight)))
-        #expect(match(.after, "2026-09-30", type: .datetime, .date(midnight.addingTimeInterval(1))))
-        #expect(match(.after, "2026-09-30T10:00:00Z", type: .datetime, .date(midnight.addingTimeInterval(36001))))
-        #expect(match(.after, "2026-09-30T12:00:00+02:00", type: .datetime, .date(midnight.addingTimeInterval(36001))))
+        let stamp = "2026-09-30T00:00:00Z"
+        #expect(match(.before, stamp, in: Self.chicago, .date(midnight.addingTimeInterval(-0.001))))
+        #expect(!match(.before, stamp, in: Self.chicago, .date(midnight)))
+        #expect(!match(.after, stamp, in: Self.chicago, .date(midnight)))
+        #expect(match(.after, stamp, in: Self.chicago, .date(midnight.addingTimeInterval(1))))
+        #expect(match(.after, "2026-09-30T10:00:00Z", in: Self.chicago, .date(midnight.addingTimeInterval(36001))))
+        #expect(match(.after, "2026-09-30T12:00:00+02:00", in: Self.chicago, .date(midnight.addingTimeInterval(36001))))
         #expect(!match(.before, "2026-09-30", type: .datetime, .none))
         #expect(!match(.after, "2026-09-30", type: .datetime, .none))
+    }
+
+    @Test("before / after a bare date are whole local days (in GMT, UTC days)")
+    func dateDays() throws {
+        let midnight = try #require(StoreTimestamp.date(from: "2026-09-30T00:00:00.000Z"))
+        #expect(match(.before, "2026-09-30", in: .gmt, .date(midnight.addingTimeInterval(-0.001))))
+        #expect(!match(.before, "2026-09-30", in: .gmt, .date(midnight)))
+        #expect(!match(.after, "2026-09-30", in: .gmt, .date(midnight.addingTimeInterval(1))), "still 30 Sep")
+        #expect(!match(.after, "2026-09-30", in: .gmt, .date(midnight.addingTimeInterval(86400 - 0.001))))
+        #expect(match(.after, "2026-09-30", in: .gmt, .date(midnight.addingTimeInterval(86400))))
     }
 
     @Test("dates compare at the store's millisecond precision")
@@ -152,17 +175,20 @@ struct TableFilterMatcherTests {
         let bound = try #require(StoreTimestamp.date(from: "2026-09-30T00:00:00.000Z"))
         // 0.2 ms after the bound is the bound once stored: not after it, and inside a between that ends on it.
         let cell = TableFilterValue.date(bound.addingTimeInterval(0.0002))
-        #expect(!match(.after, "2026-09-30", type: .datetime, cell))
-        #expect(match(.between, "2026-09-29", "2026-09-30", type: .datetime, cell))
+        #expect(!match(.after, "2026-09-30T00:00:00Z", in: .gmt, cell))
+        #expect(match(.between, "2026-09-29T00:00:00Z", "2026-09-30T00:00:00Z", in: .gmt, cell))
     }
 
-    @Test("between is inclusive and takes its ends in either order")
+    @Test("between is inclusive and takes its ends in either order; bare dates include the whole last day")
     func dateBetween() throws {
         let start = try #require(StoreTimestamp.date(from: "2026-09-01T00:00:00.000Z"))
         let end = try #require(StoreTimestamp.date(from: "2026-09-30T00:00:00.000Z"))
-        #expect(match(.between, "2026-09-01", "2026-09-30", type: .datetime, .date(start)))
-        #expect(match(.between, "2026-09-30", "2026-09-01", type: .datetime, .date(end)))
-        #expect(!match(.between, "2026-09-01", "2026-09-30", type: .datetime, .date(end.addingTimeInterval(1))))
+        let (first, last) = ("2026-09-01T00:00:00Z", "2026-09-30T00:00:00Z")
+        #expect(match(.between, first, last, in: .gmt, .date(start)))
+        #expect(match(.between, last, first, in: .gmt, .date(end)))
+        #expect(!match(.between, first, last, in: .gmt, .date(end.addingTimeInterval(1))))
+        #expect(match(.between, "2026-09-01", "2026-09-30", in: .gmt, .date(end.addingTimeInterval(86399))))
+        #expect(!match(.between, "2026-09-01", "2026-09-30", in: .gmt, .date(end.addingTimeInterval(86400))))
         #expect(!match(.between, "2026-09-01", "2026-09-30", type: .datetime, .none))
     }
 

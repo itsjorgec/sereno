@@ -10,6 +10,10 @@ once it has a first release.
 
 ### Changed — 2026-11-06
 
+- Date filters "before", "after" and "between" read a bare date as the user's local day ("before 6 Nov" is earlier
+  than 6 Nov local, "between 1 Nov and 6 Nov" includes all of 6 Nov), accept the header menu's typed day forms in
+  the Filter editor and read as days on their chips; a full timestamp is an instant, as before.
+- A header menu opened with the pointer gives the keyboard back to its section table when it closes (↑ ↓ at once).
 - Mockup 07 (Excel-style header menus) corrected and decision D-106 recorded: option B, the menu right-aligned to its
   header button, sort rows flush left.
 - Credentials is drawn by `SectionGrid`, the app's own section table (D-106), in the same look and with the same

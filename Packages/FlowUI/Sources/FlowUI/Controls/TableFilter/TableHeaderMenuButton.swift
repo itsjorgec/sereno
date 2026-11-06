@@ -134,19 +134,26 @@ extension View {
     }
 
     /// Gives the keyboard back to this table (`focus`) when a header menu opened with the pointer closes (D-106), so
-    /// ↑ ↓ work at once. Put it on the table's focusable view, inside `tableHeaderMenuHost`.
-    func tableHeaderMenuReturnsFocus(_ focus: FocusState<Bool>.Binding) -> some View {
-        modifier(TableHeaderMenuFocusReturn(focus: focus))
+    /// ↑ ↓ work at once. Put it on the table's focusable view, inside `tableHeaderMenuHost`. A disabled table (the
+    /// Devices table hidden under a device page) takes nothing back (`isEnabled`).
+    func tableHeaderMenuReturnsFocus(_ focus: FocusState<Bool>.Binding, isEnabled: Bool = true) -> some View {
+        modifier(TableHeaderMenuFocusReturn(focus: focus, isEnabled: isEnabled))
     }
 }
 
-private struct TableHeaderMenuFocusReturn: ViewModifier {
+struct TableHeaderMenuFocusReturn: ViewModifier {
     let focus: FocusState<Bool>.Binding
+    let isEnabled: Bool
     @Environment(\.tableHeaderMenuCenter) private var center
+
+    /// Whether a table answers `request` by taking the keyboard: a request for the table, while it is enabled.
+    static func takesFocus(_ request: TableHeaderMenuCenter.FocusRequest?, isEnabled: Bool) -> Bool {
+        isEnabled && request?.target == .table
+    }
 
     func body(content: Content) -> some View {
         content.onChange(of: center?.focusRequest) { _, request in
-            if request?.target == .table {
+            if Self.takesFocus(request, isEnabled: isEnabled) {
                 focus.wrappedValue = true
             }
         }
