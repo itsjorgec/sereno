@@ -107,7 +107,7 @@ extension DevicesModel {
             if recording?.enabled == true {
                 changes = try await access.lastChanges(id)
             } else if recording != nil {
-                logged = try LoggedCapabilities(deviceID: id, slugs: await access.loggedCapabilities(id))
+                logged = try await LoggedCapabilities(deviceID: id, slugs: access.loggedCapabilities(id))
             }
         } catch {
             failed = true
