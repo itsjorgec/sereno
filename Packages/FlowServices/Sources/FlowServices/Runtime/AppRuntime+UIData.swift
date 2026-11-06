@@ -1,6 +1,7 @@
 // AppRuntime+UIData — Settings, retention, Webhook reconfiguration and Flow list CRUD for FlowUI (slice 6, task
 // 6.6; DESIGN §10). The run and Test APIs are in AppRuntime+UI.swift.
 
+import DeviceKit
 import FlowEngine
 import FlowStore
 import Foundation
@@ -180,6 +181,54 @@ public extension AppRuntime {
     /// stored them; a stopped runtime ignores the call.
     func deviceLogSettingsChanged() async {
         await system?.recorder.reloadSettings()
+    }
+
+    /// What the recorder records right now (log on, capabilities left out); `nil` while stopped.
+    func deviceLogRecording() async -> DeviceLogRecording? {
+        await system?.recorder.recording()
+    }
+
+    /// Whether the device event log is on; `false` while stopped.
+    func isDeviceLogEnabled() async -> Bool {
+        await deviceLogRecording()?.enabled ?? false
+    }
+
+    /// Whether `capability` is left out of the device event log (on every device); `false` while stopped.
+    func isCapabilityExcluded(_ capability: Capability) async -> Bool {
+        await deviceLogRecording()?.isExcluded(capability) ?? false
+    }
+
+    /// "Leave out of the device event log" (D-85) and its undo: adds `capability` to, or removes it from,
+    /// `device_log.excluded_capabilities`, which applies to that capability on every device (ADR 0030 §4), and
+    /// makes the recorder apply it at once. Rows already logged stay until retention removes them.
+    /// - Throws: ``AppRuntimeError/notRunning`` while stopped; a store error if the setting cannot be written.
+    func setCapabilityExcluded(_ capability: Capability, excluded: Bool) async throws {
+        guard let system else { throw AppRuntimeError.notRunning }
+        try await system.database.setDeviceLogCapability(capability.stringValue, excluded: excluded)
+        await system.recorder.reloadSettings()
+    }
+
+    /// The newest logged change of each capability of `device` ("Changed … ago", D-85), or `nil` while the log
+    /// is off or the runtime is stopped, so the UI omits the line. Capabilities the log leaves out read
+    /// ``CapabilityLastChange/notRecorded``. One indexed read.
+    func lastChanges(for device: DeviceID) async throws -> DeviceLastChanges? {
+        try await lastChanges(for: [device])?[device]
+    }
+
+    /// ``lastChanges(for:)-(DeviceID)`` for several devices in one read (the inspector's "Any device" and
+    /// multi-device spread, D-90); every requested device has an entry. `nil` while the log is off or stopped.
+    func lastChanges(for devices: [DeviceID]) async throws -> [DeviceID: DeviceLastChanges]? {
+        guard let system else { return nil }
+        let recording = await system.recorder.recording()
+        guard recording.enabled else { return nil }
+        let rows = try await system.deviceLog.lastChanges(deviceIDs: devices.map(\.rawValue))
+        var result: [DeviceID: DeviceLastChanges] = [:]
+        for device in devices {
+            result[device] = DeviceLastChanges(
+                deviceID: device, changedAt: rows[device.rawValue] ?? [:], excluded: recording.excluded
+            )
+        }
+        return result
     }
 }
 

@@ -35,6 +35,8 @@ once it has a first release.
 - Docs: D-85 accepted (the device detail is a full page); decisions D-87 to D-96 recorded for device configuration
   inside a Flow (Device field and pickers, "Set to", "Fires when", canvas text, "Choose a device") and for live
   sliders; D-95 stays Proposed until ADR 0033.
+- Data layer for "Changed … ago" (D-85, D-90): the newest logged change per capability, per device or for several
+  devices in one indexed read (migration v008), and "Leave out of the device event log" through the runtime.
 
 ### Fixed — 2026-11-05
 
