@@ -67,7 +67,7 @@ struct ExclusionPickerTests {
         let bySlug = ExclusionPickerModel.sections(for: form, query: "e863f10a")
         #expect(bySlug.map(\.title) == ["Eve Room · Bedroom"])
 
-        let byShortType = ExclusionPickerModel.sections(for: form, query: "apple characteristic")
+        let byShortType = ExclusionPickerModel.sections(for: form, query: "characteristic 0000000d")
         #expect(byShortType.map(\.title) == ["Eve Energy · Living room"])
         #expect(byShortType[0].rows.map(\.slug) == [Self.apple0D])
 
@@ -86,7 +86,7 @@ struct ExclusionPickerTests {
         form.setExcluded(slug: Self.vendor, true)
         form.setExcluded(slug: Self.vendor, true)
         #expect(form.excluded == ["power_state", Self.vendor])
-        #expect(form.excludedChips.map(\.label) == ["Power state", "Vendor characteristic 1B1515F2"])
+        #expect(form.excludedChips.map(\.label) == ["Power state", "Characteristic 1B1515F2"])
         #expect(form.excludedChips[0].help == "power_state")
         #expect(form.excludedChips[1].help == "Eve Energy")
         #expect(!form.observedExtra.contains(Self.vendor))
@@ -111,18 +111,20 @@ struct ExclusionPickerTests {
         #expect(fromDevice.observed.isEmpty && fromDevice.observedDevices.isEmpty)
     }
 
-    @Test("labels: Apple's UUID family reads as a short type, anything else as a vendor id; nothing is invented")
-    func appleVersusVendorLabels() {
-        #expect(DeviceLogForm.label(Self.apple0D) == "Apple characteristic 0D")
-        #expect(DeviceLogForm.label(Self.apple10D) == "Apple characteristic 10D")
-        #expect(DeviceLogForm.label("custom(0000000d-0000-1000-8000-0026bb765291)") == "Apple characteristic 0D")
-        #expect(DeviceLogForm.label("custom(00000000-0000-1000-8000-0026BB765291)") == "Apple characteristic 00")
-        #expect(DeviceLogForm.label(Self.vendor) == "Vendor characteristic 1B1515F2")
-        #expect(
-            DeviceLogForm.label("custom(1234000D-0000-1000-8000-0026BB765291)") == "Vendor characteristic 1234000D",
-            "the Apple suffix with a non-0000 prefix is not Apple's short-type family"
-        )
-        #expect(DeviceLogForm.label("custom(1A2B)") == "Vendor characteristic 1A2B")
+    @Test("labels: an unnamed characteristic reads \"Characteristic\" plus the first 8 characters of its id (D-89)")
+    func unnamedCharacteristicLabels() {
+        let slugs = [
+            Self.apple0D, Self.apple10D, Self.vendor, "custom(0000000d-0000-1000-8000-0026bb765291)",
+            "custom(1234000D-0000-1000-8000-0026BB765291)", "custom(1A2B)",
+        ]
+        let labels = slugs.map { DeviceLogForm.label($0) }
+        #expect(labels == [
+            "Characteristic 0000000D", "Characteristic 0000010D", "Characteristic 1B1515F2",
+            "Characteristic 0000000D", "Characteristic 1234000D", "Characteristic 1A2B",
+        ])
+        for label in labels {
+            #expect(!label.contains("Vendor") && !label.contains("Apple characteristic"), "\(label)")
+        }
         #expect(DeviceLogForm.label("power_state") == "Power state")
         #expect(DeviceLogForm.label("power") == "power")
     }
@@ -136,23 +138,23 @@ struct ExclusionPickerTests {
             names: [Self.apple0D: " Elevation ", Self.vendor2: "Air Pressure", Self.logOnly: "", "power_state": "X"]
         )
         #expect(form.label(Self.apple0D) == "Elevation")
-        #expect(form.detail(Self.apple0D) == "Apple characteristic 0D")
-        #expect(form.label(Self.logOnly) == "Vendor characteristic ABCDEF01", "an empty name is no name")
+        #expect(form.detail(Self.apple0D) == "Characteristic 0000000D")
+        #expect(form.label(Self.logOnly) == "Characteristic ABCDEF01", "an empty name is no name")
         #expect(form.detail(Self.logOnly) == nil)
         #expect(form.label("power_state") == "Power state", "standard capabilities keep their own names")
         #expect(DeviceLogForm.label(Self.apple0D, names: form.capabilityNames) == "Elevation")
 
         let sections = ExclusionPickerModel.sections(for: form)
         #expect(sections[1].rows.map(\.label) == ["Air Pressure", "Elevation"], "sorted by the label people read")
-        #expect(sections[1].rows.map(\.detail) == ["Vendor characteristic E863F10A", "Apple characteristic 0D"])
+        #expect(sections[1].rows.map(\.detail) == ["Characteristic E863F10A", "Characteristic 0000000D"])
         #expect(sections.last?.rows.first?.detail == nil)
         #expect(ExclusionPickerModel.sections(for: form, query: "elev").flatMap(\.rows).map(\.slug) == [Self.apple0D])
-        #expect(ExclusionPickerModel.sections(for: form, query: "characteristic 0D").flatMap(\.rows).map(\.slug)
+        #expect(ExclusionPickerModel.sections(for: form, query: "characteristic 0000000D").flatMap(\.rows).map(\.slug)
             == [Self.apple0D])
 
         let chip = form.excludedChips[0]
         #expect(chip.label == "Elevation")
-        #expect(chip.help == "Apple characteristic 0D · Eve Weather")
+        #expect(chip.help == "Characteristic 0000000D · Eve Weather")
         #expect(form.excludedChips[1] == ExclusionChip(slug: "power_state", label: "Power state", help: "power_state"))
     }
 
@@ -254,6 +256,6 @@ struct ExclusionPickerLoadTests {
         let row = try #require(ExclusionPickerModel.sections(for: model.deviceLog).last?.rows.first)
         #expect(row.slug == slug)
         #expect(row.label == "Elevation")
-        #expect(row.detail == "Apple characteristic 0D")
+        #expect(row.detail == "Characteristic 0000000D")
     }
 }

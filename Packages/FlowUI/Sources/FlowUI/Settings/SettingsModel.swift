@@ -227,7 +227,7 @@ final class SettingsModel {
         let bytes = await (try? database.deviceLogMaxBytes()) ?? SettingsDefault.deviceLogMaxBytes
         let excluded = await (try? database.deviceLogExcludedCapabilities()) ?? []
         var form = DeviceLogForm(enabled: enabled, days: days, maxBytes: bytes, excluded: excluded)
-        // Non-standard capabilities on current devices (per device, D-71) and in the log's state rows (D-62),
+        // Other (non-standard) capabilities on current devices (per device, D-71) and in the log's state rows (D-62),
         // named by HomeKit where the accessory names them: live devices first, then the cache (removed devices).
         let live = await runtime.deviceHub?.devices() ?? []
         let devices = live.map { device in
@@ -467,9 +467,6 @@ struct DeviceLogForm: Sendable, Hashable {
         observed.filter { !excluded.contains($0) }
     }
 
-    /// Apple's HomeKit characteristic UUID family: `0000XXXX-0000-1000-8000-0026BB765291`.
-    static let appleCharacteristicSuffix = "-0000-1000-8000-0026BB765291"
-
     /// A capability's label: HomeKit's own name for a non-standard characteristic when `names` has one (D-71),
     /// else ``typeLabel(_:)``. Names are never invented.
     static func label(_ slug: String, names: [String: String] = [:]) -> String {
@@ -481,7 +478,7 @@ struct DeviceLogForm: Sendable, Hashable {
         Self.label(slug, names: capabilityNames)
     }
 
-    /// The short type shown beside a HomeKit name ("Apple characteristic 0D"); `nil` when the label already is it.
+    /// The short type shown beside a HomeKit name ("Characteristic 0000000D"); `nil` when the label already is it.
     func detail(_ slug: String) -> String? {
         Self.homeKitName(slug, names: capabilityNames) == nil ? nil : Self.typeLabel(slug)
     }
@@ -493,19 +490,12 @@ struct DeviceLogForm: Sendable, Hashable {
         return label == capability.displayName ? nil : label
     }
 
-    /// A capability's display name by type; a non-standard characteristic reads "Apple characteristic 0D" for
-    /// Apple's UUID family and "Vendor characteristic 1B1515F2" otherwise (D-71).
+    /// A capability's display name by type; an Other characteristic HomeKit gives no name reads
+    /// "Characteristic 1B1515F2", the first 8 characters of its id (D-89).
     static func typeLabel(_ slug: String) -> String {
         guard let capability = Capability(string: slug) else { return slug }
         guard case let .custom(id) = capability else { return capability.displayName }
-        let upper = id.uppercased()
-        let head = String(upper.prefix { $0 != "-" })
-        if upper.hasSuffix(appleCharacteristicSuffix), head.count == 8, head.hasPrefix("0000") {
-            let trimmed = String(head.drop { $0 == "0" })
-            let short = String(repeating: "0", count: max(0, 2 - trimmed.count)) + trimmed
-            return "Apple characteristic \(short)"
-        }
-        return "Vendor characteristic \(String(upper.prefix(8)))"
+        return "Characteristic \(String(id.uppercased().prefix(8)))"
     }
 
     /// The row's chips, in exclusion order.
