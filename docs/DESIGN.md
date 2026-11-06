@@ -134,7 +134,7 @@ becomes a static highlight.
 | `textOnAccent` | #FFFFFF | #FFFFFF | |
 | `accent` | #007AFF | #0A84FF | follows system accent in the app |
 | `accentSoft` | accent 12% | accent 20% | selection fills, pill backgrounds |
-| `danger` | #FF3B30 | #FF453A | errors, error port |
+| `danger` | #FF3B30 | #FF453A | errors, error port, the confirming button of a delete or discard (D-105) |
 | `dangerSoft` | danger 12% | danger 20% | error panels |
 | `warning` | #FF9500 | #FF9F0A | unresolved references |
 | `warningSoft` | warning 14% | warning 22% | unresolved pill fill, validation banner |
@@ -159,7 +159,9 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
 ### 2.5 Shared controls
 
 - **Buttons:** primary = `accent` fill, `textOnAccent`; secondary = `surfaceRaised` with a `border` hairline;
-  text button = accent text, no border, `surfaceHover` on hover (used for in-panel actions such as Copy JSON,
+  danger (D-105, `DangerButtonStyle`) = `danger` fill, `textOnAccent`, for the confirming button of a confirmation
+  that deletes or discards something that cannot be undone (system dialogs use the destructive role); Cancel stays
+  secondary; text button = accent text, no border, `surfaceHover` on hover (used for in-panel actions such as Copy JSON,
   Raw JSON, + Add key); icon button = 22–28 pt square, borderless. All 28 pt tall in toolbars and footers,
   22 pt inside dense panels. Never the platform's default push-button chrome.
 - **Segmented controls** (Tree/Raw, Succeed/Fail, theme): hairline-bordered group, selected segment `accentSoft`

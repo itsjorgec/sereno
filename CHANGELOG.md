@@ -10,6 +10,8 @@ once it has a first release.
 
 ### Changed — 2026-11-06
 
+- The confirming button of every delete confirmation is red (D-105): Data (table, rows) and Dashboards (dashboard)
+  sheets join Credentials; `DangerButtonStyle` moves to `Controls/Buttons.swift`.
 - Every section table filters like an open Data table (D-103): Devices, Credentials, the Data overview and the
   Dashboards list have a Filter button, conditions by column type and removable "Where" chips, ANDed with the search.
 

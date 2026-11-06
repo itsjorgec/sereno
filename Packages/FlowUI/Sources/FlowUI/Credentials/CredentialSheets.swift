@@ -346,27 +346,6 @@ struct DeleteCredentialSheet: View {
     }
 }
 
-/// `danger` fill, `textOnAccent` label.
-struct DangerButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(DesignTokens.Typography.ui(
-                DesignTokens.Typography.fsMD,
-                weight: DesignTokens.Typography.weightMedium
-            ))
-            .foregroundStyle(DesignTokens.Colors.textOnAccent)
-            .padding(.horizontal, DesignTokens.Spacing.sp3)
-            .frame(minHeight: DesignTokens.Metrics.rowHeight)
-            .background(
-                DesignTokens.Colors.danger,
-                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-            )
-            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.45)
-    }
-}
-
 /// "<flow> › <action>" rows; each opens the Flow.
 struct CredentialUseList: View {
     let uses: [CredentialUse]
