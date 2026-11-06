@@ -12,7 +12,6 @@ import DeviceKit
 import FlowEngine
 import FlowFormat
 import Foundation
-import Synchronization
 
 /// Per-type one-line summaries of an action's config (DESIGN §3: "derived from config per type; not
 /// user-editable"). Missing fields are skipped rather than printed as "undefined", and a config that yields
@@ -80,10 +79,10 @@ public enum CanvasSubtitles {
     public static let missingDevice = "Missing device"
 
     /// The subtitle line's size (DESIGN §2.1 `size.xs`, §3): 11 pt text in the 218 pt between the icon tile's
-    /// gap and the right padding of a 280 pt node (`NodeLayer.subtitleFrame` without a run duration).
+    /// gap and the right padding of a 280 pt node (`NodeLayer.subtitleFrame` without a run duration). While a
+    /// run shows a duration the scene narrows the measure by `CanvasGeometry.durationReserve` (146 pt).
     public static let fontSize: CGFloat = 11
-    public static let lineWidth: CGFloat = CanvasGeometry.nodeWidth - 12
-        - (CanvasGeometry.nodeStripeWidth + 12 + CanvasGeometry.iconTileSize + 8)
+    public static let lineWidth: CGFloat = CanvasGeometry.subtitleWidth(withDuration: false)
     /// The device name never shortens below this many characters, the ellipsis included: the mockup's
     /// `min-width: 3ch` (`mockups/06-flow-device-config.html`, canvas), so the capability and value stay whole.
     static let minimumNameLength = 3
@@ -453,13 +452,25 @@ public struct CanvasSubtitle: Sendable, Hashable {
 /// Measures node subtitle text (D-93). `.subtitle` measures the system font at ``CanvasSubtitles/fontSize``
 /// with Core Text, the font `NodeLayer` draws with, and caches each string's width, so a scene rebuild measures
 /// only text it has not seen; nothing is measured per frame. Tests inject their own widths.
-public struct CanvasTextMeasure: Sendable {
+///
+/// Not `Sendable`, and there is no lock (canvas `CLAUDE.md`, ADR 0017): the cache belongs to whoever holds the
+/// measure. `CanvasController` (main actor) keeps one for its lifetime and passes it to every `CanvasScene` it
+/// builds; each read of `.subtitle` is a new measure with a cache of its own.
+public struct CanvasTextMeasure {
     public var availableWidth: CGFloat
-    private let measure: @Sendable (String) -> CGFloat
+    private let measure: (String) -> CGFloat
+    private let cache: SubtitleWidthCache?
 
-    public init(availableWidth: CGFloat, width: @escaping @Sendable (String) -> CGFloat) {
+    public init(availableWidth: CGFloat, width: @escaping (String) -> CGFloat) {
         self.availableWidth = availableWidth
         measure = width
+        cache = nil
+    }
+
+    init(availableWidth: CGFloat, cache: SubtitleWidthCache) {
+        self.availableWidth = availableWidth
+        measure = { cache.width(of: $0) }
+        self.cache = cache
     }
 
     public func width(_ text: String) -> CGFloat {
@@ -470,43 +481,52 @@ public struct CanvasTextMeasure: Sendable {
         measure(text) <= availableWidth
     }
 
-    /// The subtitle font at the node's subtitle width.
-    public static let subtitle = CanvasTextMeasure(availableWidth: CanvasSubtitles.lineWidth) {
-        SubtitleWidths.width(of: $0)
+    /// The same measure for a line `amount` narrower (the run-duration label, `CanvasGeometry.durationReserve`);
+    /// it shares the cache.
+    public func narrowed(by amount: CGFloat) -> CanvasTextMeasure {
+        var copy = self
+        copy.availableWidth -= amount
+        return copy
+    }
+
+    /// The subtitle font at the node's subtitle width, with a new, empty cache.
+    public static var subtitle: CanvasTextMeasure {
+        CanvasTextMeasure(availableWidth: CanvasSubtitles.lineWidth, cache: SubtitleWidthCache())
+    }
+
+    /// Strings measured so far (0 for an injected measure).
+    var cachedCount: Int {
+        cache?.count ?? 0
     }
 }
 
-/// The width cache behind `CanvasTextMeasure.subtitle`: one Core Text line per distinct string, bounded.
-enum SubtitleWidths {
-    private struct State {
-        var font = CTFontCreateUIFontForLanguage(.system, CanvasSubtitles.fontSize, nil)
-        var widths: [String: CGFloat] = [:]
-    }
-
+/// The width cache behind `CanvasTextMeasure.subtitle`: one Core Text line per distinct string, bounded. Owned by
+/// one measure and used only from its holder's isolation, so it needs no lock.
+final class SubtitleWidthCache {
     /// Past this many strings the cache starts over (a Flow has a few hundred subtitles at most).
     static let capacity = 4096
-    private static let state = Mutex(State())
 
-    static func width(of text: String) -> CGFloat {
-        state.withLock { state in
-            if let cached = state.widths[text] {
-                return cached
-            }
-            guard let font = state.font else { return 0 }
-            let attributed = NSAttributedString(
-                string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]
-            )
-            let line = CTLineCreateWithAttributedString(attributed)
-            let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up)
-            if state.widths.count >= capacity {
-                state.widths.removeAll(keepingCapacity: true)
-            }
-            state.widths[text] = width
-            return width
-        }
+    private let font = CTFontCreateUIFontForLanguage(.system, CanvasSubtitles.fontSize, nil)
+    private var widths: [String: CGFloat] = [:]
+
+    var count: Int {
+        widths.count
     }
 
-    static var count: Int {
-        state.withLock { $0.widths.count }
+    func width(of text: String) -> CGFloat {
+        if let cached = widths[text] {
+            return cached
+        }
+        guard let font else { return 0 }
+        let attributed = NSAttributedString(
+            string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font]
+        )
+        let line = CTLineCreateWithAttributedString(attributed)
+        let width = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)).rounded(.up)
+        if widths.count >= Self.capacity {
+            widths.removeAll(keepingCapacity: true)
+        }
+        widths[text] = width
+        return width
     }
 }

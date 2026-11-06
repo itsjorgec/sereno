@@ -161,7 +161,8 @@ public struct CanvasScene: Sendable, Hashable {
     ///
     /// `devices` gives device nodes their names (D-93); a node's text depends only on names, rooms and types,
     /// never on live values, so a state change in the Home does not rebuild the scene. `measure` fits each
-    /// subtitle to the node (cached per string, D-93).
+    /// subtitle to the node, narrower beside a run's duration label (cached per string, D-93); pass the same
+    /// measure to every build so its cache is reused (`CanvasController` does).
     public init(
         flow: Flow,
         overlay: CanvasRunOverlay? = nil,
@@ -181,7 +182,10 @@ public struct CanvasScene: Sendable, Hashable {
             if action.type.hasErrorPort, errorPortUsers.contains(action.slug) {
                 ports.append(.error)
             }
-            let subtitle = CanvasSubtitles.subtitle(for: action, devices: devices, measure: measure)
+            // A run's duration label shares the subtitle line (`NodeLayer.subtitleFrame`), so the line is fitted
+            // to what is left beside it (D-93: the value stays whole, the name shortens, the tooltip has it all).
+            let fit = run.durationText == nil ? measure : measure.narrowed(by: CanvasGeometry.durationReserve)
+            let subtitle = CanvasSubtitles.subtitle(for: action, devices: devices, measure: fit)
             var node = CanvasNode(
                 slug: action.slug,
                 name: action.name,

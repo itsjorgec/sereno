@@ -94,6 +94,9 @@ once it has a first release.
 - SQL suggestions open below the caret line instead of covering it.
 - The Data table view grid is pinned top-leading with the second column in full, and the "Table" segment in the
   Visualization control is no longer truncated.
+- While a run is shown on the canvas, a device node's line is fitted beside the duration label: the device name
+  shortens, the capability and value stay whole, and hover shows the full line (D-93). The canvas's subtitle width
+  cache is main-actor state with no lock.
 
 ### Changed — 2026-11-04
 
