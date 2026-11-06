@@ -314,6 +314,25 @@ public extension DesignTokens {
             /// `navArrowSpacing` — the gap between Back and Forward; they read as one pair.
             public static let spacing: CGFloat = 2
         }
+
+        /// The look of the system `Table` (the Devices table) that the Data grid and the dashboard table panel draw
+        /// by hand (D-102). Measured from the Devices table as Catalyst draws it (UI pass 2026-11-06).
+        public enum TableLook {
+            /// From the bar above the table to the first row; the header has no fill and no rule under it.
+            public static let headerHeight: CGFloat = 40
+            /// One row, compact density; the Comfortable density adds `Spacing.sp2`.
+            public static let rowHeight: CGFloat = 28
+            /// From the table's leading edge to the first column's text.
+            public static let leadingInset: CGFloat = 34
+            /// From the table's leading edge to where a row separator starts (under the first column's text).
+            public static let separatorInset: CGFloat = 34
+            /// From the table's edge to a row's edge: where the selection highlight starts.
+            public static let rowInset: CGFloat = 16
+            /// A header title sits this much further in than the column's cell text.
+            public static let headerTitleOffset: CGFloat = 4
+            /// The sort chevron after the sorted column's title.
+            public static let chevronSize: CGFloat = 9
+        }
     }
 }
 

@@ -8,6 +8,12 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-11-06
+
+- The Data grid and the dashboard table panel look like the Devices table (D-102): accent header titles with a
+  chevron on the sorted column, 28 pt rows of body text, light inset separators, no column lines; a header click now
+  sorts query results and table panels too (in memory, NULL last).
+
 ### Added — slice 8 follow-ups (2026-11-04)
 
 - Add table from a CSV file (D-74, 8.22): RFC 4180 decode, column types inferred (number, boolean, date, text;

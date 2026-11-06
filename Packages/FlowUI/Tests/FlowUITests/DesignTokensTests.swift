@@ -185,6 +185,19 @@ struct DesignTokensTests {
         }
     }
 
+    /// The system table look the Data grid draws by hand (D-102), measured from the Devices table.
+    @Test func tableLookMatchesTheSystemTable() {
+        typealias Look = DesignTokens.Metrics.TableLook
+        #expect(Look.headerHeight == 40)
+        #expect(Look.rowHeight == DesignTokens.Metrics.rowHeight)
+        #expect(Look.leadingInset == 34)
+        #expect(Look.separatorInset == Look.leadingInset)
+        #expect(Look.rowInset == DesignTokens.Spacing.sp4)
+        #expect(Look.rowInset < Look.leadingInset)
+        #expect(Look.headerTitleOffset == DesignTokens.Spacing.sp1)
+        #expect(Look.chevronSize == 9)
+    }
+
     @Test func categoryFallsBackForUnknownNames() {
         #expect(DesignTokens.Colors.category("nonsense") == DesignTokens.Colors.textTertiary)
     }
