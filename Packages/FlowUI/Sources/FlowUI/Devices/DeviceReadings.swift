@@ -1,8 +1,10 @@
 // DeviceReadings — the pure side of the Devices table's Controls and Readings cells (D-80, D-81, D-83). Every
 // capability is a reading: its name and its value as `CapabilityValueFormatter` writes it. Controls holds the
-// writable capabilities of D-31, Readings the rest in `Capability.standard` order with Battery last, then the other
-// characteristics HomeKit names ("Name value"); unnamed ones are only counted ("+2 other"). `ReadingFitPlan` is
-// D-81's "whole readings, then +N". No SwiftUI, so it is tested directly.
+// writable capabilities of D-109, Readings the rest in `Capability.standard` order with Battery last and Low battery
+// beside it (ADR 0034 §3), then the other characteristics HomeKit names ("Name value"); unnamed ones are only counted
+// ("+2 other"). A writable capability this device's HomeKit implementation marks read-only stays in Controls and
+// reads "Read only" (D-113). `ReadingFitPlan` is D-81's "whole readings, then +N". No SwiftUI, so it is tested
+// directly.
 
 import DeviceKit
 import FlowEngine
@@ -18,6 +20,9 @@ struct DeviceReading: Identifiable, Hashable, Sendable {
     let text: String
     /// The raw value, `nil` when the device has not reported one.
     let value: JSONValue?
+    /// Whether a Flow can set it on this device: writable (D-109) and not marked read-only by the device's HomeKit
+    /// implementation (``Device/canWrite(_:)``, D-113).
+    var canWrite = false
 
     var id: String {
         capability.stringValue
@@ -38,7 +43,7 @@ struct DeviceReading: Identifiable, Hashable, Sendable {
         if isOther {
             return "\(name) · \(text) · Not a standard capability, shown as HomeKit sends it"
         }
-        return "\(name) · \(text) · " + (capability.isWritable ? "A Flow can set it" : "Read only")
+        return "\(name) · \(text) · " + (canWrite ? "A Flow can set it" : "Read only")
     }
 }
 
@@ -60,7 +65,7 @@ struct DeviceReadingCell: Hashable, Sendable {
 }
 
 enum DeviceReadings {
-    /// The Controls cell: the device's writable capabilities (D-31) in `Capability.standard` order; the capability a
+    /// The Controls cell: the device's writable capabilities (D-109) in `Capability.standard` order; the capability a
     /// Capability filter names leads (D-104, `lead(for:in:)`).
     static func controls(of device: Device, lead: Capability? = nil) -> DeviceReadingCell {
         let readings = standard(of: device).filter(\.isWritable).map { reading($0, on: device) }
@@ -68,11 +73,11 @@ enum DeviceReadings {
     }
 
     /// The Readings cell: the device's other standard capabilities in `Capability.standard` order with Battery
-    /// last, then the characteristics HomeKit names, then the unnamed ones as a count. The capability a Capability
-    /// filter names leads (D-104).
+    /// last and Low battery beside it (ADR 0034 §3), then the characteristics HomeKit names, then the unnamed ones
+    /// as a count. The capability a Capability filter names leads (D-104).
     static func readings(of device: Device, lead: Capability? = nil) -> DeviceReadingCell {
         let standard = standard(of: device).filter { !$0.isWritable }
-        let ordered = standard.filter { $0 != .battery } + standard.filter { $0 == .battery }
+        let ordered = standard.filter { !batteryLast.contains($0) } + batteryLast.filter(standard.contains)
         var readings = ordered.map { reading($0, on: device) }
         var unnamed: [String] = []
         for capability in device.capabilities where capability.isVendor {
@@ -97,9 +102,13 @@ enum DeviceReadings {
             capability: capability,
             name: DeviceLabels.name(of: capability, on: device),
             text: value.map { DeviceValueFormatter.format($0, for: capability) } ?? DeviceValueFormatter.placeholder,
-            value: value
+            value: value,
+            canWrite: device.canWrite(capability)
         )
     }
+
+    /// The readings that close the Readings cell, in this order (ADR 0034 §3).
+    static let batteryLast: [Capability] = [.battery, .lowBattery]
 
     /// Whether HomeKit gave `capability` a name of its own on `device` (D-71).
     static func isNamed(_ capability: Capability, on device: Device) -> Bool {
