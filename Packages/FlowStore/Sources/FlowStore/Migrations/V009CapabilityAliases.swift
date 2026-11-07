@@ -51,6 +51,11 @@ public enum LegacyCapabilityRewrite {
         public var snapshots = 0
         public var logRows = 0
         public var exclusions = 0
+        /// Action configs and Flow snapshots left as they are because their stored text does not decode as a
+        /// `JSONValue` (JSON that `json_valid` accepts and the decoder rejects, such as nesting past
+        /// `JSONValue.maxDecodingDepth`): a corrupt row is skipped, never allowed to stop the database from opening.
+        /// A count only, for a log line; not part of `total`.
+        public var skipped = 0
 
         public init() {}
 
@@ -137,8 +142,8 @@ public enum LegacyCapabilityRewrite {
         }
         let rewriter = ConfigRewriter(types: types, scope: scope?.id)
         var result = Result()
-        result.actions = try rewriteActions(db, rewriter)
-        result.snapshots = try rewriteSnapshots(db, rewriter)
+        result.actions = try rewriteActions(db, rewriter, skipped: &result.skipped)
+        result.snapshots = try rewriteSnapshots(db, rewriter, skipped: &result.skipped)
         result.logRows = try rewriteLog(db, types: types, scope: scope?.id)
         result.exclusions = try rewriteExclusions(db)
         return result
@@ -146,24 +151,41 @@ public enum LegacyCapabilityRewrite {
 
     private static let deviceActionTypes = ["device_event", "device_action"]
 
-    private static func rewriteActions(_ db: Database, _ rewriter: ConfigRewriter) throws -> Int {
+    /// A stored JSON column decoded without GRDB's `row[column] as JSONValue?`, which raises a fatal error for a
+    /// non-NULL value that does not decode: `nil`, and one more `skipped`, for anything that is not decodable text.
+    private static func decodedJSON(_ row: Row, _ column: String, skipped: inout Int) -> JSONValue? {
+        guard let text = String.fromDatabaseValue(row[column] as DatabaseValue),
+              let value = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        else {
+            skipped += 1
+            return nil
+        }
+        return value
+    }
+
+    private static func rewriteActions(_ db: Database, _ rewriter: ConfigRewriter, skipped: inout Int) throws -> Int {
         let rows = try Row.fetchAll(db, sql: """
         SELECT id, config FROM actions WHERE type IN ('device_event', 'device_action') AND config LIKE '%custom(%'
         """)
         var count = 0
         for row in rows {
-            guard let config = row["config"] as JSONValue?, let rewritten = rewriter.rewrite(config) else { continue }
+            guard let config = decodedJSON(row, "config", skipped: &skipped),
+                  let rewritten = rewriter.rewrite(config) else { continue }
             try db.execute(sql: "UPDATE actions SET config = ? WHERE id = ?", arguments: [rewritten, row["id"]])
             count += 1
         }
         return count
     }
 
-    private static func rewriteSnapshots(_ db: Database, _ rewriter: ConfigRewriter) throws -> Int {
+    private static func rewriteSnapshots(
+        _ db: Database,
+        _ rewriter: ConfigRewriter,
+        skipped: inout Int
+    ) throws -> Int {
         let rows = try Row.fetchAll(db, sql: "SELECT id, snapshot FROM flow_versions WHERE snapshot LIKE '%custom(%'")
         var count = 0
         for row in rows {
-            guard case var .object(flow)? = row["snapshot"] as JSONValue?,
+            guard case var .object(flow)? = decodedJSON(row, "snapshot", skipped: &skipped),
                   case var .array(actions)? = flow["actions"] else { continue }
             var changed = false
             for index in actions.indices {

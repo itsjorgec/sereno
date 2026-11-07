@@ -373,6 +373,49 @@ struct LegacyCapabilityMigrationTests {
         #expect(heater.total == 2)
     }
 
+    @Test("a config or snapshot that is valid JSON but not a JSONValue is skipped and counted, not fatal")
+    func undecodableRowsAreSkipped() throws {
+        let queue = try Self.v8Database()
+        // json_valid accepts this; JSONValue's decoder refuses nesting past maxDecodingDepth.
+        let depth = JSONValue.maxDecodingDepth + 2
+        let deep = String(repeating: "[", count: depth) + "\"\(Self.speed)\"" + String(repeating: "]", count: depth)
+        let odd = "{\"capability\": \"\(Self.speed)\", \"device_id\": \"\(Self.fan)\", \"x\": \(deep)}"
+        let valid = try queue.read { db in try Bool.fetchOne(db, sql: "SELECT json_valid(?)", arguments: [odd]) }
+        #expect(valid == true)
+        try queue.write { db in
+            try db.execute(
+                sql: """
+                INSERT INTO actions (id, flow_id, slug, type, name, config)
+                VALUES ('odd', 'flow-1', 'odd', 'device_event', 'odd', ?)
+                """,
+                arguments: [odd]
+            )
+            try db.execute(
+                sql: """
+                INSERT INTO flow_versions (flow_id, version, snapshot, saved_at)
+                VALUES ('flow-1', 2, ?, '2026-11-01T09:00:00.000Z')
+                """,
+                arguments: ["{\"actions\": [{\"type\": \"device_event\", \"config\": \(odd)}]}"]
+            )
+        }
+        try SchemaMigrator.migrator.migrate(queue)
+        // The pass went on past the odd rows: the fan's step was still rewritten, the odd row left as written.
+        let (speed, stored) = try queue.read { db in
+            try (
+                String.fetchOne(
+                    db,
+                    sql: "SELECT json_extract(config, '$.capability') FROM actions WHERE id = 'speed_changed'"
+                ),
+                String.fetchOne(db, sql: "SELECT config FROM actions WHERE id = 'odd'")
+            )
+        }
+        #expect(speed == "fan_speed")
+        #expect(stored == odd)
+        let again = try queue.write { db in try LegacyCapabilityRewrite.apply(db: db) }
+        #expect(again.skipped == 2)
+        #expect(again.total == 0)
+    }
+
     @Test("running the rewrite again is a no-op")
     func idempotent() throws {
         let queue = try Self.v8Database()
