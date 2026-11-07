@@ -173,6 +173,13 @@ struct LegacyCapabilityMigrationTests {
     static let fan = "homekit:FAN:SVC"
     static let heater = "homekit:HC:SVC"
     static let lamp = "homekit:LAMP:SVC"
+    static let targetPosition = custom("7C") // Target Position → position on coverings only
+    static let currentPosition = custom("6D") // Current Position → percent_open on coverings only
+    static let cover = "homekit:COVER:SVC" // cached window_covering
+    static let valve1 = "homekit:VALVE1:SVC" // cached valve
+    static let valve2 = "homekit:VALVE2:SVC" // cached valve
+    static let mystery = "homekit:UNK:SVC" // cached unknown
+    static let tv = "homekit:TV:SVC" // a TV with Active, cached unknown
 
     struct Step {
         let slug: String
@@ -187,11 +194,43 @@ struct LegacyCapabilityMigrationTests {
         return .object(config)
     }
 
+    /// The v008 database's Device Event / Device Action steps (and one Transform).
+    static let v8Actions: [Step] = [
+        Step(slug: "speed_changed", type: "device_event", config: config(.string(fan), speed)),
+        Step(slug: "set_speed", type: "device_action", config: config(.string(fan), speed)),
+        Step(slug: "hold", type: "device_event", config: config(.string(fan), hold)),
+        Step(slug: "heater_power", type: "device_event", config: config(.string(heater), active)),
+        Step(
+            slug: "lamp_and_heater",
+            type: "device_action",
+            config: config([.string(lamp), .string(heater)], active, mode: "get")
+        ),
+        Step(slug: "any_speed", type: "device_event", config: config("any", speed)),
+        Step(slug: "any_active", type: "device_event", config: config("any", active)),
+        Step(slug: "not_a_device_step", type: "transform", config: ["capability": .string(speed)]),
+        Step(slug: "cover_position", type: "device_action", config: config(.string(cover), targetPosition)),
+        Step(
+            slug: "valves_power",
+            type: "device_action",
+            config: config([.string(valve1), .string(valve2)], active)
+        ),
+        Step(
+            slug: "valve_and_unknown",
+            type: "device_action",
+            config: config([.string(valve1), .string(mystery)], active)
+        ),
+        Step(slug: "tv_power", type: "device_event", config: config(.string(tv), active)),
+    ]
+
     /// The invented Flows, log rows and exclusions a v008 build could have written.
     static func v8Database() throws -> DatabaseQueue {
         let queue = try SchemaFixtureTests.database(upTo: "v008_device_log_last_change")
         try queue.write { db in
-            for (id, type) in [(fan, "fan"), (heater, "unknown"), (lamp, "light")] {
+            let cached = [
+                (fan, "fan"), (heater, "unknown"), (lamp, "light"), (cover, "window_covering"), (valve1, "valve"),
+                (valve2, "valve"), (mystery, "unknown"), (tv, "unknown"),
+            ]
+            for (id, type) in cached {
                 try db.execute(
                     sql: "INSERT INTO devices_cache (id, backend, name, type) VALUES (?, 'homekit', 'Invented', ?)",
                     arguments: [id, type]
@@ -201,21 +240,7 @@ struct LegacyCapabilityMigrationTests {
             INSERT INTO flows (id, slug, name, created_at, updated_at)
             VALUES ('flow-1', 'fans', 'Fans', '2026-11-01T08:00:00.000Z', '2026-11-01T08:00:00.000Z')
             """)
-            let actions: [Step] = [
-                Step(slug: "speed_changed", type: "device_event", config: config(.string(fan), speed)),
-                Step(slug: "set_speed", type: "device_action", config: config(.string(fan), speed)),
-                Step(slug: "hold", type: "device_event", config: config(.string(fan), hold)),
-                Step(slug: "heater_power", type: "device_event", config: config(.string(heater), active)),
-                Step(
-                    slug: "lamp_and_heater",
-                    type: "device_action",
-                    config: config([.string(lamp), .string(heater)], active, mode: "get")
-                ),
-                Step(slug: "any_speed", type: "device_event", config: config("any", speed)),
-                Step(slug: "any_active", type: "device_event", config: config("any", active)),
-                Step(slug: "not_a_device_step", type: "transform", config: ["capability": .string(speed)]),
-            ]
-            for step in actions {
+            for step in v8Actions {
                 try db.execute(
                     sql: "INSERT INTO actions (id, flow_id, slug, type, name, config) VALUES (?, 'flow-1', ?, ?, ?, ?)",
                     arguments: [step.slug, step.slug, step.type, step.slug, step.config]
@@ -240,13 +265,14 @@ struct LegacyCapabilityMigrationTests {
                     lamp,
                     "on_off"
                 ),
+                (cover, targetPosition), (cover, currentPosition), (valve1, active), (valve2, active), (tv, active),
             ]
             for (index, (device, capability)) in log.enumerated() {
                 try db.execute(
                     sql: """
                     INSERT INTO device_state_log (device_id, capability, value, observed_at) VALUES (?, ?, '1', ?)
                     """,
-                    arguments: [device, capability, "2026-11-01T08:00:0\(index).000Z"]
+                    arguments: [device, capability, "2026-11-01T08:00:\(String(format: "%02d", index)).000Z"]
                 )
             }
             try Setting(
@@ -300,11 +326,19 @@ struct LegacyCapabilityMigrationTests {
             "any_speed": "fan_speed",
             "any_active": Self.active,
             "not_a_device_step": Self.speed,
+            // Type-restricted aliases on allowed cached types (review finding 3): rewritten.
+            "cover_position": "position",
+            "valves_power": "on_off",
+            // A list with one device of another (or unknown) type, and a single unknown device: left alone.
+            "valve_and_unknown": Self.active,
+            "tv_power": Self.active,
         ])
         #expect(try Self.snapshotCapabilities(queue) == ["fan_speed", Self.speed])
         #expect(try Self.log(queue) == [
             "\(Self.fan) fan_speed", "\(Self.fan) fan_speed", "\(Self.fan) \(Self.hold)",
             "\(Self.heater) \(Self.active)", "homekit:GONE:SVC fan_speed", "\(Self.lamp) on_off",
+            "\(Self.cover) position", "\(Self.cover) percent_open", "\(Self.valve1) on_off", "\(Self.valve2) on_off",
+            "\(Self.tv) \(Self.active)",
         ])
         #expect(try Self.exclusions(queue) == ["fan_speed", Self.hold, Self.active])
     }
@@ -337,6 +371,49 @@ struct LegacyCapabilityMigrationTests {
         #expect(other.total == 0)
         let heater = try await database.rewriteLegacyCapabilities(deviceID: Self.heater, type: "heater_cooler")
         #expect(heater.total == 2)
+    }
+
+    @Test("a config or snapshot that is valid JSON but not a JSONValue is skipped and counted, not fatal")
+    func undecodableRowsAreSkipped() throws {
+        let queue = try Self.v8Database()
+        // json_valid accepts this; JSONValue's decoder refuses nesting past maxDecodingDepth.
+        let depth = JSONValue.maxDecodingDepth + 2
+        let deep = String(repeating: "[", count: depth) + "\"\(Self.speed)\"" + String(repeating: "]", count: depth)
+        let odd = "{\"capability\": \"\(Self.speed)\", \"device_id\": \"\(Self.fan)\", \"x\": \(deep)}"
+        let valid = try queue.read { db in try Bool.fetchOne(db, sql: "SELECT json_valid(?)", arguments: [odd]) }
+        #expect(valid == true)
+        try queue.write { db in
+            try db.execute(
+                sql: """
+                INSERT INTO actions (id, flow_id, slug, type, name, config)
+                VALUES ('odd', 'flow-1', 'odd', 'device_event', 'odd', ?)
+                """,
+                arguments: [odd]
+            )
+            try db.execute(
+                sql: """
+                INSERT INTO flow_versions (flow_id, version, snapshot, saved_at)
+                VALUES ('flow-1', 2, ?, '2026-11-01T09:00:00.000Z')
+                """,
+                arguments: ["{\"actions\": [{\"type\": \"device_event\", \"config\": \(odd)}]}"]
+            )
+        }
+        try SchemaMigrator.migrator.migrate(queue)
+        // The pass went on past the odd rows: the fan's step was still rewritten, the odd row left as written.
+        let (speed, stored) = try queue.read { db in
+            try (
+                String.fetchOne(
+                    db,
+                    sql: "SELECT json_extract(config, '$.capability') FROM actions WHERE id = 'speed_changed'"
+                ),
+                String.fetchOne(db, sql: "SELECT config FROM actions WHERE id = 'odd'")
+            )
+        }
+        #expect(speed == "fan_speed")
+        #expect(stored == odd)
+        let again = try queue.write { db in try LegacyCapabilityRewrite.apply(db: db) }
+        #expect(again.skipped == 2)
+        #expect(again.total == 0)
     }
 
     @Test("running the rewrite again is a no-op")

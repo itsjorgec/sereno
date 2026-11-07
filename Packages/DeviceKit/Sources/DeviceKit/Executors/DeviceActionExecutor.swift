@@ -16,11 +16,14 @@ import Foundation
 /// subscribes to `hub.events()` before writing so the confirmation cannot be missed, writes, and — when
 /// `verify` (default true) — waits up to `verifyTimeout` on the injected clock for a `stateChanged` on that
 /// device and capability. While it waits, after `readBackAfter` it reads the value back once (ADR 0026 §7):
-/// a read that already equals the requested value confirms the write, so a bridge whose notification lags
+/// a read that already equals the value written confirms the write, so a bridge whose notification lags
 /// (Hue: ~5 s) confirms in ~1 s; a read that does not match keeps the wait going. Whichever confirms first
 /// wins; at the deadline one final read decides. **A mismatch is not an error** (ADR 0025 §4): `verified`
-/// is `false` and a Flow can branch on it. `verified` compares loosely (numbers vs numeric strings,
-/// ``LooseValue``). With `verify: false` nothing is awaited: `confirmed_value` and `confirmed_by` are `null`
+/// is `false` and a Flow can branch on it. `verified` compares the confirmation loosely (numbers vs numeric
+/// strings, ``LooseValue``) with the value as written, which the backend returns after snapping and clamping
+/// (ADR 0034 §6: `fan_speed` 50 on a 33.3 step is written, confirmed and verified as 66.6); `requested_value`
+/// stays the rendered request and the written value is not emitted (PRD §7.2 A2 fixes the shape). With `verify: false`
+/// nothing is awaited: `confirmed_value` and `confirmed_by` are `null`
 /// and `verified` is `false`. `transition_ms` is accepted and ignored — no backend supports transitions yet
 /// (ADR 0025 §4).
 ///
@@ -55,7 +58,7 @@ public struct DeviceActionExecutor: ActionExecutor {
     private enum WaitStep: Sendable {
         /// A `stateChanged` for the target arrived.
         case notified(JSONValue)
-        /// The early read-back returned a value equal to the requested one.
+        /// The early read-back returned a value equal to the one written.
         case readMatched(JSONValue)
         /// The early read-back did not confirm (another value, or it failed): keep waiting.
         case readInconclusive
@@ -121,14 +124,16 @@ public struct DeviceActionExecutor: ActionExecutor {
         // Subscribe before writing: the stream buffers the confirmation even if it arrives before we wait.
         let events = verify ? await hub.events() : nil
         let start = await clock.now
+        // What the backend wrote after snapping / clamping (ADR 0034 §6): the device confirms that, not the request.
+        let written: JSONValue
         do {
-            try await hub.write(id, capability, value)
+            written = try await hub.write(id, capability, value)
         } catch let error as DeviceError {
             throw ActionError(code: error.code, message: error.message)
         }
         var confirmed: Confirmation?
         if let events {
-            confirmed = try await confirmation(events, id, capability, requested: value, start: start)
+            confirmed = try await confirmation(events, id, capability, written: written, start: start)
         }
         let end = await clock.now
         return [
@@ -137,7 +142,7 @@ public struct DeviceActionExecutor: ActionExecutor {
             "requested_value": value,
             "confirmed_value": confirmed?.value ?? .null,
             "confirmed_by": confirmed.map { .string($0.by.rawValue) } ?? .null,
-            "verified": .bool(confirmed.map { LooseValue.equal($0.value, value) } ?? false),
+            "verified": .bool(confirmed.map { LooseValue.equal($0.value, written) } ?? false),
             "latency_ms": .number(max(0, end.timeIntervalSince(start) * 1000).rounded()),
         ]
     }
@@ -190,16 +195,16 @@ public struct DeviceActionExecutor: ActionExecutor {
     }
 
     /// The value confirmed by a `stateChanged` for `id`/`capability`, by the early read-back when it already
-    /// matches `requested`, or — at the deadline — by one final read (ADR 0025 §4, ADR 0026 §7). Throws
+    /// matches `written`, or — at the deadline — by one final read (ADR 0025 §4, ADR 0026 §7). Throws
     /// `CancellationError` when the run is cancelled during the wait.
     private func confirmation(
         _ events: AsyncStream<DeviceEvent>,
         _ id: DeviceID,
         _ capability: Capability,
-        requested: JSONValue,
+        written: JSONValue,
         start: Date
     ) async throws -> Confirmation {
-        let early = await waitForConfirmation(events, id, capability, requested: requested, start: start)
+        let early = await waitForConfirmation(events, id, capability, written: written, start: start)
         try Task.checkCancellation()
         if let early {
             return early
@@ -216,7 +221,7 @@ public struct DeviceActionExecutor: ActionExecutor {
         _ events: AsyncStream<DeviceEvent>,
         _ id: DeviceID,
         _ capability: Capability,
-        requested: JSONValue,
+        written: JSONValue,
         start: Date
     ) async -> Confirmation? {
         let clock = clock
@@ -229,7 +234,7 @@ public struct DeviceActionExecutor: ActionExecutor {
                 return .expired
             }
             if let readAt {
-                group.addTask { await earlyRead(id, capability, requested: requested, at: readAt) }
+                group.addTask { await earlyRead(id, capability, written: written, at: readAt) }
             }
             defer { group.cancelAll() }
             while let step = await group.next() {
@@ -259,17 +264,17 @@ public struct DeviceActionExecutor: ActionExecutor {
         return .expired
     }
 
-    /// Sleeps until `instant`, then reads once: `.readMatched` when the value equals `requested` (loosely).
+    /// Sleeps until `instant`, then reads once: `.readMatched` when the value equals `written` (loosely).
     private func earlyRead(
         _ id: DeviceID,
         _ capability: Capability,
-        requested: JSONValue,
+        written: JSONValue,
         at instant: Date
     ) async -> WaitStep {
         do {
             try await clock.sleep(until: instant)
             let value = try await hub.read(id, capability)
-            return LooseValue.equal(value, requested) ? .readMatched(value) : .readInconclusive
+            return LooseValue.equal(value, written) ? .readMatched(value) : .readInconclusive
         } catch {
             return .readInconclusive
         }

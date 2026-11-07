@@ -101,12 +101,14 @@ public actor DeviceHub {
     }
 
     /// Writes a capability through `device`'s backend, routed by `DeviceID.backend`. Throws
-    /// `DeviceError.backendNotFound` when no such backend is registered.
-    public func write(_ device: DeviceID, _ capability: Capability, _ value: JSONValue) async throws {
+    /// `DeviceError.backendNotFound` when no such backend is registered. Returns the backend's value as written
+    /// (after its snapping and clamping, `DeviceBackend.write`).
+    @discardableResult
+    public func write(_ device: DeviceID, _ capability: Capability, _ value: JSONValue) async throws -> JSONValue {
         guard let backend = backends[device.backend] else {
             throw DeviceError.backendNotFound(device.backend)
         }
-        try await backend.write(device, capability, value)
+        return try await backend.write(device, capability, value)
     }
 
     /// The most recent value observed for `capability` on `device`, updated from `stateChanged`

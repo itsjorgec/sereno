@@ -22,7 +22,8 @@ public enum FlowFormatError: Error, Sendable, Hashable, CustomStringConvertible 
     /// not map to a symbolic reference — exporting it would leak a raw device id (PRD §10).
     case unmappedDevice(id: String)
     /// `requires.app_min_version` names a newer app than the one importing (ADR 0034 §8): an older build would
-    /// fail at run time on capabilities it does not know. `required` is the document's version as written.
+    /// fail at run time on capabilities it does not know. `required` is the document's version as parsed
+    /// (`FlowFormat.displayAppVersion`: `MAJOR.MINOR.PATCH`, never the document's string unbounded).
     case requiresNewerApp(required: String)
 
     public var description: String {
@@ -40,7 +41,7 @@ public enum FlowFormatError: Error, Sendable, Hashable, CustomStringConvertible 
         case let .unmappedDevice(id):
             "Cannot export raw device id \"\(id)\": no symbolic reference was provided for it."
         case let .requiresNewerApp(required):
-            "This Flow needs Sereno \(required) or newer."
+            "This Flow needs Sereno \(FlowFormat.displayAppVersion(required)) or newer."
         }
     }
 }

@@ -18,6 +18,9 @@ actor ScriptedBackend: DeviceBackend {
         case echo(JSONValue)
         /// Throws this error from `write`.
         case failing(DeviceError)
+        /// Rounds a number to a multiple of `step` like a stepped HomeKit characteristic (ADR 0034 §6), stores it and
+        /// returns it as written; emits a `stateChanged` with it when `notify`.
+        case snapping(step: Double, notify: Bool)
     }
 
     nonisolated let id: String
@@ -43,7 +46,7 @@ actor ScriptedBackend: DeviceBackend {
         device.value(of: cap) ?? .null
     }
 
-    func write(_ target: DeviceID, _ cap: Capability, _ value: JSONValue) async throws {
+    func write(_ target: DeviceID, _ cap: Capability, _ value: JSONValue) async throws -> JSONValue {
         switch mode {
         case .silent:
             device.state[cap.stringValue] = value
@@ -53,7 +56,21 @@ actor ScriptedBackend: DeviceBackend {
             continuation.yield(.stateChanged(device: target, capability: cap, value: echoed, previous: nil, at: Date()))
         case let .failing(error):
             throw error
+        case let .snapping(step, notify):
+            let snapped = JSONValue.number(((value.doubleValue ?? 0) / step).rounded() * step)
+            device.state[cap.stringValue] = snapped
+            if notify {
+                continuation.yield(.stateChanged(
+                    device: target,
+                    capability: cap,
+                    value: snapped,
+                    previous: nil,
+                    at: Date()
+                ))
+            }
+            return snapped
         }
+        return value
     }
 
     /// Emits `event` as if the accessory had reported it (a late notification).

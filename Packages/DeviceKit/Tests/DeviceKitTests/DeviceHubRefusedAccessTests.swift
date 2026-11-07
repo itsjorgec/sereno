@@ -62,7 +62,7 @@ actor RefusedBackend: DeviceBackend {
         throw DeviceError.deviceNotFound(device)
     }
 
-    func write(_ device: DeviceID, _: Capability, _: JSONValue) async throws {
+    func write(_ device: DeviceID, _: Capability, _: JSONValue) async throws -> JSONValue {
         throw DeviceError.deviceNotFound(device)
     }
 }

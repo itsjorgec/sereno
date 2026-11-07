@@ -43,9 +43,9 @@ actor CountingBackend: DeviceBackend {
         return try await inner.read(device, cap)
     }
 
-    func write(_ device: DeviceID, _ cap: Capability, _ value: JSONValue) async throws {
+    func write(_ device: DeviceID, _ cap: Capability, _ value: JSONValue) async throws -> JSONValue {
         writes += 1
-        try await inner.write(device, cap, value)
+        return try await inner.write(device, cap, value)
     }
 
     nonisolated var events: AsyncStream<DeviceEvent> {

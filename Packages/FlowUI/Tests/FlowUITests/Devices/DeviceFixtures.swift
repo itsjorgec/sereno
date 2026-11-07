@@ -63,13 +63,14 @@ actor SilentBackend: DeviceBackend {
         devicesByID[device]?.value(of: cap) ?? .null
     }
 
-    func write(_ device: DeviceID, _ cap: Capability, _ value: JSONValue) async throws {
+    func write(_ device: DeviceID, _ cap: Capability, _ value: JSONValue) async throws -> JSONValue {
         if failWrites {
             throw DeviceError.unreachable(device)
         }
         if applyWrites {
             devicesByID[device]?.state[cap.stringValue] = value
         }
+        return value
     }
 
     nonisolated var events: AsyncStream<DeviceEvent> {
