@@ -11,7 +11,12 @@ struct DeviceTriggerRegistration: Sendable {
     let slug: Slug
     /// The watched device, or `nil` for `device_id: "any"`: every device reporting `capability` (ADR 0032 §2).
     let deviceID: DeviceID?
+    /// The watched capability. A legacy `custom(<UUID>)` that moved in ADR 0034 is already resolved here when the
+    /// device is known (or the characteristic moved on every type); see ``legacyAlias`` for the rest.
     let capability: Capability
+    /// For a legacy `custom(<UUID>)` that could not be resolved at registration (the device is not known yet and
+    /// the characteristic moved only on some types): the capability it became, also watched (ADR 0034 §7).
+    let legacyAlias: Capability?
     let condition: DeviceEventConfig.Condition
     /// The comparison value (`nil` for `changed`), rendered once at registration: a trigger has no run
     /// context, so a `{{ … }}` value is rendered against an empty context.
@@ -37,12 +42,17 @@ struct DeviceTriggerRegistration: Sendable {
         if deviceID == nil, !isAny {
             issues.append(ConfigIssue(field: "device_id", message: "is not a device id (backend:accessory:service)."))
         }
-        let capability = Capability(string: decoded.capability)
+        var capability = Capability(string: decoded.capability)
+        var legacyAlias: Capability?
         if capability == nil {
             issues.append(ConfigIssue(field: "capability", message: "is not a known capability."))
         }
-        if let deviceID, let capability, let device = lookup(deviceID), !device.capabilities.contains(capability) {
-            issues.append(ConfigIssue(field: "capability", message: "is not a capability of this device."))
+        if let configured = capability {
+            let device = deviceID.flatMap(lookup)
+            (capability, legacyAlias) = resolve(configured, on: device, isAny: isAny)
+            if device != nil, capability == nil {
+                issues.append(ConfigIssue(field: "capability", message: "is not a capability of this device."))
+            }
         }
         var target: JSONValue?
         do {
@@ -60,6 +70,7 @@ struct DeviceTriggerRegistration: Sendable {
             slug: slug,
             deviceID: deviceID,
             capability: capability,
+            legacyAlias: legacyAlias,
             condition: decoded.condition,
             target: target,
             debounceMs: decoded.debounceMs,
@@ -67,9 +78,28 @@ struct DeviceTriggerRegistration: Sendable {
         )
     }
 
+    /// The run-time fallback of ADR 0034 §7 for a configured capability: on a known device, what the device
+    /// reports (itself, or the standard capability a legacy `custom(<UUID>)` became on its type; `nil` when neither);
+    /// on an unknown device or `"any"`, a legacy custom that moved on every type is replaced. One that moved only on
+    /// some types is kept; for a named device not known yet its new capability is returned as the alias to watch as
+    /// well (that device had the characteristic, so the new capability is that characteristic once it connects).
+    /// `"any"` gets no alias: it would watch the new capability on every device, whatever its type.
+    private static func resolve(_ configured: Capability, on device: Device?, isAny: Bool)
+        -> (capability: Capability?, alias: Capability?)
+    {
+        if let device {
+            return (device.resolvedCapability(configured), nil)
+        }
+        if let resolved = Capability.resolvingLegacy(configured, on: nil) {
+            return (resolved, nil)
+        }
+        guard !isAny, case let .custom(id) = configured else { return (configured, nil) }
+        return (configured, Capability.legacyCustom[id.uppercased()]?.capability)
+    }
+
     /// Whether a change of `capability` on `device` concerns this trigger (any device when `deviceID` is `nil`).
     func watches(_ device: DeviceID, _ capability: Capability) -> Bool {
-        capability == self.capability && (deviceID == nil || deviceID == device)
+        (capability == self.capability || capability == legacyAlias) && (deviceID == nil || deviceID == device)
     }
 
     /// Whether a change from `previous` (`nil` when unknown) to `value` fires this trigger (ADR 0025 §3):

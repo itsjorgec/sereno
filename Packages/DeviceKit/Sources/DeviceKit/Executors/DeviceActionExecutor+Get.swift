@@ -24,10 +24,12 @@ import Foundation
 /// the Device Event trigger's event (PRD §7.1 T1) with the read instant and the error. `previous_value` is the
 /// hub's last known value before the read (falling back to the cached device state), kept on a failed reading.
 extension DeviceActionExecutor {
-    /// A device the `get` reads, with the hub's cached copy.
+    /// A device the `get` reads, with the hub's cached copy and the capability read on it (the configured one, or
+    /// what a legacy `custom(<UUID>)` became on it, ADR 0034 §7).
     struct ReadTarget: Sendable {
         let id: DeviceID
         let device: Device
+        let capability: Capability
     }
 
     /// What one bounded read ended with.
@@ -51,7 +53,7 @@ extension DeviceActionExecutor {
     {
         try Task.checkCancellation()
         let targets = try await readTargets(config, capability, ids)
-        let readings = try await readAll(targets, capability)
+        let readings = try await readAll(targets)
         guard config.isListForm else {
             // The single form names exactly one device, so there is exactly one reading.
             guard let reading = readings.first else {
@@ -60,7 +62,7 @@ extension DeviceActionExecutor {
             if case let .failure(error) = reading.outcome {
                 throw error
             }
-            return ExecutionResult(output: Self.json(reading, capability))
+            return ExecutionResult(output: Self.json(reading))
         }
         let observedAt = await clock.now
         let failed = readings.count(where: {
@@ -70,10 +72,11 @@ extension DeviceActionExecutor {
                 false
             }
         })
+        let listCapability = targets.first?.capability ?? Capability.resolvingLegacy(capability, on: nil) ?? capability
         return ExecutionResult(output: Self.readingsJSON(
-            capability,
+            listCapability,
             devices: targets.map(\.device),
-            readings: readings.map { Self.json($0, capability) },
+            readings: readings.map(Self.json),
             failedCount: failed,
             observedAt: observedAt
         ))
@@ -81,26 +84,29 @@ extension DeviceActionExecutor {
 
     // MARK: - Targets
 
-    /// The devices to read, in config order (`"any"`: every device reporting `capability`, by name, then id).
+    /// The devices to read, in config order (`"any"`: every device reporting `capability`, by name, then id). A
+    /// legacy `custom(<UUID>)` is read as the capability it became on each device (`Device.resolvedCapability`).
     private func readTargets(_ config: DeviceActionConfig, _ capability: Capability, _ ids: [DeviceID])
         async throws(ActionError) -> [ReadTarget]
     {
         if config.isAnyDevice {
             return await hub.devices()
-                .filter { $0.capabilities.contains(capability) }
                 .sorted { ($0.name, $0.id.rawValue) < ($1.name, $1.id.rawValue) }
-                .map { ReadTarget(id: $0.id, device: $0) }
+                .compactMap { device in
+                    device.resolvedCapability(capability)
+                        .map { ReadTarget(id: device.id, device: device, capability: $0) }
+                }
         }
         var targets: [ReadTarget] = []
         for id in ids {
             guard let device = await hub.device(id) else {
                 throw ActionError(code: Code.deviceNotFound, message: "Device not found: \(id)")
             }
-            guard device.capabilities.contains(capability) else {
+            guard let resolved = device.resolvedCapability(capability) else {
                 let error = DeviceError.unsupportedCapability(id, capability)
                 throw ActionError(code: error.code, message: error.message)
             }
-            targets.append(ReadTarget(id: id, device: device))
+            targets.append(ReadTarget(id: id, device: device, capability: resolved))
         }
         return targets
     }
@@ -108,10 +114,10 @@ extension DeviceActionExecutor {
     // MARK: - Reads
 
     /// Reads every target concurrently; throws `CancellationError` when the run is cancelled meanwhile.
-    private func readAll(_ targets: [ReadTarget], _ capability: Capability) async throws -> [Reading] {
+    private func readAll(_ targets: [ReadTarget]) async throws -> [Reading] {
         let readings = await withTaskGroup(of: (Int, Reading?).self) { group in
             for (index, target) in targets.enumerated() {
-                group.addTask { await (index, read(target, capability)) }
+                group.addTask { await (index, read(target)) }
             }
             var ordered = [Reading?](repeating: nil, count: targets.count)
             for await (index, reading) in group {
@@ -126,7 +132,8 @@ extension DeviceActionExecutor {
     }
 
     /// One target's reading; `nil` when the run was cancelled during the read.
-    private func read(_ target: ReadTarget, _ capability: Capability) async -> Reading? {
+    private func read(_ target: ReadTarget) async -> Reading? {
+        let capability = target.capability
         let previous = await hub.lastKnownValue(target.id, capability) ?? target.device.value(of: capability)
         let outcome: Result<JSONValue, ActionError>
         switch await boundedRead(target.id, capability) {
@@ -191,9 +198,9 @@ extension DeviceActionExecutor {
     /// One reading as JSON (ADR 0033 §3): the trigger's `device`, `capability`, `capability_name`, `value`,
     /// `value_text` and `previous_value` (PRD §7.1 T1), plus `observed_at` and `error` (`null` on success). A failed
     /// reading's `value` and `value_text` are `null`; nothing stands in for them.
-    private static func json(_ reading: Reading, _ capability: Capability) -> JSONValue {
+    private static func json(_ reading: Reading) -> JSONValue {
         readingJSON(
-            reading.target.device, capability, outcome: reading.outcome, previous: reading.previous,
+            reading.target.device, reading.target.capability, outcome: reading.outcome, previous: reading.previous,
             observedAt: reading.observedAt
         )
     }
