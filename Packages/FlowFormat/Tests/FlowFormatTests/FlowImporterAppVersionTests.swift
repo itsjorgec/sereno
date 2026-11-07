@@ -35,6 +35,21 @@ struct FlowImporterAppVersionTests {
             == "This Flow needs Sereno 0.2.0 or newer.")
     }
 
+    @Test("the refusal names the parsed version, never the document's string unbounded")
+    func refusalIsBounded() throws {
+        let long = "9.0.0-" + String(repeating: "x\u{7}", count: 25000)
+        #expect(throws: FlowFormatError.requiresNewerApp(required: "9.0.0")) {
+            try FlowImporter.flow(from: Self.document(requiring: long), appVersion: "0.2.0")
+        }
+        #expect(FlowFormatError.requiresNewerApp(required: long)
+            .description == "This Flow needs Sereno 9.0.0 or newer.")
+        #expect(FlowFormatError.requiresNewerApp(required: "1.2")
+            .description == "This Flow needs Sereno 1.2.0 or newer.")
+        let odd = FlowFormatError.requiresNewerApp(required: "v\u{0}" + String(repeating: "z", count: 5000)).description
+        #expect(odd == "This Flow needs Sereno v" + String(repeating: "z", count: 15) + " or newer.")
+        #expect(FlowFormat.displayAppVersion("1.2.3+build") == "1.2.3")
+    }
+
     @Test("the default is this build's version, so its own exports import")
     func defaultIsCurrent() throws {
         _ = try FlowImporter.flow(from: Self.document(requiring: FlowFormat.capabilitySetV2AppMinVersion))

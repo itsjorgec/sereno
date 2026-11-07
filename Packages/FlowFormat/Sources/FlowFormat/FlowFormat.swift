@@ -136,6 +136,16 @@ public extension FlowFormat {
         return numbers + Array(repeating: 0, count: 3 - numbers.count)
     }
 
+    /// A version from a document, safe to show: the parsed `MAJOR.MINOR.PATCH` (`"9.0.0-<50 KB>"` is `"9.0.0"`), else
+    /// at most 16 characters of `text` with control characters dropped. Never echoes an unbounded document string.
+    static func displayAppVersion(_ text: String) -> String {
+        if let numbers = appVersion(text) {
+            return numbers.map(String.init).joined(separator: ".")
+        }
+        let printable = text.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+        return String(String.UnicodeScalarView(printable.prefix(16)))
+    }
+
     /// Whether an app at `appVersion` may import a document requiring `required`. An unparsable version on either
     /// side is accepted: the document's other checks still run, and a capability the app does not know fails at run
     /// time as it did before `app_min_version` was read (the safe side for documents written by hand).

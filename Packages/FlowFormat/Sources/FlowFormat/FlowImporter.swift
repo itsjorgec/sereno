@@ -22,7 +22,7 @@ public enum FlowImporter {
     ) throws(FlowFormatError) {
         guard let required = document.requires?.appMinVersion,
               !FlowFormat.appVersion(appVersion, satisfies: required) else { return }
-        throw .requiresNewerApp(required: required)
+        throw .requiresNewerApp(required: FlowFormat.displayAppVersion(required))
     }
 
     /// Converts `document` to a `Flow`.
