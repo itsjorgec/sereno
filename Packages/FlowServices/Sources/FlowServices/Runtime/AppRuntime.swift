@@ -375,7 +375,10 @@ public actor AppRuntime {
                 configuration: Self.webhookConfiguration(from: database, defaults: configuration.webhook)
             ),
             deviceLog: deviceLog,
-            recorder: DeviceEventRecorder(hub: hub, repository: deviceLog, clock: clock, flushBus: deviceLogBus)
+            recorder: DeviceEventRecorder(
+                hub: hub, repository: deviceLog, clock: clock, flushBus: deviceLogBus,
+                onFlowsRewritten: { [weak self] ids in await self?.flowsRewritten(ids) }
+            )
         )
     }
 

@@ -78,6 +78,27 @@ extension AppRuntime {
         }
     }
 
+    /// The recorder's per-device legacy rewrite changed `ids` in the store (ADR 0034 §7): each is read again and
+    /// applied, so its triggers watch the new slug, then ``RuntimeEvent/flowsChangedInStore(_:)`` names the ones
+    /// read. Nothing happens while stopped.
+    func flowsRewritten(_ ids: [FlowID]) async {
+        guard let system else { return }
+        var applied: [FlowID] = []
+        for id in ids {
+            do {
+                guard let flow = try await system.flows.flow(id: id) else { continue }
+                await apply(flow: flow)
+                applied.append(id)
+            } catch {
+                Self.logger.error("rewritten Flow not reloaded: \(type(of: error), privacy: .public)")
+            }
+        }
+        guard !applied.isEmpty else { return }
+        let event = RuntimeEvent.flowsChangedInStore(applied)
+        bus.publish(event)
+        onEvent?(event)
+    }
+
     func register(_ flow: Flow, in system: RuntimeSystem) async {
         registeredFlows[flow.id] = flow
         for action in flow.actions where action.isTrigger && action.enabled {
