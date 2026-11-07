@@ -240,7 +240,7 @@ struct InspectorFieldRow: View {
         case .capabilityValue:
             LiveCapabilityReading(feed: environment.nowFeed, device: singleDevice, capability: capability) { device in
                 CapabilityValueField(
-                    label: field.label, capability: capability, value: valueBinding,
+                    label: field.label, capability: capability, value: valueBinding, deviceType: chosenDeviceType,
                     now: CapabilityValueModel.liveValue(of: capability, on: device),
                     samples: environment.context.samples
                 ) {
@@ -339,6 +339,13 @@ struct InspectorFieldRow: View {
         InspectorFieldCoding.singleDevice(in: config, devices: environment.devices)
     }
 
+    /// The type the chosen devices share, `nil` when they differ or none is in the Home: narrows "Set to" to the
+    /// words those devices can take (ADR 0034 §5).
+    private var chosenDeviceType: DeviceType? {
+        let ids = InspectorFieldCoding.deviceIDs(in: config)
+        return CapabilityChoice.sharedType(of: environment.devices.filter { ids.contains($0.id.rawValue) })
+    }
+
     /// The trigger's "Fires when" group for this config, with the device's own names for Other characteristics.
     private var conditionForm: DeviceConditionForm {
         DeviceConditionForm(config: config, capabilityNames: singleDevice?.capabilityNames ?? [:])
@@ -418,7 +425,7 @@ struct InspectorFieldRow: View {
                 } else if field.kind == .capability {
                     write(CapabilityChoice.edits(
                         choosing: text, in: config, type: actionType,
-                        capabilityNames: singleDevice?.capabilityNames ?? [:]
+                        capabilityNames: singleDevice?.capabilityNames ?? [:], deviceType: chosenDeviceType
                     ))
                 } else {
                     write(InspectorFieldCoding.edits(forText: text, field: field))
