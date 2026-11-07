@@ -138,9 +138,8 @@
       "name": "Nursery Humidifier",
       "room": "Nursery",
       "type": "humidifier",
-      "capabilities": ["on_off", "humidity", "custom(000000CA-0000-1000-8000-0026BB765291)"],
-      "capability_names": { "custom(000000CA-0000-1000-8000-0026BB765291)": "Relative Humidity Humidifier Threshold" },
-      "state": { "on_off": null, "humidity": null },
+      "capabilities": ["on_off", "humidity", "humidifier_threshold"],
+      "state": { "on_off": null, "humidity": null, "humidifier_threshold": 45 },
       "reachable": false,
       "last_seen": "2026-09-16T03:12:44-05:00"
     },
@@ -152,6 +151,62 @@
       "type": "sensor",
       "capabilities": ["occupancy"],
       "state": { "occupancy": true },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000015:000000B7-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Bedroom Fan",
+      "room": "Bedroom",
+      "type": "fan",
+      "capabilities": ["on_off", "fan_speed", "fan_direction", "oscillate"],
+      "state": { "on_off": true, "fan_speed": 40, "fan_direction": "clockwise", "oscillate": false },
+      "read_only_capabilities": ["fan_direction"],
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000016:0000004A-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Hallway Thermostat",
+      "room": "Hallway",
+      "type": "thermostat",
+      "capabilities": ["temperature", "target_temperature", "thermostat_mode", "thermostat_state", "target_humidity"],
+      "state": { "temperature": 20.5, "target_temperature": 21, "thermostat_mode": "heat", "thermostat_state": "heating", "target_humidity": 40 },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000017:0000008C-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Study Blind",
+      "room": "Study",
+      "type": "window_covering",
+      "capabilities": ["position", "percent_open", "position_state", "obstruction_detected"],
+      "state": { "position": 100, "percent_open": 65, "position_state": "opening", "obstruction_detected": false },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000018:0000007E-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Home Security",
+      "room": "Entry",
+      "type": "security_system",
+      "capabilities": ["security_system"],
+      "state": { "security_system": "home" },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000019:0000007F-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Kitchen CO Sensor",
+      "room": "Kitchen",
+      "type": "sensor",
+      "capabilities": ["carbon_monoxide", "carbon_monoxide_level", "low_battery"],
+      "state": { "carbon_monoxide": false, "carbon_monoxide_level": 2, "low_battery": false },
       "reachable": true,
       "last_seen": "2026-09-18T19:42:08-05:00"
     }
