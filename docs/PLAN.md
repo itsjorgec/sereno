@@ -943,7 +943,7 @@ D-109 to D-113; PRD §12 edited). The slug list the code follows is ADR 0034 §3
 | CS.2 | FlowUI: a glyph per capability and type, slider tracks from the new bounds, subsets from `writableValues`, "Read only" per device, the locale temperature unit in the Devices view and `value_text` (D-111), capability help lines | `Packages/FlowUI/Sources/FlowUI/Devices/DeviceLabels.swift`, `Devices/DeviceControls.swift`, `Devices/DeviceReadings.swift`, `Controls/Fields/CapabilityValueField.swift`; tests `DeviceFormattingTests`, `CapabilityValueFieldTests`, `SetToTests`, `DiscreteControlWriteTests`; then `scripts/build-app.sh --no-sign` by the orchestrator | Opus | ☑ `c374b07` |
 | CS.3 | Fixtures and simulator: a fan, a thermostat, a blind, a security system, a CO sensor; 0xCA moves from custom to `humidifier_threshold`; the probe's write list gains `fan_speed` and `position` | `Fixtures/devices.json`, `Packages/DeviceKit/Tests/DeviceKitTests/Resources/devices.json`, `Fixtures/README.md`, `App/Sereno/HomeKitProbeView.swift`; re-run every package suite (fixture counts are asserted in FlowUI tests) | Sonnet | ☑ `cd69f64` |
 | CS.4 | Agent docs and release note: DeviceKit invariants and gotchas, the slice-4 items closed, CHANGELOG with the moved slugs and the dashboard-SQL note | `Packages/DeviceKit/CLAUDE.md`, `Packages/FlowStore/CLAUDE.md`, `CHANGELOG.md`, `docs/PLAN.md` (this block), `Packages/FlowFormat/CLAUDE.md`, `Packages/FlowServices/CLAUDE.md`, `Packages/FlowUI/CLAUDE.md`, `ImportPlan.swift` (version check before the mapping) | Sonnet | ☑ |
-| CS.5 | Review: independent read-only pass over CS.1 to CS.3 (migration correctness, no value logged, writability intersection, step snapping), full checks, CI | review | Fable | ☑ 2026-11-07, independent read-only review (Fable): 0 HIGH, 2 MEDIUM, 9 LOW; MEDIUM 1 (snapped writes reported unverified) and 2 (per-device rewrite vs open editor and inspector) plus LOW 3, 4, 8, 11 fixed the same day in `p1/caps-fix-core` / `p1/caps-fix-runtime` |
+| CS.5 | Review: independent read-only pass over CS.1 to CS.3 (migration correctness, no value logged, writability intersection, step snapping), full checks, CI | review | Fable | ☑ 2026-11-07, independent read-only review (Fable): 0 HIGH, 2 MEDIUM, 9 LOW; MEDIUM 1 (snapped writes reported unverified) and 2 (per-device rewrite vs open editor and inspector) plus LOW 3, 4, 8, 11 fixed the same day in `p1/caps-fix-core` / `p1/caps-fix-runtime` (merged `d02363d` core, `9c457b3` runtime; notes `f080fca`) |
 | CS.6 | Hardware checkpoint (ADR 0034 §10): read-only probe on the owner's Home, then one real write each to a fan's speed and a covering's position, owner present; result recorded in `docs/research/` | `docs/research/2026-11-NN-capability-set-v2-hardware.md` | Fable with the owner | ⏸ |
 
 Awaiting the owner: CS.6, the hardware checkpoint, needs him present with a fan and a blind (or another covering)
@@ -965,7 +965,16 @@ Open items (ADR 0034):
   executor refuses it at run time on a heater-cooler.
 - The inspector's "Now" shows the display unit next to a °C "Set to" (D-111 open question, owner's word).
 - A Flow editor already open during the migration may save an old `custom(…)` slug back; the run-time fallback
-  (`resolvedCapability`, trigger `legacyAlias`) resolves it.
+  (`resolvedCapability`, trigger `legacyAlias`) resolves it. Since `9c457b3` an open editor also adopts the
+  per-device rewrite (`adoptRewrittenCapabilities`) and the inspector resolves legacy slugs.
+- Canvas node text (`CanvasDeviceNames`, `DeviceConditionWording`) reads the raw stored slug until the rewrite
+  reaches the open document.
+- Log rows moved to an enum or boolean capability keep their raw HAP numbers (a security system's 0 to 4, booleans
+  0 / 1) while new rows carry words, so history for a moved characteristic mixes forms. FlowStore has no DeviceKit,
+  so a value conversion would need the codec tables copied.
+- FlowStore's rewrite returns counts, not Flow ids; the recorder reads the Flows before and after. Returning ids
+  would remove that.
+- PRD §12 still shows `DeviceBackend.write` returning nothing; the edit to `-> JSONValue` awaits the owner.
 - Dashboard panels and saved Data queries that filter `capability = 'custom(…)'` for a moved characteristic are not
   rewritten (release note).
 - Home wordings for fan direction, humidifier thresholds, position state and VOC are still unverified against a

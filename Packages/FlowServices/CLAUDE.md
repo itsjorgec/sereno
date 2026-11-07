@@ -97,7 +97,14 @@ for the events themselves, not for a counter. Prefer gates and `ManualClock` ove
 ## Gotchas
 
 - `DeviceEventRecorder` re-runs the ADR 0034 §7 capability rewrite for a device whose cached type just changed
-  from `unknown`, before that flush's rows are written; it logs counts only.
+  from `unknown`, before that flush's rows are written; it logs counts only. `flush()` runs that rewrite before
+  `catchUpQueued()` whenever `pendingRetypes` is non-empty, so the catch-up sees the new slugs.
+- FlowStore returns counts, not Flow ids, so `DeviceEventRecorder+LegacyRewrite.swift` reads the device's Flows
+  before and after the rewrite and hands the changed ids to the `onFlowsRewritten` callback.
+  `AppRuntime.flowsRewritten(_:)` reloads those Flows, re-applies their triggers, then publishes
+  `RuntimeEvent.flowsChangedInStore([FlowID])` for the UI.
+- `DeviceLogCatchUp` treats a logged `0` / `1` as `false` / `true`: a row the rewrite moved to a boolean capability
+  keeps its raw HAP number.
 - `maxConcurrentRuns` is read at launch only; changing it needs a restart (PLAN slice 5 open items).
 - `RuntimeStatus.lastRun` covers the current session only, so it is empty after a relaunch.
 - `SecretStore` methods are `secret(named:)`, `setSecret(_:named:)`, `deleteSecret(named:)`, `names()`; older ADR

@@ -34,6 +34,8 @@ once it has a first release.
   name. Going back to an older Sereno after this is not supported.
 - Exporting a Flow that uses a new capability marks it as needing Sereno 0.2.0, and importing a Flow that needs a
   newer Sereno is refused with a clear message before the mapping sheet; older files import as before.
+- A write the device snapped to its step (a fan speed of 50 on a 3-speed fan) now counts as verified.
+- A Flow open in the editor adopts the one-time rename of its moved capabilities without an undo step.
 - The sample Home gains a bedroom fan (direction read-only), a hallway thermostat, a study blind, a home security
   system and a kitchen CO sensor.
 

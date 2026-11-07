@@ -49,7 +49,11 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   actions in `flow_versions.snapshot`, `device_state_log.capability` (by `devices_cache.type`) and the
   `device_log.excluded_capabilities` setting (unrestricted entries only). A type-restricted entry (Active, the
   covering positions, the security system) is rewritten only where `devices_cache.type` says so; `"any"` never.
-  The pass is idempotent. Heater-Cooler, Air Purifier, Valve and Security System devices are cached as `unknown`
+  The pass is idempotent. It reads `config` and `snapshot` as text and decodes with `try?`: a row that does not
+  decode (or is nested too deep) is left as it is and counted in `LegacyCapabilityRewrite.Result.skipped`, which is
+  not part of `total`. The result carries counts, not Flow ids. The migration test's `v8Database` pins the
+  type-restricted aliases (window_covering, valves, an unknown TV).
+  Heater-Cooler, Air Purifier, Valve and Security System devices are cached as `unknown`
   until the first enumeration on this build, so `DeviceEventRecorder` calls `AppDatabase.rewriteLegacyCapabilities(
   deviceID:type:)` for one device when its type changes from `unknown` (one transaction each). Logs carry counts
   only, never ids, slugs or values. The alias table is a plain-string copy of DeviceKit's `Capability.legacyCustom`
