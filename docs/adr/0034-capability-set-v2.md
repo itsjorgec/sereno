@@ -162,6 +162,8 @@ the one exception to the order above. Writable capabilities go to Controls, the 
 - Writes snap to the device's step: `HomeKitMapping.encode` rounds a `passthrough` number to
   `metadata.stepValue` (a 3-speed fan reports a step of 33.3) instead of the Brightness-only `rounded()` it has
   today, then clamps to the metadata range as now.
+  A value within half a step of `maxValue` is written as `maxValue`, so a 33.3 step reaches 100: a 3-speed fan
+  writes 0 / 33.3 / 66.6 / 100 (note 2026-11-07).
 - Static bounds on the new set-points (`target_temperature` 10–38 °C, the thresholds 0–25 and 10–35 °C, the
   percentages 0–100) give the sliders a track; a device whose metadata is narrower still clamps on write, one
   whose metadata is wider cannot be driven past the static bound from a Flow until per-device ranges exist
@@ -206,6 +208,10 @@ between two slugs, and a `device_log.excluded_capabilities` entry stops applying
   `FlowFormat.exportedAppMinVersion` stays the floor for Flows that do not. `FlowImporter` does not read
   `app_min_version` today (`grep` 2026-11-06); making it refuse a document newer than the app is a follow-up in
   PLAN, not part of this ADR.
+- Note 2026-11-07: the importer check shipped with the change (`FlowImporter.checkAppVersion`,
+  `FlowFormatError.requiresNewerApp`). `FlowFormat.currentAppVersion` ("0.2.0") is the single source of the app's
+  version until the app bundle declares one; `App/project.yml` declares no version today, so the two must move
+  together.
 - The export schema (`flow.v1.schema.json`, `device_refs.capabilities: [string]`) and the stored Flow shape do not
   change.
 
@@ -223,6 +229,9 @@ between two slugs, and a `device_log.excluded_capabilities` entry stops applying
 | `lock_last_action` (0x1C), `sensor_active` (0x75), `jammed` (0x78), `alarm_type` (0x8E), CO / CO₂ peak levels (0x91 / 0x94) | low value or redundant with the merged state |
 | `ozone`, `no2`, `so2` (0xC3–0xC5) | rare on consumer sensors; same shape as `pm2_5` when wanted |
 | Per-device ranges (`Device.capabilityRanges`) | `Device` carries no metadata; static bounds (§6) are enough for the first release |
+| Per-device HAP `validValues` | not honoured: a heat-only thermostat accepts "cool" until HomeKit refuses the write |
+| Display temperature unit changes at run time | read once at launch; a locale change applies at relaunch |
+| `devices_cache.capabilities` / `capability_names` old slugs | keep `custom(<UUID>)` until the first enumeration; cosmetic, nothing reads them for validation |
 | Naming multi-button remotes from Service Label Index (0xCB) | a `HomeKitMapping.name` change, unrelated to capabilities |
 | `temperature_units` (0x36), legacy particulate density (0x64 / 0x65), slat state and type (0xAA / 0xC0), camera and Adaptive Lighting TLVs, `is_configured`, `valve_type`, `program_mode`, media and visibility states | skipped: they set the accessory's own display, are opaque, or only refine a label |
 
