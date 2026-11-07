@@ -2,7 +2,8 @@
 import FlowEngine
 import Testing
 
-/// ADR 0025 §1 value normalisation (HAP → ours) and D-31 denormalisation (ours → HAP).
+/// ADR 0025 §1 value normalisation (HAP → ours) and D-109 denormalisation (ours → HAP); the ADR 0034 rows in
+/// detail are in `HomeKitClimateMappingTests` and `HomeKitCoverMappingTests`.
 @Suite("HomeKitMapping values")
 struct HomeKitValueTests {
     typealias Char = HAPCharacteristic
@@ -65,6 +66,14 @@ struct HomeKitValueTests {
         Case(characteristic: Char.programmableSwitchEvent, capability: .button, hap: 3, ours: .null),
         Case(characteristic: Char.programmableSwitchEvent, capability: .button, hap: .null, ours: .null),
         Case(characteristic: Char.rotationSpeed, capability: .custom(Char.rotationSpeed), hap: 35, ours: 35),
+        Case(characteristic: Char.rotationSpeed, capability: .fanSpeed, hap: 35, ours: 35),
+        Case(characteristic: Char.swingMode, capability: .oscillate, hap: 1, ours: true),
+        Case(characteristic: Char.targetPosition, capability: .position, hap: 40, ours: 40),
+        Case(characteristic: Char.currentPosition, capability: .percentOpen, hap: 30, ours: 30),
+        Case(characteristic: Char.securitySystemCurrentState, capability: .securitySystem, hap: 4, ours: "triggered"),
+        Case(characteristic: Char.targetHeaterCoolerState, capability: .thermostatMode, hap: 0, ours: "auto"),
+        Case(characteristic: Char.carbonMonoxideDetected, capability: .carbonMonoxide, hap: 1, ours: true),
+        Case(characteristic: Char.statusLowBattery, capability: .lowBattery, hap: 0, ours: false),
         Case(characteristic: Char.contactSensorState, capability: .custom(Char.contactSensorState), hap: 1, ours: 1),
     ]
 
@@ -74,7 +83,7 @@ struct HomeKitValueTests {
         #expect(value == row.ours)
     }
 
-    /// Every writable (D-31) capability: ours → HAP → ours is the identity.
+    /// Every writable (D-109) capability: ours → HAP → ours is the identity.
     static let writable: [Case] = [
         Case(characteristic: Char.on, capability: .onOff, hap: true, ours: true),
         Case(characteristic: Char.on, capability: .onOff, hap: false, ours: false),
@@ -87,7 +96,43 @@ struct HomeKitValueTests {
         Case(characteristic: Char.lockTargetState, capability: .lock, hap: 0, ours: "unsecured"),
         Case(characteristic: Char.targetDoorState, capability: .targetPosition, hap: 0, ours: "open"),
         Case(characteristic: Char.targetDoorState, capability: .targetPosition, hap: 1, ours: "closed"),
+        Case(characteristic: Char.rotationSpeed, capability: .fanSpeed, hap: 50, ours: 50),
+        Case(characteristic: Char.rotationDirection, capability: .fanDirection, hap: 1, ours: "counter_clockwise"),
+        Case(characteristic: Char.swingMode, capability: .oscillate, hap: 0, ours: false),
+        Case(characteristic: Char.targetFanState, capability: .fanMode, hap: 1, ours: "auto"),
+        Case(characteristic: Char.targetAirPurifierState, capability: .fanMode, hap: 0, ours: "manual"),
+        Case(characteristic: Char.targetTemperature, capability: .targetTemperature, hap: 21.5, ours: 21.5),
+        Case(characteristic: Char.targetHeatingCoolingState, capability: .thermostatMode, hap: 3, ours: "auto"),
+        Case(characteristic: Char.targetHeaterCoolerState, capability: .thermostatMode, hap: 2, ours: "cool"),
+        Case(characteristic: Char.heatingThresholdTemperature, capability: .heatingThreshold, hap: 18, ours: 18),
+        Case(characteristic: Char.coolingThresholdTemperature, capability: .coolingThreshold, hap: 26, ours: 26),
+        Case(characteristic: Char.targetRelativeHumidity, capability: .targetHumidity, hap: 45, ours: 45),
+        Case(
+            characteristic: Char.relativeHumidityHumidifierThreshold,
+            capability: .humidifierThreshold,
+            hap: 40,
+            ours: 40
+        ),
+        Case(
+            characteristic: Char.relativeHumidityDehumidifierThreshold,
+            capability: .dehumidifierThreshold,
+            hap: 60,
+            ours: 60
+        ),
+        Case(
+            characteristic: Char.targetHumidifierDehumidifierState,
+            capability: .humidifierMode,
+            hap: 2,
+            ours: "dehumidify"
+        ),
+        Case(characteristic: Char.targetPosition, capability: .position, hap: 75, ours: 75),
+        Case(characteristic: Char.securitySystemTargetState, capability: .securitySystem, hap: 2, ours: "night"),
     ]
+
+    /// The write table covers exactly the twenty writable capabilities.
+    @Test func everyWritableCapabilityHasAWriteCharacteristic() {
+        #expect(Set(HomeKitMapping.writeCharacteristics.keys) == Set(Capability.standard.filter(\.isWritable)))
+    }
 
     @Test(arguments: writable)
     func roundTrips(_ row: Case) throws {
@@ -231,6 +276,36 @@ struct HomeKitValueTests {
             error: .invalidValue(.colorHSB, ["s": 1])
         ),
         Failure(value: 30, capability: .colorHSB, characteristic: Char.hue, error: .invalidValue(.colorHSB, 30)),
+        Failure(
+            value: 50,
+            capability: .fanSpeed,
+            characteristic: Char.on,
+            error: .unsupportedCharacteristic(.fanSpeed, characteristic: Char.on)
+        ),
+        Failure(
+            value: "off",
+            capability: .thermostatMode,
+            characteristic: Char.targetHeaterCoolerState,
+            error: .invalidValue(.thermostatMode, "off")
+        ),
+        Failure(
+            value: "triggered",
+            capability: .securitySystem,
+            characteristic: Char.securitySystemTargetState,
+            error: .invalidValue(.securitySystem, "triggered")
+        ),
+        Failure(
+            value: "away",
+            capability: .securitySystem,
+            characteristic: Char.securitySystemCurrentState,
+            error: .unsupportedCharacteristic(.securitySystem, characteristic: Char.securitySystemCurrentState)
+        ),
+        Failure(
+            value: 30,
+            capability: .percentOpen,
+            characteristic: Char.currentPosition,
+            error: .notWritable(.percentOpen)
+        ),
     ]
 
     @Test(arguments: failures)
