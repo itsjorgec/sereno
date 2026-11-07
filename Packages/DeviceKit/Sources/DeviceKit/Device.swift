@@ -27,6 +27,11 @@ public struct Device: Identifiable, Sendable, Hashable {
     /// reaches the device cache, exports, backups, diagnostics or Flow events; it is part of `Hashable`, so a firmware
     /// update makes the device differ (a structural `deviceAdded` upsert, never a `stateChanged`).
     public var hardware: Hardware?
+    /// Writable capabilities (`Capability.isWritable`, D-109) that this device's own implementation cannot write:
+    /// HomeKit marks every characteristic behind them read-only (D-113, `HomeKitMappedDevice.readOnlyCapabilities`).
+    /// The Devices view shows them "Read only" and a Device Action on them fails before writing. Empty for most
+    /// devices; coded as `read_only_capabilities` only when non-empty, so older caches and fixtures decode as empty.
+    public var readOnlyCapabilities: Set<Capability>
 
     public init(
         id: DeviceID,
@@ -39,7 +44,8 @@ public struct Device: Identifiable, Sendable, Hashable {
         lastSeen: Date?,
         state: [String: JSONValue],
         capabilityNames: [String: String] = [:],
-        hardware: Hardware? = nil
+        hardware: Hardware? = nil,
+        readOnlyCapabilities: Set<Capability> = []
     ) {
         self.id = id
         self.backend = backend
@@ -52,6 +58,13 @@ public struct Device: Identifiable, Sendable, Hashable {
         self.state = state
         self.capabilityNames = capabilityNames
         self.hardware = hardware.flatMap { $0.isEmpty ? nil : $0 }
+        self.readOnlyCapabilities = readOnlyCapabilities
+    }
+
+    /// Whether a Flow or the Devices view may write `capability` on this device: the device has it, it is one of
+    /// the writable capabilities (D-109), and this device does not mark it read-only (D-113).
+    public func canWrite(_ capability: Capability) -> Bool {
+        capability.isWritable && capabilities.contains(capability) && !readOnlyCapabilities.contains(capability)
     }
 
     /// The device's last-known value for `capability`, if it has reported one.
@@ -111,6 +124,7 @@ extension Device: Codable {
         case id, backend, name, room, type, capabilities, reachable, state
         case lastSeen = "last_seen"
         case capabilityNames = "capability_names"
+        case readOnlyCapabilities = "read_only_capabilities"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -124,6 +138,7 @@ extension Device: Codable {
         reachable = try container.decode(Bool.self, forKey: .reachable)
         state = try container.decodeIfPresent([String: JSONValue].self, forKey: .state) ?? [:]
         capabilityNames = try container.decodeIfPresent([String: String].self, forKey: .capabilityNames) ?? [:]
+        readOnlyCapabilities = try container.decodeIfPresent(Set<Capability>.self, forKey: .readOnlyCapabilities) ?? []
         if let raw = try container.decodeIfPresent(String.self, forKey: .lastSeen) {
             guard let date = Device.parseISO8601(raw) else {
                 throw DecodingError.dataCorruptedError(
@@ -150,6 +165,12 @@ extension Device: Codable {
         try container.encode(state, forKey: .state)
         if !capabilityNames.isEmpty {
             try container.encode(capabilityNames, forKey: .capabilityNames)
+        }
+        if !readOnlyCapabilities.isEmpty {
+            // In `capabilities` order, so the coded form is stable.
+            let ordered = capabilities.filter(readOnlyCapabilities.contains)
+                + readOnlyCapabilities.filter { !capabilities.contains($0) }.sorted { $0.stringValue < $1.stringValue }
+            try container.encode(ordered, forKey: .readOnlyCapabilities)
         }
         if let lastSeen {
             try container.encode(Device.formatISO8601(lastSeen), forKey: .lastSeen)

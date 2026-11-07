@@ -224,7 +224,10 @@ public enum HomeKitMapping {
                 lastSeen: nil,
                 state: state(of: merged, in: accessory),
                 capabilityNames: names(of: merged, in: accessory),
-                hardware: accessory.hardware
+                hardware: accessory.hardware,
+                readOnlyCapabilities: Set(
+                    merged.filter { $0.capability.isWritable && $0.writeCharacteristics.isEmpty }.map(\.capability)
+                )
             )
             return HomeKitMappedDevice(device: device, bindings: merged)
         }

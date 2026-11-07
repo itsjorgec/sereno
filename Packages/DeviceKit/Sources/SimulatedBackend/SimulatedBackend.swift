@@ -59,15 +59,16 @@ public actor SimulatedBackend: DeviceBackend {
         return found.value(of: cap) ?? .null
     }
 
-    /// Writes `value` to `cap` on `device`. Throws `notWritable` when `cap.isWritable` is `false`
-    /// (D-31) and `invalidValue` when `cap.validate(value)` fails, in addition to the `read` errors.
+    /// Writes `value` to `cap` on `device`. Throws `notWritable` when the device cannot write `cap`
+    /// (`Device.canWrite`: D-109, and the fixture's `read_only_capabilities`, D-113) and `invalidValue` when
+    /// `cap.validateWrite(value, on: device.type)` fails (ADR 0034 §5), in addition to the `read` errors.
     /// Keeps `on_off`/`brightness` consistent: writing a `brightness` above zero also turns the
     /// light on; writing `on_off` to `false` leaves the stored `brightness` unchanged (a light
     /// remembers its brightness while off, matching HomeKit's own semantics).
     public func write(_ device: Device.ID, _ cap: Capability, _ value: JSONValue) async throws {
         var found = try findDevice(device, supporting: cap)
-        guard cap.isWritable else { throw DeviceError.notWritable(cap) }
-        guard cap.validate(value) else { throw DeviceError.invalidValue(cap, value) }
+        guard found.canWrite(cap) else { throw DeviceError.notWritable(cap) }
+        guard cap.validateWrite(value, on: found.type) else { throw DeviceError.invalidValue(cap, value) }
 
         let previous = found.value(of: cap)
         found.state[cap.stringValue] = value
