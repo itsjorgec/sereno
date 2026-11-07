@@ -8,7 +8,8 @@ import Testing
 @Suite("Capability names")
 struct CapabilityNamingTests {
     typealias Char = HAPCharacteristic
-    static let elevation = "0000000D-0000-1000-8000-0026BB765291"
+    /// An Apple-form id no capability maps (ADR 0034 took 0x0D for Cooling Threshold Temperature).
+    static let elevation = "0000021D-0000-1000-8000-0026BB765291"
     static let voltage = "E863F10A-079E-48FF-8F27-9C2605A29F52"
 
     @Test("the localized description wins, trimmed; the manufacturer description is the fallback")
@@ -37,7 +38,7 @@ struct CapabilityNamingTests {
         let custom = Capability.custom(Self.elevation)
         let names = ["custom(\(Self.elevation))": "Elevation", "brightness": "Level", "custom(X)": "  "]
         #expect(custom.displayName(in: names) == "Elevation")
-        #expect(custom.displayName(in: [:]) == "Characteristic 0000000D")
+        #expect(custom.displayName(in: [:]) == "Characteristic 0000021D")
         #expect(Capability.custom("X").displayName(in: names) == Capability.custom("X").displayName)
         #expect(Capability.brightness.displayName(in: names) == "Level")
         #expect(Capability.onOff.displayName(in: names) == "On / off")
@@ -95,10 +96,12 @@ struct CapabilityNamingTests {
             HAP.service("SVC-BAT", HAPService.battery, [
                 HAP.char(Char.batteryLevel, 87),
                 HAP.char(Char.statusLowBattery, 0, name: "Status Low Battery"),
+                HAP.char(Char.chargingState, 0, name: "Charging State"),
             ]),
         ])
         let device = HomeKitMapping.devices(from: accessory).first
-        #expect(device?.capabilityNames == ["custom(\(Char.statusLowBattery))": "Status Low Battery"])
+        #expect(device?.capabilities == [.motion, .battery, .lowBattery, .custom(Char.chargingState)])
+        #expect(device?.capabilityNames == ["custom(\(Char.chargingState))": "Charging State"])
     }
 
     @Test("the simulated humidifier names its custom characteristic")

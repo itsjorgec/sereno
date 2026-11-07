@@ -23,9 +23,9 @@ struct HomeKitDeviceMappingTests {
         #expect(devices.map(\.id.rawValue) == ["homekit:SENSOR:SVC-MOTION", "homekit:SENSOR:SVC-LUX"])
         #expect(devices.map(\.name) == ["Hallway · Motion", "Hallway · Light Level"])
         #expect(devices.map(\.room) == ["Hall", "Hall"])
-        #expect(devices[0].capabilities == [.motion, .battery, .custom(Char.statusLowBattery)])
-        #expect(devices[0].state == ["motion": true, "battery": 87, "custom(\(Char.statusLowBattery))": 0])
-        #expect(devices[1].capabilities == [.lightLevel, .battery, .custom(Char.statusLowBattery)])
+        #expect(devices[0].capabilities == [.motion, .battery, .lowBattery])
+        #expect(devices[0].state == ["motion": true, "battery": 87, "low_battery": false])
+        #expect(devices[1].capabilities == [.lightLevel, .battery, .lowBattery])
         #expect(devices[1].state["light_level"] == 12.5)
     }
 
@@ -99,7 +99,7 @@ struct HomeKitDeviceMappingTests {
         ])
         let mapped = try #require(HomeKitMapping.mappedDevices(from: accessory).first)
         let custom = Capability.custom(vendor)
-        #expect(mapped.device.capabilities == [.onOff, custom, .custom(Char.statusLowBattery)])
+        #expect(mapped.device.capabilities == [.onOff, .lowBattery, custom])
         #expect(mapped.device.value(of: custom) == 1234.5)
         let binding = try #require(mapped.binding(for: custom))
         #expect(binding.readCharacteristics == [vendor])
@@ -121,10 +121,8 @@ struct HomeKitDeviceMappingTests {
     @Test func colorLightBindsHueSaturationBrightness() throws {
         let accessory = HAP.accessory("BULB", name: "Bedroom Lamp", [
             HAP.service("SVC", HAPService.light, [
-                HAP.char(Char.on, false), HAP.char(Char.brightness, 40), HAP.char(Char.hue, 30), HAP.char(
-                    Char.saturation,
-                    20
-                ),
+                HAP.char(Char.on, false, writable: true), HAP.char(Char.brightness, 40, writable: true),
+                HAP.char(Char.hue, 30, writable: true), HAP.char(Char.saturation, 20, writable: true),
             ]),
         ])
         let mapped = try #require(HomeKitMapping.mappedDevices(from: accessory).first)
@@ -155,7 +153,7 @@ struct HomeKitDeviceMappingTests {
             HAP.service(
                 "SVC",
                 HAPService.lock,
-                [HAP.char(Char.lockTargetState, 1), HAP.char(Char.lockCurrentState, 2)]
+                [HAP.char(Char.lockTargetState, 1, writable: true), HAP.char(Char.lockCurrentState, 2)]
             ),
         ])
         let mapped = try #require(HomeKitMapping.mappedDevices(from: accessory).first)
@@ -227,15 +225,13 @@ struct HomeKitDeviceMappingTests {
     @Test func garageDoorUsesPositionEnums() throws {
         let accessory = HAP.accessory("GARAGE", name: "Garage", [
             HAP.service("SVC", HAPService.garageDoor, [
-                HAP.char(Char.currentDoorState, 1), HAP.char(Char.targetDoorState, 1), HAP.char(
-                    Char.obstructionDetected,
-                    false
-                ),
+                HAP.char(Char.currentDoorState, 1), HAP.char(Char.targetDoorState, 1, writable: true),
+                HAP.char(Char.obstructionDetected, false),
             ]),
         ])
         let mapped = try #require(HomeKitMapping.mappedDevices(from: accessory).first)
         #expect(mapped.device.state == [
-            "target_position": "closed", "current_position": "closed", "custom(\(Char.obstructionDetected))": false,
+            "target_position": "closed", "current_position": "closed", "obstruction_detected": false,
         ])
         let target = try #require(mapped.binding(for: .targetPosition))
         #expect(try HomeKitMapping.writes("open", for: target, in: accessory).first?.value == 0)
