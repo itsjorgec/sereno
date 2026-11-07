@@ -13,9 +13,23 @@ against lives at `Packages/FlowFormat/Sources/FlowFormat/Schema/flow.v1.schema.j
   `homekit:` device IDs never appear in it (0 occurrences — see Verification below).
 
 - **`devices.json`** — the 14-device `DEVICES` array from `mockups/shared/sample-flow.js`,
-  reproduced as-is under `{ "devices": [...] }`. This is a *simulator snapshot*, not an export, so
-  it intentionally keeps raw `homekit:<accessory-UUID>:<service-UUID>` device IDs (14 occurrences,
-  one per device).
+  reproduced under `{ "devices": [...] }`, plus five invented devices for capability set v2
+  (ADR 0034, wave CS.3), 19 in all. This is a *simulator snapshot*, not an export, so it
+  intentionally keeps raw `homekit:<accessory-UUID>:<service-UUID>` device IDs (19 occurrences,
+  one per device). `Packages/DeviceKit/Tests/DeviceKitTests/Resources/devices.json` is the same
+  data in compact formatting; edit both together.
+
+  | Device | Room | Type | Capabilities |
+  |---|---|---|---|
+  | Bedroom Fan | Bedroom | `fan` | `on_off`, `fan_speed`, `fan_direction` (read-only on this device: `read_only_capabilities`), `oscillate` |
+  | Hallway Thermostat | Hallway | `thermostat` | `temperature`, `target_temperature`, `thermostat_mode`, `thermostat_state`, `target_humidity` |
+  | Study Blind | Study | `window_covering` | `position`, `percent_open`, `position_state`, `obstruction_detected` |
+  | Home Security | Entry | `security_system` | `security_system` |
+  | Kitchen CO Sensor | Kitchen | `sensor` | `carbon_monoxide`, `carbon_monoxide_level`, `low_battery` |
+
+  Change to an existing entry: the Nursery Humidifier's 0xCA characteristic was a
+  `custom(000000CA-…)` capability with a `capability_names` entry; it is now `humidifier_threshold`
+  with the value `45`.
 
 - **`perf-500x800.flow.json`** — the committed performance fixture required by PRD §11.11 (500
   nodes / 800 edges, measured for 120 Hz-smooth pan/zoom). Generated, not hand-written — see

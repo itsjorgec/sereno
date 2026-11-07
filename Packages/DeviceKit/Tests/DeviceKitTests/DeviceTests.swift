@@ -4,7 +4,8 @@ import Testing
 
 @Suite("Device fixture decoding")
 struct DeviceTests {
-    /// The 14-device fixture (PRD §14; `mockups/shared/sample-flow.js` `DEVICES`), embedded here
+    /// The 19-device fixture (PRD §14; `mockups/shared/sample-flow.js` `DEVICES` plus the five ADR 0034 devices),
+    /// embedded here
     /// because `Fixtures/devices.json` lands on another branch.
     static func loadFixtureDevices() throws -> [Device] {
         struct Snapshot: Decodable { let devices: [Device] }
@@ -17,9 +18,9 @@ struct DeviceTests {
         return try JSONDecoder().decode(Snapshot.self, from: data).devices
     }
 
-    @Test func decodesAllFourteenDevices() throws {
+    @Test func decodesAllNineteenDevices() throws {
         let devices = try Self.loadFixtureDevices()
-        #expect(devices.count == 14)
+        #expect(devices.count == 19)
     }
 
     @Test func decodesRoomsAndTypes() throws {
@@ -32,11 +33,12 @@ struct DeviceTests {
         #expect(lamp.reachable)
     }
 
-    @Test func decodesCustomCapabilityAndUnreachableState() throws {
+    @Test func decodesHumidifierThresholdAndUnreachableState() throws {
         let devices = try Self.loadFixtureDevices()
         let humidifier = try #require(devices.first { $0.name == "Nursery Humidifier" })
         #expect(humidifier.type == .humidifier)
-        #expect(humidifier.capabilities.contains(.custom("000000CA-0000-1000-8000-0026BB765291")))
+        #expect(humidifier.capabilities.contains(.humidifierThreshold))
+        #expect(humidifier.value(of: .humidifierThreshold) == 45)
         #expect(!humidifier.reachable)
         #expect(humidifier.value(of: .onOff) == .null)
     }

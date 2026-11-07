@@ -34,11 +34,11 @@ struct SimulatedBackendTests {
         try SimulatedBackend(snapshotData: loadFixtureData())
     }
 
-    @Test func loadsFourteenDevicesFromFixture() async throws {
+    @Test func loadsNineteenDevicesFromFixture() async throws {
         let backend = try Self.makeBackend()
         try await backend.connect()
         let devices = try await backend.devices()
-        #expect(devices.count == 14)
+        #expect(devices.count == 19)
     }
 
     @Test func readsLampBrightness() async throws {
