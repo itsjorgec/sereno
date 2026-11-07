@@ -117,6 +117,12 @@ struct DatabaseDeviceLogSettings: DeviceLogSettingsSource {
 ///   unreachable is not compared: when it comes back its values are the backend's cache. Log rows only: nothing
 ///   is published to the hub, so no trigger fires and no missed press is replayed.
 ///
+/// - A device cached as type `unknown` that the hub now lists with a type (a Heater-Cooler, Air Purifier, Valve or
+///   Security System seen first by a build before capability set v2) gets the v009 rewrite again once its cache row
+///   is written (`AppDatabase.rewriteLegacyCapabilities`, ADR 0034 §7): its Flows' legacy `custom(<UUID>)`
+///   references and log rows become the capability that characteristic is now. A failed rewrite is logged, not
+///   retried; the trigger and executor resolve what it left at run time.
+///
 /// Settings are read at `start()` and by ``reloadSettings()``. Logs carry counts only, never ids, names or values.
 public actor DeviceEventRecorder {
     public static let defaultFlushInterval: TimeInterval = 1
@@ -143,6 +149,10 @@ public actor DeviceEventRecorder {
     private var names: [String: String] = [:]
     /// Ids the cache holds as present (not removed); a `deviceAdded` for one of these is not a join.
     private var present: Set<String> = []
+    /// Device id → the type last written to (or read from) `devices_cache`.
+    private var cachedTypes: [String: String] = [:]
+    /// Devices whose cached type changes from `unknown` with the next cache write: id → new type (ADR 0034 §7).
+    private var pendingRetypes: [String: String] = [:]
     private var buffer: [DeviceLogEntry] = []
     private var pendingDevices: [String: DeviceCacheRow] = [:]
     private var pendingRemovals: [String: Date] = [:]
@@ -211,6 +221,7 @@ public actor DeviceEventRecorder {
         do {
             for row in try await sink.devices(includingRemoved: true) {
                 names[row.id] = row.name
+                cachedTypes[row.id] = row.type
                 if row.removedAt == nil {
                     present.insert(row.id)
                 }
@@ -343,6 +354,27 @@ public actor DeviceEventRecorder {
         return count
     }
 
+    /// The ADR 0034 §7 rewrite for devices whose cached type just changed from `unknown`, one transaction each,
+    /// before the batch goes out (so this flush's rows are not touched). Logs counts only.
+    private func rewriteLegacyCapabilities(_ retypes: [String: String]) async {
+        guard !retypes.isEmpty else { return }
+        let database = database
+        var rewritten = 0
+        for (id, type) in retypes.sorted(by: { $0.key < $1.key }) {
+            let result = await Task { try await database.rewriteLegacyCapabilities(deviceID: id, type: type) }.result
+            switch result {
+            case let .success(counts):
+                rewritten += counts.total
+            case let .failure(error):
+                Self.logger.error("legacy capabilities not rewritten: \(Self.logSummary(of: error), privacy: .public)")
+            }
+        }
+        let count = retypes.count
+        Self.logger.info(
+            "legacy capabilities rewritten devices=\(count, privacy: .public) rows=\(rewritten, privacy: .public)"
+        )
+    }
+
     /// What a log line says about a failure: the error's type and code only. An error's description can carry
     /// data (`FlowStoreError.invalidStoredValue` prints the stored value, a database error its SQL), and logs carry
     /// no table names, ids or values.
@@ -399,6 +431,11 @@ public actor DeviceEventRecorder {
 
     private func remember(_ device: Device) {
         let id = device.id.rawValue
+        let type = device.type.rawValue
+        if cachedTypes[id] == DeviceType.unknown.rawValue, device.type != .unknown {
+            pendingRetypes[id] = type
+        }
+        cachedTypes[id] = type
         names[id] = device.name
         present.insert(id)
         pendingRemovals[id] = nil
@@ -468,6 +505,8 @@ public actor DeviceEventRecorder {
         let removals = pendingRemovals
         let reachability = pendingReachability
         let batch = buffer
+        let retypes = pendingRetypes
+        pendingRetypes = [:]
         pendingDevices = [:]
         pendingRemovals = [:]
         pendingReachability = [:]
@@ -478,6 +517,7 @@ public actor DeviceEventRecorder {
                 Self.logger.error("device cache not written: \(Self.logSummary(of: error), privacy: .public)")
             }
         }
+        await rewriteLegacyCapabilities(retypes)
         for (id, change) in reachability.sorted(by: { $0.key < $1.key }) {
             let result = await Task { try await sink.setReachable(id, reachable: change.reachable, at: change.at) }
                 .result

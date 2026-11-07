@@ -14,8 +14,10 @@ public enum FlowExporter {
     /// never carry a raw device id (PRD §10).
     ///
     /// `credential_refs` is derived independently by scanning every config string, at any depth, for
-    /// `{{ credentials.<name> }}`-style references. `requires` is always
-    /// `{ app_min_version: FlowFormat.exportedAppMinVersion, backends: FlowFormat.exportedBackends }`.
+    /// `{{ credentials.<name> }}`-style references. `requires` is
+    /// `{ app_min_version: FlowFormat.appMinVersion(for: [flow]), backends: FlowFormat.exportedBackends }`: the
+    /// floor `exportedAppMinVersion`, raised when a Device Event or Device Action uses a capability set v2 slug
+    /// (ADR 0034 §8).
     /// `flow.description` / `flow.tags` and an action's `notes` are emitted only when non-empty, and
     /// `enabled` only when `false` — the schema allows all of them to be absent. Exports carry no run
     /// history and no secrets by construction: nothing in the `Flow` model holds either.
@@ -65,7 +67,7 @@ public enum FlowExporter {
             deviceRefs: collectedRefs.isEmpty ? nil : collectedRefs,
             credentialRefs: credentials.isEmpty ? nil : credentials,
             requires: FlowDocument.Requirements(
-                appMinVersion: FlowFormat.exportedAppMinVersion,
+                appMinVersion: FlowFormat.appMinVersion(for: [flow]),
                 backends: FlowFormat.exportedBackends
             )
         )

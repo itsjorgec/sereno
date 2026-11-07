@@ -142,3 +142,45 @@ struct FlowExporterTests {
         #expect(FlowExporter.firstRawDeviceID(in: ["a": ["$device.lamp", "plain text", 42]]) == nil)
     }
 }
+
+/// ADR 0034 §8: an export that names a capability set v2 slug requires the version that ships it.
+@Suite("FlowExporter app_min_version (ADR 0034 §8)")
+struct FlowExporterAppMinVersionTests {
+    static func flow(_ type: ActionType, capability: String) -> Flow {
+        Flow(slug: "fan", name: "Fan", actions: [
+            Action(
+                slug: "step",
+                type: type,
+                name: "Step",
+                config: ["device_id": "any", "capability": .string(capability)]
+            ),
+        ])
+    }
+
+    @Test("a Device Event or Device Action on a new slug raises it; anything else keeps the floor")
+    func raisesForNewSlugs() throws {
+        let cases: [(Flow, String)] = [
+            (Self.flow(.deviceEvent, capability: "fan_speed"), FlowFormat.capabilitySetV2AppMinVersion),
+            (Self.flow(.deviceAction, capability: "pm2_5"), FlowFormat.capabilitySetV2AppMinVersion),
+            (Self.flow(.deviceEvent, capability: "humidity"), FlowFormat.exportedAppMinVersion),
+            (
+                Self.flow(.deviceEvent, capability: "custom(00000029-0000-1000-8000-0026BB765291)"),
+                FlowFormat.exportedAppMinVersion
+            ),
+            (Self.flow(.transform, capability: "fan_speed"), FlowFormat.exportedAppMinVersion),
+        ]
+        for (flow, version) in cases {
+            let document = try FlowExporter.document(from: flow) { _ in nil }
+            #expect(document.requires?.appMinVersion == version, "\(flow.actions[0].config)")
+        }
+        #expect(FlowFormat.capabilitySetV2AppMinVersion != FlowFormat.exportedAppMinVersion)
+        #expect(FlowFormat.capabilitySetV2Slugs.count == 29)
+    }
+
+    @Test("the raised version survives encoding")
+    func encoded() throws {
+        let document = try FlowExporter.document(from: Self.flow(.deviceAction, capability: "position")) { _ in nil }
+        let decoded = try FlowFormat.decode(FlowFormat.encode(document))
+        #expect(decoded.requires?.appMinVersion == "0.2.0")
+    }
+}

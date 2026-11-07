@@ -8,8 +8,42 @@ public enum FlowFormat {
     /// `format_version` produced by this build; readers accept `1...formatVersion`.
     public static let formatVersion = 1
 
-    /// The minimum app version every export declares in `requires.app_min_version` (PRD §10 example).
+    /// The minimum app version an export declares in `requires.app_min_version` (PRD §10 example): the floor, for
+    /// Flows that use no capability newer than it (``appMinVersion(for:)``).
     public static let exportedAppMinVersion = "0.1.0"
+    /// `requires.app_min_version` of an export whose Flows use a capability set v2 slug (ADR 0034 §8): the first
+    /// version that ships ADR 0034 (0.2.0, chosen because no version was declared before). An older build parses
+    /// those slugs as unknown.
+    public static let capabilitySetV2AppMinVersion = "0.2.0"
+    /// The version of the app this build of FlowFormat ships in, which ``FlowImporter`` compares a document's
+    /// `requires.app_min_version` with (ADR 0034 §8). No app version is declared anywhere else yet (no release has
+    /// shipped), so this constant is the one source; it is the version that ships capability set v2. Bump it with
+    /// the app's release version.
+    public static let currentAppVersion = "0.2.0"
+    /// The 29 capability slugs ADR 0034 §3 added, frozen with this version. FlowFormat does not depend on DeviceKit;
+    /// `LegacyAliasParityTests` in FlowServices checks this list against `Capability.standard`.
+    public static let capabilitySetV2Slugs: Set<String> = [
+        "fan_speed", "fan_direction", "oscillate", "fan_mode",
+        "target_temperature", "thermostat_mode", "thermostat_state", "heating_threshold", "cooling_threshold",
+        "target_humidity", "humidifier_threshold", "dehumidifier_threshold", "humidifier_mode", "humidifier_state",
+        "position", "percent_open", "position_state", "obstruction_detected",
+        "security_system", "carbon_monoxide", "carbon_monoxide_level", "co2_detected", "tampered", "fault",
+        "low_battery", "in_use", "pm2_5", "pm10", "voc",
+    ]
+
+    /// The `requires.app_min_version` an export of `flows` declares: ``capabilitySetV2AppMinVersion`` when a Device
+    /// Event or Device Action names a capability set v2 slug, else ``exportedAppMinVersion``.
+    public static func appMinVersion(for flows: [Flow]) -> String {
+        let usesV2 = flows.contains { flow in
+            flow.actions.contains { action in
+                guard action.type == .deviceEvent || action.type == .deviceAction,
+                      let slug = action.config["capability"]?.stringValue else { return false }
+                return capabilitySetV2Slugs.contains(slug)
+            }
+        }
+        return usesV2 ? capabilitySetV2AppMinVersion : exportedAppMinVersion
+    }
+
     /// The backend list every export declares in `requires.backends` (PRD §10 example; HomeKit is
     /// the only backend the MVP ships).
     public static let exportedBackends = ["homekit"]
@@ -78,5 +112,35 @@ public enum FlowFormat {
     /// The raw bytes of the published JSON Schema (PRD §10).
     public static func schemaData() throws -> Data {
         try Data(contentsOf: schemaURL)
+    }
+}
+
+// MARK: - App versions
+
+public extension FlowFormat {
+    /// A `MAJOR.MINOR.PATCH` version as numbers (`"0.2"` is `0.2.0`); `nil` when `text` is not one. A pre-release or
+    /// build suffix (`-beta`, `+5`) is ignored. One to three non-negative integer components.
+    static func appVersion(_ text: String) -> [Int]? {
+        let core = text.trimmingCharacters(in: .whitespaces)
+            .split(separator: "+", maxSplits: 1, omittingEmptySubsequences: false)[0]
+            .split(separator: "-", maxSplits: 1, omittingEmptySubsequences: false)[0]
+        let parts = core.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1 ... 3).contains(parts.count) else { return nil }
+        var numbers: [Int] = []
+        for part in parts {
+            guard !part.isEmpty, part.allSatisfy(\.isASCII), part.allSatisfy(\.isNumber), let number = Int(part) else {
+                return nil
+            }
+            numbers.append(number)
+        }
+        return numbers + Array(repeating: 0, count: 3 - numbers.count)
+    }
+
+    /// Whether an app at `appVersion` may import a document requiring `required`. An unparsable version on either
+    /// side is accepted: the document's other checks still run, and a capability the app does not know fails at run
+    /// time as it did before `app_min_version` was read (the safe side for documents written by hand).
+    static func appVersion(_ appVersion: String, satisfies required: String) -> Bool {
+        guard let app = Self.appVersion(appVersion), let needed = Self.appVersion(required) else { return true }
+        return !app.lexicographicallyPrecedes(needed)
     }
 }

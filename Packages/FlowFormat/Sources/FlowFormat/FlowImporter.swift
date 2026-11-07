@@ -14,6 +14,17 @@ public struct DeviceMapping: Sendable {
 
 /// Builds a `Flow` from an imported `.flow.json` document (PRD §10).
 public enum FlowImporter {
+    /// Throws `requiresNewerApp` when `document` requires a newer app than `appVersion` (ADR 0034 §8). Public so an
+    /// import sheet can refuse a file before showing the mapping.
+    public static func checkAppVersion(
+        _ document: FlowDocument,
+        appVersion: String = FlowFormat.currentAppVersion
+    ) throws(FlowFormatError) {
+        guard let required = document.requires?.appMinVersion,
+              !FlowFormat.appVersion(appVersion, satisfies: required) else { return }
+        throw .requiresNewerApp(required: required)
+    }
+
     /// Converts `document` to a `Flow`.
     ///
     /// Every `"$device.<ref>"` string in an action's config is replaced by `mapping.devices[ref]`
@@ -29,11 +40,17 @@ public enum FlowImporter {
     /// when any of them is an **error**, before building anything. Warnings — off-path or unresolved
     /// template references, unreachable actions, cycles — do not block: the Flow imports disabled and
     /// the mapping sheet shows them (PRD §10, ADR 0022 §6).
+    ///
+    /// Before that, a document whose `requires.app_min_version` is newer than `appVersion` (default
+    /// ``FlowFormat/currentAppVersion``) is refused with `FlowFormatError.requiresNewerApp` ("This Flow needs Sereno
+    /// 0.2.0 or newer."), ADR 0034 §8. An unparsable version is accepted (``FlowFormat/appVersion(_:satisfies:)``).
     public static func flow(
         from document: FlowDocument,
         mapping: DeviceMapping = .init(devices: [:]),
-        flowID: FlowID = FlowID()
+        flowID: FlowID = FlowID(),
+        appVersion: String = FlowFormat.currentAppVersion
     ) throws -> Flow {
+        try checkAppVersion(document, appVersion: appVersion)
         let issues = FlowValidator.validate(document)
         guard !issues.contains(where: { $0.severity == .error }) else {
             throw FlowFormatError.invalidDocument(issues)

@@ -8,8 +8,11 @@ import Foundation
 /// `DeviceActionExecutor+Get.swift`).
 ///
 /// For each target, in order: the device must be known to the hub (`device_not_found`), the capability
-/// writable (D-31, `capability_not_writable`), the value valid for it (`invalid_value`), the capability one the
-/// device has (`unsupported_capability`), and the device reachable (`device_unreachable`). The executor
+/// writable (D-109, `capability_not_writable`), the value valid for it and settable on the device's type
+/// (`invalid_value`; a Heater-Cooler's `thermostat_mode` takes no `off`, ADR 0034 §5), the capability one the
+/// device has (`unsupported_capability`), writable on this device (D-113, `capability_not_writable`, before any
+/// write), and the device reachable (`device_unreachable`). A legacy `custom(<UUID>)` that ADR 0034 moved to a
+/// standard capability is resolved on each device first (`Device.resolvedCapability`, ADR 0034 §7). The executor
 /// subscribes to `hub.events()` before writing so the confirmation cannot be missed, writes, and — when
 /// `verify` (default true) — waits up to `verifyTimeout` on the injected clock for a `stateChanged` on that
 /// device and capability. While it waits, after `readBackAfter` it reads the value back once (ADR 0026 §7):
@@ -114,7 +117,7 @@ public struct DeviceActionExecutor: ActionExecutor {
     private func write(_ value: JSONValue, to id: DeviceID, _ capability: Capability, verify: Bool) async throws
         -> JSONValue
     {
-        let device = try await check(value, on: id, capability)
+        let (device, capability) = try await check(value, on: id, capability)
         // Subscribe before writing: the stream buffers the confirmation even if it arrives before we wait.
         let events = verify ? await hub.events() : nil
         let start = await clock.now
@@ -139,13 +142,15 @@ public struct DeviceActionExecutor: ActionExecutor {
         ]
     }
 
-    /// The pre-write checks, in PRD §7.2 A2 / ADR 0025 §4 order; returns the hub's cached device.
-    private func check(_ value: JSONValue, on id: DeviceID, _ capability: Capability) async throws(ActionError)
-        -> Device
+    /// The pre-write checks, in PRD §7.2 A2 / ADR 0025 §4 order; returns the hub's cached device and the
+    /// capability written on it (the configured one, or what a legacy `custom(<UUID>)` became on it).
+    private func check(_ value: JSONValue, on id: DeviceID, _ configured: Capability) async throws(ActionError)
+        -> (Device, Capability)
     {
         guard let device = await hub.device(id) else {
             throw ActionError(code: Code.deviceNotFound, message: "Device not found: \(id)")
         }
+        let capability = device.resolvedCapability(configured) ?? configured
         guard capability.isWritable else {
             throw ActionError(
                 code: Code.capabilityNotWritable,
@@ -156,14 +161,32 @@ public struct DeviceActionExecutor: ActionExecutor {
             // The message names the capability, never the value (ADR 0022 §7).
             throw ActionError(code: Code.invalidValue, message: "The value is not valid for \(capability.stringValue)")
         }
+        guard capability.validateWrite(value, on: device.type) else {
+            throw ActionError(code: Code.invalidValue, message: Self.notSettableMessage(capability, on: device.type))
+        }
         guard device.capabilities.contains(capability) else {
             let error = DeviceError.unsupportedCapability(id, capability)
             throw ActionError(code: error.code, message: error.message)
         }
+        guard device.canWrite(capability) else {
+            throw ActionError(
+                code: Code.capabilityNotWritable,
+                message: "Capability \(capability.stringValue) is read only on this device"
+            )
+        }
         guard device.reachable else {
             throw ActionError(code: Code.deviceUnreachable, message: "Device \(id) is unreachable")
         }
-        return device
+        return (device, capability)
+    }
+
+    /// Why a word valid for the capability cannot be set on this device type (ADR 0034 §5). Names the capability
+    /// and, for a Heater-Cooler's mode, the capability that turns it off; never the value (ADR 0022 §7).
+    static func notSettableMessage(_ capability: Capability, on type: DeviceType) -> String {
+        if capability == .thermostatMode, type == .heaterCooler {
+            return "The value cannot be set for thermostat_mode on a heater-cooler: turn it off with on_off"
+        }
+        return "The value cannot be set for \(capability.stringValue): it is report-only"
     }
 
     /// The value confirmed by a `stateChanged` for `id`/`capability`, by the early read-back when it already

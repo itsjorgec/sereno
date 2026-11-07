@@ -1,8 +1,9 @@
+import FlowEngine
 @testable import FlowStore
 import GRDB
 import Testing
 
-@Suite("Migrations v001 through v008")
+@Suite("Migrations v001 through v009")
 struct MigrationTests {
     /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them and v003 to
     /// `credentials`; v005 to `devices_cache` and `device_state_log`. v006 adds `dashboards` (ADR 0031 §1);
@@ -153,6 +154,224 @@ struct MigrationTests {
             "v006_dashboards",
             "v007_capability_names",
             "v008_device_log_last_change",
+            "v009_capability_aliases",
         ])
+    }
+}
+
+/// v009_capability_aliases (ADR 0034 §7) over an invented v008 database: every reference to a characteristic that
+/// moved becomes its standard slug where the device type allows it; everything else stays.
+@Suite("Migration v009 capability aliases (ADR 0034 §7)")
+struct LegacyCapabilityMigrationTests {
+    static func custom(_ short: String) -> String {
+        "custom(000000\(short)-0000-1000-8000-0026BB765291)"
+    }
+
+    static let speed = custom("29") // Rotation Speed → fan_speed, on every type
+    static let hold = custom("6F") // Hold Position: still custom
+    static let active = custom("B0") // Active → on_off on heater_cooler, air_purifier, valve only
+    static let fan = "homekit:FAN:SVC"
+    static let heater = "homekit:HC:SVC"
+    static let lamp = "homekit:LAMP:SVC"
+
+    struct Step {
+        let slug: String
+        let type: String
+        let config: JSONValue
+    }
+
+    static func config(_ device: JSONValue, _ capability: String, mode: String? = nil) -> JSONValue {
+        var config: [String: JSONValue] = ["capability": .string(capability)]
+        config["mode"] = mode.map(JSONValue.string)
+        config[device.arrayValue != nil ? "device_ids" : "device_id"] = device
+        return .object(config)
+    }
+
+    /// The invented Flows, log rows and exclusions a v008 build could have written.
+    static func v8Database() throws -> DatabaseQueue {
+        let queue = try SchemaFixtureTests.database(upTo: "v008_device_log_last_change")
+        try queue.write { db in
+            for (id, type) in [(fan, "fan"), (heater, "unknown"), (lamp, "light")] {
+                try db.execute(
+                    sql: "INSERT INTO devices_cache (id, backend, name, type) VALUES (?, 'homekit', 'Invented', ?)",
+                    arguments: [id, type]
+                )
+            }
+            try db.execute(sql: """
+            INSERT INTO flows (id, slug, name, created_at, updated_at)
+            VALUES ('flow-1', 'fans', 'Fans', '2026-11-01T08:00:00.000Z', '2026-11-01T08:00:00.000Z')
+            """)
+            let actions: [Step] = [
+                Step(slug: "speed_changed", type: "device_event", config: config(.string(fan), speed)),
+                Step(slug: "set_speed", type: "device_action", config: config(.string(fan), speed)),
+                Step(slug: "hold", type: "device_event", config: config(.string(fan), hold)),
+                Step(slug: "heater_power", type: "device_event", config: config(.string(heater), active)),
+                Step(
+                    slug: "lamp_and_heater",
+                    type: "device_action",
+                    config: config([.string(lamp), .string(heater)], active, mode: "get")
+                ),
+                Step(slug: "any_speed", type: "device_event", config: config("any", speed)),
+                Step(slug: "any_active", type: "device_event", config: config("any", active)),
+                Step(slug: "not_a_device_step", type: "transform", config: ["capability": .string(speed)]),
+            ]
+            for step in actions {
+                try db.execute(
+                    sql: "INSERT INTO actions (id, flow_id, slug, type, name, config) VALUES (?, 'flow-1', ?, ?, ?, ?)",
+                    arguments: [step.slug, step.slug, step.type, step.slug, step.config]
+                )
+            }
+            let snapshot: JSONValue = [
+                "slug": "fans", "name": "Fans",
+                "actions": [
+                    ["slug": "speed_changed", "type": "device_event", "config": config(.string(fan), speed)],
+                    ["slug": "not_a_device_step", "type": "transform", "config": ["capability": .string(speed)]],
+                ],
+            ]
+            try db.execute(
+                sql: """
+                INSERT INTO flow_versions (flow_id, version, snapshot, saved_at)
+                VALUES ('flow-1', 1, ?, '2026-11-01T08:00:00.000Z')
+                """,
+                arguments: [snapshot]
+            )
+            let log: [(String, String)] = [
+                (fan, speed), (fan, speed), (fan, hold), (heater, active), ("homekit:GONE:SVC", speed), (
+                    lamp,
+                    "on_off"
+                ),
+            ]
+            for (index, (device, capability)) in log.enumerated() {
+                try db.execute(
+                    sql: """
+                    INSERT INTO device_state_log (device_id, capability, value, observed_at) VALUES (?, ?, '1', ?)
+                    """,
+                    arguments: [device, capability, "2026-11-01T08:00:0\(index).000Z"]
+                )
+            }
+            try Setting(
+                key: SettingsKey.deviceLogExcludedCapabilities,
+                value: [.string(speed), .string(hold), "fan_speed", .string(active)]
+            ).insert(db)
+        }
+        return queue
+    }
+
+    static func capabilities(_ queue: DatabaseQueue) throws -> [String: String] {
+        try queue.read { db in
+            try Dictionary(uniqueKeysWithValues: Row.fetchAll(db, sql: "SELECT slug, config FROM actions").map { row in
+                let config = row["config"] as JSONValue
+                return (row["slug"] as String, config["capability"]?.stringValue ?? "")
+            })
+        }
+    }
+
+    static func log(_ queue: DatabaseQueue) throws -> [String] {
+        try queue.read { db in
+            try String.fetchAll(db, sql: "SELECT device_id || ' ' || capability FROM device_state_log ORDER BY id")
+        }
+    }
+
+    static func snapshotCapabilities(_ queue: DatabaseQueue) throws -> [String] {
+        try queue.read { db in
+            let snapshot = try JSONValue.fetchOne(db, sql: "SELECT snapshot FROM flow_versions")
+            return snapshot?["actions"]?.arrayValue?.compactMap { $0["config"]?["capability"]?.stringValue } ?? []
+        }
+    }
+
+    static func exclusions(_ queue: DatabaseQueue) throws -> [String] {
+        try queue.read { db in
+            try Setting.fetchOne(db, key: SettingsKey.deviceLogExcludedCapabilities)?.value.arrayValue?
+                .compactMap(\.stringValue) ?? []
+        }
+    }
+
+    @Test("a fan's custom(Rotation Speed) becomes fan_speed everywhere; unrelated and undecidable customs stay")
+    func migratesV8() throws {
+        let queue = try Self.v8Database()
+        try SchemaMigrator.migrator.migrate(queue)
+        #expect(try queue.read(SchemaMigrator.appliedVersion) == 9)
+        #expect(try Self.capabilities(queue) == [
+            "speed_changed": "fan_speed",
+            "set_speed": "fan_speed",
+            "hold": Self.hold,
+            "heater_power": Self.active, // the heater is cached as unknown
+            "lamp_and_heater": Self.active,
+            "any_speed": "fan_speed",
+            "any_active": Self.active,
+            "not_a_device_step": Self.speed,
+        ])
+        #expect(try Self.snapshotCapabilities(queue) == ["fan_speed", Self.speed])
+        #expect(try Self.log(queue) == [
+            "\(Self.fan) fan_speed", "\(Self.fan) fan_speed", "\(Self.fan) \(Self.hold)",
+            "\(Self.heater) \(Self.active)", "homekit:GONE:SVC fan_speed", "\(Self.lamp) on_off",
+        ])
+        #expect(try Self.exclusions(queue) == ["fan_speed", Self.hold, Self.active])
+    }
+
+    @Test("the per-device re-run resolves a device whose cached type changed from unknown, and only it")
+    func rerunOnTypeChange() throws {
+        let queue = try Self.v8Database()
+        try SchemaMigrator.migrator.migrate(queue)
+        let result = try queue.write { db in
+            try LegacyCapabilityRewrite.apply(db: db, deviceID: Self.heater, type: "heater_cooler")
+        }
+        #expect(result.actions == 1)
+        #expect(result.logRows == 1)
+        #expect(result.snapshots == 0)
+        #expect(result.exclusions == 0)
+        let capabilities = try Self.capabilities(queue)
+        #expect(capabilities["heater_power"] == "on_off")
+        #expect(capabilities["lamp_and_heater"] == Self.active, "the lamp is not a heater-cooler")
+        #expect(capabilities["any_active"] == Self.active)
+        #expect(try Self.log(queue)[3] == "\(Self.heater) on_off")
+        #expect(try Self.exclusions(queue).contains(Self.active))
+    }
+
+    @Test("the per-device re-run through AppDatabase leaves another device alone")
+    func rerunThroughDatabase() async throws {
+        let queue = try Self.v8Database()
+        try SchemaMigrator.migrator.migrate(queue)
+        let database = AppDatabase(writer: queue)
+        let other = try await database.rewriteLegacyCapabilities(deviceID: Self.lamp, type: "light")
+        #expect(other.total == 0)
+        let heater = try await database.rewriteLegacyCapabilities(deviceID: Self.heater, type: "heater_cooler")
+        #expect(heater.total == 2)
+    }
+
+    @Test("running the rewrite again is a no-op")
+    func idempotent() throws {
+        let queue = try Self.v8Database()
+        try SchemaMigrator.migrator.migrate(queue)
+        let before = try (
+            Self.capabilities(queue),
+            Self.log(queue),
+            Self.snapshotCapabilities(queue),
+            Self.exclusions(queue)
+        )
+        let again = try queue.write { db in try LegacyCapabilityRewrite.apply(db: db) }
+        #expect(again.total == 0)
+        let after = try (
+            Self.capabilities(queue),
+            Self.log(queue),
+            Self.snapshotCapabilities(queue),
+            Self.exclusions(queue)
+        )
+        #expect(before.0 == after.0)
+        #expect(before.1 == after.1)
+        #expect(before.2 == after.2)
+        #expect(before.3 == after.3)
+    }
+
+    @Test("resolve: types must all allow a restricted alias; \"any\" never does; unknown UUIDs stay")
+    func resolve() {
+        #expect(LegacyCapabilityRewrite.resolve(Self.speed, types: []) == "fan_speed")
+        #expect(LegacyCapabilityRewrite.resolve(Self.speed.lowercased(), types: [nil]) == "fan_speed")
+        #expect(LegacyCapabilityRewrite.resolve(Self.active, types: ["valve", "air_purifier"]) == "on_off")
+        #expect(LegacyCapabilityRewrite.resolve(Self.active, types: ["valve", "light"]) == nil)
+        #expect(LegacyCapabilityRewrite.resolve(Self.active, types: ["valve", nil]) == nil)
+        #expect(LegacyCapabilityRewrite.resolve(Self.active, types: []) == nil)
+        #expect(LegacyCapabilityRewrite.resolve(Self.hold, types: ["window_covering"]) == nil)
+        #expect(LegacyCapabilityRewrite.resolve("fan_speed", types: ["fan"]) == nil)
     }
 }
