@@ -5,6 +5,9 @@
 // button at the end of the row swaps the control for the template editor and back without losing the stored
 // value; under a template the row says what it must produce and what it gives with the last event. The JSON
 // written is what `DeviceActionConfig.value` and the executor expect (a bool, a number, a string or `{ h, s, b }`).
+// The words a Flow can set come from DeviceKit's settable subsets (`Capability.writableValues(on:)`, ADR 0034 §5),
+// for the chosen device's type when there is one. Temperatures stay °C here (D-111: the number edited is the one
+// the Flow stores; whether "Set to" should convert too is open in ADR 0034 §6).
 
 import DeviceKit
 import FlowEngine
@@ -63,14 +66,17 @@ public enum CapabilityValueModel {
     }
 
     /// The editor for `value` of `capability`: the template editor when the value is a template, the capability is
-    /// unknown or `prefersTemplate` (the `{{ }}` button is on); otherwise by `valueKind`.
-    public static func editor(for capability: Capability?, value: JSONValue?, prefersTemplate: Bool = false) -> Editor {
+    /// unknown or `prefersTemplate` (the `{{ }}` button is on); otherwise by `valueKind`. `type` is the chosen
+    /// device's type (`nil`: several devices or none), which narrows an enumeration to what that device can take.
+    public static func editor(
+        for capability: Capability?, value: JSONValue?, prefersTemplate: Bool = false, on type: DeviceType? = nil
+    ) -> Editor {
         guard let capability, !prefersTemplate, !isTemplate(value) else { return .template }
-        return valueEditor(for: capability)
+        return valueEditor(for: capability, on: type)
     }
 
-    /// The value control of `capability`, ignoring the current value.
-    public static func valueEditor(for capability: Capability) -> Editor {
+    /// The value control of `capability` on a device of `type` (`nil`: any device), ignoring the current value.
+    public static func valueEditor(for capability: Capability, on type: DeviceType? = nil) -> Editor {
         switch capability.valueKind {
         case .boolean:
             .segments([true, false].map { Choice(value: .bool($0), title: word(.bool($0), capability)) })
@@ -80,7 +86,7 @@ public enum CapabilityValueModel {
                 track: track(for: capability, unit: unit, min: min, max: max)
             )
         case let .enumeration(values):
-            choices(writableValues(of: capability, values), capability)
+            choices(writableValues(of: capability, values, on: type), capability)
         case .object:
             .color
         case .event, .any:
@@ -122,17 +128,22 @@ public enum CapabilityValueModel {
         return unit == "%" ? percentTrack : nil
     }
 
-    /// Lock writes `secured` / `unsecured` only; `jammed` and `unknown` are states, not commands (as the Devices
-    /// panel, D-31).
-    static func writableValues(of capability: Capability, _ values: [String]) -> [String] {
-        capability == .lock ? values.filter { $0 == "secured" || $0 == "unsecured" } : values
+    /// The words a Flow can set on a device of `type`: DeviceKit's one table (ADR 0034 §5); every word for an
+    /// enumeration that is not writable.
+    static func writableValues(of capability: Capability, _ values: [String], on type: DeviceType?) -> [String] {
+        capability.writableValues(on: type) ?? values
     }
 
-    /// The states a capability reports but a Flow cannot set (a lock's Jammed and Unknown).
-    static func reportOnlyValues(of capability: Capability) -> [String] {
-        guard case let .enumeration(values) = capability.valueKind else { return [] }
-        let writable = writableValues(of: capability, values)
-        return values.filter { !writable.contains($0) }
+    /// The states a capability reports but a Flow cannot set on a device of `type` (a lock's Jammed and Unknown, a
+    /// security system's Triggered, a heater-cooler's Off).
+    static func reportOnlyValues(of capability: Capability, on type: DeviceType?) -> [String] {
+        capability.reportOnlyValues(on: type)
+    }
+
+    /// Whether `capability` on a device of `type` has no Off and is turned off through On / off instead (a
+    /// heater-cooler's mode, ADR 0034 §5).
+    static func offIsOnOff(_ capability: Capability, on type: DeviceType?) -> Bool {
+        capability == .thermostatMode && reportOnlyValues(of: capability, on: type) == ["off"]
     }
 
     /// Whether the `{{ }}` button can bring a control back: only when the capability is known.
@@ -156,7 +167,7 @@ public enum CapabilityValueModel {
     /// capability accepts, else the value the row held before the template, else the starting value. The stored
     /// value is never lost by switching to a template and straight back.
     public static func leavingTemplate(
-        current: JSONValue?, remembered: JSONValue?, capability: Capability
+        current: JSONValue?, remembered: JSONValue?, capability: Capability, on type: DeviceType? = nil
     ) -> JSONValue? {
         if let current, !isTemplate(current), capability.validate(current) {
             return current
@@ -164,15 +175,17 @@ public enum CapabilityValueModel {
         if let remembered, !isTemplate(remembered), capability.validate(remembered) {
             return remembered
         }
-        return startingValue(for: valueEditor(for: capability))
+        return startingValue(for: valueEditor(for: capability, on: type))
     }
 
     // MARK: - Lines under the row
 
     /// The help line under a control: the range with its unit (and what the mark is), the colour-temperature
-    /// span, the HSB ranges, the states that cannot be set, or what text accepts. `nil` for the template editor,
-    /// whose line is ``templateLine(capability:text:samples:)``.
-    public static func help(for editor: Editor, capability: Capability?, hasMark: Bool = false) -> String? {
+    /// span, the HSB ranges, the states that cannot be set on a device of `type`, or what text accepts. `nil` for
+    /// the template editor, whose line is ``templateLine(capability:text:samples:on:)``.
+    public static func help(
+        for editor: Editor, capability: Capability?, hasMark: Bool = false, on type: DeviceType? = nil
+    ) -> String? {
         switch editor {
         case let .number(unit, range, track):
             if capability == .colorTemperature {
@@ -186,16 +199,27 @@ public enum CapabilityValueModel {
         case .color:
             return "Hue 0 to 360°, saturation and brightness 0 to 100%."
         case .segments, .choice:
-            guard let capability else { return nil }
-            let others = reportOnlyValues(of: capability).map { word(.string($0), capability) }
-            guard !others.isEmpty else { return nil }
-            let noun = capability.displayName.lowercased()
-            return list(others, joiner: "and") + " are things a \(noun) reports. They cannot be set."
+            return capability.flatMap { reportOnlyHelp($0, on: type) }
         case .text:
             return "A value such as true, 50 or \"pressed\"."
         case .template:
             return nil
         }
+    }
+
+    /// The line under segments or a popup: the states `capability` reports but a device of `type` cannot take
+    /// ("Jammed and Unknown are things a lock reports. …"), or how a heater-cooler turns off; `nil` when none.
+    static func reportOnlyHelp(_ capability: Capability, on type: DeviceType?) -> String? {
+        if offIsOnOff(capability, on: type) {
+            return "This device has no Off mode. To turn it off, use On / off."
+        }
+        let others = reportOnlyValues(of: capability, on: type).map { word(.string($0), capability) }
+        guard !others.isEmpty else { return nil }
+        let noun = capability.displayName.lowercased()
+        if others.count == 1 {
+            return others[0] + " is something a \(noun) reports. It cannot be set."
+        }
+        return list(others, joiner: "and") + " are things a \(noun) reports. They cannot be set."
     }
 
     /// "A or B", "A, B or C".
@@ -245,11 +269,11 @@ public enum CapabilityValueModel {
     }
 
     /// The line under the template editor for `capability`; `text` is the template as typed, `samples` the
-    /// last run's values (``TemplateContext/samples``).
-    public static func templateLine(capability: Capability?, text: String, samples: [String: JSONValue])
-        -> TemplateLine
-    {
-        let requirement = requirement(for: capability)
+    /// last run's values (``TemplateContext/samples``), `type` the chosen device's type.
+    public static func templateLine(
+        capability: Capability?, text: String, samples: [String: JSONValue], on type: DeviceType? = nil
+    ) -> TemplateLine {
+        let requirement = requirement(for: capability, on: type)
         guard let rendered = lastEventResult(text, samples: samples) else {
             return TemplateLine(requirement: requirement)
         }
@@ -257,7 +281,8 @@ public enum CapabilityValueModel {
         let shown = MiddleElision.text(whole, limit: resultLimit)
         let full = shown == whole ? nil : whole
         guard let capability else { return TemplateLine(requirement: requirement, result: shown, fullResult: full) }
-        guard capability.validate(rendered) else {
+        let fits = capability.isWritable ? capability.validateWrite(rendered, on: type) : capability.validate(rendered)
+        guard fits else {
             return TemplateLine(
                 requirement: requirement, result: shown,
                 remark: ", which \(capability.displayName) does not accept", fullResult: full
@@ -274,8 +299,8 @@ public enum CapabilityValueModel {
         }
     }
 
-    /// What the template has to produce for the executor to accept it (`Capability.validate`).
-    static func requirement(for capability: Capability?) -> String {
+    /// What the template has to produce for the executor to accept it (`Capability.validateWrite(_:on:)`).
+    static func requirement(for capability: Capability?, on type: DeviceType? = nil) -> String {
         guard let capability else { return "A {{ reference }}, or a value such as true, 50 or \"open\"." }
         switch capability.valueKind {
         case .boolean:
@@ -293,7 +318,7 @@ public enum CapabilityValueModel {
             case (nil, nil): return "Must produce a number."
             }
         case let .enumeration(values):
-            let quoted = writableValues(of: capability, values).map { "\"\($0)\"" }
+            let quoted = writableValues(of: capability, values, on: type).map { "\"\($0)\"" }
             return "Must produce " + (quoted.count > 2 ? "one of " : "") + list(quoted, joiner: "or") + "."
         case .object:
             return "Must produce a color such as {\"h\": 210, \"s\": 60, \"b\": 100}."
@@ -322,15 +347,21 @@ public enum CapabilityValueModel {
     // MARK: - Checks in product words
 
     /// What is wrong with a stored literal for `editor`, `nil` when it fits (a missing value is the engine's
-    /// "Set to is required."). A number outside its range says so here, once, under the whole row.
-    public static func problem(_ value: JSONValue?, editor: Editor, capability: Capability?) -> String? {
+    /// "Set to is required."). A number outside its range says so here, once, under the whole row. `type` is the
+    /// chosen device's type, for the states it cannot take.
+    public static func problem(
+        _ value: JSONValue?, editor: Editor, capability: Capability?, on type: DeviceType? = nil
+    ) -> String? {
         guard let value, !value.isNull else { return nil }
         switch editor {
         case let .segments(choices):
             guard !choices.contains(where: { $0.value == value }) else { return nil }
             let options = list(choices.map(\.title), joiner: "or")
-            if let capability, let state = value.stringValue, reportOnlyValues(of: capability).contains(state) {
-                return "\(word(value, capability)) cannot be set. Choose \(options)."
+            if let capability, let state = value.stringValue,
+               reportOnlyValues(of: capability, on: type).contains(state)
+            {
+                let onOff = offIsOnOff(capability, on: type) ? ", or use On / off" : ""
+                return "\(word(value, capability)) cannot be set. Choose \(options)\(onOff)."
             }
             return "\u{201C}\(InspectorFieldCoding.literalText(value))\u{201D} is not \(options). Choose one."
         case let .number(unit, range, _):
@@ -340,18 +371,24 @@ public enum CapabilityValueModel {
             return range?.problem(for: number, unit: unit)
         case .color:
             return colorProblem(value)
-        case .choice, .text, .template:
-            // The popup words a value that is not an option itself; text and templates take anything.
+        case let .choice(choices):
+            // The popup words a value that is not an option itself; a state the device cannot take says so.
+            guard let capability, let state = value.stringValue, !choices.contains(where: { $0.value == value }),
+                  reportOnlyValues(of: capability, on: type).contains(state)
+            else { return nil }
+            return "\(word(value, capability)) cannot be set. Choose " + list(choices.map(\.title), joiner: "or") + "."
+        case .text, .template:
+            // Text and templates take anything.
             return nil
         }
     }
 
     /// Whether `capability` accepts the literal `value` as a "Set to" value: its own type check
     /// (`Capability.validate`) and the row's check (``problem(_:editor:capability:)``, which also refuses a state
-    /// that cannot be set and a number outside the range).
-    public static func accepts(_ value: JSONValue, for capability: Capability) -> Bool {
-        capability
-            .validate(value) && problem(value, editor: valueEditor(for: capability), capability: capability) == nil
+    /// that cannot be set on a device of `type` and a number outside the range).
+    public static func accepts(_ value: JSONValue, for capability: Capability, on type: DeviceType? = nil) -> Bool {
+        capability.validate(value)
+            && problem(value, editor: valueEditor(for: capability, on: type), capability: capability, on: type) == nil
     }
 
     /// A colour that is not `{ h, s, b }`, or a component outside its range.
@@ -460,6 +497,8 @@ struct CapabilityValueField<TemplateContent: View>: View {
     let label: String
     let capability: Capability?
     @Binding var value: JSONValue?
+    /// The chosen device's type, `nil` for several devices or none: narrows the words offered (ADR 0034 §5).
+    var deviceType: DeviceType?
     var now: JSONValue?
     var samples: [String: JSONValue] = [:]
     @ViewBuilder var template: () -> TemplateContent
@@ -473,7 +512,7 @@ struct CapabilityValueField<TemplateContent: View>: View {
     private typealias Tokens = DesignTokens.Metrics.ValueControls
 
     private var editor: Model.Editor {
-        Model.editor(for: capability, value: value, prefersTemplate: prefersTemplate)
+        Model.editor(for: capability, value: value, prefersTemplate: prefersTemplate, on: deviceType)
     }
 
     var body: some View {
@@ -481,7 +520,7 @@ struct CapabilityValueField<TemplateContent: View>: View {
         let mark = Model.mark(now, editor: editor)
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             control(editor, mark: mark)
-            if let problem = Model.problem(value, editor: editor, capability: capability) {
+            if let problem = Model.problem(value, editor: editor, capability: capability, on: deviceType) {
                 FieldMessageView(message: .warning(problem))
             }
             line(editor, hasMark: mark != nil)
@@ -568,7 +607,9 @@ struct CapabilityValueField<TemplateContent: View>: View {
             if editor == .template {
                 guard let capability else { return }
                 prefersTemplate = false
-                value = Model.leavingTemplate(current: value, remembered: remembered, capability: capability)
+                value = Model.leavingTemplate(
+                    current: value, remembered: remembered, capability: capability, on: deviceType
+                )
             } else {
                 remembered = value
                 prefersTemplate = true
@@ -630,10 +671,11 @@ struct CapabilityValueField<TemplateContent: View>: View {
             // Equatable: the template is parsed and rendered again only when the text or the samples change, not
             // on every render of the row (a live reading moves the slider's mark).
             TemplateLineView(
-                capability: capability, text: InspectorFieldCoding.literalText(value), samples: samples
+                capability: capability, text: InspectorFieldCoding.literalText(value), samples: samples,
+                deviceType: deviceType
             )
             .equatable()
-        } else if let help = Model.help(for: editor, capability: capability, hasMark: hasMark) {
+        } else if let help = Model.help(for: editor, capability: capability, hasMark: hasMark, on: deviceType) {
             Text(help)
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
@@ -648,9 +690,12 @@ private struct TemplateLineView: View, Equatable {
     let capability: Capability?
     let text: String
     let samples: [String: JSONValue]
+    let deviceType: DeviceType?
 
     var body: some View {
-        let line = CapabilityValueModel.templateLine(capability: capability, text: text, samples: samples)
+        let line = CapabilityValueModel.templateLine(
+            capability: capability, text: text, samples: samples, on: deviceType
+        )
         Self.styled(line)
             .font(DesignTokens.Typography.subtitle)
             .fixedSize(horizontal: false, vertical: true)

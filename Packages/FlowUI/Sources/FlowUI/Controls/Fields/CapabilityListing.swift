@@ -3,8 +3,9 @@
 // value on the chosen device. In a Device Action what cannot be set is listed dimmed with the reason, never hidden.
 // Several devices list what they all share and, under "Not on every device", what some lack ("2 of 3"); "Any device"
 // lists every capability some device reports with how many report it. A stored capability the device does not have
-// stays at the top, struck through. The footer names the highlighted row's identifier and kind of value. UIKit-free
-// and SwiftUI-free so `swift test` covers it.
+// stays at the top, struck through. A Control the chosen device's HomeKit implementation marks read-only stays under
+// Controls and reads "Read only" (D-113); a Device Action cannot choose it. The footer names the highlighted row's
+// identifier and kind of value. UIKit-free and SwiftUI-free so `swift test` covers it.
 
 import DeviceKit
 import FlowEngine
@@ -69,19 +70,24 @@ public struct CapabilityListRow: Identifiable, Sendable, Hashable {
     public var isQuiet: Bool
     /// Why the row cannot be chosen, for VoiceOver ("read only, cannot be set").
     public var reason: String?
+    /// A Control the chosen device(s) mark read-only (D-113): its value reads "… · Read only".
+    public var isReadOnly = false
 
     public var id: String {
         capability.stringValue
     }
 
-    /// The value as text ("75%", "12 devices", "not on this device"); empty when there is none.
+    /// The value as text ("75%", "12 devices", "not on this device", "Clockwise · Read only"); empty when there
+    /// is none.
     public var valueText: String {
-        switch value {
+        let text = switch value {
         case .none: ""
         case let .reading(text, _): text
         case let .summary(text): text
         case .gone: CapabilityListText.notOnDevice
         }
+        guard isReadOnly else { return text }
+        return text.isEmpty ? CapabilityListText.readOnly : text + " · " + CapabilityListText.readOnly
     }
 
     /// What VoiceOver reads: "Brightness, 75%." then the reason.
@@ -149,6 +155,11 @@ public enum CapabilityListText {
 
     static let notSharedHelp = "cannot be chosen"
 
+    /// The word of a Control the device marks read-only (DESIGN §10, D-113).
+    public static let readOnly = "Read only"
+    /// Its reason in a Device Action.
+    static let readOnlyOnDevice = "read only on this device, cannot be set"
+
     /// "No device matches “x”."
     static func noMatch(_ query: String) -> String {
         "No capability matches \u{201C}\(query)\u{201D}."
@@ -211,7 +222,7 @@ public struct CapabilityListing: Sendable, Hashable {
                 return section.rows.isEmpty ? nil : section
             }
         }
-        let hasControls = sections.contains { $0.kind == .controls }
+        let hasControls = sections.contains { $0.kind == .controls && $0.rows.contains(where: \.isChoosable) }
         let note: String? = if mode == .action, case .device = scope, !hasControls, needle.isEmpty {
             CapabilityListText.nothingToSet
         } else {
@@ -238,14 +249,17 @@ public struct CapabilityListing: Sendable, Hashable {
             let present = Set(device.capabilities)
             let standard = Capability.standard.filter(present.contains)
             let others = unique(device.capabilities.filter(\.isVendor))
-            return grouped(standard + others, mode: mode, shared: nil) { capability in
+            return grouped(
+                standard + others, mode: mode, shared: nil, readOnly: device.readOnlyCapabilities.contains
+            ) { capability in
                 let reading = DeviceReadings.reading(capability, on: device)
                 return Described(reading.name, .reading(text: reading.text, raw: reading.value), !device.reachable)
             }
         case let .several(devices):
             let shared = CapabilityFilter.options(chosen: devices)
-            var sections = grouped(order(shared), mode: mode, shared: devices.count) { capability in
-                Described(name(capability, devices), .summary(spread(capability, on: devices)), true)
+            let readOnly = Set(devices.flatMap(\.readOnlyCapabilities))
+            var sections = grouped(order(shared), mode: mode, shared: devices.count, readOnly: readOnly.contains) {
+                Described(name($0, devices), .summary(spread($0, on: devices)), true)
             }
             let some = order(unique(devices.flatMap(\.capabilities)).filter { !shared.contains($0) })
             if !some.isEmpty {
@@ -284,11 +298,13 @@ public struct CapabilityListing: Sendable, Hashable {
         }
     }
 
-    /// Controls, Readings (Battery last), Other; in a Device Action only Controls can be chosen.
+    /// Controls, Readings (Battery last), Other; in a Device Action only Controls can be chosen, and not one a
+    /// chosen device marks read-only (`readOnly`, D-113).
     private static func grouped(
         _ capabilities: [Capability],
         mode: DevicePickerMode,
         shared: Int?,
+        readOnly isReadOnly: (Capability) -> Bool = { _ in false },
         describe: (Capability) -> Described
     ) -> [CapabilityListSection] {
         func row(_ capability: Capability, choosable: Bool, reason: String?) -> CapabilityListRow {
@@ -306,7 +322,12 @@ public struct CapabilityListing: Sendable, Hashable {
             sections.append(CapabilityListSection(
                 kind: .controls, title: CapabilityListText.controls,
                 help: CapabilityListText.controlsHelp(mode, shared: shared),
-                rows: controls.map { row($0, choosable: true, reason: nil) }
+                rows: controls.map { capability in
+                    guard isReadOnly(capability) else { return row(capability, choosable: true, reason: nil) }
+                    var control = row(capability, choosable: readOnly, reason: CapabilityListText.readOnlyOnDevice)
+                    control.isReadOnly = true
+                    return control
+                }
             ))
         }
         if !readings.isEmpty {
@@ -335,7 +356,8 @@ public struct CapabilityListing: Sendable, Hashable {
         init(_ capabilities: [Capability]) {
             controls = capabilities.filter { !$0.isVendor && $0.isWritable }
             let standard = capabilities.filter { !$0.isVendor && !$0.isWritable }
-            readings = standard.filter { $0 != .battery } + standard.filter { $0 == .battery }
+            readings = standard.filter { !DeviceReadings.batteryLast.contains($0) }
+                + DeviceReadings.batteryLast.filter(standard.contains)
             others = capabilities.filter(\.isVendor)
         }
     }

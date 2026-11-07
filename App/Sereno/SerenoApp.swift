@@ -6,6 +6,7 @@
 // The app delegate also applies the host preferences (HostServices.swift, ADR 0028) and starts the AppRuntime
 // (RuntimeHost.swift, ADR 0026 §6), both before the first scene appears.
 
+import DeviceKit
 import FlowUI
 import HomeKitAdapter
 import Observation
@@ -84,6 +85,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         // D-53: every system tooltip (`.help`) appears after 250 ms. AppKit's tooltip manager under Catalyst
         // reads this key (milliseconds); register it before any window exists.
         UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
+        // D-111: temperatures are shown in the Mac's unit (stored and written in °C); set once, before the runtime.
+        CapabilityValueFormatter.setDisplayTemperatureUnit(TemperatureUnit(locale: .autoupdatingCurrent))
         let diagnostics = LaunchDiagnostics.shared
         diagnostics.captureEnvironment()
         loadBridge(into: diagnostics)

@@ -181,4 +181,60 @@ struct CapabilityChoiceTests {
         #expect(CapabilityChoice.firstListed([.custom("66")]) == .custom("66"))
         #expect(CapabilityChoice.firstListed([]) == nil)
     }
+
+    // MARK: - Capability set v2 (ADR 0034 §5, D-113)
+
+    private static let heater = Device(
+        id: DeviceID(backend: "homekit", accessory: "HC", service: "1"), backend: "homekit", name: "Office Heater",
+        room: "Office", type: .heaterCooler, capabilities: [.onOff, .thermostatMode, .temperature], reachable: true,
+        lastSeen: nil, state: ["on_off": true, "thermostat_mode": "heat", "temperature": 19]
+    )
+    private static let thermostat = Device(
+        id: DeviceID(backend: "homekit", accessory: "TH", service: "1"), backend: "homekit", name: "Hall Thermostat",
+        room: "Hall", type: .thermostat, capabilities: [.thermostatMode, .targetTemperature], reachable: true,
+        lastSeen: nil, state: ["thermostat_mode": "off", "target_temperature": 20]
+    )
+    private static let fan = Device(
+        id: DeviceID(backend: "homekit", accessory: "F", service: "1"), backend: "homekit", name: "Ceiling Fan",
+        room: "Bedroom", type: .fan, capabilities: [.fanDirection, .onOff], reachable: true, lastSeen: nil,
+        state: ["fan_direction": "clockwise", "on_off": false], readOnlyCapabilities: [.fanDirection]
+    )
+
+    @Test("Choosing a heater-cooler drops a stored Off; a thermostat keeps it; the shared type decides")
+    func heaterCoolerDropsOff() throws {
+        let field = try field(.deviceAction)
+        let home = [Self.heater, Self.thermostat]
+        let config: [String: JSONValue] = [
+            "device_id": .string(Self.thermostat.id.rawValue), "capability": "thermostat_mode", "value": "off",
+        ]
+        let heater = CapabilityChoice.edits(
+            choosingDevices: [Self.heater.id.rawValue], field: field, in: config, type: .deviceAction, devices: home
+        )
+        #expect(heater["value"] == .some(removal), "\(heater)")
+        #expect(heater["capability"] == nil)
+        let thermostat = CapabilityChoice.edits(
+            choosingDevices: [Self.thermostat.id.rawValue], field: field, in: config, type: .deviceAction,
+            devices: home
+        )
+        #expect(thermostat["value"] == nil)
+        let picked = CapabilityChoice.edits(
+            choosing: "thermostat_mode", in: ["capability": "on_off", "value": "off"], type: .deviceAction,
+            deviceType: .heaterCooler
+        )
+        #expect(picked["value"] == .some(removal))
+        #expect(CapabilityChoice.sharedType(of: home) == nil)
+        #expect(CapabilityChoice.sharedType(of: [Self.heater]) == .heaterCooler)
+        #expect(CapabilityChoice.sharedType(of: []) == nil)
+    }
+
+    @Test("Choosing a device never re-picks a Control it marks read-only (D-113)")
+    func readOnlyControlIsNotPicked() throws {
+        let field = try field(.deviceAction)
+        let config: [String: JSONValue] = ["device_id": .string(Self.lamp.id.rawValue), "capability": "brightness"]
+        let edits = CapabilityChoice.edits(
+            choosingDevices: [Self.fan.id.rawValue], field: field, in: config, type: .deviceAction,
+            devices: [Self.lamp, Self.fan]
+        )
+        #expect(edits["capability"] == .some("on_off"), "fan_direction comes first but is read only: \(edits)")
+    }
 }

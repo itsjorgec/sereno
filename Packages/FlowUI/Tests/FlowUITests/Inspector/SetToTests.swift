@@ -72,6 +72,59 @@ struct SetToTests {
         #expect(help(.onOff) == nil && help(.targetPosition) == nil)
     }
 
+    @Test("help names the one state a device reports but cannot take, and a heater-cooler's Off (D-113)")
+    func helpLinesForNewSubsets() {
+        func help(_ capability: Capability, on type: DeviceType? = nil) -> String? {
+            Model.help(for: Model.valueEditor(for: capability, on: type), capability: capability, on: type)
+        }
+        #expect(help(.securitySystem) == "Triggered is something a security system reports. It cannot be set.")
+        #expect(help(.thermostatMode) == nil, "a thermostat can take every mode")
+        #expect(help(.thermostatMode, on: .heaterCooler) ==
+            "This device has no Off mode. To turn it off, use On / off.")
+        #expect(help(.lock, on: .lock) == "Jammed and Unknown are things a lock reports. They cannot be set.")
+        #expect(help(.fanMode) == nil && help(.humidifierMode) == nil)
+        #expect(help(.targetTemperature) == "From 10 to 38 °C.")
+    }
+
+    @Test("a stored state the device cannot take says so; accepts follows the device's subset (ADR 0034 §5)")
+    func problemsForNewSubsets() {
+        func problem(_ value: JSONValue, _ capability: Capability, on type: DeviceType? = nil) -> String? {
+            Model.problem(value, editor: Model.valueEditor(for: capability, on: type), capability: capability, on: type)
+        }
+        #expect(problem("triggered", .securitySystem)
+            == "Triggered cannot be set. Choose Home, Away, Night or Off.")
+        #expect(problem("away", .securitySystem) == nil)
+        #expect(problem("off", .thermostatMode) == nil)
+        #expect(problem("off", .thermostatMode, on: .heaterCooler)
+            == "Off cannot be set. Choose Heat, Cool or Auto, or use On / off.")
+        #expect(problem(40, .targetTemperature) == "Enter a number from 10 to 38 °C.")
+        #expect(!Model.accepts("triggered", for: .securitySystem))
+        #expect(Model.accepts("off", for: .thermostatMode))
+        #expect(!Model.accepts("off", for: .thermostatMode, on: .heaterCooler))
+        #expect(Model.accepts(21.5, for: .targetTemperature) && !Model.accepts(5, for: .targetTemperature))
+        #expect(Model
+            .requirement(for: .securitySystem) == "Must produce one of \"home\", \"away\", \"night\" or \"off\".")
+        #expect(Model.requirement(for: .thermostatMode, on: .heaterCooler)
+            == "Must produce one of \"heat\", \"cool\" or \"auto\".")
+    }
+
+    @Test("a template that renders a report-only state is flagged as not accepted")
+    func templateRenderingAReportOnlyState() {
+        let line = Model.templateLine(
+            capability: .securitySystem, text: "{{ trigger.value }}", samples: ["trigger": ["value": "triggered"]]
+        )
+        #expect(line.remark == ", which Security system does not accept")
+        let heater = Model.templateLine(
+            capability: .thermostatMode, text: "{{ trigger.value }}", samples: ["trigger": ["value": "off"]],
+            on: .heaterCooler
+        )
+        #expect(heater.remark == ", which Thermostat mode does not accept")
+        let thermostat = Model.templateLine(
+            capability: .thermostatMode, text: "{{ trigger.value }}", samples: ["trigger": ["value": "off"]]
+        )
+        #expect(thermostat.remark == ", which is Off")
+    }
+
     // MARK: - What is stored (unchanged format)
 
     @Test(

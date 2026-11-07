@@ -541,13 +541,24 @@ public extension DevicesModel {
 
 extension DevicesModel {
     private func writeProblem(_ capability: Capability, _ value: JSONValue, _ id: DeviceID) -> String? {
+        Self.writeProblem(capability, value, on: devices.first { $0.id == id })
+    }
+
+    /// Why a manual write of `value` to `capability` on `device` cannot go out, `nil` when it can: a capability
+    /// that is not writable or that this device's HomeKit implementation marks read-only (D-113,
+    /// ``Device/canWrite(_:)``), a value the device cannot take (a report-only word such as a lock's Jammed or a
+    /// heater-cooler's Off, ``Capability/validateWrite(_:on:)``, ADR 0034 §5), or an unreachable device.
+    nonisolated static func writeProblem(_ capability: Capability, _ value: JSONValue, on device: Device?) -> String? {
         if !capability.isWritable {
             return "Not writable."
         }
-        if !capability.validate(value) {
+        if let device, device.capabilities.contains(capability), !device.canWrite(capability) {
+            return "Read only on this device."
+        }
+        if !capability.validateWrite(value, on: device?.type) {
             return "Invalid value."
         }
-        if devices.first(where: { $0.id == id })?.reachable != true {
+        if device?.reachable != true {
             return "Device is unreachable."
         }
         return nil

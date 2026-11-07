@@ -93,4 +93,73 @@ struct DiscreteControlWriteTests {
         #expect(model.displayedValue(of: .onOff, on: lamp) == false)
         #expect(model.pending.isEmpty)
     }
+
+    // MARK: - Capability set v2 (ADR 0034)
+
+    private static let thermostat = Device(
+        id: DeviceID(backend: "homekit", accessory: "T", service: "1"), backend: "homekit", name: "Hall Thermostat",
+        room: "Hall", type: .thermostat, capabilities: [.thermostatMode, .targetTemperature, .temperature],
+        reachable: true, lastSeen: nil, state: ["thermostat_mode": "off", "target_temperature": 20, "temperature": 19]
+    )
+
+    @Test func aModeFromThePopupIsOneReleaseEachAndKeepsItsOrder() async {
+        let backend = GatedBackend(devices: [Self.thermostat])
+        let model = await model(backend)
+        let id = Self.thermostat.id
+        model.release(.thermostatMode, "heat", on: id)
+        await held(backend, ["heat"])
+        model.release(.thermostatMode, "cool", on: id)
+        #expect(model.displayedValue(of: .thermostatMode, on: id) == "cool")
+        await backend.open()
+        await held(backend, ["heat", "cool"])
+        await drain(model, backend)
+        #expect(await backend.written == ["heat", "cool"])
+        #expect(await backend.maxInFlight == 1)
+    }
+
+    @Test func aFahrenheitSliderWritesCelsius() async {
+        let backend = GatedBackend(devices: [Self.thermostat])
+        let model = await model(backend)
+        let id = Self.thermostat.id
+        let scale = SliderScale(for: .targetTemperature, unit: "°C", temperatureUnit: .fahrenheit)
+        // The user drags to 70 °F and lets go: the device is asked for 21.1 °C, never 70.
+        model.release(.targetTemperature, .number(scale.stored(70)), on: id)
+        await held(backend, [21.1])
+        await drain(model, backend)
+        #expect(await backend.written == [21.1])
+        #expect(model.value(of: .targetTemperature, on: id).flatMap(\.doubleValue).map(scale.shown)
+            .map { ($0 * 10).rounded() / 10 } == 70)
+    }
+
+    @Test func theModelRefusesAReadOnlyControlAndAReportOnlyWord() {
+        var fan = Self.thermostat
+        fan.type = .fan
+        fan.capabilities = [.fanDirection, .onOff]
+        fan.readOnlyCapabilities = [.fanDirection]
+        #expect(DevicesModel.writeProblem(.fanDirection, "clockwise", on: fan) == "Read only on this device.")
+        #expect(DevicesModel.writeProblem(.onOff, true, on: fan) == nil)
+        var heater = Self.thermostat
+        heater.type = .heaterCooler
+        #expect(DevicesModel.writeProblem(.thermostatMode, "off", on: heater) == "Invalid value.")
+        #expect(DevicesModel.writeProblem(.thermostatMode, "off", on: Self.thermostat) == nil)
+        var lock = Self.thermostat
+        lock.type = .lock
+        lock.capabilities = [.lock]
+        #expect(DevicesModel.writeProblem(.lock, "jammed", on: lock) == "Invalid value.")
+        #expect(DevicesModel.writeProblem(.temperature, 20, on: Self.thermostat) == "Not writable.")
+        var away = Self.thermostat
+        away.reachable = false
+        #expect(DevicesModel.writeProblem(.thermostatMode, "heat", on: away) == "Device is unreachable.")
+    }
+
+    @Test func aReadOnlyReleaseIsNeverSent() async {
+        var thermostat = Self.thermostat
+        thermostat.readOnlyCapabilities = [.thermostatMode]
+        let backend = GatedBackend(devices: [thermostat])
+        let model = await model(backend)
+        model.release(.thermostatMode, "heat", on: thermostat.id)
+        #expect(model.state(of: .thermostatMode, on: thermostat.id) == .failed("Read only on this device."))
+        await drain(model, backend)
+        #expect(await backend.started.isEmpty)
+    }
 }

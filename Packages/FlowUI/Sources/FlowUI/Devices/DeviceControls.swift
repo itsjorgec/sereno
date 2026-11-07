@@ -1,5 +1,6 @@
 // DeviceControls — one capability row of the device page (D-85, mockup 05 "Chosen design" `.pg-row`): glyph, name,
-// the value now (for the six writable capabilities of D-31, the manual control), the Changed cell (Writing… /
+// the value now (for the writable capabilities of D-109 the device can take, the manual control; one its HomeKit
+// implementation marks read-only reads "Read only", D-113), the Changed cell (Writing… /
 // Verifying… / the write's outcome, else "Changed … ago" when the model supplies it), the Used in cell and the row's
 // menu. Controls never wait for the device (D-96): they show the value asked for at once and `DevicesModel` writes it
 // latest-wins.
@@ -90,7 +91,8 @@ struct CapabilityRow: View {
     /// "Brightness, 75%, Verifying…, used in 1 Flow".
     private var accessibilitySummary: String {
         let value = current.map { DeviceValueFormatter.format($0, for: capability) } ?? "no value"
-        let parts = [name, value, statusText ?? changedText, usedText.map { "used in \($0)" }, offReason]
+        let readOnly = capability.isWritable && !hasControl ? Self.readOnlyWord : nil
+        let parts = [name, value, readOnly, statusText ?? changedText, usedText.map { "used in \($0)" }, offReason]
         return parts.compactMap(\.self).joined(separator: ", ")
     }
 
@@ -131,9 +133,15 @@ struct CapabilityRow: View {
         .help(name)
     }
 
+    /// Whether this row gets a control: a writable capability the device's HomeKit implementation does not mark
+    /// read-only (``Device/canWrite(_:)``, D-113).
+    private var hasControl: Bool {
+        device.canWrite(capability)
+    }
+
     @ViewBuilder
     private var now: some View {
-        if capability.isWritable, let offReason {
+        if hasControl, let offReason {
             // The control stays where it was, off, with the reason (mockup 05 "Unreachable").
             control
                 .disabled(true)
@@ -211,7 +219,7 @@ struct CapabilityRow: View {
     @ViewBuilder
     private var control: some View {
         switch capability.valueKind {
-        case .boolean where capability.isWritable:
+        case .boolean where hasControl:
             AccentSwitch(
                 DeviceLabels.name(of: capability, on: device),
                 isOn: Binding(
@@ -219,35 +227,54 @@ struct CapabilityRow: View {
                     set: { release(.bool($0)) }
                 )
             )
-        case let .number(unit, _, _) where capability.isWritable:
+        case let .number(unit, _, _) where hasControl:
+            let scale = SliderScale(for: capability, unit: unit)
             NumberSlider(
-                value: shown?.doubleValue,
-                range: Self.sliderRange(for: capability),
-                unit: unit,
+                value: shown?.doubleValue.map(scale.shown),
+                range: scale.range,
+                unit: scale.unit,
                 label: DeviceLabels.name(of: capability, on: device),
-                change: { set(.number($0)) },
-                release: { release(.number($0)) }
+                change: { set(.number(scale.stored($0))) },
+                release: { release(.number(scale.stored($0))) }
             )
-        case let .enumeration(values) where capability.isWritable:
-            SegmentedControl(
-                selection: Binding(
-                    get: { shown?.stringValue ?? "" },
-                    set: { release(.string($0)) }
-                ),
-                options: Self.writableOptions(for: capability, values: values),
-                accessibilityLabel: DeviceLabels.name(of: capability, on: device),
-                density: .dense
-            ) { $0.prefix(1).uppercased() + $0.dropFirst() }
-        case .object where capability.isWritable:
+        case let .enumeration(values) where hasControl:
+            enumerationControl(Self.writableOptions(for: capability, values: values, on: device.type))
+        case .object where hasControl:
             HSBAdjust(value: shown, label: name, change: { set($0) }, release: { release($0) })
         default:
             if capability.isVendor {
                 otherValue
+            } else if capability.isWritable {
+                readOnlyControl
             } else {
                 readOnly
             }
         }
     }
+
+    /// Segments for two or three words, a popup for more (DESIGN §10 "segmented for enums of two or three words,
+    /// popup for longer ones"); a switch or choice is its own release (D-96).
+    @ViewBuilder
+    private func enumerationControl(_ options: [String]) -> some View {
+        let selection = Binding(get: { shown?.stringValue ?? "" }, set: { release(.string($0)) })
+        let label = DeviceLabels.name(of: capability, on: device)
+        if options.count <= Self.segmentLimit {
+            SegmentedControl(
+                selection: selection, options: options, accessibilityLabel: label, density: .dense
+            ) { CapabilityValueFormatter.enumerationText($0) }
+        } else {
+            SelectControl(
+                label,
+                options: options
+                    .map { FieldKind.Option(value: $0, title: CapabilityValueFormatter.enumerationText($0)) },
+                selection: selection
+            )
+            .fixedSize()
+        }
+    }
+
+    /// The most words a segmented control takes before the row uses a popup (DESIGN §10).
+    nonisolated static let segmentLimit = 3
 
     private var readOnly: some View {
         Text(current.map { DeviceValueFormatter.format($0, for: capability) } ?? DeviceValueFormatter.placeholder)
@@ -255,6 +282,24 @@ struct CapabilityRow: View {
             .foregroundStyle(valueColor)
             .lineLimit(1)
     }
+
+    /// A writable capability this device cannot take (D-113): the value as a reading, then "Read only".
+    private var readOnlyControl: some View {
+        HStack(spacing: DesignTokens.Spacing.sp2) {
+            readOnly
+            Text(Self.readOnlyWord)
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .lineLimit(1)
+        }
+        .help(Self.readOnlyHelp)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The word a read-only control reads (DESIGN §10, D-113).
+    nonisolated static let readOnlyWord = "Read only"
+    /// Its tooltip.
+    nonisolated static let readOnlyHelp = "This device's HomeKit implementation does not let it be set."
 
     private func set(_ value: JSONValue) {
         devices.set(capability, value, on: device.id)
@@ -296,7 +341,10 @@ struct CapabilityRow: View {
         }
     }
 
-    static func sliderRange(for capability: Capability) -> ClosedRange<Double> {
+    /// The slider's track in the stored unit: 2000 to 6500 K for colour temperature, else the `valueKind`
+    /// bounds (ADR 0034 §6: target temperature 10 to 38 °C, the thresholds 0 to 25 and 10 to 35 °C, the
+    /// percentages 0 to 100), 0 to 100 when there are none.
+    nonisolated static func sliderRange(for capability: Capability) -> ClosedRange<Double> {
         switch capability {
         case .colorTemperature: 2000 ... 6500
         default:
@@ -308,12 +356,57 @@ struct CapabilityRow: View {
         }
     }
 
-    /// Lock and target position accept two values; jammed/unknown are states, not commands.
-    static func writableOptions(for capability: Capability, values: [String]) -> [String] {
-        switch capability {
-        case .lock: ["secured", "unsecured"]
-        default: values
+    /// The words the control offers on a device of `type`: DeviceKit's settable subset (ADR 0034 §5,
+    /// ``Capability/writableValues(on:)``), so a lock's Jammed, a security system's Triggered and a heater-cooler's
+    /// Off are not offered (DESIGN §10).
+    nonisolated static func writableOptions(
+        for capability: Capability,
+        values: [String],
+        on type: DeviceType?
+    ) -> [String] {
+        capability.writableValues(on: type) ?? values
+    }
+}
+
+/// A number slider's scale on the device page: temperatures are shown in the Mac's unit and written in °C
+/// (D-111); every other number is shown as stored. The track is rounded inward to whole display units, so its
+/// ends always write a value inside the capability's bounds.
+struct SliderScale: Equatable {
+    /// The track in the unit shown.
+    let range: ClosedRange<Double>
+    /// The unit printed after the value ("°F", "%").
+    let unit: String?
+    /// The display unit of a temperature; `nil` for any other number.
+    let temperature: TemperatureUnit?
+
+    init(
+        for capability: Capability,
+        unit: String?,
+        temperatureUnit: TemperatureUnit = CapabilityValueFormatter.displayTemperatureUnit
+    ) {
+        let stored = CapabilityRow.sliderRange(for: capability)
+        guard CapabilityValueFormatter.isTemperature(capability) else {
+            range = stored
+            self.unit = unit
+            temperature = nil
+            return
         }
+        let low = temperatureUnit.fromCelsius(stored.lowerBound).rounded(.up)
+        let high = temperatureUnit.fromCelsius(stored.upperBound).rounded(.down)
+        range = low ... Swift.max(low, high)
+        self.unit = temperatureUnit.symbol
+        temperature = temperatureUnit
+    }
+
+    /// A stored value as the slider shows it.
+    func shown(_ stored: Double) -> Double {
+        temperature?.fromCelsius(stored) ?? stored
+    }
+
+    /// A slider value as it is written: °C to one decimal for a temperature, as is otherwise.
+    func stored(_ shown: Double) -> Double {
+        guard let temperature else { return shown }
+        return (temperature.toCelsius(shown) * 10).rounded() / 10
     }
 }
 

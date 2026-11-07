@@ -7,7 +7,9 @@
 // the same rule; devices that share nothing keep the stored capability, so its field warns and unticking restores
 // the step. Switching a Device Action between Set state and Get state (ADR 0033 §5) removes what the new mode cannot
 // use: to Get state `value`, `verify` and `transition_ms`; to Set state "Any device" and a capability that cannot be
-// set (re-picked from the devices' Controls when there are some). The fitting judgements are `DeviceConditionForm`'s
+// set (re-picked from the devices' Controls when there are some). A Device Action judges "Set to" for the chosen
+// devices' type when they share one (`sharedType`), so a heater-cooler drops a stored Off (ADR 0034 §5), and never
+// re-picks a Control a chosen device marks read-only (D-113). The fitting judgements are `DeviceConditionForm`'s
 // and `CapabilityValueModel`'s. Each result is applied
 // as one `EditorDocument.setConfig`, so one choice is one undo step. Pure, so `swift test` covers it.
 
@@ -16,12 +18,14 @@ import FlowEngine
 import Foundation
 
 enum CapabilityChoice {
-    /// The edits that store `capability` (empty clears it) on an action of `type` whose config is `config`.
+    /// The edits that store `capability` (empty clears it) on an action of `type` whose config is `config`;
+    /// `deviceType` is the chosen devices' shared type (``sharedType(of:)``), for the words "Set to" accepts.
     static func edits(
         choosing capability: String,
         in config: [String: JSONValue],
         type: ActionType,
-        capabilityNames: [String: String] = [:]
+        capabilityNames: [String: String] = [:],
+        deviceType: DeviceType? = nil
     ) -> [String: JSONValue?] {
         var edits: [String: JSONValue?] = [
             "capability": capability.isEmpty ? InspectorFieldCoding.removal : .string(capability),
@@ -29,7 +33,8 @@ enum CapabilityChoice {
         guard !capability.isEmpty, config["capability"]?.stringValue != capability else { return edits }
         if type == .deviceAction {
             if let stored = Capability(string: capability), let value = config["value"],
-               !CapabilityValueModel.isTemplate(value), !CapabilityValueModel.accepts(value, for: stored)
+               !CapabilityValueModel.isTemplate(value),
+               !CapabilityValueModel.accepts(value, for: stored, on: deviceType)
             {
                 edits["value"] = .some(InspectorFieldCoding.removal)
             }
@@ -67,17 +72,35 @@ enum CapabilityChoice {
     ) -> [String: JSONValue?] {
         var edits = InspectorFieldCoding.edits(forDevices: ids, field: field)
         let writableOnly = writableOnly(type: type, config: config)
-        let offered = AnyDeviceChoice.capabilityOptions(selection: ids, devices: devices, writableOnly: writableOnly)
         let chosen = devices.filter { ids.contains($0.id.rawValue) }
+        let offered = AnyDeviceChoice.capabilityOptions(selection: ids, devices: devices, writableOnly: writableOnly)
+            .filter { capability in !writableOnly || !chosen.contains { $0.readOnlyCapabilities.contains(capability) } }
         let resolved = !chosen.isEmpty || (AnyDeviceChoice.isAny(ids) && !devices.isEmpty)
         let current = config["capability"]?.stringValue ?? ""
+        let deviceType = sharedType(of: chosen)
+        if resolved, type == .deviceAction, let stored = Capability(string: current),
+           offered.contains(stored), let value = config["value"], !CapabilityValueModel.isTemplate(value),
+           !CapabilityValueModel.accepts(value, for: stored, on: deviceType)
+        {
+            // The capability stays, but its value is one these devices cannot take (a heater-cooler's Off).
+            edits["value"] = .some(InspectorFieldCoding.removal)
+        }
         guard resolved, !offered.contains(where: { $0.stringValue == current }),
               let first = firstListed(offered)
         else { return edits }
         let names = chosen.count == 1 ? chosen[0].capabilityNames : [:]
-        let capability = Self.edits(choosing: first.stringValue, in: config, type: type, capabilityNames: names)
+        let capability = Self.edits(
+            choosing: first.stringValue, in: config, type: type, capabilityNames: names, deviceType: deviceType
+        )
         edits.merge(capability) { own, _ in own }
         return edits
+    }
+
+    /// The type every one of `devices` has, `nil` when they differ or there are none: what narrows the words a
+    /// Device Action can set (``Capability/writableValues(on:)``).
+    static func sharedType(of devices: [Device]) -> DeviceType? {
+        guard let type = devices.first?.type, devices.allSatisfy({ $0.type == type }) else { return nil }
+        return type
     }
 
     /// Whether the step's Capability row offers only capabilities that can be set: a Device Action in Set state.
