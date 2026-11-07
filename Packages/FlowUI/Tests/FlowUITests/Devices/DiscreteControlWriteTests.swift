@@ -130,4 +130,36 @@ struct DiscreteControlWriteTests {
         #expect(model.value(of: .targetTemperature, on: id).flatMap(\.doubleValue).map(scale.shown)
             .map { ($0 * 10).rounded() / 10 } == 70)
     }
+
+    @Test func theModelRefusesAReadOnlyControlAndAReportOnlyWord() {
+        var fan = Self.thermostat
+        fan.type = .fan
+        fan.capabilities = [.fanDirection, .onOff]
+        fan.readOnlyCapabilities = [.fanDirection]
+        #expect(DevicesModel.writeProblem(.fanDirection, "clockwise", on: fan) == "Read only on this device.")
+        #expect(DevicesModel.writeProblem(.onOff, true, on: fan) == nil)
+        var heater = Self.thermostat
+        heater.type = .heaterCooler
+        #expect(DevicesModel.writeProblem(.thermostatMode, "off", on: heater) == "Invalid value.")
+        #expect(DevicesModel.writeProblem(.thermostatMode, "off", on: Self.thermostat) == nil)
+        var lock = Self.thermostat
+        lock.type = .lock
+        lock.capabilities = [.lock]
+        #expect(DevicesModel.writeProblem(.lock, "jammed", on: lock) == "Invalid value.")
+        #expect(DevicesModel.writeProblem(.temperature, 20, on: Self.thermostat) == "Not writable.")
+        var away = Self.thermostat
+        away.reachable = false
+        #expect(DevicesModel.writeProblem(.thermostatMode, "heat", on: away) == "Device is unreachable.")
+    }
+
+    @Test func aReadOnlyReleaseIsNeverSent() async {
+        var thermostat = Self.thermostat
+        thermostat.readOnlyCapabilities = [.thermostatMode]
+        let backend = GatedBackend(devices: [thermostat])
+        let model = await model(backend)
+        model.release(.thermostatMode, "heat", on: thermostat.id)
+        #expect(model.state(of: .thermostatMode, on: thermostat.id) == .failed("Read only on this device."))
+        await drain(model, backend)
+        #expect(await backend.started.isEmpty)
+    }
 }

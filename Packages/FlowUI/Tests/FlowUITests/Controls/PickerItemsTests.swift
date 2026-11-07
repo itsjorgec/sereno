@@ -197,4 +197,34 @@ struct PickerItemsTests {
         #expect(item.detail == nil)
         #expect(item.section == nil)
     }
+
+    // MARK: - Read only per device (D-113)
+
+    private var fan: Device {
+        Device(
+            id: DeviceFixtures.id(11), backend: "homekit", name: "Ceiling Fan", room: "Bedroom", type: .fan,
+            capabilities: [.onOff, .fanSpeed, .fanDirection], reachable: true, lastSeen: nil,
+            state: ["on_off": true, "fan_speed": 40, "fan_direction": "clockwise"],
+            readOnlyCapabilities: [.fanDirection]
+        )
+    }
+
+    @Test("A Control the device marks read-only reads Read only; a Device Action cannot choose it, a trigger can")
+    func readOnlyControlRow() throws {
+        let action = CapabilityListing.make(scope: .device(fan), mode: .action)
+        let controls = try #require(action.sections.first { $0.kind == .controls })
+        let direction = try #require(controls.rows.first { $0.capability == .fanDirection })
+        #expect(direction.valueText == "Clockwise · Read only")
+        #expect(!direction.isChoosable)
+        #expect(direction.spoken == "Fan direction, Clockwise · Read only. Read only on this device, cannot be set.")
+        #expect(!action.targets.contains("fan_direction") && action.targets.contains("fan_speed"))
+        #expect(controls.rows.first { $0.capability == .fanSpeed }?.valueText == "40%")
+        let trigger = CapabilityListing.make(scope: .device(fan), mode: .trigger)
+        let row = try #require(trigger.rows.first { $0.capability == .fanDirection })
+        #expect(row.isChoosable && row.valueText == "Clockwise · Read only")
+        var onlyDirection = fan
+        onlyDirection.capabilities = [.fanDirection]
+        #expect(CapabilityListing.make(scope: .device(onlyDirection), mode: .action).note
+            == CapabilityListText.nothingToSet)
+    }
 }
