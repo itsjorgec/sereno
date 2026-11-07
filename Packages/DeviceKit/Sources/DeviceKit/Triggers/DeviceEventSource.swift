@@ -266,10 +266,12 @@ public actor DeviceEventSource {
     }
 
     /// The device and capability pairs `registration` watches among `devices`: its device, or for `any` every
-    /// device that reports the capability.
+    /// device that reports the capability. A named device's trigger on a type-restricted legacy `custom(<UUID>)`
+    /// also watches the capability it became (`legacyAlias`, ADR 0034 §7), so that pair is seeded and reconciled too.
     private func keys(for registration: DeviceTriggerRegistration, in devices: [DeviceID: Device]) -> [Key] {
         if let device = registration.deviceID {
-            return [Key(device: device, capability: registration.capability)]
+            return [registration.capability, registration.legacyAlias].compactMap(\.self)
+                .map { Key(device: device, capability: $0) }
         }
         return devices.values
             .filter { $0.capabilities.contains(registration.capability) }

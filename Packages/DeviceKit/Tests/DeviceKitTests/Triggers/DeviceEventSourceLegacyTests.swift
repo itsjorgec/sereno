@@ -45,6 +45,32 @@ struct DeviceEventSourceLegacyTests {
         #expect(fires.first?.event["capability"] == "on_off")
     }
 
+    @Test("that alias is seeded when the device arrives and reconciled after a stop")
+    func unknownDeviceAliasReconciles() async throws {
+        let harness = try await TriggerHarness.make()
+        try await harness.register(Self.config(Self.heaterID.rawValue, Char.active))
+        await harness.backend.simulate(.deviceAdded(makeDevice(
+            id: Self.heaterID, name: "Heat Pump", type: .heaterCooler, capabilities: [.onOff, .thermostatMode],
+            state: ["on_off": false, "thermostat_mode": "heat"]
+        )))
+        #expect(await harness.settle().isEmpty)
+        await harness.source.stop()
+        let observer = await harness.hub.events()
+        await harness.change(Self.heaterID, .onOff, true)
+        _ = await firstEvent(in: observer, timeout: .seconds(1)) { event in
+            if case .stateChanged(Self.heaterID, .onOff, true, _, _) = event {
+                return true
+            }
+            return false
+        }
+        await harness.source.start()
+        await harness.source.reconcile()
+        let fires = await harness.settle()
+        #expect(fires.count == 1)
+        #expect(fires.first?.event["capability"] == "on_off")
+        #expect(fires.first?.event["previous_value"] == false, "seeded from the device when it arrived")
+    }
+
     @Test("\"any\" resolves a characteristic that moved on every type, never a type-restricted one")
     func anyDevice() async throws {
         let harness = try await TriggerHarness.make(extra: [Self.fan])
