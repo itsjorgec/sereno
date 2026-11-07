@@ -38,7 +38,13 @@ struct InspectorFieldRow: View {
     /// capability they were set under (``ThresholdTemplateMemory``).
     @State private var templateMemory = ThresholdTemplateMemory()
 
+    /// The step's config as the form shows it: a legacy `custom(<UUID>)` capability reads as what it became on the
+    /// chosen devices (ADR 0034 §7, ``InspectorFieldCoding/resolvingLegacyCapability(in:devices:)``).
     private var config: [String: JSONValue] {
+        InspectorFieldCoding.resolvingLegacyCapability(in: storedConfig, devices: environment.devices)
+    }
+
+    private var storedConfig: [String: JSONValue] {
         document.action(id: actionID)?.config ?? [:]
     }
 
@@ -404,8 +410,11 @@ struct InspectorFieldRow: View {
         Self.wiring(of: field, in: config) == .numberOrTemplate ? templateKey : nil
     }
 
+    /// Writes `edits`; with a legacy capability still stored, the capability the form shows goes with them.
     private func write(_ edits: [String: JSONValue?]) {
-        document.setConfig(actionID, field: field.key, edits)
+        document.setConfig(actionID, field: field.key, InspectorFieldCoding.storingResolvedCapability(
+            edits, in: storedConfig, devices: environment.devices
+        ))
     }
 
     /// A capability chosen in a Device Event also resets a condition that no longer fits it, in the same edit

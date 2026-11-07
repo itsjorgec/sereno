@@ -201,6 +201,7 @@ public struct CapabilityListing: Sendable, Hashable {
     ) -> CapabilityListing {
         var sections = groups(scope: scope, mode: mode)
         let total = sections.reduce(0) { $0 + $1.rows.count }
+        let selection = resolvedSelection(selection, devices: scope.devices)
         let stored = Capability(string: selection)
         let offered = Set(sections.flatMap(\.rows).map(\.capability))
         if let stored, !selection.isEmpty, !offered.contains(stored), !scope.devices.isEmpty {
@@ -233,6 +234,18 @@ public struct CapabilityListing: Sendable, Hashable {
             empty: !needle.isEmpty && sections.isEmpty ? CapabilityListText.noMatch(needle) : nil,
             showsSearch: total >= searchThreshold || !needle.isEmpty
         )
+    }
+
+    /// `selection` as the capability it names on `devices`: a legacy `custom(<UUID>)` every one of them resolves to
+    /// the same capability it reports (ADR 0034 §7, ``Device/resolvedCapability(_:)``) is that capability, not a
+    /// struck-through "not on this device" row; anything else is kept.
+    static func resolvedSelection(_ selection: String, devices: [Device]) -> String {
+        guard !devices.isEmpty, let stored = Capability(string: selection), case .custom = stored else {
+            return selection
+        }
+        let resolved = Set(devices.map { $0.resolvedCapability(stored) })
+        guard resolved.count == 1, let only = resolved.first.flatMap(\.self) else { return selection }
+        return only.stringValue
     }
 
     private static func groups(scope: CapabilityListScope, mode: DevicePickerMode) -> [CapabilityListSection] {

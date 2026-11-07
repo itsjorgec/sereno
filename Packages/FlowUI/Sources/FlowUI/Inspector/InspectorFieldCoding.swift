@@ -46,6 +46,51 @@ public enum InspectorFieldCoding {
         return devices.first { $0.id.rawValue == ids[0] }
     }
 
+    // MARK: - Legacy capabilities (ADR 0034 §7)
+
+    /// The capability a stored legacy `custom(<UUID>)` names on the step's devices, `nil` when there is nothing to
+    /// resolve: every chosen device must resolve it (``Device/resolvedCapability(_:)``) to the same standard
+    /// capability it reports, so a heater-cooler's old Active reads as Power while a Television, which still
+    /// reports Active as `custom`, keeps it. "Any device" resolves only a characteristic that moved on every type,
+    /// as the trigger does. While a chosen device is not in `devices` (the Home has not loaded) nothing resolves.
+    public static func resolvedLegacyCapability(in config: [String: JSONValue], devices: [Device]) -> String? {
+        guard let raw = config["capability"]?.stringValue, let stored = Capability(string: raw),
+              case .custom = stored else { return nil }
+        let ids = deviceIDs(in: config)
+        if AnyDeviceChoice.isAny(ids) {
+            return Capability.resolvingLegacy(stored, on: nil)?.stringValue
+        }
+        let chosen = devices.filter { ids.contains($0.id.rawValue) }
+        guard !ids.isEmpty, chosen.count == Set(ids).count else { return nil }
+        let resolved = Set(chosen.map { $0.resolvedCapability(stored) })
+        guard resolved.count == 1, let only = resolved.first.flatMap(\.self), only != stored else { return nil }
+        return only.stringValue
+    }
+
+    /// `config` as the form shows it: a legacy `custom(<UUID>)` capability replaced by what it became on the
+    /// step's devices (``resolvedLegacyCapability(in:devices:)``), so the row, its list and "Set to" read the
+    /// capability the Flow runs with.
+    public static func resolvingLegacyCapability(
+        in config: [String: JSONValue], devices: [Device]
+    ) -> [String: JSONValue] {
+        guard let resolved = resolvedLegacyCapability(in: config, devices: devices) else { return config }
+        var shown = config
+        shown["capability"] = .string(resolved)
+        return shown
+    }
+
+    /// `edits` to the stored `config`, plus the resolved capability when the stored one is a legacy slug the edits
+    /// leave alone: an edit to any row of the step stores the capability the form showed.
+    public static func storingResolvedCapability(
+        _ edits: [String: JSONValue?], in config: [String: JSONValue], devices: [Device]
+    ) -> [String: JSONValue?] {
+        guard edits["capability"] == nil, !edits.isEmpty,
+              let resolved = resolvedLegacyCapability(in: config, devices: devices) else { return edits }
+        var result = edits
+        result["capability"] = .some(.string(resolved))
+        return result
+    }
+
     // MARK: - "Fires when" (D-92)
 
     /// The sentence under the "Fires when" group with the device's real name and, for one reachable device,

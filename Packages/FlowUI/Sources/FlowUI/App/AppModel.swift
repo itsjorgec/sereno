@@ -346,6 +346,9 @@ public final class AppModel {
         eventTask = Task { [weak self] in
             for await event in stream {
                 self?.handle(event)
+                if case let .flowsChangedInStore(ids) = event {
+                    await self?.reloadChanged(ids)
+                }
             }
         }
     }
@@ -355,8 +358,30 @@ public final class AppModel {
         switch event {
         case let .runStarted(run, _), let .runFinished(run, _):
             runSummaries[run.flowID] = FlowRunSummary(run: run)
-        case .executionStarted, .executionFinished, .storeWriteFailed:
+        case .executionStarted, .executionFinished, .storeWriteFailed, .flowsChangedInStore:
             break
+        }
+    }
+
+    /// The runtime changed `ids` in the store (the ADR 0034 §7 legacy capability rewrite after a device's type
+    /// became known): the list takes each stored Flow, and the open editor takes the rewritten capabilities without
+    /// losing its own unsaved edits (``EditorDocument/adoptRewrittenCapabilities(from:)``), so its next save does
+    /// not write the legacy slug back.
+    func reloadChanged(_ ids: [FlowID]) async {
+        guard let repository = await runtime.flowRepository else { return }
+        for id in ids {
+            let stored: Flow?
+            do {
+                stored = try await repository.flow(id: id)
+            } catch {
+                report(error, doing: "reload a Flow")
+                continue
+            }
+            guard let stored else { continue }
+            replace(stored)
+            if let document, document.flow.id == id {
+                document.adoptRewrittenCapabilities(from: stored)
+            }
         }
     }
 

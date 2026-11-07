@@ -4,6 +4,7 @@
 // EditorDocument+CanvasHost.swift, the clipboard in EditorDocument+Clipboard.swift.
 
 import CoreGraphics
+import DeviceKit
 import FlowEngine
 import FlowServices
 import Foundation
@@ -211,6 +212,49 @@ public final class EditorDocument {
         update { $0.tags = tags }
     }
 
+    /// Capabilities the store rewrote from a legacy `custom(<UUID>)` while this document was open (ADR 0034 §7), by
+    /// action: undo and redo apply them to the snapshots they bring back, so no step returns to the old slug.
+    @ObservationIgnored private var capabilityRewrites: [ActionID: (from: String, to: String)] = [:]
+
+    /// Takes the capabilities the store rewrote (the ADR 0034 §7 rewrite after a device's type became known) into
+    /// the edited Flow, without an undo entry or a save: a step whose capability is still the legacy
+    /// `custom(<UUID>)` the stored step replaced with the capability that characteristic became now names that
+    /// capability. Every other edit, saved or not, stays as it is; nothing changes when the user already picked
+    /// another capability.
+    public func adoptRewrittenCapabilities(from stored: Flow) {
+        guard stored.id == flow.id else { return }
+        var found = false
+        for action in stored.actions {
+            guard let new = action.config["capability"]?.stringValue,
+                  let old = flow.actions.first(where: { $0.id == action.id })?.config["capability"]?.stringValue,
+                  Self.isLegacyRewrite(from: old, to: new)
+            else { continue }
+            capabilityRewrites[action.id] = (old, new)
+            found = true
+        }
+        guard found else { return }
+        flow = applyingCapabilityRewrites(to: flow)
+        issues = validator(flow)
+    }
+
+    /// `new` is the capability the legacy `old` (`custom(<UUID>)`) became on some device type.
+    static func isLegacyRewrite(from old: String, to new: String) -> Bool {
+        guard old != new, case let .custom(id)? = Capability(string: old) else { return false }
+        return Capability.legacyCustom[id.uppercased()]?.capability.stringValue == new
+    }
+
+    private func applyingCapabilityRewrites(to snapshot: Flow) -> Flow {
+        guard !capabilityRewrites.isEmpty else { return snapshot }
+        var result = snapshot
+        for index in result.actions.indices {
+            let action = result.actions[index]
+            guard let rewrite = capabilityRewrites[action.id],
+                  action.config["capability"]?.stringValue == rewrite.from else { continue }
+            result.actions[index].config["capability"] = .string(rewrite.to)
+        }
+        return result
+    }
+
     /// Adopts fields another path saved (the enabled toggle goes through `AppRuntime.setEnabled`): no undo entry,
     /// no autosave; the graph is left as edited.
     public func adoptSaved(_ saved: Flow) {
@@ -269,7 +313,7 @@ public final class EditorDocument {
     /// Restores a snapshot's graph and name while keeping the Flow-level toggle and the stored metadata current:
     /// undo never flips the enabled switch or rewinds the version.
     private func restore(_ snapshot: Flow) {
-        var restored = snapshot
+        var restored = applyingCapabilityRewrites(to: snapshot)
         restored.enabled = flow.enabled
         restored.version = flow.version
         restored.createdAt = flow.createdAt
