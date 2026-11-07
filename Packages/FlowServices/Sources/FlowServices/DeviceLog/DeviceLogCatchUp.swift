@@ -13,7 +13,8 @@ import Foundation
 /// run, each capability's current value with the newest logged `state` row for it:
 ///
 /// - different: one `state` row, the current value, `previous` the logged value, observed now;
-/// - the same, or no logged row at all: nothing (no row was written on first sight before either);
+/// - the same, or no logged row at all: nothing (no row was written on first sight before either); a logged `0` /
+///   `1` is the same as `false` / `true` (a row the ADR 0034 §7 rewrite moved keeps its raw HAP number);
 /// - event-like capabilities (`button`) and unknown (`null`) values are never compared: a press is not a state;
 /// - a row this run logged for the capability (a live change, even one still in the buffer) counts as the newest
 ///   logged row, so a live change that was logged is never logged twice, and one that was dropped (log off,
@@ -134,10 +135,22 @@ struct DeviceLogCatchUp {
         for (slug, value) in device.state.sorted(by: { $0.key < $1.key }) where wholeDevice || fresh.contains(slug) {
             guard let capability = Capability(string: slug), capability.valueKind != .event,
                   recording.records(capability), !value.isNull,
-                  let last = logged[id]?[slug] ?? stored[slug]?.value, last != value else { continue }
+                  let last = logged[id]?[slug] ?? stored[slug]?.value, !Self.same(last, value) else { continue }
             rows.append(.state(device.id, capability, value, previous: last, at: now))
             caughtUp[id, default: [:]][slug] = (value, now)
         }
         return rows
+    }
+
+    /// Equal values, with a HAP `0` / `1` equal to `false` / `true`: a log row the ADR 0034 §7 rewrite moved from
+    /// `custom(<UUID>)` to a boolean capability (a heater-cooler's Active, now `on_off`) keeps the raw number it
+    /// was logged with, and that is not a change.
+    static func same(_ lhs: JSONValue, _ rhs: JSONValue) -> Bool {
+        switch (lhs, rhs) {
+        case let (.bool(flag), .number(number)), let (.number(number), .bool(flag)):
+            number == (flag ? 1 : 0)
+        default:
+            lhs == rhs
+        }
     }
 }

@@ -121,7 +121,9 @@ struct DatabaseDeviceLogSettings: DeviceLogSettingsSource {
 ///   Security System seen first by a build before capability set v2) gets the v009 rewrite again once its cache row
 ///   is written (`AppDatabase.rewriteLegacyCapabilities`, ADR 0034 §7): its Flows' legacy `custom(<UUID>)`
 ///   references and log rows become the capability that characteristic is now. A failed rewrite is logged, not
-///   retried; the trigger and executor resolve what it left at run time.
+///   retried; the trigger and executor resolve what it left at run time. The rewrite runs before that flush's
+///   launch catch-up, so a moved capability is compared under its new slug. The Flows whose actions it changed
+///   are handed to `onFlowsRewritten` (the runtime re-registers them and tells the UI).
 ///
 /// Settings are read at `start()` and by ``reloadSettings()``. Logs carry counts only, never ids, names or values.
 public actor DeviceEventRecorder {
@@ -139,6 +141,8 @@ public actor DeviceEventRecorder {
     let batchSize: Int
     /// Where flushes are announced; the runtime passes its own so subscriptions outlive a restart.
     public nonisolated let flushBus: DeviceLogFlushBus
+    /// Called with the Flows whose stored actions a per-device legacy rewrite changed, sorted, never empty.
+    let onFlowsRewritten: (@Sendable ([FlowID]) async -> Void)?
 
     private var enabled = SettingsDefault.deviceLogEnabled
     private var excluded: Set<String> = []
@@ -169,6 +173,7 @@ public actor DeviceEventRecorder {
     ///   - database: where the `device_log.*` settings are read.
     ///   - clock: the flush tick and the time of `added`/`removed` rows (state rows keep the event's time).
     ///   - flushBus: where each successful flush is announced (``flushes()``).
+    ///   - onFlowsRewritten: the Flows a per-device legacy capability rewrite changed in the store (ADR 0034 §7).
     public init(
         hub: DeviceHub,
         sink: any DeviceLogSink,
@@ -177,7 +182,8 @@ public actor DeviceEventRecorder {
         flushInterval: TimeInterval = DeviceEventRecorder.defaultFlushInterval,
         batchSize: Int = DeviceEventRecorder.defaultBatchSize,
         flushBus: DeviceLogFlushBus = DeviceLogFlushBus(),
-        settings: (any DeviceLogSettingsSource)? = nil
+        settings: (any DeviceLogSettingsSource)? = nil,
+        onFlowsRewritten: (@Sendable ([FlowID]) async -> Void)? = nil
     ) {
         self.hub = hub
         self.sink = sink
@@ -187,6 +193,7 @@ public actor DeviceEventRecorder {
         self.flushInterval = flushInterval
         self.batchSize = max(1, batchSize)
         self.flushBus = flushBus
+        self.onFlowsRewritten = onFlowsRewritten
     }
 
     /// The app's recorder: writes through `repository` and reads settings from its database.
@@ -194,9 +201,13 @@ public actor DeviceEventRecorder {
         hub: DeviceHub,
         repository: DeviceLogRepository,
         clock: any SchedulerClock = SystemClock(),
-        flushBus: DeviceLogFlushBus = DeviceLogFlushBus()
+        flushBus: DeviceLogFlushBus = DeviceLogFlushBus(),
+        onFlowsRewritten: (@Sendable ([FlowID]) async -> Void)? = nil
     ) {
-        self.init(hub: hub, sink: repository, database: repository.database, clock: clock, flushBus: flushBus)
+        self.init(
+            hub: hub, sink: repository, database: repository.database, clock: clock, flushBus: flushBus,
+            onFlowsRewritten: onFlowsRewritten
+        )
     }
 
     /// One value per flush that wrote rows and per retention pass that deleted some, from now on. Keeps only the
@@ -355,16 +366,22 @@ public actor DeviceEventRecorder {
     }
 
     /// The ADR 0034 §7 rewrite for devices whose cached type just changed from `unknown`, one transaction each,
-    /// before the batch goes out (so this flush's rows are not touched). Logs counts only.
+    /// before the batch goes out (so this flush's rows are not touched). When it changed actions, the Flows whose
+    /// capabilities differ from before go to `onFlowsRewritten`. Logs counts only.
     private func rewriteLegacyCapabilities(_ retypes: [String: String]) async {
         guard !retypes.isEmpty else { return }
         let database = database
+        let flows = FlowRepository(database: database)
+        // FlowStore's rewrite returns counts only, so the Flows it may touch are read before and compared after.
+        let before = onFlowsRewritten == nil ? [:] : await Self.capabilities(naming: Set(retypes.keys), in: flows)
         var rewritten = 0
+        var actions = 0
         for (id, type) in retypes.sorted(by: { $0.key < $1.key }) {
             let result = await Task { try await database.rewriteLegacyCapabilities(deviceID: id, type: type) }.result
             switch result {
             case let .success(counts):
                 rewritten += counts.total
+                actions += counts.actions
             case let .failure(error):
                 Self.logger.error("legacy capabilities not rewritten: \(Self.logSummary(of: error), privacy: .public)")
             }
@@ -373,6 +390,12 @@ public actor DeviceEventRecorder {
         Self.logger.info(
             "legacy capabilities rewritten devices=\(count, privacy: .public) rows=\(rewritten, privacy: .public)"
         )
+        guard actions > 0, !before.isEmpty, let onFlowsRewritten else { return }
+        let after = await Self.capabilities(of: Array(before.keys), in: flows)
+        let changed = before.keys.filter { after[$0] != nil && after[$0] != before[$0] }
+            .sorted { $0.description < $1.description }
+        guard !changed.isEmpty else { return }
+        await onFlowsRewritten(changed)
     }
 
     /// What a log line says about a failure: the error's type and code only. An error's description can carry
@@ -496,28 +519,23 @@ public actor DeviceEventRecorder {
     }
 
     /// Writes the pending cache rows, reachability changes and removals, then the buffered log rows (after the
-    /// launch catch-up, so its rows go out in the same flush). Each write runs in its own unstructured task, so a
-    /// cancelled caller (the tick during `stop()`) cannot cancel a write half-way.
+    /// launch catch-up, so its rows go out in the same flush). A device that just retyped from `unknown` has its
+    /// cache row and the legacy rewrite written before the catch-up, so the catch-up reads its log rows under their
+    /// new slugs. Each write runs in its own unstructured task, so a cancelled caller (the tick during `stop()`)
+    /// cannot cancel a write half-way.
     private func flush() async {
+        if !pendingRetypes.isEmpty {
+            await writePendingDevices()
+        }
         await catchUpQueued()
+        await writePendingDevices()
         let sink = sink
-        let devices = pendingDevices.values.sorted { $0.id < $1.id }
         let removals = pendingRemovals
         let reachability = pendingReachability
         let batch = buffer
-        let retypes = pendingRetypes
-        pendingRetypes = [:]
-        pendingDevices = [:]
         pendingRemovals = [:]
         pendingReachability = [:]
         buffer = []
-        if !devices.isEmpty {
-            let result = await Task { try await sink.upsertDevices(devices) }.result
-            if case let .failure(error) = result {
-                Self.logger.error("device cache not written: \(Self.logSummary(of: error), privacy: .public)")
-            }
-        }
-        await rewriteLegacyCapabilities(retypes)
         for (id, change) in reachability.sorted(by: { $0.key < $1.key }) {
             let result = await Task { try await sink.setReachable(id, reachable: change.reachable, at: change.at) }
                 .result
@@ -542,5 +560,21 @@ public actor DeviceEventRecorder {
             let reason = Self.logSummary(of: error)
             Self.logger.error("device log rows dropped=\(count, privacy: .public): \(reason, privacy: .public)")
         }
+    }
+
+    /// Upserts the pending cache rows, then runs the legacy rewrite for the devices among them that retyped.
+    private func writePendingDevices() async {
+        let sink = sink
+        let devices = pendingDevices.values.sorted { $0.id < $1.id }
+        let retypes = pendingRetypes
+        pendingDevices = [:]
+        pendingRetypes = [:]
+        if !devices.isEmpty {
+            let result = await Task { try await sink.upsertDevices(devices) }.result
+            if case let .failure(error) = result {
+                Self.logger.error("device cache not written: \(Self.logSummary(of: error), privacy: .public)")
+            }
+        }
+        await rewriteLegacyCapabilities(retypes)
     }
 }

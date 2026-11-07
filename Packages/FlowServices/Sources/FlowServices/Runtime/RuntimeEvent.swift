@@ -1,9 +1,11 @@
-// RuntimeEvent — what the runtime's observing RunStore reports as runs happen (ADR 0026 §6, `--run-fixture`).
+// RuntimeEvent — what the runtime's observing RunStore reports as runs happen (ADR 0026 §6, `--run-fixture`), and
+// stored Flows the runtime itself changed.
 
 import FlowEngine
 import Foundation
 
-/// One run-history write, as the observing `RunStore` saw it; the App prints these as `runtime:` lines.
+/// One run-history write, as the observing `RunStore` saw it, or a change the runtime made to stored Flows; the App
+/// prints these as `runtime:` lines.
 public enum RuntimeEvent: Sendable, Hashable {
     case runStarted(Run, flowSlug: String)
     case runFinished(Run, flowSlug: String)
@@ -11,6 +13,10 @@ public enum RuntimeEvent: Sendable, Hashable {
     case executionFinished(ActionExecution, flowSlug: String)
     /// A `RunStore` write threw; `operation` names the call, `message` the error.
     case storeWriteFailed(operation: String, message: String)
+    /// The runtime changed these stored Flows outside the editor and re-registered their triggers: the ADR 0034 §7
+    /// legacy capability rewrite, run again when a device cached as `unknown` arrived with its type. A view holding
+    /// one of them reloads it from the store (the open editor takes the rewritten slugs, keeping its own edits).
+    case flowsChangedInStore([FlowID])
 
     /// One console line (no prefix): status, slugs and the error code; never a payload (ADR 0022 §7).
     public var consoleLine: String {
@@ -33,6 +39,8 @@ public enum RuntimeEvent: Sendable, Hashable {
                 + "status=\(execution.status.rawValue)\(error)\(confirmed)\(millis)"
         case let .storeWriteFailed(operation, message):
             return "store write failed op=\(operation): \(message)"
+        case let .flowsChangedInStore(ids):
+            return "flows changed in store count=\(ids.count)"
         }
     }
 }
