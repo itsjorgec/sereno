@@ -164,7 +164,15 @@ private struct ProbeLog: View {
 // MARK: - Write test (checkpoint (d))
 
 private struct WriteTestSheet: View {
-    private static let supported: [Capability] = [.onOff, .brightness, .lock, .colorTemperature, .targetPosition]
+    private static let supported: [Capability] = [
+        .onOff,
+        .brightness,
+        .lock,
+        .colorTemperature,
+        .targetPosition,
+        .fanSpeed,
+        .position,
+    ]
 
     let probe: HomeKitProbe
     @Environment(\.dismiss) private var dismiss
@@ -226,7 +234,7 @@ private struct WriteTestSheet: View {
     @ViewBuilder private var valueControl: some View {
         switch capability {
         case .onOff: Toggle("On", isOn: $flag)
-        case .brightness:
+        case .brightness, .fanSpeed, .position:
             HStack {
                 Slider(value: $level, in: 0 ... 100, step: 1)
                 Text("\(Int(level))%").monospacedDigit()
@@ -266,7 +274,7 @@ private struct WriteTestSheet: View {
     private var value: JSONValue {
         switch capability {
         case .onOff: .bool(flag)
-        case .brightness: .number(level)
+        case .brightness, .fanSpeed, .position: .number(level)
         case .lock: .string(flag ? "secured" : "unsecured")
         case .targetPosition: .string(flag ? "open" : "closed")
         default: .number(kelvin)
