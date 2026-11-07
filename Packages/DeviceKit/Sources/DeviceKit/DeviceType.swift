@@ -30,5 +30,11 @@ public struct DeviceType: RawRepresentable, Sendable, Hashable, Codable {
     public static let windowCovering = DeviceType("window_covering")
     public static let doorbell = DeviceType("doorbell")
     public static let button = DeviceType("button")
+    /// ADR 0034 §4 (D-113): Air Purifier (0xBB), Heater-Cooler (0xBC), Valve (0xD0, also Irrigation System 0xCF
+    /// and Faucet 0xD7, each with its own label) and Security System (0x7E).
+    public static let airPurifier = DeviceType("air_purifier")
+    public static let heaterCooler = DeviceType("heater_cooler")
+    public static let valve = DeviceType("valve")
+    public static let securitySystem = DeviceType("security_system")
     public static let unknown = DeviceType("unknown")
 }

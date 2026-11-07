@@ -11,7 +11,9 @@ public struct HAPBinding: Sendable, Hashable {
     /// Characteristics read (and subscribed) to produce the value: one, or Hue + Saturation (+ Brightness)
     /// for `color_hsb`, or Lock Current State for `lock`.
     public var readCharacteristics: [String]
-    /// Characteristics a write goes through; empty when the capability is read-only on this device.
+    /// Characteristics a write goes through: the capability's write set (`HomeKitMapping.writeCharacteristics`)
+    /// limited to the characteristics this device marks writable (`HAPCharacteristicSnapshot.isWritable`, D-113);
+    /// empty when the capability is read-only on this device.
     public var writeCharacteristics: [String]
 
     public init(
@@ -53,6 +55,19 @@ public struct HomeKitMappedDevice: Sendable, Hashable {
     public func binding(for capability: Capability) -> HAPBinding? {
         bindings.first { $0.capability == capability }
     }
+
+    /// Whether this device can write `capability`: it is one of the writable capabilities (D-109) and this
+    /// device's HomeKit implementation marks a characteristic behind it writable (D-113). `false` for a capability
+    /// the device does not have.
+    public func isWritable(_ capability: Capability) -> Bool {
+        capability.isWritable && binding(for: capability)?.writeCharacteristics.isEmpty == false
+    }
+
+    /// The writable capabilities (D-109) this device reports but cannot write ("Read only", D-113), in
+    /// `device.capabilities` order.
+    public var readOnlyCapabilities: [Capability] {
+        device.capabilities.filter { $0.isWritable && !isWritable($0) }
+    }
 }
 
 /// The pure HomeKit → Sereno mapping (PRD §12, ADR 0025 §1): HAP service → `DeviceType` + capabilities, HAP
@@ -68,8 +83,11 @@ public struct HomeKitMappedDevice: Sendable, Hashable {
 /// - Capabilities: mapped ones in `Capability.standard` order (the ADR 0025 order), then `custom("<UUID>")`
 ///   for every other readable or notifying characteristic, except `HAPCharacteristic.informational`. A `custom`
 ///   characteristic's own name (`HAPCharacteristicSnapshot.name`) goes into `Device.capabilityNames` (D-71).
-/// - Window covering / door / window Target and Current Position (0–100 %) are `custom` until `Capability`
-///   has a percentage position; `target_position` / `current_position` are the garage door's enums.
+/// - Window covering / door / window Target and Current Position (0–100 %) are `position` (written and read
+///   through 0x7C) and `percent_open` (0x6D), split like the garage door's `target_position` / `current_position`
+///   enums, which stay the garage door's only (ADR 0034 §5, D-112).
+/// - A writable capability writes only through the characteristics the device marks writable (D-113), and
+///   `lock` / `security_system` read their current state and write their target state (ADR 0034 §5).
 public enum HomeKitMapping {
     /// Characteristic → capability, before service scoping (ADR 0025 §1 list).
     private static let capabilities: [String: Capability] = [
@@ -96,14 +114,68 @@ public enum HomeKitMapping {
         HAPCharacteristic.leakDetected: .leak,
         HAPCharacteristic.smokeDetected: .smoke,
         HAPCharacteristic.programmableSwitchEvent: .button,
+        // ADR 0034 §2
+        HAPCharacteristic.rotationSpeed: .fanSpeed,
+        HAPCharacteristic.rotationDirection: .fanDirection,
+        HAPCharacteristic.swingMode: .oscillate,
+        HAPCharacteristic.targetFanState: .fanMode,
+        HAPCharacteristic.targetAirPurifierState: .fanMode,
+        HAPCharacteristic.targetTemperature: .targetTemperature,
+        HAPCharacteristic.targetHeatingCoolingState: .thermostatMode,
+        HAPCharacteristic.targetHeaterCoolerState: .thermostatMode,
+        HAPCharacteristic.currentHeatingCoolingState: .thermostatState,
+        HAPCharacteristic.currentHeaterCoolerState: .thermostatState,
+        HAPCharacteristic.heatingThresholdTemperature: .heatingThreshold,
+        HAPCharacteristic.coolingThresholdTemperature: .coolingThreshold,
+        HAPCharacteristic.targetRelativeHumidity: .targetHumidity,
+        HAPCharacteristic.relativeHumidityHumidifierThreshold: .humidifierThreshold,
+        HAPCharacteristic.relativeHumidityDehumidifierThreshold: .dehumidifierThreshold,
+        HAPCharacteristic.targetHumidifierDehumidifierState: .humidifierMode,
+        HAPCharacteristic.currentHumidifierDehumidifierState: .humidifierState,
+        HAPCharacteristic.targetPosition: .position,
+        HAPCharacteristic.currentPosition: .percentOpen,
+        HAPCharacteristic.positionState: .positionState,
+        HAPCharacteristic.obstructionDetected: .obstructionDetected,
+        HAPCharacteristic.securitySystemCurrentState: .securitySystem,
+        HAPCharacteristic.securitySystemTargetState: .securitySystem,
+        HAPCharacteristic.carbonMonoxideDetected: .carbonMonoxide,
+        HAPCharacteristic.carbonMonoxideLevel: .carbonMonoxideLevel,
+        HAPCharacteristic.carbonDioxideDetected: .co2Detected,
+        HAPCharacteristic.statusTampered: .tampered,
+        HAPCharacteristic.statusFault: .fault,
+        HAPCharacteristic.statusLowBattery: .lowBattery,
+        HAPCharacteristic.inUse: .inUse,
+        HAPCharacteristic.pm25Density: .pm25,
+        HAPCharacteristic.pm10Density: .pm10,
+        HAPCharacteristic.vocDensity: .voc,
     ]
 
-    /// Characteristics that map only inside the listed services (elsewhere they are `custom`): Active is
-    /// power on a Fan v2 or Humidifier-Dehumidifier; door states are the garage door's position enums.
-    private static let scopes: [String: Set<String>] = [
-        HAPCharacteristic.active: [HAPService.fanV2, HAPService.humidifier],
-        HAPCharacteristic.targetDoorState: [HAPService.garageDoor],
-        HAPCharacteristic.currentDoorState: [HAPService.garageDoor],
+    /// Characteristics that map only inside the listed services (elsewhere they are `custom`): Active is power on
+    /// a Fan v2, Humidifier-Dehumidifier, Heater-Cooler, Air Purifier, Valve, Irrigation System or Faucet (a
+    /// Television's stays `custom`); door states are the garage door's position enums; percentage positions belong
+    /// to coverings, doors and windows; the security system's states to the Security System service.
+    private static let scopes: [String: Set<String>] = {
+        let coverings: Set<String> = [HAPService.windowCovering, HAPService.door, HAPService.window]
+        return [
+            HAPCharacteristic.active: [
+                HAPService.fanV2, HAPService.humidifier, HAPService.heaterCooler, HAPService.airPurifier,
+                HAPService.valve, HAPService.irrigationSystem, HAPService.faucet,
+            ],
+            HAPCharacteristic.targetDoorState: [HAPService.garageDoor],
+            HAPCharacteristic.currentDoorState: [HAPService.garageDoor],
+            HAPCharacteristic.targetPosition: coverings,
+            HAPCharacteristic.currentPosition: coverings,
+            HAPCharacteristic.positionState: coverings,
+            HAPCharacteristic.securitySystemCurrentState: [HAPService.securitySystem],
+            HAPCharacteristic.securitySystemTargetState: [HAPService.securitySystem],
+        ]
+    }()
+
+    /// Capabilities backed by a current-state characteristic (read) and a target-state one (written), merged
+    /// into one value (ADR 0034 §5): `lock` and `security_system`.
+    private static let mergedPairs: [Capability: (read: String, write: String)] = [
+        .lock: (HAPCharacteristic.lockCurrentState, HAPCharacteristic.lockTargetState),
+        .securitySystem: (HAPCharacteristic.securitySystemCurrentState, HAPCharacteristic.securitySystemTargetState),
     ]
 
     /// The capability a characteristic maps to inside a service type, or `nil` (→ `custom("<UUID>")`).
@@ -254,17 +326,17 @@ private extension HomeKitMapping {
         -> HAPBinding
     {
         var reads = [types[0]]
-        var writes = capability.isWritable ? [types[0]] : []
-        switch capability {
-        case .colorHSB:
+        var writes = [types[0]]
+        if capability == .colorHSB {
             reads = [HAPCharacteristic.hue, HAPCharacteristic.saturation] + (brightness.map { [$0] } ?? [])
             writes = reads
-        case .lock:
-            reads = [types.contains(HAPCharacteristic.lockCurrentState) ? HAPCharacteristic.lockCurrentState : types[0]]
-            writes = types.filter { $0 == HAPCharacteristic.lockTargetState }
-        default:
-            break
+        } else if let pair = mergedPairs[capability] {
+            reads = [types.contains(pair.read) ? pair.read : types[0]]
+            writes = types.filter { $0 == pair.write }
         }
+        // D-113: only the capability's write set, and only what this device marks writable.
+        let allowed = capability.isWritable ? writeCharacteristics[capability] ?? [] : []
+        writes = writes.filter { allowed.contains($0) && service.characteristic($0)?.isWritable == true }
         return HAPBinding(
             capability: capability,
             serviceUUID: service.uuid,
