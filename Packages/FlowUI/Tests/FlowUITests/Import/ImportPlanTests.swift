@@ -26,6 +26,19 @@ struct ImportPlanTests {
         try #require(plan.deviceRows.first { $0.ref == ref })
     }
 
+    // MARK: App version
+
+    @Test("a document that needs a newer Sereno is refused before the mapping sheet; an older minimum passes")
+    func appVersionGate() throws {
+        var tooNew = ImportFixtures.document()
+        tooNew.requires = .init(appMinVersion: "9.0.0", backends: ["homekit"])
+        #expect(throws: FlowFormatError.requiresNewerApp(required: "9.0.0")) { try plan(tooNew) }
+
+        var older = ImportFixtures.document()
+        older.requires = .init(appMinVersion: "0.1.0", backends: ["homekit"])
+        #expect(try plan(older).document.requires?.appMinVersion == "0.1.0")
+    }
+
     // MARK: Devices
 
     @Test("one row per device ref, sorted by ref, with hint, type and capabilities")
