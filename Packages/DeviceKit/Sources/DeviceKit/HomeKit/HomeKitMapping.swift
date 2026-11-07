@@ -313,6 +313,37 @@ public enum HomeKitMapping {
         }
         return writes
     }
+
+    /// The normalised value `writes` (from ``writes(_:for:in:)``) put on the binding: each HAP value written,
+    /// decoded back through `normalize` for its characteristic, so a snapped or clamped number (ADR 0034 §6) and a
+    /// rounded mired reads as what the device was asked for. A `color_hsb` overlays the written components on the
+    /// service's current Hue / Saturation / Brightness and assembles the object, as a notification would. `null`
+    /// when nothing was written or the written value does not decode.
+    public static func writtenValue(
+        _ writes: [HAPWrite],
+        for binding: HAPBinding,
+        in accessory: HAPAccessorySnapshot
+    ) -> JSONValue {
+        guard let first = writes.first else { return .null }
+        let service = accessory.service(binding.serviceUUID)
+        if binding.capability == .colorHSB {
+            func component(_ type: String) -> JSONValue? {
+                writes.last { $0.characteristicType.uppercased() == type }?.value
+                    ?? service?.characteristic(type)?.value
+            }
+            return assembleColorHSB(
+                hue: component(HAPCharacteristic.hue),
+                saturation: component(HAPCharacteristic.saturation),
+                brightness: component(HAPCharacteristic.brightness)
+            )
+        }
+        return normalize(
+            first.value,
+            characteristic: first.characteristicType,
+            capability: binding.capability,
+            metadata: service?.characteristic(first.characteristicType)?.metadata
+        )
+    }
 }
 
 private extension HomeKitMapping {

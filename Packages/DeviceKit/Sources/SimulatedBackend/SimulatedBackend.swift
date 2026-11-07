@@ -64,8 +64,10 @@ public actor SimulatedBackend: DeviceBackend {
     /// `cap.validateWrite(value, on: device.type)` fails (ADR 0034 §5), in addition to the `read` errors.
     /// Keeps `on_off`/`brightness` consistent: writing a `brightness` above zero also turns the
     /// light on; writing `on_off` to `false` leaves the stored `brightness` unchanged (a light
-    /// remembers its brightness while off, matching HomeKit's own semantics).
-    public func write(_ device: Device.ID, _ cap: Capability, _ value: JSONValue) async throws {
+    /// remembers its brightness while off, matching HomeKit's own semantics). The simulator neither snaps nor
+    /// clamps, so the value as written is `value` itself.
+    @discardableResult
+    public func write(_ device: Device.ID, _ cap: Capability, _ value: JSONValue) async throws -> JSONValue {
         var found = try findDevice(device, supporting: cap)
         guard found.canWrite(cap) else { throw DeviceError.notWritable(cap) }
         guard cap.validateWrite(value, on: found.type) else { throw DeviceError.invalidValue(cap, value) }
@@ -79,6 +81,7 @@ public actor SimulatedBackend: DeviceBackend {
         devicesByID[device] = found
 
         subscribers.emit(.stateChanged(device: device, capability: cap, value: value, previous: previous, at: Date()))
+        return value
     }
 
     public nonisolated var events: AsyncStream<DeviceEvent> {

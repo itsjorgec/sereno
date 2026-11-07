@@ -82,9 +82,12 @@
             return tracker.value(of: device, cap) ?? .null
         }
 
-        /// Denormalises through `HomeKitMapping.writes` and writes each characteristic. Reached only through
-        /// `DeviceHub.write`; the read-only probe never calls it (checkpoint (d)).
-        public func write(_ device: Device.ID, _ cap: Capability, _ value: JSONValue) async throws {
+        /// Denormalises through `HomeKitMapping.writes` and writes each characteristic; returns what was written,
+        /// normalised back (`HomeKitMapping.writtenValue`: the snapped / clamped number, ADR 0034 §6), or `value`
+        /// when that does not decode. Reached only through `DeviceHub.write`; the read-only probe never calls it
+        /// (checkpoint (d)).
+        @discardableResult
+        public func write(_ device: Device.ID, _ cap: Capability, _ value: JSONValue) async throws -> JSONValue {
             let binding = try requireReachable(device, cap)
             guard let accessory = tracker.accessory(device.accessory) else { throw DeviceError.deviceNotFound(device) }
             let writes: [HAPWrite]
@@ -107,6 +110,8 @@
                 }
             }
             Self.logger.info("wrote \(cap.stringValue, privacy: .public) on \(device.rawValue, privacy: .private)")
+            let written = HomeKitMapping.writtenValue(writes, for: binding, in: accessory)
+            return written.isNull ? value : written
         }
 
         public nonisolated var events: AsyncStream<DeviceEvent> {

@@ -100,7 +100,7 @@ actor GatedBackend: DeviceBackend {
         return devicesByID[device]?.value(of: cap) ?? .null
     }
 
-    func write(_ device: DeviceID, _ cap: Capability, _ value: JSONValue) async throws {
+    func write(_ device: DeviceID, _ cap: Capability, _ value: JSONValue) async throws -> JSONValue {
         started.append(value)
         inFlight += 1
         maxInFlight = max(maxInFlight, inFlight)
@@ -109,6 +109,7 @@ actor GatedBackend: DeviceBackend {
         guard succeed else { throw DeviceError.unreachable(device) }
         devicesByID[device]?.state[cap.stringValue] = value
         written.append(value)
+        return value
     }
 
     nonisolated var events: AsyncStream<DeviceEvent> {

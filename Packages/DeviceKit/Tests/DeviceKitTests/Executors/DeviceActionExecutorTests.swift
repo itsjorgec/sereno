@@ -140,6 +140,34 @@ struct DeviceActionExecutorTests {
         #expect(matched["verified"] == true)
     }
 
+    @Test("a snapped write confirmed by notification is verified against the value written, not the request")
+    func snappedWriteVerifiedByNotification() async throws {
+        let hub = await Fix.scriptedHub(.snapping(step: 25, notify: true))
+        let executor = DeviceActionExecutor(hub: hub, clock: ManualClock(now: Fix.t0))
+        let output = try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 30))).output
+        #expect(output["requested_value"] == 30)
+        #expect(output["confirmed_value"] == 25)
+        #expect(output["confirmed_by"] == "notification")
+        #expect(output["verified"] == true)
+        #expect(output["written_value"] == nil)
+    }
+
+    @Test("a snapped write with no event is confirmed by the 1 s read-back, not the 5 s deadline")
+    func snappedWriteVerifiedByEarlyRead() async throws {
+        let hub = await Fix.scriptedHub(.snapping(step: 25, notify: false))
+        let clock = ManualClock(now: Fix.t0)
+        let executor = DeviceActionExecutor(hub: hub, clock: clock)
+        let task = Task { try await executor.execute(Fix.input(Fix.config(Fix.quietID, "brightness", 30))) }
+        await waitForSleeper(on: clock, deadline: Fix.t0.addingTimeInterval(1))
+        await clock.advance(by: 1)
+        let output = try await value(of: task, "the Device Action run").output
+        #expect(output["requested_value"] == 30)
+        #expect(output["confirmed_value"] == 25)
+        #expect(output["confirmed_by"] == "read")
+        #expect(output["verified"] == true)
+        #expect(output["latency_ms"] == 1000)
+    }
+
     @Test("verify: false writes without waiting")
     func verifyFalse() async throws {
         let hub = await Fix.scriptedHub(.silent)

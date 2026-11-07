@@ -30,7 +30,7 @@ actor WakeCountingBackend: ResubscribingBackend, HealthReporting {
         throw DeviceError.deviceNotFound(device)
     }
 
-    func write(_ device: DeviceID, _: Capability, _: JSONValue) async throws {
+    func write(_ device: DeviceID, _: Capability, _: JSONValue) async throws -> JSONValue {
         throw DeviceError.deviceNotFound(device)
     }
 
@@ -68,7 +68,7 @@ actor SlowBackend: DeviceBackend {
         throw DeviceError.deviceNotFound(device)
     }
 
-    func write(_ device: DeviceID, _: Capability, _: JSONValue) async throws {
+    func write(_ device: DeviceID, _: Capability, _: JSONValue) async throws -> JSONValue {
         throw DeviceError.deviceNotFound(device)
     }
 }
