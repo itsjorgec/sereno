@@ -8,8 +8,36 @@ public enum FlowFormat {
     /// `format_version` produced by this build; readers accept `1...formatVersion`.
     public static let formatVersion = 1
 
-    /// The minimum app version every export declares in `requires.app_min_version` (PRD §10 example).
+    /// The minimum app version an export declares in `requires.app_min_version` (PRD §10 example): the floor, for
+    /// Flows that use no capability newer than it (``appMinVersion(for:)``).
     public static let exportedAppMinVersion = "0.1.0"
+    /// `requires.app_min_version` of an export whose Flows use a capability set v2 slug (ADR 0034 §8): the first
+    /// version that ships ADR 0034. An older build parses those slugs as unknown.
+    public static let capabilitySetV2AppMinVersion = "0.2.0"
+    /// The 29 capability slugs ADR 0034 §3 added, frozen with this version. FlowFormat does not depend on DeviceKit;
+    /// `LegacyAliasParityTests` in FlowServices checks this list against `Capability.standard`.
+    public static let capabilitySetV2Slugs: Set<String> = [
+        "fan_speed", "fan_direction", "oscillate", "fan_mode",
+        "target_temperature", "thermostat_mode", "thermostat_state", "heating_threshold", "cooling_threshold",
+        "target_humidity", "humidifier_threshold", "dehumidifier_threshold", "humidifier_mode", "humidifier_state",
+        "position", "percent_open", "position_state", "obstruction_detected",
+        "security_system", "carbon_monoxide", "carbon_monoxide_level", "co2_detected", "tampered", "fault",
+        "low_battery", "in_use", "pm2_5", "pm10", "voc",
+    ]
+
+    /// The `requires.app_min_version` an export of `flows` declares: ``capabilitySetV2AppMinVersion`` when a Device
+    /// Event or Device Action names a capability set v2 slug, else ``exportedAppMinVersion``.
+    public static func appMinVersion(for flows: [Flow]) -> String {
+        let usesV2 = flows.contains { flow in
+            flow.actions.contains { action in
+                guard action.type == .deviceEvent || action.type == .deviceAction,
+                      let slug = action.config["capability"]?.stringValue else { return false }
+                return capabilitySetV2Slugs.contains(slug)
+            }
+        }
+        return usesV2 ? capabilitySetV2AppMinVersion : exportedAppMinVersion
+    }
+
     /// The backend list every export declares in `requires.backends` (PRD §10 example; HomeKit is
     /// the only backend the MVP ships).
     public static let exportedBackends = ["homekit"]
