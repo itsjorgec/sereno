@@ -8,6 +8,35 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-06 (capability set v2, ADR 0034)
+
+- 29 new capabilities, so Sereno names what Apple Home names: fans (fan speed, direction, oscillate, fan mode),
+  climate (target temperature, thermostat mode and state, heating and cooling thresholds, target humidity,
+  humidifier and dehumidifier thresholds, humidifier mode and state), coverings (position, percent open, position
+  state, obstruction), the security system, carbon monoxide (alarm and level), CO2 detected, tampered, fault, low
+  battery, in use (valves) and air quality (PM2.5, PM10, VOC).
+- 14 of them can be set from a Flow, so 20 capabilities are settable now instead of 6. A fan's speed can be set (it
+  could only be watched before), and so can a thermostat's target and mode, a blind's position and a security
+  system's arming state. A speed is rounded to the step the device accepts (a 3-speed fan takes 33, 67, 100).
+- A carbon monoxide alarm shows as "CO detected" / "Clear" with its own glyph instead of "Other characteristic".
+- A characteristic HomeKit marks read-only on one device shows "Read only" on that device and a Device Action to it
+  fails with "read only on this device" instead of a HomeKit error. A heater-cooler's mode offers Heat, Cool and
+  Auto; turn it off with On / Off. The security system offers Home, Away, Night and Off; "Triggered" is report-only.
+- Temperatures show in the Mac's unit (70.3 °F in the US) on the Devices page and in notification text, with the
+  unit always printed. Flows still store, compare and write °C, and the Set to field shows °C.
+- New device types: Air Purifier, Heater-Cooler, Valve (also irrigation and faucets) and Security System; Wi-Fi
+  routers and satellites no longer show as unknown devices.
+- One-time rewrite on first launch: stored "Other characteristic" references (Flows, saved versions, the device
+  event history, the history exclusions) to a characteristic that now has its own name are renamed to it, for
+  example a fan's `custom(…)` rotation speed becomes Fan speed. Devices that were unknown (heater-coolers, air
+  purifiers, valves, security systems) are rewritten the first time they show up on this version. Dashboard panels
+  and saved queries that filter on `custom(…)` for a moved characteristic are not rewritten: edit them to the new
+  name. Going back to an older Sereno after this is not supported.
+- Exporting a Flow that uses a new capability marks it as needing Sereno 0.2.0, and importing a Flow that needs a
+  newer Sereno is refused with a clear message before the mapping sheet; older files import as before.
+- The sample Home gains a bedroom fan (direction read-only), a hallway thermostat, a study blind, a home security
+  system and a kitchen CO sensor.
+
 ### Changed — 2026-11-06
 
 - Header menu value lists (review F): every listed value selects exactly its rows when ticked (Device events JSON

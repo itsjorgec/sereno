@@ -96,6 +96,8 @@ for the events themselves, not for a counter. Prefer gates and `ManualClock` ove
 
 ## Gotchas
 
+- `DeviceEventRecorder` re-runs the ADR 0034 §7 capability rewrite for a device whose cached type just changed
+  from `unknown`, before that flush's rows are written; it logs counts only.
 - `maxConcurrentRuns` is read at launch only; changing it needs a restart (PLAN slice 5 open items).
 - `RuntimeStatus.lastRun` covers the current session only, so it is empty after a relaunch.
 - `SecretStore` methods are `secret(named:)`, `setSecret(_:named:)`, `deleteSecret(named:)`, `names()`; older ADR

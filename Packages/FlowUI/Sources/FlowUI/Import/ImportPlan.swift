@@ -26,7 +26,8 @@ public enum ImportPlan: Sendable, Hashable {
     ///   - devices: the hub's devices, ranked per device ref.
     ///   - credentialNames: the Keychain's credential names (never values).
     ///   - existing: the stored Flow with a slug, for the conflict section.
-    /// - Throws: `FlowFormatError` for a file that is not a readable `.flow.json`; ``ImportFileError/tooLarge``.
+    /// - Throws: `FlowFormatError` for a file that is not a readable `.flow.json` or needs a newer Sereno
+    ///   (`requiresNewerApp`); ``ImportFileError/tooLarge``.
     public static func make(
         data: Data,
         devices: [Device],
@@ -38,6 +39,8 @@ public enum ImportPlan: Sendable, Hashable {
             return .backup(flowCount: count)
         }
         let document = try FlowFormat.decode(data)
+        // A file that needs a newer Sereno is refused before the mapping sheet (ADR 0034 §8).
+        try FlowImporter.checkAppVersion(document)
         return .flow(FlowImportPlan(
             document: document,
             devices: devices,

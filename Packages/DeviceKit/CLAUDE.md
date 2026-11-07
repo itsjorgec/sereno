@@ -40,9 +40,25 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
 - `DeviceBackend.events` returns a fresh stream per call that receives events from that call onward, never a replay.
   Implementations must keep this contract (the hub depends on it).
 - Device ids are stable: `<backend>:<accessory-UUID>:<service-UUID>` (`DeviceID`).
-- `Capability` is closed except `custom("<UUID>")`, so unmapped HomeKit characteristics stay reachable. Only
-  `on_off`, `brightness`, `color_temperature`, `color_hsb`, `lock` and `target_position` are writable
-  (`Capability.isWritable`, D-31). Values are checked by `Capability.validate` before any write.
+- `Capability` is closed except `custom("<UUID>")`, so unmapped HomeKit characteristics stay reachable. There are 49
+  standard cases, 20 of them writable (`Capability.isWritable`; ADR 0034, D-109 supersedes D-31), in the order of
+  ADR 0034 §3: `Capability.standard` sets the Controls / Readings order and the sort rank, and
+  `CapabilityTests.standardOrderIsADR0034Verbatim` holds the slug list verbatim, so a reorder fails it. Values are
+  checked by `Capability.validate` before any write.
+- A writable capability can still have a smaller settable subset on a device type: `Capability.writableValues(on:)`
+  (`lock` → secured / unsecured; `security_system` → home / away / night / off; `thermostat_mode` on a heater-cooler
+  → heat / cool / auto), `reportOnlyValues(on:)` and `validateWrite(_:on:)` are the one table (ADR 0034 §5); FlowUI
+  reads it, it keeps no copy.
+- Per device, HomeKit's own write flag wins: `Device.readOnlyCapabilities` (filled from
+  `HomeKitMappedDevice.readOnlyCapabilities`; in `Device`'s `Codable` as `read_only_capabilities`, omitted when
+  empty) holds writable capabilities whose characteristics are all read-only there, and `Device.canWrite(_:)` is
+  `isWritable && supported && !readOnly` (D-113).
+- Moved characteristics: `Capability+Legacy.swift` holds `Capability.legacyCustom` (characteristic UUID →
+  `LegacyCustomAlias`: the capability it became, and the device types it applies to, `nil` = all), plus
+  `Capability.resolvingLegacy(_:on:)` and `Device.resolvedCapability(_:)`. A `custom(<UUID>)` the device no longer
+  reports resolves through it (ADR 0034 §7). The table is frozen: only characteristics that were `custom` before
+  ADR 0034 belong in it, and `CapabilityLegacyTests` checks it against `HomeKitMapping`. FlowStore keeps its own copy
+  of the table as plain strings (v009); `LegacyAliasParityTests` in FlowServices checks the two agree.
 - `Device.capabilityNames` maps a `custom(…)` slug to HomeKit's own name for it (`localizedDescription`, else the
   metadata's manufacturer description, chosen by `HomeKitCharacteristicNaming`, D-71); read it through
   `Capability.displayName(in:)` / `Device.displayName(of:)`. FlowStore keeps it in `devices_cache.capability_names`.
@@ -56,11 +72,22 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
   reload or a restart of the trigger) only records an event-like value, it never fires a missed press (ADR 0025 §3;
   `DeviceTriggerRegistration.fires`, `DeviceEventSource`). `HomeKitValues.pressLabels` (single, double, long) is
   internal; FlowUI keeps its own copy.
+- Device Action checks, in this order (`DeviceActionExecutor.check`): device found; resolve a legacy `custom`
+  (`resolvedCapability`); `isWritable`; `validate`; `validateWrite(_:on: device.type)` (report-only word or a
+  heater-cooler's `off` is `invalid_value`, message names the capability, never the value); device supports it;
+  `canWrite` (`capability_not_writable`, "read only on this device"); reachable. A write to a `passthrough` number
+  snaps to `metadata.stepValue` (counted from the minimum) and then clamps (`HomeKitValues.snap`, ADR 0034 §6).
 - Device Action: unreachable device is an error (`device_unreachable`); a value that does not match after the
   verify window is NOT an error, it emits `verified: false` so a Flow can branch (ADR 0025 §4).
 - Device Action in `get` mode (ADR 0033): a failed read is `device_unreachable`, `backend_unavailable`,
   `backend_not_found`, `no_value` or `timeout`; one device fails the step, a list gives that reading `value: null`
   with an `error`; `previous_value` falls back to the cached state; `observed_at` is when that read finished.
+- A Device Event trigger on a legacy `custom(<UUID>)` also watches the capability it became
+  (`DeviceTriggerRegistration.legacyAlias`; `DeviceEventSource` seeds and reconciles both slugs).
+- Temperatures are stored and compared in °C and displayed in the Mac's unit: `CapabilityValueFormatter.
+  displayTemperatureUnit` is a global set once at launch (`setDisplayTemperatureUnit`, `App/Sereno/SerenoApp.swift`).
+  It is Celsius until set, so tests never depend on the machine's locale: a test that needs Fahrenheit passes
+  `temperatureUnit:` to `text(_:for:temperatureUnit:)`; do not set the global in a test, parallel suites share it.
 - A trigger's `value` is rendered once at registration with an empty context (`DeviceTriggerRegistration.parse`), so
   a template that refers to anything renders to null; validation warns with `trigger_value_reference`.
 - Errors: `DeviceError` (hub and backends), `DeviceTriggerError`, `HomeKitMappingError`, and the codes in
@@ -81,9 +108,11 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
 **Support a new HAP service**: add its UUID and a descriptor (device type, label) in `HAPTypes.swift`
 (`HAPService.deviceType(forService:)` reads it), then a row in `HomeKitServiceTableTests`.
 
-**Add a new capability** (rare; the set is closed in PRD §12): add a case to `Capability` with its string value,
-`valueKind`, `isWritable` and display formatting (`CapabilityValueFormatter.swift`), then mapping as above. Check
-`Capability.standard` order, the Device Event/Action config validation in FlowEngine, and the UI pickers.
+**Add a new capability** (rare; the set changes only by an ADR, PRD §12, ADR 0034): add a case to `Capability` with
+its string value, `valueKind`, `isWritable` and display formatting (`CapabilityValueFormatter.swift`), then mapping as
+above. Update `Capability.standard` (and the ADR §3 order test), the Device Event/Action config validation in
+FlowEngine, a glyph in FlowUI's `DeviceLabels`, a fixture row and the UI pickers. If the characteristic used to be
+`custom`, add a `legacyCustom` row and a FlowStore rewrite entry in a new migration (never edit v009).
 
 **Add a backend** (Home Assistant, Matter): create a new target conforming to `DeviceBackend`, depending only on
 `DeviceKit` and FlowEngine. Put pure translation logic in `DeviceKit`-style value code and keep platform imports in
@@ -112,8 +141,13 @@ cd Packages/DeviceKit && swift test --parallel
 ## Gotchas
 
 - Adding a file to `HomeKitAdapter` without the `#if canImport(HomeKit)` wrapper breaks `swift build` on macOS.
-- Window covering, door and window positions stay `custom` because `Capability` has no percentage position;
-  `target_position` and `current_position` are the garage door enums only.
+- Coverings are no longer `custom`: `position` writes 0x7C and `percent_open` reads 0x6D (split like the garage
+  door's `target_position` / `current_position`, which stay the garage enums only). A motor takes longer than the
+  5 s verify window, so a merged pair would report `verified: false` on every write (ADR 0034 §5).
+- `security_system` merges read (0x66) and write (0x67) like `lock`; an arming exit delay longer than the verify
+  window gives `verified: false`, which a Flow can branch on.
+- `Device.capabilityRanges` does not exist (deferred, ADR 0034 §9): the new set-points use static bounds
+  (`target_temperature` 10 to 38 °C), a device whose metadata is wider cannot be driven past them from a Flow.
 - A Battery service is folded into the other devices of its accessory, not listed as its own device.
 - `transition_ms` on Device Action is accepted and ignored on HomeKit (no transition characteristic).
 - Connection state and per-device reachability are independent signals (D-31, D-36).
