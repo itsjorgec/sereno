@@ -104,12 +104,12 @@ struct CapabilityNamingTests {
         #expect(device?.capabilityNames == ["custom(\(Char.chargingState))": "Charging State"])
     }
 
-    @Test("the simulated humidifier names its custom characteristic")
+    @Test("the simulated humidifier names its humidifier threshold")
     func simulatedDeviceHasName() async throws {
         let backend = try SimulatedBackend(snapshotData: SimulatedBackendTests.loadFixtureData())
         let humidifier = try #require(try await backend.devices().first { $0.id == SimulatedBackendTests.humidifierID })
-        let threshold = Capability.custom("000000CA-0000-1000-8000-0026BB765291")
-        #expect(humidifier.displayName(of: threshold) == "Relative Humidity Humidifier Threshold")
+        let threshold = Capability.humidifierThreshold
+        #expect(humidifier.displayName(of: threshold) == "Humidifier threshold")
         #expect(humidifier.displayName(of: .humidity) == "Humidity")
     }
 }
