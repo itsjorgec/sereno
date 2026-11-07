@@ -416,7 +416,7 @@ public protocol DeviceBackend: Sendable {
   var events: AsyncStream<DeviceEvent> { get }  // state changes, reachability, device added/removed
 }
 ```
-- `Capability` is a closed enum of normalized capabilities (`on_off`, `brightness`, `color_temperature`, `color_hsb`, `temperature`, `humidity`, `motion`, `contact`, `occupancy`, `lock`, `target_position`, `current_position`, `battery`, `power_state`, `air_quality`, `co2`, `light_level`, `leak`, `smoke`, `button`, `custom(String)`), each with a value type and unit.
+- `Capability` is a closed enum of normalized capabilities, each with a value type and unit; the set changes only by an ADR (ADR 0034 holds the current list: lights, locks, sensors, fans, climate, coverings, security, water, air quality). Unmapped characteristics surface as `custom(String)` so nothing is inaccessible.
 - `HomeKitAdapter` maps HomeKit services/characteristics → capabilities; unmapped characteristics surface as `custom("<UUID>")` so nothing is inaccessible.
 - Device IDs are stable: `homekit:<accessory-UUID>:<service-UUID>`.
 - Reliability requirements: automatic re-subscription after `HMHomeManager` reloads; exponential-backoff reconnect; per-device reachability tracking; write verification (§7.2 A2); a "HomeKit health" panel in Settings with last event time and subscription counts.

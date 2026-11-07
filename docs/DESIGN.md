@@ -673,8 +673,11 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   - *Columns:* Name (type glyph, then name) · Room · Type · Controls · Readings · Last seen; sortable, values live.
     This table sets the look for every section table (§12, D-102, D-106).
     Every capability is a reading: its glyph and its value as written everywhere else ("72%", "Secured"), with the
-    capability's name in the tooltip and the spoken label. Controls holds the writable capabilities (`on_off`,
-    `brightness`, `color_temperature`, `color_hsb`, `lock`, `target_position`), Readings the rest with Battery last.
+    capability's name in the tooltip and the spoken label. Controls holds the twenty writable capabilities (D-109;
+    the table is ADR 0034 §2), Readings the other standard ones with Battery last and Low battery beside it, in
+    `Capability.standard` order (ADR 0034 §3). Names and state words are Apple Home's (D-110). Temperatures read in
+    the Mac's locale unit with the unit printed, "70.3 °F" or "21.3 °C", while the value underneath stays °C
+    (D-111).
     A cell shows whole readings only, as many as fit, then "+N"; hovering "+N" lists every reading with its name.
     Characteristics with no standard capability are neutral text, never a warning chip: HomeKit's own name when it
     gives one ("Rotation Speed 40%"), the rest counted ("+2 other"). Clicking a reading opens the device's page on
@@ -709,10 +712,14 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
     name, a count and one line saying what a Flow can do with them (empty sections are left out):
     Controls ("A Flow can set these, and can start when they change."), Readings ("A Flow can start when these
     change."), Other characteristics ("Not standard capabilities, shown as HomeKit sends them. A Flow can start when
-    one changes."). Now is the value, and for the six writable capabilities the manual control, rendered by type
-    (switch for boolean, slider with unit for numbers, segmented for enums, HSB swatch) with a "Verifying…" state
-    until read-back confirms (PRD §7.2 A2). Sliders follow the drag (D-96). Controls are off, at 50% opacity, with
-    the reason in the tooltip, while the device is unreachable or HomeKit is not connected.
+    one changes."). Now is the value, and for the writable capabilities (D-109) the manual control, rendered by type
+    (switch for boolean, slider with unit for numbers, segmented for enums of two or three words, popup for longer
+    ones, HSB swatch) with a "Verifying…" state until read-back confirms (PRD §7.2 A2). Sliders follow the drag
+    (D-96) and write the device's step (D-113); a temperature slider shows the locale unit and writes °C (D-111). A
+    control the device's HomeKit implementation marks read-only reads "Read only" (D-113); a state the device
+    reports but cannot take (a lock's Jammed, a security system's Triggered, Off on a heater-cooler's mode) is not
+    offered. Controls are off, at 50% opacity, with the reason in the tooltip, while the device is unreachable or
+    HomeKit is not connected.
   - *Changed column:* "Changed 2 min ago" from the device event log, "No change recorded" when the log records the
     capability but holds none, nothing while the log is off or leaves that capability out; a manual write's
     "Writing…", "Verifying…" or outcome replaces it until done. *Used in column:* "1 Flow", "2 Flows" or "—".

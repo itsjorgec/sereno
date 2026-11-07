@@ -10,7 +10,7 @@
 > **Slice 8 (dashboards and the humidity dogfood) was designed 2026-10-31** (this file, "Phase 1 — slice 8";
 > ADR 0031, ADR 0032; D-63 to D-70 proposed). **Slice 8 wave 1 code merged 2026-10-31, integration and hands-on
 > pending.** **Next: slice 8 wave 2 (8.13 to 8.19, then the 8.20 docs close) and slice 8b (ADR 0033, accepted
-> 2026-11-05, built; 8b.2 and 8b.6 open); main is `7bda826`.**
+> 2026-11-05, built; 8b.2 and 8b.6 open); main is `7bda826`.** **Capability set v2 designed 2026-11-06 (ADR 0034 accepted, D-109 to D-113; this file, "Capability set v2"; code waves CS.1 to CS.4 open).**
 > Read this file, then `docs/DESIGN.md` and `docs/DECISIONS.md`; the "Working
 > rules" section below is binding. Assumption unless Jorge says otherwise: paid Apple developer account (PRD §18 Q3).
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
@@ -306,11 +306,11 @@ gets a `#Preview`; DESIGN tokens only (`DesignTokens`, `CanvasPalette`), never l
 - Verify latency on Hue lamps is ~5.3 s: the bridge's HomeKit notification arrives about 5 s after the write (three writes: the event landed just before or just after the 5 s deadline), so the executor waits out its deadline and confirms by read-back. Tune in slice 5: read back at ~1 s while still listening for the notification, and record which path confirmed (`confirmed_by: notification|read`).
 
 - `connect()` takes ~8 s on Jorge's Home because 9 reachable accessories time out on the baseline read (HomeKit code 74); move baseline reads off the connect path or give them a per-read timeout (slice 5 app wiring).
-- Thermostat target/mode, security-system state, TV/speaker controls and fan speed surface as `custom`; extend `Capability` when a Flow needs them.
+- Thermostat target/mode, security-system state, TV/speaker controls and fan speed surface as `custom`; extend `Capability` when a Flow needs them. RESOLVED 2026-11-06: ADR 0034 adds them all but TV / speaker (deferred, ADR 0034 §9).
 - `EventFanOut` in the adapter uses `OSAllocatedUnfairLock` for the multi-subscriber `events` stream (same precedent as `SimulatedBackend`); ADR 0017's no-locks rule is about engine code, note it there if it ever moves.
 
-- `Capability` needs a 0–100 % position case so window coverings, doors and windows stop surfacing as `custom` (HomeKitMapping maps garage doors only).
-- `HAPService.capabilities(forService:)` (the slice-1 fixture table) is superseded by `HomeKitMapping`; delete it once `SimulatedBackend` stops using it.
+- `Capability` needs a 0–100 % position case so window coverings, doors and windows stop surfacing as `custom` (HomeKitMapping maps garage doors only). RESOLVED 2026-11-06: `position` / `percent_open` (ADR 0034 §5, D-112).
+- `HAPService.capabilities(forService:)` (the slice-1 fixture table) is superseded by `HomeKitMapping`; delete it once `SimulatedBackend` stops using it. RESOLVED 2026-11-06: nothing but its test uses it; deleted in ADR 0034 wave CS.1.
 
 - DeviceKit carries a local copy of FlowEngine's loose-equality rule (`LooseValue.swift`); make `Operators.looselyEqual`/`numeric` public in FlowEngine and drop the copy when convenient.
 - Device Event triggers registered for a device the hub does not know yet never fire and raise no error; the inspector's device picker (slice 6) is the edit-time guard.
@@ -928,6 +928,39 @@ Open items (D-106):
   return, Tab reaching the header buttons, a single click opening a row without fighting cell clicks.
 - Closed 2026-11-06: the two "opening a menu redraws nothing" hosted tests now have a negative control (done by the
   reviewer).
+
+**Capability set v2 (2026-11-06, ADR 0034).**
+
+The closed `Capability` set grows from 20 to 49 (fans, climate, coverings, security, water, air quality; 20 writable,
+D-109 to D-113; PRD §12 edited). The slug list the code follows is ADR 0034 §3, verbatim. Waves 1 and 1b merge before
+2 and 3; 2 and 3 share no file and run in parallel; 4 after everything.
+
+| id | task | files (exclusive) | owner model | status |
+|---|---|---|---|---|
+| CS.0 | Docs: ADR 0034, ADR 0025 note, PRD §12 sentence, D-109 to D-113, DESIGN §10, this block | `docs/adr/0034-capability-set-v2.md`, `docs/adr/0025-homekit-adapter-design.md`, `docs/adr/README.md`, `docs/PRD.md`, `docs/DECISIONS.md`, `docs/DESIGN.md`, `docs/CLAUDE.md`, `docs/PLAN.md` | Fable | ☑ |
+| CS.1 | DeviceKit model: 29 cases in every switch, words, codecs, scopes (Active in five more services), `security_system` pairing, `Capability.writableValues`, per-device writability from `isWritable`, step snapping, new types and descriptors, Wi-Fi Router / Satellite informational, delete `capabilitiesByService` | `Packages/DeviceKit/Sources/DeviceKit/Capability.swift`, `CapabilityValueFormatter.swift`, `DeviceType.swift`, `HAPTypes.swift`, `HomeKit/HomeKitMapping.swift`, `HomeKit/HomeKitValues.swift`; tests `CapabilityTests`, `CapabilityDisplayTests`, `HomeKitServiceTableTests`, `HomeKitValueTests`, `HAPTypesTests` (delete), new `HomeKitClimateMappingTests`, `HomeKitCoverMappingTests` | Opus | ☐ |
+| CS.1b | Legacy aliases: `Capability+Legacy.swift`, FlowStore `v009_capability_aliases` (`LegacyCapabilityRewrite`, re-runnable per device), recorder re-run on a type change, trigger and executor fallback, `FlowExporter` raises `app_min_version` for new slugs | `Packages/DeviceKit/Sources/DeviceKit/Capability+Legacy.swift`, `Triggers/DeviceTriggerRegistration.swift`, `Executors/DeviceActionExecutor.swift`, `Executors/DeviceActionExecutor+Get.swift`; `Packages/FlowStore/Sources/FlowStore/Migrations/V009CapabilityAliases.swift`, `Migrations/Migrator.swift`, `Tests/FlowStoreTests/Fixtures/schema-v9.sql`, `SchemaFixtureTests`, `AppDatabaseTests`, `MigrationTests`; `Packages/FlowServices/Sources/FlowServices/DeviceLog/DeviceEventRecorder.swift`; `Packages/FlowFormat/Sources/FlowFormat/FlowExporter.swift`, `FlowFormat.swift`; tests in each | Opus | ☐ |
+| CS.2 | FlowUI: a glyph per capability and type, slider tracks from the new bounds, subsets from `writableValues`, "Read only" per device, the locale temperature unit in the Devices view and `value_text` (D-111), capability help lines | `Packages/FlowUI/Sources/FlowUI/Devices/DeviceLabels.swift`, `Devices/DeviceControls.swift`, `Devices/DeviceReadings.swift`, `Controls/Fields/CapabilityValueField.swift`; tests `DeviceFormattingTests`, `CapabilityValueFieldTests`, `SetToTests`, `DiscreteControlWriteTests`; then `scripts/build-app.sh --no-sign` by the orchestrator | Opus | ☐ |
+| CS.3 | Fixtures and simulator: a fan, a thermostat, a blind, a security system, a CO sensor; 0xCA moves from custom to `humidifier_threshold`; the probe's write list gains `fan_speed` and `position` | `Fixtures/devices.json`, `Packages/DeviceKit/Tests/DeviceKitTests/Resources/devices.json`, `Fixtures/README.md`, `App/Sereno/HomeKitProbeView.swift`; re-run every package suite (fixture counts are asserted in FlowUI tests) | Sonnet | ☐ |
+| CS.4 | Agent docs and release note: DeviceKit invariants and gotchas, the slice-4 items closed, CHANGELOG with the moved slugs and the dashboard-SQL note | `Packages/DeviceKit/CLAUDE.md`, `Packages/FlowStore/CLAUDE.md`, `CHANGELOG.md`, `docs/PLAN.md` (this block), optionally `mockups/shared/sample-flow.js` | Sonnet | ☐ |
+| CS.5 | Review: independent read-only pass over CS.1 to CS.3 (migration correctness, no value logged, writability intersection, step snapping), full checks, CI | review | Fable | ☐ |
+| CS.6 | Hardware checkpoint (ADR 0034 §10): read-only probe on the owner's Home, then one real write each to a fan's speed and a covering's position, owner present; result recorded in `docs/research/` | `docs/research/2026-11-NN-capability-set-v2-hardware.md` | Fable with the owner | ⏸ |
+
+Awaiting the owner: CS.6, the hardware checkpoint, needs him present with a fan and a blind (or another covering)
+in the Home; until it passes the feature is not called done. Also for his word: the Home wordings ADR 0034 §1
+could not verify (fan direction, humidifier thresholds, position state, VOC), whether the inspector's "Set to"
+temperature should show °F as the device page does (D-111), and whether a faucet or irrigation system should get
+its own type instead of `valve` (D-113).
+
+Open items (ADR 0034):
+- `FlowImporter` does not read `requires.app_min_version`; an older build imports a Flow with new slugs and fails at
+  run time with "is not a known capability". Make the importer refuse a newer document (small, FlowFormat).
+- Dashboard panels and saved Data queries that filter `capability = 'custom(…)'` for a moved characteristic are not
+  rewritten (release note).
+- Per-device ranges (`Device.capabilityRanges`): a thermostat whose metadata is wider than the static 10–38 °C cannot
+  be driven past it from a Flow.
+- Two Macs with different locales read the same temperature event differently in `value_text` (the number is the
+  same); notifications follow the Mac that sends them.
 
 **UI pass follow-ups (2026-11-05).**
 

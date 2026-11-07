@@ -27,6 +27,12 @@ Everything that can be tested without HomeKit lives in `DeviceKit` as pure Swift
   ProgrammableSwitchEvent); every unmapped characteristic surfaces as `custom("<UUID>")` so nothing is
   inaccessible (PRD §12). Value normalisation both ways: mireds ↔ kelvin, HAP enums ↔ our enum strings,
   hue/saturation/brightness ↔ `color_hsb` objects, 0/1 ↔ booleans.
+
+  *Note 2026-11-06:* the "TargetPosition/CurrentPosition" clause above never matched the code: `HomeKitMapping`
+  kept the Window Covering, Door and Window positions `custom`, and `target_position` / `current_position` are
+  the garage door's `TargetDoorState` / `CurrentDoorState` enums only. ADR 0034 §5 supersedes the clause: the
+  percentage positions are the new `position` (0x7C, writable) and `percent_open` (0x6D), and ADR 0034 §2 holds
+  the full mapping list this ADR's list grew into.
 - `HomeKitSession`: the state machine the wrapper drives — authorization (`notDetermined`, `authorized`,
   `restricted`/denied → `BackendState.disconnected` with `DeviceError.notAuthorized`), home reload
   (re-enumerate, diff devices, re-subscribe every mapped characteristic), read/subscribe failure backoff
