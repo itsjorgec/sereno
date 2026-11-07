@@ -45,6 +45,14 @@ network calls, or write files itself (the app writes through save panels). Repo-
   Keychain values never reach this package (ADR 0019).
 - `SecretRedactor` masks to `•••` and runs on every string of the backup and diagnostics documents. It must not
   touch `$device.` refs, `{{ }}` template regions, slugs or timestamps (ADR 0029 §3).
+- Two app versions live in `FlowFormat.swift`: `exportedAppMinVersion` ("0.1.0", the floor of an export) and
+  `capabilitySetV2AppMinVersion` ("0.2.0"); `FlowExporter` writes the latter into `requires.app_min_version` when a
+  Device Event or Device Action names one of the 29 ADR 0034 slugs. `currentAppVersion` ("0.2.0") is what the
+  running build compares against; raise it with the app's version.
+- `FlowImporter.checkAppVersion(_:appVersion:)` throws `FlowFormatError.requiresNewerApp(required:)` ("This Flow
+  needs Sereno 0.2.0 or newer.") when `requires.app_min_version` is newer; `FlowImporter.flow(from:)` calls it
+  first, and the import sheet's `ImportPlan.make` calls it before the mapping. A version that does not parse is
+  accepted (`FlowFormat.appVersion(_:satisfies:)`), so an odd string never blocks an import.
 - Imported Flows start disabled at version 1 (`FlowImporter`), so nothing fires before the user reviews it.
 - Import is validation first: `FlowImporter.flow` throws `FlowFormatError.invalidDocument` on any error-level
   `FlowIssue`; warnings do not block.
