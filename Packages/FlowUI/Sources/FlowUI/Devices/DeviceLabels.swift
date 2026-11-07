@@ -18,8 +18,11 @@ public enum DeviceLabels {
         device.displayName(of: capability)
     }
 
-    /// "garage_door" becomes "Garage door".
+    /// "garage_door" becomes "Garage door"; a heater-cooler keeps its hyphen (ADR 0034 §4).
     public static func typeName(_ type: DeviceType) -> String {
+        if type == .heaterCooler {
+            return "Heater-cooler"
+        }
         let words = type.rawValue.replacingOccurrences(of: "_", with: " ")
         return words.prefix(1).uppercased() + words.dropFirst()
     }
@@ -28,7 +31,11 @@ public enum DeviceLabels {
         "light": "lightbulb", "sensor": "sensor", "outlet": "powerplug", "lock": "lock",
         "garage_door": "door.garage.closed", "thermostat": "thermometer.medium", "fan": "fan",
         "humidifier": "humidity", "doorbell": "bell", "button": "button.programmable",
-        "window_covering": "blinds.horizontal.closed",
+        "window_covering": "blinds.horizontal.closed", "switch": "switch.2", "door": "door.left.hand.closed",
+        "window": "window.vertical.closed",
+        // ADR 0034 §4, D-113.
+        "air_purifier": "air.purifier", "heater_cooler": "air.conditioner.horizontal", "valve": "spigot",
+        "security_system": "shield.lefthalf.filled",
     ]
 
     /// SF Symbol for a device type: the detail header's icon tile and the glyph before a row's name (D-80).
@@ -49,6 +56,21 @@ public enum DeviceLabels {
         "target_position": "door.garage.closed", "current_position": "door.garage.open",
         "power_state": "powerplug", "air_quality": "aqi.medium", "co2": "carbon.dioxide.cloud",
         "light_level": "sun.horizon", "leak": "drop.triangle", "smoke": "smoke", "button": "button.programmable",
+        // Capability set v2 (ADR 0034 §2).
+        "fan_speed": "fan", "fan_direction": "arrow.clockwise", "oscillate": "fan.oscillation",
+        "fan_mode": "fan.badge.automatic",
+        "target_temperature": "dial.medium", "thermostat_mode": "thermometer.snowflake", "thermostat_state": "flame",
+        "heating_threshold": "thermometer.high", "cooling_threshold": "thermometer.low",
+        "target_humidity": "humidity.fill", "humidifier_threshold": "drop.degreesign",
+        "dehumidifier_threshold": "drop.degreesign.slash", "humidifier_mode": "humidifier",
+        "humidifier_state": "humidifier.and.droplets",
+        "position": "blinds.horizontal.open", "percent_open": "percent", "position_state": "arrow.up.and.down",
+        "obstruction_detected": "hand.raised",
+        "security_system": "lock.shield", "carbon_monoxide": "carbon.monoxide.cloud.fill",
+        "carbon_monoxide_level": "carbon.monoxide.cloud", "co2_detected": "carbon.dioxide.cloud.fill",
+        "tampered": "exclamationmark.shield", "fault": "exclamationmark.triangle", "low_battery": "battery.25percent",
+        "in_use": "drop",
+        "pm2_5": "aqi.low", "pm10": "aqi.high", "voc": "allergens",
     ]
 
     /// "battery.0percent" … "battery.100percent" by the nearest quarter; an unknown level reads as empty.
@@ -62,9 +84,14 @@ public enum DeviceValueFormatter {
     public static let placeholder = CapabilityValueFormatter.placeholder
 
     /// One value formatted by the capability's `valueKind`: "On", "72%", "21.3 °C", "Secured", "H 210 · S 80 · B 100"
-    /// (D-44); see ``CapabilityValueFormatter/text(_:for:)`` in DeviceKit.
-    public static func format(_ value: JSONValue, for capability: Capability) -> String {
-        CapabilityValueFormatter.text(value, for: capability)
+    /// (D-44); see ``CapabilityValueFormatter/text(_:for:temperatureUnit:)`` in DeviceKit. Temperatures read in
+    /// `temperatureUnit`, the Mac's unit unless a caller (a test) names one (D-111).
+    public static func format(
+        _ value: JSONValue,
+        for capability: Capability,
+        temperatureUnit: TemperatureUnit = CapabilityValueFormatter.displayTemperatureUnit
+    ) -> String {
+        CapabilityValueFormatter.text(value, for: capability, temperatureUnit: temperatureUnit)
     }
 
     /// "5 min ago"; `nil` is "—".
