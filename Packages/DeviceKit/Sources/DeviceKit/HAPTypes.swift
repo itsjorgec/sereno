@@ -30,6 +30,13 @@ public enum HAPService {
     public static let statelessProgrammableSwitch = "00000089-0000-1000-8000-0026BB765291" // 0x89
     public static let doorbell = "00000121-0000-1000-8000-0026BB765291" // 0x121 Doorbell
     public static let battery = "00000096-0000-1000-8000-0026BB765291" // 0x96 Battery
+    /// ADR 0034 §4.
+    public static let airPurifier = "000000BB-0000-1000-8000-0026BB765291" // 0xBB Air Purifier
+    public static let heaterCooler = "000000BC-0000-1000-8000-0026BB765291" // 0xBC Heater-Cooler
+    public static let valve = "000000D0-0000-1000-8000-0026BB765291" // 0xD0 Valve
+    public static let irrigationSystem = "000000CF-0000-1000-8000-0026BB765291" // 0xCF Irrigation System
+    public static let faucet = "000000D7-0000-1000-8000-0026BB765291" // 0xD7 Faucet
+    public static let securitySystem = "0000007E-0000-1000-8000-0026BB765291" // 0x7E Security System
 
     /// Informational services (never a `Device`, ADR 0025 §1): 0x3E Accessory Information, 0xA2 Protocol
     /// Information, 0xCC Service Label, 0x55 Pairing, 0x129 Data Stream Transport Management,
@@ -47,11 +54,14 @@ public enum HAPService {
     public static let lockManagement = "00000044-0000-1000-8000-0026BB765291" // 0x44
     public static let firmwareUpdate = "00000236-0000-1000-8000-0026BB765291" // 0x236
     public static let inputSource = "000000D9-0000-1000-8000-0026BB765291" // 0xD9
+    /// Wi-Fi Router and Wi-Fi Satellite carry no user-facing state (ADR 0034 §4).
+    public static let wiFiRouter = "0000020A-0000-1000-8000-0026BB765291" // 0x20A
+    public static let wiFiSatellite = "0000020F-0000-1000-8000-0026BB765291" // 0x20F
 
     public static let informational: Set<String> = [
         accessoryInformation, protocolInformation, serviceLabel, pairing,
         dataStreamTransport, wiFiTransport, accessoryRuntimeInformation, threadTransport,
-        lockManagement, firmwareUpdate, inputSource,
+        lockManagement, firmwareUpdate, inputSource, wiFiRouter, wiFiSatellite,
     ]
 
     /// Whether a service type never becomes a `Device` (the documented informational list above).
@@ -103,28 +113,12 @@ public enum HAPService {
         battery: Descriptor(type: .sensor, label: "Battery"),
         statelessProgrammableSwitch: Descriptor(type: .button, label: "Button"),
         doorbell: Descriptor(type: .doorbell, label: "Doorbell"),
-    ]
-
-    /// Default service→capability mapping (PRD §12: "`HomeKitAdapter` maps HomeKit
-    /// services/characteristics → capabilities; unmapped characteristics surface as
-    /// `custom("<UUID>")`"). This is a coarse, service-keyed table matching the fixture devices; the real
-    /// per-characteristic mapping is `HomeKitMapping` (ADR 0025 §1). Unknown services return `[]`.
-    public static func capabilities(forService uuid: String) -> [Capability] {
-        capabilitiesByService[uuid] ?? []
-    }
-
-    private static let capabilitiesByService: [String: [Capability]] = [
-        motion: [.motion, .battery],
-        light: [.onOff, .brightness, .colorTemperature],
-        lock: [.lock, .battery],
-        contact: [.contact, .battery],
-        temperature: [.temperature, .humidity, .battery],
-        airQuality: [.airQuality, .co2, .temperature, .humidity],
-        garageDoor: [.targetPosition, .currentPosition, .contact],
-        leak: [.leak, .battery],
-        outlet: [.onOff, .powerState],
-        humidifier: [.onOff, .humidity],
-        occupancy: [.occupancy],
+        airPurifier: Descriptor(type: .airPurifier, label: "Air Purifier"),
+        heaterCooler: Descriptor(type: .heaterCooler, label: "Heater-Cooler"),
+        valve: Descriptor(type: .valve, label: "Valve"),
+        irrigationSystem: Descriptor(type: .valve, label: "Irrigation"),
+        faucet: Descriptor(type: .valve, label: "Faucet"),
+        securitySystem: Descriptor(type: .securitySystem, label: "Security System"),
     ]
 }
 
@@ -167,6 +161,35 @@ public enum HAPCharacteristic {
     public static let currentHeatingCoolingState = "0000000F-0000-1000-8000-0026BB765291" // 0x0F
     public static let rotationSpeed = "00000029-0000-1000-8000-0026BB765291" // 0x29 Rotation Speed
     public static let relativeHumidityHumidifierThreshold = "000000CA-0000-1000-8000-0026BB765291" // 0xCA
+
+    /// ADR 0034 §2: fans.
+    public static let rotationDirection = "00000028-0000-1000-8000-0026BB765291" // 0x28 Rotation Direction
+    public static let swingMode = "000000B6-0000-1000-8000-0026BB765291" // 0xB6 Swing Mode
+    public static let targetFanState = "000000BF-0000-1000-8000-0026BB765291" // 0xBF Target Fan State
+    public static let targetAirPurifierState = "000000A8-0000-1000-8000-0026BB765291" // 0xA8
+    /// Climate.
+    public static let targetHeaterCoolerState = "000000B2-0000-1000-8000-0026BB765291" // 0xB2
+    public static let currentHeaterCoolerState = "000000B1-0000-1000-8000-0026BB765291" // 0xB1
+    public static let heatingThresholdTemperature = "00000012-0000-1000-8000-0026BB765291" // 0x12
+    public static let coolingThresholdTemperature = "0000000D-0000-1000-8000-0026BB765291" // 0x0D
+    public static let targetRelativeHumidity = "00000034-0000-1000-8000-0026BB765291" // 0x34
+    public static let relativeHumidityDehumidifierThreshold = "000000C9-0000-1000-8000-0026BB765291" // 0xC9
+    public static let targetHumidifierDehumidifierState = "000000B4-0000-1000-8000-0026BB765291" // 0xB4
+    public static let currentHumidifierDehumidifierState = "000000B3-0000-1000-8000-0026BB765291" // 0xB3
+    /// Security, safety, status.
+    public static let securitySystemCurrentState = "00000066-0000-1000-8000-0026BB765291" // 0x66
+    public static let securitySystemTargetState = "00000067-0000-1000-8000-0026BB765291" // 0x67
+    public static let carbonMonoxideDetected = "00000069-0000-1000-8000-0026BB765291" // 0x69
+    public static let carbonMonoxideLevel = "00000090-0000-1000-8000-0026BB765291" // 0x90
+    public static let carbonDioxideDetected = "00000092-0000-1000-8000-0026BB765291" // 0x92
+    public static let statusTampered = "0000007A-0000-1000-8000-0026BB765291" // 0x7A Status Tampered
+    public static let statusFault = "00000077-0000-1000-8000-0026BB765291" // 0x77 Status Fault
+    /// Water.
+    public static let inUse = "000000D2-0000-1000-8000-0026BB765291" // 0xD2 In Use
+    /// Air.
+    public static let pm25Density = "000000C6-0000-1000-8000-0026BB765291" // 0xC6 PM2.5 Density
+    public static let pm10Density = "000000C7-0000-1000-8000-0026BB765291" // 0xC7 PM10 Density
+    public static let vocDensity = "000000C8-0000-1000-8000-0026BB765291" // 0xC8 VOC Density
 
     /// Descriptive characteristics that never surface as a capability, not even `custom(...)`: 0x23 Name,
     /// 0xE3 Configured Name, 0x14 Identify, 0xCB Service Label Index.

@@ -2,7 +2,8 @@ import FlowEngine
 
 /// Why a value could not be translated into HAP for a write (ADR 0025 §1, D-31).
 public enum HomeKitMappingError: Error, Sendable, Hashable {
-    /// The capability is outside D-31's writable set, or the device exposes no writable characteristic for it.
+    /// The capability is outside D-109's writable set, or the device exposes no writable characteristic for it
+    /// (D-113).
     case notWritable(Capability)
     /// The value has the wrong JSON type or is not one of the capability's enum strings.
     case invalidValue(Capability, JSONValue)
@@ -91,10 +92,12 @@ public extension HomeKitMapping {
         ])
     }
 
-    /// Ours → HAP for a write through one characteristic, for D-31's writable set (`on_off`, `brightness`,
-    /// `color_temperature`, `color_hsb`, `lock`, `target_position`). Kelvin → mireds is clamped to the
-    /// characteristic's min/max (default 140…500); numbers are clamped to `metadata`'s range and Brightness
-    /// is rounded to an integer. For `color_hsb` the characteristic selects the object's component.
+    /// Ours → HAP for a write through one characteristic, for D-109's writable set. Kelvin → mireds is clamped to
+    /// the characteristic's min/max (default 140…500); numbers snap to `metadata.stepValue` (counted from
+    /// `minValue`, a 3-speed fan's 33.3 step) and are clamped to `metadata`'s range; Brightness without a step is
+    /// rounded to an integer (ADR 0034 §6). An enumeration word the characteristic has no value for (`off` on a
+    /// Heater-Cooler's 0xB2, `triggered` on 0x67) is `invalidValue`. For `color_hsb` the characteristic selects
+    /// the object's component.
     static func denormalize(
         _ value: JSONValue,
         capability: Capability,
@@ -130,7 +133,7 @@ public extension HomeKitMapping {
 extension HomeKitMapping {
     static let pressLabels: [String?] = ["single", "double", "long"]
 
-    /// Characteristics each writable capability may write through (D-31).
+    /// Characteristics each writable capability may write through (D-109).
     static let writeCharacteristics: [Capability: Set<String>] = [
         .onOff: [HAPCharacteristic.on, HAPCharacteristic.active],
         .brightness: [HAPCharacteristic.brightness],
@@ -138,6 +141,20 @@ extension HomeKitMapping {
         .colorHSB: [HAPCharacteristic.hue, HAPCharacteristic.saturation, HAPCharacteristic.brightness],
         .lock: [HAPCharacteristic.lockTargetState],
         .targetPosition: [HAPCharacteristic.targetDoorState],
+        .fanSpeed: [HAPCharacteristic.rotationSpeed],
+        .fanDirection: [HAPCharacteristic.rotationDirection],
+        .oscillate: [HAPCharacteristic.swingMode],
+        .fanMode: [HAPCharacteristic.targetFanState, HAPCharacteristic.targetAirPurifierState],
+        .targetTemperature: [HAPCharacteristic.targetTemperature],
+        .thermostatMode: [HAPCharacteristic.targetHeatingCoolingState, HAPCharacteristic.targetHeaterCoolerState],
+        .heatingThreshold: [HAPCharacteristic.heatingThresholdTemperature],
+        .coolingThreshold: [HAPCharacteristic.coolingThresholdTemperature],
+        .targetHumidity: [HAPCharacteristic.targetRelativeHumidity],
+        .humidifierThreshold: [HAPCharacteristic.relativeHumidityHumidifierThreshold],
+        .dehumidifierThreshold: [HAPCharacteristic.relativeHumidityDehumidifierThreshold],
+        .humidifierMode: [HAPCharacteristic.targetHumidifierDehumidifierState],
+        .position: [HAPCharacteristic.targetPosition],
+        .securitySystem: [HAPCharacteristic.securitySystemTargetState],
     ]
 
     private static let colorKeys: [String: [String]] = [
@@ -163,6 +180,27 @@ extension HomeKitMapping {
         HAPCharacteristic.airQuality: .labels([nil, "excellent", "good", "fair", "inferior", "poor"]),
         HAPCharacteristic.outletInUse: .inUse,
         HAPCharacteristic.programmableSwitchEvent: .press,
+        // ADR 0034 §2
+        HAPCharacteristic.rotationDirection: .labels(["clockwise", "counter_clockwise"]),
+        HAPCharacteristic.swingMode: .boolean(writesAsNumber: true),
+        HAPCharacteristic.targetFanState: .labels(["manual", "auto"]),
+        HAPCharacteristic.targetAirPurifierState: .labels(["manual", "auto"]),
+        HAPCharacteristic.targetHeatingCoolingState: .labels(["off", "heat", "cool", "auto"]),
+        HAPCharacteristic.targetHeaterCoolerState: .labels(["auto", "heat", "cool"]),
+        HAPCharacteristic.currentHeatingCoolingState: .labels(["off", "heating", "cooling"]),
+        HAPCharacteristic.currentHeaterCoolerState: .labels(["off", "idle", "heating", "cooling"]),
+        HAPCharacteristic.targetHumidifierDehumidifierState: .labels(["auto", "humidify", "dehumidify"]),
+        HAPCharacteristic.currentHumidifierDehumidifierState: .labels(["off", "idle", "humidifying", "dehumidifying"]),
+        HAPCharacteristic.positionState: .labels(["closing", "opening", "stopped"]),
+        HAPCharacteristic.obstructionDetected: .boolean(writesAsNumber: false),
+        HAPCharacteristic.securitySystemCurrentState: .labels(["home", "away", "night", "off", "triggered"]),
+        HAPCharacteristic.securitySystemTargetState: .labels(["home", "away", "night", "off"]),
+        HAPCharacteristic.carbonMonoxideDetected: .boolean(writesAsNumber: true),
+        HAPCharacteristic.carbonDioxideDetected: .boolean(writesAsNumber: true),
+        HAPCharacteristic.statusTampered: .boolean(writesAsNumber: true),
+        HAPCharacteristic.statusFault: .boolean(writesAsNumber: true),
+        HAPCharacteristic.statusLowBattery: .boolean(writesAsNumber: true),
+        HAPCharacteristic.inUse: .boolean(writesAsNumber: true),
     ]
 
     static func codec(for typeUUID: String) -> HAPValueCodec {
@@ -200,11 +238,31 @@ extension HomeKitMapping {
             guard let string = value.stringValue, let index = labels.firstIndex(of: string) else { return nil }
             return .number(Double(index))
         case .passthrough:
-            guard var number = value.doubleValue else { return nil }
-            number = min(max(number, metadata?.minValue ?? -.infinity), metadata?.maxValue ?? .infinity)
-            return .number(type == HAPCharacteristic.brightness ? number.rounded() : number)
+            guard let number = value.doubleValue, number.isFinite else { return nil }
+            return .number(snap(number, characteristic: type, metadata: metadata))
         case .inUse, .press:
             return nil
         }
+    }
+
+    /// A number written through a `passthrough` characteristic (ADR 0034 §6): snapped to the nearest
+    /// `stepValue` counted from `minValue` (else 0), a value within half a step of `maxValue` written as
+    /// `maxValue` (a 33.3 step reaches 100, not 99.9), then clamped to the range. Without a step, Brightness
+    /// rounds to an integer and anything else is only clamped.
+    static func snap(_ number: Double, characteristic type: String, metadata: HAPMetadata?) -> Double {
+        let low = metadata?.minValue ?? -.infinity
+        let high = metadata?.maxValue ?? .infinity
+        var result = number
+        if let step = metadata?.stepValue, step > 0, step.isFinite {
+            let base = low.isFinite ? low : 0
+            // Rounded to 1e-9 so a 0.1 step writes 21.3, not 21.300000000000001.
+            result = ((base + ((number - base) / step).rounded() * step) * 1e9).rounded() / 1e9
+            if high.isFinite, high - result < step / 2 {
+                result = high
+            }
+        } else if type == HAPCharacteristic.brightness {
+            result = number.rounded()
+        }
+        return min(max(result, low), high)
     }
 }
