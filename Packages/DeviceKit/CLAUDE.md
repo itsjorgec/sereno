@@ -141,6 +141,13 @@ cd Packages/DeviceKit && swift test --parallel
 ## Gotchas
 
 - Adding a file to `HomeKitAdapter` without the `#if canImport(HomeKit)` wrapper breaks `swift build` on macOS.
+- `DeviceBackend.write` returns the value as written (`-> JSONValue`, `@discardableResult`; `DeviceHub.write` passes
+  it on). `HomeKitAdapter` builds it with `HomeKitMapping.writtenValue(_:for:in:)`: the number snapped to the
+  step and clamped, lock words, and `color_hsb` laid over the service's current components. `SimulatedBackend`
+  returns its input. `DeviceActionExecutor` compares the confirmation and the early read-back with the written
+  value, so a snapped write is `verified: true`; `requested_value` stays the request. Test backends
+  (`ExecutorTestSupport`) have a `.snapping(step:notify:)` mode. PRD §12 still shows `write` returning nothing
+  (owner's edit pending); the code is the newer.
 - Coverings are no longer `custom`: `position` writes 0x7C and `percent_open` reads 0x6D (split like the garage
   door's `target_position` / `current_position`, which stay the garage enums only). A motor takes longer than the
   5 s verify window, so a merged pair would report `verified: false` on every write (ADR 0034 §5).

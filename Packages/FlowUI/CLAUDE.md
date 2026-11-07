@@ -40,6 +40,12 @@ All under `Sources/FlowUI/`.
 
 ## Invariants
 
+- Legacy `custom(<UUID>)` capabilities (ADR 0034 §7): `InspectorFieldCoding.resolvedLegacyCapability` /
+  `resolvingLegacyCapability` / `storingResolvedCapability` show the capability the characteristic became and store
+  the user's edit back; `InspectorFieldRow` keeps `storedConfig` (what is saved) apart from the resolved `config`
+  (what the form shows). `EditorDocument.adoptRewrittenCapabilities(from:)` takes the store's one-time rename into
+  the open Flow with no undo entry (undo and redo snapshots are updated too); `AppModel.reloadChanged(_:)` feeds it
+  from `RuntimeEvent.flowsChangedInStore`; `RunsModel` ignores that event.
 - UI state is `@MainActor`; `AppModel` is `@MainActor @Observable`. `EditorDocument` owns one `Flow` value and is
   the only writer: undo, validation, 1 s autosave and trigger re-registration all hang off it (ADR 0027 §2).
   Add edits there, never in a view. No `@unchecked Sendable` or `nonisolated(unsafe)` (none exist today).
