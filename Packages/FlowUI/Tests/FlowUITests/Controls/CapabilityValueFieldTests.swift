@@ -145,4 +145,55 @@ struct CapabilityValueFieldTests {
             #expect(InspectorFieldCoding.typedValue(InspectorFieldCoding.literalText(value)) == value, "\(value)")
         }
     }
+
+    // MARK: - Capability set v2 (ADR 0034)
+
+    @Test("the new set-points get a slider over their bounds; temperatures stay °C in Set to (D-111)")
+    func newNumbers() {
+        #expect(Model.editor(for: .targetTemperature, value: nil)
+            == .number(unit: "°C", range: NumberRange(minimum: 10, maximum: 38), track: 10 ... 38))
+        #expect(Model.editor(for: .heatingThreshold, value: nil)
+            == .number(unit: "°C", range: NumberRange(minimum: 0, maximum: 25), track: 0 ... 25))
+        #expect(Model.editor(for: .coolingThreshold, value: nil)
+            == .number(unit: "°C", range: NumberRange(minimum: 10, maximum: 35), track: 10 ... 35))
+        for capability: Capability in [.fanSpeed, .position, .targetHumidity, .humidifierThreshold] {
+            #expect(
+                Model.editor(for: capability, value: nil)
+                    == .number(unit: "%", range: NumberRange(minimum: 0, maximum: 100), track: 0 ... 100),
+                "\(capability)"
+            )
+        }
+        #expect(Model.startingValue(for: Model.valueEditor(for: .targetTemperature)) == 10)
+    }
+
+    @Test("the words offered come from DeviceKit's subsets, for the chosen device's type (ADR 0034 §5)")
+    func subsetsFromDeviceKit() {
+        func titles(_ editor: Model.Editor) -> [String] {
+            switch editor {
+            case let .segments(choices), let .choice(choices): choices.map(\.title)
+            default: []
+            }
+        }
+        #expect(titles(Model.valueEditor(for: .securitySystem)) == ["Home", "Away", "Night", "Off"])
+        if case .choice = Model.valueEditor(for: .securitySystem) {} else {
+            Issue.record("four words are a popup")
+        }
+        #expect(titles(Model.valueEditor(for: .thermostatMode)) == ["Off", "Heat", "Cool", "Auto"])
+        #expect(titles(Model.valueEditor(for: .thermostatMode, on: .heaterCooler)) == ["Heat", "Cool", "Auto"])
+        #expect(titles(Model.valueEditor(for: .fanDirection)) == ["Clockwise", "Counterclockwise"])
+        #expect(titles(Model.valueEditor(for: .oscillate)) == ["On", "Off"])
+        #expect(titles(Model.editor(for: .lock, value: "secured", on: .lock)) == ["Secured", "Unsecured"])
+        #expect(Model.startingValue(for: Model.valueEditor(for: .thermostatMode, on: .heaterCooler)) == "heat")
+    }
+
+    @Test("every writable capability's starting value is one the device can take")
+    func startingValuesAreWritable() {
+        for capability in Capability.standard where capability.isWritable {
+            for type: DeviceType? in [nil, .heaterCooler, .securitySystem] {
+                if let start = Model.startingValue(for: Model.valueEditor(for: capability, on: type)) {
+                    #expect(capability.validateWrite(start, on: type), "\(capability) on \(String(describing: type))")
+                }
+            }
+        }
+    }
 }
