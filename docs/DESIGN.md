@@ -716,13 +716,24 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
     (switch for boolean, slider with unit for numbers, segmented for enums of two or three words, popup for longer
     ones, HSB swatch) with a "Verifying…" state until read-back confirms (PRD §7.2 A2). Sliders follow the drag
     (D-96) and write the device's step (D-113); a temperature slider shows the locale unit and writes °C (D-111). A
+    slider runs over the device's own min and max (HomeKit's characteristic metadata), never past the capability's
+    bounds, and snaps to the device's step counted from the minimum, the last half step reaching the maximum; with
+    at most 20 steps a tick marks each (D-115). A temperature steps in a display step from the device's °C step
+    (0.1 °C → 0.5 °F, 0.5 °C → 1 °F, in °C the step itself) and its number rounds to it ("69.5 °F" for 20.8 °C);
+    a device that reports no step keeps whole-number steps and one decimal. A
     control the device's HomeKit implementation marks read-only reads "Read only" (D-113); a state the device
     reports but cannot take (a lock's Jammed, a security system's Triggered, Off on a heater-cooler's mode) is not
     offered. Controls are off, at 50% opacity, with the reason in the tooltip, while the device is unreachable or
     HomeKit is not connected.
   - *Changed column:* "Changed 2 min ago" from the device event log, "No change recorded" when the log records the
     capability but holds none, nothing while the log is off or leaves that capability out; a manual write's
-    "Writing…", "Verifying…" or outcome replaces it until done. *Used in column:* "1 Flow", "2 Flows" or "—".
+    "Writing…", "Verifying…" or outcome replaces it until done. The outcome is checked against the value the write
+    returned (snapped to the device's step), not the slider's number: "Verified · 25%" in `success`; a read-back that
+    is another number, and not the value before the write, means the device rounded it (the value moved): "Rounded
+    to 25% by the device" in tertiary text, the control moves to it (D-114). "Not verified · read back 20%"
+    (`warning`) is for a read-back equal to the value before the write (the device ignored it), a failed read-back
+    or a mismatch that is not a number. *Used in column:*
+    "1 Flow", "2 Flows" or "—".
   - *Row menu* (a button at the end of each row; items that do not apply are hidden, not disabled): "Create Flow when
     *Capability* changes…"; then "View history in Data" (while the log is on or holds rows of the capability on this
     device); then "Leave out of the device event log…" (while the log is on; once left out it reads "Record

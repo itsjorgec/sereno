@@ -168,6 +168,17 @@ the one exception to the order above. Writable capabilities go to Controls, the 
   percentages 0–100) give the sliders a track; a device whose metadata is narrower still clamps on write, one
   whose metadata is wider cannot be driven past the static bound from a Flow until per-device ranges exist
   (deferred, §9).
+- Note 2026-11-07: per-device ranges now exist. `Device.capabilityRanges` (`CapabilityRange`: min, max, step in the
+  stored unit; coded `capability_ranges`, only when non-empty) is filled by `HomeKitMapping.ranges` from
+  `HAPMetadata` (`minValue`, `maxValue`, `stepValue`, read from `HMCharacteristicMetadata.minimumValue`,
+  `maximumValue`, `stepValue`) for every numeric `passthrough` capability; colour temperature gets kelvin bounds
+  from the mired bounds and no step. The device page's sliders take the range, never past the static bounds,
+  snap to the step with `CapabilityRange.snapped` (the rule of `HomeKitMapping.snap`) and draw a tick per step up
+  to 20 (D-115); a temperature rounds to a display step from the device's step, so 20.8 °C reads 69.5 °F. A
+  manual write is verified against the value `DeviceHub.write` returns, and a different number read back that is
+  not the value before the write is "Rounded … by the device", not an error (D-114). Like
+  `read_only_capabilities`, ranges are not stored in `devices_cache`: they come back with each HomeKit
+  enumeration. Flow validation still uses the static bounds.
 
 ### 7. Migration of stored `custom(<UUID>)` references
 
@@ -228,7 +239,7 @@ between two slugs, and a `device_log.excluded_capabilities` entry stops applying
 | Television, Speaker, Microphone (`television` type, `volume`, `mute`, `input`) | `input` needs linked services in `HAPServiceSnapshot`; TVs need a type first |
 | `lock_last_action` (0x1C), `sensor_active` (0x75), `jammed` (0x78), `alarm_type` (0x8E), CO / CO₂ peak levels (0x91 / 0x94) | low value or redundant with the merged state |
 | `ozone`, `no2`, `so2` (0xC3–0xC5) | rare on consumer sensors; same shape as `pm2_5` when wanted |
-| Per-device ranges (`Device.capabilityRanges`) | `Device` carries no metadata; static bounds (§6) are enough for the first release |
+| ~~Per-device ranges (`Device.capabilityRanges`)~~ | ~~`Device` carries no metadata; static bounds (§6) are enough for the first release~~ Done 2026-11-07 (§6 note, D-115) |
 | Per-device HAP `validValues` | not honoured: a heat-only thermostat accepts "cool" until HomeKit refuses the write |
 | Display temperature unit changes at run time | read once at launch; a locale change applies at relaunch |
 | `devices_cache.capabilities` / `capability_names` old slugs | keep `custom(<UUID>)` until the first enumeration; cosmetic, nothing reads them for validation |
@@ -241,6 +252,11 @@ Before this feature is called done, with the owner present (ADR 0025 §5's rule 
 probe of the Home on the new build, then one real write each to a fan's speed and a covering's position, with
 the verify outcome and latency recorded in `docs/research/`. The simulator (`SimulatedBackend`, the new fixture
 devices) proves everything else.
+
+Note 2026-11-07: the owner wrote Fan speed on a real HomeKit fan from the device page. The fan went to 25 % and
+read back 25 %; the "Not verified · read back 25%" the row showed was a UI bug (the page verified against the
+slider's number instead of the written value), fixed the same day (D-114,
+`docs/research/2026-11-07-capability-set-v2-hardware.md`). The write to a covering's position is still owed.
 
 ## Consequences
 

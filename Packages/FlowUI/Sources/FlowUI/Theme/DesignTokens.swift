@@ -333,6 +333,19 @@ public extension DesignTokens {
             /// The sort chevron after the sorted column's title.
             public static let chevronSize: CGFloat = 9
         }
+
+        /// Step ticks under a device-page slider (D-115): drawn when the device reports a step and the track holds
+        /// at most `SliderScale.maxMarkedSteps` of them.
+        public enum SliderSteps {
+            /// One tick's width and height.
+            public static let tickWidth: CGFloat = 1
+            public static let tickHeight: CGFloat = 4
+            /// From the slider's edge to the knob's centre at either end of the system slider on Catalyst, so the
+            /// first and last ticks sit under the knob there.
+            public static let trackInset: CGFloat = 10
+            /// How far below the slider's bottom edge the ticks sit (positive is down).
+            public static let tickOffset: CGFloat = 2
+        }
     }
 }
 

@@ -213,8 +213,17 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   segments under `.fixedSize()` each get the average label width and truncate the longest; size the control from
   its widest label (`VisualizationPicker` in `PanelEditorSheet.swift`).
 - Temperatures on the device page are shown in the Mac's unit and written in °C: `SliderScale` converts and rounds
-  the track inward to whole display units. Tests pass `temperatureUnit:` explicitly (DeviceKit's global is Celsius
-  until the app sets it). The inspector's "Set to" still shows °C (D-111 open question).
+  the track inward to its display step. `SliderScale` (pure, in `Devices/DeviceControls.swift`) takes the device's
+  `capabilityRanges` entry (D-115): bounds intersected with `valueKind`'s, a drag snapped to the step, ticks
+  (`tickFractions`, `Metrics.SliderSteps`) for at most 20 steps, a temperature's display step from the device's °C step
+  (`fahrenheitStep(forCelsiusStep:)`), and `stored(_:)` snapped into the device's range. A later change of control
+  type should reuse it. `DevicesModel` verifies against the value `DeviceHub.write` returned
+  (`LatestWinsWriter.Outcome.written`); a different number read back is `VerifyState.rounded` (D-114, tertiary text,
+  not the warning colour) unless it equals the value before the write (`previousValues`,
+  `VerifyTracker.finish(_:readBack:previous:)`), which stays `notVerified`.
+  The inspector's "Set to" slider (`ValueSlider`) is separate code and does not take device ranges yet. Tests pass
+  `temperatureUnit:` explicitly (DeviceKit's global is Celsius until the app sets it). The inspector's "Set to"
+  still shows °C (D-111 open question).
 - `CapabilityChoice.sharedType(of:)` narrows "Set to" words only when every chosen device has one type; with mixed
   types it offers the full list (so Off for `thermostat_mode`) and the executor refuses at run time.
   `DeviceConditionWording` intentionally does not narrow by device type: a trigger condition reads the same.
