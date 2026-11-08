@@ -729,8 +729,10 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
     capability but holds none, nothing while the log is off or leaves that capability out; a manual write's
     "Writing…", "Verifying…" or outcome replaces it until done. The outcome is checked against the value the write
     returned (snapped to the device's step), not the slider's number: "Verified · 25%" in `success`; a read-back that
-    is another number reads "Rounded to 25% by the device" in tertiary text and the control moves to it (D-114);
-    "Not verified" (`warning`) is for a failed read-back or a mismatch that is not a number. *Used in column:*
+    is another number, and not the value before the write, means the device rounded it (the value moved): "Rounded
+    to 25% by the device" in tertiary text, the control moves to it (D-114). "Not verified · read back 20%"
+    (`warning`) is for a read-back equal to the value before the write (the device ignored it), a failed read-back
+    or a mismatch that is not a number. *Used in column:*
     "1 Flow", "2 Flows" or "—".
   - *Row menu* (a button at the end of each row; items that do not apply are hidden, not disabled): "Create Flow when
     *Capability* changes…"; then "View history in Data" (while the log is on or holds rows of the capability on this

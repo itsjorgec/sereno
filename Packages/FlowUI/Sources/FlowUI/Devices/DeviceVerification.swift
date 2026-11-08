@@ -23,10 +23,11 @@ public enum VerifyState: Sendable, Hashable {
     /// Confirmed; `value` is the notification's or the read-back value.
     case verified(value: JSONValue)
     /// The read-back is a number other than the number written (by more than ``VerifyTracker/matches(_:_:)``'s
-    /// tolerance): the device rounded it on its own, a fan that reports no step but takes only 25 / 50 / 75 / 100.
-    /// Not an error (D-114): the control moves to `value`.
+    /// tolerance) and other than the value before the write (the value moved): the device rounded it on its own, a
+    /// fan that reports no step but takes only 25 / 50 / 75 / 100. Not an error (D-114): the control moves to `value`.
     case rounded(to: JSONValue)
-    /// The read-back failed (`readBack` is `nil`) or differs from what was written and is not a rounded number.
+    /// The read-back failed (`readBack` is `nil`), is still the value before the write (the device ignored it), or
+    /// differs from what was written and is not a number.
     case notVerified(readBack: JSONValue?)
     case failed(String)
 
@@ -71,15 +72,17 @@ public enum VerifyTracker {
         return .verified(value: value)
     }
 
-    /// The one-second read-back finished (`nil` when it threw). A number that differs from the number written is
-    /// `.rounded` (D-114); any other mismatch is `.notVerified`.
-    public static func finish(_ state: VerifyState, readBack: JSONValue?) -> VerifyState {
+    /// The one-second read-back finished (`nil` when it threw). `previous` is the value the device reported before
+    /// the write (`nil` when none was known). A number that differs from the number written is `.rounded` (D-114)
+    /// only when the value moved: a read-back that still matches `previous` means the device ignored the write, which
+    /// is `.notVerified`, as is any other mismatch. With no `previous` a differing number is `.rounded`.
+    public static func finish(_ state: VerifyState, readBack: JSONValue?, previous: JSONValue? = nil) -> VerifyState {
         guard case let .verifying(expected) = state else { return state }
         guard let readBack else { return .notVerified(readBack: nil) }
         if matches(expected, readBack) {
             return .verified(value: readBack)
         }
-        if case .number = expected, case .number = readBack {
+        if case .number = expected, case .number = readBack, !(previous.map { matches($0, readBack) } ?? false) {
             return .rounded(to: readBack)
         }
         return .notVerified(readBack: readBack)

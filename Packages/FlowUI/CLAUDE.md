@@ -217,8 +217,10 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   `capabilityRanges` entry (D-115): bounds intersected with `valueKind`'s, a drag snapped to the step, ticks
   (`tickFractions`, `Metrics.SliderSteps`) for at most 20 steps, a temperature's display step from the device's °C step
   (`fahrenheitStep(forCelsiusStep:)`), and `stored(_:)` snapped into the device's range. A later change of control
-  type should reuse it. `DevicesModel` verifies against the value `DeviceHub.write` returned (`LatestWinsWriter.Outcome
-  .written`); a different number read back is `VerifyState.rounded` (D-114, tertiary text, not the warning colour).
+  type should reuse it. `DevicesModel` verifies against the value `DeviceHub.write` returned
+  (`LatestWinsWriter.Outcome.written`); a different number read back is `VerifyState.rounded` (D-114, tertiary text,
+  not the warning colour) unless it equals the value before the write (`previousValues`,
+  `VerifyTracker.finish(_:readBack:previous:)`), which stays `notVerified`.
   The inspector's "Set to" slider (`ValueSlider`) is separate code and does not take device ranges yet. Tests pass
   `temperatureUnit:` explicitly (DeviceKit's global is Celsius until the app sets it). The inspector's "Set to"
   still shows °C (D-111 open question).

@@ -25,8 +25,10 @@ Latency was not measured.
 ## What changed (same day, branch `p1/caps-ranges`)
 
 - The written value flows through the device page's writer, so verification expects it and the knob shows it.
-- A read-back that is a different number is "Rounded to 25% by the device" in tertiary text, not an error (D-114).
-  This covers a fan that reports no step but rounds on its own.
+- A read-back that is a different number, and not the value before the write, means the device rounded it (the
+  value moved): "Rounded to 25% by the device" in tertiary text, not an error (D-114). This covers a fan that
+  reports no step but rounds on its own. A read-back equal to the value before the write means the device ignored
+  it and still reads "Not verified · read back …".
 - `Device.capabilityRanges` carries HomeKit's characteristic metadata (`HMCharacteristicMetadata.minimumValue`,
   `maximumValue`, `stepValue`, through `HAPMetadata`); sliders take it, snap to the step, tick up to 20 steps, and
   temperatures round to a display step from the device's step, so 20.8 °C with a 0.1 °C step reads 69.5 °F

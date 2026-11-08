@@ -175,9 +175,10 @@ the one exception to the order above. Writable capabilities go to Controls, the 
   from the mired bounds and no step. The device page's sliders take the range, never past the static bounds,
   snap to the step with `CapabilityRange.snapped` (the rule of `HomeKitMapping.snap`) and draw a tick per step up
   to 20 (D-115); a temperature rounds to a display step from the device's step, so 20.8 °C reads 69.5 °F. A
-  manual write is verified against the value `DeviceHub.write` returns, and a different number read back is
-  "Rounded … by the device", not an error (D-114). Like `read_only_capabilities`, ranges are not stored in
-  `devices_cache`: they come back with each HomeKit enumeration. Flow validation still uses the static bounds.
+  manual write is verified against the value `DeviceHub.write` returns, and a different number read back that is
+  not the value before the write is "Rounded … by the device", not an error (D-114). Like
+  `read_only_capabilities`, ranges are not stored in `devices_cache`: they come back with each HomeKit
+  enumeration. Flow validation still uses the static bounds.
 
 ### 7. Migration of stored `custom(<UUID>)` references
 

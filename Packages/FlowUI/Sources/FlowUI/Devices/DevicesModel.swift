@@ -115,6 +115,9 @@ public final class DevicesModel {
     @ObservationIgnored private var confirmTasks: [VerifyKey: Task<Void, Never>] = [:]
     /// The last write per key whose backend wrote something other than what was asked (snapped, clamped): a release
     /// of that same value is not sent again, and the control shows what was written, not the asked-for value.
+    /// The device's value of each key when its current run of writes started (before the first write while no
+    /// write or verification was in progress): a read-back equal to it means the device ignored the write (D-114).
+    @ObservationIgnored private var previousValues: [VerifyKey: JSONValue] = [:]
     @ObservationIgnored private var lastSubstitution: [VerifyKey: (asked: JSONValue, written: JSONValue)] = [:]
     /// Set while a search or filter opens the group, so that opening is not remembered.
     @ObservationIgnored var isRevealingOtherAccessories = false
@@ -351,9 +354,8 @@ public final class DevicesModel {
         for key in pending.keys where key.device == id {
             pending[key] = nil
         }
-        for key in lastSubstitution.keys where key.device == id {
-            lastSubstitution[key] = nil
-        }
+        lastSubstitution = lastSubstitution.filter { $0.key.device != id }
+        previousValues = previousValues.filter { $0.key.device != id }
     }
 
     /// The device's current value of `capability`: the cached state.
@@ -440,6 +442,9 @@ public final class DevicesModel {
         generations[key] = generation
         earlyValues[key] = nil
         confirmTasks.removeValue(forKey: key)?.cancel()
+        if verification[key]?.isBusy != true {
+            previousValues[key] = self.value(of: key.capability, on: key.device)
+        }
         verification[key] = .writing
         let written: JSONValue
         do {
@@ -503,6 +508,7 @@ public final class DevicesModel {
         pending = [:]
         earlyValues = [:]
         lastSubstitution = [:]
+        previousValues = [:]
         for key in generations.keys {
             generations[key, default: 0] += 1
         }
@@ -523,7 +529,7 @@ public final class DevicesModel {
             // just before the read returns): it stays, with the value it carried; the shown value is released below
             // either way.
             if let current = verification[key], case .verifying = current {
-                verification[key] = VerifyTracker.finish(current, readBack: readBack)
+                verification[key] = VerifyTracker.finish(current, readBack: readBack, previous: previousValues[key])
                 if let readBack, let index = devices.firstIndex(where: { $0.id == key.device }) {
                     devices[index].state[key.capability.stringValue] = readBack
                 }

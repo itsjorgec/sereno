@@ -12,7 +12,8 @@ once it has a first release.
 
 - A write from the device page is checked against the value the device was actually sent (rounded to its step), so
   a fan set to 30 % that goes to 25 % reads "Verified · 25%", and the slider moves to 25 %. A device that rounds on
-  its own now reads "Rounded to 25% by the device" in normal text instead of an orange "Not verified".
+  its own now reads "Rounded to 25% by the device" in normal text instead of an orange "Not verified"; a device that
+  ignores the write still reads "Not verified".
 - Sliders on the device page use the device's own range and step: a fan that takes 25 / 50 / 75 / 100 % steps in
   25s with a tick at each, and a thermostat shows its set-point to its step (69.5 °F, not 69.4 °F).
 

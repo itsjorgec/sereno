@@ -119,6 +119,22 @@ struct RoundedVerificationTests {
         #expect(!VerifyState.rounded(to: .number(25)).isBusy)
     }
 
+    @Test func roundedOnlyWhenTheValueMoved() {
+        let state = VerifyState.verifying(expected: .number(30))
+        #expect(VerifyTracker.finish(state, readBack: .number(25), previous: .number(0)) == .rounded(to: .number(25)))
+        #expect(
+            VerifyTracker.finish(state, readBack: .number(20), previous: .number(20)) == .notVerified(readBack: 20),
+            "the device ignored the write"
+        )
+        #expect(
+            VerifyTracker.finish(state, readBack: .number(21), previous: .number(20)) == .notVerified(readBack: 21),
+            "within the tolerance of the old value is still the old value"
+        )
+        #expect(VerifyTracker.finish(state, readBack: .number(25), previous: nil) == .rounded(to: .number(25)))
+        #expect(VerifyTracker.finish(state, readBack: .number(25)) == .rounded(to: .number(25)), "no previous: rounded")
+        #expect(CapabilityRow.statusText(.notVerified(readBack: 20), for: .fanSpeed) == "Not verified · read back 20%")
+    }
+
     @Test func theChangedCellSaysTheDeviceRoundedItInNeutralText() {
         let rounded = VerifyState.rounded(to: .number(25))
         #expect(CapabilityRow.statusText(rounded, for: .fanSpeed) == "Rounded to 25% by the device")
@@ -166,6 +182,17 @@ struct WrittenValueVerificationTests {
         await model.write(.fanSpeed, 30, to: id)
         #expect(model.state(of: .fanSpeed, on: id) == .rounded(to: .number(25)))
         #expect(model.displayedValue(of: .fanSpeed, on: id) == .number(25), "the knob moves to the read-back")
+    }
+
+    /// A device that ignores the write: the read-back is the value it had before, so the write is not verified.
+    @Test func aDeviceThatIgnoresTheWriteIsNotVerified() async {
+        let backend = SilentBackend(devices: [DeviceFixtures.fan])
+        await backend.configure(applyWrites: false)
+        let model = await model(backend)
+        let id = DeviceFixtures.fan.id
+        await model.write(.fanSpeed, 30, to: id)
+        #expect(model.state(of: .fanSpeed, on: id) == .notVerified(readBack: .number(50)))
+        #expect(model.displayedValue(of: .fanSpeed, on: id) == .number(50))
     }
 
     @Test func aReleaseOfTheSameValueAfterASnappedWriteShowsTheWrittenValue() async {
