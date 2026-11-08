@@ -21,9 +21,9 @@ against lives at `Packages/FlowFormat/Sources/FlowFormat/Schema/flow.v1.schema.j
 
   | Device | Room | Type | Capabilities |
   |---|---|---|---|
-  | Bedroom Fan | Bedroom | `fan` | `on_off`, `fan_speed`, `fan_direction` (read-only on this device: `read_only_capabilities`), `oscillate` |
-  | Hallway Thermostat | Hallway | `thermostat` | `temperature`, `target_temperature`, `thermostat_mode`, `thermostat_state`, `target_humidity` |
-  | Study Blind | Study | `window_covering` | `position`, `percent_open`, `position_state`, `obstruction_detected` |
+  | Bedroom Fan | Bedroom | `fan` | `on_off`, `fan_speed`, `fan_direction` (read-only on this device: `read_only_capabilities`), `oscillate`; `fan_speed` steps 0 / 25 / 50 / 75 / 100 (`capability_ranges`) |
+  | Hallway Thermostat | Hallway | `thermostat` | `temperature`, `target_temperature`, `thermostat_mode`, `thermostat_state`, `target_humidity`; `target_temperature` step 0.5 °C |
+  | Study Blind | Study | `window_covering` | `position`, `percent_open`, `position_state`, `obstruction_detected`; `position` step 1 |
   | Home Security | Entry | `security_system` | `security_system` |
   | Kitchen CO Sensor | Kitchen | `sensor` | `carbon_monoxide`, `carbon_monoxide_level`, `low_battery` |
 

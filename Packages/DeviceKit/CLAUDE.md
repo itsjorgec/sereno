@@ -144,7 +144,8 @@ cd Packages/DeviceKit && swift test --parallel
 - `DeviceBackend.write` returns the value as written (`-> JSONValue`, `@discardableResult`; `DeviceHub.write` passes
   it on). `HomeKitAdapter` builds it with `HomeKitMapping.writtenValue(_:for:in:)`: the number snapped to the
   step and clamped, lock words, and `color_hsb` laid over the service's current components. `SimulatedBackend`
-  returns its input. `DeviceActionExecutor` compares the confirmation and the early read-back with the written
+  snaps a number to the fixture's `capability_ranges` (`CapabilityRange.snapped`) and returns what it stored, else
+  its input. `DeviceActionExecutor` compares the confirmation and the early read-back with the written
   value, so a snapped write is `verified: true`; `requested_value` stays the request. Test backends
   (`ExecutorTestSupport`) have a `.snapping(step:notify:)` mode. PRD §12 still shows `write` returning nothing
   (owner's edit pending); the code is the newer.
@@ -153,8 +154,12 @@ cd Packages/DeviceKit && swift test --parallel
   5 s verify window, so a merged pair would report `verified: false` on every write (ADR 0034 §5).
 - `security_system` merges read (0x66) and write (0x67) like `lock`; an arming exit delay longer than the verify
   window gives `verified: false`, which a Flow can branch on.
-- `Device.capabilityRanges` does not exist (deferred, ADR 0034 §9): the new set-points use static bounds
-  (`target_temperature` 10 to 38 °C), a device whose metadata is wider cannot be driven past them from a Flow.
+- `Device.capabilityRanges` (`CapabilityRange`: min, max, step in the stored unit; ADR 0034 §6 note 2026-11-07)
+  is filled by `HomeKitMapping.ranges` from `HAPMetadata` for numeric `passthrough` capabilities (colour
+  temperature: kelvin bounds, no step). It is in `Device`'s `Codable` as `capability_ranges` (slug-keyed object,
+  omitted when empty) but not in `devices_cache`: it returns with each enumeration, like `read_only_capabilities`.
+  `CapabilityRange.snapped` is `HomeKitMapping.snap`'s rule (a parity test pins them). Flow validation still uses the
+  static bounds (`target_temperature` 10 to 38 °C), so a device whose metadata is wider cannot be driven past them.
 - A Battery service is folded into the other devices of its accessory, not listed as its own device.
 - `transition_ms` on Device Action is accepted and ignored on HomeKit (no transition characteristic).
 - Connection state and per-device reachability are independent signals (D-31, D-36).
