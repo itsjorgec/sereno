@@ -8,8 +8,12 @@ import Foundation
 @MainActor
 final class LatestWinsWriter<Key: Hashable & Sendable, Value: Equatable & Sendable> {
     /// What one write came to.
-    enum Outcome: Sendable {
+    enum Outcome: Sendable, Equatable {
+        /// Sent, and the device took the value as asked.
         case sent
+        /// Sent, and the backend reports it wrote this value instead (snapped to the device's step or clamped,
+        /// ADR 0034 §6): it is what the drained callback verifies against.
+        case written(Value)
         /// Failed: the waiting value is dropped (the control returns to the device's value).
         case failed
         /// Failed, but its outcome is no longer shown (the user left it): a value asked for since still goes out.
@@ -19,8 +23,8 @@ final class LatestWinsWriter<Key: Hashable & Sendable, Value: Equatable & Sendab
     /// Sends one value. `reporting` is `false` after `stopReporting` (the section was left): the write must go out
     /// but nothing may show it.
     typealias Send = @MainActor (_ key: Key, _ value: Value, _ reporting: Bool) async -> Outcome
-    /// Every write for the key went out and the last one (`Value`) succeeded. Never called for a pump whose key is
-    /// not reporting.
+    /// Every write for the key went out and the last one succeeded; `Value` is what it wrote (the value sent, or the
+    /// one `.written` reported). Never called for a pump whose key is not reporting.
     typealias Drained = @MainActor (Key, Value) -> Void
     /// Waits out the rest of the interval; ends early when the pump is cancelled.
     typealias Sleep = @MainActor (Duration) async -> Void
@@ -144,8 +148,11 @@ final class LatestWinsWriter<Key: Hashable & Sendable, Value: Equatable & Sendab
             sending.insert(key)
             let outcome = await send(key, value, !unreported.contains(key))
             sending.remove(key)
-            lastSuccess = outcome == .sent ? value : nil
-            if outcome != .sent {
+            switch outcome {
+            case .sent: lastSuccess = value
+            case let .written(written): lastSuccess = written
+            case .failed, .failedUnreported:
+                lastSuccess = nil
                 lastSent[key] = nil
             }
             if outcome == .failed {

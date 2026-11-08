@@ -28,6 +28,12 @@ enum DeviceFixtures {
         capabilities: [.lock], reachable: true, lastSeen: nil, state: ["lock": "secured"]
     )
     static let all = [lamp, motion, climate, lock]
+    /// A fan whose speed takes 0 / 25 / 50 / 75 / 100 (the owner's fans, 2026-11-07).
+    static let fan = Device(
+        id: id(6), backend: "homekit", name: "Bedroom Fan", room: "Bedroom", type: .fan,
+        capabilities: [.onOff, .fanSpeed], reachable: true, lastSeen: nil, state: ["on_off": true, "fan_speed": 50],
+        capabilityRanges: [.fanSpeed: CapabilityRange(min: 0, max: 100, step: 25)]
+    )
     /// A hub service with nothing standard (D-84): type unknown, one characteristic HomeKit names.
     static let hub = Device(
         id: id(5), backend: "homekit", name: "Aqara Hub", room: "Living Room", type: .unknown,
@@ -44,14 +50,22 @@ actor SilentBackend: DeviceBackend {
     private var readOverride: [String: JSONValue] = [:]
     var failWrites = false
     var applyWrites = true
+    /// Writes snap to this step and return the snapped value, as HomeKit's adapter does with a reported step.
+    var writeStep: Double?
+    /// The device rounds to this step on its own: the write returns the value asked for, the read-back the rounded one.
+    var deviceStep: Double?
 
     init(devices: [Device]) {
         devicesByID = Dictionary(uniqueKeysWithValues: devices.map { ($0.id, $0) })
     }
 
-    func configure(failWrites: Bool = false, applyWrites: Bool = true) {
+    func configure(
+        failWrites: Bool = false, applyWrites: Bool = true, writeStep: Double? = nil, deviceStep: Double? = nil
+    ) {
         self.failWrites = failWrites
         self.applyWrites = applyWrites
+        self.writeStep = writeStep
+        self.deviceStep = deviceStep
     }
 
     func connect() async throws {}
@@ -67,10 +81,15 @@ actor SilentBackend: DeviceBackend {
         if failWrites {
             throw DeviceError.unreachable(device)
         }
+        let written = writeStep.map { step in value.doubleValue.map { JSONValue.number(($0 / step).rounded() * step) } }
+            .flatMap(\.self) ?? value
         if applyWrites {
-            devicesByID[device]?.state[cap.stringValue] = value
+            let held = deviceStep
+                .map { step in written.doubleValue.map { JSONValue.number(($0 / step).rounded() * step) } }
+                .flatMap(\.self) ?? written
+            devicesByID[device]?.state[cap.stringValue] = held
         }
-        return value
+        return written
     }
 
     nonisolated var events: AsyncStream<DeviceEvent> {

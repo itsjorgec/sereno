@@ -90,7 +90,7 @@ struct CapabilityRow: View {
 
     /// "Brightness, 75%, Verifying…, used in 1 Flow".
     private var accessibilitySummary: String {
-        let value = current.map { DeviceValueFormatter.format($0, for: capability) } ?? "no value"
+        let value = current.map(statusValueText) ?? "no value"
         let readOnly = capability.isWritable && !hasControl ? Self.readOnlyWord : nil
         let parts = [name, value, readOnly, statusText ?? changedText, usedText.map { "used in \($0)" }, offReason]
         return parts.compactMap(\.self).joined(separator: ", ")
@@ -228,11 +228,10 @@ struct CapabilityRow: View {
                 )
             )
         case let .number(unit, _, _) where hasControl:
-            let scale = SliderScale(for: capability, unit: unit)
+            let scale = sliderScale(unit: unit)
             NumberSlider(
-                value: shown?.doubleValue.map(scale.shown),
-                range: scale.range,
-                unit: scale.unit,
+                value: shown?.doubleValue.map(scale.displayed),
+                scale: scale,
                 label: DeviceLabels.name(of: capability, on: device),
                 change: { set(.number(scale.stored($0))) },
                 release: { release(.number(scale.stored($0))) }
@@ -312,7 +311,37 @@ struct CapabilityRow: View {
     // MARK: Status line
 
     private var statusText: String? {
-        Self.statusText(verify, for: capability)
+        Self.statusText(verify, for: capability, format: statusValueText)
+    }
+
+    /// The scale of this row's slider: the device's own range (D-115).
+    private func sliderScale(unit: String?) -> SliderScale {
+        SliderScale(for: capability, unit: unit, range: device.range(of: capability))
+    }
+
+    /// A value as this row's status reads it: a number with a slider rounds as the slider's number does (D-115).
+    private func statusValueText(_ value: JSONValue) -> String {
+        Self.format(value, for: capability, range: hasControl ? device.range(of: capability) : nil)
+    }
+
+    /// A value as a row's status reads it: a number on a capability whose device reported a step rounds to the
+    /// slider's display step ("69.5 °F"), anything else as ``DeviceValueFormatter/format(_:for:temperatureUnit:)``.
+    static func format(
+        _ value: JSONValue,
+        for capability: Capability,
+        range: CapabilityRange?,
+        temperatureUnit: TemperatureUnit = CapabilityValueFormatter.displayTemperatureUnit
+    ) -> String {
+        guard let range, let number = value.doubleValue, case let .number(unit, _, _) = capability.valueKind else {
+            return DeviceValueFormatter.format(value, for: capability, temperatureUnit: temperatureUnit)
+        }
+        let scale = SliderScale(for: capability, unit: unit, range: range, temperatureUnit: temperatureUnit)
+        guard scale.displayStep != nil else {
+            return DeviceValueFormatter.format(value, for: capability, temperatureUnit: temperatureUnit)
+        }
+        let text = DeviceValueFormatter.numberText(scale.displayed(number))
+        guard let shownUnit = scale.unit else { return text }
+        return text + (shownUnit == "%" ? "%" : " " + shownUnit)
     }
 
     /// What the Changed cell reads: a write's Writing… / Verifying… / outcome first, else the log's "Changed … ago"
@@ -321,23 +350,42 @@ struct CapabilityRow: View {
         statusText(verify, for: capability) ?? changed
     }
 
-    static func statusText(_ verify: VerifyState, for capability: Capability) -> String? {
-        switch verify {
+    /// The Changed cell's text for a write's state; `format` writes a value (the row passes its slider's rounding).
+    static func statusText(
+        _ verify: VerifyState,
+        for capability: Capability,
+        format: ((JSONValue) -> String)? = nil
+    ) -> String? {
+        let text = format ?? { DeviceValueFormatter.format($0, for: capability) }
+        return switch verify {
         case .idle, .writing: verify.text
         case .verifying: "Verifying…"
-        case let .verified(value): "Verified · " + DeviceValueFormatter.format(value, for: capability)
-        case let .notVerified(readBack):
-            "Not verified" + (readBack.map { " · read back " + DeviceValueFormatter.format($0, for: capability) } ?? "")
+        case let .verified(value): "Verified · " + text(value)
+        case let .rounded(value): "Rounded to " + text(value) + " by the device"
+        case let .notVerified(readBack): "Not verified" + (readBack.map { " · read back " + text($0) } ?? "")
         case let .failed(message): message
         }
     }
 
     private var statusColor: Color {
+        switch Self.statusTone(verify) {
+        case .success: DesignTokens.Colors.success
+        case .danger: DesignTokens.Colors.danger
+        case .warning: DesignTokens.Colors.warning
+        case .neutral: DesignTokens.Colors.textTertiary
+        }
+    }
+
+    /// The Changed cell's colour role for a write's state: a rounded write is not an error, so it reads in the
+    /// normal tertiary text (D-114).
+    enum StatusTone: Equatable { case success, danger, warning, neutral }
+
+    nonisolated static func statusTone(_ verify: VerifyState) -> StatusTone {
         switch verify {
-        case .verified: DesignTokens.Colors.success
-        case .failed: DesignTokens.Colors.danger
-        case .writing, .verifying, .notVerified: DesignTokens.Colors.warning
-        case .idle: DesignTokens.Colors.textTertiary
+        case .verified: .success
+        case .failed: .danger
+        case .writing, .verifying, .notVerified: .warning
+        case .idle, .rounded: .neutral
         }
     }
 
@@ -368,9 +416,20 @@ struct CapabilityRow: View {
     }
 }
 
-/// A number slider's scale on the device page: temperatures are shown in the Mac's unit and written in °C
-/// (D-111); every other number is shown as stored. The track is rounded inward to whole display units, so its
-/// ends always write a value inside the capability's bounds.
+/// A number slider's scale on the device page (D-111, D-115): temperatures are shown in the Mac's unit and written in
+/// °C; every other number is shown as stored. The track is the device's own range (`Device.capabilityRanges`) where it
+/// reported one, else the capability's bounds (`CapabilityRow.sliderRange`). A dragged value snaps to the step, counted
+/// from the track's start, and within half a step of the end it is the end (`CapabilityRange.snapped`, the rule
+/// HomeKit writes with). The step is the device's when it reported one, else 1 (whole numbers, as before).
+///
+/// Temperatures step in a display step derived from the device's °C step (``fahrenheitStep(forCelsiusStep:)``):
+/// in °F it is the smallest of 0.5, 1, 2, 5, 10 °F not finer than the °C step converted (0.1 °C → 0.5 °F,
+/// 0.25 °C → 0.5 °F, 0.5 °C → 1 °F, 1 °C → 2 °F); in °C it is the device's step itself. The track's ends round inward
+/// to that step, so they always write a value inside the device's range, and the number beside the slider rounds to
+/// it: a set-point HomeKit holds as 20.8 °C reads 69.5 °F, not 69.4 °F. With no device step a temperature steps in
+/// whole display units and its number keeps one decimal.
+///
+/// Pure, so a later swap of the control view (stepper, segments) keeps the same numbers.
 struct SliderScale: Equatable {
     /// The track in the unit shown.
     let range: ClosedRange<Double>
@@ -378,24 +437,56 @@ struct SliderScale: Equatable {
     let unit: String?
     /// The display unit of a temperature; `nil` for any other number.
     let temperature: TemperatureUnit?
+    /// The step the slider moves in, in the unit shown.
+    let step: Double
+    /// The step the shown number rounds to; `nil` when the device reported no step (the number keeps one decimal).
+    let displayStep: Double?
+    /// The device's own range in the stored unit, which a written value is snapped into; `nil` when it reported none.
+    let device: CapabilityRange?
+
+    /// The most steps a slider marks with ticks (D-115); a finer step draws none.
+    static let maxMarkedSteps = 20
+    /// The display steps a °F slider may use, finest first.
+    static let fahrenheitSteps: [Double] = [0.5, 1, 2, 5, 10]
 
     init(
         for capability: Capability,
         unit: String?,
+        range device: CapabilityRange? = nil,
         temperatureUnit: TemperatureUnit = CapabilityValueFormatter.displayTemperatureUnit
     ) {
-        let stored = CapabilityRow.sliderRange(for: capability)
+        let bounds = CapabilityRow.sliderRange(for: capability)
+        let low = device?.min ?? bounds.lowerBound
+        let high = Swift.max(low, device?.max ?? bounds.upperBound)
+        let deviceStep = device?.usableStep
+        self.device = device
         guard CapabilityValueFormatter.isTemperature(capability) else {
-            range = stored
+            range = low ... high
             self.unit = unit
             temperature = nil
+            step = deviceStep ?? 1
+            displayStep = deviceStep
             return
         }
-        let low = temperatureUnit.fromCelsius(stored.lowerBound).rounded(.up)
-        let high = temperatureUnit.fromCelsius(stored.upperBound).rounded(.down)
-        range = low ... Swift.max(low, high)
+        let shownStep: Double = switch (deviceStep, temperatureUnit) {
+        case (nil, _): 1
+        case let (celsius?, .fahrenheit): Self.fahrenheitStep(forCelsiusStep: celsius)
+        case let (celsius?, .celsius): celsius
+        }
+        let shownLow = Self.round(temperatureUnit.fromCelsius(low), to: shownStep, rule: .up)
+        let shownHigh = Self.round(temperatureUnit.fromCelsius(high), to: shownStep, rule: .down)
+        range = shownLow ... Swift.max(shownLow, shownHigh)
         self.unit = temperatureUnit.symbol
         temperature = temperatureUnit
+        step = shownStep
+        displayStep = deviceStep == nil ? nil : shownStep
+    }
+
+    /// The °F step a slider uses for a device whose set-point moves in `celsius` steps: the smallest of
+    /// ``fahrenheitSteps`` at least as coarse as the step converted (`celsius` × 1.8), else the coarsest.
+    static func fahrenheitStep(forCelsiusStep celsius: Double) -> Double {
+        let converted = celsius * 9 / 5
+        return fahrenheitSteps.first { $0 >= converted - 1e-9 } ?? fahrenheitSteps[fahrenheitSteps.count - 1]
     }
 
     /// A stored value as the slider shows it.
@@ -403,23 +494,66 @@ struct SliderScale: Equatable {
         temperature?.fromCelsius(stored) ?? stored
     }
 
-    /// A slider value as it is written: °C to one decimal for a temperature, as is otherwise.
+    /// A stored value as the number beside the slider reads it: rounded to the display step when there is one.
+    func displayed(_ stored: Double) -> Double {
+        let value = shown(stored)
+        guard let displayStep else { return value }
+        return Self.round(value, to: displayStep, rule: .toNearestOrAwayFromZero)
+    }
+
+    /// A dragged slider value on the step, inside the track.
+    func snap(_ shown: Double) -> Double {
+        CapabilityRange(min: range.lowerBound, max: range.upperBound, step: step).snapped(shown)
+    }
+
+    /// A slider value as it is written: °C to one decimal for a temperature, as is otherwise; then on the device's
+    /// own step and inside its range, so the value asked for is the value HomeKit will write.
     func stored(_ shown: Double) -> Double {
-        guard let temperature else { return shown }
-        return (temperature.toCelsius(shown) * 10).rounded() / 10
+        var value = shown
+        if let temperature {
+            value = (temperature.toCelsius(shown) * 10).rounded() / 10
+        }
+        return device?.snapped(value) ?? value
+    }
+
+    /// Where the ticks sit, as fractions of the track (0 the start, 1 the end): one at each step when the device
+    /// reported a step and the track holds at most ``maxMarkedSteps`` of them; else none. The last tick is the end
+    /// even when the span is not a whole number of steps (a 33.3 step ends at 100).
+    var tickFractions: [Double] {
+        let span = range.upperBound - range.lowerBound
+        guard displayStep != nil, span > 0, step > 0, (span / step).rounded(.up) <= Double(Self.maxMarkedSteps)
+        else { return [] }
+        var fractions: [Double] = []
+        var index = 0.0
+        while index * step < span - step / 2 {
+            fractions.append(index * step / span)
+            index += 1
+        }
+        return fractions + [1]
+    }
+
+    private static func round(_ value: Double, to step: Double, rule: FloatingPointRoundingRule) -> Double {
+        // Rounded to 1e-9 first so 69.5 / 0.5 does not land a hair under 139.
+        ((((value / step) * 1e9).rounded() / 1e9).rounded(rule) * step * 1e9).rounded() / 1e9
     }
 }
 
-/// A slider that follows the drag (D-96): every whole-number change goes to `change`, the last one to `release`
-/// when the drag ends; it never waits for the device. The value and unit sit at its right.
+/// A slider that follows the drag (D-96): every change onto a new step goes to `change`, the last one to `release`
+/// when the drag ends; it never waits for the device. The value and unit sit at its right; ticks mark the steps when
+/// there are few of them (D-115).
 struct NumberSlider: View {
     let value: Double?
-    let range: ClosedRange<Double>
-    let unit: String?
+    let scale: SliderScale
     let label: String
     let change: (Double) -> Void
     let release: (Double) -> Void
     @State private var draft: Double?
+
+    private typealias Ticks = DesignTokens.Metrics.SliderSteps
+
+    private var range: ClosedRange<Double> {
+        scale.range
+    }
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
@@ -427,7 +561,7 @@ struct NumberSlider: View {
                 value: Binding(
                     get: { draft ?? value ?? range.lowerBound },
                     set: {
-                        let next = $0.rounded()
+                        let next = scale.snap($0)
                         guard next != draft else { return }
                         draft = next
                         change(next)
@@ -441,6 +575,7 @@ struct NumberSlider: View {
                 }
             }
             .tint(DesignTokens.Colors.accent)
+            .overlay(alignment: .bottom) { ticks }
             .accessibilityLabel(label)
             Text(DeviceValueFormatter.numberText(draft ?? value ?? range.lowerBound) + suffix)
                 .font(DesignTokens.Typography.subtitle)
@@ -449,8 +584,29 @@ struct NumberSlider: View {
         }
     }
 
+    /// One short mark per step under the track, inset so the ends sit under the knob's centre at either end.
+    @ViewBuilder
+    private var ticks: some View {
+        let fractions = scale.tickFractions
+        if !fractions.isEmpty {
+            GeometryReader { proxy in
+                let usable = Swift.max(0, proxy.size.width - 2 * Ticks.trackInset)
+                ForEach(Array(fractions.enumerated()), id: \.offset) { _, fraction in
+                    Capsule()
+                        .fill(DesignTokens.Colors.textTertiary)
+                        .frame(width: Ticks.tickWidth, height: Ticks.tickHeight)
+                        .position(x: Ticks.trackInset + CGFloat(fraction) * usable, y: proxy.size.height / 2)
+                }
+            }
+            .frame(height: Ticks.tickHeight)
+            .offset(y: Ticks.tickOffset)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
     private var suffix: String {
-        guard let unit else { return "" }
+        guard let unit = scale.unit else { return "" }
         return unit == "%" ? "%" : " " + unit
     }
 }

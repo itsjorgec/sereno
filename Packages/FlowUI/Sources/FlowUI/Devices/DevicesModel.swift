@@ -113,6 +113,9 @@ public final class DevicesModel {
     @ObservationIgnored private var earlyValues: [VerifyKey: JSONValue] = [:]
     @ObservationIgnored private let writer: LatestWinsWriter<VerifyKey, JSONValue>
     @ObservationIgnored private var confirmTasks: [VerifyKey: Task<Void, Never>] = [:]
+    /// The last write per key whose backend wrote something other than what was asked (snapped, clamped): a release
+    /// of that same value is not sent again, and the control shows what was written, not the asked-for value.
+    @ObservationIgnored private var lastSubstitution: [VerifyKey: (asked: JSONValue, written: JSONValue)] = [:]
     /// Set while a search or filter opens the group, so that opening is not remembered.
     @ObservationIgnored var isRevealingOtherAccessories = false
     /// The open page's device name, for the notice when it leaves the Home.
@@ -348,6 +351,9 @@ public final class DevicesModel {
         for key in pending.keys where key.device == id {
             pending[key] = nil
         }
+        for key in lastSubstitution.keys where key.device == id {
+            lastSubstitution[key] = nil
+        }
     }
 
     /// The device's current value of `capability`: the cached state.
@@ -373,8 +379,10 @@ public final class DevicesModel {
         guard let key = accept(capability, value, id) else { return }
         // A skipped release shows its value only while something will still settle it; otherwise `pending` would
         // outlive every write and the control would stop following the device.
-        if writer.finish(value, for: key) || writer.isActive(key) || confirmTasks[key] != nil {
-            pending[key] = value
+        let queued = writer.finish(value, for: key)
+        if queued || writer.isActive(key) || confirmTasks[key] != nil {
+            let substitution = lastSubstitution[key]
+            pending[key] = !queued && substitution?.asked == value ? substitution?.written ?? value : value
         }
     }
 
@@ -421,21 +429,21 @@ public final class DevicesModel {
         }
         guard reporting else {
             do {
-                try await hub.write(key.device, key.capability, value)
+                let written = try await hub.write(key.device, key.capability, value)
+                return applyWritten(written, asked: value, for: key)
             } catch {
                 Self.logWriteFailure(error)
                 return .failedUnreported
             }
-            applyWritten(value, for: key)
-            return .sent
         }
         let generation = (generations[key] ?? 0) + 1
         generations[key] = generation
         earlyValues[key] = nil
         confirmTasks.removeValue(forKey: key)?.cancel()
         verification[key] = .writing
+        let written: JSONValue
         do {
-            try await hub.write(key.device, key.capability, value)
+            written = try await hub.write(key.device, key.capability, value)
         } catch {
             Self.logWriteFailure(error)
             if generations[key] == generation {
@@ -449,12 +457,12 @@ public final class DevicesModel {
             }
             return .failedUnreported
         }
-        applyWritten(value, for: key)
-        return .sent
+        return applyWritten(written, asked: value, for: key)
     }
 
-    /// Every write of `key` went out and the last, `lastValue`, succeeded: only that value is verified. The
-    /// writer never calls this for a cancelled pump, so no confirmation starts after `stop()`.
+    /// Every write of `key` went out and the last succeeded, writing `lastValue` (the value as the backend wrote it,
+    /// snapped to the device's step: ADR 0034 §6): only that value is verified. The writer never calls this for a
+    /// cancelled pump, so no confirmation starts after `stop()`.
     private func drained(_ key: VerifyKey, lastValue: JSONValue) {
         guard let hub, let generation = generations[key] else {
             pending[key] = nil
@@ -494,6 +502,7 @@ public final class DevicesModel {
         confirmTasks = [:]
         pending = [:]
         earlyValues = [:]
+        lastSubstitution = [:]
         for key in generations.keys {
             generations[key, default: 0] += 1
         }
@@ -564,10 +573,26 @@ extension DevicesModel {
         return nil
     }
 
-    private func applyWritten(_ value: JSONValue, for key: VerifyKey) {
+    /// A write went out: `written` is what `DeviceHub.write` says it wrote (`null` when the backend could not say,
+    /// then the value asked for stands). The device's cached value becomes it, and while no newer value waits the
+    /// control shows it too (the knob moves to the snapped value, D-115). Returns the writer's outcome: `.written`
+    /// when it differs from `asked`, so verification expects the written value.
+    private func applyWritten(
+        _ written: JSONValue, asked: JSONValue, for key: VerifyKey
+    ) -> LatestWinsWriter<VerifyKey, JSONValue>.Outcome {
+        let value = written.isNull ? asked : written
         if let index = devices.firstIndex(where: { $0.id == key.device }) {
             devices[index].state[key.capability.stringValue] = value
         }
+        guard value != asked else {
+            lastSubstitution[key] = nil
+            return .sent
+        }
+        lastSubstitution[key] = (asked, value)
+        if pending[key] == asked, !writer.isWaiting(key) {
+            pending[key] = value
+        }
+        return .written(value)
     }
 
     private static func logWriteFailure(_ error: any Error) {
