@@ -40,6 +40,19 @@ struct SliderStepsTests {
         #expect(plain.tickFractions.isEmpty, "no device step, no ticks")
     }
 
+    @Test func aWiderDeviceRangeStopsAtTheCapabilityBounds() {
+        // A write past 10 to 38 °C is refused (`validateWrite`), so the track never offers it.
+        let scale = SliderScale(
+            for: .targetTemperature, unit: "°C", range: CapabilityRange(min: 7, max: 40, step: 0.5),
+            temperatureUnit: .celsius
+        )
+        #expect(scale.range == 10 ... 38)
+        let narrower = SliderScale(
+            for: .targetTemperature, unit: "°C", range: CapabilityRange(min: 16, max: 30), temperatureUnit: .celsius
+        )
+        #expect(narrower.range == 16 ... 30)
+    }
+
     @Test func manyStepsDrawNoTicks() {
         let fine = SliderScale(for: .position, unit: "%", range: CapabilityRange(min: 0, max: 100, step: 1))
         #expect(fine.tickFractions.isEmpty)

@@ -455,9 +455,7 @@ struct SliderScale: Equatable {
         range device: CapabilityRange? = nil,
         temperatureUnit: TemperatureUnit = CapabilityValueFormatter.displayTemperatureUnit
     ) {
-        let bounds = CapabilityRow.sliderRange(for: capability)
-        let low = device?.min ?? bounds.lowerBound
-        let high = Swift.max(low, device?.max ?? bounds.upperBound)
+        let (low, high) = Self.track(for: capability, device: device)
         let deviceStep = device?.usableStep
         self.device = device
         guard CapabilityValueFormatter.isTemperature(capability) else {
@@ -480,6 +478,22 @@ struct SliderScale: Equatable {
         temperature = temperatureUnit
         step = shownStep
         displayStep = deviceStep == nil ? nil : shownStep
+    }
+
+    /// The track in the stored unit: the device's own bounds where it reported them, else the capability's slider
+    /// bounds, never past `Capability.valueKind`'s bounds (a write outside them is refused, `validateWrite`); a device
+    /// range that leaves no track inside them falls back to the slider bounds.
+    static func track(for capability: Capability, device: CapabilityRange?) -> (Double, Double) {
+        let bounds = CapabilityRow.sliderRange(for: capability)
+        var kindLow = -Double.infinity
+        var kindHigh = Double.infinity
+        if case let .number(_, min, max) = capability.valueKind {
+            kindLow = min ?? kindLow
+            kindHigh = max ?? kindHigh
+        }
+        let low = Swift.max(device?.min ?? bounds.lowerBound, kindLow)
+        let high = Swift.min(device?.max ?? bounds.upperBound, kindHigh)
+        return low <= high ? (low, high) : (bounds.lowerBound, bounds.upperBound)
     }
 
     /// The °F step a slider uses for a device whose set-point moves in `celsius` steps: the smallest of
