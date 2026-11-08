@@ -227,10 +227,47 @@ public enum HomeKitMapping {
                 hardware: accessory.hardware,
                 readOnlyCapabilities: Set(
                     merged.filter { $0.capability.isWritable && $0.writeCharacteristics.isEmpty }.map(\.capability)
-                )
+                ),
+                capabilityRanges: ranges(of: merged, in: accessory)
             )
             return HomeKitMappedDevice(device: device, bindings: merged)
         }
+    }
+
+    /// The device's own range of each numeric capability among `bindings` (ADR 0034 §6, note 2026-11-07), from the
+    /// metadata of the characteristic a write goes through (else the one read): `HAPMetadata.minValue`, `maxValue`
+    /// and `stepValue`, which the adapter takes from `HMCharacteristicMetadata.minimumValue`, `maximumValue` and
+    /// `stepValue`. A `passthrough` number is already in the stored unit (°C, percent). Colour temperature
+    /// (mireds) becomes kelvin bounds (1 000 000 / max mireds … 1 000 000 / min mireds, rounded as `normalize`
+    /// rounds) with no step, because an even mired step is uneven in kelvin. `custom` capabilities, objects and
+    /// enumerations get none; a characteristic with no metadata gets none.
+    public static func ranges(
+        of bindings: [HAPBinding],
+        in accessory: HAPAccessorySnapshot
+    ) -> [Capability: CapabilityRange] {
+        var ranges: [Capability: CapabilityRange] = [:]
+        for binding in bindings {
+            guard !binding.capability.isVendor, case .number = binding.capability.valueKind,
+                  let type = binding.writeCharacteristics.first ?? binding.readCharacteristics.first,
+                  let metadata = accessory.service(binding.serviceUUID)?.characteristic(type)?.metadata
+            else { continue }
+            let range: CapabilityRange
+            switch codec(for: type) {
+            case .passthrough:
+                range = CapabilityRange(min: metadata.minValue, max: metadata.maxValue, step: metadata.stepValue)
+            case .mireds:
+                let kelvin = { (mireds: Double?) in
+                    mireds.flatMap { $0 > 0 ? (1_000_000 / $0).rounded() : nil }
+                }
+                range = CapabilityRange(min: kelvin(metadata.maxValue), max: kelvin(metadata.minValue))
+            default:
+                continue
+            }
+            if !range.isEmpty {
+                ranges[binding.capability] = range
+            }
+        }
+        return ranges
     }
 
     /// The bindings of one service, unordered: mapped capabilities plus `custom` for the rest.

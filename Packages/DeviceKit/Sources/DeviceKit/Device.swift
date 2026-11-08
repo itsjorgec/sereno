@@ -32,6 +32,11 @@ public struct Device: Identifiable, Sendable, Hashable {
     /// The Devices view shows them "Read only" and a Device Action on them fails before writing. Empty for most
     /// devices; coded as `read_only_capabilities` only when non-empty, so older caches and fixtures decode as empty.
     public var readOnlyCapabilities: Set<Capability>
+    /// What this device says about the numbers its numeric capabilities take (min, max, step), in the stored unit;
+    /// the HomeKit mapping fills it from each characteristic's metadata (`HomeKitMapping.ranges`, ADR 0034 §6). The
+    /// device page's sliders take it (D-115); writes still snap in the backend. Empty when nothing is known; coded as
+    /// `capability_ranges` (an object keyed by slug) only when non-empty, like `read_only_capabilities`.
+    public var capabilityRanges: [Capability: CapabilityRange]
 
     public init(
         id: DeviceID,
@@ -45,7 +50,8 @@ public struct Device: Identifiable, Sendable, Hashable {
         state: [String: JSONValue],
         capabilityNames: [String: String] = [:],
         hardware: Hardware? = nil,
-        readOnlyCapabilities: Set<Capability> = []
+        readOnlyCapabilities: Set<Capability> = [],
+        capabilityRanges: [Capability: CapabilityRange] = [:]
     ) {
         self.id = id
         self.backend = backend
@@ -59,6 +65,7 @@ public struct Device: Identifiable, Sendable, Hashable {
         self.capabilityNames = capabilityNames
         self.hardware = hardware.flatMap { $0.isEmpty ? nil : $0 }
         self.readOnlyCapabilities = readOnlyCapabilities
+        self.capabilityRanges = capabilityRanges.filter { !$0.value.isEmpty }
     }
 
     /// Whether a Flow or the Devices view may write `capability` on this device: the device has it, it is one of
@@ -70,6 +77,11 @@ public struct Device: Identifiable, Sendable, Hashable {
     /// The device's last-known value for `capability`, if it has reported one.
     public func value(of capability: Capability) -> JSONValue? {
         state[capability.stringValue]
+    }
+
+    /// The device's own range for `capability`, `nil` when it reported none.
+    public func range(of capability: Capability) -> CapabilityRange? {
+        capabilityRanges[capability]
     }
 
     /// The capability's name as people read it on this device: the backend's own name when it gave one,
@@ -125,6 +137,7 @@ extension Device: Codable {
         case lastSeen = "last_seen"
         case capabilityNames = "capability_names"
         case readOnlyCapabilities = "read_only_capabilities"
+        case capabilityRanges = "capability_ranges"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -139,6 +152,7 @@ extension Device: Codable {
         state = try container.decodeIfPresent([String: JSONValue].self, forKey: .state) ?? [:]
         capabilityNames = try container.decodeIfPresent([String: String].self, forKey: .capabilityNames) ?? [:]
         readOnlyCapabilities = try container.decodeIfPresent(Set<Capability>.self, forKey: .readOnlyCapabilities) ?? []
+        capabilityRanges = try Self.decodeRanges(from: container)
         if let raw = try container.decodeIfPresent(String.self, forKey: .lastSeen) {
             guard let date = Device.parseISO8601(raw) else {
                 throw DecodingError.dataCorruptedError(
@@ -172,9 +186,34 @@ extension Device: Codable {
                 + readOnlyCapabilities.filter { !capabilities.contains($0) }.sorted { $0.stringValue < $1.stringValue }
             try container.encode(ordered, forKey: .readOnlyCapabilities)
         }
+        if !capabilityRanges.isEmpty {
+            let bySlug = Dictionary(uniqueKeysWithValues: capabilityRanges.map { ($0.key.stringValue, $0.value) })
+            try container.encode(bySlug, forKey: .capabilityRanges)
+        }
         if let lastSeen {
             try container.encode(Device.formatISO8601(lastSeen), forKey: .lastSeen)
         }
+    }
+
+    /// `capability_ranges`: slug → range; an unknown slug is a decoding error, as in `read_only_capabilities`, and an
+    /// empty range is dropped.
+    private static func decodeRanges(
+        from container: KeyedDecodingContainer<CodingKeys>
+    ) throws -> [Capability: CapabilityRange] {
+        guard let bySlug = try container.decodeIfPresent([String: CapabilityRange].self, forKey: .capabilityRanges)
+        else { return [:] }
+        var ranges: [Capability: CapabilityRange] = [:]
+        for (slug, range) in bySlug where !range.isEmpty {
+            guard let capability = Capability(string: slug) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .capabilityRanges,
+                    in: container,
+                    debugDescription: "Unknown capability \"\(slug)\" in capability_ranges"
+                )
+            }
+            ranges[capability] = range
+        }
+        return ranges
     }
 
     /// Parses an ISO-8601 timestamp, tolerating either presence or absence of fractional seconds

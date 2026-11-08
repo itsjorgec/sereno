@@ -163,6 +163,7 @@
       "capabilities": ["on_off", "fan_speed", "fan_direction", "oscillate"],
       "state": { "on_off": true, "fan_speed": 40, "fan_direction": "clockwise", "oscillate": false },
       "read_only_capabilities": ["fan_direction"],
+      "capability_ranges": { "fan_speed": { "min": 0, "max": 100, "step": 25 } },
       "reachable": true,
       "last_seen": "2026-09-18T19:42:08-05:00"
     },
@@ -174,6 +175,7 @@
       "type": "thermostat",
       "capabilities": ["temperature", "target_temperature", "thermostat_mode", "thermostat_state", "target_humidity"],
       "state": { "temperature": 20.5, "target_temperature": 21, "thermostat_mode": "heat", "thermostat_state": "heating", "target_humidity": 40 },
+      "capability_ranges": { "target_temperature": { "min": 10, "max": 38, "step": 0.5 } },
       "reachable": true,
       "last_seen": "2026-09-18T19:42:08-05:00"
     },
@@ -185,6 +187,7 @@
       "type": "window_covering",
       "capabilities": ["position", "percent_open", "position_state", "obstruction_detected"],
       "state": { "position": 100, "percent_open": 65, "position_state": "opening", "obstruction_detected": false },
+      "capability_ranges": { "position": { "min": 0, "max": 100, "step": 1 } },
       "reachable": true,
       "last_seen": "2026-09-18T19:42:08-05:00"
     },

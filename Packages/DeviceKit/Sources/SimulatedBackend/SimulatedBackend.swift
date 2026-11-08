@@ -64,14 +64,20 @@ public actor SimulatedBackend: DeviceBackend {
     /// `cap.validateWrite(value, on: device.type)` fails (ADR 0034 §5), in addition to the `read` errors.
     /// Keeps `on_off`/`brightness` consistent: writing a `brightness` above zero also turns the
     /// light on; writing `on_off` to `false` leaves the stored `brightness` unchanged (a light
-    /// remembers its brightness while off, matching HomeKit's own semantics). The simulator neither snaps nor
-    /// clamps, so the value as written is `value` itself.
+    /// remembers its brightness while off, matching HomeKit's own semantics). A number on a capability the
+    /// fixture gives a range (`capability_ranges`) is snapped and clamped as HomeKit would
+    /// (`CapabilityRange.snapped`, ADR 0034 §6); otherwise the value as written is `value` itself. The returned
+    /// value is what was stored and announced.
     @discardableResult
     public func write(_ device: Device.ID, _ cap: Capability, _ value: JSONValue) async throws -> JSONValue {
         var found = try findDevice(device, supporting: cap)
         guard found.canWrite(cap) else { throw DeviceError.notWritable(cap) }
         guard cap.validateWrite(value, on: found.type) else { throw DeviceError.invalidValue(cap, value) }
 
+        var value = value
+        if let range = found.range(of: cap), let number = value.doubleValue, number.isFinite {
+            value = .number(range.snapped(number))
+        }
         let previous = found.value(of: cap)
         found.state[cap.stringValue] = value
         if cap == .brightness, let level = value.doubleValue, level > 0 {
