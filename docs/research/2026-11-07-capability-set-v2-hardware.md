@@ -1,6 +1,7 @@
 # Capability set v2 on real hardware — first writes (ADR 0034 §10)
 
-Date: 2026-11-07. Status: fan write done with the owner present; the covering write is still owed. Build: main
+Date: 2026-11-07. Status: fan write done with the owner present; the covering write cannot be verified on the
+owner's Home. Build: main
 `4be593a` (before the fixes below).
 
 ## What was observed
@@ -41,4 +42,16 @@ Latency was not measured.
   fan rounds. Either way the row is no longer in error.
 - The ecobee's reported step. 69.5 °F needs a step of 0.1 °C (display step 0.5 °F); with 0.5 °C it would step in
   whole °F and read 69 °F.
-- A write to a covering's position (CS.6).
+
+## Not verified on hardware
+
+- A write to a covering's position (window covering, door, garage door). The owner's Home has none, so this was
+  closed on 2026-11-09 as validated by the mapping tests and the simulator's Study Blind fixture only.
+- Latency of any write was not measured.
+
+### How to validate
+
+If you have a HomeKit blind, shade, door or garage door: open the device's page in Sereno, drag Position to a new
+value, and watch the row. It should read "Verified · N%" with N the value you set (or "Rounded to N% by the device"
+if the device snaps it), and the covering should actually move. Report what the row said and whether the covering
+moved, along with the device kind and make. A row that reads "Not verified" means the device ignored the write.

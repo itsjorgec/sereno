@@ -258,6 +258,11 @@ read back 25 %; the "Not verified · read back 25%" the row showed was a UI bug 
 slider's number instead of the written value), fixed the same day (D-114,
 `docs/research/2026-11-07-capability-set-v2-hardware.md`). The write to a covering's position is still owed.
 
+Note 2026-11-09: the covering half of this checkpoint cannot be verified on the owner's Home, which has no HomeKit
+blind, shade, door or garage door. It is closed as not verifiable there. What covers it: the mapping tests and the
+simulator's Study Blind fixture. The first user with a HomeKit window covering, door or garage door is asked to
+confirm one position write and report it (see "Not verified on hardware" in the research note).
+
 ## Consequences
 
 ### Positive

@@ -25,6 +25,9 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 > the marketing page. The app is being dogfooded by its author, so expect rough edges. See [`docs/PLAN.md`](docs/PLAN.md) for task-by-task
 > status, [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec, and [`docs/PRD.md`](docs/PRD.md) for the full
 > product spec. The template language is documented in [`docs/TEMPLATE.md`](docs/TEMPLATE.md).
+>
+> Fan speed was confirmed on real hardware; window-covering, door and garage-door position writes are covered by
+> tests and the simulator only — if you have one, please confirm a position write works and tell us.
 
 ## Build & run in 5 minutes
 
