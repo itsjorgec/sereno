@@ -41,9 +41,10 @@ Repo-wide rules: see the root `CLAUDE.md`.
 - Versioning is by optionality: `init`, `install`, `bridgeVersion` are required; every later member is
   `@objc optional` and called as `bridge.member?(...)`, so an older bundle loads and a missing bundle degrades to
   no menu-bar mode (ADR 0028 §3). Never make an existing member required.
-- Signing: `DEVELOPMENT_TEAM` and `APP_BUNDLE_ID_PREFIX` live in the gitignored `App/Local.xcconfig`, copied from
-  `Local.xcconfig.example`. Never commit a Team ID or edit `Config/*.xcconfig` for personal values. The bridge gets
-  no identity of its own; it is re-signed with the app's when embedded.
+- Signing: `DEVELOPMENT_TEAM` and `APP_BUNDLE_ID_PREFIX` live in the gitignored `App/Local.xcconfig`, written by
+  `scripts/bootstrap.sh` (`Local.xcconfig.example` documents the keys). Never commit a Team ID or edit
+  `Config/*.xcconfig` for personal values. The bridge gets no identity of its own; it is re-signed with the app's when
+  embedded.
 - HomeKit needs the `com.apple.developer.homekit` entitlement (`Sereno.entitlements`) and the HomeKit capability
   ticked on the App ID in the developer portal; a paid team is required. `Sereno.NoHomeKit.entitlements` serves
   `build-app.sh --without-homekit` only. The app is not sandboxed yet (ADR 0018).

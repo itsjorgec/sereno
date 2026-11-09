@@ -14,17 +14,13 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 
 ## Status
 
-> **Phase 1, slice 7 is merged.** Phase 0 and slices 1 to 5 are done: the mockups and design
-> spec, the template language, the runner and scheduler, the HomeKit adapter, and the HTTP, webhook and notify
-> services. Slice 6 put a native Mac interface on top. Today the app opens a Flow canvas with the 11 action
-> types, an inspector with generated forms and `{{ }}` autocomplete, a runs drawer that highlights the path
-> of a run on the canvas, a devices view with verified writes to real HomeKit accessories, a Data tab with a
-> read-only query mode, credentials, settings (including location for sunrise and sunset schedules), a
-> command palette and a menu bar. Slice 7 added import with a mapping sheet, export of a Flow or of everything,
-> a diagnostics export, launch at login and a menu-bar mode. What remains in Phase 1 is two weeks of dogfooding and
-> the marketing page. The app is being dogfooded by its author, so expect rough edges. See [`docs/PLAN.md`](docs/PLAN.md) for task-by-task
-> status, [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec, and [`docs/PRD.md`](docs/PRD.md) for the full
-> product spec. The template language is documented in [`docs/TEMPLATE.md`](docs/TEMPLATE.md).
+> **Phase 1 is being dogfooded by its author on his own Home**, so expect rough edges. What works: Flows over
+> HomeKit with the eleven action types and 49 device capabilities, a Flow canvas with an inspector and `{{ }}`
+> autocomplete, runs, devices, data and dashboards views, export and import with a mapping sheet, a menu bar
+> and launch at login. Next: OAuth 2.0 credentials for non-HomeKit APIs (ADR 0035) and TestFlight. See
+> [`docs/PLAN.md`](docs/PLAN.md) for task-by-task status, [`CHANGELOG.md`](CHANGELOG.md) for what changed,
+> [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec, and [`docs/PRD.md`](docs/PRD.md) for the full product spec.
+> The template language is documented in [`docs/TEMPLATE.md`](docs/TEMPLATE.md).
 >
 > Fan speed was confirmed on real hardware; window-covering, door and garage-door position writes are covered by
 > tests and the simulator only — if you have one, please confirm a position write works and tell us.
@@ -34,25 +30,30 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 ### Prerequisites
 
 - **macOS 26** or newer.
-- **Xcode 26.x**, from the Mac App Store. Launch it once so it finishes its
+- **Xcode 26 or newer**, from the Mac App Store (CI uses the newest Xcode 26.x; Xcode 27.2 also builds and tests
+  clean). Launch it once so it finishes its
   first-run setup, and make sure the command line agrees with you about which
   Xcode is in charge: `xcode-select -p` should print a path inside
   `Xcode.app`, not `/Library/Developer/CommandLineTools`.
-- **An Apple ID signed in under *Xcode › Settings… › Accounts***. A free account
-  (Xcode calls its team "Personal Team") is enough to build and run the app with
-  `scripts/build-app.sh --without-homekit --open`; every HomeKit call then fails
-  with a typed error and the rest of the app runs. **HomeKit
-  itself needs a paid membership** ($99/year): a free Personal Team is refused
-  the `com.apple.developer.homekit` entitlement for a Mac Catalyst app (Xcode
-  26.4, verified 2026-09-28), and free development signing also expires every
-  7 days.
+- **An Apple ID signed in under *Xcode › Settings… › Accounts***, and an "Apple Development" certificate (the
+  *Manage Certificates…* button on that screen) created **before** you run `scripts/bootstrap.sh`. Without the
+  certificate bootstrap writes an empty `DEVELOPMENT_TEAM`; put your Team ID in `App/Local.xcconfig` by hand.
+  A free account (Xcode calls its team "Personal Team") builds and runs the app with
+  `scripts/build-app.sh --without-homekit --open`; every HomeKit call then fails with a typed error, so Devices
+  stays empty and device Flows fail. **HomeKit itself needs a paid membership** ($99/year): a free Personal Team
+  is refused the `com.apple.developer.homekit` entitlement for a Mac Catalyst app (Xcode 26.4, verified
+  2026-09-28), and free development signing also expires every 7 days.
 
 ### Steps
 
 ```bash
 git clone <this repository>
-cd Sereno
-scripts/bootstrap.sh          # check the toolchain, write App/Local.xcconfig, generate the Xcode project
+cd sereno
+scripts/bootstrap.sh          # check the toolchain, install missing xcodegen/swiftlint/swiftformat (asks first;
+                              # --yes skips the prompts), write App/Local.xcconfig, generate the Xcode project
+for p in FlowEngine FlowFormat FlowStore DeviceKit FlowServices FlowUI; do (cd Packages/$p && swift test); done
+                              # the first run needs network: GRDB is fetched
+swiftformat --lint . && swiftlint --strict && scripts/check-imports.sh && shellcheck scripts/*.sh   # lint, as CI
 scripts/build-app.sh --open                    # build the Catalyst app and launch it (paid team)
 scripts/build-app.sh --without-homekit --open  # same, free Personal Team: no HomeKit entitlement
 ```
@@ -61,8 +62,7 @@ scripts/build-app.sh --without-homekit --open  # same, free Personal Team: no Ho
 an `App/Local.xcconfig` you already have. It reads your Team ID out of your
 "Apple Development" codesigning identity and asks for a bundle identifier
 prefix: any reverse-DNS string you control, defaulting to `com.example`. The
-app's identifier becomes `<prefix>.sereno` (bundle
-identifiers can't contain one, which is why it isn't spelled `Sereno`).
+app's identifier becomes `<prefix>.sereno`, always lower case (set in `App/Config/Shared.xcconfig`).
 
 ### What you should see
 
@@ -76,6 +76,8 @@ must be `mac`, not `pad`, or `TARGETED_DEVICE_FAMILY` lost its `6` and the app i
 ```bash
 scripts/build-app.sh --open     # build the Catalyst app and launch it through LaunchServices
 ```
+
+With a free Personal Team add `--without-homekit` (see Steps above); `App/DerivedData` is created by the first build.
 
 - **Sidebar.** Flows (search, sort, tags, status dots), Devices (every HomeKit accessory with live state; select
   one to read or write its capabilities), Data (the tables your Flows write, a built-in read-only Device events table, plus a read-only SQL query
@@ -154,35 +156,23 @@ script launches the app through `open` (required for the HomeKit permission) and
 
 ### Troubleshooting
 
-- **`Entitlement com.apple.developer.homekit not found and could not be included
-  in profile`** with a paid team: the App ID exists in the portal without the
-  HomeKit capability (this happens when your first build was
-  `--without-homekit`). Open developer.apple.com/account/resources/identifiers,
-  select `<your prefix>.sereno`, tick **HomeKit**, save, and build again.
-  Automatic signing does not add the capability to an existing App ID.
-
-**`No profiles for '<prefix>.sereno' were found`** or **`... doesn't support
-the HomeKit capability`** — Xcode has to register the App ID and issue a
-development profile carrying the HomeKit entitlement. Sign in under *Xcode ›
-Settings… › Accounts*, then re-run `scripts/build-app.sh`, which passes
-`-allowProvisioningUpdates` so Xcode can do that itself. If it still refuses,
-register the App ID by hand at developer.apple.com › Certificates, Identifiers
-& Profiles, tick **HomeKit**, and build again. A bundle identifier prefix
-someone else already claimed will also produce this — pick another one in
-`App/Local.xcconfig`.
-
-**`Entitlement com.apple.developer.homekit not found and could not be included
-in profile`** — your team is a free Personal Team. HomeKit is a paid-membership
-capability. Join the Apple Developer Program, or use
-`scripts/build-app.sh --no-sign` to compile without running.
-
-**`No Account for Team "ABCDE12345"`** — the `DEVELOPMENT_TEAM` in
-`App/Local.xcconfig` belongs to a team none of the Apple IDs in *Xcode ›
-Settings… › Accounts* can see. Sign in with the right Apple ID, or set
-`DEVELOPMENT_TEAM` to a team ID that account actually has. Xcode shows the team
-IDs it knows under each account; `security find-certificate -p -c "Apple Development" | openssl x509 -noout -subject` (the `OU=` value)
-shows the one in your keychain, and the two have to agree.
-
+- **`Entitlement com.apple.developer.homekit not found and could not be included in profile`.** Two causes.
+  With a paid team, the App ID exists in the portal without the HomeKit capability (this happens when your first
+  build was `--without-homekit`): open developer.apple.com/account/resources/identifiers, select
+  `<your prefix>.sereno`, tick **HomeKit**, save, and build again; automatic signing does not add the capability
+  to an existing App ID. With a free Personal Team, HomeKit is a paid-membership capability: join the Apple
+  Developer Program, or build with `scripts/build-app.sh --without-homekit`.
+- **`No profiles for '<prefix>.sereno' were found`** or **`... doesn't support the HomeKit capability`.** Xcode has
+  to register the App ID and issue a development profile carrying the HomeKit entitlement. Sign in under *Xcode ›
+  Settings… › Accounts*, then re-run `scripts/build-app.sh`, which passes `-allowProvisioningUpdates` so Xcode can
+  do that itself. If it still refuses, register the App ID by hand at developer.apple.com › Certificates,
+  Identifiers & Profiles, tick **HomeKit**, and build again. A bundle identifier prefix someone else already
+  claimed will also produce this: pick another one in `App/Local.xcconfig`.
+- **`No Account for Team "ABCDE12345"`.** The `DEVELOPMENT_TEAM` in `App/Local.xcconfig` belongs to a team none of
+  the Apple IDs in *Xcode › Settings… › Accounts* can see. Sign in with the right Apple ID, or set
+  `DEVELOPMENT_TEAM` to a team ID that account actually has. Xcode shows the team IDs it knows under each
+  account; `security find-certificate -p -c "Apple Development" | openssl x509 -noout -subject` (the `OU=` value)
+  shows the one in your keychain, and the two have to agree.
 - **Launch at login does nothing, or Sereno asks for approval.** Check System Settings › General › Login Items.
   A development build registers the path it was launched from, under `App/DerivedData`, so the login item points
   at your last build. If you move or rebuild the app elsewhere, turn Launch at login off and on again.
@@ -190,18 +180,13 @@ shows the one in your keychain, and the two have to agree.
   Console.app, filtered on `sereno`, for earlier launches.
 - **The Dock icon will not go away.** Show in Dock can be turned off only while Menu-bar mode is on, so Sereno
   stays reachable. Turn Menu-bar mode on first.
-
-**`xcodegen: command not found`** — `brew install xcodegen`, or re-run
-`scripts/bootstrap.sh`, which installs `xcodegen`, `swiftlint` and
-`swiftformat` together.
-
-**Wrong Xcode selected** — if `xcodebuild -version` prints an old version, or
-bootstrap complains about the Command Line Tools, point the toolchain at the
-right Xcode: `sudo xcode-select --switch /Applications/Xcode.app`.
-
-**`Command CodeSign failed` on `macOSBridge.bundle`** — the AppKit bundle is
-deliberately built unsigned and signed on copy with the app's identity. If you
-changed its signing settings in `App/project.yml`, put them back.
+- **`xcodegen: command not found`.** `brew install xcodegen`, or re-run `scripts/bootstrap.sh`, which installs
+  `xcodegen`, `swiftlint` and `swiftformat` together.
+- **Wrong Xcode selected.** If `xcodebuild -version` prints an old version, or bootstrap complains about the
+  Command Line Tools, point the toolchain at the right Xcode:
+  `sudo xcode-select --switch /Applications/Xcode.app`.
+- **`Command CodeSign failed` on `macOSBridge.bundle`.** The AppKit bundle is deliberately built unsigned and
+  signed on copy with the app's identity. If you changed its signing settings in `App/project.yml`, put them back.
 
 ## How to look at the mockups
 
@@ -215,12 +200,16 @@ open a file directly in Safari or Chrome:
 - `mockups/03-run-and-events.html` — run log, event viewer, test-run flow
 - `mockups/04-flows-list-and-devices.html` — Flow list/sidebar, device
   browser, settings shell
+- `mockups/05-device-capabilities.html` — device capabilities and their options
+- `mockups/06-flow-device-config.html` — devices inside a Flow
+- `mockups/07-table-filters.html` — Excel-style table filters
 - `mockups/shared/` — shared tokens, node styling, theme toggle, and sample
   Flow/event/device data used by all of the above
 
-All four mockups are complete. The resulting design spec is
-[`docs/DESIGN.md`](docs/DESIGN.md), which becomes the source of truth for the
-Swift build once signed off; Appendix A there is a step-by-step review script.
+All seven mockups are complete. The resulting design spec is
+[`docs/DESIGN.md`](docs/DESIGN.md), which is the source of truth for the UI;
+where a mockup and DESIGN.md disagree, DESIGN.md wins. Appendix A there is a
+step-by-step review script.
 
 ## Why you must build from source
 
@@ -249,22 +238,21 @@ practice that means:
 ## Repository layout
 
 ```
-Sereno/
-├── README.md, LICENSE, CONTRIBUTING.md,          — exists
+sereno/
+├── README.md, LICENSE, CONTRIBUTING.md,       — exists
 │   CODE_OF_CONDUCT.md, SECURITY.md, CHANGELOG.md
-├── docs/            — PRD, PLAN, DESIGN.md, DECISIONS.md, ADRs, — exists (ARCHITECTURE.md and
-│                       ARCHITECTURE.md, action/template reference    references come in Phase 1)
-├── mockups/         — Phase 0 HTML/JS                          — exists (4 mockups + shared/ kit)
-├── App/             — project.yml (XcodeGen spec), Catalyst    — exists (app shell; the
-│                       app sources, macOSBridge AppKit bundle,      .xcodeproj is generated,
-│                       Config/*.xcconfig, Local.xcconfig.example    never committed)
-├── Packages/        — FlowEngine, FlowStore, DeviceKit,        — exists (six local SPM
-│                       FlowFormat, FlowServices, FlowUI             packages)
-├── Fixtures/        — sample Flows, runner and perf fixtures,   — exists
-│                       device snapshots for the simulator
-├── scripts/         — bootstrap, build-app, check-imports,       — exists (each has a header;
-│                       coverage-gate, perf-canvas, mockup tools       see scripts/CLAUDE.md)
-└── .github/         — CI, issue/PR templates, labels            — landing in this slice
+├── CLAUDE.md, AGENTS.md                       — agent guides (one per directory)
+├── docs/            — PRD, PLAN, DESIGN, DECISIONS, TEMPLATE, ADRs, guides, research, brand
+├── mockups/         — Phase 0 HTML/JS: 7 mockups + shared/ kit
+├── App/             — project.yml (XcodeGen spec), Catalyst app sources, macOSBridge AppKit bundle,
+│                      Config/*.xcconfig, Local.xcconfig.example; the .xcodeproj is generated, never
+│                      committed, and DerivedData is created by a build
+├── Packages/        — FlowEngine, FlowFormat, FlowStore, DeviceKit, FlowServices, FlowUI
+│                      (six local SPM packages)
+├── Fixtures/        — sample Flows, runner and perf fixtures, device snapshots for the simulator
+├── scripts/         — bootstrap, build-app, check-imports, coverage-gate, perf-canvas, mockup tools
+│                      (each has a header; see scripts/CLAUDE.md)
+└── .github/         — CI, dependabot, issue/PR templates, labels
 ```
 
 ## Roadmap
@@ -285,8 +273,7 @@ Sereno/
 ## Contributing
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to propose changes, branch
-naming, commit conventions, and the ADR process — especially relevant during
-Phase 0, when most contributions are feedback on the mockups.
+naming, commit conventions, and the ADR process.
 
 ## License
 
