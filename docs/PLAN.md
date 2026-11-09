@@ -944,12 +944,11 @@ D-109 to D-113; PRD §12 edited). The slug list the code follows is ADR 0034 §3
 | CS.3 | Fixtures and simulator: a fan, a thermostat, a blind, a security system, a CO sensor; 0xCA moves from custom to `humidifier_threshold`; the probe's write list gains `fan_speed` and `position` | `Fixtures/devices.json`, `Packages/DeviceKit/Tests/DeviceKitTests/Resources/devices.json`, `Fixtures/README.md`, `App/Sereno/HomeKitProbeView.swift`; re-run every package suite (fixture counts are asserted in FlowUI tests) | Sonnet | ☑ `cd69f64` |
 | CS.4 | Agent docs and release note: DeviceKit invariants and gotchas, the slice-4 items closed, CHANGELOG with the moved slugs and the dashboard-SQL note | `Packages/DeviceKit/CLAUDE.md`, `Packages/FlowStore/CLAUDE.md`, `CHANGELOG.md`, `docs/PLAN.md` (this block), `Packages/FlowFormat/CLAUDE.md`, `Packages/FlowServices/CLAUDE.md`, `Packages/FlowUI/CLAUDE.md`, `ImportPlan.swift` (version check before the mapping) | Sonnet | ☑ |
 | CS.5 | Review: independent read-only pass over CS.1 to CS.3 (migration correctness, no value logged, writability intersection, step snapping), full checks, CI | review | Fable | ☑ 2026-11-07, independent read-only review (Fable): 0 HIGH, 2 MEDIUM, 9 LOW; MEDIUM 1 (snapped writes reported unverified) and 2 (per-device rewrite vs open editor and inspector) plus LOW 3, 4, 8, 11 fixed the same day in `p1/caps-fix-core` / `p1/caps-fix-runtime` (merged `d02363d` core, `9c457b3` runtime; notes `f080fca`) |
-| CS.6 | Hardware checkpoint (ADR 0034 §10): read-only probe on the owner's Home, then one real write each to a fan's speed and a covering's position, owner present; result recorded in `docs/research/` | `docs/research/2026-11-07-capability-set-v2-hardware.md` | Fable with the owner | ⏸ fan speed written by the owner 2026-11-07 (went to 25 %, read back 25 %; the "Not verified" was the UI bug fixed in CS.7); the covering write is still owed |
+| CS.6 | Hardware checkpoint (ADR 0034 §10): read-only probe on the owner's Home, then one real write each to a fan's speed and a covering's position, owner present; result recorded in `docs/research/` | `docs/research/2026-11-07-capability-set-v2-hardware.md` | Fable with the owner | ☑ 2026-11-09, fan speed written by the owner 2026-11-07 (25 %, read back 25 %); the covering write is NOT verifiable on the owner's Home (no covering) — validated by tests and the simulator only, called out in the research note for a future user |
 | CS.7 | Device ranges + verification fix (D-114, D-115): `Device.capabilityRanges` from HAP metadata, the device page verifies against the written value, "Rounded to … by the device", sliders take the device's min / max / step with ticks, temperatures to a display step | `Packages/DeviceKit/Sources/DeviceKit/CapabilityRange.swift`, `Device.swift`, `HomeKit/HomeKitMapping.swift`, `SimulatedBackend/SimulatedBackend.swift`; `Packages/FlowUI/Sources/FlowUI/Devices/DeviceControls.swift`, `DeviceVerification.swift`, `DevicesModel.swift`, `LatestWinsWriter.swift`, `Theme/DesignTokens.swift`; both `devices.json`; tests `DeviceCapabilityRangeTests`, `DeviceStepsTests`; docs (ADR 0034 §6, §9, §10, D-114, D-115, DESIGN §10, guides, research record) | Opus | ☑ `50ccccc`, `035c347`, `5776fe9` |
 
-Awaiting the owner: CS.6, the hardware checkpoint, needs him present with a fan and a blind (or another covering)
-in the Home; until it passes the feature is not called done. Also for his word: the Home wordings ADR 0034 §1
-could not verify (fan direction, humidifier thresholds, position state, VOC), whether the inspector's "Set to"
+Hardware checkpoint (CS.6) is closed: fan speed confirmed, coverings not verifiable on the owner's Home. For his
+word: the Home wordings ADR 0034 §1 could not verify (fan direction, humidifier thresholds, position state, VOC), whether the inspector's "Set to"
 temperature should show °F as the device page does (D-111), and whether a faucet or irrigation system should get
 its own type instead of `valve` (D-113).
 
@@ -978,8 +977,10 @@ Open items (ADR 0034):
 - PRD §12 still shows `DeviceBackend.write` returning nothing; the edit to `-> JSONValue` awaits the owner.
 - Dashboard panels and saved Data queries that filter `capability = 'custom(…)'` for a moved characteristic are not
   rewritten (release note).
+- Covering, door and garage-door position writes are tests and simulator only; a future user with one is asked to
+  confirm (research note, "Not verified on hardware").
 - Home wordings for fan direction, humidifier thresholds, position state and VOC are still unverified against a
-  running Home (CS.6).
+  running Home (CS.6 closed without them).
 - Per-device ranges: `Device.capabilityRanges` exists since CS.7 (2026-11-07) and the device page uses it, but Flow
   validation still uses the static bounds, so a thermostat whose metadata is wider than 10–38 °C cannot be driven
   past them from a Flow; the inspector's "Set to" slider does not take the device's range or step yet.

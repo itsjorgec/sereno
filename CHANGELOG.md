@@ -8,6 +8,11 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Note — 2026-11-09 (capability set v2, hardware status)
+
+- Fan speed was confirmed on real hardware. Window-covering, door and garage-door position writes are covered by
+  tests and the simulator only (the owner has none); see `docs/research/2026-11-07-capability-set-v2-hardware.md`.
+
 ### Fixed — 2026-11-07 (capability set v2 on real hardware, D-114, D-115)
 
 - A write from the device page is checked against the value the device was actually sent (rounded to its step), so
