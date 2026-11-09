@@ -12,6 +12,8 @@ Each question has one owner file; other files link to it instead of restating it
 - `adr/` records architecture decisions the PRD does not make. `DECISIONS.md` records product and UI rules.
 - `DESIGN.md` is the UI spec; it wins over the Phase 0 mockups in `mockups/`.
 - `PLAN.md` says what is built, in which slice, by whom, and what is still open.
+- `guides/` are step-by-step how-tos for a person using the app (`google-oauth.md`): what to do, in plain words.
+  The why stays in the ADR they cite and the look in `DESIGN.md`.
 - The root `CHANGELOG.md` says what shipped. `README.md` and `CONTRIBUTING.md` serve people, not agents.
 
 ## Map
@@ -23,6 +25,7 @@ Each question has one owner file; other files link to it instead of restating it
 | `DECISIONS.md` | Which UI rule is `D-NN`, and is it accepted? | One row per rule |
 | `PLAN.md` | Current slice, working rules, task tables, open items | Start here for status |
 | `TEMPLATE.md` | How does the `{{ }}` language behave? | User-facing reference |
+| `guides/` | How do I set something up end to end (a Google sign-in for Gmail)? | User-facing how-tos, one per topic |
 | `adr/` | Why this graph, concurrency, secrets, webhook, runtime, host services? | Index: `adr/README.md` |
 | `research/` | What was measured or verified (HomeKit on Catalyst, canvas perf)? | Dated records |
 | `brand/` | Logo and icon sources (SVG, HTML renders) | No decisions live here |
@@ -50,7 +53,7 @@ Decision, Consequences, Alternatives and Related (150 to 400 words, link instead
 and add a row to the index table in `adr/README.md`. Cite it from code comments and the guide that depends on it.
 
 **Add a decision row.** Append `| D-NN | date | decision | spec | mockup | phase 1 | status |` to the table in
-`DECISIONS.md` with the next number (the last is D-115). State the rule in the DESIGN section it names in the same
+`DECISIONS.md` with the next number (the last is D-118). State the rule in the DESIGN section it names in the same
 change. Use `Proposed` unless the owner already approved it.
 
 **Add a PLAN row.** Put a task in the current slice table with its files, owner model and status
@@ -61,7 +64,7 @@ change. Use `Proposed` unless the owner already approved it.
 Documents have no build. Before committing a docs change:
 
 ```sh
-awk 'length > 120 {print FILENAME": "FNR}' docs/*.md docs/adr/*.md
+awk 'length > 120 {print FILENAME": "FNR}' docs/*.md docs/adr/*.md docs/guides/*.md
 ```
 
 Check each ADR path you cite exists with `ls docs/adr`. Commits use Conventional Commits: `docs:` for prose,
