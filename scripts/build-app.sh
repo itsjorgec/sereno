@@ -37,7 +37,7 @@ Usage: scripts/build-app.sh [--no-sign] [--configuration Debug|Release] [--open]
   --open                  Open the built app when the build succeeds.
   --register              Keep the build registered with LaunchServices. By default a build
                           made inside .claude/worktrees/ is unregistered (lsregister -u),
-                          because duplicate registrations of com.jorgecastro.sereno break
+                          because duplicate registrations of the app's bundle id break
                           the notification icon. Use it only on main.
   --help, -h              Show this message.
 USAGE

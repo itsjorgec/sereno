@@ -41,7 +41,7 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 - **An Apple ID signed in under *Xcode › Settings… › Accounts***. A free account
   (Xcode calls its team "Personal Team") is enough to build and run the app with
   `scripts/build-app.sh --without-homekit --open`; every HomeKit call then fails
-  with a typed error, which is fine until the HomeKit adapter lands. **HomeKit
+  with a typed error and the rest of the app runs. **HomeKit
   itself needs a paid membership** ($99/year): a free Personal Team is refused
   the `com.apple.developer.homekit` entitlement for a Mac Catalyst app (Xcode
   26.4, verified 2026-09-28), and free development signing also expires every

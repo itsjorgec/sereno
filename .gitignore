@@ -40,3 +40,6 @@ Local.xcconfig
 # (regenerate with `xcodegen generate --spec App/project.yml`)
 App/*.xcodeproj/
 App/DerivedData/
+
+# Claude Code per-machine settings
+.claude/settings.local.json
