@@ -179,6 +179,12 @@ the one exception to the order above. Writable capabilities go to Controls, the 
   not the value before the write is "Rounded … by the device", not an error (D-114). Like
   `read_only_capabilities`, ranges are not stored in `devices_cache`: they come back with each HomeKit
   enumeration. Flow validation still uses the static bounds.
+- Note 2026-11-09: the Flow editor's "Set to" slider uses the range too (the owner kept sliders as the control). It
+  takes the device page's `SliderScale` for one device's range, or for several devices the range they share (the
+  narrowest bounds and the coarsest step); "Any device" and a device that reports no range keep the static bounds
+  and whole steps. With a range a temperature's slider and number field read in the Mac's unit at the display step,
+  and the Flow still stores °C to one decimal, so the open question above is answered only for that case: without a
+  range "Set to" still shows °C (D-111). Flow validation still uses the static bounds.
 
 ### 7. Migration of stored `custom(<UUID>)` references
 
