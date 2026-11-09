@@ -764,12 +764,27 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   Manual control also lives only on the page (PRD §11.9), with "Create Flow from this device" (sheet: capability +
   condition → new Flow with a Device Event trigger). Pairing is never offered here.
 - **Credentials view (§5.5):** a top-level section, not a Settings pane, because every HTTP action depends on it.
-  Table: a section table (§12, D-102): Name (mono) · Kind (API key / Bearer token / Basic auth / Custom, where Custom is any secret value) · Created · Last used · Referenced by (N
+  Table: a section table (§12, D-102): Name (mono) · Kind (API key / Bearer token / Basic auth / Custom, where Custom is any secret value; OAuth 2.0 · <provider>, D-117) · Created · Last used · Referenced by (N
   actions, click to list them). Every header sorts: Name ascending by default; Kind by its label; Created and Last
   used treat "—" / "never" as the oldest (first when ascending); Referenced by by count. A row opens its Edit sheet
   on a double click (one click selects; ↩ opens the selected row). Every column has a header menu (§10 "Header menus"). Header row per D-78 (title, search, count, then "Add credential" (D-73); sheet: name with slug validation, kind, secret field
   that is write-only and never shown again, optional note); row menu: Edit · Reveal usage · Delete… (blocked
   with an explanation while referenced). Secrets live in Keychain and never appear in exports, logs, or the UI.
+  - *OAuth 2.0 kind (ADR 0035; D-116 to D-118, Proposed).* A fifth kind for APIs that hand out expiring tokens
+    (Gmail first). The sheet shows, for this kind only: Provider popup (Google, Custom), Client ID, Client
+    secret (write-only; optional under Custom), Scopes (filled from the provider, editable) and, under Custom,
+    Authorization URL and Token URL (https only). Saving stores the credential as needing a sign-in. **Sign in**
+    (primary button) opens the provider's page in the default browser; the sheet's status line reads "Waiting
+    for the browser…" with Cancel (5 minutes at most), then "Signed in · the token refreshes automatically", or
+    a plain-words failure ("Sign-in cancelled", "Sign-in timed out after 5 minutes", "The provider refused the
+    sign-in", "Port 8644 is in use by another app; quit it and try again"). Never a code, token or account.
+    In the table the kind reads "OAuth 2.0 · Google"; a row that needs a sign-in carries a "Sign in again"
+    `BadgePill` after its name in the warning colours (the D-75 pill pattern), and its row menu starts with
+    "Sign in…" / "Sign in again…". Flows use it as `Authorization: Bearer {{ credentials.<name> }}`; the Webhook
+    trigger's Secret popup does not list it. A token that cannot be refreshed fails the action with
+    `credential_needs_sign_in` ("<name> needs you to sign in again. Open Credentials and choose Sign in.") or
+    `credential_refresh_failed` ("Could not refresh the sign-in for <name>; the action will try again on its
+    next run."), shown in the Runs drawer like any other error. How-to: `docs/guides/google-oauth.md`.
 - **Data tab, Built-in tables (D-57, D-75, ADR 0030, shipped 2026-10-30):** the overview is one flat table (D-75): built-in
   and user tables are sorted together by the active column (name ascending by default; the Name column orders by the
   shown title), under one pinned column header with no section headers. A built-in row carries a small "Built-in"
