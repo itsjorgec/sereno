@@ -4,8 +4,9 @@
 // capability the log leaves out. An unreachable device reads "Last known *value*" with no "changed". Several devices
 // give the spread ("Now 40% to 75% on 3 devices"), "Any device" the count and the spread ("On 12 devices now, from 38%
 // to 61%"); both take the newest change across the devices (the batch `lastChanges(for:)`). No line while HomeKit is
-// still connecting, before a capability is chosen, or when the device does not report it. Pure, so `swift test`
-// covers every state.
+// still connecting, before a capability is chosen, or when the device does not report it. One device's settable number
+// rounds to its slider's display step when the device reports a step (D-115: 20.8 °C reads 69.5 °F, as "Set to" does).
+// Pure, so `swift test` covers every state.
 
 import DeviceKit
 import FlowEngine
@@ -39,11 +40,15 @@ public struct CapabilityNowSnapshot: Sendable, Hashable {
         public var device: DeviceID
         public var value: JSONValue?
         public var reachable: Bool
+        /// The device's own range for a capability it can be set to (D-115): one device's number rounds as its
+        /// slider's does. `nil` for a reading, which keeps one decimal.
+        public var range: CapabilityRange?
 
-        public init(device: DeviceID, value: JSONValue?, reachable: Bool) {
+        public init(device: DeviceID, value: JSONValue?, reachable: Bool, range: CapabilityRange? = nil) {
             self.device = device
             self.value = value
             self.reachable = reachable
+            self.range = range
         }
     }
 
@@ -73,7 +78,12 @@ public struct CapabilityNowSnapshot: Sendable, Hashable {
         }
         let entries = covered.filter { $0.capabilities.contains(key.capability) }
             .sorted { $0.id.rawValue < $1.id.rawValue }
-            .map { Entry(device: $0.id, value: $0.value(of: key.capability), reachable: $0.reachable) }
+            .map {
+                Entry(
+                    device: $0.id, value: $0.value(of: key.capability), reachable: $0.reachable,
+                    range: $0.canWrite(key.capability) ? $0.range(of: key.capability) : nil
+                )
+            }
         let ids = Set(entries.map(\.device))
         return CapabilityNowSnapshot(
             entries: entries, liveChangedAt: liveChangedAt.filter { ids.contains($0.key) },
@@ -139,7 +149,7 @@ public struct CapabilityNowLine: Sendable, Hashable {
             guard let value = entry.value, !value.isNull else {
                 return CapabilityNowLine(parts: [plain("Reports nothing yet")], changed: nil)
             }
-            let text = DeviceValueFormatter.format(value, for: capability)
+            let text = SliderScale.format(value, for: capability, range: entry.range)
             guard entry.reachable else {
                 return CapabilityNowLine(parts: [plain("Last known"), bold(text)], changed: nil)
             }

@@ -8,6 +8,15 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-11-09 (Set to uses the device's range, D-115)
+
+- In the Flow editor, a Device Action's "Set to" slider uses the device's own range and step, as the device page
+  does: a fan that takes 25 % steps snaps to them with a tick at each, and a thermostat's set-point reads in °F to
+  its step (69.5 °F) while the Flow still stores °C. With several devices it uses the range they all share; with
+  "Any device" or a device that reports no range it keeps its usual bounds.
+- "Set to" shows temperatures in the Mac's unit (°F where the locale uses it) for every thermostat, as the Devices
+  view does; Flows still store, template and export °C.
+
 ### Note — 2026-11-09 (capability set v2, hardware status)
 
 - Fan speed was confirmed on real hardware. Window-covering, door and garage-door position writes are covered by

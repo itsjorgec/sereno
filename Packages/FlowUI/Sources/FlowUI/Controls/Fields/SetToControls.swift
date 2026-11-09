@@ -2,12 +2,14 @@
 // `value`): segments in the capability's words, a slider with the device's current value marked on the track (or a
 // hue strip for a colour), and the `{{ }}` button that swaps the control for a template and back. None of them
 // writes to a device: they edit the Flow's stored value, so the slider commits once, on release (D-96 applies only
-// to controls that write to a device).
+// to controls that write to a device). With the devices' own range the slider takes the device page's scale
+// (`SliderScale`, D-115): snapping, ticks and a temperature in the display unit.
 
 import FlowEngine
 import SwiftUI
 
 private typealias Tokens = DesignTokens.Metrics.ValueControls
+private typealias Ticks = DesignTokens.Metrics.SliderSteps
 
 // MARK: - Segments
 
@@ -172,7 +174,9 @@ enum SliderGeometry {
 
 /// A slider over `track` that shows the value being dragged at once and reports it through `change`; the final
 /// value goes to `commit` on release. `mark` draws the device's current value as a thin bar with a dot; a `hue`
-/// slider's track is the hue strip and has no filled part.
+/// slider's track is the hue strip and has no filled part. With a `scale` (the device's range, D-115) a drag snaps
+/// to its step, VoiceOver moves one step at a time and a tick marks each step when there are at most 20; `value`,
+/// `track` and `mark` are then in the scale's display unit (``SliderScale/range``).
 struct ValueSlider: View {
     enum Style { case fill, hue }
 
@@ -181,6 +185,7 @@ struct ValueSlider: View {
     let track: ClosedRange<Double>
     var mark: Double?
     var style: Style = .fill
+    var scale: SliderScale?
     /// The value with its unit, for VoiceOver ("40%").
     let spoken: (Double) -> String
     let change: (Double) -> Void
@@ -217,6 +222,7 @@ struct ValueSlider: View {
                     .position(x: knobX, y: proxy.size.height / 2)
             }
             .frame(maxHeight: .infinity)
+            .overlay(alignment: .topLeading) { ticks(width: width, height: proxy.size.height) }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
                 change(valueAt(drag.location.x, width: width))
@@ -230,10 +236,11 @@ struct ValueSlider: View {
         .accessibilityLabel(label)
         .accessibilityValue(spokenValue)
         .accessibilityAdjustableAction { direction in
-            let step = SliderGeometry.increment(for: track)
+            let step = scale?.step ?? SliderGeometry.increment(for: track)
+            let snap: (Double) -> Double = { scale?.snap($0) ?? $0 }
             switch direction {
-            case .increment: commit(min(track.upperBound, value + step))
-            case .decrement: commit(max(track.lowerBound, value - step))
+            case .increment: commit(snap(min(track.upperBound, value + step)))
+            case .decrement: commit(snap(max(track.lowerBound, value - step)))
             @unknown default: break
             }
         }
@@ -245,9 +252,31 @@ struct ValueSlider: View {
     }
 
     private func valueAt(_ x: CGFloat, width: CGFloat) -> Double {
-        SliderGeometry.value(
-            atFraction: SliderGeometry.fraction(atX: x, width: width, knob: Tokens.knobSize), in: track
-        )
+        let fraction = SliderGeometry.fraction(atX: x, width: width, knob: Tokens.knobSize)
+        guard let scale else { return SliderGeometry.value(atFraction: fraction, in: track) }
+        return scale.snap(SliderGeometry.value(atFraction: fraction, in: track, step: 0))
+    }
+
+    /// One short mark per step under the track (D-115), centred under the knob at either end.
+    @ViewBuilder
+    private func ticks(width: CGFloat, height: CGFloat) -> some View {
+        let fractions = scale?.tickFractions ?? []
+        if !fractions.isEmpty {
+            let top = height / 2 + Tokens.trackHeight / 2 + Ticks.tickOffset + Ticks.tickHeight / 2
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(fractions.enumerated()), id: \.offset) { _, fraction in
+                    Capsule()
+                        .fill(DesignTokens.Colors.textTertiary)
+                        .frame(width: Ticks.tickWidth, height: Ticks.tickHeight)
+                        .position(
+                            x: SliderGeometry.position(of: fraction, width: width, knob: Tokens.knobSize), y: top
+                        )
+                }
+            }
+            .frame(width: width, height: height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
     @ViewBuilder

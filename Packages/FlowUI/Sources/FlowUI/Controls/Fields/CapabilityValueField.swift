@@ -6,8 +6,8 @@
 // value; under a template the row says what it must produce and what it gives with the last event. The JSON
 // written is what `DeviceActionConfig.value` and the executor expect (a bool, a number, a string or `{ h, s, b }`).
 // The words a Flow can set come from DeviceKit's settable subsets (`Capability.writableValues(on:)`, ADR 0034 §5),
-// for the chosen device's type when there is one. Temperatures stay °C here (D-111: the number edited is the one
-// the Flow stores; whether "Set to" should convert too is open in ADR 0034 §6).
+// for the chosen device's type when there is one. With the devices' own range, and for every temperature (shown in
+// the Mac's unit, stored in °C, D-111), the slider takes the device page's scale (`CapabilityValueModel+Range.swift`).
 
 import DeviceKit
 import FlowEngine
@@ -499,6 +499,9 @@ struct CapabilityValueField<TemplateContent: View>: View {
     @Binding var value: JSONValue?
     /// The chosen device's type, `nil` for several devices or none: narrows the words offered (ADR 0034 §5).
     var deviceType: DeviceType?
+    /// The range the chosen devices report (``CapabilityValueModel/deviceRange(of:selection:devices:)``): with
+    /// one, a number's slider takes the device page's scale (D-115); a temperature takes it without one too.
+    var deviceRange: CapabilityRange?
     var now: JSONValue?
     var samples: [String: JSONValue] = [:]
     @ViewBuilder var template: () -> TemplateContent
@@ -507,6 +510,8 @@ struct CapabilityValueField<TemplateContent: View>: View {
     @State private var remembered: JSONValue?
     /// The value under a dragging slider (a number, or a colour's hue), written once on release.
     @State private var draft: Double?
+    /// The number last typed beside a scaled slider, in the display unit (see ``CapabilityValueModel/shownNumber``).
+    @State private var typed: Double?
 
     private typealias Model = CapabilityValueModel
     private typealias Tokens = DesignTokens.Metrics.ValueControls
@@ -517,13 +522,22 @@ struct CapabilityValueField<TemplateContent: View>: View {
 
     var body: some View {
         let editor = editor
+        let scale = Model.scale(for: editor, capability: capability, range: deviceRange)
         let mark = Model.mark(now, editor: editor)
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            control(editor, mark: mark)
-            if let problem = Model.problem(value, editor: editor, capability: capability, on: deviceType) {
-                FieldMessageView(message: .warning(problem))
+            if let scale, let capability {
+                scaledNumber(scale, mark: mark)
+                if let problem = Model.problem(value, scale: scale, capability: capability) {
+                    FieldMessageView(message: .warning(problem))
+                }
+                helpText(Model.help(scale: scale, capability: capability, hasMark: mark != nil))
+            } else {
+                control(editor, mark: mark)
+                if let problem = Model.problem(value, editor: editor, capability: capability, on: deviceType) {
+                    FieldMessageView(message: .warning(problem))
+                }
+                line(editor, hasMark: mark != nil)
             }
-            line(editor, hasMark: mark != nil)
         }
         // A template stays in the template editor while it is edited into a literal, until `{{ }}` is pressed.
         .onAppear { prefersTemplate = Model.isTemplate(value) }
@@ -602,6 +616,35 @@ struct CapabilityValueField<TemplateContent: View>: View {
         value = .number(number)
     }
 
+    /// A number with the devices' own range (D-115): slider and field in the display unit; `mark` is stored.
+    private func scaledNumber(_ scale: SliderScale, mark: Double?) -> some View {
+        HStack(spacing: DesignTokens.Spacing.sp2) {
+            ValueSlider(
+                label: label, value: draft ?? Model.number(value).map(scale.shown) ?? scale.range.lowerBound,
+                track: scale.range, mark: mark.map(scale.shown), scale: scale,
+                spoken: { Model.spoken(scale.roundedForDisplay($0), unit: scale.unit) }, change: { draft = $0 },
+                commit: { shown in
+                    (draft, typed) = (nil, nil)
+                    value = Model.storedValue(fromSlider: shown, scale: scale)
+                }
+            )
+            NumberFieldControl(label, value: Binding(
+                get: { draft ?? Model.shownNumber(value, typed: typed, scale: scale) },
+                set: { typed = $0
+                    value = Model.storedValue(typed: $0, scale: scale)
+                }
+            ), unit: scale.unit)
+            toggle
+        }
+    }
+
+    private func helpText(_ text: String) -> some View {
+        Text(text)
+            .font(DesignTokens.Typography.subtitle)
+            .foregroundStyle(DesignTokens.Colors.textTertiary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var toggle: some View {
         TemplateToggleButton(isOn: editor == .template) {
             if editor == .template {
@@ -676,10 +719,7 @@ struct CapabilityValueField<TemplateContent: View>: View {
             )
             .equatable()
         } else if let help = Model.help(for: editor, capability: capability, hasMark: hasMark, on: deviceType) {
-            Text(help)
-                .font(DesignTokens.Typography.subtitle)
-                .foregroundStyle(DesignTokens.Colors.textTertiary)
-                .fixedSize(horizontal: false, vertical: true)
+            helpText(help)
         }
     }
 }

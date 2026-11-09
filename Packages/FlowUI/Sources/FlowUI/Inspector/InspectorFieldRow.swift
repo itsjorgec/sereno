@@ -247,6 +247,7 @@ struct InspectorFieldRow: View {
             LiveCapabilityReading(feed: environment.nowFeed, device: singleDevice, capability: capability) { device in
                 CapabilityValueField(
                     label: field.label, capability: capability, value: valueBinding, deviceType: chosenDeviceType,
+                    deviceRange: chosenDeviceRange,
                     now: CapabilityValueModel.liveValue(of: capability, on: device),
                     samples: environment.context.samples
                 ) {
@@ -350,6 +351,14 @@ struct InspectorFieldRow: View {
     private var chosenDeviceType: DeviceType? {
         let ids = InspectorFieldCoding.deviceIDs(in: config)
         return CapabilityChoice.sharedType(of: environment.devices.filter { ids.contains($0.id.rawValue) })
+    }
+
+    /// The range the chosen devices report for the capability (one device's, or the one they share), `nil` for
+    /// "Any device" or when any of them reports none: "Set to"'s slider then keeps the static bounds (D-115).
+    private var chosenDeviceRange: CapabilityRange? {
+        CapabilityValueModel.deviceRange(
+            of: capability, selection: InspectorFieldCoding.deviceIDs(in: config), devices: environment.devices
+        )
     }
 
     /// The trigger's "Fires when" group for this config, with the device's own names for Other characteristics.
