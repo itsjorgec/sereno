@@ -1,6 +1,7 @@
-// CapabilityValueModel+Range — "Set to" with the devices' own range (D-115, extended to the inspector 2026-11-09):
-// the range the step's devices report or share, the device page's `SliderScale` for the slider, what the slider and
-// the number field beside it write, and the lines under the row in the display unit. Pure, so `swift test` covers it.
+// CapabilityValueModel+Range — "Set to" with the devices' own range (D-115, extended to the inspector 2026-11-09)
+// and every temperature in the Mac's unit (D-111 note 2026-11-09): the range the step's devices report or share, the
+// device page's `SliderScale` for the slider, what the slider and the number field beside it write (°C to one
+// decimal for a temperature), and the lines under the row in the display unit. Pure, so `swift test` covers it.
 
 import DeviceKit
 import FlowEngine
@@ -19,27 +20,33 @@ extension CapabilityValueModel {
         return SliderScale.sharedRange(capability, on: chosen)
     }
 
-    /// The device page's scale for a number `editor` with a slider, when the devices reported a `range`; `nil`
-    /// otherwise (today's slider: static bounds, whole steps, °C).
+    /// The device page's scale for a number `editor` with a slider: when the devices reported a `range`, and for
+    /// every temperature (D-111, note 2026-11-09: "Set to" shows the Mac's unit whether or not a range is known;
+    /// without one it steps in whole display units over the static bounds, as the device page does). `nil`
+    /// otherwise: today's slider (static bounds, whole steps) for any other number without a range.
     static func scale(
         for editor: Editor,
         capability: Capability?,
         range: CapabilityRange?,
         temperatureUnit: TemperatureUnit = CapabilityValueFormatter.displayTemperatureUnit
     ) -> SliderScale? {
-        guard let capability, let range, case let .number(unit, _, track) = editor, track != nil else { return nil }
+        guard let capability, case let .number(unit, _, track) = editor, track != nil,
+              range != nil || CapabilityValueFormatter.isTemperature(capability)
+        else { return nil }
         return SliderScale(for: capability, unit: unit, range: range, temperatureUnit: temperatureUnit)
     }
 
     /// The number the field beside a scaled slider shows for the stored `value`: the number the person typed while
     /// it still stores as `value` (so typing is never rewritten), else the stored value in the display unit,
-    /// rounded to the display step.
+    /// rounded to the display step, or to one decimal for a temperature whose device reported no step.
     static func shownNumber(_ value: JSONValue?, typed: Double?, scale: SliderScale) -> Double? {
         guard let stored = number(value) else { return nil }
         if let typed, scale.inStoredUnit(typed) == stored {
             return typed
         }
-        return scale.displayed(stored)
+        let shown = scale.displayed(stored)
+        guard scale.displayStep == nil, scale.temperature != nil else { return shown }
+        return (shown * 10).rounded() / 10
     }
 
     /// What a scaled slider writes for its value `shown`: on the device's step and inside its range, °C to one

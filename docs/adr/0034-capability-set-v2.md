@@ -182,9 +182,10 @@ the one exception to the order above. Writable capabilities go to Controls, the 
 - Note 2026-11-09: the Flow editor's "Set to" slider uses the range too (the owner kept sliders as the control). It
   takes the device page's `SliderScale` for one device's range, or for several devices the range they share (the
   narrowest bounds and the coarsest step); "Any device" and a device that reports no range keep the static bounds
-  and whole steps. With a range a temperature's slider and number field read in the Mac's unit at the display step,
-  and the Flow still stores °C to one decimal, so the open question above is answered only for that case: without a
-  range "Set to" still shows °C (D-111). Flow validation still uses the static bounds.
+  and whole steps. A temperature's slider and number field read in the Mac's unit with or without a range (D-111
+  note 2026-11-09, which answers the open question above): at the display step with a range, in whole display
+  units with a one-decimal number without one. The Flow stores, templates and exports °C to one decimal. Flow
+  validation still uses the static bounds.
 
 ### 7. Migration of stored `custom(<UUID>)` references
 

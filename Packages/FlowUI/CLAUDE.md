@@ -224,7 +224,9 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   The inspector's "Set to" slider (`ValueSlider`) takes the same `SliderScale` when the step's devices report a
   range (`CapabilityValueModel+Range.swift`: `deviceRange` = one device's or `SliderScale.sharedRange`, narrowest
   bounds and coarsest step; `nil` for "Any device", a device without one or not in the Home, which keeps today's
-  static slider and °C). With a scale the slider and its number field read in the display unit; the slider writes
+  static slider, except that a temperature always gets a scale, so "Set to" is in the Mac's unit with or without a
+  range, D-111 note 2026-11-09). With a scale the slider and its number field read in the display unit (a
+  temperature without a device step: whole display units, the number to one decimal); the slider writes
   `stored(snap(_))`, a typed number only `inStoredUnit` (never snapped, so typing is not rewritten; `shownNumber`
   keeps what was typed). `SliderScale.format` is the one rounding for the Changed cell and the "Now" line of one
   device (settable capabilities only; readings keep one decimal). Tests pass `temperatureUnit:` explicitly

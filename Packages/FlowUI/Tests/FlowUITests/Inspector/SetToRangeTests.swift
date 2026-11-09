@@ -113,6 +113,38 @@ struct SetToRangeTests {
         #expect(unit == "°C" && track == 10 ... 38)
     }
 
+    @Test func aThermostatWithoutARangeStillShowsTheMacsUnitAndStoresCelsius() throws {
+        // D-111 note 2026-11-09: "Set to" shows the Mac's unit whether or not the device reports a range.
+        let thermostat = Self.device("Thermostat", type: .thermostat, capability: .targetTemperature)
+        let scale = try #require(Self.scale(.targetTemperature, selection: [thermostat], unit: .fahrenheit))
+        #expect(scale.unit == "°F" && scale.step == 1 && scale.displayStep == nil && scale.device == nil)
+        #expect(scale.range == 50 ... 100, "10 to 38 °C, rounded inward to whole °F")
+        #expect(scale.tickFractions.isEmpty)
+        #expect(Model.shownNumber(.number(20.8), typed: nil, scale: scale) == 69.4, "one decimal without a step")
+        #expect(Model.storedValue(fromSlider: 70, scale: scale) == .number(21.1), "°C to one decimal")
+        #expect(Model.storedValue(typed: 69.4, scale: scale) == .number(20.8))
+        #expect(Model.help(scale: scale, capability: .targetTemperature, hasMark: false) == "From 50 to 100 °F.")
+        #expect(Model.problem(.number(40), scale: scale, capability: .targetTemperature)
+            == "Enter a number from 50 to 100 °F.")
+        #expect(Model.problem(.number(38), scale: scale, capability: .targetTemperature) == nil)
+        // "Any device" too: the same unit for every thermostat.
+        let any = Model.scale(
+            for: Model.valueEditor(for: .targetTemperature), capability: .targetTemperature,
+            range: Model.deviceRange(of: .targetTemperature, selection: [AnyDeviceChoice.value], devices: []),
+            temperatureUnit: .fahrenheit
+        )
+        #expect(any?.unit == "°F" && any?.range == 50 ... 100)
+    }
+
+    @Test func aTemplateInSetToIsUntouched() {
+        let template: JSONValue = "{{ trigger.value }}"
+        let editor = Model.editor(for: .targetTemperature, value: template)
+        #expect(editor == .template)
+        #expect(Model.scale(
+            for: editor, capability: .targetTemperature, range: nil, temperatureUnit: .fahrenheit
+        ) == nil, "no slider, no conversion: the template text is stored as typed")
+    }
+
     @Test func anyDeviceKeepsTheStaticBounds() {
         let fan = Self.device("Fan", range: CapabilityRange(min: 0, max: 100, step: 25))
         #expect(Model.deviceRange(of: .fanSpeed, selection: [AnyDeviceChoice.value], devices: [fan]) == nil)

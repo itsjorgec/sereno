@@ -19,8 +19,9 @@ import FlowEngine
 /// whole display units and its number keeps one decimal.
 ///
 /// The Flow editor's "Set to" slider uses the same scale when its Device Action names devices whose range is known
-/// (``sharedRange(_:on:)``, 2026-11-09): the slider and its number field then read in the display unit, and the
-/// value stored in the Flow stays in the stored unit (°C to one decimal, percent).
+/// (``sharedRange(_:on:)``, 2026-11-09), and for every temperature with or without one (D-111 note 2026-11-09): the
+/// slider and its number field then read in the display unit, and the value stored in the Flow stays in the stored
+/// unit (°C to one decimal, percent).
 ///
 /// Pure, so a later swap of the control view (stepper, segments) keeps the same numbers.
 struct SliderScale: Equatable {

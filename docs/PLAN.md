@@ -946,12 +946,13 @@ D-109 to D-113; PRD §12 edited). The slug list the code follows is ADR 0034 §3
 | CS.5 | Review: independent read-only pass over CS.1 to CS.3 (migration correctness, no value logged, writability intersection, step snapping), full checks, CI | review | Fable | ☑ 2026-11-07, independent read-only review (Fable): 0 HIGH, 2 MEDIUM, 9 LOW; MEDIUM 1 (snapped writes reported unverified) and 2 (per-device rewrite vs open editor and inspector) plus LOW 3, 4, 8, 11 fixed the same day in `p1/caps-fix-core` / `p1/caps-fix-runtime` (merged `d02363d` core, `9c457b3` runtime; notes `f080fca`) |
 | CS.6 | Hardware checkpoint (ADR 0034 §10): read-only probe on the owner's Home, then one real write each to a fan's speed and a covering's position, owner present; result recorded in `docs/research/` | `docs/research/2026-11-07-capability-set-v2-hardware.md` | Fable with the owner | ☑ 2026-11-09, fan speed written by the owner 2026-11-07 (25 %, read back 25 %); the covering write is NOT verifiable on the owner's Home (no covering) — validated by tests and the simulator only, called out in the research note for a future user |
 | CS.7 | Device ranges + verification fix (D-114, D-115): `Device.capabilityRanges` from HAP metadata, the device page verifies against the written value, "Rounded to … by the device", sliders take the device's min / max / step with ticks, temperatures to a display step | `Packages/DeviceKit/Sources/DeviceKit/CapabilityRange.swift`, `Device.swift`, `HomeKit/HomeKitMapping.swift`, `SimulatedBackend/SimulatedBackend.swift`; `Packages/FlowUI/Sources/FlowUI/Devices/DeviceControls.swift`, `DeviceVerification.swift`, `DevicesModel.swift`, `LatestWinsWriter.swift`, `Theme/DesignTokens.swift`; both `devices.json`; tests `DeviceCapabilityRangeTests`, `DeviceStepsTests`; docs (ADR 0034 §6, §9, §10, D-114, D-115, DESIGN §10, guides, research record) | Opus | ☑ `50ccccc`, `035c347`, `5776fe9` |
-| CS.8 | Set to takes the devices' range (D-115 note 2026-11-09; the owner kept sliders): the inspector's "Set to" slider uses `SliderScale` (moved to `Controls/Fields/SliderScale.swift`) for one device's range or the shared range of several (narrowest bounds, coarsest step), °F at the display step with °C stored; the "Now" line of one device rounds the same way | `Packages/FlowUI/Sources/FlowUI/Controls/Fields/SliderScale.swift`, `CapabilityValueModel+Range.swift`, `CapabilityValueField.swift`, `SetToControls.swift`, `CapabilityNowLine.swift`, `Devices/DeviceControls.swift`, `Inspector/InspectorFieldRow.swift`; tests `SetToRangeTests`; docs (D-115 note, DESIGN §8, ADR 0034 §6, this block, CHANGELOG, FlowUI guide) | Opus | ☑ `2079d14` |
+| CS.8 | Set to takes the devices' range (D-115 note 2026-11-09; the owner kept sliders): the inspector's "Set to" slider uses `SliderScale` (moved to `Controls/Fields/SliderScale.swift`) for one device's range or the shared range of several (narrowest bounds, coarsest step), °F at the display step with °C stored; every temperature in the Mac's unit with or without a range (D-111 note); the "Now" line of one device rounds the same way | `Packages/FlowUI/Sources/FlowUI/Controls/Fields/SliderScale.swift`, `CapabilityValueModel+Range.swift`, `CapabilityValueField.swift`, `SetToControls.swift`, `CapabilityNowLine.swift`, `Devices/DeviceControls.swift`, `Inspector/InspectorFieldRow.swift`; tests `SetToRangeTests`; docs (D-115 note, DESIGN §8, ADR 0034 §6, this block, CHANGELOG, FlowUI guide) | Opus | ☑ `2079d14` |
 
 Hardware checkpoint (CS.6) is closed: fan speed confirmed, coverings not verifiable on the owner's Home. For his
-word: the Home wordings ADR 0034 §1 could not verify (fan direction, humidifier thresholds, position state, VOC), whether the inspector's "Set to"
-temperature should show °F as the device page does (D-111), and whether a faucet or irrigation system should get
-its own type instead of `valve` (D-113).
+word: the Home wordings ADR 0034 §1 could not verify (fan direction, humidifier thresholds, position state, VOC),
+~~whether the inspector's "Set to" temperature should show °F as the device page does (D-111)~~ (decided
+2026-11-09: it does, D-111 note), and whether a faucet or irrigation system should get its own type instead of
+`valve` (D-113).
 
 Open items (ADR 0034):
 - Closed in CS.4: `FlowImporter` reads `requires.app_min_version` (`checkAppVersion`, `requiresNewerApp`), and
@@ -964,8 +965,9 @@ Open items (ADR 0034):
 - The app declares no version: `FlowFormat.currentAppVersion` must move with the first real bundle version.
 - Set to with devices of mixed types offers Off for `thermostat_mode` (`CapabilityChoice.sharedType` is nil); the
   executor refuses it at run time on a heater-cooler.
-- The inspector's "Now" shows the display unit next to a °C "Set to" (D-111 open question, owner's word). Since
-  CS.8 a "Set to" whose devices report a range reads in the display unit too; without a range it stays °C.
+- ~~The inspector's "Now" shows the display unit next to a °C "Set to" (D-111 open question, owner's word).~~
+  Resolved 2026-11-09 (CS.8, D-111 note): "Set to" shows the Mac's unit too, with or without a device range; the
+  stored and exported value stays °C.
 - A Flow editor already open during the migration may save an old `custom(…)` slug back; the run-time fallback
   (`resolvedCapability`, trigger `legacyAlias`) resolves it. Since `9c457b3` an open editor also adopts the
   per-device rewrite (`adoptRewrittenCapabilities`) and the inspector resolves legacy slugs.

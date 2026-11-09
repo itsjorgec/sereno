@@ -6,8 +6,8 @@
 // value; under a template the row says what it must produce and what it gives with the last event. The JSON
 // written is what `DeviceActionConfig.value` and the executor expect (a bool, a number, a string or `{ h, s, b }`).
 // The words a Flow can set come from DeviceKit's settable subsets (`Capability.writableValues(on:)`, ADR 0034 §5),
-// for the chosen device's type when there is one. With the devices' own range the slider takes the device page's
-// scale (`CapabilityValueModel+Range.swift`, D-115); without one temperatures stay °C here (D-111).
+// for the chosen device's type when there is one. With the devices' own range, and for every temperature (shown in
+// the Mac's unit, stored in °C, D-111), the slider takes the device page's scale (`CapabilityValueModel+Range.swift`).
 
 import DeviceKit
 import FlowEngine
@@ -500,7 +500,7 @@ struct CapabilityValueField<TemplateContent: View>: View {
     /// The chosen device's type, `nil` for several devices or none: narrows the words offered (ADR 0034 §5).
     var deviceType: DeviceType?
     /// The range the chosen devices report (``CapabilityValueModel/deviceRange(of:selection:devices:)``): with
-    /// one, a number's slider takes the device page's scale (D-115).
+    /// one, a number's slider takes the device page's scale (D-115); a temperature takes it without one too.
     var deviceRange: CapabilityRange?
     var now: JSONValue?
     var samples: [String: JSONValue] = [:]

@@ -438,6 +438,8 @@ Validated in `mockups/02-inspector-autocomplete.html`.
     the slider is the device page's (D-115, 2026-11-09): one device's range or the range several share (narrowest
     bounds, coarsest step), snapping and ticks, a temperature with its number field in the Mac's unit at the display
     step while the Flow stores °C to one decimal; "Any device" or a device without a range keeps the static bounds.
+    A temperature always reads in the Mac's unit here, with or without a range (D-111 note 2026-11-09): without
+    one it steps in whole display units and its number keeps one decimal; the Flow still stores °C.
   - **Mode (Device Action, D-95).** The first row: "Set state" · "Get state". Set state is the form above and stores
     no `mode` key; Get state stores `"mode": "get"`, has no "Set to", Transition or Verify rows, offers "Any device"
     and several devices in the Device field, and lists every capability the devices report, not only the settable
