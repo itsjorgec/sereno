@@ -3669,7 +3669,7 @@ input[type="file"] { display: none; }
     return '<h2>HomeKit</h2>' +
       '<div class="settings-group"><div class="settings-group-title">Health</div>' +
       '<div class="settings-stat"><span class="k">Connection</span><span class="v"><span class="status-dot" data-status="' + (state.hkState === 'connected' ? 'success' : 'running') + '"></span>' + (state.hkState === 'connected' ? 'Connected' : 'Reconnecting…') + '</span></div>' +
-      '<div class="settings-stat"><span class="k">Home name</span><span class="v">Jorge’s Home</span></div>' +
+      '<div class="settings-stat"><span class="k">Home name</span><span class="v">My Home</span></div>' +
       '<div class="settings-stat"><span class="k">Last event</span><span class="v">' + escapeHtml(fmtWhen(lastEvent)) + ' (' + escapeHtml(timeAgo(lastEvent)) + ')</span></div>' +
       '<div class="settings-stat"><span class="k">Subscriptions</span><span class="v">' + state.devices.length + ' of ' + state.devices.length + ' devices</span></div>' +
       '<div class="settings-stat"><span class="k">Reachable</span><span class="v">' + reachableN + '</span></div>' +

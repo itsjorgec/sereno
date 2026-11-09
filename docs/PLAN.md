@@ -90,7 +90,7 @@ change paths are recorded in the two ADRs.
 
 Started 2026-09-28. Toolchain recorded at start: **Xcode 26.4 (17E192)**, **Swift 6.3** (swiftlang-6.3.0.123.5),
 macOS 26.5.1 (25F80), SwiftLint 0.65.1, SwiftFormat 0.63.0, XcodeGen 2.46.0, GRDB.swift 7.11.1, gh 2.87.3.
-Signing: one "Apple Development" identity on this Mac (team `<old team id>`); one Apple ID registered in Xcode.
+Signing: one "Apple Development" identity on this Mac (the owner's team); one Apple ID registered in Xcode.
 The repository has **no git remote yet** — CI and labels are verified locally until Jorge creates the GitHub repo.
 
 Architecture fixed by the orchestrator before delegation (details in ADR 0016–0021):
@@ -127,7 +127,7 @@ Swift Testing for tests; Xcode project generated from `App/project.yml` by Xcode
 
 Started 2026-09-30. Toolchain: Xcode 26.4, Swift 6.3, XcodeGen 2.46, SwiftLint 0.65.1, SwiftFormat 0.63.0; macOS
 27.0.1 on an Apple M2 Pro (16 GB) with the built-in 120 Hz Liquid Retina XDR display — the machine every
-measurement below is taken on. Paid team `<team id>`; `scripts/build-app.sh --open` produces the signed app.
+measurement below is taken on. The paid team signs; `scripts/build-app.sh --open` produces the signed app.
 
 Design fixed by the orchestrator before delegation:
 
@@ -1264,7 +1264,7 @@ read-only on DeviceKit; its read-latency research note stays open, because it ne
 - ~~Deployment floors~~ Resolved 2026-09-30 (Jorge): macOS 26 / iOS 26 / Catalyst 26; manifests, project.yml and ADR 0021 updated.
 - ADR orchestrator choices (0019 keychain class + metadata, 0020 body cap, 0014, 0016–0018, 0021): accepted by Jorge 2026-09-30 ("only surface the ones you're not sure about").
 - FlowStore follow-ups (not blockers): `datetime` and `text` columns both declare `TEXT`, so a promoted timestamp reads back as text — a `user_table_columns` metadata table lands with the Data tab (slice 6); `credentials` metadata (kind, created, last used) lands as migration v002 with the Credentials view (ADR 0019); Store `upsert` with `key_fields` needs a UNIQUE index over generated columns and arrives with the Store action.
-- ~~Signing~~ Resolved 2026-09-30: Jorge enrolled in the paid program (team `<team id>` upgraded in place; `<old team id>` was a certificate id, not a team) and enabled HomeKit on the App ID `com.jorgecastro.sereno` in the portal (automatic signing did not add it to the pre-existing App ID). `scripts/build-app.sh --open` now produces a dev-signed app carrying `com.apple.developer.homekit`; verified launched and quit. `--without-homekit` remains for contributors on free teams.
+- ~~Signing~~ Resolved 2026-09-30: Jorge enrolled in the paid program (the existing team was upgraded in place; the id read earlier as a second team was a certificate id) and enabled HomeKit on the app's App ID in the portal (automatic signing did not add it to the pre-existing App ID). `scripts/build-app.sh --open` now produces a dev-signed app carrying `com.apple.developer.homekit`; verified launched and quit. `--without-homekit` remains for contributors on free teams.
 - PRD §3 C2 and ADR 0011 say a free account works with 7-day re-signing; on Xcode 26.4 a free Personal Team is refused the HomeKit entitlement for the Catalyst target. README states the observed behaviour; PRD/ADR 0011 need a one-line correction if Jorge confirms.
 - No GitHub remote: CI, label sync and component issues are verified locally only. Need the repo (org/name, visibility) to go green for real.
 

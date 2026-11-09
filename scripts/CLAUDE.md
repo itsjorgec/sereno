@@ -32,7 +32,7 @@ root `CLAUDE.md`.
 ## Invariants
 
 - `build-app.sh` unregisters its product from LaunchServices (`lsregister -u`) when the repo root is under
-  `/.claude/worktrees/`, because duplicate registrations of `com.jorgecastro.sereno` break the notification icon;
+  `/.claude/worktrees/`, because duplicate registrations of the bundle id break the notification icon;
   `--register` skips this (use it only on main).
 - `#!/usr/bin/env bash`, `set -euo pipefail`, executable bit set. Keep to what the macOS default bash runs.
 - A header comment states purpose and usage; `--help`/`-h` prints usage. Unknown flags exit 2 with usage on
