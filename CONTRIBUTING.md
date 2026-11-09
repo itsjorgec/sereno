@@ -1,22 +1,26 @@
 # Contributing to Sereno
 
 Sereno is in Phase 1: a native Swift codebase (Catalyst + SwiftUI), built as
-five local Swift packages plus an Xcode app project. See `docs/PRD.md` §5 and
+six local Swift packages (FlowEngine, FlowFormat, FlowStore, DeviceKit,
+FlowServices, FlowUI) plus an Xcode app project. See `docs/PRD.md` §5 and
 `docs/PLAN.md` for the architecture and current slice.
 
 ## Prerequisites
 
 - macOS 26 and Xcode 26 (the toolchain floor recorded in `docs/PLAN.md`
-  "Phase 1 — slice 1"; a newer Xcode 26.x is fine).
+  "Phase 1 — slice 1"; Xcode 26 or newer).
 - [Homebrew](https://brew.sh).
 - One "Apple Development" signing identity in Xcode (for the unsigned build
   used by CI and most local development, you don't need this at all —
   `scripts/build-app.sh --no-sign` skips signing entirely).
 
 Run `scripts/bootstrap.sh` once after cloning. It checks your Xcode version,
-installs `swiftlint`/`swiftformat`/`xcodegen` via Homebrew if missing, and
-copies `App/Local.xcconfig.example` to `App/Local.xcconfig` (gitignored —
-your own Team ID goes there, never committed).
+installs `swiftlint`/`swiftformat`/`xcodegen` via Homebrew if missing (asking
+first; `--yes` skips the prompts), and writes `App/Local.xcconfig` (gitignored —
+your own Team ID goes there, never committed) from the Team ID of your "Apple
+Development" certificate and a bundle identifier prefix it asks for. If you have
+no such certificate yet, the Team ID is written empty: fill it in by hand.
+`App/Local.xcconfig.example` documents the two keys and where to find the values.
 
 ## Building the packages
 
@@ -24,17 +28,21 @@ Each package under `Packages/` builds and tests independently with plain
 `swift build` / `swift test` — no Xcode project required:
 
 ```sh
-cd Packages/FlowEngine && swift test
-cd Packages/FlowFormat && swift test
-cd Packages/FlowStore  && swift test   # needs network on first resolve (GRDB)
-cd Packages/DeviceKit  && swift test
-cd Packages/FlowUI     && swift test
+(cd Packages/FlowEngine && swift test)
+(cd Packages/FlowFormat && swift test)
+(cd Packages/FlowStore && swift test)    # needs network on first resolve (GRDB)
+(cd Packages/DeviceKit && swift test)
+(cd Packages/FlowServices && swift test)
+(cd Packages/FlowUI && swift test)
 ```
 
 `FlowEngine` and `FlowFormat` are pure Swift with no UI and no HomeKit
 dependency (PRD §5.1) — if a change to either needs Xcode to build, that's a
-bug. CI (`.github/workflows/ci.yml`, job `packages`) runs the same five
-`swift build` + `swift test --parallel` commands in a matrix.
+bug. CI (`.github/workflows/ci.yml`, job `packages`) runs the same six
+`swift build` + `swift test --parallel` commands in a matrix. For FlowStore and FlowUI it also re-runs the
+date-sensitive suites under two time zones, e.g.
+`TZ=America/Chicago swift test --parallel --filter "UserTablesLocalDayTests|TableFilterMatcherTests"` and the same
+with `TZ=Pacific/Auckland` (the full suite list is `DATE_SUITES` in the workflow).
 
 ### Coverage
 
@@ -66,13 +74,18 @@ scripts/build-app.sh --no-sign             # unsigned Catalyst build, scheme Ser
 ```
 
 Drop `--no-sign` once `App/Local.xcconfig` has your Team ID, to run the app
-locally with your own signing identity.
+locally with your own signing identity, or use `--without-homekit` with a free
+Personal Team; HomeKit needs a paid team. The build output goes to
+`App/DerivedData`, which a build creates.
 
 ## Lint
 
 ```sh
 swiftformat .           # formats in place
+swiftformat --lint .    # what CI runs: fails on any file that would change
 swiftlint --strict      # must be clean; CI runs the same command
+shellcheck scripts/*.sh
+python3 scripts/lint-mockups.py
 ```
 
 Both read the root `.swiftformat` / `.swiftlint.yml`. Don't loosen line

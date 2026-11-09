@@ -23,7 +23,7 @@ derived_data="$repo_root/App/DerivedData"
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/build-app.sh [--no-sign] [--configuration Debug|Release] [--open] [--register]
+Usage: scripts/build-app.sh [--no-sign] [--without-homekit] [--configuration Debug|Release] [--open] [--register]
 
   --no-sign               Build without code signing. No Apple Developer account
                           and no App/Local.xcconfig needed. The result cannot be
