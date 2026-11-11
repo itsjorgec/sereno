@@ -9,7 +9,7 @@
 ## Context
 
 Jorge wants Sereno to grow into a general-purpose automation tool with HomeKit as one backend (2026-11-09). The
-first proof is a daily Flow that reads his Gmail inbox for a store's emails, filters them, and notifies. Every
+first proof is a daily Flow that checks a Gmail inbox for a store's emails, filters them, and notifies. Every
 action it needs exists (Schedule, HTTP Request, Condition, Store, Notify). What is missing is a credential that
 can talk to Gmail: Google's APIs take OAuth 2.0 access tokens that expire after an hour and must be refreshed
 with a refresh token. Today a credential is one static secret (`CredentialKind`: `api_key`, `bearer`, `basic`,

@@ -8,13 +8,13 @@
 
 ## Context
 
-PRD §16 item 8 replaces Jorge's Shortcuts → Lambda → Google Drive CSV pipeline with a Flow. The goal as stated on
-2026-10-31: capture the humidity of every humidity sensor in the home so a dashboard (ADR 0031) can show averages
-per room and for the whole home over chosen timeframes. No Drive export, on-change cadence is fine, no alerting,
-gaps while the Mac sleeps are accepted (the target is an always-on Mac). The built-in device log (ADR 0030)
-already records every humidity change for 30 days; Jorge wants humidity kept longer, in a user table with its own
-retention, and asked whether that is "a flow that runs every 30 mins for the specified sensors > put data to data
-table".
+PRD §16 item 8 replaces the owner's existing pipeline (a phone shortcut posting to a cloud function that appends a CSV
+in a cloud drive) with a Flow. The goal as stated on 2026-10-31: capture the humidity of every humidity sensor in the
+home so a dashboard (ADR 0031) can show averages per room and for the whole home over chosen timeframes. No Drive
+export, on-change cadence is fine, no alerting, gaps while the Mac sleeps are accepted (the target is an always-on Mac).
+The built-in device log (ADR 0030) already records every humidity change for 30 days; Jorge wants humidity kept longer,
+in a user table with its own retention, and asked whether that is "a flow that runs every 30 mins for the specified
+sensors > put data to data table".
 
 It is not, and this ADR says so. The eleven action types (ADR 0005) have no action that reads a device or queries
 a table: `device_event`, `schedule` and `webhook` start Runs; `device_action` writes; `store` writes a row built
