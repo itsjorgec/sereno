@@ -13,7 +13,8 @@ Each question has one owner file; other files link to it instead of restating it
 - `DESIGN.md` is the UI spec; it wins over the Phase 0 mockups in `mockups/`.
 - `PLAN.md` says what is built, in which slice, by whom, and what is still open.
 - `guides/` are step-by-step how-tos for a person using the app (`google-oauth.md`): what to do, in plain words.
-  The why stays in the ADR they cite and the look in `DESIGN.md`.
+  The why stays in the ADR they cite and the look in `DESIGN.md`. Screenshots live in `guides/images/<guide>/` and
+  follow that folder's README.
 - The root `CHANGELOG.md` says what shipped. `README.md` and `CONTRIBUTING.md` serve people, not agents.
 
 ## Map
