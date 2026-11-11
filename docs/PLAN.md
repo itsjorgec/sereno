@@ -1,5 +1,10 @@
 # Sereno — Build plan
 
+> This file is the maintainer's working log. It is kept with coding agents (Claude) that plan, build and review slices
+> under the rules in "Working rules". It is dated and long, and it is not a roadmap a reader is expected to follow. To
+> learn what the app is, read `README.md`; for why it is built this way, read `docs/PRD.md` and `docs/adr/`; the
+> "Start here" paragraph below gives the current state.
+
 > **Start here.** Phase 0 is complete; checkpoint (a) passed 2026-09-28 ("go"). Phase 1 slice 1 is merged and
 > checkpoint (b) passed 2026-09-30 ("go for slice 2"); slice 2 merged and checkpoint (c) passed the same
 > day ("go"). Slices 3 and 4 merged and checkpoint (d) passed 2026-09-30 (first real write verified). Slice 5
@@ -68,7 +73,7 @@ Deviation from PRD §4.1: `DESIGN.md` lives at `docs/DESIGN.md` (kickoff prompt)
   event-driven Data-tab refresh.
 - 2026-10-30: **device event log proposed.** Jorge proposed storing every HomeKit event by default. ADR 0030 and D-57 are drafted as Proposed. **Resolved 2026-10-30:** defaults on / 30 days / 512 MB (no per-device opt-out in v1), ADR 0030 Accepted; Jorge: run slice 8a now, before the dogfood.
 - 2026-10-29 (slice 7c): **marketing page deferred** — Jorge: not until the app feels ready to publish and has been tested with real use cases from his household; the dogfood slices gate it (slice 9 waits). **Agent guidance files**: `CLAUDE.md` at the root and in every package, the App and `scripts/`/`docs/`, so another person's agent can lazy-load how things work and how to extend them (7c.6). Hands-on items 1–6 of 7b passed; 7c pass pending.
-- 2026-10-02 (slice 7 close): hands-on pass passed; D-39–D-42 Accepted. **Still needed: the dogfood pipeline description** (sensor and how it reports, what the Lambda does, what lands in Drive and how often, retention/alerting, dedup/backfill) so slice 8 can be designed; GitHub remote stays deferred to the end of Phase 1.
+- 2026-10-02 (slice 7 close): hands-on pass passed; D-39–D-42 Accepted. **Still needed: the dogfood pipeline description** (sensor and how it reports, what the existing pipeline does, what lands in the cloud drive and how often, retention/alerting, dedup/backfill) so slice 8 can be designed; GitHub remote stays deferred to the end of Phase 1.
 - 2026-10-01 (slice 6 close): **go for slice 7**; **GitHub remote deferred to the end of Phase 1** ("not sure where I want it to live yet" — CI stays local until then; ask again before the marketing page); zoom tuning (wheel 0.0011, pinch damping 0.35) and edge ⌫/⌘Z accepted ("good enough for now"); slice-8 dogfood planning may begin now (needs the pipeline description).
 
 
@@ -998,13 +1003,13 @@ Open items (ADR 0034):
 
 **OAuth 2.0 credentials (2026-11-09, ADR 0035).**
 
-Jorge's first non-HomeKit Flow reads his Gmail inbox daily; it needs a credential whose token Google refreshes.
-ADR 0035 (Proposed) adds the credential kind `oauth2` (Authorization Code + PKCE, loopback redirect on the fixed
-port 8644, the user's own Google client, tokens in the Keychain under the credential's name, one refresh actor);
-D-116 to D-118 (Proposed) give the sheet, the table and the run wording; `docs/guides/google-oauth.md` is the
-owner's end-to-end check. No new action, no HTTP Request config change, nothing in FlowEngine or FlowFormat. Order:
-OA.1 merges before OA.2 (FlowServices compiles against the new FlowStore API), OA.2 before OA.3; OA.4 after the
-owner accepts the ADR and the PRD sentences in the OA.0 report; OA.5 is the owner's own sign-in on main.
+The owner's first non-HomeKit Flow checks an email inbox daily; it needs a credential whose token the provider
+refreshes. ADR 0035 (Proposed) adds the credential kind `oauth2` (Authorization Code + PKCE, loopback redirect on the
+fixed port 8644, the user's own Google client, tokens in the Keychain under the credential's name, one refresh actor);
+D-116 to D-118 (Proposed) give the sheet, the table and the run wording; `docs/guides/google-oauth.md` is the owner's
+end-to-end check. No new action, no HTTP Request config change, nothing in FlowEngine or FlowFormat. Order: OA.1 merges
+before OA.2 (FlowServices compiles against the new FlowStore API), OA.2 before OA.3; OA.4 after the owner accepts the
+ADR and the PRD sentences in the OA.0 report; OA.5 is the owner's own sign-in on main.
 
 | id | task | files (exclusive) | owner model | status |
 |---|---|---|---|---|

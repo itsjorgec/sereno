@@ -7,7 +7,7 @@
 
 ## Context
 
-Goal 3 is to "persist sensor data locally without external services," replacing the author's current Shortcuts → Lambda → Google Drive CSV pipeline. §9 defines the engine tables, migrations, and user-data ("Store" action) tables the datastore must support; §9.4 places the database at `~/Library/Application Support/Sereno/app.sqlite` in WAL mode, backed up via an "Export everything" folder copy.
+Goal 3 is to "persist sensor data locally without external services," replacing the author's existing cloud pipeline (a phone shortcut posting to a cloud function that appends a CSV in a cloud drive). §9 defines the engine tables, migrations, and user-data ("Store" action) tables the datastore must support; §9.4 places the database at `~/Library/Application Support/Sereno/app.sqlite` in WAL mode, backed up via an "Export everything" folder copy.
 
 ## Decision
 
@@ -17,7 +17,7 @@ SQLite, embedded and file-based, is the only datastore for MVP — used for both
 
 ### Positive
 - Zero-install: nothing to stand up or operate, satisfying the stated rationale directly.
-- Satisfies goal 3: sensor data persists locally, replacing the external Lambda/Drive pipeline.
+- Satisfies goal 3: sensor data persists locally, replacing the author's existing cloud pipeline.
 - Simple backup story — "Export everything" copies the whole store to a folder (§9.4).
 - Enables the Store action's user tables with generated/indexed columns for scalar fields (§9.3).
 
