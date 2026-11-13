@@ -66,13 +66,17 @@ struct DashboardSectionContent: View {
                     panel: panel,
                     columns: document.columns,
                     autocomplete: model.autocomplete,
-                    preview: model.panelQuery,
+                    preview: model.previewQuery,
                     onSave: { model.savePanel($0, for: request) },
                     onCancel: { model.panelEditor = nil }
                 )
                 .task { await model.reloadSchema() }
             }
         }
+        .sheet(isPresented: $model.isEditingCustomRange) {
+            CustomRangeSheet(model: model)
+        }
+        .blocksNavigation(while: model.isEditingCustomRange)
         .task(id: slug) { await model.activate(slug: slug) }
         .onChange(of: model.document.map(ObjectIdentifier.init), initial: true) {
             model.document?.attach(undoManager: undoManager)
@@ -117,7 +121,7 @@ struct DashboardSectionContent: View {
                 if model.canAddHumidityPanels {
                     Button("Add humidity panels") { model.addHumidityPanels() }
                         .buttonStyle(SecondaryButtonStyle())
-                        .help("Average, by room and hourly humidity over the last 7 days")
+                        .help("Average humidity, by room and over time, for the dashboard's time range")
                 }
             }
         }

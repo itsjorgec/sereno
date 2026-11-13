@@ -968,7 +968,7 @@ The full, dated decision log with owners is `docs/DECISIONS.md`; this table list
 | §11.9 "Click → detail with current characteristic values, a manual control panel …" | the detail is a full page in place of the table ("Devices › name", "N of M", previous / next), not a pane; the table keeps its state | D-85; the owner chose a page over a docked pane 2026-11-05 |
 | §11.2 subtitle example "Living Room Motion · changed" | a device node reads "Dining Lights · Brightness → 40%": device, capability, formatted value; truncation is by measured width, in the middle of the device name only (minimum 3 characters), the full line is the tooltip, "Choose a device" / "Missing device" are in `warning` | D-93 |
 
-## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73)
+## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73, D-119)
 
 A dashboard is a grid of panels; each panel is one read-only SQL query drawn as a stat, table, bar or line chart.
 Wave 1 ships multiple dashboards (D-72, task 8.16 brought forward), starting with "Home" (`Dashboard.homeSlug`),
@@ -999,12 +999,13 @@ until the user edits it. A malformed or taken slug shows inline under the field,
 
 **Open dashboard**: the breadcrumb `Dashboards › <name>`, whose first crumb is a button back to the list, the
 toolbar, and the grid. Toolbar, left to right: "Edit layout" (a toggle, ⌘⌥E, filled while on), Refresh (⌘⌥R,
-`arrow.clockwise`), then the primary "Add panel" (⌘⌥N, D-73) at the trailing end. Tooltips read their shortcut from
+`arrow.clockwise`), the time range picker (§14.10, D-119), then the primary "Add panel" (⌘⌥N, D-73) at the trailing
+end. Tooltips read their shortcut from
 `MenuCommand` so they cannot drift. Opening another dashboard saves the current one, stops its panels and drops
 its undo history; undo is per open dashboard.
 
 Empty state: "Add panel" and, when a `user_humidity` table or humidity events exist, "Add humidity panels", which
-adds the three ADR 0032 §4 panels (stat, bar, line) as one undo entry.
+adds the three ADR 0032 §4 panels (stat, bar, line) as one undo entry; they follow the time range (§14.10).
 
 ### 14.2 Grid (D-64)
 
@@ -1039,7 +1040,9 @@ See the dashboard table in §7. Arrows move the selected panel by one cell and �
 Card: `surfaceRaised` fill, `r.panel` corners, `border` hairline. Header: title in `fs.md` medium ("Untitled panel" in
 `textSecondary` when blank), the drag grip in Edit layout, and a "…" menu (Edit…, Duplicate, Delete…). Body: the
 visualization. Footer: `fs.sm` `textSecondary`, "Updated 12 s ago · 240 rows", the age ticking in place
-(`PanelAgeSchedule`); when the result hit the 1000-row cap a `warning` chip reads "Truncated at 1,000 rows".
+(`PanelAgeSchedule`); when the result hit the 1000-row cap a `warning` chip reads "Truncated at 1,000 rows"; when
+the panel's statement names neither `:from` nor `:to`, a `textTertiary` "No time range" marker sits before it
+(§14.10, D-119).
 
 | State | Body shows |
 |---|---|
@@ -1063,8 +1066,11 @@ scrolls only on overflow. Rows use `LabeledRow` (D-47, D-60):
 1. **Title** and 2. **Visualization** share one row: the text field takes the remaining width, the segmented
    control (stat · table · bar · line) its natural width. Blank title is allowed.
 3. **SQL**: `SQLEditor`, ten rows tall, with the Data tab autocomplete (§10); ⌘↩ runs the query into the preview.
+   Under it, the **Time range** row (D-119, §14.10): a Column field and "Use dashboard time range", then a help
+   line.
 4. **Preview**: the chosen visualization over the last result, with the same states as the card (§14.5); at least
-   eight rows tall, growing to fill the sheet.
+   eight rows tall, growing to fill the sheet. It runs with the dashboard's time range and shows the "No time range"
+   marker beside the row count when the statement does not use it.
 5. **Refresh**: popup, Manual · 5 s · 30 s · 1 min · 5 min · 15 min · 1 h (`Panel.refreshPresets`; default
    60 s, minimum 5 s).
 6. **Options** per visualization, defaulted from the result's column types:
@@ -1096,13 +1102,69 @@ refused with the Data tab's messages.
 
 ### 14.9 Out of scope for wave 1, and wave 2
 
-Not in wave 1: a time-range picker, thresholds and colours on stat values, units beyond a text suffix, a gauge,
-series by column with a legend, multiple dashboards, dashboard import and export from the menu, and "New Flow from
-sample…". Wave 2 adds, in this order: time range (D-70: Last 1 h · 6 h · 24 h · 7 d · 30 d · Custom…, per
-dashboard, bound as `:from` and `:to`; panels that ignore it show a `textTertiary` "no time range" footer marker),
-stat thresholds and gauge, series by column with legend and hover values, multiple dashboards (list popup, New,
-Rename, Duplicate, Delete), import and export of `sereno.dashboard`, refresh on Store writes, and sample Flows
-from the Flows empty state and ⌘K (D-69).
+Not in wave 1: thresholds and colours on stat values, units beyond a text suffix, a gauge, series by column with a
+legend, dashboard import and export from the menu, and "New Flow from sample…". Wave 2 adds, in this order: time
+range (built, §14.10, D-119, which supersedes D-70's list), stat thresholds and gauge, series by column with legend and
+hover values, import and export of `sereno.dashboard`, refresh on Store writes, and sample Flows from the Flows empty
+state and ⌘K (D-69). Multiple dashboards arrived in wave 1 (D-72).
+
+### 14.10 Time range (D-119)
+
+**Picker.** A popup button in the toolbar, left of "Add panel", showing the current choice. Rows, in order: Last 15
+min · Last 30 min · Last 1 h · Last 24 h · Last 7 d · Last 30 d · Last 60 d · Last 90 d, then Custom…, which opens a
+sheet (`sheet.w`) with From and To date-and-time pickers and Cancel / Apply; Apply is off unless From is before To. A
+custom range in use is its own checked row showing both ends. A dashboard without a stored range shows Last 24 h.
+
+**Storage.** Per dashboard, in `time_range` of the `sereno.dashboard` document and the `dashboards.definition` column:
+`{"preset": "15m" | "30m" | "1h" | "24h" | "7d" | "30d" | "60d" | "90d"}` or `{"from": "<StoreTimestamp>", "to":
+"<StoreTimestamp>"}`. `DashboardTimeRange` (FlowFormat) is the one reading of it; `DashboardValidator` rejects any
+other shape (`invalidTimeRange`); the app reads an unreadable one as the default. Picking saves at once: it is state,
+not a layout edit, so it needs no Edit layout and adds no undo entry (undo never restores an older range).
+
+**Binding.** Each run binds `:from` and `:to` as `StoreTimestamp` text and `:bucket_seconds` as an integer, each only
+when the prepared statement names it (`sqlite3_bind_parameter_index`); any other parameter, `?` included, fails the
+panel with "Unknown parameter :x; a panel query can use :from, :to and :bucket_seconds." Values are bound, never
+spliced. A preset is computed at each run from the clock (`to` = now, `from` = now less the span), so "Last 24 h"
+moves with every refresh; Custom is fixed. Changing the range re-runs every panel. `:bucket_seconds` comes from the
+span: ≤ 1 h → 60, ≤ 24 h → 300, ≤ 7 d → 1800, ≤ 30 d → 7200, ≤ 90 d → 21600, longer → 86400 (`TimeBucket`), so
+every preset draws at most 500 points per series (15, 30, 60, 288, 336, 360, 240 and 360 from Last 15 min to Last
+90 d).
+
+**Nothing is added to a query.** A panel follows the picker only when its SQL names `:from` or `:to`. One that names
+neither shows the `textTertiary` "No time range" marker in its footer (card) and beside the row count (editor
+preview); nothing shows when it does. The marker is decided from the last successful run, so a panel that has not
+run or failed shows none.
+
+**Editor helper.** Under the SQL field, the **Time range** row: a Column field (free text, monospaced; its menu lists
+the last preview's columns, date-time columns and names ending in `_at` first; blank stands for the first of those,
+else `created_at`, the time column every user table has) and "Use dashboard time range", which inserts `<column> BETWEEN :from AND :to` at the SQL caret
+(at the end when the field has had no caret; a space is added where it would touch a neighbour; a name that is not
+a plain identifier is double-quoted). The button is off once the SQL contains `:from`. Help line: "`:from` and `:to`
+follow the picker; `:bucket_seconds` groups line charts (see DESIGN §14)."
+
+**SQL idioms** (verified against SQLite in `DashboardQueryParameterTests`; `StoreTimestamp` text such as
+`2026-09-30T18:04:05.250Z` parses in `strftime` and `unixepoch`, and sorts as text, so `BETWEEN` on the column needs
+no conversion):
+
+```sql
+-- The window: the device log's column is observed_at; a user table's own time is created_at.
+SELECT round(avg(json_extract(value, '$')), 1) FROM builtin_device_events
+WHERE capability = 'humidity' AND observed_at BETWEEN :from AND :to;
+
+-- A line chart grouped in SQL: one point per :bucket_seconds, labelled with the bucket's start.
+SELECT strftime('%Y-%m-%dT%H:%M:%SZ', (unixepoch(observed_at) / :bucket_seconds) * :bucket_seconds, 'unixepoch')
+         AS bucket,
+       room, round(avg(json_extract(value, '$')), 1) AS humidity
+FROM builtin_device_events
+WHERE capability = 'humidity' AND kind = 'state' AND observed_at BETWEEN :from AND :to
+GROUP BY (strftime('%s', observed_at) / :bucket_seconds), room
+ORDER BY bucket;
+```
+
+`strftime('%s', …)` returns text; dividing it by the integer `:bucket_seconds` is integer division, so
+`GROUP BY (strftime('%s', observed_at) / :bucket_seconds)` works as written, as does `unixepoch(…) / :bucket_seconds`.
+The "Add humidity panels" samples (§14.1) are written this way: all three use `observed_at BETWEEN :from AND :to`,
+and the line ("Humidity by room over time", x = `bucket`) groups by `:bucket_seconds`.
 
 ## Appendix A. Review script for checkpoint (a)
 

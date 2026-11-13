@@ -1,6 +1,7 @@
 // PanelCardView — one dashboard panel (D-65): `surfaceRaised` card with a `border` hairline, a header with the
 // title, the grid's drag grip in edit mode and the panel menu; the visualization or its state in the body; the
-// "Updated … ago · N rows" footer with a `warning` chip when the result was truncated. The grid (task 8.6) mounts
+// "Updated … ago · N rows" footer with a `warning` chip when the result was truncated and the `textTertiary` "No
+// time range" marker when the query names neither `:from` nor `:to` (D-119). The grid (task 8.6) mounts
 // one per cell and owns layout, selection and the actions behind the menu.
 
 import FlowEngine
@@ -45,7 +46,10 @@ public struct PanelCardView: View {
             PanelBody(state: state, sql: panel.sql)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if case let .loaded(data, updatedAt, isTruncated) = state {
-                PanelFooter(updatedAt: updatedAt, rowCount: data.rowCount, isTruncated: isTruncated)
+                PanelFooter(
+                    updatedAt: updatedAt, rowCount: data.rowCount, isTruncated: isTruncated,
+                    showsNoTimeRange: TimeRangeMarker.shows(for: runner.result(for: panel.id))
+                )
             }
         }
         .padding(DesignTokens.Spacing.sp3)
@@ -179,6 +183,7 @@ struct PanelFooter: View {
     let updatedAt: Date
     let rowCount: Int
     let isTruncated: Bool
+    var showsNoTimeRange = false
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
@@ -190,10 +195,25 @@ struct PanelFooter: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if showsNoTimeRange {
+                TimeRangeMarkerText()
+            }
             if isTruncated {
                 Chip(PanelText.truncated(rowCount), systemImage: "exclamationmark.triangle", style: .warning)
             }
         }
+    }
+}
+
+/// "No time range" (`fs.sm`, `textTertiary`, D-119): the panel's SQL names neither `:from` nor `:to`, so the picker
+/// does not change it.
+struct TimeRangeMarkerText: View {
+    var body: some View {
+        Text(TimeRangeMarker.text)
+            .font(DesignTokens.Typography.subtitle)
+            .foregroundStyle(DesignTokens.Colors.textTertiary)
+            .lineLimit(1)
+            .help("This panel's SQL does not use :from or :to, so the time range does not change it.")
     }
 }
 

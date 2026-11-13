@@ -117,3 +117,92 @@ public extension DashboardDocument {
         }
     }
 }
+
+/// A dashboard's `time_range` (D-119, ADR 0031 §3 wave 2): `{"preset": "15m" | "30m" | "1h" | "24h" | "7d" | "30d" |
+/// "60d" | "90d"}` or `{"from": "<StoreTimestamp>", "to": "<StoreTimestamp>"}` for Custom. Absent means
+/// ``defaultRange`` (Last 24 h). `Dashboard.timeRange` stays an opaque `JSONValue` in FlowEngine; this is the one
+/// reading of it, shared by the validator and the app.
+public enum DashboardTimeRange: Sendable, Hashable {
+    /// The picker's presets, in menu order.
+    public enum Preset: String, Sendable, Hashable, CaseIterable {
+        case last15Minutes = "15m"
+        case last30Minutes = "30m"
+        case lastHour = "1h"
+        case last24Hours = "24h"
+        case last7Days = "7d"
+        case last30Days = "30d"
+        case last60Days = "60d"
+        case last90Days = "90d"
+
+        /// The span the preset reaches back from now.
+        public var seconds: TimeInterval {
+            switch self {
+            case .last15Minutes: 15 * 60
+            case .last30Minutes: 30 * 60
+            case .lastHour: 3600
+            case .last24Hours: 86400
+            case .last7Days: 7 * 86400
+            case .last30Days: 30 * 86400
+            case .last60Days: 60 * 86400
+            case .last90Days: 90 * 86400
+            }
+        }
+    }
+
+    /// Moves with the clock: `to` is now, `from` is now less the span.
+    case preset(Preset)
+    /// Fixed instants, `from` before `to`, kept to the millisecond as `StoreTimestamp` stores them.
+    case custom(from: Date, to: Date)
+
+    /// What a dashboard without a stored range shows: Last 24 h.
+    public static let defaultRange = DashboardTimeRange.preset(.last24Hours)
+
+    private static let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true, timeZone: .gmt)
+    private static let whole = Date.ISO8601FormatStyle(timeZone: .gmt)
+
+    /// A custom range with both ends rounded to the millisecond; `nil` unless `from` is before `to`.
+    public static func custom(between from: Date, and to: Date) -> DashboardTimeRange? {
+        let (start, end) = (milliseconds(from), milliseconds(to))
+        return start < end ? .custom(from: start, to: end) : nil
+    }
+
+    /// Reads a stored `time_range`; `nil` for any other shape (extra keys, an unknown preset, an unparsable or
+    /// reversed custom range).
+    public init?(json: JSONValue) {
+        guard case let .object(object) = json else { return nil }
+        if object.count == 1, case let .string(raw)? = object["preset"], let preset = Preset(rawValue: raw) {
+            self = .preset(preset)
+            return
+        }
+        guard object.count == 2, case let .string(fromText)? = object["from"], case let .string(toText)? = object["to"],
+              let from = Self.date(fromText), let to = Self.date(toText),
+              let range = Self.custom(between: from, and: to) else { return nil }
+        self = range
+    }
+
+    /// The range a dashboard shows: the stored one, or ``defaultRange`` when absent or unreadable.
+    public static func resolved(_ json: JSONValue?) -> DashboardTimeRange {
+        json.flatMap(DashboardTimeRange.init(json:)) ?? defaultRange
+    }
+
+    /// The stored form.
+    public var json: JSONValue {
+        switch self {
+        case let .preset(preset):
+            .object(["preset": .string(preset.rawValue)])
+        case let .custom(from, to):
+            .object(["from": .string(from.formatted(Self.fractional)), "to": .string(to.formatted(Self.fractional))])
+        }
+    }
+
+    /// An ISO-8601 instant with a zone, with or without fractional seconds (`StoreTimestamp` writes milliseconds
+    /// and `Z`).
+    static func date(_ text: String) -> Date? {
+        guard let parsed = (try? fractional.parse(text)) ?? (try? whole.parse(text)) else { return nil }
+        return milliseconds(parsed)
+    }
+
+    private static func milliseconds(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: (date.timeIntervalSince1970 * 1000).rounded() / 1000)
+    }
+}

@@ -248,6 +248,18 @@ public final class DashboardDocument {
         isEditingLayout.toggle()
     }
 
+    // MARK: Time range
+
+    /// The toolbar picker (D-119): stores `range` (the `time_range` JSON) and saves at once. It is state, not a
+    /// layout edit: no undo entry, and Edit layout need not be on.
+    public func setTimeRange(_ range: JSONValue?) {
+        guard range != dashboard.timeRange else { return }
+        dashboard.timeRange = range
+        saveState = .dirty
+        autosaveTask?.cancel()
+        autosaveTask = Task { [weak self] in await self?.save() }
+    }
+
     // MARK: Undo
 
     public func undo() {
@@ -278,8 +290,11 @@ public final class DashboardDocument {
         registerWithUndoManager { $0.performUndo() }
     }
 
+    /// Undo and redo restore panels and layout, never the time range: the picker is state, not an edit (D-119).
     private func restore(_ snapshot: Dashboard) {
         let previous = dashboard.panels
+        var snapshot = snapshot
+        snapshot.timeRange = dashboard.timeRange
         dashboard = snapshot
         undoStack.breakCoalescing()
         didChange(from: previous)

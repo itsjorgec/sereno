@@ -28,7 +28,7 @@ All under `Sources/FlowUI/`.
 | `Template/` | `{{ }}` editor, pills, autocomplete | `TemplateEditor`, `AutocompleteModel`, `PillSegmenter` |
 | `Palette/` | Command palette, menu model, keymap | `MenuCommand`, `ShellMenuBindings`, `KeyboardMap` |
 | `Runs/` | Runs drawer | `RunsDrawerView`, `RunsModel`, `RunStepsPane` |
-| `Dashboards/` | Dashboards section (D-63 (superseded by D-72), D-64–D-68, D-72, D-73, ADR 0031): shell, `Grid/`, `Panels/` (the only `import Charts`), `Editor/` | `DashboardModel` (owns `PanelRunner`, `activate`/`deactivate`), `DashboardListModel`, `DashboardListView`, `NewDashboardSheet`, `DashboardDocument`, `DashboardGridView`, `PanelCardView`, `PanelEditorSheet` |
+| `Dashboards/` | Dashboards section (D-63 (superseded by D-72), D-64–D-68, D-72, D-73, D-119, ADR 0031): shell, `Grid/`, `Panels/` (the only `import Charts`), `Editor/`; the time range (D-119): `TimeRange.swift` (pure: titles, `interval(now:)`, `parameters(now:)`, `TimeBucket`, `TimeRangeMarker`), `TimeRangePicker`, `CustomRangeSheet`, `Editor/TimeRangeHelper.swift` (`TimeRangeInsert`, the editor's Time range row) | `DashboardModel` (owns `PanelRunner`, `activate`/`deactivate`, `setTimeRange`), `DashboardListModel`, `DashboardListView`, `NewDashboardSheet`, `DashboardDocument`, `DashboardGridView`, `PanelCardView`, `PanelEditorSheet` |
 | `Devices/`, `Data/`, `Credentials/` | Section views and models | `DevicesModel`, `DataModel`, `CredentialsModel`; `Data/BuiltInTable.swift` + `DataModel.isBuiltIn` are the one switch for the read-only Built-in group (D-57) |
 | `Devices/` in detail | The readings table (`DevicesTable`, `DeviceReadings`, `DeviceTableListing`); the device page that replaces the table when a device opens (`DevicePageView`, `DevicePage` = sections, Used in Flows, previous/next order and the row menu as pure code, `DevicePageSide`; routing in `DevicesModel+Page`, device-log reads in `DevicesModel+Log`); `DeviceLogExclusionSheet`; `LatestWinsWriter` (live sliders, D-96) | `DevicesModel`, `DevicePageLayout`, `DeviceUsage`, `LatestWinsWriter` |
 | `Data/` opened from elsewhere | `DataModel+Open`: `DataOpenRequest` (carried by `AppModel.pendingDataOpen`) opens a table with `DataFilterPreset`s set and chips in product words; the filters are ordinary removable `RowFilter`s ("View history in Data" uses the hidden `device_id` column) | `DataOpenRequest`, `DataFilterPreset` |
@@ -188,6 +188,12 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   device count (`status.deviceCount`), as `InspectorView.reloadKey` does; otherwise a restored Flow shows every
   device as a raw id "not in this Home" (7c.7).
 - Undo is snapshot-based and coalesces typing within 500 ms; do not add per-edit inverse commands.
+- Dashboard time range (D-119): `PanelRunner.Query` takes `(Panel, PanelQueryParameters)`; the runner computes the
+  parameters from its `now` at each run, so a preset moves. Live panels query `UserTables.query(sql:parameters:
+  deadline:)` through `PanelRunner.runPanel`, the one panel query path (`AppRuntime.runPanelQuery` was removed). Build query
+  closures in a `nonisolated static` function: one formed in a main-actor context asserts when the runner calls it
+  off the main actor (as `emptyQuery` notes). The range is document state, not an edit: `DashboardDocument.
+  setTimeRange` saves at once with no undo entry and `restore` keeps the current range over an undo snapshot's.
 - Dashboards: the `PanelRunner` follows the document through `DashboardDocument.onPanelsChange` (commits, undo and
   redo), not through view `.onChange`, so undo re-runs restored panels and tests need no view. It runs only between
   `DashboardModel.activate()` and `deactivate()` (the section's appear/disappear). Grid cells sit in an `Equatable`

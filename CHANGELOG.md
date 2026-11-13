@@ -8,6 +8,23 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-12 (dashboard time range, D-119)
+
+- Each dashboard has a time range picker in its toolbar, next to "Add panel": Last 15 min, 30 min, 1 h, 24 h, 7 d,
+  30 d, 60 d or 90 d, or Custom… with a start and end date and time. The choice is saved with the dashboard right
+  away (it is not an undoable edit and Edit layout need not be on); a new dashboard starts on Last 24 h, and every
+  panel re-runs when the range changes.
+- A panel follows the range only when its SQL says so, with `:from` and `:to` (for example
+  `observed_at BETWEEN :from AND :to`); `:bucket_seconds` gives a bucket size that suits the span for grouping line
+  charts. Nothing is added to a query behind your back: a panel that does not use the range says "No time range" in
+  its footer and in the editor preview. A panel query that uses any other `:name` or a `?` fails with a clear message.
+- The panel editor has a Time range row under the SQL: pick or type the time column and "Use dashboard time range"
+  inserts the `BETWEEN :from AND :to` clause where the cursor is.
+- "Add humidity panels" now adds panels that follow the time range ("Average humidity", "Humidity by room",
+  "Humidity by room over time") instead of a fixed last 7 days.
+- `sereno.dashboard` files carry `time_range` as `{"preset": "24h"}` or `{"from": …, "to": …}`; the import check
+  refuses any other shape.
+
 ### Changed — 2026-11-09 (Set to uses the device's range, D-115)
 
 - In the Flow editor, a Device Action's "Set to" slider uses the device's own range and step, as the device page

@@ -32,7 +32,7 @@ struct DashboardIntegrationTests {
         DashboardModel(
             store: RuntimeDashboardStore(runtime: runtime),
             hasHumidityEvents: { true },
-            panelQuery: { try await runtime.runPanelQuery($0) },
+            panelQuery: { try await PanelRunner.runPanel($0, $1, runtime: runtime) },
             runner: PanelRunner(runtime: runtime),
             autosaveDelay: nil
         )
@@ -65,7 +65,7 @@ struct DashboardIntegrationTests {
         model.requestEdit(statID)
         let request = try #require(model.panelEditor)
         let draft = try PanelEditorModel(
-            panel: #require(model.editorPanel(for: request)), columns: document.columns, preview: model.panelQuery
+            panel: #require(model.editorPanel(for: request)), columns: document.columns, preview: model.previewQuery
         )
         draft.sql = "SELECT 42 AS humidity"
         await draft.runPreview()
@@ -84,7 +84,7 @@ struct DashboardIntegrationTests {
         #expect(document.dashboard.panels.count == 4)
         let copy = try #require(document.selectedPanel)
         #expect(copy.id != statID)
-        #expect(copy.title == "Average humidity, last 7 days copy")
+        #expect(copy.title == "Average humidity copy")
         #expect(copy.sql == "SELECT 42 AS humidity")
         #expect(copy.frame.width == panels[0].frame.width && copy.frame.height == panels[0].frame.height)
         #expect(GridLayout.isValid(document.dashboard.panels, columns: document.columns))

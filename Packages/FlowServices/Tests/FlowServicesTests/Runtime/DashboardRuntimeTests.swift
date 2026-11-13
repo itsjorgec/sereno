@@ -9,16 +9,10 @@ import Testing
 
 @Suite("AppRuntime dashboards")
 struct DashboardRuntimeTests {
-    private static let panelFrame = GridFrame(x: 0, y: 0, width: 6, height: 4)
-
     private func started() async throws -> RuntimeHarness {
         let harness = try RuntimeHarness()
         try await harness.start()
         return harness
-    }
-
-    private func panel(_ sql: String) -> Panel {
-        Panel(title: "Panel", frame: Self.panelFrame, visualization: .table, sql: sql)
     }
 
     @Test("ensureHomeDashboard creates Home once and returns the same dashboard afterwards")
@@ -124,60 +118,6 @@ struct DashboardRuntimeTests {
         await #expect(throws: AppRuntimeError.notRunning) { try await runtime.ensureHomeDashboard() }
         await #expect(throws: AppRuntimeError.notRunning) { try await runtime.saveDashboard(.makeHome()) }
         await #expect(throws: AppRuntimeError.notRunning) { try await runtime.deleteDashboard(slug: "home") }
-        await #expect(throws: AppRuntimeError.notRunning) { try await runtime.runPanelQuery(panel("SELECT 1")) }
-    }
-
-    @Test("runPanelQuery returns rows and tablesRead for a user table")
-    func panelQueryRows() async throws {
-        let harness = try await started()
-        let runtime = harness.runtime
-        let tables = try #require(await runtime.userTables)
-        try await tables.createTable("humidity", columns: [DeclaredColumn(name: "room", type: .text)])
-        try await tables.insert(["room": "Bath", "value": 61], into: "humidity")
-        let result = try await runtime.runPanelQuery(panel("SELECT room FROM user_humidity"))
-        #expect(result.rows == [["Bath"]])
-        #expect(result.tablesRead == ["user_humidity"])
-        await runtime.stop()
-    }
-
-    @Test("runPanelQuery refuses writes and the dashboards table")
-    func panelQueryRefuses() async throws {
-        let harness = try await started()
-        let runtime = harness.runtime
-        try await runtime.ensureHomeDashboard()
-        do {
-            _ = try await runtime.runPanelQuery(panel("UPDATE dashboards SET name = 'x'"))
-            Issue.record("expected UPDATE to be refused")
-        } catch let error as QueryError {
-            #expect(error.kind == .notReadOnly)
-        }
-        do {
-            _ = try await runtime.runPanelQuery(panel("SELECT definition FROM dashboards"))
-            Issue.record("expected the dashboards table to be refused")
-        } catch let error as QueryError {
-            #expect(error.kind == .forbiddenTable("dashboards"))
-        }
-        #expect(try await runtime.loadDashboard(slug: Dashboard.homeSlug)?.name == Dashboard.homeName)
-        await runtime.stop()
-    }
-
-    @Test("runPanelQuery times out a slow recursive CTE under a short deadline")
-    func panelQueryDeadline() async throws {
-        let harness = try await started()
-        let runtime = harness.runtime
-        let slow = panel("""
-        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000000000)
-        SELECT COUNT(*) FROM n
-        """)
-        do {
-            _ = try await runtime.runPanelQuery(slow, deadline: .milliseconds(50))
-            Issue.record("expected the deadline to interrupt the query")
-        } catch let error as QueryError {
-            #expect(error.kind == .timedOut(.milliseconds(50)))
-        }
-        #expect(try await runtime.runPanelQuery(panel("SELECT 1")).rows == [[1]])
-        #expect(Dashboard.panelDeadline == .seconds(2))
-        await runtime.stop()
     }
 
     @Test("pruneAll deletes user-table rows past their retention and reports them per table")

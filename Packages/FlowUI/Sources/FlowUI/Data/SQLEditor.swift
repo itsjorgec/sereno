@@ -13,6 +13,8 @@ import SwiftUI
         let autocomplete: SQLAutocompleteModel
         var onRun: () -> Void
         var onEditingChanged: (Bool) -> Void
+        /// The caret's UTF-16 offset after every selection change (the panel editor's time-range insert, D-119).
+        var onCaretChange: (Int) -> Void = { _ in }
 
         func makeUIView(context _: Context) -> SQLTextView {
             let view = SQLTextView(autocomplete: autocomplete)
@@ -27,6 +29,7 @@ import SwiftUI
             view.onTextChange = { text = $0 }
             view.onRun = onRun
             view.onEditingChanged = onEditingChanged
+            view.onCaretChange = onCaretChange
         }
     }
 
@@ -35,6 +38,7 @@ import SwiftUI
         var onTextChange: (String) -> Void = { _ in }
         var onRun: () -> Void = {}
         var onEditingChanged: (Bool) -> Void = { _ in }
+        var onCaretChange: (Int) -> Void = { _ in }
         private var popover: UIHostingController<SQLAutocompletePopover>?
         private var lastCaret = 0
 
@@ -72,6 +76,7 @@ import SwiftUI
         func textViewDidChange(_: UITextView) {
             onTextChange(text)
             lastCaret = caret
+            onCaretChange(lastCaret)
             autocomplete.update(text: text, caret: lastCaret)
             refreshPopover()
             // The text binding re-renders the SwiftUI parent after this returns; re-check the anchor once it has.
@@ -79,6 +84,7 @@ import SwiftUI
         }
 
         func textViewDidChangeSelection(_: UITextView) {
+            onCaretChange(caret)
             guard autocomplete.isOpen, caret != lastCaret else { return }
             autocomplete.close()
             refreshPopover()
@@ -306,6 +312,8 @@ import SwiftUI
         let autocomplete: SQLAutocompleteModel
         var onRun: () -> Void
         var onEditingChanged: (Bool) -> Void
+        /// Not reported by `TextEditor`; the insert falls back to the end of the text.
+        var onCaretChange: (Int) -> Void = { _ in }
         @FocusState private var focused: Bool
 
         var body: some View {

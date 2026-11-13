@@ -19,7 +19,7 @@ public struct PanelEditorSheet: View {
     ///   - panel: the draft start (a new panel, or a copy of the one being edited).
     ///   - columns: the dashboard's grid columns, for the Save gate.
     ///   - autocomplete: the Data tab's schema-aware completion model.
-    ///   - preview: runs a panel's query; the shell passes `runtime.runPanelQuery`.
+    ///   - preview: runs a panel's query; the shell passes `DashboardModel.previewQuery`.
     ///   - onSave: receives the edited panel.
     ///   - onCancel: dismisses without saving.
     public init(
@@ -83,7 +83,8 @@ public struct PanelEditorSheet: View {
                     text: Binding(get: { model.sql }, set: { model.sql = $0 }),
                     autocomplete: autocomplete,
                     onRun: { Task { await model.runPreview() } },
-                    onEditingChanged: { model.isEditingSQL = $0 }
+                    onEditingChanged: { model.isEditingSQL = $0 },
+                    onCaretChange: { model.sqlCaret = $0 }
                 )
                 .frame(height: DesignTokens.Metrics.rowHeight * CGFloat(DesignTokens.Metrics.dashboardSQLEditorRows))
                 .background(
@@ -109,6 +110,7 @@ public struct PanelEditorSheet: View {
                 }
             }
         }
+        TimeRangeHelperRow(model: model)
         StackedRow("Preview") { PanelPreviewPane(state: model.previewState) }
             .frame(maxHeight: .infinity, alignment: .top)
         LabeledRow("Refresh") {

@@ -580,7 +580,7 @@ Also landed 2026-11-04 (no table row):
 
 | id | task | files (exclusive) | owner model | status |
 |---|---|---|---|---|
-| 8.13 | Time range: presets + custom, `:from`/`:to`/`:bucket_seconds` by name, picker (D-70) | list L | Opus | ⏸ |
+| 8.13 | Time range: presets + custom, `:from`/`:to`/`:bucket_seconds` by name, picker (D-70) | list L | Opus | ☑ 2026-11-12 (D-119, owner's decisions): eight presets + Custom… per dashboard, saved at once; `:from`/`:to`/`:bucket_seconds` bound by name in FlowStore; "No time range" marker; editor Time range row. `TimeRange.swift` landed in FlowUI, the stored shape in FlowFormat (`DashboardTimeRange`) |
 | 8.14 | Stat thresholds and colours, units and decimals, gauge | list G | Opus | ⏸ |
 | 8.15 | Series by column, legend, hover values, SQL-side bucketing | list G | Opus | ⏸ |
 | 8.16 | Multiple dashboards: list popup, New, Rename, Duplicate, Delete; panel duplicate | list E | Sonnet | ☑ `1b5400e` (pulled into wave 1 as the list page, D-72; the panel-duplicate half landed in 8.12 `0157da1`) |

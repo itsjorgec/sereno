@@ -27,7 +27,7 @@ struct PanelRunnerTests {
         signals: AsyncStream<DashboardRefreshSignal>? = nil
     ) -> PanelRunner {
         PanelRunner(
-            query: { try await query.run($0) }, signals: signals, clock: clock, now: { Self.t0 }
+            query: { panel, _ in try await query.run(panel) }, signals: signals, clock: clock, now: { Self.t0 }
         )
     }
 
@@ -284,7 +284,7 @@ struct PanelRunnerTests {
         let clock = PanelTestClock()
         var continuations: [AsyncStream<DashboardRefreshSignal>.Continuation] = []
         let runner = PanelRunner(
-            query: { try await query.run($0) },
+            query: { panel, _ in try await query.run(panel) },
             makeSignals: {
                 let (stream, continuation) = AsyncStream<DashboardRefreshSignal>.makeStream()
                 continuations.append(continuation)

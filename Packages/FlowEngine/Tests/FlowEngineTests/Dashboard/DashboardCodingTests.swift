@@ -201,7 +201,12 @@ struct DashboardCodingTests {
             #expect(panels.frames == [frame(0, 0, 4, 4), frame(4, 0, 8, 4), frame(0, 4, 12, 6)])
             let table = source == .userTable ? "FROM user_humidity" : "FROM builtin_device_events"
             #expect(panels.allSatisfy { $0.sql.contains(table) && Panel.isReadQueryShaped($0.sql) })
-            #expect(panels.allSatisfy { $0.sql.contains("'-7 days'") })
+            // They follow the dashboard's time range (D-119); only the line groups by :bucket_seconds.
+            #expect(panels.allSatisfy { $0.sql.contains("observed_at BETWEEN :from AND :to") })
+            #expect(panels.allSatisfy { !$0.sql.contains("'now'") })
+            #expect(panels.map { $0.sql.contains(":bucket_seconds") } == [false, false, true])
+            #expect(panels[2].sql.contains("GROUP BY (strftime('%s', observed_at) / :bucket_seconds), room"))
+            #expect(panels[2].options == .line(LineOptions(x: "bucket", series: ["humidity"])))
             let dashboard = Dashboard(slug: "home", name: "Home", panels: panels)
             #expect(dashboard.validationIssues().isEmpty)
             #expect(GridLayout.isValid(panels, columns: 12))

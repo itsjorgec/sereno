@@ -1,5 +1,6 @@
 // PanelPreviewPane — the Preview row of the panel editor (D-66): the query result as a small grid for every
-// visualization, the row count and a "Truncated" chip, the SQL error with its position, and the timeout text.
+// visualization, the row count, a "Truncated" chip, the "No time range" marker (D-119), the SQL error with its
+// position, and the timeout text.
 // Wave 1 draws no charts here; 8.7 owns the stat, bar and line renderers and the shell shows those on the card.
 
 import FlowEngine
@@ -57,6 +58,10 @@ struct PanelPreviewPane: View {
                 .monospacedDigit()
             if result.isTruncated {
                 Chip("Truncated", style: .warning)
+            }
+            Spacer(minLength: 0)
+            if TimeRangeMarker.shows(for: result) {
+                TimeRangeMarkerText()
             }
         }
     }
