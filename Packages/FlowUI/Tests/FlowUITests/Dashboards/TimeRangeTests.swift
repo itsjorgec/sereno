@@ -20,8 +20,8 @@ struct TimeRangeTests {
 
     @Test("a preset ends now and reaches back its span; it moves with the clock", arguments: [
         (DashboardTimeRange.Preset.last15Minutes, 900.0, 60), (.last30Minutes, 1800, 60), (.lastHour, 3600, 60),
-        (.last24Hours, 86400, 300), (.last7Days, 604_800, 1800), (.last30Days, 2_592_000, 3600),
-        (.last60Days, 5_184_000, 10800), (.last90Days, 7_776_000, 10800),
+        (.last24Hours, 86400, 300), (.last7Days, 604_800, 1800), (.last30Days, 2_592_000, 7200),
+        (.last60Days, 5_184_000, 21600), (.last90Days, 7_776_000, 21600),
     ])
     func preset(preset: DashboardTimeRange.Preset, span: TimeInterval, bucket: Int) {
         let range = DashboardTimeRange.preset(preset)
@@ -43,19 +43,20 @@ struct TimeRangeTests {
 
     @Test("the bucket rule at every boundary: a limit belongs to the smaller bucket", arguments: [
         (0, 60), (60, 60), (3600, 60), (3601, 300), (86400, 300), (86401, 1800), (604_800, 1800),
-        (604_801, 3600), (2_592_000, 3600), (2_592_001, 10800), (7_776_000, 10800), (7_776_001, 21600),
-        (31_536_000, 21600),
+        (604_801, 7200), (2_592_000, 7200), (2_592_001, 21600), (7_776_000, 21600), (7_776_001, 86400),
+        (31_536_000, 86400),
     ] as [(TimeInterval, Int)])
     func bucket(span: TimeInterval, seconds: Int) {
         #expect(TimeBucket.seconds(forSpan: span) == seconds)
     }
 
-    @Test("the presets' points per series: the rule aims at 500; 30 d and 90 d, at a limit, reach 720")
+    @Test("every preset draws at most 500 points per series")
     func bucketPoints() {
         let points = DashboardTimeRange.Preset.allCases.map {
             Int($0.seconds) / TimeBucket.seconds(forSpan: $0.seconds)
         }
-        #expect(points == [15, 30, 60, 288, 336, 720, 480, 720])
+        #expect(points == [15, 30, 60, 288, 336, 360, 240, 360])
+        #expect(points.allSatisfy { $0 <= 500 })
     }
 
     // MARK: Picker
@@ -118,12 +119,12 @@ struct TimeRangeTests {
     @Test("insert at the end, with no caret, and with a caret past the end all append")
     func insertEnd() {
         let sql = "SELECT * FROM t WHERE"
-        let expected = "SELECT * FROM t WHERE recorded_at BETWEEN :from AND :to"
-        #expect(TimeRangeInsert.insert(column: "recorded_at", into: sql, at: (sql as NSString).length).sql == expected)
-        #expect(TimeRangeInsert.insert(column: "recorded_at", into: sql, at: nil).sql == expected)
-        #expect(TimeRangeInsert.insert(column: "recorded_at", into: sql, at: 999).sql == expected)
-        #expect(TimeRangeInsert.insert(column: "recorded_at", into: "", at: nil).sql
-            == "recorded_at BETWEEN :from AND :to")
+        let expected = "SELECT * FROM t WHERE created_at BETWEEN :from AND :to"
+        #expect(TimeRangeInsert.insert(column: "created_at", into: sql, at: (sql as NSString).length).sql == expected)
+        #expect(TimeRangeInsert.insert(column: "created_at", into: sql, at: nil).sql == expected)
+        #expect(TimeRangeInsert.insert(column: "created_at", into: sql, at: 999).sql == expected)
+        #expect(TimeRangeInsert.insert(column: "created_at", into: "", at: nil).sql
+            == "created_at BETWEEN :from AND :to")
         #expect(TimeRangeInsert.insert(column: "x", into: "é WHERE", at: nil)
             .caret == ("é WHERE x BETWEEN :from AND :to" as NSString).length)
     }
@@ -138,7 +139,7 @@ struct TimeRangeTests {
         #expect(TimeRangeInsert.clause(column: "1st") == "\"1st\" BETWEEN :from AND :to")
     }
 
-    @Test("the column menu lists timestamp-looking columns first; the default falls back to recorded_at")
+    @Test("the column menu lists timestamp-looking columns first; the default falls back to created_at")
     func columns() {
         let columns: [QueryResult.Column] = [
             .init(name: "room", type: .text), .init(name: "hour", type: .datetime), .init(name: "value", type: .number),
@@ -146,7 +147,7 @@ struct TimeRangeTests {
         ]
         #expect(TimeRangeInsert.columnChoices(columns) == ["hour", "updated_at", "room", "value"])
         #expect(TimeRangeInsert.defaultColumn(columns) == "hour")
-        #expect(TimeRangeInsert.defaultColumn([.init(name: "n", type: .number)]) == "recorded_at")
-        #expect(TimeRangeInsert.defaultColumn([]) == "recorded_at")
+        #expect(TimeRangeInsert.defaultColumn([.init(name: "n", type: .number)]) == "created_at")
+        #expect(TimeRangeInsert.defaultColumn([]) == "created_at")
     }
 }

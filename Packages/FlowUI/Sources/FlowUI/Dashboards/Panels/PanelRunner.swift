@@ -90,7 +90,7 @@ public final class PanelRunner {
         )
     }
 
-    /// Runs panels through ``AppRuntime/runPanelQuery(_:deadline:)`` and follows
+    /// Runs panels through ``runPanel(_:_:runtime:)`` and follows
     /// ``AppRuntime/dashboardRefreshSignals()``.
     public convenience init(runtime: AppRuntime) {
         self.init(
@@ -114,7 +114,8 @@ public final class PanelRunner {
     }
 
     /// A panel query on the runtime's user tables: named parameters, the panel deadline, the row cap
-    /// (ADR 0031 §3). Throws ``AppRuntimeError/notRunning`` while stopped, as `runPanelQuery` does.
+    /// (ADR 0031 §3). The one panel query path (the editor preview uses it too). Throws
+    /// ``AppRuntimeError/notRunning`` while the runtime is stopped.
     nonisolated static func runPanel(
         _ panel: Panel, _ parameters: PanelQueryParameters, runtime: AppRuntime
     ) async throws -> QueryResult {

@@ -121,7 +121,7 @@ struct DashboardSectionContent: View {
                 if model.canAddHumidityPanels {
                     Button("Add humidity panels") { model.addHumidityPanels() }
                         .buttonStyle(SecondaryButtonStyle())
-                        .help("Average, by room and hourly humidity over the last 7 days")
+                        .help("Average humidity, by room and over time, for the dashboard's time range")
                 }
             }
         }

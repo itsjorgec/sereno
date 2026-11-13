@@ -1,5 +1,5 @@
 // TimeRangeHelper — the panel editor's Time range row under the SQL field (D-119): a Column field with a menu of the
-// last preview's columns (timestamp-looking ones first, free text allowed, `recorded_at` when nothing is known) and
+// last preview's columns (timestamp-looking ones first, free text allowed, `created_at` when nothing is known) and
 // "Use dashboard time range", which inserts `<column> BETWEEN :from AND :to` at the SQL field's caret (at the end
 // when the field has had none). The insert is the pure `TimeRangeInsert`; the row is a view over
 // `PanelEditorModel`.
@@ -10,7 +10,7 @@ import SwiftUI
 /// The pure rules of the Time range row (D-119).
 public enum TimeRangeInsert {
     /// The column offered when no preview has run or none of its columns looks like a timestamp.
-    public static let fallbackColumn = "recorded_at"
+    public static let fallbackColumn = "created_at"
     /// The help line under the row.
     public static let help =
         "`:from` and `:to` follow the picker; `:bucket_seconds` groups line charts (see DESIGN §14)."

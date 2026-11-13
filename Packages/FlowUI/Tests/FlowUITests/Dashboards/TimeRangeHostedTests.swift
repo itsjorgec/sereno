@@ -37,7 +37,7 @@
             await hosted.settle()
             model.insertTimeRange()
             await hosted.settle()
-            #expect(model.sql == "SELECT 1 recorded_at BETWEEN :from AND :to")
+            #expect(model.sql == "SELECT 1 created_at BETWEEN :from AND :to")
             #expect(!model.canInsertTimeRange)
         }
     }

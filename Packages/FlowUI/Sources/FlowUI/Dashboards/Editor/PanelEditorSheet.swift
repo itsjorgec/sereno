@@ -19,7 +19,7 @@ public struct PanelEditorSheet: View {
     ///   - panel: the draft start (a new panel, or a copy of the one being edited).
     ///   - columns: the dashboard's grid columns, for the Save gate.
     ///   - autocomplete: the Data tab's schema-aware completion model.
-    ///   - preview: runs a panel's query; the shell passes `runtime.runPanelQuery`.
+    ///   - preview: runs a panel's query; the shell passes `DashboardModel.previewQuery`.
     ///   - onSave: receives the edited panel.
     ///   - onCancel: dismisses without saving.
     public init(

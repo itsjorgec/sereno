@@ -20,6 +20,8 @@ once it has a first release.
   its footer and in the editor preview. A panel query that uses any other `:name` or a `?` fails with a clear message.
 - The panel editor has a Time range row under the SQL: pick or type the time column and "Use dashboard time range"
   inserts the `BETWEEN :from AND :to` clause where the cursor is.
+- "Add humidity panels" now adds panels that follow the time range ("Average humidity", "Humidity by room",
+  "Humidity by room over time") instead of a fixed last 7 days.
 - `sereno.dashboard` files carry `time_range` as `{"preset": "24h"}` or `{"from": …, "to": …}`; the import check
   refuses any other shape.
 

@@ -1005,7 +1005,7 @@ end. Tooltips read their shortcut from
 its undo history; undo is per open dashboard.
 
 Empty state: "Add panel" and, when a `user_humidity` table or humidity events exist, "Add humidity panels", which
-adds the three ADR 0032 §4 panels (stat, bar, line) as one undo entry.
+adds the three ADR 0032 §4 panels (stat, bar, line) as one undo entry; they follow the time range (§14.10).
 
 ### 14.2 Grid (D-64)
 
@@ -1126,8 +1126,9 @@ when the prepared statement names it (`sqlite3_bind_parameter_index`); any other
 panel with "Unknown parameter :x; a panel query can use :from, :to and :bucket_seconds." Values are bound, never
 spliced. A preset is computed at each run from the clock (`to` = now, `from` = now less the span), so "Last 24 h"
 moves with every refresh; Custom is fixed. Changing the range re-runs every panel. `:bucket_seconds` comes from the
-span: ≤ 1 h → 60, ≤ 24 h → 300, ≤ 7 d → 1800, ≤ 30 d → 3600, ≤ 90 d → 10800, longer → 21600 (`TimeBucket`); that
-keeps every preset at or under 500 points per series except Last 30 d and Last 90 d, which reach 720.
+span: ≤ 1 h → 60, ≤ 24 h → 300, ≤ 7 d → 1800, ≤ 30 d → 7200, ≤ 90 d → 21600, longer → 86400 (`TimeBucket`), so
+every preset draws at most 500 points per series (15, 30, 60, 288, 336, 360, 240 and 360 from Last 15 min to Last
+90 d).
 
 **Nothing is added to a query.** A panel follows the picker only when its SQL names `:from` or `:to`. One that names
 neither shows the `textTertiary` "No time range" marker in its footer (card) and beside the row count (editor
@@ -1136,7 +1137,7 @@ run or failed shows none.
 
 **Editor helper.** Under the SQL field, the **Time range** row: a Column field (free text, monospaced; its menu lists
 the last preview's columns, date-time columns and names ending in `_at` first; blank stands for the first of those,
-else `recorded_at`) and "Use dashboard time range", which inserts `<column> BETWEEN :from AND :to` at the SQL caret
+else `created_at`, the time column every user table has) and "Use dashboard time range", which inserts `<column> BETWEEN :from AND :to` at the SQL caret
 (at the end when the field has had no caret; a space is added where it would touch a neighbour; a name that is not
 a plain identifier is double-quoted). The button is off once the SQL contains `:from`. Help line: "`:from` and `:to`
 follow the picker; `:bucket_seconds` groups line charts (see DESIGN §14)."
@@ -1161,7 +1162,9 @@ ORDER BY bucket;
 ```
 
 `strftime('%s', …)` returns text; dividing it by the integer `:bucket_seconds` is integer division, so
-`GROUP BY (strftime('%s', recorded_at) / :bucket_seconds)` works as written, as does `unixepoch(…) / :bucket_seconds`.
+`GROUP BY (strftime('%s', observed_at) / :bucket_seconds)` works as written, as does `unixepoch(…) / :bucket_seconds`.
+The "Add humidity panels" samples (§14.1) are written this way: all three use `observed_at BETWEEN :from AND :to`,
+and the line ("Humidity by room over time", x = `bucket`) groups by `:bucket_seconds`.
 
 ## Appendix A. Review script for checkpoint (a)
 

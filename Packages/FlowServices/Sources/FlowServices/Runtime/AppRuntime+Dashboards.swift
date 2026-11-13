@@ -1,7 +1,8 @@
 // AppRuntime+Dashboards — the seam the Dashboards section calls (ADR 0031 §1, §3, §6; ADR 0027 §3).
 //
-// FlowUI reaches dashboards only through these members: list, load, save, delete and the wave-1 "Home"
-// dashboard (D-63); one panel query under the panel deadline; and the refresh signals panels listen to.
+// FlowUI reaches dashboards through these members: list, load, save, delete and the wave-1 "Home" dashboard
+// (D-63), and the refresh signals panels listen to. Panel queries do not pass here: FlowUI's `PanelRunner.runPanel`
+// calls `UserTables.query(sql:parameters:deadline:)` on `userTables`, which binds the time range (D-119).
 // The typed model is FlowEngine's `Dashboard`; FlowStore keeps rows (`DashboardRecord`) whose `definition`
 // is JSON text, decoded and encoded here.
 
@@ -126,19 +127,6 @@ public extension AppRuntime {
             throw DashboardRepositoryError.slugTaken(Dashboard.homeSlug.rawValue)
         }
         return home
-    }
-
-    /// Runs `panel.sql` exactly as typed through the query-mode contract (ADR 0031 §3): one read-only
-    /// statement, the user-table and built-in-view allowlist, the 1000-row cap and `deadline`.
-    ///
-    /// - Parameter deadline: ``Dashboard/panelDeadline`` (2 s); tests pass a shorter one.
-    /// - Throws: `QueryError` (kinds `notReadOnly`, `forbiddenTable`, `timedOut`, …) for the panel to show;
-    ///   ``AppRuntimeError/notRunning`` while stopped.
-    func runPanelQuery(_ panel: Panel, deadline: Duration = Dashboard.panelDeadline) async throws -> QueryResult {
-        guard let tables = userTables else { throw AppRuntimeError.notRunning }
-        return try await tables.query(
-            sql: panel.sql, arguments: [], limit: UserTables.defaultQueryLimit, deadline: deadline
-        )
     }
 
     /// The refresh signals for dashboard panels (ADR 0031 §6). Today only ``DashboardRefreshSignal/deviceLog(_:)``,

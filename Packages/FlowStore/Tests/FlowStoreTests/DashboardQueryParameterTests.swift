@@ -20,10 +20,13 @@ struct DashboardQueryParameterTests {
         let tables = try AppDatabase.inMemory().userTables
         try await tables.createTable("humidity", columns: [
             DeclaredColumn(name: "observed_at", type: .text), DeclaredColumn(name: "value", type: .number),
+            DeclaredColumn(name: "room", type: .text),
         ])
         for (offset, value) in [(0.0, 40.0), (245.25, 42.0), (600.0, 50.0), (7200.0, 60.0)] {
             let stamp = StoreTimestamp.string(from: Self.t0.addingTimeInterval(offset))
-            try await tables.insert(["observed_at": .string(stamp), "value": .number(value)], into: "humidity")
+            try await tables.insert(
+                ["observed_at": .string(stamp), "value": .number(value), "room": "Bath"], into: "humidity"
+            )
         }
         return tables
     }
@@ -119,5 +122,24 @@ struct DashboardQueryParameterTests {
         """, parameters: Self.parameters, deadline: nil)
         #expect(grouped.rows == [["2026-09-30T18:00:00Z", 41], ["2026-09-30T18:10:00Z", 50]])
         #expect(grouped.parameterNames == [":from", ":to", ":bucket_seconds"])
+    }
+
+    @Test("the humidity sample panels run with the named parameters and follow the range (D-119)")
+    func humiditySamples() async throws {
+        let tables = try await makeTables()
+        let user = Dashboard.humidityPanels(source: .userTable)
+        let average = try await tables.query(sql: user[0].sql, parameters: Self.parameters, deadline: nil)
+        #expect(average.rows == [[44]])
+        #expect(average.usesTimeRange)
+        let byRoom = try await tables.query(sql: user[1].sql, parameters: Self.parameters, deadline: nil)
+        #expect(byRoom.rows == [["Bath", 44]])
+        let overTime = try await tables.query(sql: user[2].sql, parameters: Self.parameters, deadline: nil)
+        #expect(overTime.rows == [["2026-09-30T18:00:00Z", "Bath", 41], ["2026-09-30T18:10:00Z", "Bath", 50]])
+        #expect(overTime.columns.first?.type == .datetime)
+        #expect(overTime.parameterNames == [":from", ":to", ":bucket_seconds"])
+        for panel in Dashboard.humidityPanels(source: .deviceLog) {
+            let result = try await tables.query(sql: panel.sql, parameters: Self.parameters, deadline: nil)
+            #expect(result.usesTimeRange)
+        }
     }
 }

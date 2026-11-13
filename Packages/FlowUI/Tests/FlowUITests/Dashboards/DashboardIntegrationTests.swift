@@ -84,7 +84,7 @@ struct DashboardIntegrationTests {
         #expect(document.dashboard.panels.count == 4)
         let copy = try #require(document.selectedPanel)
         #expect(copy.id != statID)
-        #expect(copy.title == "Average humidity, last 7 days copy")
+        #expect(copy.title == "Average humidity copy")
         #expect(copy.sql == "SELECT 42 AS humidity")
         #expect(copy.frame.width == panels[0].frame.width && copy.frame.height == panels[0].frame.height)
         #expect(GridLayout.isValid(document.dashboard.panels, columns: document.columns))

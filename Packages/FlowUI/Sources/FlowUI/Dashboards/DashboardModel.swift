@@ -116,7 +116,7 @@ public final class DashboardModel {
     }
 
     /// The model the app uses: the runtime store, `user_humidity` from the user tables, humidity events from the
-    /// device log's capabilities, panel queries through `AppRuntime.runPanelQuery` and a runner that follows the
+    /// device log's capabilities, panel queries through `PanelRunner.runPanel` and a runner that follows the
     /// device log (`PanelRunner(runtime:)`).
     public static func live(runtime: AppRuntime) -> DashboardModel {
         DashboardModel(

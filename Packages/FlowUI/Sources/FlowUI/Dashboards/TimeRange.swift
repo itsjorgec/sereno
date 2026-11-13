@@ -58,13 +58,13 @@ public extension DashboardTimeRange.Preset {
     }
 }
 
-/// `:bucket_seconds` from the range's span, aiming at no more than 500 points a series (D-119): up to 1 h → 60,
-/// 24 h → 300, 7 d → 1800, 30 d → 3600, 90 d → 10800, longer → 21600. Each limit belongs to the smaller bucket.
+/// `:bucket_seconds` from the range's span, so every preset draws at most 500 points a series (D-119): up to 1 h →
+/// 60, 24 h → 300, 7 d → 1800, 30 d → 7200, 90 d → 21600, longer → 86400. Each limit belongs to the smaller bucket.
 public enum TimeBucket {
     static let steps: [(span: TimeInterval, seconds: Int)] = [
-        (3600, 60), (86400, 300), (7 * 86400, 1800), (30 * 86400, 3600), (90 * 86400, 10800),
+        (3600, 60), (86400, 300), (7 * 86400, 1800), (30 * 86400, 7200), (90 * 86400, 21600),
     ]
-    static let longest = 21600
+    static let longest = 86400
 
     public static func seconds(forSpan span: TimeInterval) -> Int {
         steps.first { span <= $0.span }?.seconds ?? longest

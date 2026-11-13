@@ -114,7 +114,8 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
 - The runner swallows `RunStore` write failures on purpose so a store fault never stops automation (`docs/PLAN.md`,
   slice 3 open items).
 - `Panel.refresh_seconds`: a missing key decodes to 60 but `null` means manual, so it is always encoded. A
-  dashboard's `time_range` stays an opaque `JSONValue` until task 8.13 gives it a type.
+  dashboard's `time_range` stays an opaque `JSONValue` here; its typed reading is FlowFormat's `DashboardTimeRange`
+  (D-119). The humidity sample panels name `:from`, `:to` and `:bucket_seconds` (text only, bound in FlowStore).
 - Solar schedules need coordinates; `Flow.validate()` only reports `location_required` when given a
   `FlowValidationContext` (`validate(context:)`).
 

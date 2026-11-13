@@ -190,7 +190,7 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
 - Undo is snapshot-based and coalesces typing within 500 ms; do not add per-edit inverse commands.
 - Dashboard time range (D-119): `PanelRunner.Query` takes `(Panel, PanelQueryParameters)`; the runner computes the
   parameters from its `now` at each run, so a preset moves. Live panels query `UserTables.query(sql:parameters:
-  deadline:)` through `PanelRunner.runPanel` (not `AppRuntime.runPanelQuery`, which binds nothing). Build query
+  deadline:)` through `PanelRunner.runPanel`, the one panel query path (`AppRuntime.runPanelQuery` was removed). Build query
   closures in a `nonisolated static` function: one formed in a main-actor context asserts when the runner calls it
   off the main actor (as `emptyQuery` notes). The range is document state, not an edit: `DashboardDocument.
   setTimeRange` saves at once with no undo entry and `restore` keeps the current range over an undo snapshot's.

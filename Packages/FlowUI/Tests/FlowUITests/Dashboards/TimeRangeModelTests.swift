@@ -4,6 +4,7 @@
 
 import FlowEngine
 import FlowFormat
+import FlowServices
 import FlowStore
 @testable import FlowUI
 import Foundation
@@ -131,7 +132,7 @@ struct TimeRangeModelTests {
         #expect(await recorder.calls.last?.parameters == PanelQueryParameters(
             from: from,
             to: Self.t0,
-            bucketSeconds: 3600
+            bucketSeconds: 7200
         ))
         try await UITest.waitUntil("saved") { model.document?.saveCount == 1 }
         let saved = try #require(try await store.load(slug: "climate"))
@@ -171,7 +172,7 @@ struct TimeRangeModelTests {
         editor.sql = "SELECT 1 FROM t WHERE"
         editor.sqlCaret = nil
         editor.insertTimeRange()
-        #expect(editor.sql == "SELECT 1 FROM t WHERE recorded_at BETWEEN :from AND :to")
+        #expect(editor.sql == "SELECT 1 FROM t WHERE created_at BETWEEN :from AND :to")
         #expect(!editor.canInsertTimeRange)
         await editor.runPreview()
         #expect(!editor.previewShowsNoTimeRange)
@@ -186,7 +187,7 @@ struct TimeRangeModelTests {
         let editor = PanelEditorModel(panel: Self.panel("SELECT room FROM t WHERE  GROUP BY room"), columns: 12) { _ in
             result
         }
-        #expect(editor.defaultTimeRangeColumn == "recorded_at")
+        #expect(editor.defaultTimeRangeColumn == "created_at")
         await editor.runPreview()
         #expect(editor.timeRangeColumnChoices == ["observed_at", "room"])
         #expect(editor.effectiveTimeRangeColumn == "observed_at")
@@ -197,8 +198,27 @@ struct TimeRangeModelTests {
         editor.insertTimeRange()
         #expect(editor.sql == "SELECT room FROM t WHERE observed_at BETWEEN :from AND :to GROUP BY room")
         editor.sql = "SELECT 1"
-        editor.timeRangeColumn = "created_at"
+        editor.timeRangeColumn = "updated_at"
         editor.insertTimeRange()
-        #expect(editor.sql == "SELECT 1 created_at BETWEEN :from AND :to")
+        #expect(editor.sql == "SELECT 1 updated_at BETWEEN :from AND :to")
+    }
+
+    @Test("runPanel is the one panel query path: refuses while stopped, binds the range on the runtime's tables")
+    func runPanelOnRuntime() async throws {
+        let runtime = UITest.runtime()
+        let parameters = DashboardTimeRange.preset(.lastHour).parameters(now: Self.t0)
+        await #expect(throws: AppRuntimeError.notRunning) {
+            try await PanelRunner.runPanel(Self.panel("SELECT 1"), parameters, runtime: runtime)
+        }
+        await runtime.start()
+        let result = try await PanelRunner.runPanel(
+            Self.panel("SELECT :from AS f, :bucket_seconds AS b"), parameters, runtime: runtime
+        )
+        #expect(result.rows == [["2026-09-30T17:00:00.000Z", 60]])
+        #expect(result.usesTimeRange)
+        await #expect(throws: QueryError.self) {
+            try await PanelRunner.runPanel(Self.panel("SELECT :since"), parameters, runtime: runtime)
+        }
+        await runtime.stop()
     }
 }
