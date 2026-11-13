@@ -1,5 +1,6 @@
-// DashboardToolbar — the open dashboard's toolbar buttons (D-63, D-73): Edit layout (a toggle), Refresh, then the
-// primary "Add panel" at the trailing end. The same three commands are in the View menu (`MenuCommand.addPanel`,
+// DashboardToolbar — the open dashboard's toolbar buttons (D-63, D-73, D-119): Edit layout (a toggle), Refresh,
+// the time range picker, then the primary "Add panel" at the trailing end. The same three commands are in the View menu
+// (`MenuCommand.addPanel`,
 // `.toggleEditLayout`, `.refreshDashboard`), so the tooltips read their shortcuts from there.
 
 import FlowEngine
@@ -15,6 +16,7 @@ struct DashboardToolbar: View {
                 model.refresh()
             }
             .disabled(model.document == nil)
+            TimeRangePicker(model: model)
             PrimaryAddButton(noun: "panel", help: Self.tooltip("Add a panel", .addPanel)) {
                 model.requestAddPanel()
             }

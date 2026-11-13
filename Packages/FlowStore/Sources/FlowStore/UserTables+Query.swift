@@ -511,15 +511,25 @@ public struct QueryResult: Sendable, Hashable {
     /// What the statement reads, from the region the allowlist checks: `user_*` names, and for the built-in view
     /// `builtin_device_events` plus `device_state_log` and `devices_cache` (ADR 0031 §3, §6).
     public let tablesRead: Set<String>
+    /// The named parameters the prepared statement uses (`:from`, `:to`, `:bucket_seconds`), when it ran with
+    /// ``PanelQueryParameters``; empty otherwise (ADR 0031 §3 wave 2, D-119).
+    public let parameterNames: Set<String>
 
     public init(
-        columns: [Column], rows: [[JSONValue]], isTruncated: Bool, duration: Duration, tablesRead: Set<String> = []
+        columns: [Column], rows: [[JSONValue]], isTruncated: Bool, duration: Duration, tablesRead: Set<String> = [],
+        parameterNames: Set<String> = []
     ) {
         self.columns = columns
         self.rows = rows
         self.isTruncated = isTruncated
         self.duration = duration
         self.tablesRead = tablesRead
+        self.parameterNames = parameterNames
+    }
+
+    /// The statement names `:from` or `:to`, so it follows the dashboard's time range (D-119).
+    public var usesTimeRange: Bool {
+        parameterNames.contains(":from") || parameterNames.contains(":to")
     }
 }
 
@@ -538,6 +548,8 @@ public struct QueryError: Error, Sendable, Hashable, CustomStringConvertible {
         case sqlite
         /// Interrupted past the deadline of ``UserTables/query(sql:arguments:limit:deadline:)`` (ADR 0031 §3).
         case timedOut(Duration)
+        /// A panel query names a parameter other than `:from`, `:to` and `:bucket_seconds` (D-119).
+        case unknownParameter(String)
     }
 
     public let kind: Kind
@@ -600,7 +612,8 @@ extension UserTables {
     ]
 
     static func query(
-        sql: String, arguments: [QueryArgument] = [], limit: Int, deadline: Duration? = nil, db: Database
+        sql: String, arguments: [QueryArgument] = [], parameters: PanelQueryParameters? = nil, limit: Int,
+        deadline: Duration? = nil, db: Database
     ) throws -> QueryResult {
         let (start, bound) = (ContinuousClock.now, deadline.map(QueryDeadline.init))
         let keyword = leadingKeyword(of: sql)
@@ -621,11 +634,7 @@ extension UserTables {
             throw QueryError(kind: .notReadOnly, message: "Only read-only SELECT queries can run here.")
         }
         let tablesRead = try checkTables(read: statement.databaseRegion, db: db)
-        do {
-            try statement.setArguments(StatementArguments(arguments.map(\.databaseValue)))
-        } catch {
-            throw QueryError(kind: .sqlite, message: "The query takes a different number of values than it was given.")
-        }
+        let parameterNames = try bind(statement, arguments: arguments, parameters: parameters)
         var rows: [[JSONValue]] = []
         var truncated = false
         do {
@@ -647,8 +656,28 @@ extension UserTables {
         }
         return QueryResult(
             columns: columns, rows: rows, isTruncated: truncated, duration: ContinuousClock.now - start,
-            tablesRead: tablesRead
+            tablesRead: tablesRead, parameterNames: parameterNames
         )
+    }
+
+    /// Binds the positional `arguments` (query mode) or, for a panel, the named `parameters`; returns the names
+    /// the statement used.
+    static func bind(
+        _ statement: Statement, arguments: [QueryArgument], parameters: PanelQueryParameters?
+    ) throws -> Set<String> {
+        do {
+            guard let parameters else {
+                try statement.setArguments(StatementArguments(arguments.map(\.databaseValue)))
+                return []
+            }
+            let named = try namedArguments(for: statement, parameters)
+            try statement.setArguments(named.arguments)
+            return named.names
+        } catch let error as QueryError {
+            throw error
+        } catch {
+            throw QueryError(kind: .sqlite, message: "The query takes a different number of values than it was given.")
+        }
     }
 
     /// Refuses a statement that reads any table other than a `user_*` one or the tables behind a built-in view.

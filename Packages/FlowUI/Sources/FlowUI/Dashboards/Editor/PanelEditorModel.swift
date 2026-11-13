@@ -42,6 +42,10 @@ public final class PanelEditorModel {
     public private(set) var previewState: PanelPreviewState = .idle
     /// The SQL text view has focus, so ⌘↩ runs the preview instead of saving.
     public var isEditingSQL = false
+    /// The SQL field's caret (UTF-16 offset) as it last reported it; `nil` until the field has had one (D-119).
+    public var sqlCaret: Int?
+    /// The Time range row's Column field; blank uses ``defaultTimeRangeColumn`` (D-119).
+    public var timeRangeColumn = ""
 
     @ObservationIgnored private let preview: @Sendable (Panel) async throws -> QueryResult
     @ObservationIgnored private var generation = 0
@@ -305,6 +309,42 @@ public final class PanelEditorModel {
         let head = String(bytes: bytes[..<offset], encoding: .utf8) ?? ""
         let lines = head.split(separator: "\n", omittingEmptySubsequences: false)
         return "\(error.message) (line \(lines.count), column \((lines.last?.count ?? 0) + 1))"
+    }
+
+    // MARK: Time range helper (D-119)
+
+    /// The Column menu: the last preview's columns, timestamp-looking ones first.
+    public var timeRangeColumnChoices: [String] {
+        TimeRangeInsert.columnChoices(resultColumns)
+    }
+
+    /// What a blank Column field stands for.
+    public var defaultTimeRangeColumn: String {
+        TimeRangeInsert.defaultColumn(resultColumns)
+    }
+
+    public var effectiveTimeRangeColumn: String {
+        let typed = timeRangeColumn.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? defaultTimeRangeColumn : typed
+    }
+
+    /// "Use dashboard time range" is off once the SQL names `:from`.
+    public var canInsertTimeRange: Bool {
+        TimeRangeInsert.canInsert(into: panel.sql)
+    }
+
+    /// Inserts `<column> BETWEEN :from AND :to` at the caret (the end when there is none) and moves the caret
+    /// after it.
+    public func insertTimeRange() {
+        guard canInsertTimeRange else { return }
+        let (sql, caret) = TimeRangeInsert.insert(column: effectiveTimeRangeColumn, into: panel.sql, at: sqlCaret)
+        panel.sql = sql
+        sqlCaret = caret
+    }
+
+    /// The preview ran a statement that names neither `:from` nor `:to` (the "No time range" marker).
+    public var previewShowsNoTimeRange: Bool {
+        TimeRangeMarker.shows(for: previewState.result)
     }
 
     // MARK: Save gate

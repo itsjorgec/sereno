@@ -83,7 +83,8 @@ public struct PanelEditorSheet: View {
                     text: Binding(get: { model.sql }, set: { model.sql = $0 }),
                     autocomplete: autocomplete,
                     onRun: { Task { await model.runPreview() } },
-                    onEditingChanged: { model.isEditingSQL = $0 }
+                    onEditingChanged: { model.isEditingSQL = $0 },
+                    onCaretChange: { model.sqlCaret = $0 }
                 )
                 .frame(height: DesignTokens.Metrics.rowHeight * CGFloat(DesignTokens.Metrics.dashboardSQLEditorRows))
                 .background(
@@ -109,6 +110,7 @@ public struct PanelEditorSheet: View {
                 }
             }
         }
+        TimeRangeHelperRow(model: model)
         StackedRow("Preview") { PanelPreviewPane(state: model.previewState) }
             .frame(maxHeight: .infinity, alignment: .top)
         LabeledRow("Refresh") {

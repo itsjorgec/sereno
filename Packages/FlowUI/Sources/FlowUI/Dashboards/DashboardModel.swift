@@ -4,10 +4,13 @@
 // SQL autocomplete schema. Opening another dashboard flushes and closes the current one first (its undo history
 // goes with it). `activate(slug:)` / `deactivate()` are the dashboard page's appear / disappear: the runner runs
 // only while it shows, follows every panel edit through `DashboardDocument.onPanelsChange` and re-runs everything
-// on Refresh (`refreshGeneration`). `AppModel.dashboards` keeps the model so undo history survives switching
+// on Refresh (`refreshGeneration`). The toolbar's time range (D-119) is stored in the document, saved at once and
+// handed to the runner, which re-runs every panel. `AppModel.dashboards` keeps the model so undo history survives
+// switching
 // sections and the menu commands reach it; the list page is `DashboardListModel`.
 
 import FlowEngine
+import FlowFormat
 import FlowServices
 import FlowStore
 import Foundation
@@ -50,6 +53,8 @@ public final class DashboardModel {
     public var panelEditor: PanelEditorRequest?
     /// Bumped by Refresh (toolbar, menu); panels re-run their queries when it changes (ADR 0031 §6).
     public private(set) var refreshGeneration = 0
+    /// The Custom… sheet of the time range picker (D-119); `DashboardSectionContent` presents it.
+    public var isEditingCustomRange = false
 
     public var canAddHumidityPanels: Bool {
         document != nil && humiditySource != nil
@@ -72,6 +77,8 @@ public final class DashboardModel {
     @ObservationIgnored public let panelQuery: PanelRunner.Query
     @ObservationIgnored let loadSchema: @Sendable () async -> [SQLSchemaTable]
     @ObservationIgnored let autosaveDelay: Duration?
+    /// The clock the editor preview's range is computed from (the runner has its own).
+    @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
     /// `hasHumidityTable` and `hasHumidityEvents` are the two inputs of the D-63 humidity shortcut. `panelQuery`
@@ -84,7 +91,8 @@ public final class DashboardModel {
         panelQuery: @escaping PanelRunner.Query = DashboardModel.emptyQuery,
         runner: PanelRunner? = nil,
         loadSchema: @escaping @Sendable () async -> [SQLSchemaTable] = { [] },
-        autosaveDelay: Duration? = DashboardDocument.defaultAutosaveDelay
+        autosaveDelay: Duration? = DashboardDocument.defaultAutosaveDelay,
+        now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.store = store
         self.hasHumidityTable = hasHumidityTable
@@ -93,6 +101,7 @@ public final class DashboardModel {
         self.runner = runner ?? PanelRunner(query: panelQuery, signals: nil)
         self.loadSchema = loadSchema
         self.autosaveDelay = autosaveDelay
+        self.now = now
     }
 
     /// The result of the default `panelQuery` (previews): no columns, no rows.
@@ -102,7 +111,7 @@ public final class DashboardModel {
     /// that closure took the initialiser's main-actor isolation and crashed when the runner called it off the main
     /// actor (found by the first test that started a runner on the default query, D-72).
     @Sendable
-    public nonisolated static func emptyQuery(_: Panel) async throws -> QueryResult {
+    public nonisolated static func emptyQuery(_: Panel, _: PanelQueryParameters) async throws -> QueryResult {
         emptyResult
     }
 
@@ -122,7 +131,7 @@ public final class DashboardModel {
                       let capabilities = try? await log.distinctCapabilities() else { return false }
                 return capabilities.contains("humidity")
             },
-            panelQuery: { panel in try await runtime.runPanelQuery(panel) },
+            panelQuery: { panel, parameters in try await PanelRunner.runPanel(panel, parameters, runtime: runtime) },
             runner: PanelRunner(runtime: runtime),
             loadSchema: { await Self.schema(runtime: runtime) }
         )
@@ -187,6 +196,7 @@ public final class DashboardModel {
             )
             let runner = runner
             document.onPanelsChange = { runner.update(panels: $0) }
+            runner.setTimeRange(DashboardTimeRange.resolved(stored.timeRange))
             self.document = document
             phase = .loaded
         } catch {
@@ -224,6 +234,7 @@ public final class DashboardModel {
         if self.document === document {
             self.document = nil
             panelEditor = nil
+            isEditingCustomRange = false
             phase = .idle
         }
     }
@@ -238,6 +249,7 @@ public final class DashboardModel {
         document.onPanelsChange = nil
         self.document = nil
         panelEditor = nil
+        isEditingCustomRange = false
         phase = .idle
     }
 
@@ -274,6 +286,33 @@ public final class DashboardModel {
         } else {
             humiditySource = nil
         }
+    }
+
+    // MARK: Time range (D-119)
+
+    /// The open dashboard's range: the stored one, or Last 24 h.
+    public var timeRange: DashboardTimeRange {
+        DashboardTimeRange.resolved(document?.dashboard.timeRange)
+    }
+
+    /// The picker: stores and saves the range at once and re-runs every panel. Picking the default stores it too,
+    /// so the document says what the user chose.
+    public func setTimeRange(_ range: DashboardTimeRange) {
+        guard let document else { return }
+        document.setTimeRange(range.json)
+        runner.setTimeRange(range)
+    }
+
+    /// The editor's preview query: the panel with the range's values at the moment it runs.
+    public var previewQuery: @Sendable (Panel) async throws -> QueryResult {
+        Self.previewQuery(panelQuery, range: timeRange, now: now)
+    }
+
+    /// Built off the main actor so the closure does not take the model's isolation (see ``emptyQuery(_:_:)``).
+    nonisolated static func previewQuery(
+        _ query: @escaping PanelRunner.Query, range: DashboardTimeRange, now: @escaping @Sendable () -> Date
+    ) -> @Sendable (Panel) async throws -> QueryResult {
+        { panel in try await query(panel, range.parameters(now: now())) }
     }
 
     // MARK: Commands

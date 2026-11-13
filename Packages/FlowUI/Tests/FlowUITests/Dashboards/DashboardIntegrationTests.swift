@@ -32,7 +32,7 @@ struct DashboardIntegrationTests {
         DashboardModel(
             store: RuntimeDashboardStore(runtime: runtime),
             hasHumidityEvents: { true },
-            panelQuery: { try await runtime.runPanelQuery($0) },
+            panelQuery: { try await PanelRunner.runPanel($0, $1, runtime: runtime) },
             runner: PanelRunner(runtime: runtime),
             autosaveDelay: nil
         )
@@ -65,7 +65,7 @@ struct DashboardIntegrationTests {
         model.requestEdit(statID)
         let request = try #require(model.panelEditor)
         let draft = try PanelEditorModel(
-            panel: #require(model.editorPanel(for: request)), columns: document.columns, preview: model.panelQuery
+            panel: #require(model.editorPanel(for: request)), columns: document.columns, preview: model.previewQuery
         )
         draft.sql = "SELECT 42 AS humidity"
         await draft.runPreview()

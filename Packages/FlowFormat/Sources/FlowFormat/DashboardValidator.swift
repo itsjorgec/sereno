@@ -23,6 +23,8 @@ public struct DashboardDocumentIssue: Sendable, Hashable {
         case unknownVisualization
         case reservedVisualization
         case unknownKey
+        /// `dashboard.time_range` is neither a known preset nor a custom from/to pair (D-119).
+        case invalidTimeRange
         /// A `DashboardIssue` from `Dashboard.validationIssues()`, carried through with its own code.
         case dashboard(DashboardIssue.Code)
     }
@@ -86,6 +88,9 @@ public enum DashboardValidator {
         "Panel queries are only checked for a leading SELECT or WITH here. The real SQL guard (table allowlist, "
             + "read-only connection, row cap, 2 s deadline) runs when a panel queries, in FlowStore."
 
+    static let timeRangeMessage = "time_range must be {\"preset\": \"15m\"} (15m, 30m, 1h, 24h, 7d, 30d, 60d "
+        + "or 90d) or {\"from\": …, \"to\": …} with two ISO-8601 timestamps, from before to."
+
     private static let topKeys: Set = ["format", "format_version", "exported_at", "app_version", "dashboard"]
     private static let dashboardKeys: Set = [
         "id", "slug", "name", "description", "grid", "time_range", "panels",
@@ -138,6 +143,9 @@ public enum DashboardValidator {
         } catch {
             issues.append(.init(severity: .error, code: .malformedJSON, message: "Malformed dashboard: \(error)"))
             return DashboardValidation(issues: issues)
+        }
+        if let range = document.dashboard.timeRange, DashboardTimeRange(json: range) == nil {
+            issues.append(.init(severity: .error, code: .invalidTimeRange, message: Self.timeRangeMessage))
         }
         let titles = Dictionary(
             document.dashboard.panels.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first }

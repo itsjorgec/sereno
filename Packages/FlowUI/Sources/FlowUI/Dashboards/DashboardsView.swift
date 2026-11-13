@@ -66,13 +66,17 @@ struct DashboardSectionContent: View {
                     panel: panel,
                     columns: document.columns,
                     autocomplete: model.autocomplete,
-                    preview: model.panelQuery,
+                    preview: model.previewQuery,
                     onSave: { model.savePanel($0, for: request) },
                     onCancel: { model.panelEditor = nil }
                 )
                 .task { await model.reloadSchema() }
             }
         }
+        .sheet(isPresented: $model.isEditingCustomRange) {
+            CustomRangeSheet(model: model)
+        }
+        .blocksNavigation(while: model.isEditingCustomRange)
         .task(id: slug) { await model.activate(slug: slug) }
         .onChange(of: model.document.map(ObjectIdentifier.init), initial: true) {
             model.document?.attach(undoManager: undoManager)

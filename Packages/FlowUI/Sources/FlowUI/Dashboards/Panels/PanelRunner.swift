@@ -1,9 +1,11 @@
 // PanelRunner — runs a dashboard's panel queries, caches their results and keeps them fresh (ADR 0031 §6): a
 // per-panel `refresh_seconds` timer while started, device-log flushes coalesced to one refresh a second for the
 // panels that read the log, and manual refreshes. One run per panel at a time; a refresh asked for during a run
-// is remembered and runs once after it.
+// is remembered and runs once after it. Every run binds the dashboard's time range at that moment (D-119), so a
+// preset such as "Last 24 h" moves with each refresh; changing the range re-runs every panel.
 
 import FlowEngine
+import FlowFormat
 import FlowServices
 import FlowStore
 import Foundation
@@ -24,7 +26,8 @@ public enum PanelState: Sendable, Equatable {
 @MainActor
 @Observable
 public final class PanelRunner {
-    public typealias Query = @Sendable (Panel) async throws -> QueryResult
+    /// Runs one panel with the values of its `:from`, `:to` and `:bucket_seconds` (bound only when named).
+    public typealias Query = @Sendable (Panel, PanelQueryParameters) async throws -> QueryResult
 
     /// Tables whose rows the device log writes: a panel reading any of them refreshes on a flush (ADR 0031 §6).
     public static let deviceLogTables: Set<String> = ["device_state_log", "devices_cache", "builtin_device_events"]
@@ -54,6 +57,8 @@ public final class PanelRunner {
     @ObservationIgnored private var signalTask: Task<Void, Never>?
     @ObservationIgnored private var pendingSignalRefresh: Task<Void, Never>?
     @ObservationIgnored public private(set) var isStarted = false
+    /// The open dashboard's range; ``setTimeRange(_:)`` changes it and re-runs the panels.
+    @ObservationIgnored public private(set) var timeRange = DashboardTimeRange.defaultRange
     /// Refresh signals received; tests read it to know a burst was consumed.
     @ObservationIgnored private(set) var signalsReceived = 0
 
@@ -89,7 +94,7 @@ public final class PanelRunner {
     /// ``AppRuntime/dashboardRefreshSignals()``.
     public convenience init(runtime: AppRuntime) {
         self.init(
-            query: { panel in try await runtime.runPanelQuery(panel) },
+            query: { panel, parameters in try await PanelRunner.runPanel(panel, parameters, runtime: runtime) },
             makeSignals: { runtime.dashboardRefreshSignals() }
         )
     }
@@ -108,6 +113,15 @@ public final class PanelRunner {
         self.coalesceWindow = coalesceWindow
     }
 
+    /// A panel query on the runtime's user tables: named parameters, the panel deadline, the row cap
+    /// (ADR 0031 §3). Throws ``AppRuntimeError/notRunning`` while stopped, as `runPanelQuery` does.
+    nonisolated static func runPanel(
+        _ panel: Panel, _ parameters: PanelQueryParameters, runtime: AppRuntime
+    ) async throws -> QueryResult {
+        guard let tables = await runtime.userTables else { throw AppRuntimeError.notRunning }
+        return try await tables.query(sql: panel.sql, parameters: parameters, deadline: Dashboard.panelDeadline)
+    }
+
     // MARK: - Reading
 
     public func state(for panelID: Panel.ID) -> PanelState {
@@ -121,6 +135,12 @@ public final class PanelRunner {
     /// The tables the panel's last successful run read; empty before one.
     public func tablesRead(for panelID: Panel.ID) -> Set<String> {
         results[panelID]?.tablesRead ?? []
+    }
+
+    /// The panel's last successful result; `nil` before one or after a failure. The card reads it beside
+    /// ``state(for:)``, which changes with it, for the "No time range" marker (D-119).
+    public func result(for panelID: Panel.ID) -> QueryResult? {
+        results[panelID]
     }
 
     /// Previews only: shows `state` without running anything.
@@ -200,6 +220,15 @@ public final class PanelRunner {
         order.forEach(refresh)
     }
 
+    /// The picker changed (D-119): later runs bind `range`, and every panel re-runs now when started.
+    public func setTimeRange(_ range: DashboardTimeRange) {
+        guard range != timeRange else { return }
+        timeRange = range
+        if isStarted {
+            refreshAll()
+        }
+    }
+
     // MARK: - Private
 
     private func replacePanels(_ newPanels: [Panel]) {
@@ -222,10 +251,11 @@ public final class PanelRunner {
         }
         runningPanels.insert(panelID)
         let query = query
+        let parameters = timeRange.parameters(now: now())
         runs[panelID] = Task { [weak self] in
             let outcome: Result<QueryResult, any Error>
             do {
-                outcome = try await .success(query(panel))
+                outcome = try await .success(query(panel, parameters))
             } catch {
                 outcome = .failure(error)
             }
