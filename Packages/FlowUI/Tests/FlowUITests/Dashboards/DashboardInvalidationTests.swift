@@ -99,6 +99,24 @@
             #expect(DashboardProbe[.tables] == 0)
         }
 
+        @Test("Dashboard: one panel's refresh re-evaluates that card only; no sibling chart or table is rebuilt")
+        func onePanelRefresh() async throws {
+            let harness = try await DashboardHarness()
+            defer { harness.close() }
+            DashboardProbe.reset()
+            let line = harness.panel("line-1")
+            harness.runner.refresh(line.id)
+            try await UITest.waitUntil("refreshed") { !harness.runner.isRunning(line.id) }
+            await harness.settle()
+            Fixture.report("one panel refresh (line-1), 8 cards: " + Self.counts())
+            // Its run starts (progress mark) and its result lands: two bodies of that card; before: 16 (every card
+            // twice).
+            #expect(DashboardProbe[.cards] <= 3)
+            #expect(DashboardProbe[.lineCharts] <= 2)
+            #expect(DashboardProbe[.barCharts] == 0)
+            #expect(DashboardProbe[.tables] == 0)
+        }
+
         @Test("Line chart: 100 hover moves never rebuild the marks; only the hover layer follows the pointer")
         func lineHover() async {
             let data = PanelData.make(Fixture.lineResult(buckets: 360), options: Fixture.lineOptions)

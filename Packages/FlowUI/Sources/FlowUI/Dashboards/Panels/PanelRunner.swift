@@ -3,6 +3,10 @@
 // panels that read the log, and manual refreshes. One run per panel at a time; a refresh asked for during a run
 // is remembered and runs once after it. Every run binds the dashboard's time range at that moment (D-119), so a
 // preset such as "Last 24 h" moves with each refresh; changing the range re-runs every panel.
+//
+// Performance (dash-perf, 2026-11-14): each panel's state, running flag and result live in its own observable
+// `PanelSlot`, so a card's body depends on its own panel only (one dictionary of states made every card re-run its
+// body whenever any panel started or finished: 16 card bodies for one panel's refresh on an eight-panel dashboard).
 
 import FlowEngine
 import FlowFormat
@@ -23,6 +27,24 @@ public enum PanelState: Sendable, Equatable {
     case timedOut(Duration)
 }
 
+/// One panel's live state; the card observes only its own slot.
+@MainActor
+@Observable
+final class PanelSlot {
+    var state: PanelState = .idle
+    /// A query is in flight (the card shows a small progress mark over loaded data).
+    var isRunning = false
+    /// The last successful result; `nil` before one or after a failure.
+    var result: QueryResult?
+
+    /// Back to the state of a panel never run (the panel left the dashboard).
+    func reset() {
+        state = .idle
+        isRunning = false
+        result = nil
+    }
+}
+
 @MainActor
 @Observable
 public final class PanelRunner {
@@ -34,9 +56,10 @@ public final class PanelRunner {
     /// Device-log flushes closer together than this produce one refresh.
     public static let signalCoalesceWindow: Duration = .seconds(1)
 
-    public private(set) var states: [Panel.ID: PanelState] = [:]
-    /// Panels with a query in flight (the card shows a small progress mark over loaded data).
-    public private(set) var runningPanels: Set<Panel.ID> = []
+    /// Panels with a query in flight.
+    public var runningPanels: Set<Panel.ID> {
+        Set(slots.filter(\.value.isRunning).keys)
+    }
 
     private enum SignalSource {
         case once(AsyncStream<DashboardRefreshSignal>?)
@@ -50,7 +73,9 @@ public final class PanelRunner {
     @ObservationIgnored private let coalesceWindow: Duration
     @ObservationIgnored private var panels: [Panel.ID: Panel] = [:]
     @ObservationIgnored private var order: [Panel.ID] = []
-    @ObservationIgnored private var results: [Panel.ID: QueryResult] = [:]
+    /// Created on first read and kept for the runner's life (a panel that leaves is reset, so a card still on
+    /// screen for a frame never observes a slot nobody writes).
+    @ObservationIgnored private var slots: [Panel.ID: PanelSlot] = [:]
     @ObservationIgnored private var timers: [Panel.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var runs: [Panel.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var rerun: Set<Panel.ID> = []
@@ -125,28 +150,38 @@ public final class PanelRunner {
 
     // MARK: - Reading
 
+    /// The panel's slot, created on first read.
+    func slot(for panelID: Panel.ID) -> PanelSlot {
+        if let slot = slots[panelID] {
+            return slot
+        }
+        let slot = PanelSlot()
+        slots[panelID] = slot
+        return slot
+    }
+
     public func state(for panelID: Panel.ID) -> PanelState {
-        states[panelID] ?? .idle
+        slot(for: panelID).state
     }
 
     public func isRunning(_ panelID: Panel.ID) -> Bool {
-        runningPanels.contains(panelID)
+        slot(for: panelID).isRunning
     }
 
     /// The tables the panel's last successful run read; empty before one.
     public func tablesRead(for panelID: Panel.ID) -> Set<String> {
-        results[panelID]?.tablesRead ?? []
+        slots[panelID]?.result?.tablesRead ?? []
     }
 
     /// The panel's last successful result; `nil` before one or after a failure. The card reads it beside
     /// ``state(for:)``, which changes with it, for the "No time range" marker (D-119).
     public func result(for panelID: Panel.ID) -> QueryResult? {
-        results[panelID]
+        slot(for: panelID).result
     }
 
     /// Previews only: shows `state` without running anything.
     func setPreviewState(_ state: PanelState, for panelID: Panel.ID) {
-        states[panelID] = state
+        slot(for: panelID).state = state
     }
 
     // MARK: - Lifecycle
@@ -176,11 +211,11 @@ public final class PanelRunner {
                 continue
             }
             if previous.sql != panel.sql {
-                results[panel.id] = nil
+                slot(for: panel.id).result = nil
                 if isStarted {
                     refresh(panel.id)
                 } else {
-                    states[panel.id] = .idle
+                    slot(for: panel.id).state = .idle
                 }
             } else if previous.options != panel.options {
                 reshape(panel)
@@ -238,8 +273,7 @@ public final class PanelRunner {
             timers.removeValue(forKey: id)?.cancel()
             runs[id]?.cancel()
             rerun.remove(id)
-            states[id] = nil
-            results[id] = nil
+            slots[id]?.reset()
         }
         order = newPanels.map(\.id)
         panels = Dictionary(newPanels.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
@@ -247,10 +281,11 @@ public final class PanelRunner {
 
     private func run(_ panelID: Panel.ID) {
         guard let panel = panels[panelID] else { return }
-        if case .loaded = state(for: panelID) {} else {
-            states[panelID] = .loading
+        let slot = slot(for: panelID)
+        if case .loaded = slot.state {} else {
+            slot.state = .loading
         }
-        runningPanels.insert(panelID)
+        slot.isRunning = true
         let query = query
         let parameters = timeRange.parameters(now: now())
         runs[panelID] = Task { [weak self] in
@@ -267,29 +302,35 @@ public final class PanelRunner {
     /// Called inside the run's task, so `Task.isCancelled` is the run's own cancellation.
     private func finish(_ panelID: Panel.ID, sql: String, outcome: Result<QueryResult, any Error>) {
         runs[panelID] = nil
-        runningPanels.remove(panelID)
-        guard let panel = panels[panelID] else { return }
+        guard let panel = panels[panelID] else {
+            slots[panelID]?.isRunning = false
+            return
+        }
+        let slot = slot(for: panelID)
         let isCancelled = Task.isCancelled || outcome.isCancellation
         if !isCancelled, panel.sql == sql {
-            apply(outcome, to: panel)
-        } else if case .loading = state(for: panelID) {
-            states[panelID] = .idle
+            apply(outcome, to: panel, slot: slot)
+        } else if case .loading = slot.state {
+            slot.state = .idle
+        }
+        if rerun.contains(panelID) == false {
+            slot.isRunning = false
         }
         if rerun.remove(panelID) != nil {
             run(panelID)
         }
     }
 
-    private func apply(_ outcome: Result<QueryResult, any Error>, to panel: Panel) {
+    private func apply(_ outcome: Result<QueryResult, any Error>, to panel: Panel, slot: PanelSlot) {
         switch outcome {
         case let .success(result):
-            results[panel.id] = result
-            states[panel.id] = .loaded(
+            slot.result = result
+            slot.state = .loaded(
                 PanelData.make(result, options: panel.options), updatedAt: now(), isTruncated: result.isTruncated
             )
         case let .failure(error):
-            results[panel.id] = nil
-            states[panel.id] = Self.state(for: error)
+            slot.result = nil
+            slot.state = Self.state(for: error)
         }
     }
 
@@ -304,9 +345,9 @@ public final class PanelRunner {
     }
 
     private func reshape(_ panel: Panel) {
-        guard let result = results[panel.id], case let .loaded(_, updatedAt, isTruncated) = state(for: panel.id)
-        else { return }
-        states[panel.id] = .loaded(
+        let slot = slot(for: panel.id)
+        guard let result = slot.result, case let .loaded(_, updatedAt, isTruncated) = slot.state else { return }
+        slot.state = .loaded(
             PanelData.make(result, options: panel.options), updatedAt: updatedAt, isTruncated: isTruncated
         )
     }
@@ -375,7 +416,7 @@ public final class PanelRunner {
             }
             guard let self, !Task.isCancelled else { return }
             pendingSignalRefresh = nil
-            for id in order where !(results[id]?.tablesRead ?? []).isDisjoint(with: Self.deviceLogTables) {
+            for id in order where !tablesRead(for: id).isDisjoint(with: Self.deviceLogTables) {
                 refresh(id)
             }
         }
