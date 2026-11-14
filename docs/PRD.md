@@ -51,7 +51,7 @@ Apple Home automations and Shortcuts are shallow: limited conditions, no data tr
 ### 2.3 Goals
 1. Build any automation on a visual canvas with a small vocabulary of actions.
 2. React to HomeKit state changes and control HomeKit devices reliably.
-3. Persist sensor data locally without external services (replaces author's current Shortcuts → Lambda → Google Drive CSV pipeline).
+3. Persist sensor data locally without external services (replaces author's existing cloud pipeline: a phone shortcut posting to a cloud function that appends a CSV in a cloud drive).
 4. Feel like a top-tier native Mac app: fast, fluid, keyboard-first, right-click everywhere, light and dark.
 5. Be easy to contribute to.
 
@@ -496,7 +496,7 @@ Open core. The app is free and local forever. Optional paid **cloud services**, 
 3. Free vs paid developer account for MVP — paid recommended (no 7-day re-sign).
 4. ~~App name~~ Resolved 2026-09-30: **Sereno** (the Spanish night watchman who held the keys and kept the lamps lit). "Flow" stays the unit name.
 5. Should Webhook trigger ship in MVP if only loopback is bound? (Yes — useful for local scripts/Shortcuts → Sereno bridging; LAN binding opt-in.)
-6. Should the author's Lambda/Drive pipeline be migrated via a bundled sample Flow (doubles as a tutorial)?
+6. Should the author's existing cloud pipeline be migrated via a bundled sample Flow (doubles as a tutorial)?
 
 ---
 
