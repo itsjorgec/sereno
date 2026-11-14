@@ -8,7 +8,7 @@ import FlowStore
 import Foundation
 
 public extension DashboardTimeRange {
-    /// The picker's title: "Last 15 min" … "Last 90 d", or the two ends of a custom range.
+    /// The picker's title: "Last 15 min" … "Last 90d", or the two ends of a custom range.
     func title(locale: Locale = .current, timeZone: TimeZone = .current) -> String {
         switch self {
         case let .preset(preset):
@@ -18,7 +18,7 @@ public extension DashboardTimeRange {
         }
     }
 
-    /// `from` and `to` at `now`: a preset ends now and reaches back its span, so "Last 24 h" moves; Custom is fixed.
+    /// `from` and `to` at `now`: a preset ends now and reaches back its span, so "Last 24h" moves; Custom is fixed.
     func interval(now: Date) -> (from: Date, to: Date) {
         switch self {
         case let .preset(preset): (now.addingTimeInterval(-preset.seconds), now)
@@ -43,17 +43,17 @@ public extension DashboardTimeRange {
 }
 
 public extension DashboardTimeRange.Preset {
-    /// The picker row (D-119).
+    /// The picker row and the toolbar button (D-119; minutes keep the space, hours and days lose it, 2026-11-14).
     var title: String {
         switch self {
         case .last15Minutes: "Last 15 min"
         case .last30Minutes: "Last 30 min"
-        case .lastHour: "Last 1 h"
-        case .last24Hours: "Last 24 h"
-        case .last7Days: "Last 7 d"
-        case .last30Days: "Last 30 d"
-        case .last60Days: "Last 60 d"
-        case .last90Days: "Last 90 d"
+        case .lastHour: "Last 1h"
+        case .last24Hours: "Last 24h"
+        case .last7Days: "Last 7d"
+        case .last30Days: "Last 30d"
+        case .last60Days: "Last 60d"
+        case .last90Days: "Last 90d"
         }
     }
 }
