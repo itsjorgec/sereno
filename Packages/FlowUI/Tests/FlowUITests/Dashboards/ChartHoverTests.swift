@@ -1,7 +1,7 @@
 // ChartHoverTests — the pure parts of D-120: the hover indexes (nearest x at the edges, between points, with gaps,
 // with a series missing a point, over bucketed series), the callout content, the legend order for options series
 // and split series, visibility toggling, `series_by` explicit vs inferred, the table row cap and its wording, and
-// ⌘D on the grid. The pointer itself (a `ChartProxy` turning a plot location into an x) needs a live chart; the
+// ⌘D is not a grid key. The pointer itself (a `ChartProxy` turning a plot location into an x) needs a live chart; the
 // tests start from that x.
 
 import FlowEngine
@@ -284,17 +284,16 @@ struct ChartHoverTests {
 
     // MARK: ⌘D
 
-    @Test("⌘D duplicates the selected panel in either mode; a bare d and ⇧⌘D do nothing")
-    func duplicateKey() {
+    @Test("the grid has no bare-letter key: d is nothing (⌘D is the menu bar's Duplicate)")
+    func noLetterKey() {
         typealias Grid = DashboardGridView<EmptyView>
-        #expect(Grid.gridKey("d", modifiers: .command) == .duplicate)
         #expect(Grid.gridKey("d") == nil)
-        #expect(Grid.gridKey("d", modifiers: [.command, .shift]) == nil)
-        #expect(Grid.gridKey("d", modifiers: [.command, .option]) == nil)
-        for editing in [false, true] {
-            #expect(GridKeyCommand.resolve(.duplicate, shift: false, isEditingLayout: editing, hasSelection: true)
-                == .duplicate)
-        }
-        #expect(GridKeyCommand.resolve(.duplicate, shift: false, isEditingLayout: false, hasSelection: false) == nil)
+    }
+
+    @Test("bars are all full at rest; while hovering, other categories dim and the hovered one stays full")
+    func barOpacity() {
+        #expect(BarChartPanel.opacity(category: "Mon", hovered: nil) == 1)
+        #expect(BarChartPanel.opacity(category: "Mon", hovered: "Mon") == 1)
+        #expect(BarChartPanel.opacity(category: "Tue", hovered: "Mon") == DesignTokens.Metrics.chartBarDimmedOpacity)
     }
 }

@@ -6,8 +6,8 @@
 // (`DashboardGridCellContext.dragGrip`) drags the panel and the bottom-right corner resizes it; while dragging,
 // a ghost marks the landing cell and the other panels sit at the float-up preview (`GridDragSession`), and the
 // drop commits once (`onMove` / `onResize`, one undo entry). Keyboard on the focused grid: arrows move and
-// ⇧-arrows resize the selected panel (Edit layout), ↩ opens, ⌫ asks "Delete panel “Title”?", ⎋ deselects, ⌘D
-// duplicates it (D-120).
+// ⇧-arrows resize the selected panel (Edit layout), ↩ opens, ⌫ asks "Delete panel “Title”?", ⎋ deselects. ⌘D
+// is the menu bar's Duplicate (`ShellMenuBindings.bindDuplicate`, D-120), not a grid key.
 //
 // Performance (ADR 0031: 20 panels at 60 fps while dragging): a pointer event changes only the controller's
 // session; the preview is recomputed only when the target cell changes; each cell sits in an `Equatable` slot
@@ -37,7 +37,6 @@ struct DashboardGridView<Cell: View>: View {
     let onGrow: (Int, Int) -> Void
     let onOpen: (Panel.ID) -> Void
     let onDelete: (Panel.ID) -> Void
-    let onDuplicate: (Panel.ID) -> Void
     let cell: (Panel, DashboardGridCellContext) -> Cell
 
     @State private var controller = GridDragController()
@@ -57,7 +56,6 @@ struct DashboardGridView<Cell: View>: View {
         onGrow: @escaping (Int, Int) -> Void,
         onOpen: @escaping (Panel.ID) -> Void,
         onDelete: @escaping (Panel.ID) -> Void,
-        onDuplicate: @escaping (Panel.ID) -> Void = { _ in },
         @ViewBuilder cell: @escaping (Panel, DashboardGridCellContext) -> Cell
     ) {
         self.panels = panels
@@ -70,7 +68,6 @@ struct DashboardGridView<Cell: View>: View {
         self.onGrow = onGrow
         self.onOpen = onOpen
         self.onDelete = onDelete
-        self.onDuplicate = onDuplicate
         self.cell = cell
     }
 
@@ -250,7 +247,7 @@ struct DashboardGridView<Cell: View>: View {
     }
 
     private func handle(_ press: KeyPress) -> KeyPress.Result {
-        guard let key = Self.gridKey(press.key, modifiers: press.modifiers) else { return .ignored }
+        guard let key = Self.gridKey(press.key) else { return .ignored }
         let selected = selection.flatMap { id in panels.contains { $0.id == id } ? id : nil }
         guard let command = GridKeyCommand.resolve(
             key,
@@ -269,18 +266,11 @@ struct DashboardGridView<Cell: View>: View {
         case .open: onOpen(id)
         case .requestDelete: pendingDelete = GridDeleteConfirmation(id, in: panels)
         case .deselect: selection = nil
-        case .duplicate: onDuplicate(id)
         }
     }
 
-    /// The grid key for a press: plain keys as they are, and ⌘D (only ⌘, no other modifier) for Duplicate; a bare
-    /// "d" is nothing (no single-letter shortcuts).
-    static func gridKey(_ key: KeyEquivalent, modifiers: EventModifiers = []) -> GridKey? {
-        if key == "d" {
-            let others: EventModifiers = [.shift, .option, .control]
-            return modifiers.contains(.command) && modifiers.isDisjoint(with: others) ? .duplicate : nil
-        }
-        return switch key {
+    static func gridKey(_ key: KeyEquivalent) -> GridKey? {
+        switch key {
         case .leftArrow: .left
         case .rightArrow: .right
         case .upArrow: .up

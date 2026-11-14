@@ -1034,8 +1034,8 @@ editor. Edit layout on:
 
 See the dashboard table in §7. Arrows move the selected panel by one cell and ⇧-arrows resize it by one cell
 (`GridLayout.move`, `GridLayout.resize`), only while Edit layout is on. ↩ opens the editor. ⌫ asks "Delete panel
-“Title”?" in a confirm sheet before deleting. ⎋ clears the selection. ⌘D duplicates the selected panel in either
-mode and selects the copy (D-120). ⌘Z / ⇧⌘Z undo and redo.
+“Title”?" in a confirm sheet before deleting. ⎋ clears the selection. ⌘D (Edit › Duplicate, the same menu item as on the
+canvas) duplicates the selected panel in either mode and selects the copy (D-120). ⌘Z / ⇧⌘Z undo and redo.
 
 ### 14.5 Panel card and states (D-65)
 
@@ -1111,8 +1111,9 @@ disabled until the panel is valid (`PanelEditorModel.canSave`).
   series there, and a callout (`surfaceRaised`, `r.control`, `border` hairline, popover shadow) with the x (a
   date-time in the Mac's locale and zone, "Nov 12, 2026, 3:40 PM"; a number like the axis; text as is) and one row
   per series (swatch, name, value like the axis), highest first. Right of the guide in the plot's left half, left
-  of it in the right half, kept inside the plot; gone when the pointer leaves the plot. Bar: bars rest at 85 %
-  opacity; the hovered category's bars draw at full opacity with the same callout. Stat and table: none. No
+  of it in the right half, kept inside the plot; gone when the pointer leaves the plot. Bar: every bar is at full
+  opacity at rest; while the pointer is over a category the other categories drop to 85 %
+  (`chartBarDimmedOpacity`) and the hovered one stays full, with the same callout. Stat and table: none. No
   keyboard hover; VoiceOver reads the chart description. The lookup is built once per result
   (`PanelData.Line.hoverIndex`, `Bar.hoverIndex`), so a move never re-runs or re-shapes data.
 

@@ -62,4 +62,34 @@ struct ChartSeriesByEditorTests {
         #expect(document.selectedPanelID == copy)
         #expect(document.dashboard.panels.count == 2)
     }
+
+    @Test("Edit › Duplicate (⌘D): on in Dashboards with a selected panel, off without one or elsewhere; duplicates")
+    func duplicateMenuBinding() async throws {
+        let app = try AppModel(runtime: UITest.runtime(), defaults: UITest.defaults(), autosaveDelay: nil)
+        let relay = MenuActionRelay()
+        relay.install(ShellMenuBindings.make(model: app))
+        app.selectedSection = .dashboards
+        #expect(!relay.isEnabled(.duplicate), "no dashboard loaded")
+        let model = app.dashboardModel { DashboardModel(store: InMemoryDashboardStore(), autosaveDelay: nil) }
+        await model.load()
+        #expect(!relay.isEnabled(.duplicate), "the list page is showing")
+        app.openDashboard(Dashboard.homeSlug)
+        let document = try #require(model.document)
+        #expect(!relay.isEnabled(.duplicate), "no panel selected")
+        let id = document.addNewPanel()
+        #expect(document.selectedPanelID == id)
+        #expect(relay.isEnabled(.duplicate))
+        app.isEditingText = true
+        #expect(!relay.isEnabled(.duplicate), "typing in a field")
+        app.isEditingText = false
+        #expect(relay.perform(.duplicate))
+        #expect(document.dashboard.panels.count == 2)
+        let copy = try #require(document.selectedPanelID)
+        #expect(copy != id)
+        #expect(document.dashboard.panel(copy)?.title.hasSuffix("copy") == true)
+        app.selectedSection = .data
+        #expect(!relay.isEnabled(.duplicate), "another section")
+        app.selectedSection = .flows
+        #expect(!relay.isEnabled(.duplicate), "Flows without an open Flow")
+    }
 }

@@ -611,8 +611,8 @@ public extension DesignTokens.Metrics {
     static let chartSwatch: CGFloat = 8
     /// The opacity of a hidden series' legend swatch (D-120).
     static let chartHiddenSeriesOpacity: Double = 0.35
-    /// The opacity of bars not under the pointer; the hovered category's bars draw at 1 (D-120).
-    static let chartBarRestOpacity: Double = 0.85
+    /// The opacity of the other categories' bars while the pointer is over one; at rest every bar is at 1 (D-120).
+    static let chartBarDimmedOpacity: Double = 0.85
     /// `dashboard.tableRows` — the most rows a table panel and the editor's Rows grid draw, 200 (D-120).
     static let dashboardTableRows = 200
 }

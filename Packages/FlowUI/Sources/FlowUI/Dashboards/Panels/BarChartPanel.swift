@@ -1,7 +1,8 @@
 // BarChartPanel — one bar per row, value against category (ADR 0031 §4), or side-by-side bars per category split by
 // the `series_by` column (D-120), with our legend under the plot when there are several series. Colours per D-67:
-// bars `accent` (series colours in legend order when split), axes and grid lines `border`. Bars rest at
-// `chartBarRestOpacity`; hovering a category draws its bars at full opacity and shows the callout
+// bars `accent` (series colours in legend order when split), axes and grid lines `border`. Bars rest at full
+// opacity; while the pointer is over a category the other categories drop to `chartBarDimmedOpacity` and the callout
+// shows
 // (`ChartHover.swift`), looked up in `PanelData.Bar.hoverIndex`. No animated transitions under Reduce Motion.
 // Charts' audio graph stays on.
 
@@ -30,7 +31,7 @@ struct BarChartPanel: View {
                 y: .value(bar.valueColumn, point.value)
             ), point: point)
                 .cornerRadius(DesignTokens.Radius.pill)
-                .opacity(point.category == hovered ? 1 : DesignTokens.Metrics.chartBarRestOpacity)
+                .opacity(Self.opacity(category: point.category, hovered: hovered))
                 .annotation(
                     position: .top, alignment: .center, spacing: DesignTokens.Spacing.sp1,
                     overflowResolution: AnnotationOverflowResolution(x: .fit(to: .plot), y: .fit(to: .plot))
@@ -58,6 +59,11 @@ struct BarChartPanel: View {
         }
         .tokenAnimation(DesignTokens.Motion.base, value: bar)
         .accessibilityLabel(PanelText.summary(.bar(bar)))
+    }
+
+    /// Full at rest and for the hovered category; the other categories dim while one is hovered (D-120).
+    static func opacity(category: String, hovered: String?) -> Double {
+        hovered == nil || category == hovered ? 1 : DesignTokens.Metrics.chartBarDimmedOpacity
     }
 
     /// One colour without a split; with one, the series colour and a place beside the category's other bars.
