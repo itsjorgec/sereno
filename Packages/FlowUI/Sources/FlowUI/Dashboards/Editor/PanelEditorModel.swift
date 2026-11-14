@@ -88,7 +88,8 @@ public final class PanelEditorModel {
 
     /// The help line under the SQL editor.
     public static let sqlHelp =
-        "One SELECT over your tables and the built-in device events. Results are capped at 1000 rows."
+        "One SELECT over your tables and the built-in device events. Results are capped at 1000 rows; add LIMIT "
+            + "for fewer."
 
     public init(panel: Panel, columns: Int, preview: @escaping @Sendable (Panel) async throws -> QueryResult) {
         self.panel = panel
@@ -234,6 +235,30 @@ public final class PanelEditorModel {
         }
     }
 
+    /// The Series by popup (D-120) of a line or bar: the column whose values name the series; `nil` is None (a
+    /// line then keeps the inferred split).
+    public var seriesBy: String? {
+        get {
+            switch panel.options {
+            case let .line(options): options.seriesBy
+            case let .bar(options): options.seriesBy
+            case .stat, .table: nil
+            }
+        }
+        set {
+            switch panel.options {
+            case var .line(options):
+                options.seriesBy = newValue
+                panel.options = .line(options)
+            case var .bar(options):
+                options.seriesBy = newValue
+                panel.options = .bar(options)
+            case .stat, .table:
+                break
+            }
+        }
+    }
+
     public var lineSeries: [String] {
         if case let .line(options) = panel.options {
             options.series
@@ -267,6 +292,11 @@ public final class PanelEditorModel {
         resultColumns.filter { $0.type == .text || $0.type == .datetime }.map(\.name)
     }
 
+    /// Names the Series by popup offers: text columns (D-120).
+    public var textColumns: [String] {
+        resultColumns.filter { $0.type == .text }.map(\.name)
+    }
+
     /// Names a value axis or series can use: number columns.
     public var numericColumns: [String] {
         resultColumns.filter { $0.type == .number }.map(\.name)
@@ -274,7 +304,8 @@ public final class PanelEditorModel {
 
     /// Fills options the user has not set (or whose column is not in the result) from the result's column
     /// types: the first text or date-time column becomes x, the first number column y, all number columns the
-    /// line series. Choices that still name a result column are kept. Stat and table have nothing to infer.
+    /// line series; a Series by column the result lacks goes back to None. Choices that still name a result column
+    /// are kept. Stat and table have nothing to infer.
     public func applyInferredOptions() {
         guard previewState.result != nil else { return }
         let names = Set(resultColumns.map(\.name))
@@ -287,6 +318,9 @@ public final class PanelEditorModel {
             if options.y.map(names.contains) != true {
                 options.y = numericColumns.first(where: { $0 != options.x })
             }
+            if options.seriesBy.map(names.contains) == false {
+                options.seriesBy = nil
+            }
             panel.options = .bar(options)
         case var .line(options):
             if options.x.map(names.contains) != true {
@@ -295,6 +329,9 @@ public final class PanelEditorModel {
             options.series = options.series.filter(names.contains)
             if options.series.isEmpty {
                 options.series = numericColumns.filter { $0 != options.x }
+            }
+            if options.seriesBy.map(names.contains) == false {
+                options.seriesBy = nil
             }
             panel.options = .line(options)
         case .stat, .table:

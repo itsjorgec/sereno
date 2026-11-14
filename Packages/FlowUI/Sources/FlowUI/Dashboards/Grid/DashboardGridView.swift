@@ -6,7 +6,8 @@
 // (`DashboardGridCellContext.dragGrip`) drags the panel and the bottom-right corner resizes it; while dragging,
 // a ghost marks the landing cell and the other panels sit at the float-up preview (`GridDragSession`), and the
 // drop commits once (`onMove` / `onResize`, one undo entry). Keyboard on the focused grid: arrows move and
-// ⇧-arrows resize the selected panel (Edit layout), ↩ opens, ⌫ asks "Delete panel “Title”?", ⎋ deselects.
+// ⇧-arrows resize the selected panel (Edit layout), ↩ opens, ⌫ asks "Delete panel “Title”?", ⎋ deselects. ⌘D
+// is the menu bar's Duplicate (`ShellMenuBindings.bindDuplicate`, D-120), not a grid key.
 //
 // Performance (ADR 0031: 20 panels at 60 fps while dragging): a pointer event changes only the controller's
 // session; the preview is recomputed only when the target cell changes; each cell sits in an `Equatable` slot

@@ -127,7 +127,8 @@ struct PanelDataTests {
             return
         }
         #expect(bar.valueColumn == "humidity")
-        #expect(bar.points == [PanelData.Bar.Point(id: 0, category: "Bath", value: 61.5)])
+        #expect(bar.points == [PanelData.Bar.Point(id: 0, category: "Bath", value: 61.5, series: "humidity")])
+        #expect(bar.series == ["humidity"])
     }
 
     @Test("bar without a text column labels bars by row number")

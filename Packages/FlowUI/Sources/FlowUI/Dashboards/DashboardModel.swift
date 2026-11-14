@@ -354,8 +354,10 @@ public final class DashboardModel {
         panelEditor = nil
     }
 
-    /// The panel menu's Duplicate (D-65).
-    public func duplicatePanel(_ id: Panel.ID) {
+    /// The card menu's Duplicate (D-65) and Edit › Duplicate, ⌘D (D-120): the copy lands in the first free place and
+    /// becomes the selection, as on the canvas. Returns the copy's id.
+    @discardableResult
+    public func duplicatePanel(_ id: Panel.ID) -> Panel.ID? {
         document?.duplicatePanel(id)
     }
 

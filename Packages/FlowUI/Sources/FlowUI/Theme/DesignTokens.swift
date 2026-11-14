@@ -601,3 +601,18 @@ private struct TokenShadowModifier: ViewModifier {
             .shadow(color: second.color, radius: second.radius, x: second.x, y: second.y)
     }
 }
+
+// MARK: - Chart hover, legend and table cap (D-120, DESIGN.md §2.2, §14.7)
+
+public extension DesignTokens.Metrics {
+    /// `chart.dot` — diameter of the hover dot on each line at the guide's x, 7 pt (D-120).
+    static let chartHoverDot: CGFloat = 7
+    /// `chart.swatch` — the series colour dot in the legend and the hover callout, 8 pt (D-120).
+    static let chartSwatch: CGFloat = 8
+    /// The opacity of a hidden series' legend swatch (D-120).
+    static let chartHiddenSeriesOpacity: Double = 0.35
+    /// The opacity of the other categories' bars while the pointer is over one; at rest every bar is at 1 (D-120).
+    static let chartBarDimmedOpacity: Double = 0.85
+    /// `dashboard.tableRows` — the most rows a table panel and the editor's Rows grid draw, 200 (D-120).
+    static let dashboardTableRows = 200
+}

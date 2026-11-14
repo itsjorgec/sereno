@@ -4,7 +4,8 @@
 // a header click sorts the shown rows in memory (`DataGridResultSort`), columns resize and JSON cells expand.
 // The grid sits in a `TopLeadingScrollView` (`Controls/TopLeadingScrollView.swift`), so a result smaller than the card
 // body starts at its top-leading
-// corner instead of being centred, and columns keep their natural widths from the leading edge.
+// corner instead of being centred, and columns keep their natural widths from the leading edge. The grid sorts the
+// whole result but draws only the first `dashboardTableRows` (200) rows (D-120); the card footer says so.
 
 import FlowEngine
 import FlowStore
@@ -25,7 +26,8 @@ struct TablePanel: View {
         TopLeadingScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
-                    ForEach(DataGridResultSort.order(table.rows, columns: columns.map(\.name), by: sort), id: \.self) {
+                    let order = DataGridResultSort.order(table.rows, columns: columns.map(\.name), by: sort)
+                    ForEach(PanelText.drawnRows(order), id: \.self) {
                         row($0, columns: columns)
                     }
                 } header: {

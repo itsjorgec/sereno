@@ -19,9 +19,29 @@ enum PanelText {
         title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// `Updated 12 s ago · 240 rows`.
-    static func footer(updatedAt: Date, now: Date, rowCount: Int) -> String {
-        "Updated \(age(of: updatedAt, now: now)) · \(rows(rowCount))"
+    /// `Updated 12 s ago · 240 rows`; a table cut at `dashboardTableRows` reads `· first 200 of 1,000 rows` (D-120).
+    static func footer(updatedAt: Date, now: Date, rowCount: Int, isTable: Bool = false) -> String {
+        let rows = isTable ? tableRows(rowCount) : rows(rowCount)
+        return "Updated \(age(of: updatedAt, now: now)) · \(rows)"
+    }
+
+    /// The rows of a sorted table result that are drawn: the first `dashboardTableRows` (D-120).
+    static func drawnRows<Rows: Collection>(_ rows: Rows) -> Rows.SubSequence {
+        rows.prefix(DesignTokens.Metrics.dashboardTableRows)
+    }
+
+    /// `240 rows` up to the cap, `first 200 of 1,000 rows` past it.
+    static func tableRows(_ count: Int) -> String {
+        let limit = DesignTokens.Metrics.dashboardTableRows
+        guard count > limit else { return rows(count) }
+        return "first \(DataFormat.count(limit)) of \(rows(count))"
+    }
+
+    /// `Showing 200 of 1,000 rows` for the editor's Rows grid when it is cut; `nil` otherwise (D-120).
+    static func showing(_ count: Int) -> String? {
+        let limit = DesignTokens.Metrics.dashboardTableRows
+        guard count > limit else { return nil }
+        return "Showing \(DataFormat.count(limit)) of \(rows(count))"
     }
 
     /// `just now` under a second, then `12 s ago`, `3 min ago`, `5 h ago`, `2 d ago`.

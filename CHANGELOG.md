@@ -8,6 +8,21 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-14 (chart hover, legend, series by column, D-120)
+
+- Line and bar panels show the exact value under the pointer: a line gets a guide, a dot on each line and a small
+  callout with the time and every series' value (highest first); a bar lights up its category with the same
+  callout.
+- Charts with several series have their own legend under the plot; click a name to hide or show that series.
+- Line and bar panels have a "Series by" option (None or a text column): a line draws one line per value, a bar
+  draws side-by-side bars per category. The humidity sample's "Humidity by room over time" uses it for rooms.
+- ⌘D duplicates the selected dashboard panel.
+
+### Changed — 2026-11-14 (table rows drawn, D-120)
+
+- A table panel draws at most 200 rows ("first 200 of N rows" in its footer), and so does the panel editor's Rows
+  grid ("Showing 200 of N rows"); the SQL help line suggests LIMIT for fewer.
+
 ### Fixed — 2026-11-14 (panel editor preview, D-66)
 
 - The panel editor's Preview draws the chosen visualization (stat, table, bar or line) exactly as the card will, and

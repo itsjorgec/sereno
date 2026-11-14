@@ -12,7 +12,8 @@ public extension Dashboard {
     }
 
     /// The three dogfood panels of ADR 0032 §4 over `source`: a whole-home average (stat, 4×4), the
-    /// average per room (bar, 8×4) and the average per room over time (line, 12×6), laid out from row 0. They
+    /// average per room (bar, 8×4) and the average per room over time (line, 12×6, one line per room: `series_by`
+    /// `room`, D-120), laid out from row 0. They
     /// follow the dashboard's time range (D-119): `observed_at BETWEEN :from AND :to`, and the line groups by
     /// `:bucket_seconds` (DESIGN §14.10).
     /// Add them with ``GridLayout/appending(_:to:columns:)``. `makeID` is called once per panel, in order.
@@ -32,7 +33,8 @@ public extension Dashboard {
             ),
             Panel(
                 id: makeID(), title: "Humidity by room over time", frame: GridFrame(x: 0, y: 4, width: 12, height: 6),
-                options: .line(LineOptions(x: "bucket", series: ["humidity"])), sql: queries.overTime
+                options: .line(LineOptions(x: "bucket", series: ["humidity"], seriesBy: "room")),
+                sql: queries.overTime
             ),
         ]
     }

@@ -65,11 +65,7 @@ enum ShellMenuBindings {
             guard let slug = document.selection.first else { return }
             document.setReturnAction(document.flow.returnAction == slug ? nil : slug)
         })
-        document(
-            .duplicate,
-            enabled: { editing($0) && !$0.selection.isEmpty },
-            perform: { $0.duplicateActions($0.selection) }
-        )
+        bindDuplicate(into: &bindings, model: model)
         document(.toggleEnabled, enabled: { editing($0) }, perform: { toggleEnabled(model: model, document: $0) })
         document(.fit) { $0.requestZoom(.fit) }
         document(.actualSize) { $0.requestZoom(.actualSize) }
@@ -108,6 +104,39 @@ enum ShellMenuBindings {
         )
     }
 
+    /// Edit › Duplicate (⌘D): the selected actions of the open Flow in Flows; the selected panel of the open
+    /// dashboard in Dashboards, which becomes the selection (D-120, `DashboardModel.duplicatePanel`). Off while
+    /// text is being edited.
+    static func bindDuplicate(into bindings: inout [MenuCommand: MenuBinding], model: AppModel) {
+        func flow() -> EditorDocument? {
+            guard model.selectedSection == .flows, let document = model.document, !model.isEditingText,
+                  document.paletteRequest == nil, !document.selection.isEmpty else { return nil }
+            return document
+        }
+        func panel() -> (DashboardModel, Panel.ID)? {
+            guard !model.isEditingText, let section = loadedDashboard(model),
+                  let id = section.document?.selectedPanel?.id else { return nil }
+            return (section, id)
+        }
+        bindings[.duplicate] = MenuBinding(
+            isEnabled: { flow() != nil || panel() != nil },
+            perform: {
+                if let document = flow() {
+                    document.duplicateActions(document.selection)
+                } else if let (section, id) = panel() {
+                    section.duplicatePanel(id)
+                }
+            }
+        )
+    }
+
+    /// The open, loaded dashboard on screen, or `nil` (the list page, another section, still loading).
+    static func loadedDashboard(_ model: AppModel) -> DashboardModel? {
+        guard model.selectedSection == .dashboards, case let .open(slug) = model.dashboardRoute,
+              let section = model.dashboards, section.slug == slug, section.document != nil else { return nil }
+        return section
+    }
+
     /// View › Dashboards (D-63, D-72): ⌘5 always shows the section; ⌘⇧N (Add dashboard) works anywhere in it; the
     /// rest need an open, loaded dashboard on screen.
     static func bindDashboards(
@@ -115,9 +144,7 @@ enum ShellMenuBindings {
         model: AppModel
     ) {
         func loaded() -> DashboardModel? {
-            guard model.selectedSection == .dashboards, case let .open(slug) = model.dashboardRoute,
-                  let section = model.dashboards, section.slug == slug, section.document != nil else { return nil }
-            return section
+            loadedDashboard(model)
         }
         func bind(
             _ command: MenuCommand,

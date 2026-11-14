@@ -199,6 +199,16 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   `DashboardModel.activate()` and `deactivate()` (the section's appear/disappear). Grid cells sit in an `Equatable`
   slot keyed on panel, selection and mode: a card must read live state (runner results) through observation inside
   its own body, never through values captured in the cell closure, or it will not update.
+- Chart hover and legend (D-120): `PanelData.Line.hoverIndex` / `Bar.hoverIndex` (`Panels/HoverIndex.swift`) are
+  built in the shaping initializers, once per result; a pointer move only looks up (`nearest(to:)` binary search,
+  `entry(at:)` for text x) and writes the panel's `@State` when the hovered entry changes. The pointer arrives
+  through `ChartHoverSurface` (a clear `chartOverlay` layer with `onContinuousHover`, no AppKit); its `ChartProxy`
+  step cannot be driven in a hosted test, so tests start from the x (`ChartHoverTests`). Callout content is the
+  pure `ChartCallout`; Swift Charts has no annotation `.flip`, so the side is chosen from the pointer's half of the
+  plot (`ChartCallout.side`) and kept in with `.fit(to: .plot)`. Hidden series are view state
+  (`ChartLegend.visible`), never written back into `PanelData`; `chartForegroundStyleScale` keeps every series in
+  its domain so colours do not shift when one is hidden. `ChartLegendProbe` (DEBUG) counts drawn legends for the
+  hosted test. Table panels and the editor Rows grid draw `PanelText.drawnRows` (`dashboard.tableRows`).
 - The tray shows the D-52 hover card (`Canvas/Tray/TrayHoverCard.swift`, schedule in `TrayHoverSchedule`); only
   the ⌘K Add Action rows still use a system `.help` tooltip.
 - Inside a sheet or a hosted popover, a `ScrollView`/`LazyVStack` capped only by `maxHeight` measures as its

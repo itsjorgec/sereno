@@ -203,7 +203,7 @@ enum GridKey: Equatable {
 }
 
 /// What a key does to the grid: arrows move and ⇧-arrows resize the selected panel by one cell in Edit layout,
-/// ↩ opens its editor, ⌫ asks to delete it, ⎋ clears the selection.
+/// ↩ opens its editor, ⌫ asks to delete it, ⎋ clears the selection. ⌘D is the menu bar's Duplicate (D-120).
 enum GridKeyCommand: Equatable {
     case nudge(dx: Int, dy: Int)
     case grow(dw: Int, dh: Int)
