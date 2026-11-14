@@ -589,6 +589,7 @@ Also landed 2026-11-04 (no table row):
 | 8.19 | "New Flow from sample…" in the palette and the Flows empty state (D-69) | list N | Sonnet | ⏸ |
 | 8.20 | Docs close: ADRs and D rows → Accepted after hands-on, CHANGELOG, README | docs | Sonnet | ⏸ |
 | 8.21 | App-styled date-time picker for the custom time range (D-121); preset titles without a space | `Controls/Fields/DateTimeField.swift`, `CalendarPopover.swift`, `CalendarMonth.swift`, `Dashboards/CustomRangeSheet.swift` | Opus | ☑ 2026-11-14 |
+| 8.24 | ADR 0036 (Proposed): `sereno-flows` Claude skill (`.claude/skills/sereno-flows/`, references generated from Config and TEMPLATE, five validated examples), `sereno-validate` command (`DocumentReport` in FlowFormat), ⌘V on the Flows list imports a pasted document (D-122, Proposed). Owner: "a sereno claude skill to help create flows … command v (paste) it and have a valid flow" | ADR 0036, `.claude/skills/sereno-flows/**`, FlowFormat `Package.swift` + `Sources/sereno-validate/` + `DocumentReport.swift`, FlowUI `App/AppModel+Import.swift`, `Import/ImportSlot.swift`, `Import/ImportPlan.swift`, `Shell/ShellKeyCommands.swift`, README, CONTRIBUTING | Fable | ☑ 2026-11-14 on `p1/sereno-skill`, awaiting review and merge; Edit › Paste for the Flows list needs `paste(_:)` on `AppDelegate` (App/, outside the task's files; snippet in the report) |
 
 ### Exclusive file lists
 

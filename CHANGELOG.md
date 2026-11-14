@@ -8,6 +8,18 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-14 (Flows written by Claude, ADR 0036; paste on the Flows list, D-122)
+
+- A Claude skill, `.claude/skills/sereno-flows/`, teaches Claude to write a valid Flow document from a description.
+  It references your devices by name (the import sheet maps them), never writes a secret, and will not write a Flow
+  that unlocks, opens or disarms anything without your explicit confirmation. Copy the folder to
+  `~/.claude/skills/` to use it with only the app installed; nothing in the app calls a model.
+- `swift run --package-path Packages/FlowFormat sereno-validate <file | ->` checks a `sereno.flow` or
+  `sereno.dashboard` document the way the import does: one `severity: path: message` line per finding, exit 0 when
+  it will import, 1 when it will not, 2 when the input is not JSON.
+- With Flows showing and no Flow open, ⌘V with a whole Flow document on the clipboard opens the import sheet over
+  it; Import saves the Flow disabled, selects and opens it. A canvas fragment or plain text does nothing, as before.
+
 ### Changed — 2026-11-14 (custom time range picker, D-121; preset titles, D-119)
 
 - Custom… in a dashboard's time range opens a sheet whose From and To fields are the app's own: type a date and time

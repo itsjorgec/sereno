@@ -59,7 +59,10 @@ struct SkillExamplesTests {
         for action in document.actions {
             for (_, text) in Self.strings(in: .object(action.config)) {
                 guard let ref = DeviceReference.ref(in: .string(text)) else { continue }
-                #expect(declared.contains(ref), "\(name): \(action.slug) uses $device.\(ref) without a device_refs entry")
+                #expect(
+                    declared.contains(ref),
+                    "\(name): \(action.slug) uses $device.\(ref) without a device_refs entry"
+                )
             }
         }
     }
