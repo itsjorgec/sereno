@@ -3,6 +3,7 @@
 // dash-perf, 2026-11-14). Debug builds only; a release build compiles every call to nothing.
 
 #if DEBUG
+    import Foundation
     import Synchronization
 
     @MainActor
@@ -34,10 +35,13 @@
 
         /// `PanelData.make` calls, from any isolation.
         nonisolated static let makes = Atomic<Int>(0)
+        /// The `PanelData.make` calls made on the main thread.
+        nonisolated static let makesOnMain = Atomic<Int>(0)
 
         static func reset() {
             counts = [:]
             makes.store(0, ordering: .relaxed)
+            makesOnMain.store(0, ordering: .relaxed)
         }
 
         static subscript(_ counter: Counter) -> Int {
@@ -56,6 +60,13 @@
 
         nonisolated static func made() {
             makes.add(1, ordering: .relaxed)
+            if Thread.isMainThread {
+                makesOnMain.add(1, ordering: .relaxed)
+            }
+        }
+
+        nonisolated static var madeOnMainCount: Int {
+            makesOnMain.load(ordering: .relaxed)
         }
 
         nonisolated static var madeCount: Int {

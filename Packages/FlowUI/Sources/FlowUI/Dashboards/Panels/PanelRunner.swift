@@ -7,6 +7,8 @@
 // Performance (dash-perf, 2026-11-14): each panel's state, running flag and result live in its own observable
 // `PanelSlot`, so a card's body depends on its own panel only (one dictionary of states made every card re-run its
 // body whenever any panel started or finished: 16 card bodies for one panel's refresh on an eight-panel dashboard).
+// A result is shaped (`PanelData.make`, about 6 ms for a 1,000-row line in a debug build) off the main actor inside
+// the run, so eight results landing together no longer queue their shaping on the main actor.
 
 import FlowEngine
 import FlowFormat
@@ -289,9 +291,11 @@ public final class PanelRunner {
         let query = query
         let parameters = timeRange.parameters(now: now())
         runs[panelID] = Task { [weak self] in
-            let outcome: Result<QueryResult, any Error>
+            let outcome: Result<Shaped, any Error>
             do {
-                outcome = try await .success(query(panel, parameters))
+                let result = try await query(panel, parameters)
+                let data = await Self.shape(result, options: panel.options)
+                outcome = .success(Shaped(result: result, options: panel.options, data: data))
             } catch {
                 outcome = .failure(error)
             }
@@ -300,7 +304,7 @@ public final class PanelRunner {
     }
 
     /// Called inside the run's task, so `Task.isCancelled` is the run's own cancellation.
-    private func finish(_ panelID: Panel.ID, sql: String, outcome: Result<QueryResult, any Error>) {
+    private func finish(_ panelID: Panel.ID, sql: String, outcome: Result<Shaped, any Error>) {
         runs[panelID] = nil
         guard let panel = panels[panelID] else {
             slots[panelID]?.isRunning = false
@@ -321,13 +325,27 @@ public final class PanelRunner {
         }
     }
 
-    private func apply(_ outcome: Result<QueryResult, any Error>, to panel: Panel, slot: PanelSlot) {
+    /// A run's result with the data shaped from it for `options`.
+    private struct Shaped: Sendable {
+        var result: QueryResult
+        var options: PanelOptions
+        var data: PanelData
+    }
+
+    /// `PanelData.make` off the main actor.
+    @concurrent
+    private nonisolated static func shape(_ result: QueryResult, options: PanelOptions) async -> PanelData {
+        PanelData.make(result, options: options)
+    }
+
+    private func apply(_ outcome: Result<Shaped, any Error>, to panel: Panel, slot: PanelSlot) {
         switch outcome {
-        case let .success(result):
+        case let .success(shaped):
+            let result = shaped.result
+            // Options edited while the query ran: reshape for the panel as it is now.
+            let data = shaped.options == panel.options ? shaped.data : PanelData.make(result, options: panel.options)
             slot.result = result
-            slot.state = .loaded(
-                PanelData.make(result, options: panel.options), updatedAt: now(), isTruncated: result.isTruncated
-            )
+            slot.state = .loaded(data, updatedAt: now(), isTruncated: result.isTruncated)
         case let .failure(error):
             slot.result = nil
             slot.state = Self.state(for: error)

@@ -78,7 +78,7 @@
 
         private static func counts() -> String {
             DashboardProbe.Counter.allCases.map { "\($0)=\(DashboardProbe[$0])" }.joined(separator: " ")
-                + " makes=\(DashboardProbe.madeCount)"
+                + " makes=\(DashboardProbe.madeCount) onMain=\(DashboardProbe.madeOnMainCount)"
         }
 
         @Test("Dashboard: the footer's age tick re-evaluates only the footer text, never a card or a chart")
@@ -115,6 +115,31 @@
             #expect(DashboardProbe[.lineCharts] <= 2)
             #expect(DashboardProbe[.barCharts] == 0)
             #expect(DashboardProbe[.tables] == 0)
+        }
+
+        @Test("Dashboard: a time-range change runs the eight queries at once and shapes each result off the main actor")
+        func timeRangeFanOut() async throws {
+            let harness = try await DashboardHarness()
+            defer { harness.close() }
+            await harness.tracker.reset()
+            DashboardProbe.reset()
+            let started = ContinuousClock.now
+            harness.model.setTimeRange(.preset(.last7Days))
+            try await harness.waitForAllLoaded()
+            let loaded = ContinuousClock.now - started
+            await harness.settle()
+            let maxInFlight = await harness.tracker.maxInFlight
+            Fixture.report(String(
+                format: "time range change, 8 panels, 50 ms queries: all loaded after %.0f ms, %d in flight at once; ",
+                Fixture.milliseconds(loaded), maxInFlight
+            ) + Self.counts())
+            #expect(maxInFlight == 8)
+            #expect(DashboardProbe.madeCount == 8)
+            // Shaped inside each run, off the main actor (before: all 8 on the main actor).
+            #expect(DashboardProbe.madeOnMainCount == 0)
+            // Each card: one redraw as its run starts (the progress mark) and one as its result lands, with headroom.
+            #expect(DashboardProbe[.cards] <= 8 * 3)
+            #expect(DashboardProbe[.lineCharts] <= 3 * 2)
         }
 
         @Test("Line chart: 100 hover moves never rebuild the marks; only the hover layer follows the pointer")
