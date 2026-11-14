@@ -8,6 +8,14 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-11-13 (time range insert, D-119; dashboard toolbar, D-63)
+
+- "Use dashboard time range" reads the query instead of typing at the cursor: `AND <column> BETWEEN :from AND :to`
+  at the end of the WHERE (a top-level OR is put in parentheses), else a new `WHERE …` after the FROM, on its own line
+  in a multi-line query, keeping a trailing `;` or newline; a query it cannot place (no FROM, WITH, UNION) still gets
+  it at the cursor, a line under the row says where it went, and the cursor lands after it. The open dashboard's
+  toolbar reads Refresh, Edit layout, time range, Add panel.
+
 ### Added — 2026-11-12 (dashboard time range, D-119)
 
 - Each dashboard has a time range picker in its toolbar, next to "Add panel": Last 15 min, 30 min, 1 h, 24 h, 7 d,

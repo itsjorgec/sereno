@@ -15,6 +15,9 @@ import SwiftUI
         var onEditingChanged: (Bool) -> Void
         /// The caret's UTF-16 offset after every selection change (the panel editor's time-range insert, D-119).
         var onCaretChange: (Int) -> Void = { _ in }
+        /// Where the caret goes when the text is replaced from outside (the time-range insert puts it after the
+        /// clause); `nil` leaves UIKit's default, the end.
+        var caret: Int?
 
         func makeUIView(context _: Context) -> SQLTextView {
             let view = SQLTextView(autocomplete: autocomplete)
@@ -25,6 +28,9 @@ import SwiftUI
         func updateUIView(_ view: SQLTextView, context _: Context) {
             if view.text != text {
                 view.text = text
+                if let caret {
+                    view.selectedRange = NSRange(location: min(max(caret, 0), (text as NSString).length), length: 0)
+                }
             }
             view.onTextChange = { text = $0 }
             view.onRun = onRun
@@ -314,6 +320,8 @@ import SwiftUI
         var onEditingChanged: (Bool) -> Void
         /// Not reported by `TextEditor`; the insert falls back to the end of the text.
         var onCaretChange: (Int) -> Void = { _ in }
+        /// Not applied by `TextEditor`.
+        var caret: Int?
         @FocusState private var focused: Bool
 
         var body: some View {
