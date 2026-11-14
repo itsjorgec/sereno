@@ -1,0 +1,110 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "movie_night_scene",
+    "name": "Movie night scene",
+    "description": "A POST to http://127.0.0.1:8642/hooks/movie-night (with the shared secret) dims the living room lamp to 20% and turns the TV backlight on.",
+    "tags": [
+      "scenes",
+      "webhook"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "movie_night_hook",
+      "type": "webhook",
+      "name": "Movie night webhook",
+      "config": {
+        "path": "movie-night",
+        "methods": [
+          "POST"
+        ],
+        "secret": "movie_night_secret",
+        "respond_with": "202 immediately"
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": "Callers send the secret as the X-Sereno-Secret header or ?secret=. Create a credential named movie_night_secret first; its value is never in this file."
+    },
+    {
+      "slug": "dim_lamp",
+      "type": "device_action",
+      "name": "Dim living room lamp",
+      "config": {
+        "mode": "set",
+        "device_id": "$device.living_room_lamp",
+        "capability": "brightness",
+        "value": 20,
+        "transition_ms": 1500,
+        "verify": true,
+        "on_error": "continue",
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 380,
+        "y": 200
+      },
+      "notes": ""
+    },
+    {
+      "slug": "backlight_on",
+      "type": "device_action",
+      "name": "TV backlight on",
+      "config": {
+        "mode": "set",
+        "device_id": "$device.tv_backlight",
+        "capability": "on_off",
+        "value": true,
+        "verify": true,
+        "on_error": "continue",
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 720,
+        "y": 200
+      },
+      "notes": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "movie_night_hook",
+      "port": "default",
+      "to": "dim_lamp"
+    },
+    {
+      "from": "movie_night_hook",
+      "port": "default",
+      "to": "backlight_on"
+    }
+  ],
+  "device_refs": {
+    "living_room_lamp": {
+      "type": "light",
+      "capabilities": [
+        "on_off",
+        "brightness"
+      ],
+      "hint": "Living Room Lamp"
+    },
+    "tv_backlight": {
+      "type": "light",
+      "capabilities": [
+        "on_off"
+      ],
+      "hint": "TV Backlight"
+    }
+  },
+  "credential_refs": [
+    "movie_night_secret"
+  ],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

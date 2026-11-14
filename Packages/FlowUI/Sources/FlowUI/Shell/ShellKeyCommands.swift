@@ -16,6 +16,11 @@
 // and the standard `delete:` / `copy:` / `cut:` / `paste:` / `selectAll:` responder actions) and the system Edit
 // menu forwards Undo/Redo through the window's `UndoManager`. They are no longer duplicated here, so a key press
 // reaches exactly one handler and a text field keeps its own.
+//
+// The one exception is ⌘V with no Flow open (D-122, ADR 0036): there is no canvas to take `paste:`, so a hidden
+// button exists, and only exists, while the Flows section shows no Flow, no text is being edited and no sheet or
+// palette is up (`isPasteFlowKeyEnabled`); it hands the clipboard to `AppModel.pasteFlow()`. The button is removed,
+// not disabled, in every other state, for the same reason as ⎋ above.
 
 import FlowEngine
 import SwiftUI
@@ -34,6 +39,13 @@ struct ShellKeyCommands: View {
                !Self.isPalettePresented(document: document.paletteRequest, model: model.palette.request)
             {
                 documentKeys(document)
+            }
+            if Self.isPasteFlowKeyEnabled(
+                section: model.selectedSection, hasDocument: model.document != nil,
+                isEditingText: model.isEditingText, textEntry: TextEntryFocus.shared,
+                isBlocked: model.isNavigationBlocked
+            ) {
+                key("Paste Flow", "v") { model.pasteFlow() }
             }
         }
         .frame(width: 0, height: 0)
@@ -67,6 +79,19 @@ struct ShellKeyCommands: View {
     /// key stands down rather than risk opening the map mid-word.
     static func isHelpKeyEnabled(isEditingText: Bool, textEntry: TextEntryFocus) -> Bool {
         !isEditingText && !textEntry.isActive
+    }
+
+    /// Whether the ⌘V button that imports a pasted Flow exists (D-122): the Flows section with no Flow open (an
+    /// open Flow's canvas owns `paste:`), nothing typing (a text field keeps its own ⌘V), and no sheet, prompt or
+    /// palette up (`AppModel.isNavigationBlocked`, which already covers the import sheet itself).
+    static func isPasteFlowKeyEnabled(
+        section: AppSection,
+        hasDocument: Bool,
+        isEditingText: Bool,
+        textEntry: TextEntryFocus,
+        isBlocked: Bool
+    ) -> Bool {
+        section == .flows && !hasDocument && !isEditingText && !textEntry.isActive && !isBlocked
     }
 
     private func key(

@@ -108,6 +108,9 @@ public final class AppModel {
     /// A `.flow.json` (or backup) chosen through File › Import…, a drop or the empty state, waiting for the import
     /// sheet (ADR 0029 §1, D-39); the Import task's `ImportSlot` observes it and clears it.
     public var pendingImport: URL?
+    /// A whole `sereno.flow` document pasted with ⌘V on the Flows list with no Flow open (D-122, ADR 0036), waiting
+    /// for the same import sheet; `ImportSlot` observes it and `clearPendingImport()` clears it with `pendingImport`.
+    public var pendingPaste: Data?
     /// File › Import… (⌘⇧I) and the empty state: the Import task's `ImportSlot` presents `.fileImporter` on it.
     public var showsImportPicker = false
     /// What the host reports about login item, menu-bar mode, Dock icon, keep-awake and sleep/wake (ADR 0028).

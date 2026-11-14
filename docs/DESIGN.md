@@ -302,6 +302,7 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). Addit
 | ⎋ | Deselect / close palette or menu / leave field | | ⌥+drag port | New connected node via palette |
 | ⇥ / ⇧⇥ | Next / previous node in graph order | | ⌘⇧E | Export Flow |
 | ⌘↑ / ⌘↓ | Jump upstream / downstream | | ⌘, | Settings |
+| ⌘V (Flows, no Flow open) | Import a `sereno.flow` document from the clipboard through the import sheet (D-122) | | | |
 
 Dashboards (§14; D-63, D-64, D-72, D-73, D-120):
 

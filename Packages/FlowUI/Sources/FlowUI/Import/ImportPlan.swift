@@ -69,6 +69,17 @@ public enum ImportPlan: Sendable, Hashable {
     public static func accepts(_ url: URL) -> Bool {
         url.pathExtension.lowercased() == "json"
     }
+
+    /// Whether clipboard bytes are a whole `sereno.flow` document rather than a canvas fragment (D-122, D-09): a
+    /// JSON object whose `format` is the Flow format and that has a `flow` header. Decoding is left to the sheet, so a
+    /// document with a misspelt key gets its message instead of silence; a fragment (no `flow`), a backup, a
+    /// dashboard or plain text is `false`.
+    public static func isFlowDocument(_ data: Data) -> Bool {
+        guard data.count <= maxFileBytes,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return false }
+        return object["format"] as? String == FlowFormat.formatIdentifier && object["flow"] is [String: Any]
+    }
 }
 
 /// Why an import file was refused before decoding.

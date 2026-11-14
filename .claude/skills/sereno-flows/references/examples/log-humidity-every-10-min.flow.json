@@ -1,0 +1,88 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "humidity_every_10_min",
+    "name": "Humidity every 10 minutes",
+    "description": "Every 10 minutes, reads every humidity sensor in the house and stores one row per sensor in the humidity table. A 10-minute version of the bundled Humidity sampler (Fixtures/samples/humidity-sampler.flow.json).",
+    "tags": [
+      "sensors",
+      "humidity"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "every_10_minutes",
+      "type": "schedule",
+      "name": "Every 10 minutes",
+      "config": {
+        "mode": "interval",
+        "expression": "10m"
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": "No device reference needed: \"any\" below means every device that reports humidity."
+    },
+    {
+      "slug": "get_humidity",
+      "type": "device_action",
+      "name": "Get humidity",
+      "config": {
+        "mode": "get",
+        "device_id": "any",
+        "capability": "humidity",
+        "on_error": "stop",
+        "timeout_seconds": 30
+      },
+      "position": {
+        "x": 550,
+        "y": 200
+      },
+      "notes": "A sensor that does not answer gives a reading with value null and an error; the step still succeeds."
+    },
+    {
+      "slug": "store_readings",
+      "type": "store",
+      "name": "Store readings",
+      "config": {
+        "table": "humidity",
+        "mode": "insert",
+        "each": "{{ get_humidity.readings }}",
+        "row": {
+          "device_id": "{{ item.device.id }}",
+          "device": "{{ item.device.name }}",
+          "room": "{{ item.device.room }}",
+          "value": "{{ item.value | round: 1 }}",
+          "observed_at": "{{ item.observed_at }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 550,
+        "y": 340
+      },
+      "notes": "One row per reading into user_humidity; room, value and observed_at become indexed columns from the first row."
+    }
+  ],
+  "edges": [
+    {
+      "from": "every_10_minutes",
+      "port": "default",
+      "to": "get_humidity"
+    },
+    {
+      "from": "get_humidity",
+      "port": "default",
+      "to": "store_readings"
+    }
+  ],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}
