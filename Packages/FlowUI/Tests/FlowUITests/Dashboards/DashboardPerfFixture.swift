@@ -128,7 +128,7 @@ enum DashboardPerfFixture {
         let results = Dictionary(
             uniqueKeysWithValues: (panels() + logLinePanels()).map { ($0.sql, result(forSQL: $0.sql)) }
         )
-        return { panel, _ in
+        return { panel, _, _ in
             await tracker.begin()
             try? await Task.sleep(for: delay)
             await tracker.end()

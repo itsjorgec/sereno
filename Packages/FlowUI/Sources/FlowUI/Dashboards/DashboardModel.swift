@@ -111,7 +111,9 @@ public final class DashboardModel {
     /// that closure took the initialiser's main-actor isolation and crashed when the runner called it off the main
     /// actor (found by the first test that started a runner on the default query, D-72).
     @Sendable
-    public nonisolated static func emptyQuery(_: Panel, _: PanelQueryParameters) async throws -> QueryResult {
+    public nonisolated static func emptyQuery(
+        _: Panel, _: PanelQueryParameters, _: Duration
+    ) async throws -> QueryResult {
         emptyResult
     }
 
@@ -131,7 +133,9 @@ public final class DashboardModel {
                       let capabilities = try? await log.distinctCapabilities() else { return false }
                 return capabilities.contains("humidity")
             },
-            panelQuery: { panel, parameters in try await PanelRunner.runPanel(panel, parameters, runtime: runtime) },
+            panelQuery: { panel, parameters, deadline in
+                try await PanelRunner.runPanel(panel, parameters, deadline: deadline, runtime: runtime)
+            },
             runner: PanelRunner(runtime: runtime),
             loadSchema: { await Self.schema(runtime: runtime) }
         )
@@ -303,16 +307,23 @@ public final class DashboardModel {
         runner.setTimeRange(range)
     }
 
-    /// The editor's preview query: the panel with the range's values at the moment it runs.
-    public var previewQuery: @Sendable (Panel) async throws -> QueryResult {
+    /// The editor's preview query: the panel with the range's values at the moment it runs, climbing to coarser
+    /// buckets like the card does (D-119 note 2026-11-14; a preview always starts from the span's own rung).
+    public var previewQuery: PanelEditorModel.Preview {
         Self.previewQuery(panelQuery, range: timeRange, now: now)
     }
 
-    /// Built off the main actor so the closure does not take the model's isolation (see ``emptyQuery(_:_:)``).
+    /// Built off the main actor so the closure does not take the model's isolation (see ``emptyQuery(_:_:_:)``).
     nonisolated static func previewQuery(
-        _ query: @escaping PanelRunner.Query, range: DashboardTimeRange, now: @escaping @Sendable () -> Date
-    ) -> @Sendable (Panel) async throws -> QueryResult {
-        { panel in try await query(panel, range.parameters(now: now())) }
+        _ query: @escaping PanelRunner.Query, range: DashboardTimeRange, now: @escaping @Sendable () -> Date,
+        clock: any Clock<Duration> = ContinuousClock()
+    ) -> PanelEditorModel.Preview {
+        { panel in
+            try await PanelBucketLadder.run(
+                panel, parameters: range.parameters(now: now()), budget: Dashboard.panelDeadline, clock: clock,
+                query: query
+            )
+        }
     }
 
     // MARK: Commands

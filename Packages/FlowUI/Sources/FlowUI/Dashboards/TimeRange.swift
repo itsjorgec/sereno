@@ -60,14 +60,46 @@ public extension DashboardTimeRange.Preset {
 
 /// `:bucket_seconds` from the range's span, so every preset draws at most 500 points a series (D-119): up to 1 h →
 /// 60, 24 h → 300, 7 d → 1800, 30 d → 7200, 90 d → 21600, longer → 86400. Each limit belongs to the smaller bucket.
+/// `:bucket_seconds` (D-119): the span picks the starting rung of the ladder; a panel whose bucketed result is
+/// truncated climbs at most ``extraRungs`` rungs above it (D-119 note 2026-11-14, `PanelBucketLadder`).
 public enum TimeBucket {
-    static let steps: [(span: TimeInterval, seconds: Int)] = [
-        (3600, 60), (86400, 300), (7 * 86400, 1800), (30 * 86400, 7200), (90 * 86400, 21600),
-    ]
+    /// The bucket sizes in seconds, finest first.
+    public static let ladder = [60, 300, 1800, 7200, 21600, 86400]
+    /// The longest span each rung but the last starts for (≤ 1 h, ≤ 24 h, ≤ 7 d, ≤ 30 d, ≤ 90 d).
+    static let spans: [TimeInterval] = [3600, 86400, 7 * 86400, 30 * 86400, 90 * 86400]
     static let longest = 86400
+    /// How many rungs above the span's own a truncated result may climb.
+    public static let extraRungs = 3
 
     public static func seconds(forSpan span: TimeInterval) -> Int {
-        steps.first { span <= $0.span }?.seconds ?? longest
+        zip(spans, ladder).first { span <= $0.0 }?.1 ?? longest
+    }
+
+    /// The rung after `seconds`, or nil at the top of the ladder (or for a value not on it).
+    public static func coarser(than seconds: Int) -> Int? {
+        guard let index = ladder.firstIndex(of: seconds), index + 1 < ladder.count else { return nil }
+        return ladder[index + 1]
+    }
+
+    /// The coarsest rung a panel may climb to from the span's own `start`.
+    public static func ceiling(from start: Int) -> Int {
+        guard let index = ladder.firstIndex(of: start) else { return start }
+        return ladder[min(index + extraRungs, ladder.count - 1)]
+    }
+
+    /// The footer line for a bucket coarser than the span's default: "5-min buckets", "2-h buckets",
+    /// "1-day buckets".
+    public static func label(_ seconds: Int) -> String {
+        let size = if seconds % 86400 == 0 {
+            "\(seconds / 86400)-day"
+        } else if seconds % 3600 == 0 {
+            "\(seconds / 3600)-h"
+        } else if seconds % 60 == 0 {
+            "\(seconds / 60)-min"
+        } else {
+            "\(seconds)-s"
+        }
+        return "\(size) buckets"
     }
 }
 

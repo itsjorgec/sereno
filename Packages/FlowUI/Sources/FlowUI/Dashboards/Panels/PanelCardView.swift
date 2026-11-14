@@ -52,7 +52,8 @@ public struct PanelCardView: View {
                 PanelFooter(
                     updatedAt: updatedAt, rowCount: data.rowCount, isTruncated: isTruncated,
                     showsNoTimeRange: TimeRangeMarker.shows(for: runner.result(for: panel.id)),
-                    isTable: data.isTable
+                    isTable: data.isTable,
+                    bucketNote: runner.coarserBucket(for: panel.id).map(TimeBucket.label)
                 )
             }
         }
@@ -197,6 +198,8 @@ struct PanelFooter: View {
     var showsNoTimeRange = false
     /// A table draws at most `dashboardTableRows`; the row count then reads "first 200 of N rows" (D-120).
     var isTable = false
+    /// "30-min buckets" when the result was grouped coarser than the span's own (D-119 note 2026-11-14).
+    var bucketNote: String?
 
     var body: some View {
         #if DEBUG
@@ -214,6 +217,9 @@ struct PanelFooter: View {
                     .lineLimit(1)
             }
             Spacer(minLength: 0)
+            if let bucketNote {
+                BucketNoteText(text: bucketNote)
+            }
             if showsNoTimeRange {
                 TimeRangeMarkerText()
             }
@@ -237,6 +243,19 @@ struct TimeRangeMarkerText: View {
 }
 
 /// The footer's ticks (``PanelText/nextTick(after:updatedAt:)``).
+/// The coarser bucket a chart was drawn with, beside the time-range marker (D-119 note 2026-11-14).
+struct BucketNoteText: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(DesignTokens.Typography.subtitle)
+            .foregroundStyle(DesignTokens.Colors.textTertiary)
+            .lineLimit(1)
+            .help("More rows than a panel can show came back, so the chart uses larger time buckets.")
+    }
+}
+
 struct PanelAgeSchedule: TimelineSchedule {
     let updatedAt: Date
 

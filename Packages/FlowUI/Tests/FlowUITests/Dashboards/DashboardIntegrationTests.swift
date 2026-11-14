@@ -32,7 +32,7 @@ struct DashboardIntegrationTests {
         DashboardModel(
             store: RuntimeDashboardStore(runtime: runtime),
             hasHumidityEvents: { true },
-            panelQuery: { try await PanelRunner.runPanel($0, $1, runtime: runtime) },
+            panelQuery: { try await PanelRunner.runPanel($0, $1, deadline: $2, runtime: runtime) },
             runner: PanelRunner(runtime: runtime),
             autosaveDelay: nil
         )

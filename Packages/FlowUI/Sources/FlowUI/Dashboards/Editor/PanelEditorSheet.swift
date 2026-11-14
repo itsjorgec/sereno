@@ -24,7 +24,7 @@ public struct PanelEditorSheet: View {
     ///   - onCancel: dismisses without saving.
     public init(
         panel: Panel, columns: Int, autocomplete: SQLAutocompleteModel,
-        preview: @escaping @Sendable (Panel) async throws -> QueryResult,
+        preview: @escaping PanelEditorModel.Preview,
         onSave: @escaping (Panel) -> Void, onCancel: @escaping () -> Void
     ) {
         _model = State(initialValue: PanelEditorModel(panel: panel, columns: columns, preview: preview))
@@ -224,9 +224,12 @@ extension PanelPreviewState {
         PanelEditorSheet(
             panel: panel, columns: 12, autocomplete: SQLAutocompleteModel(schema: schema),
             preview: { _ in
-                QueryResult(
-                    columns: [.init(name: "device", type: .text), .init(name: "n", type: .number)],
-                    rows: [["Porch", 12], ["Garage", 7]], isTruncated: false, duration: .milliseconds(3)
+                PanelQueryRun(
+                    result: QueryResult(
+                        columns: [.init(name: "device", type: .text), .init(name: "n", type: .number)],
+                        rows: [["Porch", 12], ["Garage", 7]], isTruncated: false, duration: .milliseconds(3)
+                    ),
+                    bucketSeconds: 0, defaultBucketSeconds: 0
                 )
             },
             onSave: { _ in }, onCancel: {}

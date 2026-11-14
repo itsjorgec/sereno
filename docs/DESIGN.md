@@ -1165,6 +1165,17 @@ span: ≤ 1 h → 60, ≤ 24 h → 300, ≤ 7 d → 1800, ≤ 30 d → 7200, ≤
 every preset draws at most 500 points per series (15, 30, 60, 288, 336, 360, 240 and 360 from Last 15 min to Last
 90d).
 
+**Coarser buckets instead of a truncated chart** (D-119 note 2026-11-14). A chart split by a series returns series ×
+buckets rows, so several rooms can hit the 1,000-row cap. When a statement names `:bucket_seconds` and its result
+comes back truncated, the panel runs again with the next rung of the ladder (60 · 300 · 1800 · 7200 · 21600 · 86400
+s), at most three rungs above the span's own, and keeps the first result that is not truncated (else the last that
+answered). The re-runs share the refresh's 2 s deadline: each gets what is left, none starts once it is spent. The
+rung that worked is remembered per panel, so later refreshes run once; the dashboard's time range, the panel's SQL
+or its options changing forgets it. A statement without `:bucket_seconds` is never re-run and keeps its
+"Truncated" chip. When the bucket in use is coarser than the span's own, the footer (and the editor preview's
+summary line) shows "5-min buckets" in `textTertiary` beside the time-range marker (1-min, 5-min, 30-min, 2-h, 6-h,
+1-day). The value is still only bound (`PanelQueryParameters.bucketSeconds`), never written into the SQL.
+
 **Nothing is added to a query.** A panel follows the picker only when its SQL names `:from` or `:to`. One that names
 neither shows the `textTertiary` "No time range" marker in its footer (card) and beside the row count (editor
 preview); nothing shows when it does. The marker is decided from the last successful run, so a panel that has not

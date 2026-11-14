@@ -36,7 +36,7 @@ struct TimeRangeModelTests {
     /// Built nonisolated: a closure formed in this main-actor suite would assert when the runner calls it off the
     /// main actor.
     nonisolated static func query(_ recorder: ParameterRecorder) -> PanelRunner.Query {
-        { panel, parameters in await recorder.run(panel, parameters) }
+        { panel, parameters, _ in await recorder.run(panel, parameters) }
     }
 
     static func panel(_ sql: String) -> Panel {
