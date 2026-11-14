@@ -131,7 +131,7 @@ struct ValueListCallCountTests {
 
     // MARK: Parity with the query as it was
 
-    /// The list query before it grouped first (main 4651b1a): the search as a `HAVING`, a number keyed per row;
+    /// The list query before it grouped first (main 61323bd): the search as a `HAVING`, a number keyed per row;
     /// days named the British way.
     private static func previousSQL(
         expression: String, type: ColumnType, source: RowListSQL.Fragment, valueSearch: String, limit: Int

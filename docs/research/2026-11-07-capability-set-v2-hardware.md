@@ -2,7 +2,7 @@
 
 Date: 2026-11-07. Status: fan write done with the owner present; the covering write cannot be verified on the
 owner's Home. Build: main
-`4be593a` (before the fixes below).
+`534095a` (before the fixes below).
 
 ## What was observed
 

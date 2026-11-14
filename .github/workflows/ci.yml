@@ -76,7 +76,7 @@ jobs:
         working-directory: Packages/${{ matrix.package }}
         env:
           DATE_SUITES: >-
-            UserTablesLocalDayTests|UserTablesDateBoundTests|UserTablesValueListTests|ReviewFValueListTests|TableFilterDateBoundTests|TableFilterMatcherParityTests|TableFilterMatcherTests|ValueRoundTripTests
+            UserTablesLocalDayTests|UserTablesDateBoundTests|UserTablesValueListTests|ReviewFValueListTests|TableFilterDateBoundTests|TableFilterMatcherParityTests|TableFilterMatcherTests|ValueRoundTripTests|TimeRangeTests|TimeRangeModelTests|CalendarMonthTests|DateTimeFieldTextTests|CalendarHostedTests
         run: |
           for zone in America/Chicago Pacific/Auckland; do
             echo "TZ=$zone"
