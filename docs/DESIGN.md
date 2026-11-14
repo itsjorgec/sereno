@@ -1176,6 +1176,11 @@ or its options changing forgets it. A statement without `:bucket_seconds` is nev
 summary line) shows "5-min buckets" in `textTertiary` beside the time-range marker (1-min, 5-min, 30-min, 2-h, 6-h,
 1-day). The value is still only bound (`PanelQueryParameters.bucketSeconds`), never written into the SQL.
 
+**Device-log refresh** (D-119 note 2026-11-14). A panel that reads the device log (`builtin_device_events`,
+`device_state_log`) re-runs at most once per 10 s on device-log writes (`t.deviceLogRefresh`): the first write
+opens the window, the panel runs once when it ends, writes inside it are absorbed. Refresh, a range change, saving
+the panel and opening the dashboard run at once and leave a pending window alone.
+
 **Nothing is added to a query.** A panel follows the picker only when its SQL names `:from` or `:to`. One that names
 neither shows the `textTertiary` "No time range" marker in its footer (card) and beside the row count (editor
 preview); nothing shows when it does. The marker is decided from the last successful run, so a panel that has not

@@ -8,6 +8,15 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-11-14 (dashboards: coarser buckets, calmer device-log refresh, D-119 notes)
+
+- A line or bar chart grouped by time (`:bucket_seconds`) that would be cut at 1,000 rows, such as humidity by
+  room over a week, now redraws with larger time buckets instead of dropping its newest points; the card's footer
+  says which, for example "2-h buckets", and the panel editor's preview shows the same line. Only the first refresh
+  pays for the extra queries, and everything stays inside the 2-second panel limit.
+- Panels over the device log refresh at most once every 10 seconds while the Home is reporting, instead of about
+  every second. Refresh, changing the time range, saving a panel and opening a dashboard still update at once.
+
 ### Changed — 2026-11-14 (custom time range picker, D-121; preset titles, D-119)
 
 - Custom… in a dashboard's time range opens a sheet whose From and To fields are the app's own: type a date and time

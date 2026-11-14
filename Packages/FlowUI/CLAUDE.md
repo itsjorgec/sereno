@@ -229,7 +229,8 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   the guide, dots and callout are `LineHoverLayer` in the chart overlay, placed with the `ChartProxy`
   (`LineHoverModel` holds the hovered entry). (2) `PanelBody` mounts `LineChartPanel`, `BarChartPanel` and
   `TablePanel` with `.equatable()` (equal on their data), so a refresh with the same rows, which device-log panels get
-  every second or two, redraws no chart. (3) `PanelRunner` keeps each panel in its own observable `PanelSlot`: a card
+  up to once per 10 s window (`PanelRunner.signalCoalesceWindow` = `Motion.dashboardDeviceLogRefresh`, D-119 note
+  2026-11-14; the run is at the window's end, user refreshes never wait for it), redraws no chart. (3) `PanelRunner` keeps each panel in its own observable `PanelSlot`: a card
   reads only its own panel; never put per-panel state back in one observed dictionary. (4) Results are shaped by a
   `@concurrent` function inside the run, off the main actor. (5) `TableOrderCache` keeps the table panel's order;
   `PanelEditorModel.previewContent` keeps the shaped preview per result and options. (6) The footer age is a

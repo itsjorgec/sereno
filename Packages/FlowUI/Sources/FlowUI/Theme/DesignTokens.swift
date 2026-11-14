@@ -634,3 +634,11 @@ public extension DesignTokens.Motion {
     /// `t.errorBeat` — how long a field that refused its text keeps its `danger` border, 800 ms (D-121).
     static let fieldErrorBeat: Duration = .milliseconds(800)
 }
+
+// MARK: - Dashboard device-log refresh (D-119 note 2026-11-14, DESIGN.md §14.10)
+
+public extension DesignTokens.Motion {
+    /// `t.deviceLogRefresh` — a panel reading the device log re-runs at most once per this window after a
+    /// device-log write, at the window's end, 10 s (D-119 note 2026-11-14).
+    static let dashboardDeviceLogRefresh: Duration = .seconds(10)
+}

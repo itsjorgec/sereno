@@ -1,10 +1,11 @@
 // PanelRunner — runs a dashboard's panel queries, caches their results and keeps them fresh (ADR 0031 §6): a
-// per-panel `refresh_seconds` timer while started, device-log flushes coalesced to one refresh a second for the
-// panels that read the log, and manual refreshes. One run per panel at a time; a refresh asked for during a run
-// is remembered and runs once after it. Every run binds the dashboard's time range at that moment (D-119), so a
-// preset such as "Last 24 h" moves with each refresh; changing the range re-runs every panel. A statement that
-// groups by `:bucket_seconds` and comes back truncated climbs to coarser buckets inside the same deadline budget
-// (`PanelBucketLadder`), and the rung that worked is remembered per panel (D-119 note 2026-11-14).
+// per-panel `refresh_seconds` timer while started, device-log flushes coalesced to one refresh per 10 s window for
+// the panels that read the log (D-119 note 2026-11-14), and manual refreshes. One run per panel at a time; a
+// refresh asked for during a run is remembered and runs once after it. Every run binds the dashboard's time range
+// at that moment (D-119), so a preset such as "Last 24 h" moves with each refresh; changing the range re-runs every
+// panel. A statement that groups by `:bucket_seconds` and comes back truncated climbs to coarser buckets inside the
+// same deadline budget (`PanelBucketLadder`), and the rung that worked is remembered per panel (D-119 note
+// 2026-11-14).
 //
 // Performance (dash-perf, 2026-11-14): each panel's state, running flag and result live in its own observable
 // `PanelSlot`, so a card's body depends on its own panel only (one dictionary of states made every card re-run its
@@ -68,8 +69,9 @@ public final class PanelRunner {
 
     /// Tables whose rows the device log writes: a panel reading any of them refreshes on a flush (ADR 0031 §6).
     public static let deviceLogTables: Set<String> = ["device_state_log", "devices_cache", "builtin_device_events"]
-    /// Device-log flushes closer together than this produce one refresh.
-    public static let signalCoalesceWindow: Duration = .seconds(1)
+    /// The first device-log flush starts a window this long; the panels reading the log re-run once when it ends
+    /// and flushes inside it are absorbed (`t.deviceLogRefresh`, D-119 note 2026-11-14).
+    public static let signalCoalesceWindow: Duration = DesignTokens.Motion.dashboardDeviceLogRefresh
 
     /// Panels with a query in flight.
     public var runningPanels: Set<Panel.ID> {
@@ -475,8 +477,10 @@ public final class PanelRunner {
         }
     }
 
-    /// Refreshes the device-log panels `coalesceWindow` after the first signal of a burst; later signals join
-    /// the pending refresh rather than pushing it back.
+    /// Refreshes the device-log panels `coalesceWindow` after the first signal of a burst (at the window's end, so
+    /// the run sees every row that landed in it); later signals join the pending refresh rather than pushing it
+    /// back, and the first signal after it opens a new window. User refreshes (toolbar, range, save, open) run at
+    /// once through ``refresh(_:)`` and leave a pending window alone (D-119 note 2026-11-14).
     private func scheduleDeviceLogRefresh() {
         guard pendingSignalRefresh == nil else { return }
         let clock = clock
