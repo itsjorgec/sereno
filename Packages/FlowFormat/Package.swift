@@ -8,6 +8,8 @@ let package = Package(
     platforms: [.macOS("26.0"), .iOS("26.0"), .macCatalyst("26.0")],
     products: [
         .library(name: "FlowFormat", targets: ["FlowFormat"]),
+        // ADR 0036: `swift run --package-path Packages/FlowFormat sereno-validate <file | ->`.
+        .executable(name: "sereno-validate", targets: ["sereno-validate"]),
     ],
     dependencies: [
         .package(path: "../FlowEngine"),
@@ -17,6 +19,11 @@ let package = Package(
             name: "FlowFormat",
             dependencies: ["FlowEngine"],
             resources: [.copy("Schema")],
+            swiftSettings: [.enableUpcomingFeature("ExistentialAny")]
+        ),
+        .executableTarget(
+            name: "sereno-validate",
+            dependencies: ["FlowFormat"],
             swiftSettings: [.enableUpcomingFeature("ExistentialAny")]
         ),
         .testTarget(

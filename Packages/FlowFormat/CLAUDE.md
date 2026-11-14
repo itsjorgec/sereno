@@ -29,7 +29,12 @@ network calls, or write files itself (the app writes through save panels). Repo-
 | `FlowDiff.swift` | What importing over an existing slug would change | `FlowDiff` |
 | `BackupDocument.swift` | "Export everything" document | `BackupDocument` |
 | `SecretRedactor.swift` | Masks token-shaped strings | `SecretRedactor` |
+| `DocumentReport.swift` | One validation pass as `severity: path: message` lines plus an exit status (ADR 0036) | `DocumentReport` |
 | `Schema/flow.v1.schema.json` | The published JSON Schema (a bundled resource) | n/a |
+
+`Sources/sereno-validate/main.swift` is the `executableTarget` behind `swift run --package-path Packages/FlowFormat
+sereno-validate <file | ->`: it reads the bytes and prints `DocumentReport.text`, nothing more (ADR 0036). Flows and
+dashboards both go through it; the input's `format` picks the validator.
 
 ## Invariants
 
@@ -56,6 +61,9 @@ network calls, or write files itself (the app writes through save panels). Repo-
 - Imported Flows start disabled at version 1 (`FlowImporter`), so nothing fires before the user reviews it.
 - Import is validation first: `FlowImporter.flow` throws `FlowFormatError.invalidDocument` on any error-level
   `FlowIssue`; warnings do not block.
+- The format is a public contract an assistant writes against (ADR 0036): a change to `FlowDocument`, the schema,
+  a config field (FlowEngine `Config/`), a capability slug or a template filter updates
+  `.claude/skills/sereno-flows/references/` in the same change, and `SkillExamplesTests` must stay green.
 
 ## How to extend
 
@@ -86,7 +94,11 @@ network calls, or write files itself (the app writes through save panels). Repo-
 ```bash
 cd Packages/FlowFormat && swift test
 python3 scripts/flow-fixtures.py check Fixtures/sample-flow.flow.json   # from the repo root
+swift run --package-path Packages/FlowFormat sereno-validate Fixtures/sample-flow.flow.json   # exit 0 / 1 / 2
 ```
+
+- `DocumentReportTests` covers the validator command's library (`DocumentReport`); tests never run the executable.
+- `SkillExamplesTests` validates every `.claude/skills/sereno-flows/references/examples/*.flow.json` clean.
 
 - Fixtures: `Tests/FlowFormatTests/Fixtures/` is a bundled copy; `Support/Fixtures.swift` loads it and
   `FlowDocumentDecodingTests.bundledFixturesMatchRepoFixtures` fails if it drifts from the root `Fixtures/`.
