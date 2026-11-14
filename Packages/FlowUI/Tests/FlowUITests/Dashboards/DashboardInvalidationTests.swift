@@ -195,5 +195,35 @@
                 Fixture.report(String(format: "line chart first draw, %d points: %.1f ms", points, best))
             }
         }
+
+        @Test("Panel editor: typing in the SQL field never re-shapes the preview's result")
+        func previewTyping() async {
+            let result = Fixture.lineResult(buckets: 200)
+            let panel = Panel(
+                title: "T", frame: GridFrame(x: 0, y: 0, width: 6, height: 4), options: Fixture.lineOptions,
+                sql: "SELECT 1"
+            )
+            let model = PanelEditorModel(panel: panel, columns: 12) { _ in result }
+            await model.runPreview()
+            let hosted = SectionTableHost(PanelPreviewPane(model: model), size: CGSize(width: 900, height: 400))
+            defer { hosted.close() }
+            await HostedSettle.wait(host: hosted.host, window: hosted.window) { DashboardProbe.total }
+            DashboardProbe.reset()
+            let started = ContinuousClock.now
+            for key in 0 ..< 20 {
+                model.sql += key.isMultiple(of: 5) ? "\n" : "x"
+                hosted.host.layoutSubtreeIfNeeded()
+                hosted.window.displayIfNeeded()
+                await Task.yield()
+            }
+            let elapsed = ContinuousClock.now - started
+            await HostedSettle.wait(host: hosted.host, window: hosted.window) { DashboardProbe.total }
+            Fixture.report(String(format: "preview, 20 keystrokes: %.1f ms; ", Fixture.milliseconds(elapsed))
+                + Self.counts())
+            // Before: 20 shapes and 20 chart rebuilds (about 23 ms a key).
+            #expect(DashboardProbe.madeCount == 0)
+            // The chart (Equatable on its line) is not rebuilt per key; one late layout pass may draw it once.
+            #expect(DashboardProbe[.lineCharts] <= 1)
+        }
     }
 #endif
