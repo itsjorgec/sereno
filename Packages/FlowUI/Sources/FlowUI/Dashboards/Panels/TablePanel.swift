@@ -22,10 +22,16 @@ struct TablePanel: View {
     }
 
     var body: some View {
+        #if DEBUG
+            let _ = DashboardProbe.hit(.tables) // swiftlint:disable:this redundant_discardable_let
+        #endif
         let columns = columns
         TopLeadingScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
+                    #if DEBUG
+                        let _ = DashboardProbe.hit(.tableOrders) // swiftlint:disable:this redundant_discardable_let
+                    #endif
                     let order = DataGridResultSort.order(table.rows, columns: columns.map(\.name), by: sort)
                     ForEach(PanelText.drawnRows(order), id: \.self) {
                         row($0, columns: columns)

@@ -40,6 +40,9 @@ public struct PanelCardView: View {
     }
 
     public var body: some View {
+        #if DEBUG
+            let _ = DashboardProbe.hit(.cards) // swiftlint:disable:this redundant_discardable_let
+        #endif
         let state = runner.state(for: panel.id)
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
             header
@@ -123,6 +126,9 @@ struct PanelBody: View {
     let sql: String
 
     var body: some View {
+        #if DEBUG
+            let _ = DashboardProbe.hit(.panelBodies) // swiftlint:disable:this redundant_discardable_let
+        #endif
         switch state {
         case .idle:
             message(PanelText.notRun)
@@ -190,8 +196,14 @@ struct PanelFooter: View {
     var isTable = false
 
     var body: some View {
+        #if DEBUG
+            let _ = DashboardProbe.hit(.footers) // swiftlint:disable:this redundant_discardable_let
+        #endif
         HStack(spacing: DesignTokens.Spacing.sp2) {
             TimelineView(PanelAgeSchedule(updatedAt: updatedAt)) { context in
+                #if DEBUG
+                    let _ = DashboardProbe.hit(.footerTicks) // swiftlint:disable:this redundant_discardable_let
+                #endif
                 Text(PanelText.footer(updatedAt: updatedAt, now: context.date, rowCount: rowCount, isTable: isTable))
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)

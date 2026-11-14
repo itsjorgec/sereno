@@ -23,6 +23,9 @@ struct BarChartPanel: View {
     }
 
     private var chart: some View {
+        #if DEBUG
+            _ = DashboardProbe.hit(.barCharts)
+        #endif
         let callout = hovered.flatMap { ChartCallout.bar(bar, category: $0, hidden: hidden) }
         let calloutBar = callout.flatMap { callout in callout.rows.first?.id }
         return Chart(ChartLegend.visible(bar, hidden: hidden)) { point in

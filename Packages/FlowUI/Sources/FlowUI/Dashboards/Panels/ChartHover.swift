@@ -100,6 +100,14 @@ struct ChartCallout: Equatable {
     }
 }
 
+/// The hovered entry of a line chart and the callout's side: the chart's hover state.
+@MainActor
+@Observable
+final class LineHoverModel {
+    var entry: Int?
+    var side: ChartCallout.Side = .trailing
+}
+
 struct ChartCalloutView: View {
     let callout: ChartCallout
 

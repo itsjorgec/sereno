@@ -10,9 +10,21 @@ import SwiftUI
 struct LineChartPanel: View {
     let line: PanelData.Line
     @State private var hidden: Set<String> = []
-    @State private var hovered: Int?
-    @State private var side: ChartCallout.Side = .trailing
+    @State private var hover: LineHoverModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(line: PanelData.Line, hover: LineHoverModel? = nil) {
+        self.line = line
+        _hover = State(initialValue: hover ?? LineHoverModel())
+    }
+
+    private var hovered: Int? {
+        hover.entry
+    }
+
+    private var side: ChartCallout.Side {
+        hover.side
+    }
 
     private var xName: String {
         line.xColumn ?? "Row"
@@ -26,6 +38,9 @@ struct LineChartPanel: View {
     }
 
     private var chart: some View {
+        #if DEBUG
+            _ = DashboardProbe.hit(.lineCharts)
+        #endif
         let visible = ChartLegend.visible(line, hidden: hidden)
         let callout = hovered.flatMap { ChartCallout.line(line, entry: $0, hidden: hidden) }
         return Chart {
@@ -47,7 +62,7 @@ struct LineChartPanel: View {
             ChartHoverSurface(proxy: proxy) { pointer in
                 setHovered(pointer.flatMap { entry(at: $0.x, proxy: proxy) })
                 if let pointer, pointer.side != side {
-                    side = pointer.side
+                    hover.side = pointer.side
                 }
             }
         }
@@ -62,7 +77,7 @@ struct LineChartPanel: View {
 
     private func setHovered(_ entry: Int?) {
         if entry != hovered {
-            hovered = entry
+            hover.entry = entry
         }
     }
 

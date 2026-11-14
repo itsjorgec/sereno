@@ -162,6 +162,9 @@ public struct PanelData: Sendable, Equatable {
     public static func make(
         _ result: QueryResult, options: PanelOptions, locale: Locale = .autoupdatingCurrent
     ) -> PanelData {
+        #if DEBUG
+            DashboardProbe.made()
+        #endif
         let content: Content = if result.rows.isEmpty {
             .problem(.noRows)
         } else {
