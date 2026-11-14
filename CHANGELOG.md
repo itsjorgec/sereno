@@ -8,6 +8,16 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-11-14 (custom time range picker, D-121; preset titles, D-119)
+
+- Custom… in a dashboard's time range opens a sheet whose From and To fields are the app's own: type a date and time
+  ("Nov 6, 2026, 11:27 PM", or just a date, which keeps the time), or click the calendar button for a month calendar
+  in the app's colours with Today, the arrow keys to move by day, week or month, and hour and minute fields. Text
+  that is not a date is put back with a short red border. The sheet says times are in the Mac's time zone and why
+  Apply is off when From is not before To.
+- The time range titles are shorter: Last 1h, 24h, 7d, 30d, 60d and 90d (minutes stay "Last 15 min", "Last 30 min"),
+  in the toolbar button and the menu.
+
 ### Fixed — 2026-11-14 (dashboard responsiveness)
 
 - A dashboard left open no longer redraws its charts every second or two while the Home reports device events: a

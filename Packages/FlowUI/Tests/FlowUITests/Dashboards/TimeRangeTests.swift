@@ -65,7 +65,7 @@ struct TimeRangeTests {
     func pickerRows() throws {
         let presets = TimeRangePicker.items(for: .defaultRange)
         #expect(presets.map(\.title) == [
-            "Last 15 min", "Last 30 min", "Last 1 h", "Last 24 h", "Last 7 d", "Last 30 d", "Last 60 d", "Last 90 d",
+            "Last 15 min", "Last 30 min", "Last 1h", "Last 24h", "Last 7d", "Last 30d", "Last 60d", "Last 90d",
         ])
         #expect(TimeRangePicker.choice(for: .defaultRange) == .preset(.last24Hours))
         #expect(TimeRangePicker.customTitle == "Custom…")

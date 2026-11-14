@@ -55,6 +55,7 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 | `dashboard.editorH` / `dashboard.sqlRows` | 720 / 10 rows | `dashboard.previewRows` | 8 rows min (§14.6) |
 | `sectionSearchWidth` | 200 (section list headers, D-78) | `devicesNarrowWidth` | 1100 (D-82, D-85) |
 | `chart.dot` / `chart.swatch` | 7 / 8 (hover dot, legend and callout swatch, D-120) | `dashboard.tableRows` | 200 rows drawn (§14.7, D-120) |
+| `calendar.cell` / `calendar.gridW` | 28 / 220 (7 cells + 6 × `sp.1`; date-time picker, D-121) | `calendar.timeFieldW` / `dashboard.customRangeW` | 32 / 420 (§12, §14.10, D-121) |
 
 Device tokens (D-80 to D-96, `DesignTokens.Metrics` nested groups; every size in the Devices section, the device
 page, the pickers and the "Set to" controls is one of these, none is written into a view):
@@ -112,6 +113,7 @@ window, in memory, 50 entries.
 | `t.fast` | 120 ms | hover, press, badge changes |
 | `t.base` | 180 ms | panels, popovers, selection ring |
 | `t.slow` | 240 ms | fit-to-screen, auto-layout, drawer |
+| `t.errorBeat` | 800 ms | a field that refused its text keeps its `danger` border (D-121) |
 | `ease` | cubic-bezier(0.2, 0.8, 0.2, 1) | default |
 | `ease.in` | cubic-bezier(0.4, 0, 1, 1) | dismissals |
 
@@ -943,6 +945,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 37 | `StatPanel`, `TablePanel`, `BarChartPanel`, `LineChartPanel`, `ChartBucketer` | the four visualizations; Swift Charts for bar and line | 36 |
 | 38 | `PanelEditorSheet`, `PanelEditorModel`, `PanelOptionsForm`, `PanelPreviewPane` | editor sheet, SQL preview, options (§14) | 29, 36 |
 | 39 | `DataRetentionSheet` | per-table retention sheet (§10, D-68) | 29 |
+| 44 | `DateTimeField`, `CalendarPopover`, `CalendarMonth` | the app's own date-and-time field (`Controls/Fields/`, D-121): the `RoundedTextField` look with the value in the Mac's medium date and short time joined by a comma ("Nov 6, 2026, 11:27 PM") and a calendar `IconButton` inside its trailing edge; typed text the Mac's date formats read becomes the value as it is typed (a date alone keeps the time), ↩ or leaving the field rewrites it, unreadable text puts the last good value back with a `danger` border for `t.errorBeat`, an optional range clamps. The popover under it (`surfaceRaised`, `r.panel`, `border` hairline, `shadow.popover`): month and year (`fs.md` medium) with ‹ › and Today; two-letter weekdays in the locale's order (`fs.sm` `textTertiary`); six weeks of `calendar.cell` cells (`r.control`; other months `textTertiary`, today an `accent` ring, selected `accent` with `textOnAccent`, hover `surfaceHover`, outside the range `textTertiary` and not clickable); a time row of two-digit monospaced hour and minute fields (`calendar.timeFieldW`), AM/PM only in a 12-hour locale, the zone's abbreviation in `textTertiary`. A day click keeps the time and closes nothing; ↩ or a click outside applies and closes; ⎋ closes without change; ← → day, ↑ ↓ week, ⌥← ⌥→ month, Home / End first / last day; ↑ ↓ in a time field step it (minutes by 1, ⇧ by 5). The grid is one VoiceOver element containing labelled days ("Friday, November 6, 2026"). `CalendarMonth` is the pure month arithmetic (calendar, locale and zone injected) | 15, 26 |
 
 **Primary Add button (D-73).** Every section's primary action is one `PrimaryAddButton(noun:)`
 (`Controls/Buttons.swift`): the accent `PrimaryButton` titled "Add <noun>" (sentence case, no ellipsis, even when it
@@ -1139,9 +1142,13 @@ state and ⌘K (D-69). Multiple dashboards arrived in wave 1 (D-72).
 ### 14.10 Time range (D-119)
 
 **Picker.** A popup button in the toolbar, left of "Add panel", showing the current choice. Rows, in order: Last 15
-min · Last 30 min · Last 1 h · Last 24 h · Last 7 d · Last 30 d · Last 60 d · Last 90 d, then Custom…, which opens a
-sheet (`sheet.w`) with From and To date-and-time pickers and Cancel / Apply; Apply is off unless From is before To. A
-custom range in use is its own checked row showing both ends. A dashboard without a stored range shows Last 24 h.
+min · Last 30 min · Last 1h · Last 24h · Last 7d · Last 30d · Last 60d · Last 90d, then Custom… (minutes keep the
+space, hours and days lose it; the button shows the same text, 2026-11-14). Custom… opens the "Custom time range"
+sheet (`dashboard.customRangeW`, fitted): From and To on labelled rows as the app's own `DateTimeField`s (§12 #44,
+D-121), not the system date picker, pre-filled from the range in use; a `textTertiary` line "Times are in the Mac's
+time zone"; Cancel / Apply, Apply off unless From is before To, with a `danger` `fs.sm` line "From must be before
+To" while it is not. A custom range in use is its own checked row showing both ends. A dashboard without a stored
+range shows Last 24h.
 
 **Storage.** Per dashboard, in `time_range` of the `sereno.dashboard` document and the `dashboards.definition` column:
 `{"preset": "15m" | "30m" | "1h" | "24h" | "7d" | "30d" | "60d" | "90d"}` or `{"from": "<StoreTimestamp>", "to":
@@ -1152,11 +1159,11 @@ not a layout edit, so it needs no Edit layout and adds no undo entry (undo never
 **Binding.** Each run binds `:from` and `:to` as `StoreTimestamp` text and `:bucket_seconds` as an integer, each only
 when the prepared statement names it (`sqlite3_bind_parameter_index`); any other parameter, `?` included, fails the
 panel with "Unknown parameter :x; a panel query can use :from, :to and :bucket_seconds." Values are bound, never
-spliced. A preset is computed at each run from the clock (`to` = now, `from` = now less the span), so "Last 24 h"
+spliced. A preset is computed at each run from the clock (`to` = now, `from` = now less the span), so "Last 24h"
 moves with every refresh; Custom is fixed. Changing the range re-runs every panel. `:bucket_seconds` comes from the
 span: ≤ 1 h → 60, ≤ 24 h → 300, ≤ 7 d → 1800, ≤ 30 d → 7200, ≤ 90 d → 21600, longer → 86400 (`TimeBucket`), so
 every preset draws at most 500 points per series (15, 30, 60, 288, 336, 360, 240 and 360 from Last 15 min to Last
-90 d).
+90d).
 
 **Nothing is added to a query.** A panel follows the picker only when its SQL names `:from` or `:to`. One that names
 neither shows the `textTertiary` "No time range" marker in its footer (card) and beside the row count (editor

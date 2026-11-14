@@ -616,3 +616,21 @@ public extension DesignTokens.Metrics {
     /// `dashboard.tableRows` — the most rows a table panel and the editor's Rows grid draw, 200 (D-120).
     static let dashboardTableRows = 200
 }
+
+// MARK: - Date-time picker and the custom range sheet (D-121, DESIGN.md §2.2, §12, §14.10)
+
+public extension DesignTokens.Metrics {
+    /// `calendar.cell` — one day cell of the date-time picker's month grid, 28 pt square (D-121).
+    static let calendarCell: CGFloat = 28
+    /// `calendar.gridW` — the month grid's width: seven cells and six `sp.1` gaps, 220 pt (D-121).
+    static let calendarGridWidth: CGFloat = 7 * calendarCell + 6 * DesignTokens.Spacing.sp1
+    /// `calendar.timeFieldW` — the popover's two-digit hour and minute fields, 32 pt (D-121).
+    static let calendarTimeFieldWidth: CGFloat = 32
+    /// `dashboard.customRangeW` — the Custom time range sheet's width, 420 pt (D-121).
+    static let dashboardCustomRangeWidth: CGFloat = 420
+}
+
+public extension DesignTokens.Motion {
+    /// `t.errorBeat` — how long a field that refused its text keeps its `danger` border, 800 ms (D-121).
+    static let fieldErrorBeat: Duration = .milliseconds(800)
+}
