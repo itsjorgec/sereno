@@ -15,6 +15,8 @@
 - [ ] No secrets, API keys, or raw HomeKit device IDs in fixtures, logs, or screenshots
 - [ ] An ADR was added under `docs/adr/` for any non-trivial architecture decision
 - [ ] A `docs/DECISIONS.md` row was added for any UI/UX decision that deviates from `docs/DESIGN.md`
+- [ ] A change to the Flow document, a config field, a capability slug or a template filter updates
+      `.claude/skills/sereno-flows/references/` (ADR 0036)
 - [ ] Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (see `CONTRIBUTING.md`)
 
 ## Screenshots

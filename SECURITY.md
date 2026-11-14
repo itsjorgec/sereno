@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Sereno has not had a release yet (Phase 0: design mockups, no app). There
-are no supported versions at this time. Once Phase 1 ships an initial
+Sereno has not had a release yet (Phase 1: the app is built from source and
+dogfooded by its author). There are no supported versions at this time. Once Phase 1 ships an initial
 release, this section will list which versions receive security fixes.
 
 ## Reporting a vulnerability
@@ -16,11 +16,14 @@ address for this project.
 ## Scope
 
 In scope:
-- The Sereno application itself (FlowEngine, FlowUI, DeviceKit, FlowStore).
+- The Sereno application itself (FlowEngine, FlowFormat, FlowStore, DeviceKit,
+  FlowServices, FlowUI, the App target and its macOSBridge bundle).
 - The Webhook trigger's local HTTP listener (`Network.framework` `NWListener`).
 - The Credentials store (Keychain-backed secret storage referenced by
   `{{ credentials.name }}`).
-- The Flow export format (`.flow.json`) and its parser/validator.
+- The Flow export format (`.flow.json`) and its parser/validator, including the
+  `sereno-validate` command and Flows pasted onto the Flows list (ADR 0036).
+- The backup and diagnostics documents and their secret redaction (ADR 0029).
 
 Out of scope:
 - Third-party dependencies' own upstream security issues — report those to

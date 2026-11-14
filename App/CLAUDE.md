@@ -24,8 +24,9 @@ Repo-wide rules: see the root `CLAUDE.md`.
 | `Sereno/HostServices.swift` | Login item, menu-bar mode, Dock, bridge delegate | `SerenoHostServices` |
 | `Sereno/MenuBar.swift` | `UIMenuBuilder` from FlowUI's `MenuModel` | `MenuBar` |
 | `Sereno/ContentView.swift` | Picks shell, probe, diagnostics or perf harness | `ContentView` |
+| `Sereno/HomeKitProbeView.swift`, `Sereno/RuntimeFactsView.swift` | `--homekit-probe` console; the Runtime block under the diagnostics strip | `HomeKitProbeView`, `RuntimeFactsView` |
 | `Shared/MacBridgeProtocol.swift` | Contract between the two targets | `MacBridgeProtocol`, `MacBridgeDelegate` |
-| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver`, `SleepSettingsReader`, `MouseButtonObserver` (D-101 back / forward buttons) |
+| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver`, `SleepSettingsReader`, `CursorController` (resize cursors, D-28), `MouseButtonObserver` (D-101 back / forward buttons) |
 | `project.yml`, `Config/*.xcconfig` | Targets, settings, per-contributor values | `Local.xcconfig.example` |
 
 ## Invariants
@@ -100,6 +101,9 @@ The app has no test target; logic is tested in the packages. Logs are `os.Logger
   not declared in the public SDK headers. Any failure is `nil`, and the banner falls back to the 7c wording. The
   bridge re-reads on power-source change, wake and app activation and calls `bridgeSleepSettingsChanged()`.
 - Notification Center caches app icons: after the icon changes, `killall NotificationCenter` (PLAN 7c.3).
+- Edit › Paste stays disabled on the Flows list: `AppDelegate` (`Sereno/SerenoApp.swift`) does not yet forward the
+  responder `paste:` action to `AppModel.pasteFlow()`; ⌘V works through FlowUI's hidden key command (D-122). Open
+  follow-up in PLAN slice 8 wave 2.
 - Free Personal Teams are refused the HomeKit entitlement; if the App ID was first made `--without-homekit`, tick
   HomeKit on it in the portal (README troubleshooting).
 

@@ -79,11 +79,34 @@ Check each ADR path you cite exists with `ls docs/adr`. Commits use Conventional
 - `PLAN.md` is long and dated; read "Working rules", the latest slice table and its "Open items", not the whole file.
 - Slice numbers and ADR numbers are unrelated; D-NN rules are separate from both.
 - The mockups in `mockups/` are Phase 0 evidence, not a spec. Where they differ from `DESIGN.md`, DESIGN wins.
-- `README.md` repository layout lists some folders as "not yet" that now exist (for example `Fixtures/`); trust the
-  tree over that table.
 - ADR 0015 names `docs/research/2026-09-30-canvas-rendering-prototype.md` and `docs/research/canvas-perf/`; the raw
   reports there still include the deleted `drawn` renderer.
 - Status words in `DECISIONS.md` (`Proposed`, `Accepted`) mean owner approval, not "implemented"; check PLAN for that.
+
+## Agent guides
+
+Every `CLAUDE.md` in the repo, for lazy loading: read the root map, then only the guide of the directory you work
+in. A new guide is added to this list and to its parent's "Sub-maps" in the same change. Directories without one are
+covered by their parent's guide (or, for `Fixtures/` and `docs/adr/`, by their README).
+
+| Guide | Covers |
+|---|---|
+| `CLAUDE.md` (root; `AGENTS.md` is a symlink to it) | Repository map, layering, invariants, build commands |
+| `App/CLAUDE.md` | Catalyst host, macOSBridge, signing, launch rules |
+| `Packages/FlowEngine/CLAUDE.md` | Model, templates, scheduler, runner, dashboard model |
+| `Packages/FlowFormat/CLAUDE.md` | Flow / dashboard / backup documents, validator, `sereno-validate` |
+| `Packages/FlowStore/CLAUDE.md` | SQLite, migrations, user tables, filters and local days |
+| `Packages/DeviceKit/CLAUDE.md` | Device model, capabilities, HomeKit mapping, simulator |
+| `Packages/FlowServices/CLAUDE.md` | Runtime, HTTP, webhook, notify, secrets, device log |
+| `Packages/FlowUI/CLAUDE.md` | Package-wide UI rules; its Sub-maps list the five below and the canvas |
+| `Packages/FlowUI/Sources/FlowUI/Canvas/CLAUDE.md` | UIKit canvas |
+| `Packages/FlowUI/Sources/FlowUI/Controls/CLAUDE.md` | Shared controls, `SectionGrid`, filters, device fields, date-time picker |
+| `Packages/FlowUI/Sources/FlowUI/Dashboards/CLAUDE.md` | Dashboards section |
+| `Packages/FlowUI/Sources/FlowUI/Data/CLAUDE.md` | Data section |
+| `Packages/FlowUI/Sources/FlowUI/Devices/CLAUDE.md` | Devices section and device page |
+| `Packages/FlowUI/Sources/FlowUI/Inspector/CLAUDE.md` | Inspector forms |
+| `docs/CLAUDE.md` | This file |
+| `scripts/CLAUDE.md` | Repo tooling |
 
 ## Read next
 

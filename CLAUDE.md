@@ -2,8 +2,9 @@
 
 Sereno is a native Mac app (Mac Catalyst, SwiftUI) that runs node-graph automation Flows over HomeKit: a Flow is
 a graph of up to eleven fixed action types, events are JSON, templates use `{{ }}`, everything lives in one local
-SQLite database, and nothing leaves the Mac unless a Flow says so. This file is the map. Every package and the
-app directory has its own `CLAUDE.md` with the detail for that part; read the one for the directory you are in.
+SQLite database, and nothing leaves the Mac unless a Flow says so. This file is the map. Every package, the app
+directory and the busiest folders inside them have their own `CLAUDE.md` with the detail for that part; read the one
+for the directory you are in (the full list is in `docs/CLAUDE.md`).
 
 ## Where the truth lives
 
@@ -23,18 +24,24 @@ app directory has its own `CLAUDE.md` with the detail for that part; read the on
 
 ```
 Packages/FlowEngine    pure Swift: Flow model, JSON values, template language, graph, executors' contracts
-Packages/FlowFormat    pure Swift: sereno.flow / backup / diagnostics documents, validator, importer, redaction
+Packages/FlowFormat    pure Swift: sereno.flow / dashboard / backup documents, validator, importer, redaction;
+                       the sereno-validate command (ADR 0036)
 Packages/FlowStore     GRDB over one SQLite file: Flows, runs, credentials metadata, user tables, migrations
 Packages/DeviceKit     device model and hub; HomeKitAdapter (the only HomeKit import); SimulatedBackend
 Packages/FlowServices  the runtime (AppRuntime, runner, scheduler), HTTP, webhook, notify, secrets, diagnostics
-Packages/FlowUI        every SwiftUI view: shell, canvas (UIKit/CALayer), inspector, runs, devices, data, settings
+Packages/FlowUI        every SwiftUI view: shell, canvas (UIKit/CALayer), inspector, runs, dashboards, devices, data,
+                       credentials, settings
 App/Sereno             the thin Catalyst host: composition root, HostServices, RuntimeHost, menu bar
 App/macOSBridge        a plain AppKit bundle loaded at runtime: status item, sleep/wake, keep-awake, cursors
 App/Shared             MacBridgeProtocol.swift, compiled into both targets
-Fixtures/              sample Flows and events used by tests and the simulator
+Fixtures/              sample Flows and events used by tests and the simulator (map: Fixtures/README.md)
+.claude/skills/        sereno-flows: the Claude skill that writes Flow documents (ADR 0036; ships to users)
 scripts/               build-app.sh, check-imports.sh, coverage-gate.sh, perf-canvas.sh, bootstrap.sh
 docs/, mockups/        documentation (above) and the Phase 0 HTML mockups the UI was designed from
 ```
+
+Every directory with its own `CLAUDE.md` is listed in `docs/CLAUDE.md` ("Agent guides"), so the right file is two
+hops away: this map, then that list.
 
 ## Layering (enforced by `scripts/check-imports.sh`, ADR 0016)
 
@@ -80,6 +87,11 @@ are never committed.
 - A new setting or host capability: `FlowStore` settings key, `FlowUI/Settings`, `HostServices` (and the bridge
   if AppKit is needed, as an `@objc optional` member with a note in ADR 0028).
 - A new document or export: `FlowFormat` type with `format` and `format_version`, redaction, validator, tests.
+- Any change to the Flow document, a config field, a capability slug or a template filter: update
+  `.claude/skills/sereno-flows/references/` in the same change (ADR 0036; `SkillExamplesTests` keeps the examples
+  valid; `swift run --package-path Packages/FlowFormat sereno-validate <file>` checks one document).
+- A dashboard panel option or visualization: `FlowEngine/Dashboard`, FlowFormat's `DashboardValidator`, then
+  `Packages/FlowUI/Sources/FlowUI/Dashboards/CLAUDE.md`.
 - Anything not in the PRD: write an ADR from `docs/adr/0000-template.md` before the code.
 
 ## Working with this repo as an agent

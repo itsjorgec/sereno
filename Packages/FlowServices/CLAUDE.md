@@ -28,13 +28,14 @@ HomeKit backend; FlowUI observes `AppRuntime` through `RuntimeObserver`. See the
 
 Test doubles live in the same folders: `ScriptedTransport`, `RecordingNotificationChannel`. `CredentialResolver` and
 `SymbolicFlowExport` sit in `Secrets/` and `Diagnostics/`. `AppRuntime` is split by extension: `+Triggers`, `+UI`,
-`+UIData`, `+Export`, `+Import`, `+TriggerSamples`, `+DeviceReadSample` (the live sample of a Get state step
-for Test: values the hub already holds, never a read; a value never reported is `no_value` in the list form and the
-declared shape in the single form). The device-log accessors for the UI are in `+UIData`:
-`deviceLogRecording()`, `isDeviceLogEnabled()`, `isCapabilityExcluded(_:)`, `setCapabilityExcluded(_:excluded:)`
-(global: one setting for every device; throws `notRunning` while stopped), `lastChanges(for:)` for one device or a
-batch (`nil` while the log is off or the runtime is stopped; excluded capabilities are not in the result) and
-`lastKnownDeviceName(_:)` (from `devices_cache`, `nil` when unknown).
+`+UIData`, `+Export`, `+Import`, `+Dashboards` (list, load, save, delete, the Home dashboard,
+`dashboardRefreshSignals()`), `+TriggerSamples`, `+DeviceReadSample` (the live sample of a Get state step for Test:
+values the hub already holds, never a read; a value never reported is `no_value` in the list form and the declared
+shape in the single form). The device-log accessors for the UI are in `+UIData`: `deviceLogRecording()`,
+`isDeviceLogEnabled()`, `isCapabilityExcluded(_:)`, `setCapabilityExcluded(_:excluded:)` (global: one setting for
+every device; throws `notRunning` while stopped), `lastChanges(for:)` for one device or a batch (`nil` while the log
+is off or the runtime is stopped; excluded capabilities are not in the result) and `lastKnownDeviceName(_:)` (from
+`devices_cache`, `nil` when unknown).
 
 ## Invariants
 

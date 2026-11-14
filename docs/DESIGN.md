@@ -114,6 +114,7 @@ window, in memory, 50 entries.
 | `t.base` | 180 ms | panels, popovers, selection ring |
 | `t.slow` | 240 ms | fit-to-screen, auto-layout, drawer |
 | `t.errorBeat` | 800 ms | a field that refused its text keeps its `danger` border (D-121) |
+| `t.deviceLogRefresh` | 10 s | device-log dashboard panels re-run at most once per window (§14.10, D-119 note 2026-11-14) |
 | `ease` | cubic-bezier(0.2, 0.8, 0.2, 1) | default |
 | `ease.in` | cubic-bezier(0.4, 0, 1, 1) | dismissals |
 
