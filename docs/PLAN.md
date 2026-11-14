@@ -589,6 +589,7 @@ Also landed 2026-11-04 (no table row):
 | 8.19 | "New Flow from sample…" in the palette and the Flows empty state (D-69) | list N | Sonnet | ⏸ |
 | 8.20 | Docs close: ADRs and D rows → Accepted after hands-on, CHANGELOG, README | docs | Sonnet | ⏸ |
 | 8.21 | App-styled date-time picker for the custom time range (D-121); preset titles without a space | `Controls/Fields/DateTimeField.swift`, `CalendarPopover.swift`, `CalendarMonth.swift`, `Dashboards/CustomRangeSheet.swift` | Opus | ☑ 2026-11-14 |
+| 8.22 | Dash follow-ups (owner, 2026-11-14): coarser `:bucket_seconds` when a bucketed chart is truncated, with a "2-h buckets" footer; device-log panels re-run at most once per 10 s (D-119 notes) | `Dashboards/Panels/PanelBucketLadder.swift`, `PanelRunner.swift`, `PanelCardView.swift`, `TimeRange.swift`, `Editor/PanelEditorModel.swift`, `PanelPreviewPane.swift`, `Theme/DesignTokens.swift` | Opus | ☑ 2026-11-14 |
 
 ### Exclusive file lists
 
@@ -1124,11 +1125,14 @@ Left for the owner or an ADR:
 - The humidity "over time" sample with 5 rooms returns 1,440 (24 h) to 1,800 (30 d, 90 d) rows and the 1,000-row cap
   cuts it (the oldest buckets survive, the newest are dropped, and the card says "Truncated"); with three or more
   rooms it is cut at 7 d and longer. Options: a coarser `:bucket_seconds` rule per series count, a higher panel cap,
-  or `ORDER BY bucket DESC` in the sample. Touches D-119 and ADR 0031 §3.
+  or `ORDER BY bucket DESC` in the sample. Touches D-119 and ADR 0031 §3. ☑ 2026-11-14 (owner: coarser buckets,
+  no higher cap): a truncated bucketed result climbs to coarser `:bucket_seconds` and the card says "2-h buckets"
+  (D-119 note, DESIGN §14.10, PLAN 8.22).
 - Refresh cadence (ADR 0031 §6): any device event re-runs every panel that reads the device log about every 1 to 2 s
   (8 queries, 8 shapes off the main actor, 2 card bodies each). Charts no longer redraw when the rows are unchanged,
   but a moving "Last 24 h" or a new reading still redraws them that often. A longer coalesce window, or refreshing
-  only panels whose capability changed, would cut it.
+  only panels whose capability changed, would cut it. ☑ 2026-11-14 (owner: the longer window): device-log panels
+  re-run at most once per 10 s, at the window's end; user refreshes stay immediate (D-119 note, PLAN 8.22).
 - `ChartBucketer` caps each series at 500 points, not the chart: 8 series × 1,000 points draw 4,000 marks (first draw
   61 ms against 25 ms at 1,000 in a debug build). A total cap of about 1,000 changes how dense multi-series charts
   look (D-119 says 500 a series).

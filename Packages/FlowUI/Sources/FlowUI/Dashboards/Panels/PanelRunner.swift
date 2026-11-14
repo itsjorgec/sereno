@@ -1,8 +1,11 @@
 // PanelRunner — runs a dashboard's panel queries, caches their results and keeps them fresh (ADR 0031 §6): a
-// per-panel `refresh_seconds` timer while started, device-log flushes coalesced to one refresh a second for the
-// panels that read the log, and manual refreshes. One run per panel at a time; a refresh asked for during a run
-// is remembered and runs once after it. Every run binds the dashboard's time range at that moment (D-119), so a
-// preset such as "Last 24 h" moves with each refresh; changing the range re-runs every panel.
+// per-panel `refresh_seconds` timer while started, device-log flushes coalesced to one refresh per 10 s window for
+// the panels that read the log (D-119 note 2026-11-14), and manual refreshes. One run per panel at a time; a
+// refresh asked for during a run is remembered and runs once after it. Every run binds the dashboard's time range
+// at that moment (D-119), so a preset such as "Last 24 h" moves with each refresh; changing the range re-runs every
+// panel. A statement that groups by `:bucket_seconds` and comes back truncated climbs to coarser buckets inside the
+// same deadline budget (`PanelBucketLadder`), and the rung that worked is remembered per panel (D-119 note
+// 2026-11-14).
 //
 // Performance (dash-perf, 2026-11-14): each panel's state, running flag and result live in its own observable
 // `PanelSlot`, so a card's body depends on its own panel only (one dictionary of states made every card re-run its
@@ -38,25 +41,37 @@ final class PanelSlot {
     var isRunning = false
     /// The last successful result; `nil` before one or after a failure.
     var result: QueryResult?
+    /// The kept result's bucket when coarser than the span's own (D-119 note 2026-11-14); the footer names it.
+    var coarserBucket: Int?
 
     /// Back to the state of a panel never run (the panel left the dashboard).
     func reset() {
         state = .idle
         isRunning = false
         result = nil
+        coarserBucket = nil
+    }
+
+    /// Writes only a change, so a refresh with the same bucket invalidates nothing more than the state.
+    func setCoarserBucket(_ bucket: Int?) {
+        if coarserBucket != bucket {
+            coarserBucket = bucket
+        }
     }
 }
 
 @MainActor
 @Observable
 public final class PanelRunner {
-    /// Runs one panel with the values of its `:from`, `:to` and `:bucket_seconds` (bound only when named).
-    public typealias Query = @Sendable (Panel, PanelQueryParameters) async throws -> QueryResult
+    /// Runs one panel with the values of its `:from`, `:to` and `:bucket_seconds` (bound only when named) and the
+    /// deadline left in this refresh's budget (`Dashboard.panelDeadline` for the first query of a refresh).
+    public typealias Query = @Sendable (Panel, PanelQueryParameters, Duration) async throws -> QueryResult
 
     /// Tables whose rows the device log writes: a panel reading any of them refreshes on a flush (ADR 0031 §6).
     public static let deviceLogTables: Set<String> = ["device_state_log", "devices_cache", "builtin_device_events"]
-    /// Device-log flushes closer together than this produce one refresh.
-    public static let signalCoalesceWindow: Duration = .seconds(1)
+    /// The first device-log flush starts a window this long; the panels reading the log re-run once when it ends
+    /// and flushes inside it are absorbed (`t.deviceLogRefresh`, D-119 note 2026-11-14).
+    public static let signalCoalesceWindow: Duration = DesignTokens.Motion.dashboardDeviceLogRefresh
 
     /// Panels with a query in flight.
     public var runningPanels: Set<Panel.ID> {
@@ -81,6 +96,11 @@ public final class PanelRunner {
     @ObservationIgnored private var timers: [Panel.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var runs: [Panel.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var rerun: Set<Panel.ID> = []
+    /// The coarser rung that worked per panel (D-119 note 2026-11-14); forgotten when the range, the SQL or the
+    /// options change.
+    @ObservationIgnored private var rungs: [Panel.ID: Int] = [:]
+    /// Bumped whenever a panel's rung is forgotten, so a run that started earlier cannot store a stale one.
+    @ObservationIgnored private var rungEpochs: [Panel.ID: Int] = [:]
     @ObservationIgnored private var signalTask: Task<Void, Never>?
     @ObservationIgnored private var pendingSignalRefresh: Task<Void, Never>?
     @ObservationIgnored public private(set) var isStarted = false
@@ -117,11 +137,13 @@ public final class PanelRunner {
         )
     }
 
-    /// Runs panels through ``runPanel(_:_:runtime:)`` and follows
+    /// Runs panels through ``runPanel(_:_:deadline:runtime:)`` and follows
     /// ``AppRuntime/dashboardRefreshSignals()``.
     public convenience init(runtime: AppRuntime) {
         self.init(
-            query: { panel, parameters in try await PanelRunner.runPanel(panel, parameters, runtime: runtime) },
+            query: { panel, parameters, deadline in
+                try await PanelRunner.runPanel(panel, parameters, deadline: deadline, runtime: runtime)
+            },
             makeSignals: { runtime.dashboardRefreshSignals() }
         )
     }
@@ -140,14 +162,15 @@ public final class PanelRunner {
         self.coalesceWindow = coalesceWindow
     }
 
-    /// A panel query on the runtime's user tables: named parameters, the panel deadline, the row cap
-    /// (ADR 0031 §3). The one panel query path (the editor preview uses it too). Throws
-    /// ``AppRuntimeError/notRunning`` while the runtime is stopped.
+    /// A panel query on the runtime's user tables: named parameters, the deadline (what is left of the panel
+    /// deadline in this refresh), the row cap (ADR 0031 §3). The one panel query path (the editor preview uses it
+    /// too). Throws ``AppRuntimeError/notRunning`` while the runtime is stopped.
     nonisolated static func runPanel(
-        _ panel: Panel, _ parameters: PanelQueryParameters, runtime: AppRuntime
+        _ panel: Panel, _ parameters: PanelQueryParameters, deadline: Duration = Dashboard.panelDeadline,
+        runtime: AppRuntime
     ) async throws -> QueryResult {
         guard let tables = await runtime.userTables else { throw AppRuntimeError.notRunning }
-        return try await tables.query(sql: panel.sql, parameters: parameters, deadline: Dashboard.panelDeadline)
+        return try await tables.query(sql: panel.sql, parameters: parameters, deadline: deadline)
     }
 
     // MARK: - Reading
@@ -181,6 +204,17 @@ public final class PanelRunner {
         slot(for: panelID).result
     }
 
+    /// The bucket the panel's last result was grouped by, when coarser than the span's own; the footer shows
+    /// "30-min buckets" (D-119 note 2026-11-14).
+    public func coarserBucket(for panelID: Panel.ID) -> Int? {
+        slot(for: panelID).coarserBucket
+    }
+
+    /// The rung the next refresh of the panel starts from, when it is not the span's own (tests).
+    func rememberedBucket(for panelID: Panel.ID) -> Int? {
+        rungs[panelID]
+    }
+
     /// Previews only: shows `state` without running anything.
     func setPreviewState(_ state: PanelState, for panelID: Panel.ID) {
         slot(for: panelID).state = state
@@ -211,6 +245,9 @@ public final class PanelRunner {
                     scheduleTimer(for: panel)
                 }
                 continue
+            }
+            if previous.sql != panel.sql || previous.options != panel.options {
+                forgetRung(panel.id)
             }
             if previous.sql != panel.sql {
                 slot(for: panel.id).result = nil
@@ -262,6 +299,7 @@ public final class PanelRunner {
     public func setTimeRange(_ range: DashboardTimeRange) {
         guard range != timeRange else { return }
         timeRange = range
+        order.forEach(forgetRung)
         if isStarted {
             refreshAll()
         }
@@ -275,6 +313,7 @@ public final class PanelRunner {
             timers.removeValue(forKey: id)?.cancel()
             runs[id]?.cancel()
             rerun.remove(id)
+            forgetRung(id)
             slots[id]?.reset()
         }
         order = newPanels.map(\.id)
@@ -289,22 +328,35 @@ public final class PanelRunner {
         }
         slot.isRunning = true
         let query = query
+        let clock = clock
         let parameters = timeRange.parameters(now: now())
+        let remembered = rungs[panelID]
+        let epoch = rungEpochs[panelID, default: 0]
         runs[panelID] = Task { [weak self] in
             let outcome: Result<Shaped, any Error>
             do {
-                let result = try await query(panel, parameters)
-                let data = await Self.shape(result, options: panel.options)
-                outcome = .success(Shaped(result: result, options: panel.options, data: data))
+                let run = try await PanelBucketLadder.run(
+                    panel, parameters: parameters, startingAt: remembered, budget: Dashboard.panelDeadline,
+                    clock: clock, query: query
+                )
+                let data = await Self.shape(run.result, options: panel.options)
+                outcome = .success(Shaped(run: run, options: panel.options, data: data))
             } catch {
                 outcome = .failure(error)
             }
-            self?.finish(panelID, sql: panel.sql, outcome: outcome)
+            self?.finish(panelID, sql: panel.sql, epoch: epoch, outcome: outcome)
         }
     }
 
+    private func forgetRung(_ panelID: Panel.ID) {
+        rungs[panelID] = nil
+        rungEpochs[panelID, default: 0] += 1
+    }
+
     /// Called inside the run's task, so `Task.isCancelled` is the run's own cancellation.
-    private func finish(_ panelID: Panel.ID, sql: String, outcome: Result<Shaped, any Error>) {
+    private func finish(
+        _ panelID: Panel.ID, sql: String, epoch: Int, outcome: Result<Shaped, any Error>
+    ) {
         runs[panelID] = nil
         guard let panel = panels[panelID] else {
             slots[panelID]?.isRunning = false
@@ -313,6 +365,9 @@ public final class PanelRunner {
         let slot = slot(for: panelID)
         let isCancelled = Task.isCancelled || outcome.isCancellation
         if !isCancelled, panel.sql == sql {
+            if case let .success(shaped) = outcome, rungEpochs[panelID, default: 0] == epoch {
+                rungs[panelID] = shaped.run.coarserBucket
+            }
             apply(outcome, to: panel, slot: slot)
         } else if case .loading = slot.state {
             slot.state = .idle
@@ -325,9 +380,9 @@ public final class PanelRunner {
         }
     }
 
-    /// A run's result with the data shaped from it for `options`.
+    /// A run's result (and its bucket) with the data shaped from it for `options`.
     private struct Shaped: Sendable {
-        var result: QueryResult
+        var run: PanelQueryRun
         var options: PanelOptions
         var data: PanelData
     }
@@ -341,13 +396,15 @@ public final class PanelRunner {
     private func apply(_ outcome: Result<Shaped, any Error>, to panel: Panel, slot: PanelSlot) {
         switch outcome {
         case let .success(shaped):
-            let result = shaped.result
+            let result = shaped.run.result
             // Options edited while the query ran: reshape for the panel as it is now.
             let data = shaped.options == panel.options ? shaped.data : PanelData.make(result, options: panel.options)
             slot.result = result
+            slot.setCoarserBucket(shaped.run.coarserBucket)
             slot.state = .loaded(data, updatedAt: now(), isTruncated: result.isTruncated)
         case let .failure(error):
             slot.result = nil
+            slot.setCoarserBucket(nil)
             slot.state = Self.state(for: error)
         }
     }
@@ -420,8 +477,10 @@ public final class PanelRunner {
         }
     }
 
-    /// Refreshes the device-log panels `coalesceWindow` after the first signal of a burst; later signals join
-    /// the pending refresh rather than pushing it back.
+    /// Refreshes the device-log panels `coalesceWindow` after the first signal of a burst (at the window's end, so
+    /// the run sees every row that landed in it); later signals join the pending refresh rather than pushing it
+    /// back, and the first signal after it opens a new window. User refreshes (toolbar, range, save, open) run at
+    /// once through ``refresh(_:)`` and leave a pending window alone (D-119 note 2026-11-14).
     private func scheduleDeviceLogRefresh() {
         guard pendingSignalRefresh == nil else { return }
         let clock = clock

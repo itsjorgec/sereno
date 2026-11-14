@@ -82,8 +82,13 @@ public final class PanelEditorModel {
     public var timeRangeColumn = ""
     /// Where the last press of "Use dashboard time range" put the clause; `nil` until one.
     public private(set) var timeRangePlacement: TimeRangePlacement?
+    /// "30-min buckets" when the preview climbed to a bucket coarser than the span's own (D-119 note 2026-11-14).
+    public private(set) var previewBucketNote: String?
 
-    @ObservationIgnored private let preview: @Sendable (Panel) async throws -> QueryResult
+    /// Runs the draft's query the way a card refresh does, coarser buckets included.
+    public typealias Preview = @Sendable (Panel) async throws -> PanelQueryRun
+
+    @ObservationIgnored private let preview: Preview
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var shapedPreview: ShapedPreview?
 
@@ -92,10 +97,21 @@ public final class PanelEditorModel {
         "One SELECT over your tables and the built-in device events. Results are capped at 1000 rows; add LIMIT "
             + "for fewer."
 
-    public init(panel: Panel, columns: Int, preview: @escaping @Sendable (Panel) async throws -> QueryResult) {
+    /// Disfavoured so a closure literal that only throws picks the plain-result initialiser below.
+    @_disfavoredOverload
+    public init(panel: Panel, columns: Int, preview: @escaping Preview) {
         self.panel = panel
         self.columns = columns
         self.preview = preview
+    }
+
+    /// A preview that answers a plain result (previews and tests): never a coarser bucket.
+    public convenience init(
+        panel: Panel, columns: Int, preview: @escaping @Sendable (Panel) async throws -> QueryResult
+    ) {
+        self.init(panel: panel, columns: columns, preview: { draft in
+            try await PanelQueryRun(result: preview(draft), bucketSeconds: 0, defaultBucketSeconds: 0)
+        })
     }
 
     // MARK: Draft edits
@@ -358,12 +374,18 @@ public final class PanelEditorModel {
         let mine = generation
         previewState = .running
         let state: PanelPreviewState
+        var note: String?
         do {
-            state = try await .result(preview(panel))
+            let run = try await preview(panel)
+            note = run.bucketNote
+            state = .result(run.result)
         } catch {
             state = Self.state(for: error)
         }
         guard mine == generation else { return }
+        if previewBucketNote != note {
+            previewBucketNote = note
+        }
         previewState = state
         applyInferredOptions()
     }

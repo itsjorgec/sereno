@@ -27,7 +27,7 @@ struct PanelRunnerTests {
         signals: AsyncStream<DashboardRefreshSignal>? = nil
     ) -> PanelRunner {
         PanelRunner(
-            query: { panel, _ in try await query.run(panel) }, signals: signals, clock: clock, now: { Self.t0 }
+            query: { panel, _, _ in try await query.run(panel) }, signals: signals, clock: clock, now: { Self.t0 }
         )
     }
 
@@ -113,7 +113,7 @@ struct PanelRunnerTests {
         }
         try await UITest.waitUntil("the burst is consumed") { runner.signalsReceived == 5 }
         #expect(clock.sleeperCount == 1, "one pending refresh for the whole burst")
-        clock.advance(by: .milliseconds(999))
+        clock.advance(by: PanelRunner.signalCoalesceWindow - .milliseconds(1))
         try await Task.sleep(for: .milliseconds(30))
         #expect(await query.calls.count == 3)
         clock.advance(by: .milliseconds(1))
@@ -284,7 +284,7 @@ struct PanelRunnerTests {
         let clock = PanelTestClock()
         var continuations: [AsyncStream<DashboardRefreshSignal>.Continuation] = []
         let runner = PanelRunner(
-            query: { panel, _ in try await query.run(panel) },
+            query: { panel, _, _ in try await query.run(panel) },
             makeSignals: {
                 let (stream, continuation) = AsyncStream<DashboardRefreshSignal>.makeStream()
                 continuations.append(continuation)

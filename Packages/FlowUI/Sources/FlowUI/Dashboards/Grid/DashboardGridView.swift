@@ -312,7 +312,7 @@ private struct GridCellSlot<Cell: View>: View, Equatable {
 #Preview("Dashboard grid, view and edit layout") {
     @Previewable @State var panels = Dashboard.humidityPanels()
     @Previewable @State var selection: Panel.ID?
-    @Previewable @State var runner = PanelRunner(query: { _, _ in DashboardModel.emptyResult }, signals: nil)
+    @Previewable @State var runner = PanelRunner(query: { _, _, _ in DashboardModel.emptyResult }, signals: nil)
     ControlPreviewPair {
         VStack(spacing: DesignTokens.Spacing.sp3) {
             ForEach([false, true], id: \.self) { editing in

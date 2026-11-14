@@ -86,7 +86,7 @@ enum PanelPreviewData {
     /// A runner whose panels never run: each one is set straight to `state`.
     @MainActor
     static func runner(_ states: [(Panel, PanelState)]) -> PanelRunner {
-        let runner = PanelRunner(query: { _, _ in throw CancellationError() }, signals: nil)
+        let runner = PanelRunner(query: { _, _, _ in throw CancellationError() }, signals: nil)
         runner.update(panels: states.map(\.0))
         for (panel, state) in states {
             runner.setPreviewState(state, for: panel.id)

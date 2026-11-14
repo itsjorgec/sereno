@@ -192,8 +192,17 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   device count (`status.deviceCount`), as `InspectorView.reloadKey` does; otherwise a restored Flow shows every
   device as a raw id "not in this Home" (7c.7).
 - Undo is snapshot-based and coalesces typing within 500 ms; do not add per-edit inverse commands.
-- Dashboard time range (D-119): `PanelRunner.Query` takes `(Panel, PanelQueryParameters)`; the runner computes the
-  parameters from its `now` at each run, so a preset moves. Live panels query `UserTables.query(sql:parameters:
+- Dashboard time range (D-119): `PanelRunner.Query` takes `(Panel, PanelQueryParameters, Duration)` (the deadline
+  left in the refresh's budget); the runner computes the parameters from its `now` at each run, so a preset moves.
+  Every run (card and editor preview, `DashboardModel.previewQuery`) goes through `PanelBucketLadder.run`
+  (`Panels/PanelBucketLadder.swift`, D-119 note 2026-11-14): a truncated result of a statement naming
+  `:bucket_seconds` re-runs one `TimeBucket.ladder` rung up (at most `TimeBucket.extraRungs`) inside
+  `Dashboard.panelDeadline`, measured on the runner's injected clock; the answer is a `PanelQueryRun` (result, bound
+  bucket, the span's bucket). The runner remembers the coarser rung per panel (`rungs`, guarded by `rungEpochs` so a
+  run older than a reset cannot store one) and forgets it on a range, SQL or options change; the card reads
+  `coarserBucket(for:)` for the "2-h buckets" footer line. `PanelEditorModel` takes a `Preview` returning a
+  `PanelQueryRun`; its plain-`QueryResult` initialiser (tests, previews) wins over it for closure literals
+  (`@_disfavoredOverload`). Live panels query `UserTables.query(sql:parameters:
   deadline:)` through `PanelRunner.runPanel`, the one panel query path (`AppRuntime.runPanelQuery` was removed). Build query
   closures in a `nonisolated static` function: one formed in a main-actor context asserts when the runner calls it
   off the main actor (as `emptyQuery` notes). The range is document state, not an edit: `DashboardDocument.
@@ -220,7 +229,8 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   the guide, dots and callout are `LineHoverLayer` in the chart overlay, placed with the `ChartProxy`
   (`LineHoverModel` holds the hovered entry). (2) `PanelBody` mounts `LineChartPanel`, `BarChartPanel` and
   `TablePanel` with `.equatable()` (equal on their data), so a refresh with the same rows, which device-log panels get
-  every second or two, redraws no chart. (3) `PanelRunner` keeps each panel in its own observable `PanelSlot`: a card
+  up to once per 10 s window (`PanelRunner.signalCoalesceWindow` = `Motion.dashboardDeviceLogRefresh`, D-119 note
+  2026-11-14; the run is at the window's end, user refreshes never wait for it), redraws no chart. (3) `PanelRunner` keeps each panel in its own observable `PanelSlot`: a card
   reads only its own panel; never put per-panel state back in one observed dictionary. (4) Results are shaped by a
   `@concurrent` function inside the run, off the main actor. (5) `TableOrderCache` keeps the table panel's order;
   `PanelEditorModel.previewContent` keeps the shaped preview per result and options. (6) The footer age is a

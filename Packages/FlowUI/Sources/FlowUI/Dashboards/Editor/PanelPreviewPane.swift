@@ -82,6 +82,9 @@ struct PanelPreviewPane: View {
             }
             PreviewModePicker(selection: $model.previewMode)
             Spacer(minLength: 0)
+            if let note = model.previewBucketNote {
+                BucketNoteText(text: note)
+            }
             if TimeRangeMarker.shows(for: result) {
                 TimeRangeMarkerText()
             }
