@@ -1,0 +1,74 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "porch_light_at_sunset",
+    "name": "Porch light at sunset",
+    "description": "Turns the porch light on fifteen minutes after sunset, every day.",
+    "tags": [
+      "lights",
+      "evening"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "at_sunset",
+      "type": "schedule",
+      "name": "15 min after sunset",
+      "config": {
+        "mode": "sunset",
+        "offset_minutes": 15
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": "Needs a location in Settings > General; the inspector warns when none is set."
+    },
+    {
+      "slug": "porch_light_on",
+      "type": "device_action",
+      "name": "Porch light on",
+      "config": {
+        "mode": "set",
+        "device_id": "$device.porch_light",
+        "capability": "on_off",
+        "value": true,
+        "verify": true,
+        "on_error": "retry",
+        "retry": {
+          "count": 2,
+          "backoff": "exponential"
+        },
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 550,
+        "y": 200
+      },
+      "notes": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "at_sunset",
+      "port": "default",
+      "to": "porch_light_on"
+    }
+  ],
+  "device_refs": {
+    "porch_light": {
+      "type": "light",
+      "capabilities": [
+        "on_off"
+      ],
+      "hint": "Porch Light"
+    }
+  },
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "front_door_while_away",
+    "name": "Front door opened while away",
+    "description": "When the front door contact opens and the alarm is set to Away, sends a notification. Reads the alarm; never changes it.",
+    "tags": [
+      "security",
+      "notifications"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "door_opened",
+      "type": "device_event",
+      "name": "Front door opened",
+      "config": {
+        "device_id": "$device.front_door",
+        "capability": "contact",
+        "condition": "equals",
+        "value": "open",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": "Contact sensors report \"open\" or \"closed\"."
+    },
+    {
+      "slug": "check_alarm",
+      "type": "device_action",
+      "name": "Read alarm mode",
+      "config": {
+        "mode": "get",
+        "device_id": "$device.alarm",
+        "capability": "security_system",
+        "on_error": "stop",
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 550,
+        "y": 200
+      },
+      "notes": "Get state only: a Flow written by an assistant never writes to a security system without the user's explicit confirmation."
+    },
+    {
+      "slug": "is_away",
+      "type": "condition",
+      "name": "Alarm set to Away?",
+      "config": {
+        "match": "all",
+        "rules": [
+          {
+            "left": "{{ check_alarm.value }}",
+            "operator": "==",
+            "right": "away"
+          }
+        ],
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 550,
+        "y": 340
+      },
+      "notes": ""
+    },
+    {
+      "slug": "notify_door",
+      "type": "notify",
+      "name": "Door alert",
+      "config": {
+        "channel": "macos",
+        "title": "Front door opened while away",
+        "body": "{{ trigger.device.name }} opened at {{ trigger.changed_at | format_date: \"HH:mm\" }}",
+        "sound": "default",
+        "on_error": "continue",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 380,
+        "y": 480
+      },
+      "notes": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "door_opened",
+      "port": "default",
+      "to": "check_alarm"
+    },
+    {
+      "from": "check_alarm",
+      "port": "default",
+      "to": "is_away"
+    },
+    {
+      "from": "is_away",
+      "port": "true",
+      "to": "notify_door"
+    }
+  ],
+  "device_refs": {
+    "front_door": {
+      "type": "sensor",
+      "capabilities": [
+        "contact"
+      ],
+      "hint": "Front Door"
+    },
+    "alarm": {
+      "type": "security_system",
+      "capabilities": [
+        "security_system"
+      ],
+      "hint": "Home Alarm"
+    }
+  },
+  "requires": {
+    "app_min_version": "0.2.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

@@ -111,8 +111,31 @@ With a free Personal Team add `--without-homekit` (see Steps above); `App/Derive
 - **Where data lives.** Flows, run history, your tables and settings are in one SQLite file,
   `~/Library/Application Support/Sereno/app.sqlite`. Secrets are in the macOS Keychain, not in that file.
 
+- **Paste a Flow.** With Flows showing and no Flow open, ⌘V with a whole `sereno.flow` document on the clipboard
+  opens the same import sheet as File › Import. With a Flow open, ⌘V on the canvas pastes the actions into it.
+
 To try the canvas on the 500-node performance fixture without touching your own Flows, run
 `scripts/perf-canvas.sh --interactive`.
+
+### Writing Flows with Claude
+
+Sereno ships a Claude skill, `.claude/skills/sereno-flows/`, that teaches Claude to write a valid `sereno.flow`
+document from a description ("turn the porch light on at sunset", "log humidity every 10 minutes"). Nothing in the
+app calls a model: the skill runs in your own Claude, the document is plain JSON, and the app validates it, asks
+which of your devices each reference means and opens it disabled, exactly as it does for an imported file.
+
+- **From this repository.** Open the repo in Claude Code; the skill loads when you ask for a Flow. Claude can
+  check its output before you paste with
+  `swift run --package-path Packages/FlowFormat sereno-validate path/to/flow.json` (or `-` for stdin), which prints
+  one `severity: path: message` line per finding and exits 0 when the Flow will import, 1 when it will not and 2
+  when the input is not JSON.
+- **With only the app installed.** Copy the folder to `~/.claude/skills/sereno-flows/` (the folder is
+  self-contained: the action reference, the template reference and five worked examples are inside it) and ask
+  Claude for a Flow. Copy the JSON block it gives you, open Sereno on Flows with no Flow open, press ⌘V, review the
+  import sheet, then read the Flow on the canvas and enable it.
+- Claude references your devices by the names you give it (the sheet maps them to the real accessories) and
+  credentials by name only; no secret ever appears in a Flow. It will not write a Flow that unlocks, opens or
+  disarms anything without your explicit confirmation (ADR 0036).
 
 Two things to know when building:
 

@@ -1,0 +1,156 @@
+---
+name: sereno-flows
+description: Write, fix or explain a Sereno Flow as a `sereno.flow` JSON document the user pastes into the Sereno Mac app (⌘V on the Flows list or on an open Flow's canvas). Use whenever the user asks to write, create, generate or build a Sereno Flow, wants an automation for HomeKit devices in Sereno, mentions `sereno.flow` or `.flow.json`, or asks to fix, check or debug their Flow JSON. Covers the eleven action types, the `{{ }}` template language, device and credential references, the safety rules and the `sereno-validate` command.
+---
+
+# Writing Sereno Flows
+
+Sereno is a native Mac app that runs automation Flows over HomeKit. You write the Flow as one JSON document; the
+user pastes it and Sereno validates it, asks which of their devices each reference means, and opens it on the
+canvas, **disabled**, so they read it before enabling it. The app never calls a model: this skill runs in the
+user's own Claude, outside the app (ADR 0036).
+
+Read `references/actions.md` before writing any action config, `references/templates.md` before writing any
+`{{ … }}`, and copy the shape of a file in `references/examples/` rather than inventing one.
+
+## 1. What a Flow is
+
+A Flow is a directed graph. Each node is an **action** of one of eleven fixed types: three **triggers** that start
+a Run (Device Event, Schedule, Webhook) and eight actions that continue it (HTTP Request, Device Action, Condition,
+Transform, Delay, Store, Notify, Send to Flow). **Edges** connect an output port of one action to the input of
+another. Every action emits one JSON **event**; downstream actions read the events of everything upstream on
+their path by slug through `{{ }}` templates (`{{ trigger.value }}`, `{{ fetch_weather.body.main.temp }}`).
+
+Rules the validator enforces: slugs are `[a-z][a-z0-9_]*` and unique in the Flow (`true`, `false`, `null`, `item`
+are reserved); every action has a non-empty `name`; no edge points at a trigger; no self-edges; the `from` port
+must exist on that type; `return_action`, if set, names an action in the Flow. Warnings (do not block): a Flow
+with no trigger, an action no trigger reaches, a cycle, a `{{ }}` reference to an action that is not upstream.
+
+## 2. The document envelope (copied from a real export)
+
+```json
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": { "slug": "porch_light_at_sunset", "name": "Porch light at sunset",
+            "description": "…", "tags": ["lights"] },
+  "actions": [
+    { "slug": "at_sunset", "type": "schedule", "name": "15 min after sunset",
+      "config": { "mode": "sunset", "offset_minutes": 15 },
+      "position": { "x": 550, "y": 60 }, "notes": "" }
+  ],
+  "edges": [ { "from": "at_sunset", "port": "default", "to": "porch_light_on" } ],
+  "device_refs": { "porch_light": { "type": "light", "capabilities": ["on_off"], "hint": "Porch Light" } },
+  "credential_refs": ["weather_api_key"],
+  "requires": { "app_min_version": "0.1.0", "backends": ["homekit"] }
+}
+```
+
+- `format`, `format_version`, `flow.slug`, `flow.name`, `actions` (at least one) and `edges` are required.
+  `flow.description`, `flow.tags`, `flow.return_action`, `device_refs`, `credential_refs`, `requires` are optional.
+- Each action needs `slug`, `type`, `name`, `config` and `position`; `notes` and `enabled` are optional. Unknown
+  keys anywhere are an error (`Unknown key at "actions[0].note"`): do not add fields that are not in the reference.
+- `position` is in canvas points. Put the trigger at `x: 550, y: 60` and each later row 140 pt lower; branches
+  that run side by side sit 340 pt apart (`x: 380` and `x: 720`).
+- `requires.app_min_version` is `"0.2.0"` when any capability from `fan_speed` onwards in the reference table is
+  named, else `"0.1.0"`. `backends` is always `["homekit"]`.
+- A pasted Flow always starts disabled: that is importer behaviour, not a field. There is no `enabled` at the Flow
+  level; `enabled: false` on an action disables that one node (a disabled trigger is a warning).
+
+## 3. The eleven actions (summary; every field is in `references/actions.md`)
+
+| `type` | Does | Must have | Emits |
+|---|---|---|---|
+| `device_event` | Trigger on a capability change | `device_id`, `capability`; `value` unless `condition` is `changed` | device, capability, value, previous_value, changed_at |
+| `schedule` | Trigger on cron / interval / daily time / sunrise / sunset | `mode`; `expression` for cron, interval, daily_at | scheduled_for, fired_at, mode |
+| `webhook` | Trigger on an HTTP call to `/hooks/<path>` | `path` | method, path, headers, query, body, received_at |
+| `http_request` | Call a URL | `url` | status, headers, body, duration_ms |
+| `device_action` | Write (`set`) or read (`get`) a capability | `device_id` or `device_ids`, `capability`; `value` in `set` | set: confirmed_value, verified; get: a reading or `readings[]` |
+| `condition` | Route to `true` or `false` | `rules[]` | result, rules |
+| `transform` | Build a new JSON event | `template` | the JSON built |
+| `delay` | Wait | `duration` or `until` | delayed_ms, resumed_at |
+| `store` | Write a row to a user table | `table`, `row` | table, row_id, inserted_at |
+| `notify` | macOS notification | `title` or `body` | channel, delivered |
+| `send_to_flow` | Run another Flow | `target_flow` | its return value, or run_id |
+
+Every action also accepts `on_error` (`"stop"` default, `"continue"`, `"retry"` with `retry: { count, backoff }`)
+and `timeout_seconds` (30) inside `config`. The engine validates configs; so does the command in §7.
+
+## 4. Templates
+
+`{{ expression }}` inside any string. Paths (`trigger.device.room`, `body.items[0].name`), literals, operators
+(`== != > >= < <= && || ! + - * /`), filters with `|` (`round: 1`, `format_date: "HH:mm"`, `default: 'n/a'`,
+`map: "value"`, `filter: "value != null"`, `avg`, `count`, `join: ", "`, `json`, …). A field that is exactly one
+`{{ }}` keeps the typed value (number, bool, object); anything else renders to text. Unknown paths are `null`,
+never an error; use `default`. Roots: `trigger`, every upstream slug, `flow`, `now`, `env` (`timezone`,
+`sunrise`, `sunset`), `credentials`. Inside a Store `row` with `each`, `item` is the current element. Only
+actions on the executed path resolve; after a Condition the other branch is `null`. Full grammar and filter
+table: `references/templates.md`. A Device Event's `value` is rendered once at registration with no context, so
+it can only hold constants.
+
+## 5. Devices and credentials: names, never ids
+
+- Never write a HomeKit id. A device is `"$device.<ref>"` in a config and an entry in `device_refs` with the
+  device's `type`, the `capabilities` the Flow uses and a `hint`: the device's name as the user sees it in the
+  Home app (room first helps: `"Living Room Lamp"`). The import sheet uses type and capabilities to rank the
+  user's devices and the hint to label the row; the user picks the real device there.
+- When you do not know which device the user means, **ask for its name and room** before writing the Flow. Do
+  not guess a device exists.
+- `"any"` as `device_id` means every device that reports the capability (Device Event; Device Action `get`).
+  Use it for whole-home sensor Flows; it needs no `device_refs` entry.
+- A credential is referenced by **name only**: `{{ credentials.<name> }}` in a header, query or body, the Webhook
+  `secret` field, plus the name in `credential_refs`. Never write a token, key or password into a Flow, not even
+  as an example; never invent a credential. If one is needed, tell the user to create it in Credentials first and
+  ask what they named it.
+
+## 6. Safety rules
+
+1. **Locks, garage doors, security systems.** Never write a Flow that sets `lock`, `security_system`,
+   `target_position` on a garage door, or otherwise unlocks, opens or disarms, unless the user has explicitly
+   confirmed in this conversation that they want that write. Reading them (`get`, Device Event) is fine. When a
+   request implies such a write, state what the Flow would do to that device and ask before writing it.
+2. **HTTP Request** only to loopback (`127.0.0.1`, `localhost`) or the user's LAN unless the user names the
+   external host. Never put `insecure_tls: true` unless they ask. Never send a credential anywhere the user did
+   not name.
+3. **Webhooks** bind to loopback by default. Give every webhook trigger a `secret` (a credential name) unless the
+   user says the hook is local-only and unauthenticated on purpose.
+4. **No shell, no files, no SQL in a Flow.** A Flow has no action that runs commands or touches files, and Store
+   is the only way to write data: `table` and `row`, no SQL. SQL exists only in the app's read-only Data query
+   mode and in dashboards (`sereno.dashboard` documents, SELECT only); a Flow cannot read a user table back.
+5. **Disabled on import.** Every pasted Flow starts disabled (importer behaviour). Tell the user to read the Flow
+   on the canvas before turning it on, and what it will do once enabled.
+6. **Device writes are real.** `device_action` `set` changes a real accessory when the Flow runs. Prefer `verify:
+   true` (the default), a sensible `timeout_seconds` and `on_error: "retry"` with a small count for writes.
+
+## 7. Output contract
+
+1. Ask what is missing (device names and rooms, credential names, external hosts, thresholds) before writing.
+2. Write the whole document in **one JSON code block**, nothing else in the block. Pretty-printed, keys in the
+   order of the envelope above. One Flow per block.
+3. **Validate first when the repository is at hand:**
+   `swift run --package-path Packages/FlowFormat sereno-validate path/to/flow.json` (or `-` for stdin). It prints
+   one `severity: path: message` line per finding and exits 0 (no errors), 1 (errors; the Flow will not import)
+   or 2 (not JSON). Fix every `error:` and re-run. Without the repository, re-read the reference and the rules in
+   §1 instead.
+4. Tell the user how to paste: copy the block, open Sereno, go to **Flows** with no Flow open (close the open one
+   with the toolbar or File › Close Flow) and press **⌘V**; the import sheet opens. With a Flow open, ⌘V on the
+   canvas pastes the actions into that Flow instead (as a fragment). File › Import Flow… (⌘⇧I) with the JSON saved
+   as a `.flow.json` file does the same as the paste.
+5. Say what the sheet will ask: one row per `device_refs` entry ("Porch Light → pick one of your lights"), a line
+   per credential (present or missing), and Replace / Import as copy if a Flow with the same slug exists. Then
+   what the canvas should show (the nodes top to bottom, the branch ports) and what to check in the inspector
+   (the device each node points at, the thresholds, the table name), and that the Flow is off until they enable
+   it (toolbar switch or ⌘E with nothing selected).
+
+## 8. Worked examples (`references/examples/`, each validates clean)
+
+| File | Shape |
+|---|---|
+| `light-on-at-sunset.flow.json` | `schedule` sunset +15 min → `device_action` set `on_off` on `$device.porch_light` |
+| `door-opened-while-away.flow.json` | `device_event` contact equals `"open"` → `device_action` **get** `security_system` → `condition` `== away` → `notify` (reads the alarm, never writes it) |
+| `log-humidity-every-10-min.flow.json` | `schedule` interval `10m` → `device_action` get `humidity` on `"any"` → `store` with `each` over `readings` (the bundled Humidity sampler at 10 minutes) |
+| `webhook-movie-scene.flow.json` | `webhook` with a credential secret → two `device_action` sets fanning out (a scene) |
+| `daily-humidity-summary.flow.json` | `schedule` daily_at 21:00 with catch_up → get `humidity` on `"any"` → `transform` build (avg/min/max with `filter: "value != null"`) → `store` upsert on `date` and `notify` |
+
+Fixing a user's Flow: run the validator on their JSON (or apply §1 by hand), quote each `error:` line, change the
+smallest thing that fixes it, keep their slugs, names and positions, and return the whole corrected document.

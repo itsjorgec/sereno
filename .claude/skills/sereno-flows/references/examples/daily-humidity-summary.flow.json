@@ -1,0 +1,145 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "daily_humidity_summary",
+    "name": "Daily humidity summary",
+    "description": "At 21:00 reads every humidity sensor, builds the average, lowest and highest reading, stores one summary row and sends a notification. A Flow cannot read a user table back (dashboards do that), so the summary comes from the live readings.",
+    "tags": [
+      "sensors",
+      "humidity",
+      "summary"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "nightly",
+      "type": "schedule",
+      "name": "Every day at 21:00",
+      "config": {
+        "mode": "daily_at",
+        "expression": "21:00",
+        "catch_up": true
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": "catch_up replays the most recent missed 21:00 once after the Mac wakes or Sereno relaunches."
+    },
+    {
+      "slug": "get_humidity",
+      "type": "device_action",
+      "name": "Get humidity",
+      "config": {
+        "mode": "get",
+        "device_id": "any",
+        "capability": "humidity",
+        "on_error": "stop",
+        "timeout_seconds": 30
+      },
+      "position": {
+        "x": 550,
+        "y": 200
+      },
+      "notes": ""
+    },
+    {
+      "slug": "summary",
+      "type": "transform",
+      "name": "Build summary",
+      "config": {
+        "mode": "build",
+        "template": {
+          "date": "{{ now | format_date: \"yyyy-MM-dd\" }}",
+          "sensors": "{{ get_humidity.count }}",
+          "answered": "{{ get_humidity.readings | filter: \"value != null\" | count }}",
+          "average": "{{ get_humidity.readings | filter: \"value != null\" | map: \"value\" | avg | round: 1 }}",
+          "lowest": "{{ get_humidity.readings | filter: \"value != null\" | map: \"value\" | min }}",
+          "highest": "{{ get_humidity.readings | filter: \"value != null\" | map: \"value\" | max }}",
+          "rooms": "{{ get_humidity.readings | filter: \"value != null\" | map: \"device.room\" | join: \", \" }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 550,
+        "y": 340
+      },
+      "notes": "Readings whose sensor did not answer have value null; filter them out before avg, min and max."
+    },
+    {
+      "slug": "store_summary",
+      "type": "store",
+      "name": "Store summary",
+      "config": {
+        "table": "humidity_daily",
+        "mode": "upsert",
+        "key_fields": [
+          "date"
+        ],
+        "row": {
+          "date": "{{ summary.date }}",
+          "average": "{{ summary.average }}",
+          "lowest": "{{ summary.lowest }}",
+          "highest": "{{ summary.highest }}",
+          "sensors": "{{ summary.sensors }}",
+          "answered": "{{ summary.answered }}"
+        },
+        "on_error": "continue",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 380,
+        "y": 480
+      },
+      "notes": "Upsert on date: a catch-up run after midnight does not add a second row for the same day."
+    },
+    {
+      "slug": "notify_summary",
+      "type": "notify",
+      "name": "Humidity today",
+      "config": {
+        "channel": "macos",
+        "title": "Humidity today: {{ summary.average }}% average",
+        "body": "{{ summary.answered }} of {{ summary.sensors }} sensors answered. Lowest {{ summary.lowest }}%, highest {{ summary.highest }}%.",
+        "sound": "default",
+        "on_error": "continue",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 720,
+        "y": 480
+      },
+      "notes": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "nightly",
+      "port": "default",
+      "to": "get_humidity"
+    },
+    {
+      "from": "get_humidity",
+      "port": "default",
+      "to": "summary"
+    },
+    {
+      "from": "summary",
+      "port": "default",
+      "to": "store_summary"
+    },
+    {
+      "from": "summary",
+      "port": "default",
+      "to": "notify_summary"
+    }
+  ],
+  "requires": {
+    "app_min_version": "0.1.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}
