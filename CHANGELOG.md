@@ -8,6 +8,12 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-11-14 (panel editor preview, D-66)
+
+- The panel editor's Preview draws the chosen visualization (stat, table, bar or line) exactly as the card will, and
+  redraws when you change the visualization or an option without running the query again; a Chart · Rows control
+  next to the row count shows the raw result.
+
 ### Changed — 2026-11-13 (time range insert, D-119; dashboard toolbar, D-63)
 
 - "Use dashboard time range" reads the query instead of typing at the cursor: `AND <column> BETWEEN :from AND :to`

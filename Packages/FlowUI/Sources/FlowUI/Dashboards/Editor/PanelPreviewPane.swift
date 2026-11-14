@@ -1,53 +1,64 @@
-// PanelPreviewPane — the Preview row of the panel editor (D-66): the query result as a small grid for every
-// visualization, the row count, a "Truncated" chip, the "No time range" marker (D-119), the SQL error with its
-// position, and the timeout text.
-// Wave 1 draws no charts here; 8.7 owns the stat, bar and line renderers and the shell shows those on the card.
+// PanelPreviewPane — the Preview row of the panel editor (D-66, note 2026-11-14): the chosen visualization over the
+// last result, drawn by the card's own `PanelBody` from the card's own state (`PanelPreviewState.cardState`, shaped
+// by `PanelData.make` with the draft's options), so the preview and the card cannot differ. Over it, after a run:
+// the "N rows · M ms" line, a "Truncated" chip, the Chart · Rows control and the "No time range" marker (D-119).
+// "Rows" shows the raw result as a small grid, every column, as before. Changing the visualization or an option
+// redraws from the last result without running the query again.
 
 import FlowEngine
 import FlowStore
 import SwiftUI
 
-struct PanelPreviewPane: View {
-    let state: PanelPreviewState
+/// What the Preview row draws under its summary line. Pure, so tests read the routing without a view.
+enum PanelPreviewContent: Equatable {
+    /// The card body for this state: idle, loading, the visualization or its problem, the SQL error, the timeout.
+    case body(PanelState)
+    /// The last result as a plain grid (Chart · Rows set to Rows).
+    case rows(QueryResult)
 
-    /// Rows of height the grid shows before it scrolls.
-    static let visibleRows = 6
+    init(state: PanelPreviewState, options: PanelOptions, mode: PanelPreviewMode) {
+        if mode == .rows, let result = state.result {
+            self = .rows(result)
+        } else {
+            self = .body(state.cardState(options: options))
+        }
+    }
+}
+
+struct PanelPreviewPane: View {
+    @Bindable var model: PanelEditorModel
 
     var body: some View {
+        let content = model.previewContent
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            switch state {
-            case .idle:
-                note("Run the query to see its result. ⌘↩ runs it.")
-            case .running:
-                HStack(spacing: DesignTokens.Spacing.sp2) {
-                    ProgressView().controlSize(.small)
-                    note("Running…")
-                }
-            case let .result(result):
+            if let result = model.previewState.result {
                 summary(result)
+            }
+            switch content {
+            case let .rows(result):
                 PreviewGrid(result: result)
-            case let .failed(message):
-                Label(message, systemImage: "exclamationmark.circle.fill")
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.danger)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .accessibilityLabel("Query error: \(message)")
-            case .timedOut:
-                Label(PanelEditorModel.timeoutText, systemImage: "clock.badge.exclamationmark")
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.warning)
+            case let .body(state):
+                PanelBody(state: state, sql: model.sql)
+                    .padding(DesignTokens.Spacing.sp3)
+                    .frame(maxWidth: .infinity, minHeight: PreviewGrid.minHeight, maxHeight: .infinity)
+                    .background(
+                        DesignTokens.Colors.surfaceRaised,
+                        in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                            .strokeBorder(DesignTokens.Colors.border)
+                    )
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Preview")
-    }
-
-    private func note(_ text: String) -> some View {
-        Text(text)
-            .font(DesignTokens.Typography.subtitle)
-            .foregroundStyle(DesignTokens.Colors.textTertiary)
+        .background {
+            #if DEBUG
+                PanelPreviewProbe.Recorder(content: content)
+            #endif
+        }
     }
 
     private func summary(_ result: QueryResult) -> some View {
@@ -59,6 +70,7 @@ struct PanelPreviewPane: View {
             if result.isTruncated {
                 Chip("Truncated", style: .warning)
             }
+            PreviewModePicker(selection: $model.previewMode)
             Spacer(minLength: 0)
             if TimeRangeMarker.shows(for: result) {
                 TimeRangeMarkerText()
@@ -67,13 +79,102 @@ struct PanelPreviewPane: View {
     }
 }
 
+/// Chart · Rows at a width where both labels show in full: `SegmentedControl`'s equal segments under `.fixedSize()`
+/// each get the average label width, so a hidden sizer row, one slot per option as wide as the widest label in the
+/// selected weight, sets the width (the `VisualizationPicker` pattern, FlowUI CLAUDE.md gotchas).
+private struct PreviewModePicker: View {
+    @Binding var selection: PanelPreviewMode
+
+    var body: some View {
+        sizer
+            .hidden()
+            .overlay {
+                SegmentedControl(
+                    selection: $selection, options: PanelPreviewMode.allCases, accessibilityLabel: "Preview shows",
+                    density: .dense, title: \.title
+                )
+            }
+            .fixedSize()
+    }
+
+    private var sizer: some View {
+        HStack(spacing: DesignTokens.Metrics.hairline) {
+            ForEach(PanelPreviewMode.allCases, id: \.self) { _ in
+                ZStack {
+                    ForEach(PanelPreviewMode.allCases, id: \.self) { option in
+                        Text(option.title)
+                            .font(DesignTokens.Typography.ui(
+                                DesignTokens.Typography.fsMD, weight: DesignTokens.Typography.weightMedium
+                            ))
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, DesignTokens.Spacing.sp3)
+                .frame(minHeight: ControlDensity.dense.height)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+#if DEBUG
+    /// What the preview last drew, for the hosted tests: `stat`, `table`, `bar`, `line`, `problem`, `rows`, `idle`,
+    /// `loading`, `failed` or `timedOut`.
+    @MainActor
+    enum PanelPreviewProbe {
+        static var drawn: [String] = []
+
+        static func reset() {
+            drawn = []
+        }
+
+        static func kind(of content: PanelPreviewContent) -> String {
+            switch content {
+            case .rows: "rows"
+            case .body(.idle): "idle"
+            case .body(.loading): "loading"
+            case .body(.failed): "failed"
+            case .body(.timedOut): "timedOut"
+            case let .body(.loaded(data, _, _)): kind(of: data.content)
+            }
+        }
+
+        static func kind(of content: PanelData.Content) -> String {
+            switch content {
+            case .stat: "stat"
+            case .table: "table"
+            case .bar: "bar"
+            case .line: "line"
+            case .problem: "problem"
+            }
+        }
+
+        /// A zero-size view that records the pane's content when it appears and whenever it changes.
+        struct Recorder: View {
+            let content: PanelPreviewContent
+
+            var body: some View {
+                Color.clear
+                    .frame(width: 0, height: 0)
+                    .onAppear { record() }
+                    .onChange(of: content) { record() }
+            }
+
+            private func record() {
+                PanelPreviewProbe.drawn.append(PanelPreviewProbe.kind(of: content))
+            }
+        }
+    }
+#endif
+
 /// A read-only grid of a `QueryResult`: header, then rows, scrolling both ways. Not `DataGrid`, which is bound to
 /// `DataModel`'s paging, sorting and selection. `TopLeadingScrollView` keeps a small result at the top-leading
 /// corner rather than centred.
 private struct PreviewGrid: View {
     let result: QueryResult
 
-    private var minHeight: CGFloat {
+    /// The D-66 minimum: `dashboardPreviewMinRows` rows; the chart area uses the same.
+    static var minHeight: CGFloat {
         DesignTokens.Metrics.rowHeight * CGFloat(DesignTokens.Metrics.dashboardPreviewMinRows)
     }
 
@@ -96,7 +197,7 @@ private struct PreviewGrid: View {
                         }
                     }
                     if result.rows.isEmpty {
-                        Text("No rows")
+                        Text(PanelText.noRows)
                             .font(DesignTokens.Typography.subtitle)
                             .foregroundStyle(DesignTokens.Colors.textTertiary)
                             .padding(DesignTokens.Spacing.sp2)
@@ -111,7 +212,7 @@ private struct PreviewGrid: View {
                 }
             }
         }
-        .frame(minHeight: minHeight, maxHeight: .infinity)
+        .frame(minHeight: Self.minHeight, maxHeight: .infinity)
         .background(DesignTokens.Colors.surface)
         .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
         .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.control).strokeBorder(DesignTokens.Colors.border))
@@ -137,15 +238,37 @@ private struct PreviewGrid: View {
 
 #Preview("Preview pane") {
     let result = QueryResult(
-        columns: [.init(name: "device", type: .text), .init(name: "count", type: .number)],
-        rows: [["Porch", 12], ["Garage", 7]], isTruncated: true, duration: .milliseconds(4)
+        columns: [.init(name: "hour", type: .datetime), .init(name: "humidity", type: .number)],
+        rows: [["2026-11-14 08:00:00", 41], ["2026-11-14 09:00:00", 44], ["2026-11-14 10:00:00", 43]],
+        isTruncated: true, duration: .milliseconds(4)
+    )
+    let line = PanelEditorModel(
+        panel: Panel(
+            title: "Humidity",
+            frame: GridFrame(x: 0, y: 0, width: 6, height: 4),
+            visualization: .line,
+            sql: "SELECT hour, humidity FROM t"
+        ),
+        columns: 12, preview: { _ in result }
+    )
+    let failing = PanelEditorModel(
+        panel: Panel(
+            title: "Bad",
+            frame: GridFrame(x: 0, y: 0, width: 6, height: 4),
+            visualization: .bar,
+            sql: "SELECT foo FROM t"
+        ),
+        columns: 12, preview: { _ in throw QueryError(kind: .sqlite, message: "no such column: foo", offset: 7) }
     )
     return ControlPreviewPair {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
-            PanelPreviewPane(state: .result(result))
-            PanelPreviewPane(state: .failed(message: "no such column: foo (line 1, column 8)"))
-            PanelPreviewPane(state: .timedOut)
-            PanelPreviewPane(state: .idle)
+            PanelPreviewPane(model: line)
+            PanelPreviewPane(model: failing)
+        }
+        .frame(height: 520)
+        .task {
+            await line.runPreview()
+            await failing.runPreview()
         }
     }
 }

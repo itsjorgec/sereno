@@ -2,8 +2,8 @@
 // the Data tab's autocomplete, a live preview, the refresh interval and the visualization's options. The
 // sheet never writes: Save hands the edited panel to `onSave` and the shell's document saves it.
 //
-// Width: `DesignTokens.Metrics.dashboardEditorWidth` (720 pt, D-66), wide enough for the SQL editor and the
-// preview grid.
+// Width: `DesignTokens.Metrics.dashboardEditorWidth` (960 pt, D-66), wide enough for the SQL editor and the
+// preview, which draws the chosen visualization (or, under Chart · Rows, the raw rows).
 
 import FlowEngine
 import FlowStore
@@ -112,7 +112,7 @@ public struct PanelEditorSheet: View {
             }
         }
         TimeRangeHelperRow(model: model)
-        StackedRow("Preview") { PanelPreviewPane(state: model.previewState) }
+        StackedRow("Preview") { PanelPreviewPane(model: model) }
             .frame(maxHeight: .infinity, alignment: .top)
         LabeledRow("Refresh") {
             PopupButton(

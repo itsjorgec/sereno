@@ -215,9 +215,10 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
 - Two branches that both append to `docs/DECISIONS.md` conflict at merge; the orchestrator resolves by keeping the
   newer row text and the new rows in number order.
 - A `ScrollView` centres content smaller than its viewport; any grid or table in a two-axis scroll view uses
-  `Controls/TopLeadingScrollView.swift` (Data grid, table panel, preview grid). Equal-width `maxWidth: .infinity`
-  segments under `.fixedSize()` each get the average label width and truncate the longest; size the control from
-  its widest label (`VisualizationPicker` in `PanelEditorSheet.swift`).
+  `Controls/TopLeadingScrollView.swift` (Data grid, table panel, the editor preview's Rows grid). Equal-width
+  `maxWidth: .infinity` segments under `.fixedSize()` each get the average label width and truncate the longest;
+  size the control from its widest label (`VisualizationPicker` in `PanelEditorSheet.swift`, `PreviewModePicker` in
+  `PanelPreviewPane.swift`).
 - Temperatures on the device page are shown in the Mac's unit and written in °C: `SliderScale` converts and rounds
   the track inward to its display step. `SliderScale` (pure, `Controls/Fields/SliderScale.swift`) takes the device's
   `capabilityRanges` entry (D-115): bounds intersected with `valueKind`'s, a drag snapped to the step, ticks

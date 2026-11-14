@@ -132,28 +132,27 @@ struct PanelEditorModelTests {
         #expect(model.previewState.result?.isTruncated == true)
     }
 
-    @Test("a SQLite error shows its message with line and column")
+    @Test("a SQLite error keeps its message and offset, which the card body turns into line and column")
     func previewError() async {
         let model = Self.model(Self.panel(sql: "SELECT\n  bogus FROM t")) { _ in
             throw QueryError(kind: .sqlite, message: "no such column: bogus", offset: 9)
         }
         await model.runPreview()
-        #expect(model.previewState == .failed(message: "no such column: bogus (line 2, column 3)"))
+        #expect(model.previewState == .failed(message: "no such column: bogus", offset: 9))
         #expect(model.previewState.isFailure)
+        #expect(PanelText.errorLocation(sql: model.sql, offset: 9) == "Line 2, column 3")
     }
 
-    @Test("an error without an offset shows the bare message; foreign errors use their description")
+    @Test("an error without an offset shows the bare message; foreign errors read as on the card")
     func previewErrorVariants() async {
         let bare = Self.model { _ in throw QueryError(kind: .notReadOnly, message: "Only SELECT is allowed.") }
         await bare.runPreview()
-        #expect(bare.previewState == .failed(message: "Only SELECT is allowed."))
+        #expect(bare.previewState == .failed(message: "Only SELECT is allowed.", offset: nil))
 
-        struct Boom: LocalizedError { var errorDescription: String? {
-            "boom"
-        } }
+        struct Boom: Error {}
         let other = Self.model { _ in throw Boom() }
         await other.runPreview()
-        #expect(other.previewState == .failed(message: "boom"))
+        #expect(other.previewState.cardState(options: .table) == PanelRunner.state(for: Boom()))
     }
 
     @Test("a deadline error becomes the timeout state")
@@ -162,8 +161,8 @@ struct PanelEditorModelTests {
             throw QueryError(kind: .timedOut(.seconds(2)), message: "Interrupted")
         }
         await model.runPreview()
-        #expect(model.previewState == .timedOut)
-        #expect(PanelEditorModel.timeoutText == "Took longer than 2 s")
+        #expect(model.previewState == .timedOut(.seconds(2)))
+        #expect(model.previewState.cardState(options: .table) == .timedOut(.seconds(2)))
     }
 
     @Test("a blank query does not run and returns to idle")
@@ -179,10 +178,9 @@ struct PanelEditorModelTests {
         #expect(calls.withLock { $0 } == 0)
     }
 
-    @Test("errorText ignores an offset outside the SQL")
+    @Test("an offset outside the SQL has no location")
     func offsetOutOfRange() {
-        let error = QueryError(kind: .sqlite, message: "bad", offset: 99)
-        #expect(PanelEditorModel.errorText(error, sql: "SELECT") == "bad")
+        #expect(PanelText.errorLocation(sql: "SELECT", offset: 99) == nil)
     }
 
     // MARK: Inferred options
