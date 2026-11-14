@@ -178,29 +178,31 @@ struct TimeRangeModelTests {
         #expect(!editor.previewShowsNoTimeRange)
     }
 
-    @Test("the Time range row inserts the typed column at the caret, else the preview's timestamp column")
+    @Test("the Time range row places the typed column, else the preview's timestamp column")
     func editorInsert() async {
         let result = QueryResult(
             columns: [.init(name: "room", type: .text), .init(name: "observed_at", type: .datetime)],
             rows: [], isTruncated: false, duration: .zero
         )
-        let editor = PanelEditorModel(panel: Self.panel("SELECT room FROM t WHERE  GROUP BY room"), columns: 12) { _ in
+        let editor = PanelEditorModel(panel: Self.panel("SELECT room FROM t WHERE GROUP BY room"), columns: 12) { _ in
             result
         }
         #expect(editor.defaultTimeRangeColumn == "created_at")
         await editor.runPreview()
         #expect(editor.timeRangeColumnChoices == ["observed_at", "room"])
         #expect(editor.effectiveTimeRangeColumn == "observed_at")
-        editor.sqlCaret = ("SELECT room FROM t WHERE " as NSString).length
+        editor.sqlCaret = 0
         editor.insertTimeRange()
         #expect(editor.sql == "SELECT room FROM t WHERE observed_at BETWEEN :from AND :to GROUP BY room")
         #expect(editor.sqlCaret == ("SELECT room FROM t WHERE observed_at BETWEEN :from AND :to" as NSString).length)
         editor.insertTimeRange()
         #expect(editor.sql == "SELECT room FROM t WHERE observed_at BETWEEN :from AND :to GROUP BY room")
         editor.sql = "SELECT 1"
+        #expect(editor.timeRangePlacement == .extendedWhere)
         editor.timeRangeColumn = "updated_at"
         editor.insertTimeRange()
         #expect(editor.sql == "SELECT 1 updated_at BETWEEN :from AND :to")
+        #expect(editor.timeRangePlacement == .atCaret)
     }
 
     @Test("runPanel is the one panel query path: refuses while stopped, binds the range on the runtime's tables")

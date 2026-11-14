@@ -84,7 +84,8 @@ public struct PanelEditorSheet: View {
                     autocomplete: autocomplete,
                     onRun: { Task { await model.runPreview() } },
                     onEditingChanged: { model.isEditingSQL = $0 },
-                    onCaretChange: { model.sqlCaret = $0 }
+                    onCaretChange: { model.sqlCaret = $0 },
+                    caret: model.sqlCaret
                 )
                 .frame(height: DesignTokens.Metrics.rowHeight * CGFloat(DesignTokens.Metrics.dashboardSQLEditorRows))
                 .background(

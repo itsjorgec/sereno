@@ -3,6 +3,10 @@
 // (`MenuCommand.addPanel`,
 // `.toggleEditLayout`, `.refreshDashboard`), so the tooltips read their shortcuts from there.
 
+// DashboardToolbar — the open dashboard's toolbar (D-63 order note 2026-11-13, D-73, D-119), left to right: Refresh
+// (⌘⌥R), the "Edit layout" toggle (⌘⌥E), the time range picker, then the primary "Add panel" (⌘⌥N). Tooltips
+// read their shortcut from `MenuCommand`.
+
 import FlowEngine
 import SwiftUI
 
@@ -11,11 +15,11 @@ struct DashboardToolbar: View {
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
-            editLayoutButton
             IconButton(systemImage: "arrow.clockwise", label: Self.tooltip("Refresh", .refreshDashboard)) {
                 model.refresh()
             }
             .disabled(model.document == nil)
+            editLayoutButton
             TimeRangePicker(model: model)
             PrimaryAddButton(noun: "panel", help: Self.tooltip("Add a panel", .addPanel)) {
                 model.requestAddPanel()

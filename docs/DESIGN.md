@@ -998,8 +998,8 @@ until the user edits it. A malformed or taken slug shows inline under the field,
 `slugTaken` error. Create saves an empty dashboard and opens it.
 
 **Open dashboard**: the breadcrumb `Dashboards › <name>`, whose first crumb is a button back to the list, the
-toolbar, and the grid. Toolbar, left to right: "Edit layout" (a toggle, ⌘⌥E, filled while on), Refresh (⌘⌥R,
-`arrow.clockwise`), the time range picker (§14.10, D-119), then the primary "Add panel" (⌘⌥N, D-73) at the trailing
+toolbar, and the grid. Toolbar, left to right (order 2026-11-13): Refresh (⌘⌥R, `arrow.clockwise`), "Edit layout"
+(a toggle, ⌘⌥E, filled while on), the time range picker (§14.10, D-119), then the primary "Add panel" (⌘⌥N, D-73) at the trailing
 end. Tooltips read their shortcut from
 `MenuCommand` so they cannot drift. Opening another dashboard saves the current one, stops its panels and drops
 its undo history; undo is per open dashboard.
@@ -1137,9 +1137,16 @@ run or failed shows none.
 
 **Editor helper.** Under the SQL field, the **Time range** row: a Column field (free text, monospaced; its menu lists
 the last preview's columns, date-time columns and names ending in `_at` first; blank stands for the first of those,
-else `created_at`, the time column every user table has) and "Use dashboard time range", which inserts `<column> BETWEEN :from AND :to` at the SQL caret
-(at the end when the field has had no caret; a space is added where it would touch a neighbour; a name that is not
-a plain identifier is double-quoted). The button is off once the SQL contains `:from`. Help line: "`:from` and `:to`
+else `created_at`, the time column every user table has) and "Use dashboard time range", which adds `<column>
+BETWEEN :from AND :to` where the query needs it (a name that is not a plain identifier is double-quoted). It reads
+the main query, ignoring text in quotes, comments and anything in parentheses: with a WHERE, it adds `AND <clause>`
+at the end of the WHERE, before GROUP BY, HAVING, WINDOW, ORDER BY or LIMIT (a condition with an OR of its own is put
+in parentheses first); without one, it adds `WHERE <clause>` at the same place after the FROM. A query written over
+several lines gets the clause on a new line, indented like its WHERE or FROM line; a one-line query gets it inline. A
+trailing `;` or newline stays where it was. A query with no FROM, one starting with WITH, or one joining SELECTs with
+UNION, INTERSECT or EXCEPT gets the clause at the cursor instead (at the end when the field has had no cursor; a space
+is added where it would touch a neighbour). The cursor lands after the clause, and a line under the row says where it
+went. The button is off once the SQL contains `:from`. Help line: "`:from` and `:to`
 follow the picker; `:bucket_seconds` groups line charts (see DESIGN §14)."
 
 **SQL idioms** (verified against SQLite in `DashboardQueryParameterTests`; `StoreTimestamp` text such as

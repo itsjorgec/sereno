@@ -46,6 +46,8 @@ public final class PanelEditorModel {
     public var sqlCaret: Int?
     /// The Time range row's Column field; blank uses ``defaultTimeRangeColumn`` (D-119).
     public var timeRangeColumn = ""
+    /// Where the last press of "Use dashboard time range" put the clause; `nil` until one.
+    public private(set) var timeRangePlacement: TimeRangePlacement?
 
     @ObservationIgnored private let preview: @Sendable (Panel) async throws -> QueryResult
     @ObservationIgnored private var generation = 0
@@ -333,13 +335,14 @@ public final class PanelEditorModel {
         TimeRangeInsert.canInsert(into: panel.sql)
     }
 
-    /// Inserts `<column> BETWEEN :from AND :to` at the caret (the end when there is none) and moves the caret
-    /// after it.
+    /// Places `<column> BETWEEN :from AND :to` by reading the statement (`TimeRangeInsert.place`: the WHERE, else
+    /// after the FROM, else at the caret) and moves the caret after it; the SQL field follows ``sqlCaret``.
     public func insertTimeRange() {
         guard canInsertTimeRange else { return }
-        let (sql, caret) = TimeRangeInsert.insert(column: effectiveTimeRangeColumn, into: panel.sql, at: sqlCaret)
-        panel.sql = sql
-        sqlCaret = caret
+        let edit = TimeRangeInsert.place(column: effectiveTimeRangeColumn, into: panel.sql, caret: sqlCaret)
+        panel.sql = edit.sql
+        sqlCaret = edit.caret
+        timeRangePlacement = edit.placement
     }
 
     /// The preview ran a statement that names neither `:from` nor `:to` (the "No time range" marker).
