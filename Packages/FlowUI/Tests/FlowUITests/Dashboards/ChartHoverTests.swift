@@ -168,6 +168,21 @@ struct ChartHoverTests {
         #expect(ChartCallout.side(forX: 151, plotWidth: 300) == .leading)
     }
 
+    @Test("the overlay callout sits spacing beside the guide and is kept inside the plot")
+    func calloutX() {
+        let plot = CGRect(x: 40, y: 0, width: 300, height: 200)
+        let x = { (guide: CGFloat, side: ChartCallout.Side) in
+            ChartCallout.calloutX(guideX: guide, width: 100, side: side, spacing: 8, plot: plot)
+        }
+        #expect(x(100, .trailing) == 108)
+        #expect(x(300, .leading) == 192)
+        // Past the trailing edge (340): pulled in so it ends there; past the leading edge: starts there.
+        #expect(x(300, .trailing) == 240)
+        #expect(x(60, .leading) == 40)
+        // Wider than the plot: starts at the plot's leading edge.
+        #expect(ChartCallout.calloutX(guideX: 100, width: 400, side: .trailing, spacing: 8, plot: plot) == 40)
+    }
+
     // MARK: Legend and series by column
 
     @Test("legend order: options series in options order, with or without a NULL in the first row")

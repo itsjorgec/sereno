@@ -99,6 +99,39 @@
             #expect(DashboardProbe[.tables] == 0)
         }
 
+        @Test("Line chart: 100 hover moves never rebuild the marks; only the hover layer follows the pointer")
+        func lineHover() async {
+            let data = PanelData.make(Fixture.lineResult(buckets: 360), options: Fixture.lineOptions)
+            guard case let .line(line) = data.content else {
+                Issue.record("not a line")
+                return
+            }
+            let hover = LineHoverModel()
+            DashboardProbe.reset()
+            let hosted = SectionTableHost(
+                LineChartPanel(line: line, hover: hover), size: CGSize(width: 900, height: 320)
+            )
+            defer { hosted.close() }
+            await HostedSettle.wait(host: hosted.host, window: hosted.window) { DashboardProbe.total }
+            DashboardProbe.reset()
+            let started = ContinuousClock.now
+            for move in 0 ..< 100 {
+                hover.entry = move * 3
+                hover.side = move < 50 ? .trailing : .leading
+                hosted.host.layoutSubtreeIfNeeded()
+                hosted.window.displayIfNeeded()
+                await Task.yield()
+            }
+            let elapsed = ContinuousClock.now - started
+            await HostedSettle.wait(host: hosted.host, window: hosted.window) { DashboardProbe.total }
+            Fixture.report(String(
+                format: "hover, 1800-point line, 100 moves: %.1f ms (%.2f ms a move); ",
+                Fixture.milliseconds(elapsed), Fixture.milliseconds(elapsed) / 100
+            ) + Self.counts())
+            #expect(DashboardProbe[.lineCharts] == 0)
+            #expect(DashboardProbe[.lineHovers] >= 50)
+        }
+
         @Test("Line chart: first draw time for 500, 1,000, 1,800 and 4,000 points")
         func lineDrawCost() {
             for (buckets, rooms) in [(100, 5), (200, 5), (360, 5), (500, 10)] {

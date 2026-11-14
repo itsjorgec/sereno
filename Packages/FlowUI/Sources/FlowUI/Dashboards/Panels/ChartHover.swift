@@ -31,6 +31,44 @@ struct ChartCallout: Equatable {
         x > plotWidth / 2 ? .leading : .trailing
     }
 
+    /// The callout's leading x: `spacing` right of the guide on the trailing side, `spacing` left of it on the
+    /// leading side, then moved inside `plot` when it would cross an edge (a callout wider than the plot starts at
+    /// its leading edge), as Swift Charts' `fit(to: .plot)` placed it.
+    static func calloutX(guideX: CGFloat, width: CGFloat, side: Side, spacing: CGFloat, plot: CGRect) -> CGFloat {
+        let x = side == .trailing ? guideX + spacing : guideX - spacing - width
+        return max(plot.minX, min(x, plot.maxX - width))
+    }
+
+    /// Places its one subview (the callout) at its ideal size beside the guide and at the plot's top
+    /// (``calloutX(guideX:width:side:spacing:plot:)``).
+    struct Placement: Layout {
+        var guideX: CGFloat
+        var side: Side
+        var plot: CGRect
+        var spacing: CGFloat
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews _: Subviews, cache _: inout ()) -> CGSize {
+            proposal.replacingUnspecifiedDimensions()
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+            for subview in subviews {
+                let size = subview.sizeThatFits(.unspecified)
+                let x = ChartCallout.calloutX(
+                    guideX: guideX,
+                    width: size.width,
+                    side: side,
+                    spacing: spacing,
+                    plot: plot
+                )
+                subview.place(
+                    at: CGPoint(x: bounds.minX + x, y: bounds.minY + plot.minY), anchor: .topLeading,
+                    proposal: ProposedViewSize(size)
+                )
+            }
+        }
+    }
+
     /// The callout at `line`'s hover entry `entry`, leaving out hidden series and series without a point there;
     /// `nil` when nothing is left.
     static func line(
