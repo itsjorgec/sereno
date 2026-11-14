@@ -99,6 +99,10 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   in the outer query, so `sereno_lower`, `sereno_number_key` and the day label run once per distinct value; never
   write a search as a `HAVING` on the grouped column. `ValueListCallCountTests` pins the call counts.
   `VALUE_LIST_PROBE_PRINT=1 swift test --filter ValueListTiming` prints every measurement (`ValueListTimingTests`).
+- Dashboard sample queries (dash-perf, 2026-11-14): `DashboardQueryPlanTests` plans and times the six humidity
+  sample panels on 100,000 device-log and 50,000 `user_humidity` rows over 90 days. The user table seeks its
+  generated `observed_at` index; the device log uses `idx_device_state_log_device_kind_capability_observed_at` as a
+  skip scan; 1 to 38 ms at 90 days, so no index was added. `DASH_PERF_PRINT=1` prints plans and times.
 - Errors: `FlowStoreError` for repositories, `UserTableError` and `RowQueryError` for user tables.
 
 ## How to extend

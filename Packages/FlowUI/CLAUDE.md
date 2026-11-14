@@ -201,14 +201,28 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   its own body, never through values captured in the cell closure, or it will not update.
 - Chart hover and legend (D-120): `PanelData.Line.hoverIndex` / `Bar.hoverIndex` (`Panels/HoverIndex.swift`) are
   built in the shaping initializers, once per result; a pointer move only looks up (`nearest(to:)` binary search,
-  `entry(at:)` for text x) and writes the panel's `@State` when the hovered entry changes. The pointer arrives
+  `entry(at:)` for text x) and writes the hover state (`LineHoverModel`, the bar's `@State`) only when the hovered
+  entry changes. The pointer arrives
   through `ChartHoverSurface` (a clear `chartOverlay` layer with `onContinuousHover`, no AppKit); its `ChartProxy`
   step cannot be driven in a hosted test, so tests start from the x (`ChartHoverTests`). Callout content is the
-  pure `ChartCallout`; Swift Charts has no annotation `.flip`, so the side is chosen from the pointer's half of the
-  plot (`ChartCallout.side`) and kept in with `.fit(to: .plot)`. Hidden series are view state
+  pure `ChartCallout`; the side is chosen from the pointer's half of the plot (`ChartCallout.side`) and the line
+  callout is kept inside the plot by `ChartCallout.calloutX` / `ChartCallout.Placement` (the bar callout is still a
+  Charts annotation with `.fit(to: .plot)`). Hidden series are view state
   (`ChartLegend.visible`), never written back into `PanelData`; `chartForegroundStyleScale` keeps every series in
   its domain so colours do not shift when one is hidden. `ChartLegendProbe` (DEBUG) counts drawn legends for the
   hosted test. Table panels and the editor Rows grid draw `PanelText.drawnRows` (`dashboard.tableRows`).
+- Dashboard performance (dash-perf, 2026-11-14; numbers in PLAN "Follow-ups from dash-perf"). Keep these, or the
+  dashboard lags while idle: (1) the line chart's marks live in `LineChartPlot` (`Equatable`, never reads the hover);
+  the guide, dots and callout are `LineHoverLayer` in the chart overlay, placed with the `ChartProxy`
+  (`LineHoverModel` holds the hovered entry). (2) `PanelBody` mounts `LineChartPanel`, `BarChartPanel` and
+  `TablePanel` with `.equatable()` (equal on their data), so a refresh with the same rows, which device-log panels get
+  every second or two, redraws no chart. (3) `PanelRunner` keeps each panel in its own observable `PanelSlot`: a card
+  reads only its own panel; never put per-panel state back in one observed dictionary. (4) Results are shaped by a
+  `@concurrent` function inside the run, off the main actor. (5) `TableOrderCache` keeps the table panel's order;
+  `PanelEditorModel.previewContent` keeps the shaped preview per result and options. (6) The footer age is a
+  `TimelineView` inside `PanelFooter` only. `DashboardInvalidationTests` (hosted, part of the serialized
+  `SectionGridInvalidationTests` suite) counts bodies through `DashboardProbe` (DEBUG) over an eight-panel dashboard
+  (`DashboardPerfFixture`); keep its bounds.
 - The tray shows the D-52 hover card (`Canvas/Tray/TrayHoverCard.swift`, schedule in `TrayHoverSchedule`); only
   the ⌘K Add Action rows still use a system `.help` tooltip.
 - Inside a sheet or a hosted popover, a `ScrollView`/`LazyVStack` capped only by `maxHeight` measures as its
