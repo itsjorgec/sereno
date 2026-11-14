@@ -42,9 +42,9 @@ public final class ImportModel {
         update { $0.select(device, for: ref) }
     }
 
-    /// Cancel / Close: drops the pending import, which dismisses the sheet.
+    /// Cancel / Close: drops the pending import (a file or a pasted document), which dismisses the sheet.
     public func cancel() {
-        app.pendingImport = nil
+        app.clearPendingImport()
     }
 
     /// Builds the Flow from the mapping, saves it disabled (replacing the stored Flow when chosen), puts it in the
@@ -72,7 +72,7 @@ public final class ImportModel {
             app.selectedSection = .flows
             app.open(saved.id)
             app.message = ImportText.importedMessage(name: saved.name)
-            app.pendingImport = nil
+            app.clearPendingImport()
             return saved
         } catch {
             AppModel.logger.error("import failed: \(String(describing: error), privacy: .public)")

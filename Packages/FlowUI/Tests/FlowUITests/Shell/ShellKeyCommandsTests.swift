@@ -49,4 +49,30 @@ struct ShellKeyCommandsTests {
         entry.set(menu, holding: false)
         #expect(ShellKeyCommands.isHelpKeyEnabled(isEditingText: false, textEntry: entry), "every holder gone: ? opens")
     }
+
+    @Test("⌘V imports a pasted Flow only in Flows with no Flow open, nothing typing and no sheet up (D-122)")
+    func pasteFlowKeyRule() {
+        let entry = TextEntryFocus()
+        func enabled(
+            section: AppSection = .flows, hasDocument: Bool = false, isEditingText: Bool = false,
+            isBlocked: Bool = false
+        ) -> Bool {
+            ShellKeyCommands.isPasteFlowKeyEnabled(
+                section: section, hasDocument: hasDocument, isEditingText: isEditingText, textEntry: entry,
+                isBlocked: isBlocked
+            )
+        }
+        #expect(enabled(), "the empty state: ⌘V opens the import sheet")
+        #expect(!enabled(hasDocument: true), "an open Flow's canvas owns paste:")
+        #expect(!enabled(isEditingText: true), "the sidebar search or a rename keeps its own ⌘V")
+        #expect(!enabled(isBlocked: true), "a sheet, prompt or palette is up (the import sheet included)")
+        for section in AppSection.allCases where section != .flows {
+            #expect(!enabled(section: section), "\(section) has its own fields and tables")
+        }
+        let search = UUID()
+        entry.set(search, holding: true)
+        #expect(!enabled(), "a section search field is typing")
+        entry.set(search, holding: false)
+        #expect(enabled())
+    }
 }

@@ -174,15 +174,17 @@ extension AppModel {
     /// Back and Forward stand down while a sheet, a confirmation or the ⌘K palette is up (as the device page's keys
     /// do, D-99): the help sheet, the HomeKit sheet, an import or export, the section's own sheets, and any dialog a
     /// view presents from its own state (`navigationBlocker`: the Test action sheet, the Delete Flow confirmation, the
-    /// Delete panel alert). The import sheet is up exactly while `pendingImport` is set (`ImportSlot` presents it
-    /// from that URL and every way it closes clears it).
+    /// Delete panel alert). The import sheet is up exactly while `pendingImport` or `pendingPaste` is set
+    /// (`ImportSlot` presents it from that URL or pasted document and every way it closes clears both).
     var isNavigationBlocked: Bool {
         if palette.request != nil || document?.paletteRequest != nil || palette.isHelpPresented
             || navigationBlocker.isBlocking
         {
             return true
         }
-        if showsHomeKitPermission || pendingImport != nil || showsImportPicker || pendingExport != nil {
+        if showsHomeKitPermission || pendingImport != nil || pendingPaste != nil || showsImportPicker
+            || pendingExport != nil
+        {
             return true
         }
         switch selectedSection {

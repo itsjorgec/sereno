@@ -1,18 +1,29 @@
-// ImportSlot — hosts File › Import…'s open panel and the import sheet on the shell (ADR 0029 §1, ADR 0018, D-39).
-// The orchestrator attaches it to `AppShellView` with `.importSlot(model:)`.
+// ImportSlot — hosts File › Import…'s open panel and the import sheet on the shell (ADR 0029 §1, ADR 0018, D-39;
+// D-122 for a pasted document). The orchestrator attaches it to `AppShellView` with `.importSlot(model:)`.
 
 import FlowEngine
 import FlowFormat
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// `.fileImporter` on `model.showsImportPicker` (JSON only) and the import sheet while `model.pendingImport` is set.
+/// `.fileImporter` on `model.showsImportPicker` (JSON only) and the import sheet while `model.pendingImport` (a file)
+/// or `model.pendingPaste` (⌘V on the Flows list, D-122) is set.
 public struct ImportSlot: ViewModifier {
     @Bindable var model: AppModel
     @State private var importModel: ImportModel?
 
     public init(model: AppModel) {
         self.model = model
+    }
+
+    /// What is waiting for the sheet; the task restarts when either source changes.
+    struct Pending: Hashable {
+        var file: URL?
+        var pasted: Data?
+
+        var isEmpty: Bool {
+            file == nil && pasted == nil
+        }
     }
 
     public func body(content: Content) -> some View {
@@ -25,19 +36,21 @@ public struct ImportSlot: ViewModifier {
                     model.message = "Could not open the file."
                 }
             }
-            .task(id: model.pendingImport) {
-                guard let url = model.pendingImport else {
+            .task(id: Pending(file: model.pendingImport, pasted: model.pendingPaste)) {
+                if let url = model.pendingImport {
+                    importModel = await model.makeImportModel(for: url)
+                } else if let data = model.pendingPaste {
+                    importModel = await model.makeImportModel(pasted: data)
+                } else {
                     importModel = nil
-                    return
                 }
-                importModel = await model.makeImportModel(for: url)
             }
             .sheet(isPresented: Binding(
                 get: { importModel != nil },
                 set: { presented in
                     if !presented {
                         importModel = nil
-                        model.pendingImport = nil
+                        model.clearPendingImport()
                     }
                 }
             )) {
