@@ -8,6 +8,7 @@
     import AppKit
     import FlowEngine
     import FlowFormat
+    import FlowServices
     import FlowStore
     @testable import FlowUI
     import Foundation
@@ -24,10 +25,15 @@
         let hosted: SectionTableHost
         let panels: [Panel]
 
-        init(delay: Duration = .milliseconds(50)) async throws {
-            let panels = Fixture.panels()
+        init(
+            delay: Duration = .milliseconds(50), panels: [Panel] = Fixture.panels(),
+            signals: AsyncStream<DashboardRefreshSignal>? = nil
+        ) async throws {
             self.panels = panels
-            let runner = PanelRunner(query: Fixture.query(delay: delay, tracker: tracker), signals: nil)
+            let runner = PanelRunner(
+                query: Fixture.query(delay: delay, tracker: tracker), signals: signals,
+                coalesceWindow: .milliseconds(10)
+            )
             model = DashboardModel(
                 store: InMemoryDashboardStore(dashboards: [
                     Dashboard(slug: Dashboard.homeSlug, name: Dashboard.homeName, panels: panels),
@@ -79,6 +85,62 @@
         private static func counts() -> String {
             DashboardProbe.Counter.allCases.map { "\($0)=\(DashboardProbe[$0])" }.joined(separator: " ")
                 + " makes=\(DashboardProbe.madeCount) onMain=\(DashboardProbe.madeOnMainCount)"
+        }
+
+        @Test("Dashboard at rest, eight log line charts: no chart is rebuilt by ticks or by unchanged refreshes")
+        func idleDashboard() async throws {
+            let (signals, continuation) = AsyncStream.makeStream(of: DashboardRefreshSignal.self)
+            let harness = try await DashboardHarness(
+                delay: .milliseconds(5), panels: Fixture.logLinePanels(), signals: signals
+            )
+            defer {
+                continuation.finish()
+                harness.close()
+            }
+            // At rest: the footers tick, nothing else runs.
+            DashboardProbe.reset()
+            let until = ContinuousClock.now + .milliseconds(2200)
+            while ContinuousClock.now < until {
+                try await Task.sleep(for: .milliseconds(50))
+                harness.hosted.host.layoutSubtreeIfNeeded()
+                harness.hosted.window.displayIfNeeded()
+            }
+            Fixture.report("at rest 2.2 s, 8 log line charts: " + Self.counts())
+            #expect(DashboardProbe[.lineCharts] == 0)
+            #expect(DashboardProbe[.cards] == 0)
+            // Device-log flushes (the owner's Home writes the log all the time): three coalesced refreshes of all
+            // eight panels whose data did not change.
+            DashboardProbe.reset()
+            for _ in 0 ..< 3 {
+                continuation.yield(.deviceLog(DeviceLogFlush(rows: 1, at: .now)))
+                try await Task.sleep(for: .milliseconds(40))
+                try await harness.waitForAllLoaded()
+                await harness.settle()
+            }
+            Fixture.report("3 device-log refreshes, unchanged data, 8 log line charts: " + Self.counts())
+            #expect(DashboardProbe.madeCount == 24)
+            // Before: 24 (every refreshed chart rebuilt its marks); a stray layout pass may still draw one.
+            #expect(DashboardProbe[.lineCharts] <= 2)
+            // Each refreshed card redraws as its run starts and as it lands.
+            #expect(DashboardProbe[.cards] <= 3 * 8 * 3)
+        }
+
+        @Test("Dashboard: refreshing every panel with unchanged results rebuilds no chart and re-sorts no table")
+        func refreshAllUnchanged() async throws {
+            let harness = try await DashboardHarness(delay: .milliseconds(5))
+            defer { harness.close() }
+            DashboardProbe.reset()
+            for _ in 0 ..< 2 {
+                harness.runner.refreshAll()
+                try await harness.waitForAllLoaded()
+                await harness.settle()
+            }
+            Fixture.report("2 refreshes of all 8 panels, unchanged results: " + Self.counts())
+            #expect(DashboardProbe.madeCount == 16)
+            // Before: every refresh rebuilt each line and bar chart and re-sorted the table (3 + 2 + 1 a refresh).
+            #expect(DashboardProbe[.lineCharts] <= 1)
+            #expect(DashboardProbe[.barCharts] == 0)
+            #expect(DashboardProbe[.tableOrders] == 0)
         }
 
         @Test("Dashboard: the footer's age tick re-evaluates only the footer text, never a card or a chart")

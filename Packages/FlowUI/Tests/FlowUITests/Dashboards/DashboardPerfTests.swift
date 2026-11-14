@@ -85,3 +85,33 @@ struct DashboardPerfTests {
         #expect(number < 250)
     }
 }
+
+#if DEBUG
+    @Suite("Table panel order cache")
+    @MainActor
+    struct TableOrderCacheTests {
+        private func table() -> PanelData.Table {
+            let result = DashboardPerfFixture.tableResult()
+            return PanelData.Table(columns: result.columns, rows: result.rows)
+        }
+
+        @Test("the order is computed once per rows and sort, however often the body asks")
+        func cachesOrder() {
+            DashboardProbe.reset()
+            let cache = TableOrderCache()
+            let table = table()
+            let sort = ResultSort(column: "room", ascending: true)
+            let first = cache.order(table, by: sort)
+            for _ in 0 ..< 10 {
+                #expect(cache.order(table, by: sort) == first)
+            }
+            #expect(DashboardProbe[.tableOrders] == 1)
+            #expect(first == DataGridResultSort.order(table.rows, columns: table.columns.map(\.name), by: sort))
+            _ = cache.order(table, by: ResultSort(column: "room", ascending: false))
+            var changed = table
+            changed.rows.removeLast()
+            #expect(cache.order(changed, by: nil) == Array(changed.rows.indices))
+            #expect(DashboardProbe[.tableOrders] == 3)
+        }
+    }
+#endif

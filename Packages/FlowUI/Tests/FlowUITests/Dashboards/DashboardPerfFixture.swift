@@ -23,7 +23,9 @@ enum DashboardPerfFixture {
     }
 
     /// `buckets` × `roomCount` rows, `bucketSeconds` apart, ending at ``end``.
-    static func lineResult(buckets: Int, roomCount: Int = 5, bucketSeconds: Int = 1800) -> QueryResult {
+    static func lineResult(
+        buckets: Int, roomCount: Int = 5, bucketSeconds: Int = 1800, tables: Set<String> = ["user_humidity"]
+    ) -> QueryResult {
         var rows: [[JSONValue]] = []
         rows.reserveCapacity(buckets * roomCount)
         for bucket in 0 ..< buckets {
@@ -38,7 +40,7 @@ enum DashboardPerfFixture {
                 .init(name: "bucket", type: .datetime), .init(name: "room", type: .text),
                 .init(name: "humidity", type: .number),
             ],
-            rows: rows, isTruncated: false, duration: .zero, tablesRead: ["user_humidity"]
+            rows: rows, isTruncated: false, duration: .zero, tablesRead: tables
         )
     }
 
@@ -94,8 +96,22 @@ enum DashboardPerfFixture {
         ]
     }
 
+    /// Eight line panels over the device log (`builtin_device_events`), as a dashboard of humidity and temperature
+    /// per room over time: every one refreshes on a device-log flush.
+    static func logLinePanels() -> [Panel] {
+        (0 ..< 8).map { index in
+            Panel(
+                title: "log-line-\(index)",
+                frame: GridFrame(x: index.isMultiple(of: 2) ? 0 : 6, y: index / 2 * 3, width: 6, height: 3),
+                options: lineOptions, sql: "-- log-line-\(index)", refreshSeconds: nil
+            )
+        }
+    }
+
     static func result(forSQL sql: String) -> QueryResult {
-        if sql.contains("stat") {
+        if sql.contains("log-line") {
+            lineResult(buckets: 200, tables: ["builtin_device_events", "device_state_log", "devices_cache"])
+        } else if sql.contains("stat") {
             statResult()
         } else if sql.contains("bar") {
             barResult()
@@ -109,7 +125,9 @@ enum DashboardPerfFixture {
     /// A panel query that answers the fixture result for the panel after `delay`, recording the most queries
     /// in flight at once. Built in a nonisolated function (see `DashboardModel.emptyQuery`).
     nonisolated static func query(delay: Duration, tracker: InFlightTracker) -> PanelRunner.Query {
-        let results = Dictionary(uniqueKeysWithValues: panels().map { ($0.sql, result(forSQL: $0.sql)) })
+        let results = Dictionary(
+            uniqueKeysWithValues: (panels() + logLinePanels()).map { ($0.sql, result(forSQL: $0.sql)) }
+        )
         return { panel, _ in
             await tracker.begin()
             try? await Task.sleep(for: delay)

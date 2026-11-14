@@ -25,7 +25,7 @@
             case footerTicks
             /// `TablePanel` bodies.
             case tables
-            /// `DataGridResultSort.order` calls made by table panels.
+            /// Row orders computed by table panels (`TableOrderCache` misses).
             case tableOrders
             /// `PanelPreviewPane` bodies.
             case previews

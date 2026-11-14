@@ -149,13 +149,16 @@ struct PanelBody: View {
         }
     }
 
+    /// Each visualization is `Equatable` on its data: a refresh that brings back the same rows (most device-log
+    /// refreshes, which run every second or two while the Home writes the log) redraws the card's footer, not the
+    /// chart or the table.
     @ViewBuilder
     private func visualization(_ content: PanelData.Content) -> some View {
         switch content {
         case let .stat(stat): StatPanel(stat: stat)
-        case let .table(table): TablePanel(table: table)
-        case let .bar(bar): BarChartPanel(bar: bar)
-        case let .line(line): LineChartPanel(line: line)
+        case let .table(table): TablePanel(table: table).equatable()
+        case let .bar(bar): BarChartPanel(bar: bar).equatable()
+        case let .line(line): LineChartPanel(line: line).equatable()
         case let .problem(problem): message(problem.description)
         }
     }

@@ -9,11 +9,16 @@
 import Charts
 import SwiftUI
 
-struct BarChartPanel: View {
+struct BarChartPanel: View, Equatable {
     let bar: PanelData.Bar
     @State private var hidden: Set<String> = []
     @State private var hovered: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// The data only: the hover and the hidden series are this view's own state.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.bar == rhs.bar
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {

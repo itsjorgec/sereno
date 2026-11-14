@@ -12,10 +12,15 @@
 import Charts
 import SwiftUI
 
-struct LineChartPanel: View {
+struct LineChartPanel: View, Equatable {
     let line: PanelData.Line
     @State private var hidden: Set<String> = []
     @State private var hover: LineHoverModel
+
+    /// The data only: the hover and the hidden series are this view's own state.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.line == rhs.line
+    }
 
     /// `hover` lets a test drive the pointer; the card leaves it `nil`.
     init(line: PanelData.Line, hover: LineHoverModel? = nil) {
