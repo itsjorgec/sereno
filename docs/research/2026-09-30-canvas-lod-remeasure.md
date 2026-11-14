@@ -22,7 +22,7 @@ The renderer measured is the promoted `LayerTreeRenderer` (`Canvas/LayerTree/`),
 Three variants were measured the same evening, in this order:
 
 1. **hide-only**: text layers built at init, `isHidden` below the threshold. This was the first implementation and was not committed.
-2. **final**: commit `e409e22`. Text is attached lazily, bitmaps are freed below the threshold, and shadows are dropped below the threshold.
+2. **final**: commit `66ca688`. Text is attached lazily, bitmaps are freed below the threshold, and shadows are dropped below the threshold.
 3. **lazy text, shadows kept**: an ablation of the final build with the shadow drop reverted. This attributes the gain between text and shadows.
 
 The final variant's reports are `docs/research/canvas-perf/lod-run{1,2,3}.json`. The variant reports were not kept.
