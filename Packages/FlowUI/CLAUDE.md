@@ -179,7 +179,11 @@ hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
   `Equatable` `DataGridRow`s keyed by table `id` that never read `DataModel` in their body (the row menu is its own
   view); the horizontal scroll and the hover live in `Data/DataGridLiveState.swift` (frozen cells and the two
   hovered rows read them); `reloadPage()` writes a property only when its value changed. `DataGridInvalidationTests`
-  hosts the grid and counts bodies (`DataGridProbe`, DEBUG only); keep its bounds.
+  hosts the grid and counts bodies (`DataGridProbe`, DEBUG only); keep its bounds. Probes are global and views are
+  shared across sections (the dashboard's table panel and the editor's Rows grid draw `DataGridCell`), so every
+  hosted count test, `DataGridInvalidationTests` included (a nested suite), lives inside the serialized
+  `SectionGridInvalidationTests`, resets its probe before it hosts, settles with `HostedSettle.wait`, closes its window
+  in a `defer`, and counts only the step its name claims.
 - `NavigationSplitView` is not used: D-19/D-28 need the hand-made 6 pt `ResizeHandle` (ADR 0027 §1).
 - Resize cursors on Catalyst need the bridge; UIKit resets them on pointer move, so the handle re-sends on hover.
 - ⌘F needs an open Flow and yields to the sidebar search when focused (D-05); ⌘K and ⌘⇧F work without one.

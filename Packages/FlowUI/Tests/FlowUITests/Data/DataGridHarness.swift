@@ -103,13 +103,13 @@
             return FixtureRow(id: id, values: values)
         }
 
-        /// Lets SwiftUI apply pending updates and lays the window out. It suspends rather than spinning the run loop,
+        /// Lets SwiftUI apply pending updates and lays the window out until the grid's counters go quiet
+        /// (`HostedSettle`, the wait every hosted table test uses). It suspends rather than spinning the run loop,
         /// so the main queue stays free for the suites running beside it.
         func settle() async {
-            for _ in 0 ..< 4 {
-                try? await Task.sleep(for: .milliseconds(20))
-                host.layoutSubtreeIfNeeded()
-                window.displayIfNeeded()
+            await HostedSettle.wait(host: host, window: window) {
+                DataGridProbe.grids + DataGridProbe.headers + DataGridProbe.rows + DataGridProbe.cells
+                    + DataGridProbe.frozen
             }
         }
 
