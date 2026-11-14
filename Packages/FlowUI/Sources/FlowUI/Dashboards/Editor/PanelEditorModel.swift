@@ -1,6 +1,7 @@
 // PanelEditorModel — the draft behind the panel editor sheet (D-66, ADR 0031 §1, §3). UIKit-free and
-// testable on macOS: the draft panel, the preview state machine (idle, running, result, error, timeout),
-// option defaults inferred from a result's column types, and the Save gate. It never writes anything;
+// testable on macOS: the draft panel, the preview state machine (idle, running, result, error, timeout) and the
+// card state it draws (D-66: the preview is the card's own body), the Chart · Rows choice, option defaults inferred
+// from a result's column types, and the Save gate. It never writes anything;
 // the sheet hands the draft back through `onSave`.
 
 import FlowEngine
@@ -16,10 +17,11 @@ public enum PanelPreviewState: Sendable, Hashable {
     case running
     /// The last run succeeded.
     case result(QueryResult)
-    /// SQLite or the read-only guard rejected the query; `message` already carries `line L, column C`.
-    case failed(message: String)
+    /// SQLite or the read-only guard rejected the query; `offset` is SQLite's UTF-8 byte offset into the SQL, as
+    /// the card's ``PanelState/failed(message:offset:)`` carries it.
+    case failed(message: String, offset: Int?)
     /// The query ran past the panel deadline.
-    case timedOut
+    case timedOut(Duration)
 
     /// The result, when the last run succeeded.
     public var result: QueryResult? {
@@ -27,6 +29,34 @@ public enum PanelPreviewState: Sendable, Hashable {
             result
         } else {
             nil
+        }
+    }
+
+    /// The card's state for this preview (§14.5), the options shaping a result through ``PanelData/make`` as the
+    /// card does. `updatedAt` only fills the case: the preview draws no card footer.
+    func cardState(options: PanelOptions, updatedAt: Date = .distantPast) -> PanelState {
+        switch self {
+        case .idle: .idle
+        case .running: .loading
+        case let .result(result):
+            .loaded(PanelData.make(result, options: options), updatedAt: updatedAt, isTruncated: result.isTruncated)
+        case let .failed(message, offset): .failed(message: message, offset: offset)
+        case let .timedOut(duration): .timedOut(duration)
+        }
+    }
+}
+
+/// What the Preview row draws under its summary line (D-66 note 2026-11-14): the chosen visualization, or the raw
+/// result as a grid. Not stored; each editor sheet starts on ``visualization``.
+public enum PanelPreviewMode: String, Sendable, Hashable, CaseIterable {
+    case visualization
+    case rows
+
+    /// The segment titles: "Chart" for every visualization, Table and Stat included.
+    public var title: String {
+        switch self {
+        case .visualization: "Chart"
+        case .rows: "Rows"
         }
     }
 }
@@ -40,6 +70,10 @@ public final class PanelEditorModel {
     public let columns: Int
     /// The state of the Preview row.
     public private(set) var previewState: PanelPreviewState = .idle
+    /// Chart · Rows under the preview's summary line; lives for the sheet, never saved.
+    public var previewMode: PanelPreviewMode = .visualization
+    /// How many times the preview query has been started (tests: a visualization or option change never runs it).
+    public private(set) var previewRuns = 0
     /// The SQL text view has focus, so ⌘↩ runs the preview instead of saving.
     public var isEditingSQL = false
     /// The SQL field's caret (UTF-16 offset) as it last reported it; `nil` until the field has had one (D-119).
@@ -55,8 +89,6 @@ public final class PanelEditorModel {
     /// The help line under the SQL editor.
     public static let sqlHelp =
         "One SELECT over your tables and the built-in device events. Results are capped at 1000 rows."
-    /// The Preview row's timeout text.
-    public static let timeoutText = "Took longer than 2 s"
 
     public init(panel: Panel, columns: Int, preview: @escaping @Sendable (Panel) async throws -> QueryResult) {
         self.panel = panel
@@ -284,33 +316,33 @@ public final class PanelEditorModel {
             return
         }
         generation += 1
+        previewRuns += 1
         let mine = generation
         previewState = .running
         let state: PanelPreviewState
         do {
             state = try await .result(preview(panel))
-        } catch let error as QueryError {
-            if case .timedOut = error.kind {
-                state = .timedOut
-            } else {
-                state = .failed(message: Self.errorText(error, sql: panel.sql))
-            }
         } catch {
-            state = .failed(message: error.localizedDescription)
+            state = Self.state(for: error)
         }
         guard mine == generation else { return }
         previewState = state
         applyInferredOptions()
     }
 
-    /// SQLite's message with `line L, column C` when it reported a UTF-8 byte offset.
-    public static func errorText(_ error: QueryError, sql: String) -> String {
-        guard let offset = error.offset else { return error.message }
-        let bytes = Array(sql.utf8)
-        guard offset >= 0, offset <= bytes.count else { return error.message }
-        let head = String(bytes: bytes[..<offset], encoding: .utf8) ?? ""
-        let lines = head.split(separator: "\n", omittingEmptySubsequences: false)
-        return "\(error.message) (line \(lines.count), column \((lines.last?.count ?? 0) + 1))"
+    /// A failed run as the card reports it (``PanelRunner/state(for:)``), so the preview and the card show the same
+    /// error text, location and timeout.
+    static func state(for error: any Error) -> PanelPreviewState {
+        switch PanelRunner.state(for: error) {
+        case let .timedOut(duration): .timedOut(duration)
+        case let .failed(message, offset): .failed(message: message, offset: offset)
+        case .idle, .loading, .loaded: .failed(message: String(describing: error), offset: nil)
+        }
+    }
+
+    /// What the Preview row draws now: the card's state for the draft's options, or the rows.
+    var previewContent: PanelPreviewContent {
+        PanelPreviewContent(state: previewState, options: panel.options, mode: previewMode)
     }
 
     // MARK: Time range helper (D-119)

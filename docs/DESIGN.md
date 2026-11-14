@@ -1070,7 +1070,12 @@ scrolls only on overflow. Rows use `LabeledRow` (D-47, D-60):
    line.
 4. **Preview**: the chosen visualization over the last result, with the same states as the card (§14.5); at least
    eight rows tall, growing to fill the sheet. It runs with the dashboard's time range and shows the "No time range"
-   marker beside the row count when the statement does not use it.
+   marker beside the row count when the statement does not use it. 2026-11-14: preview renders the visualization, a
+   Chart · Rows control shows the raw result. The preview is the card's own body (`PanelBody`) over the card's own
+   state for the draft's options, so changing the visualization or an option redraws without re-running the query.
+   Chart · Rows (dense segmented control, the same labels for every visualization) sits after the "N rows · M ms"
+   line and the "Truncated" chip; it starts on Chart for each sheet and is not saved. Rows is the plain grid of
+   every column, also for a table panel, whose Chart view is the card's table.
 5. **Refresh**: popup, Manual · 5 s · 30 s · 1 min · 5 min · 15 min · 1 h (`Panel.refreshPresets`; default
    60 s, minimum 5 s).
 6. **Options** per visualization, defaulted from the result's column types:
