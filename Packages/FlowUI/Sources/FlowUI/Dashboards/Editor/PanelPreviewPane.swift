@@ -30,6 +30,9 @@ struct PanelPreviewPane: View {
     @Bindable var model: PanelEditorModel
 
     var body: some View {
+        #if DEBUG
+            let _ = DashboardProbe.hit(.previews) // swiftlint:disable:this redundant_discardable_let
+        #endif
         let content = model.previewContent
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             if let result = model.previewState.result {

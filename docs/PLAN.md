@@ -1103,6 +1103,38 @@ the Dashboards page and panel editor steps above "so confusing".
 - Proposed slice task: an XCUITest target against the simulated Home with screenshot attachments, so UI passes do
   not depend on the owner's running app (see (g) above).
 
+**Follow-ups from dash-perf (2026-11-14, branch `p1/dash-perf`).** The owner found the dashboard "a bit laggy" while
+just looking at it; his 5 s sample showed Swift Charts rebuilding line marks with no pointer movement. Measured on
+generated data (`DashboardInvalidationTests`, `DashboardPerfTests`, `DashboardQueryPlanTests`; `DASH_PERF_PRINT=1`
+prints the numbers) and fixed, each pinned by a count test:
+- The idle lag was device-log refreshes, not the footer tick: the recorder flushes every second while the Home
+  reports and every panel on `builtin_device_events` re-runs a second later; each re-run rebuilt its chart even with
+  the same rows (8 log line charts, 3 refreshes: 24 rebuilds, now 0). The footer tick touches only the footer text
+  (16 ticks in 2.2 s over 8 cards, 0 cards or charts, before and after).
+- Hover rebuilt the line chart's marks on every move (about 23 ms a move at 1,800 points); the guide, dots and callout
+  are now an overlay (0 rebuilds, about 0.9 ms a move).
+- One panel's run redrew every card twice (16 card bodies); now that card only (2). Results are shaped off the main
+  actor (about 6 ms per 1,000-row line in a debug build). The table panel's sort is cached. Typing in the panel
+  editor's SQL no longer re-shapes the preview (20 keys: 20 shapes and chart rebuilds, now 0).
+- SQL is not a bottleneck: the six humidity sample queries seek `observed_at` (user table) or the v008 index (device
+  log), 1 to 38 ms at 90 days over 100,000 log rows and 50,000 user rows; no migration added.
+
+Left for the owner or an ADR:
+- The humidity "over time" sample with 5 rooms returns 1,440 (24 h) to 1,800 (30 d, 90 d) rows and the 1,000-row cap
+  cuts it (the oldest buckets survive, the newest are dropped, and the card says "Truncated"); with three or more
+  rooms it is cut at 7 d and longer. Options: a coarser `:bucket_seconds` rule per series count, a higher panel cap,
+  or `ORDER BY bucket DESC` in the sample. Touches D-119 and ADR 0031 §3.
+- Refresh cadence (ADR 0031 §6): any device event re-runs every panel that reads the device log about every 1 to 2 s
+  (8 queries, 8 shapes off the main actor, 2 card bodies each). Charts no longer redraw when the rows are unchanged,
+  but a moving "Last 24 h" or a new reading still redraws them that often. A longer coalesce window, or refreshing
+  only panels whose capability changed, would cut it.
+- `ChartBucketer` caps each series at 500 points, not the chart: 8 series × 1,000 points draw 4,000 marks (first draw
+  61 ms against 25 ms at 1,000 in a debug build). A total cap of about 1,000 changes how dense multi-series charts
+  look (D-119 says 500 a series).
+- A bar chart redraws its bars on each hovered category (the dimming of D-120 is per bar); cheap at bar counts seen.
+- `user_*.created_at` has no index (only declared columns get one); the samples filter `observed_at`, which has one.
+  A `created_at` index would need an ADR (user tables are not engine tables).
+
 ### Future (post Phase 1)
 
 - LLM-assisted SQL in the panel editor and Data query bar (owner, 2026-11-04: "write a SQL query that will do xyz").

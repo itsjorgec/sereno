@@ -8,6 +8,14 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-11-14 (dashboard responsiveness)
+
+- A dashboard left open no longer redraws its charts every second or two while the Home reports device events: a
+  refresh that brings back the same rows only updates "Updated … ago".
+- Moving the pointer over a line chart moves the guide and callout without redrawing the lines.
+- A panel's refresh redraws that panel only; results are prepared off the main thread; a sorted table panel no longer
+  re-sorts while a column is resized; typing SQL in the panel editor no longer redraws the preview chart.
+
 ### Added — 2026-11-14 (chart hover, legend, series by column, D-120)
 
 - Line and bar panels show the exact value under the pointer: a line gets a guide, a dot on each line and a small

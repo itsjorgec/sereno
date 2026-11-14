@@ -40,6 +40,9 @@ public struct PanelCardView: View {
     }
 
     public var body: some View {
+        #if DEBUG
+            let _ = DashboardProbe.hit(.cards) // swiftlint:disable:this redundant_discardable_let
+        #endif
         let state = runner.state(for: panel.id)
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
             header
@@ -123,6 +126,9 @@ struct PanelBody: View {
     let sql: String
 
     var body: some View {
+        #if DEBUG
+            let _ = DashboardProbe.hit(.panelBodies) // swiftlint:disable:this redundant_discardable_let
+        #endif
         switch state {
         case .idle:
             message(PanelText.notRun)
@@ -143,13 +149,16 @@ struct PanelBody: View {
         }
     }
 
+    /// Each visualization is `Equatable` on its data: a refresh that brings back the same rows (most device-log
+    /// refreshes, which run every second or two while the Home writes the log) redraws the card's footer, not the
+    /// chart or the table.
     @ViewBuilder
     private func visualization(_ content: PanelData.Content) -> some View {
         switch content {
         case let .stat(stat): StatPanel(stat: stat)
-        case let .table(table): TablePanel(table: table)
-        case let .bar(bar): BarChartPanel(bar: bar)
-        case let .line(line): LineChartPanel(line: line)
+        case let .table(table): TablePanel(table: table).equatable()
+        case let .bar(bar): BarChartPanel(bar: bar).equatable()
+        case let .line(line): LineChartPanel(line: line).equatable()
         case let .problem(problem): message(problem.description)
         }
     }
@@ -190,8 +199,14 @@ struct PanelFooter: View {
     var isTable = false
 
     var body: some View {
+        #if DEBUG
+            let _ = DashboardProbe.hit(.footers) // swiftlint:disable:this redundant_discardable_let
+        #endif
         HStack(spacing: DesignTokens.Spacing.sp2) {
             TimelineView(PanelAgeSchedule(updatedAt: updatedAt)) { context in
+                #if DEBUG
+                    let _ = DashboardProbe.hit(.footerTicks) // swiftlint:disable:this redundant_discardable_let
+                #endif
                 Text(PanelText.footer(updatedAt: updatedAt, now: context.date, rowCount: rowCount, isTable: isTable))
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)

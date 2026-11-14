@@ -11,22 +11,31 @@ import FlowEngine
 import FlowStore
 import SwiftUI
 
-struct TablePanel: View {
+struct TablePanel: View, Equatable {
     let table: PanelData.Table
     @State private var grid = GridState()
     @State private var expanded: Set<String> = []
     @State private var sort: ResultSort?
+    @State private var orders = TableOrderCache()
+
+    /// The data only: sort, widths and expanded cells are this view's own state.
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.table == rhs.table
+    }
 
     private var columns: [GridColumn] {
         table.columns.map { GridColumn(name: $0.name, type: $0.type) }
     }
 
     var body: some View {
+        #if DEBUG
+            let _ = DashboardProbe.hit(.tables) // swiftlint:disable:this redundant_discardable_let
+        #endif
         let columns = columns
         TopLeadingScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
-                    let order = DataGridResultSort.order(table.rows, columns: columns.map(\.name), by: sort)
+                    let order = orders.order(table, by: sort)
                     ForEach(PanelText.drawnRows(order), id: \.self) {
                         row($0, columns: columns)
                     }
@@ -76,6 +85,27 @@ struct TablePanel: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The table panel's row order, kept until the rows or the sort change: the panel's body re-runs on every tick of a
+/// column resize and every expanded cell, and sorting 1,000 rows by a text column takes about 14 ms in a debug build
+/// (dash-perf, 2026-11-14). A plain reference held in `@State`, read and filled during the body; never observed.
+@MainActor
+final class TableOrderCache {
+    private var key: (table: PanelData.Table, sort: ResultSort?)?
+    private var cached: [Int] = []
+
+    func order(_ table: PanelData.Table, by sort: ResultSort?) -> [Int] {
+        if let key, key.sort == sort, key.table == table {
+            return cached
+        }
+        #if DEBUG
+            _ = DashboardProbe.hit(.tableOrders)
+        #endif
+        cached = DataGridResultSort.order(table.rows, columns: table.columns.map(\.name), by: sort)
+        key = (table, sort)
+        return cached
     }
 }
 

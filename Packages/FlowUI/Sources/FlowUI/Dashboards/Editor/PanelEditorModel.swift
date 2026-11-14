@@ -85,6 +85,7 @@ public final class PanelEditorModel {
 
     @ObservationIgnored private let preview: @Sendable (Panel) async throws -> QueryResult
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var shapedPreview: ShapedPreview?
 
     /// The help line under the SQL editor.
     public static let sqlHelp =
@@ -377,9 +378,30 @@ public final class PanelEditorModel {
         }
     }
 
-    /// What the Preview row draws now: the card's state for the draft's options, or the rows.
+    /// What the Preview row draws now: the card's state for the draft's options, or the rows. The visualization is
+    /// shaped once per result and options (`shapedPreview`): the pane's body re-runs on every keystroke in the SQL
+    /// field, and re-shaping a 1,000-row line there cost about 6 ms a key (dash-perf, 2026-11-14).
     var previewContent: PanelPreviewContent {
-        PanelPreviewContent(state: previewState, options: panel.options, mode: previewMode)
+        guard previewMode == .visualization, case let .result(result) = previewState else {
+            return PanelPreviewContent(state: previewState, options: panel.options, mode: previewMode)
+        }
+        let options = panel.options
+        let data: PanelData
+        if let shaped = shapedPreview, shaped.options == options, shaped.result == result {
+            data = shaped.data
+        } else {
+            data = PanelData.make(result, options: options)
+            shapedPreview = ShapedPreview(result: result, options: options, data: data)
+        }
+        // As `PanelPreviewState.cardState(options:)` builds it.
+        return .body(.loaded(data, updatedAt: .distantPast, isTruncated: result.isTruncated))
+    }
+
+    /// The last preview result shaped for the options it was shaped with.
+    private struct ShapedPreview {
+        var result: QueryResult
+        var options: PanelOptions
+        var data: PanelData
     }
 
     // MARK: Time range helper (D-119)
