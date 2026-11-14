@@ -17,7 +17,8 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 > **Phase 1 is being dogfooded by its author on his own Home**, so expect rough edges. What works: Flows over
 > HomeKit with the eleven action types and 49 device capabilities, a Flow canvas with an inspector and `{{ }}`
 > autocomplete, runs, devices, data and dashboards views, export and import with a mapping sheet, a menu bar
-> and launch at login. Next: OAuth 2.0 credentials for non-HomeKit APIs (ADR 0035) and TestFlight. See
+> and launch at login, and a Claude skill that writes Flows you paste in (ADR 0036). Proposed and not started: OAuth
+> 2.0 credentials for non-HomeKit APIs (ADR 0035). See
 > [`docs/PLAN.md`](docs/PLAN.md) for task-by-task status, [`CHANGELOG.md`](CHANGELOG.md) for what changed,
 > [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec, and [`docs/PRD.md`](docs/PRD.md) for the full product spec.
 > The template language is documented in [`docs/TEMPLATE.md`](docs/TEMPLATE.md).
@@ -66,10 +67,11 @@ app's identifier becomes `<prefix>.sereno`, always lower case (set in `App/Confi
 
 ### What you should see
 
-The Sereno window: a toolbar, a sidebar (Flows, Devices, Data, Credentials, Settings), and the canvas for the
-selected Flow. The first launch shows a HomeKit permission sheet. The skeleton diagnostics window from slice 1
-is still available behind a launch flag for checking the platform constraints (PRD §3 C1): the interface idiom
-must be `mac`, not `pad`, or `TARGETED_DEVICE_FAMILY` lost its `6` and the app is a scaled iPad app.
+The Sereno window: a toolbar, a sidebar (Dashboards, Flows, Devices, Data, Credentials, and Settings pinned at the
+bottom), and the canvas for the selected Flow. The first launch shows a HomeKit permission sheet. The skeleton
+diagnostics window from slice 1 is still available behind a launch flag for checking the platform constraints (PRD
+§3 C1): the interface idiom must be `mac`, not `pad`, or `TARGETED_DEVICE_FAMILY` lost its `6` and the app is a
+scaled iPad app.
 
 ## Using the app
 
@@ -79,12 +81,13 @@ scripts/build-app.sh --open     # build the Catalyst app and launch it through L
 
 With a free Personal Team add `--without-homekit` (see Steps above); `App/DerivedData` is created by the first build.
 
-- **Sidebar.** Flows (search, sort, tags, status dots), Devices (every HomeKit accessory with live state; select
-  one to read or write its capabilities), Data (the tables your Flows write, a built-in read-only Device events table, plus a read-only SQL query
-  mode),
-  Credentials (names, kinds and which actions reference them; secret values are never shown) and Settings
-  (theme, location, HomeKit, notifications, webhook server, retention, and the Device event log under Advanced:
-  on by default, 30 days, 512 MB).
+- **Sidebar.** Dashboards (SQL panels over your tables and the device log, drawn as line, bar, stat or table on a
+  grid, with a time range from the last 15 minutes to 90 days), Flows (search, sort, tags, status dots), Devices
+  (every HomeKit accessory with live state; select one to read or write its capabilities), Data (the tables your
+  Flows write, a built-in read-only Device events table, plus a read-only SQL query mode), Credentials (names, kinds
+  and which actions reference them; secret values are never shown) and Settings (theme, location, HomeKit,
+  notifications, webhook server, retention, and the Device event log under Advanced: on by default, 30
+  days, 512 MB).
 - **Canvas.** Add actions from the tray or the palette, drag from a port to connect, click an edge to select it
   and press ⌫ to delete it. Space or the middle button pans, scroll zooms, and below 35% zoom the canvas
   drops text to stay smooth. Auto-layout is ⇧⌥L. Press `?` for the full keyboard map.
@@ -110,7 +113,6 @@ With a free Personal Team add `--without-homekit` (see Steps above); `App/Derive
   when it slept and woke; the banner hides when the Mac is set never to sleep on the current power source.
 - **Where data lives.** Flows, run history, your tables and settings are in one SQLite file,
   `~/Library/Application Support/Sereno/app.sqlite`. Secrets are in the macOS Keychain, not in that file.
-
 - **Paste a Flow.** With Flows showing and no Flow open, ⌘V with a whole `sereno.flow` document on the clipboard
   opens the same import sheet as File › Import. With a Flow open, ⌘V on the canvas pastes the actions into it.
 
@@ -287,8 +289,8 @@ sereno/
   11 actions; the canvas UI ported from the mockups; export/import; dogfood
   the author's sensor pipeline for two weeks.
 - **Phase 2:** local-stdio MCP server, persisted timers, a community
-  `.flow.json` library, dashboards over Store tables, a Home Assistant
-  adapter.
+  `.flow.json` library, a Home Assistant adapter. (Dashboards over Store
+  tables moved into Phase 1, ADR 0031.)
 - **Phase 3:** iOS companion, Mac App Store build, Matter adapter.
 - **Later, not MVP:** open-core business model — the app stays free and
   local forever; optional paid cloud services (remote access, push, sync).

@@ -21,6 +21,11 @@
 > Review tooling: `scripts/lint-mockups.py`, `scripts/screenshot-mockup.sh` (headless Microsoft Edge; Chrome is
 > not installed). Subagents work in git worktrees under `.claude/worktrees/` on `p1/<task>` branches, merged into
 > `main` with `--no-ff` after the orchestrator's review.
+> **2026-11-14 (docs-audit):** main is `fd32730` (slice 8 wave 2: 8.13, 8.15, 8.16, 8.21, 8.22 and 8.24 done; 8.14
+> and 8.17 to 8.20 ⏸; ADR 0035 OAuth Proposed, OA.1 onward not started; ADR 0036 and D-119 to D-122 merged). Fresh
+> `swift test` per package: FlowEngine 386, FlowFormat 116, FlowStore 300, DeviceKit 247, FlowServices 250, FlowUI
+> 1,882 (3,181 in all). Agent guides: every `CLAUDE.md` is listed in `docs/CLAUDE.md` "Agent guides"; FlowUI has
+> sub-maps for Dashboards, Controls, Data, Devices and Inspector.
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
@@ -590,7 +595,19 @@ Also landed 2026-11-04 (no table row):
 | 8.20 | Docs close: ADRs and D rows → Accepted after hands-on, CHANGELOG, README | docs | Sonnet | ⏸ |
 | 8.21 | App-styled date-time picker for the custom time range (D-121); preset titles without a space | `Controls/Fields/DateTimeField.swift`, `CalendarPopover.swift`, `CalendarMonth.swift`, `Dashboards/CustomRangeSheet.swift` | Opus | ☑ 2026-11-14 |
 | 8.22 | Dash follow-ups (owner, 2026-11-14): coarser `:bucket_seconds` when a bucketed chart is truncated, with a "2-h buckets" footer; device-log panels re-run at most once per 10 s (D-119 notes) | `Dashboards/Panels/PanelBucketLadder.swift`, `PanelRunner.swift`, `PanelCardView.swift`, `TimeRange.swift`, `Editor/PanelEditorModel.swift`, `PanelPreviewPane.swift`, `Theme/DesignTokens.swift` | Opus | ☑ 2026-11-14 |
-| 8.24 | ADR 0036 (Proposed): `sereno-flows` Claude skill (`.claude/skills/sereno-flows/`, references generated from Config and TEMPLATE, five validated examples), `sereno-validate` command (`DocumentReport` in FlowFormat), ⌘V on the Flows list imports a pasted document (D-122, Proposed). Owner: "a sereno claude skill to help create flows … command v (paste) it and have a valid flow" | ADR 0036, `.claude/skills/sereno-flows/**`, FlowFormat `Package.swift` + `Sources/sereno-validate/` + `DocumentReport.swift`, FlowUI `App/AppModel+Import.swift`, `Import/ImportSlot.swift`, `Import/ImportPlan.swift`, `Shell/ShellKeyCommands.swift`, README, CONTRIBUTING | Fable | ☑ 2026-11-14 on `p1/sereno-skill`, awaiting review and merge; Edit › Paste for the Flows list needs `paste(_:)` on `AppDelegate` (App/, outside the task's files; snippet in the report) |
+| 8.24 | ADR 0036 (Proposed): `sereno-flows` Claude skill (`.claude/skills/sereno-flows/`, references generated from Config and TEMPLATE, five validated examples), `sereno-validate` command (`DocumentReport` in FlowFormat), ⌘V on the Flows list imports a pasted document (D-122, Proposed). Owner: "a sereno claude skill to help create flows … command v (paste) it and have a valid flow" | ADR 0036, `.claude/skills/sereno-flows/**`, FlowFormat `Package.swift` + `Sources/sereno-validate/` + `DocumentReport.swift`, FlowUI `App/AppModel+Import.swift`, `Import/ImportSlot.swift`, `Import/ImportPlan.swift`, `Shell/ShellKeyCommands.swift`, README, CONTRIBUTING | Fable | ☑ 2026-11-14, merge `fd32730`; Edit › Paste follow-up below the table |
+
+
+Numbering note (docs-audit, 2026-11-14): ids 8.21 and 8.22 in this table repeat the wave 1 follow-ups' 8.21 (larger
+panel editor) and 8.22 (Add table from CSV), and 8.23 is the wave 1 follow-up "Run now uses the live trigger sample"
+(⏸). 8.24 is therefore not renumbered to 8.23; citations of "PLAN 8.22" in D-119 notes and DESIGN §14.10 mean the
+dash follow-ups row of this table.
+
+**Follow-ups from 8.24 (2026-11-14).**
+
+- Open: Edit › Paste stays disabled on the Flows list because `AppDelegate` (`App/Sereno/SerenoApp.swift`) does not
+  yet forward the responder `paste:` action to `AppModel.pasteFlow()`; ⌘V works through the hidden key command
+  (D-122, `Shell/ShellKeyCommands.swift`). Hands-on confirmation of ⌘V on the Flows list is owed.
 
 ### Exclusive file lists
 

@@ -132,6 +132,9 @@ checklist:
       decision
 - [ ] A `docs/DECISIONS.md` row was added for any UI/UX decision that
       deviates from `docs/DESIGN.md`
+- [ ] A change to the Flow document, a config field, a capability slug or a
+      template filter updates `.claude/skills/sereno-flows/references/`
+      (ADR 0036; see "Where decisions go")
 - [ ] Commits follow Conventional Commits (below)
 
 ## Component issues and `good first issue`

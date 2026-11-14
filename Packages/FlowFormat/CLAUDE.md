@@ -27,6 +27,8 @@ network calls, or write files itself (the app writes through save panels). Repo-
 | `FlowExporter.swift` | `Flow` to document, raw device ids to refs | `FlowExporter` |
 | `DeviceReference.swift` | The `$device.<ref>` syntax | `DeviceReference` |
 | `FlowDiff.swift` | What importing over an existing slug would change | `FlowDiff` |
+| `DashboardDocument.swift` | One dashboard as `sereno.dashboard` (ADR 0031 §2); the stored time range (D-119) | `DashboardDocument`, `DashboardTimeRange` |
+| `DashboardValidator.swift` | Structural checks of a dashboard document (strict keys, panels, grid) | `DashboardValidator` |
 | `BackupDocument.swift` | "Export everything" document | `BackupDocument` |
 | `SecretRedactor.swift` | Masks token-shaped strings | `SecretRedactor` |
 | `DocumentReport.swift` | One validation pass as `severity: path: message` lines plus an exit status (ADR 0036) | `DocumentReport` |
