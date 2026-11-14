@@ -98,6 +98,33 @@ struct DashboardCodingTests {
         #expect(bar.options == .bar(BarOptions()))
     }
 
+    @Test("series_by round-trips on line and bar options and is absent when nil (D-120)")
+    func seriesByCoding() throws {
+        let base = #""id":"00000000-0000-0000-0000-000000000001","x":0,"y":0,"w":2,"h":2,"sql":"SELECT 1""#
+        let line = try Self.decode(
+            Panel.self,
+            "{\(base),\"visualization\":\"line\",\"options\":{\"x\":\"t\",\"series\":[\"v\"],\"series_by\":\"room\"}}"
+        )
+        #expect(line.options == .line(LineOptions(x: "t", series: ["v"], seriesBy: "room")))
+        #expect(try Self.encode(line).contains(#""series_by":"room""#))
+        #expect(try Self.decode(Panel.self, Self.encode(line)) == line)
+        let bar = try Self.decode(
+            Panel.self, "{\(base),\"visualization\":\"bar\",\"options\":{\"series_by\":\"room\"}}"
+        )
+        #expect(bar.options == .bar(BarOptions(seriesBy: "room")))
+        #expect(try Self.decode(Panel.self, Self.encode(bar)) == bar)
+        // Absent in old documents, and not written when nil.
+        let old = try Self.decode(Panel.self, "{\(base),\"visualization\":\"line\",\"options\":{\"x\":\"t\"}}")
+        guard case let .line(options) = old.options else {
+            Issue.record("expected line options")
+            return
+        }
+        #expect(options.seriesBy == nil)
+        #expect(try !Self.encode(old).contains("series_by"))
+        let plainBar = Panel(frame: frame(0, 0, 2, 2), options: .bar(BarOptions(x: "a")), sql: "SELECT 1")
+        #expect(try !Self.encode(plainBar).contains("series_by"))
+    }
+
     @Test("Unknown and reserved visualizations fail to decode", arguments: ["gauge", "pie", "", "STAT"])
     func unknownVisualization(raw: String) {
         let json = #"{"id":"00000000-0000-0000-0000-000000000001","x":0,"y":0,"w":2,"h":2,"sql":"SELECT 1","#
@@ -206,7 +233,7 @@ struct DashboardCodingTests {
             #expect(panels.allSatisfy { !$0.sql.contains("'now'") })
             #expect(panels.map { $0.sql.contains(":bucket_seconds") } == [false, false, true])
             #expect(panels[2].sql.contains("GROUP BY (strftime('%s', observed_at) / :bucket_seconds), room"))
-            #expect(panels[2].options == .line(LineOptions(x: "bucket", series: ["humidity"])))
+            #expect(panels[2].options == .line(LineOptions(x: "bucket", series: ["humidity"], seriesBy: "room")))
             let dashboard = Dashboard(slug: "home", name: "Home", panels: panels)
             #expect(dashboard.validationIssues().isEmpty)
             #expect(GridLayout.isValid(panels, columns: 12))

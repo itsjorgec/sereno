@@ -23,6 +23,7 @@ struct DashboardGridHost: View {
                 onGrow: { document.grow(dw: $0, dh: $1) },
                 onOpen: { model.requestEdit($0) },
                 onDelete: { document.deletePanel($0) },
+                onDuplicate: { model.duplicatePanel($0) },
                 cell: { panel, context in
                     PanelCardView(
                         panel: panel,

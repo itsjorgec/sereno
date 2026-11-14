@@ -1,23 +1,56 @@
-// BarChartPanel — one bar per row, value against category (ADR 0031 §4). Colours per D-67: bars `accent`, axes and
-// grid lines `border`; no animated transitions under Reduce Motion. Charts' audio graph stays on.
+// BarChartPanel — one bar per row, value against category (ADR 0031 §4), or side-by-side bars per category split by
+// the `series_by` column (D-120), with our legend under the plot when there are several series. Colours per D-67:
+// bars `accent` (series colours in legend order when split), axes and grid lines `border`. Bars rest at
+// `chartBarRestOpacity`; hovering a category draws its bars at full opacity and shows the callout
+// (`ChartHover.swift`), looked up in `PanelData.Bar.hoverIndex`. No animated transitions under Reduce Motion.
+// Charts' audio graph stays on.
 
 import Charts
 import SwiftUI
 
 struct BarChartPanel: View {
     let bar: PanelData.Bar
+    @State private var hidden: Set<String> = []
+    @State private var hovered: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Chart(bar.points) { point in
-            BarMark(
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+            chart
+            ChartLegendView(names: bar.series, hidden: $hidden)
+        }
+    }
+
+    private var chart: some View {
+        let callout = hovered.flatMap { ChartCallout.bar(bar, category: $0, hidden: hidden) }
+        let calloutBar = callout.flatMap { callout in callout.rows.first?.id }
+        return Chart(ChartLegend.visible(bar, hidden: hidden)) { point in
+            styled(BarMark(
                 x: .value(bar.categoryColumn ?? "Row", point.category),
                 y: .value(bar.valueColumn, point.value)
-            )
-            .foregroundStyle(PanelPalette.color(for: 0))
-            .cornerRadius(DesignTokens.Radius.pill)
+            ), point: point)
+                .cornerRadius(DesignTokens.Radius.pill)
+                .opacity(point.category == hovered ? 1 : DesignTokens.Metrics.chartBarRestOpacity)
+                .annotation(
+                    position: .top, alignment: .center, spacing: DesignTokens.Spacing.sp1,
+                    overflowResolution: AnnotationOverflowResolution(x: .fit(to: .plot), y: .fit(to: .plot))
+                ) {
+                    if let callout, point.id == calloutBar {
+                        ChartCalloutView(callout: callout)
+                    }
+                }
         }
+        .chartForegroundStyleScale(domain: bar.series, range: PanelPalette.colors(count: bar.series.count))
+        .chartLegend(.hidden)
         .modifier(PanelChartAxes())
+        .chartOverlay { proxy in
+            ChartHoverSurface(proxy: proxy) { pointer in
+                let category = pointer.flatMap { proxy.value(atX: $0.x, as: String.self) }
+                if category != hovered {
+                    hovered = category
+                }
+            }
+        }
         .transaction {
             if reduceMotion {
                 $0.animation = nil
@@ -25,6 +58,18 @@ struct BarChartPanel: View {
         }
         .tokenAnimation(DesignTokens.Motion.base, value: bar)
         .accessibilityLabel(PanelText.summary(.bar(bar)))
+    }
+
+    /// One colour without a split; with one, the series colour and a place beside the category's other bars.
+    @ChartContentBuilder
+    private func styled(_ mark: BarMark, point: PanelData.Bar.Point) -> some ChartContent {
+        if bar.seriesColumn == nil {
+            mark.foregroundStyle(PanelPalette.color(for: 0))
+        } else {
+            mark
+                .foregroundStyle(by: .value("Series", point.series))
+                .position(by: .value("Series", point.series))
+        }
     }
 }
 

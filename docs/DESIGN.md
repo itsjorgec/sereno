@@ -54,6 +54,7 @@ Inspector uses Dynamic Type; canvas node text does not scale with Dynamic Type (
 | `settingsNav.w` | 190 | `dashboard.rowH` / `dashboard.editorW` | 60 / 960 (§14) |
 | `dashboard.editorH` / `dashboard.sqlRows` | 720 / 10 rows | `dashboard.previewRows` | 8 rows min (§14.6) |
 | `sectionSearchWidth` | 200 (section list headers, D-78) | `devicesNarrowWidth` | 1100 (D-82, D-85) |
+| `chart.dot` / `chart.swatch` | 7 / 8 (hover dot, legend and callout swatch, D-120) | `dashboard.tableRows` | 200 rows drawn (§14.7, D-120) |
 
 Device tokens (D-80 to D-96, `DesignTokens.Metrics` nested groups; every size in the Devices section, the device
 page, the pickers and the "Set to" controls is one of these, none is written into a view):
@@ -300,7 +301,7 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). Addit
 | ⇥ / ⇧⇥ | Next / previous node in graph order | | ⌘⇧E | Export Flow |
 | ⌘↑ / ⌘↓ | Jump upstream / downstream | | ⌘, | Settings |
 
-Dashboards (§14; D-63, D-64, D-72, D-73):
+Dashboards (§14; D-63, D-64, D-72, D-73, D-120):
 
 | Keys | Action | | Keys | Action |
 |---|---|---|---|---|
@@ -308,7 +309,7 @@ Dashboards (§14; D-63, D-64, D-72, D-73):
 | ⌘⇧N | Add dashboard (in the section) | | ↩ | Open the selected panel's editor |
 | ⌘⌥N | Add panel | | ⌫ | Delete the selected panel, after a confirm sheet |
 | ⌘⌥E | Edit layout (toggle) | | ⎋ | Clear the panel selection |
-| ⌘⌥R | Refresh dashboard | | | |
+| ⌘⌥R | Refresh dashboard | | ⌘D | Duplicate the selected panel (D-120) |
 
 The arrow keys move and resize only while Edit layout is on. ⌘Z / ⇧⌘Z undo and redo layout changes.
 
@@ -968,7 +969,7 @@ The full, dated decision log with owners is `docs/DECISIONS.md`; this table list
 | §11.9 "Click → detail with current characteristic values, a manual control panel …" | the detail is a full page in place of the table ("Devices › name", "N of M", previous / next), not a pane; the table keeps its state | D-85; the owner chose a page over a docked pane 2026-11-05 |
 | §11.2 subtitle example "Living Room Motion · changed" | a device node reads "Dining Lights · Brightness → 40%": device, capability, formatted value; truncation is by measured width, in the middle of the device name only (minimum 3 characters), the full line is the tooltip, "Choose a device" / "Missing device" are in `warning` | D-93 |
 
-## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73, D-119)
+## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73, D-119, D-120)
 
 A dashboard is a grid of panels; each panel is one read-only SQL query drawn as a stat, table, bar or line chart.
 Wave 1 ships multiple dashboards (D-72, task 8.16 brought forward), starting with "Home" (`Dashboard.homeSlug`),
@@ -1033,14 +1034,16 @@ editor. Edit layout on:
 
 See the dashboard table in §7. Arrows move the selected panel by one cell and ⇧-arrows resize it by one cell
 (`GridLayout.move`, `GridLayout.resize`), only while Edit layout is on. ↩ opens the editor. ⌫ asks "Delete panel
-“Title”?" in a confirm sheet before deleting. ⎋ clears the selection. ⌘Z / ⇧⌘Z undo and redo.
+“Title”?" in a confirm sheet before deleting. ⎋ clears the selection. ⌘D duplicates the selected panel in either
+mode and selects the copy (D-120). ⌘Z / ⇧⌘Z undo and redo.
 
 ### 14.5 Panel card and states (D-65)
 
 Card: `surfaceRaised` fill, `r.panel` corners, `border` hairline. Header: title in `fs.md` medium ("Untitled panel" in
 `textSecondary` when blank), the drag grip in Edit layout, and a "…" menu (Edit…, Duplicate, Delete…). Body: the
 visualization. Footer: `fs.sm` `textSecondary`, "Updated 12 s ago · 240 rows", the age ticking in place
-(`PanelAgeSchedule`); when the result hit the 1000-row cap a `warning` chip reads "Truncated at 1,000 rows"; when
+(`PanelAgeSchedule`); a table panel cut at `dashboard.tableRows` reads "first 200 of 1,000 rows" (§14.7, D-120);
+when the result hit the 1000-row cap a `warning` chip reads "Truncated at 1,000 rows"; when
 the panel's statement names neither `:from` nor `:to`, a `textTertiary` "No time range" marker sits before it
 (§14.10, D-119).
 
@@ -1079,7 +1082,8 @@ scrolls only on overflow. Rows use `LabeledRow` (D-47, D-60):
 5. **Refresh**: popup, Manual · 5 s · 30 s · 1 min · 5 min · 15 min · 1 h (`Panel.refreshPresets`; default
    60 s, minimum 5 s).
 6. **Options** per visualization, defaulted from the result's column types:
-   stat: Unit, Decimals; bar: X column, Y column; line: X column, series (Y columns); table: none.
+   stat: Unit, Decimals; bar: X column, Y column, Series by; line: X column, series (Y columns), Series by;
+   table: none. Series by (D-120) is a popup, None · each text column of the last preview.
 
 Footer: Cancel (⎋) and Save. Save is also ⌘↩ except while the SQL field has focus, where ⌘↩ previews. Save is
 disabled until the panel is valid (`PanelEditorModel.canSave`).
@@ -1087,12 +1091,30 @@ disabled until the panel is valid (`PanelEditorModel.canSave`).
 ### 14.7 Visualizations and colours (D-67)
 
 - **Stat**: the first column of the first row, `textPrimary`, large; unit suffix and decimals from the options.
-- **Table**: see §14.5.
-- **Bar**: Swift Charts `BarMark`; X is a category column, Y a numeric column.
-- **Line**: Swift Charts `LineMark` over a time or numeric X with one line per series column.
+- **Table**: see §14.5. It sorts the whole result but draws only the first `dashboard.tableRows` (200) rows; the
+  footer then reads "first 200 of N rows". The editor's Rows grid draws the same 200 and says "Showing 200 of N
+  rows" beside the row count; the SQL help line ends "capped at 1000 rows; add LIMIT for fewer." (D-120).
+- **Bar**: Swift Charts `BarMark`; X is a category column, Y a numeric column. With Series by (`series_by`, D-120)
+  each category gets side-by-side bars, one per value of that column; without it, one bar per row.
+- **Line**: Swift Charts `LineMark` over a time or numeric X with one line per series column. Series by
+  (`series_by`) splits them by a column's values ("<value> · <column>" with two value columns); None keeps the
+  inferred split by the first other text column.
 - Charts draw at most 500 points (`ChartBucketer.maxPoints`); longer series are averaged into buckets by X.
 - Series colours: `accent`, `cat.device`, `cat.trigger`, `cat.logic`, `cat.io`, `cat.data`, then the same six at
-  reduced opacity (`PanelPalette`). Axes and grid lines use `border`. A legend and hover values arrive in wave 2.
+  reduced opacity (`PanelPalette`). Axes and grid lines use `border`.
+- **Legend** (D-120): with two or more series, under the plot inside the card body (the editor preview too): one
+  item per series, a `chart.swatch` dot and the name in `fs.sm` `textSecondary`, wrapping; none with one series.
+  A click hides or shows the series for the life of the card (dimmed swatch, `textTertiary` name; not saved);
+  colours stay with the legend slot. Order: Series columns in options order; split, the column's values in
+  first-seen order in the result.
+- **Hover** (D-120): line: a `border` hairline guide at the nearest x of any series, a `chart.dot` dot on each
+  series there, and a callout (`surfaceRaised`, `r.control`, `border` hairline, popover shadow) with the x (a
+  date-time in the Mac's locale and zone, "Nov 12, 2026, 3:40 PM"; a number like the axis; text as is) and one row
+  per series (swatch, name, value like the axis), highest first. Right of the guide in the plot's left half, left
+  of it in the right half, kept inside the plot; gone when the pointer leaves the plot. Bar: bars rest at 85 %
+  opacity; the hovered category's bars draw at full opacity with the same callout. Stat and table: none. No
+  keyboard hover; VoiceOver reads the chart description. The lookup is built once per result
+  (`PanelData.Line.hoverIndex`, `Bar.hoverIndex`), so a move never re-runs or re-shapes data.
 
 ### 14.8 Refresh and the 2 s deadline
 
@@ -1110,7 +1132,7 @@ refused with the Data tab's messages.
 Not in wave 1: thresholds and colours on stat values, units beyond a text suffix, a gauge, series by column with a
 legend, dashboard import and export from the menu, and "New Flow from sample…". Wave 2 adds, in this order: time
 range (built, §14.10, D-119, which supersedes D-70's list), stat thresholds and gauge, series by column with legend and
-hover values, import and export of `sereno.dashboard`, refresh on Store writes, and sample Flows from the Flows empty
+hover values (built, §14.7, D-120), import and export of `sereno.dashboard`, refresh on Store writes, and sample Flows from the Flows empty
 state and ⌘K (D-69). Multiple dashboards arrived in wave 1 (D-72).
 
 ### 14.10 Time range (D-119)

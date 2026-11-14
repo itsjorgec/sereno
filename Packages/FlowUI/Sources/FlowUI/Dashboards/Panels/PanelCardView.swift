@@ -48,7 +48,8 @@ public struct PanelCardView: View {
             if case let .loaded(data, updatedAt, isTruncated) = state {
                 PanelFooter(
                     updatedAt: updatedAt, rowCount: data.rowCount, isTruncated: isTruncated,
-                    showsNoTimeRange: TimeRangeMarker.shows(for: runner.result(for: panel.id))
+                    showsNoTimeRange: TimeRangeMarker.shows(for: runner.result(for: panel.id)),
+                    isTable: data.isTable
                 )
             }
         }
@@ -177,18 +178,21 @@ struct PanelBody: View {
     }
 }
 
-/// `Updated 12 s ago · 240 rows` (`fs.sm`, `textSecondary`), ticking every second for the first minute and then
+/// `Updated 12 s ago · 240 rows` (`fs.sm`, `textSecondary`; a cut table: `first 200 of 1,000 rows`), ticking every
+/// second for the first minute and then
 /// every minute; a `warning` "Truncated at 1,000 rows" chip when the cap cut the result.
 struct PanelFooter: View {
     let updatedAt: Date
     let rowCount: Int
     let isTruncated: Bool
     var showsNoTimeRange = false
+    /// A table draws at most `dashboardTableRows`; the row count then reads "first 200 of N rows" (D-120).
+    var isTable = false
 
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
             TimelineView(PanelAgeSchedule(updatedAt: updatedAt)) { context in
-                Text(PanelText.footer(updatedAt: updatedAt, now: context.date, rowCount: rowCount))
+                Text(PanelText.footer(updatedAt: updatedAt, now: context.date, rowCount: rowCount, isTable: isTable))
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
                     .monospacedDigit()

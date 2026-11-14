@@ -100,39 +100,58 @@ public struct StatOptions: Sendable, Hashable, Codable {
     }
 }
 
-/// Options for a ``Visualization/bar`` panel: the category and value columns (ADR 0031 §1, D-66).
-/// `nil` lets the panel default from the result's column types.
+/// Options for a ``Visualization/bar`` panel: the category and value columns (ADR 0031 §1, D-66) and an optional
+/// text column that splits each category into side-by-side bars (D-120). `nil` lets the panel default from the
+/// result's column types; a `nil` `seriesBy` draws one bar per row.
 public struct BarOptions: Sendable, Hashable, Codable {
+    enum CodingKeys: String, CodingKey {
+        case x, y
+        case seriesBy = "series_by"
+    }
+
     /// The category column.
     public var x: String?
     /// The value column.
     public var y: String?
+    /// The column whose values name the series (`series_by`, D-120); absent in older documents.
+    public var seriesBy: String?
 
     /// Creates bar options.
-    public init(x: String? = nil, y: String? = nil) {
+    public init(x: String? = nil, y: String? = nil, seriesBy: String? = nil) {
         self.x = x
         self.y = y
+        self.seriesBy = seriesBy
     }
 }
 
-/// Options for a ``Visualization/line`` panel: the x column and the value columns drawn as series
-/// (ADR 0031 §1, D-66). An empty `series` lets the panel default from the result's column types.
+/// Options for a ``Visualization/line`` panel: the x column, the value columns drawn as series (ADR 0031 §1, D-66)
+/// and the column that splits them into one line per value (D-120). An empty `series` lets the panel default from
+/// the result's column types; a `nil` `seriesBy` keeps the inferred split (the first other text column).
 public struct LineOptions: Sendable, Hashable, Codable {
+    enum CodingKeys: String, CodingKey {
+        case x, series
+        case seriesBy = "series_by"
+    }
+
     /// The x (usually time) column.
     public var x: String?
     /// The value columns, one line each, in legend order.
     public var series: [String]
+    /// The column whose values name the lines (`series_by`, D-120); absent in older documents.
+    public var seriesBy: String?
 
     /// Creates line options.
-    public init(x: String? = nil, series: [String] = []) {
+    public init(x: String? = nil, series: [String] = [], seriesBy: String? = nil) {
         self.x = x
         self.series = series
+        self.seriesBy = seriesBy
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         x = try container.decodeIfPresent(String.self, forKey: .x)
         series = try container.decodeIfPresent([String].self, forKey: .series) ?? []
+        seriesBy = try container.decodeIfPresent(String.self, forKey: .seriesBy)
     }
 }
 

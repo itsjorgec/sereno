@@ -1,5 +1,6 @@
 // PanelData — a panel's `QueryResult` shaped for its visualization (ADR 0031 §4): column roles, the stat value,
-// bar pairs, line series capped by `ChartBucketer`, number formatting. Pure and UIKit-free; tested by swift test.
+// bar pairs, line series capped by `ChartBucketer`, series by column (`series_by`, D-120), the hover indexes built
+// once per result (`HoverIndex.swift`), number formatting. Pure and UIKit-free; tested by swift test.
 
 import FlowEngine
 import FlowStore
@@ -42,12 +43,35 @@ public struct PanelData: Sendable, Equatable {
             public var id: Int
             public var category: String
             public var value: Double
+            /// The series the bar belongs to: the `series_by` cell's label, else the value column's name.
+            public var series: String = ""
         }
 
         /// `nil` when the result has no text or date column: categories are then row numbers.
         public var categoryColumn: String?
         public var valueColumn: String
+        /// The `series_by` column that splits each category into side-by-side bars (D-120); `nil` draws one bar per
+        /// row.
+        public var seriesColumn: String?
         public var points: [Point]
+        /// The legend order: the split column's values in first-seen order, else just the value column.
+        public var series: [String]
+        /// Bars by category, for hover (built once per result).
+        public private(set) var hoverIndex: BarHoverIndex
+
+        public init(categoryColumn: String?, valueColumn: String, seriesColumn: String? = nil, points: [Point]) {
+            self.categoryColumn = categoryColumn
+            self.valueColumn = valueColumn
+            self.seriesColumn = seriesColumn
+            self.points = points
+            var series: [String] = []
+            var seen: Set<String> = []
+            for point in points where seen.insert(point.series).inserted {
+                series.append(point.series)
+            }
+            self.series = seriesColumn == nil ? [valueColumn] : series
+            hoverIndex = BarHoverIndex(points: points)
+        }
     }
 
     public enum XKind: Sendable, Hashable {
@@ -82,7 +106,18 @@ public struct PanelData: Sendable, Equatable {
         /// `nil` when the result has no text or date column: x is then the row number.
         public var xColumn: String?
         public var xKind: XKind
+        /// In legend order (D-120): value columns in options order, split by the `series_by` (or inferred) column's
+        /// values in first-seen order.
         public var series: [Series]
+        /// Every x any series has, with each series' value there, for hover (built once per result).
+        public private(set) var hoverIndex: LineHoverIndex
+
+        public init(xColumn: String?, xKind: XKind, series: [Series]) {
+            self.xColumn = xColumn
+            self.xKind = xKind
+            self.series = series
+            hoverIndex = LineHoverIndex(series: series)
+        }
     }
 
     public enum Content: Sendable, Hashable {
@@ -102,6 +137,15 @@ public struct PanelData: Sendable, Equatable {
         self.rowCount = rowCount
     }
 
+    /// The result draws as a table (its footer counts drawn rows, D-120).
+    public var isTable: Bool {
+        if case .table = content {
+            true
+        } else {
+            false
+        }
+    }
+
     public var problem: Problem? {
         if case let .problem(problem) = content {
             problem
@@ -112,8 +156,9 @@ public struct PanelData: Sendable, Equatable {
 
     /// Shapes `result` for `options`' visualization. Role inference: the x/category column is the one the options
     /// name, else the first text or datetime column; values are the numeric columns other than x (or the named
-    /// ones). A line whose result also has a text column other than x splits its values by that column, so
-    /// `hour, room, humidity` draws one line per room.
+    /// ones). A line splits its values by its `series_by` column when set (D-120); otherwise, when the result also
+    /// has a text column other than x, by that column, so `hour, room, humidity` draws one line per room. A bar
+    /// splits only by an explicit `series_by`.
     public static func make(
         _ result: QueryResult, options: PanelOptions, locale: Locale = .autoupdatingCurrent
     ) -> PanelData {
@@ -205,6 +250,13 @@ public struct PanelData: Sendable, Equatable {
         case let .missing(name): return .problem(.columnNotFound(name))
         case let .found(index): category = index
         }
+        var group: Int?
+        if let name = options.seriesBy?.nilIfBlank {
+            guard let index = columns.firstIndex(where: { $0.name == name }) else {
+                return .problem(.columnNotFound(name))
+            }
+            group = index
+        }
         let valueIndex: Int
         if let name = options.y?.nilIfBlank {
             guard let index = columns.firstIndex(where: { $0.name == name }) else {
@@ -213,18 +265,20 @@ public struct PanelData: Sendable, Equatable {
             guard isNumeric(columns[index]) else { return .problem(.noNumericColumn) }
             valueIndex = index
         } else {
-            guard let index = columns.indices.first(where: { $0 != category && isNumeric(columns[$0]) }) else {
-                return .problem(.noNumericColumn)
-            }
+            let candidate = columns.indices.first { $0 != category && $0 != group && isNumeric(columns[$0]) }
+            guard let index = candidate else { return .problem(.noNumericColumn) }
             valueIndex = index
         }
+        let valueName = columns[valueIndex].name
         let points = result.rows.enumerated().compactMap { offset, row -> Bar.Point? in
             guard let value = row[safe: valueIndex].flatMap(number) else { return nil }
             let name = category.map { label(row[safe: $0] ?? .null) } ?? String(offset + 1)
-            return Bar.Point(id: offset, category: name, value: value)
+            let series = group.map { label(row[safe: $0] ?? .null) } ?? valueName
+            return Bar.Point(id: offset, category: name, value: value, series: series)
         }
         return .bar(Bar(
-            categoryColumn: category.map { columns[$0].name }, valueColumn: columns[valueIndex].name, points: points
+            categoryColumn: category.map { columns[$0].name }, valueColumn: valueName,
+            seriesColumn: group.map { columns[$0].name }, points: points
         ))
     }
 
@@ -237,21 +291,22 @@ public struct PanelData: Sendable, Equatable {
         case let .missing(name): return .problem(.columnNotFound(name))
         case let .found(index): xIndex = index
         }
-        var values: [Int] = []
-        let named = options.series.compactMap(\.nilIfBlank)
-        if named.isEmpty {
-            values = columns.indices.filter { $0 != xIndex && isNumeric(columns[$0]) }
-        } else {
-            for name in named {
-                guard let index = columns.firstIndex(where: { $0.name == name }) else {
-                    return .problem(.columnNotFound(name))
-                }
-                values.append(index)
+        let found = valueColumns(named: options.series, in: columns, excluding: xIndex)
+        if let missing = found.missing {
+            return .problem(.columnNotFound(missing))
+        }
+        var values = found.indices
+        let group: Int?
+        if let name = options.seriesBy?.nilIfBlank {
+            guard let index = columns.firstIndex(where: { $0.name == name }) else {
+                return .problem(.columnNotFound(name))
             }
-            values = values.filter { isNumeric(columns[$0]) }
+            group = index
+            values.removeAll { $0 == index }
+        } else {
+            group = columns.indices.first { $0 != xIndex && !values.contains($0) && columns[$0].type == .text }
         }
         guard !values.isEmpty else { return .problem(.noNumericColumn) }
-        let group = columns.indices.first { $0 != xIndex && !values.contains($0) && columns[$0].type == .text }
         let kind: XKind = switch xIndex.map({ columns[$0].type }) {
         case .datetime: .date
         case .number, nil: .number
@@ -259,6 +314,25 @@ public struct PanelData: Sendable, Equatable {
         }
         let rows = LineRows(result: result, xIndex: xIndex, kind: kind, values: values, group: group)
         return .line(Line(xColumn: xIndex.map { columns[$0].name }, xKind: kind, series: rows.series()))
+    }
+
+    /// The line's value columns: the named ones that are numeric, in options order, else every numeric column
+    /// other than x; `missing` names the first named column the result lacks.
+    private static func valueColumns(
+        named names: [String], in columns: [QueryResult.Column], excluding xIndex: Int?
+    ) -> (indices: [Int], missing: String?) {
+        let named = names.compactMap(\.nilIfBlank)
+        guard !named.isEmpty else {
+            return (columns.indices.filter { $0 != xIndex && isNumeric(columns[$0]) }, nil)
+        }
+        var values: [Int] = []
+        for name in named {
+            guard let index = columns.firstIndex(where: { $0.name == name }) else {
+                return ([], name)
+            }
+            values.append(index)
+        }
+        return (values.filter { isNumeric(columns[$0]) }, nil)
     }
 }
 
@@ -270,15 +344,25 @@ private struct LineRows {
     let values: [Int]
     let group: Int?
 
+    /// Series in legend order (D-120): by the split column's values in first-seen order, then by value column in
+    /// options order.
     func series() -> [PanelData.Line.Series] {
-        var order: [String] = []
+        var rank: [String: (group: Int, value: Int)] = [:]
+        var groupRanks: [String: Int] = [:]
         var points: [String: [ChartBucketer.Point]] = [:]
         var labels: [String] = []
         var ordinals: [String: Int] = [:]
         for (offset, row) in result.rows.enumerated() {
             guard let x = position(row, offset: offset, labels: &labels, ordinals: &ordinals) else { continue }
             let groupName = group.map { PanelData.label(row[safe: $0] ?? .null) }
-            for index in values {
+            let groupRank = groupName.map { name in
+                if let known = groupRanks[name] {
+                    return known
+                }
+                groupRanks[name] = groupRanks.count
+                return groupRanks.count - 1
+            } ?? 0
+            for (valueRank, index) in values.enumerated() {
                 guard let value = row[safe: index].flatMap(PanelData.number) else { continue }
                 let column = result.columns[index].name
                 let name = switch groupName {
@@ -286,11 +370,15 @@ private struct LineRows {
                 case let .some(groupName): "\(groupName) · \(column)"
                 case .none: column
                 }
-                if points[name] == nil {
-                    order.append(name)
+                if rank[name] == nil {
+                    rank[name] = (groupRank, valueRank)
                 }
                 points[name, default: []].append(ChartBucketer.Point(x: x, y: value))
             }
+        }
+        let order = rank.keys.sorted { lhs, rhs in
+            let (left, right) = (rank[lhs] ?? (0, 0), rank[rhs] ?? (0, 0))
+            return left.group == right.group ? left.value < right.value : left.group < right.group
         }
         return order.map { name in
             let raw = points[name] ?? []

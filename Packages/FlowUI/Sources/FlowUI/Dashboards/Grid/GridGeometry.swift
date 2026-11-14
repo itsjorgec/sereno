@@ -200,16 +200,20 @@ struct GridDragSession: Equatable {
 /// The keys the focused grid handles (D-64).
 enum GridKey: Equatable {
     case left, right, up, down, returnKey, delete, escape
+    /// ⌘D (D-120).
+    case duplicate
 }
 
 /// What a key does to the grid: arrows move and ⇧-arrows resize the selected panel by one cell in Edit layout,
-/// ↩ opens its editor, ⌫ asks to delete it, ⎋ clears the selection.
+/// ↩ opens its editor, ⌫ asks to delete it, ⎋ clears the selection, ⌘D duplicates it (D-120; the copy becomes the
+/// selection, in either mode).
 enum GridKeyCommand: Equatable {
     case nudge(dx: Int, dy: Int)
     case grow(dw: Int, dh: Int)
     case open
     case requestDelete
     case deselect
+    case duplicate
 
     /// `nil` when the key does nothing (no selection, or an arrow outside Edit layout); the press then passes on.
     static func resolve(_ key: GridKey, shift: Bool, isEditingLayout: Bool, hasSelection: Bool) -> GridKeyCommand? {
@@ -218,6 +222,7 @@ enum GridKeyCommand: Equatable {
         case .returnKey: return .open
         case .delete: return .requestDelete
         case .escape: return .deselect
+        case .duplicate: return .duplicate
         case .left, .right, .up, .down:
             guard isEditingLayout else { return nil }
             let (dx, dy) = delta(key)
@@ -231,7 +236,7 @@ enum GridKeyCommand: Equatable {
         case .right: (1, 0)
         case .up: (0, -1)
         case .down: (0, 1)
-        case .returnKey, .delete, .escape: (0, 0)
+        case .returnKey, .delete, .escape, .duplicate: (0, 0)
         }
     }
 }

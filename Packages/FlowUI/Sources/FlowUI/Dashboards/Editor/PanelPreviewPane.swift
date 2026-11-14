@@ -2,7 +2,8 @@
 // last result, drawn by the card's own `PanelBody` from the card's own state (`PanelPreviewState.cardState`, shaped
 // by `PanelData.make` with the draft's options), so the preview and the card cannot differ. Over it, after a run:
 // the "N rows · M ms" line, a "Truncated" chip, the Chart · Rows control and the "No time range" marker (D-119).
-// "Rows" shows the raw result as a small grid, every column, as before. Changing the visualization or an option
+// "Rows" shows the raw result as a small grid, every column, as before, drawing the first 200 rows and saying
+// "Showing 200 of N rows" when it cuts (D-120). Changing the visualization or an option
 // redraws from the last result without running the query again.
 
 import FlowEngine
@@ -69,6 +70,12 @@ struct PanelPreviewPane: View {
                 .monospacedDigit()
             if result.isTruncated {
                 Chip("Truncated", style: .warning)
+            }
+            if model.previewMode == .rows, let showing = PanelText.showing(result.rows.count) {
+                Text(showing)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .monospacedDigit()
             }
             PreviewModePicker(selection: $model.previewMode)
             Spacer(minLength: 0)
@@ -167,7 +174,8 @@ private struct PreviewModePicker: View {
     }
 #endif
 
-/// A read-only grid of a `QueryResult`: header, then rows, scrolling both ways. Not `DataGrid`, which is bound to
+/// A read-only grid of a `QueryResult`: header, then the first `dashboardTableRows` rows (D-120), scrolling both ways.
+/// Not `DataGrid`, which is bound to
 /// `DataModel`'s paging, sorting and selection. `TopLeadingScrollView` keeps a small result at the top-leading
 /// corner rather than centred.
 private struct PreviewGrid: View {
@@ -182,7 +190,7 @@ private struct PreviewGrid: View {
         TopLeadingScrollView {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section {
-                    ForEach(result.rows.indices, id: \.self) { index in
+                    ForEach(PanelText.drawnRows(result.rows.indices), id: \.self) { index in
                         HStack(spacing: 0) {
                             ForEach(result.columns.indices, id: \.self) { column in
                                 let values = result.rows[index]
