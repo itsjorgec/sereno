@@ -82,8 +82,9 @@ public extension AppModel {
         }
     }
 
-    /// Inline rename (sidebar double-click, "Rename", the toolbar name). The slug does not change: other Flows'
-    /// Send to Flow actions reference it. The open Flow renames through its document (undoable, autosaved).
+    /// Inline rename (sidebar double-click, "Rename", the toolbar name). The slug follows the name while it is
+    /// still auto-derived and nothing references it (D-128): ``FlowListing/renamed(_:to:among:)``. The open Flow
+    /// renames through its document (undoable, autosaved).
     func renameFlow(_ id: FlowID, to name: String) async {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         renamingFlowID = nil
@@ -93,10 +94,41 @@ public extension AppModel {
             document.endCoalescing()
             return
         }
-        flow.name = trimmed
+        flow = FlowListing.renamed(flow, to: trimmed, among: flows.filter { $0.id != id })
         if let saved = await persist(flow, doing: "rename the Flow") {
             replace(saved)
         }
+    }
+
+    /// The library without `flowID` (the editor document asks, D-128).
+    func otherFlows(than flowID: FlowID) -> [Flow] {
+        currentFlows.filter { $0.id != flowID }
+    }
+
+    /// One-time repair (D-128): a Flow whose slug is still `untitled_flow` (or `untitled_flow_N`) although it was
+    /// renamed gets the slug its name derives to, unless a Send to Flow action targets the old one. Saves each
+    /// repaired Flow and logs the count, never the names. Returns how many it changed.
+    @discardableResult
+    func repairUntitledSlugs() async -> Int {
+        var count = 0
+        for fixed in FlowListing.repairedFlows(flows) {
+            if fixed.id == openFlowID {
+                await document?.flush()
+            }
+            guard var current = flows.first(where: { $0.id == fixed.id }) else { continue }
+            current.slug = fixed.slug
+            if let saved = await persist(current, doing: "repair the Flow's slug") {
+                replace(saved)
+                if saved.id == openFlowID {
+                    document?.adoptSaved(saved)
+                }
+                count += 1
+            }
+        }
+        if count > 0 {
+            Self.logger.info("repaired \(count, privacy: .public) Flow slugs")
+        }
+        return count
     }
 
     /// The enabled switch and "Enable/Disable": `AppRuntime.setEnabled` saves and re-registers; pending edits of

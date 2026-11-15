@@ -27,6 +27,11 @@ struct FlowSettingsView: View {
                     Text("\(flow.slug.rawValue) · \(flow.actions.count) actions · version \(flow.version)")
                         .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
                         .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    if let note = document.slugNote {
+                        Text(note)
+                            .font(DesignTokens.Typography.subtitle)
+                            .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    }
                 }
                 FlowIssuesBanner(issues: document.issues.filter { $0.action == nil })
                 SectionHeader("Settings")

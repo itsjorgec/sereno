@@ -140,4 +140,102 @@ public enum FlowListing {
     public static func uniqueSlug(for name: String, base: Slug? = nil, among flows: [Flow]) -> Slug {
         (base ?? Slug.derive(from: name)).uniqued(against: flows.map(\.slug))
     }
+
+    // MARK: - A Flow's slug follows its name (D-128)
+
+    /// The name a Flow's slug derives from: the display name, or "Untitled Flow" while it is blank, as the sidebar
+    /// shows it. A blank name mid-edit therefore moves the slug to `untitled_flow` and back, never to `action`.
+    public static func effectiveName(_ name: String) -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Untitled Flow" : name
+    }
+
+    /// Whether `slug` is still the one `name` derives to, or a uniqued variant of it (`name`, `name_2`, …): never
+    /// hand-set. The rule actions use (`EditorDocument.slugFollowsName`), applied to a Flow.
+    public static func slugFollowsName(slug: Slug, name: String) -> Bool {
+        let derived = Slug.derive(from: effectiveName(name)).rawValue
+        let text = slug.rawValue
+        guard text != derived else { return true }
+        guard text.hasPrefix(derived + "_") else { return false }
+        let suffix = text.dropFirst(derived.count + 1)
+        return !suffix.isEmpty && suffix.allSatisfy(\.isNumber)
+    }
+
+    /// Why a Flow's slug may not move on rename.
+    public enum SlugHold: Sendable, Hashable {
+        /// A Send to Flow action (in the named Flow) targets the slug.
+        case referenced(by: String)
+        /// A Webhook trigger with no named secret keeps its generated secret under `webhook.<slug>.<trigger>`
+        /// (ADR 0026 §5); a new slug would make a new secret and break every caller.
+        case webhookSecret
+    }
+
+    /// What holds `flow`'s slug in place, `nil` when nothing does. `others` are the other Flows; the Flow's own
+    /// actions count too (a Flow may send to itself).
+    public static func slugHold(of flow: Flow, among others: [Flow]) -> SlugHold? {
+        func targets(_ candidate: Flow) -> Bool {
+            candidate.actions.contains {
+                $0.type == .sendToFlow && $0.config["target_flow"]?.stringValue == flow.slug.rawValue
+            }
+        }
+        if let referrer = others.first(where: { $0.id != flow.id && targets($0) }) {
+            return .referenced(by: referrer.name)
+        }
+        if targets(flow) {
+            return .referenced(by: flow.name)
+        }
+        let namesSecret = { (action: Action) in !(action.config["secret"]?.stringValue ?? "").isEmpty }
+        if flow.actions.contains(where: { $0.type == .webhook && !namesSecret($0) }) {
+            return .webhookSecret
+        }
+        return nil
+    }
+
+    /// The Flow as it is once renamed to `name`: the slug follows when it was auto-derived from the old name and
+    /// nothing holds it (``slugHold(of:among:)``); otherwise only the name changes.
+    public static func renamed(_ flow: Flow, to name: String, among others: [Flow]) -> Flow {
+        var next = flow
+        next.name = name
+        guard slugFollowsName(slug: flow.slug, name: flow.name), slugHold(of: flow, among: others) == nil else {
+            return next
+        }
+        let taken = others.filter { $0.id != flow.id }.map(\.slug)
+        next.slug = Slug.derive(from: effectiveName(name)).uniqued(against: taken)
+        return next
+    }
+
+    /// The note the Flow settings page shows under the slug when the slug does not match the name because
+    /// something holds it; `nil` when the slug follows the name or nothing holds it.
+    public static func slugNote(for flow: Flow, among others: [Flow]) -> String? {
+        guard !slugFollowsName(slug: flow.slug, name: flow.name) else { return nil }
+        switch slugHold(of: flow, among: others) {
+        case let .referenced(name)?: return "Slug kept: referenced by \(name)"
+        case .webhookSecret?: return "Slug kept: a webhook secret is named after it"
+        case nil: return nil
+        }
+    }
+
+    /// Whether `flow` is one the one-time repair re-derives: its slug is `untitled_flow` (or `untitled_flow_N`) but
+    /// its name is something else.
+    public static func needsSlugRepair(_ flow: Flow) -> Bool {
+        slugFollowsName(slug: flow.slug, name: "Untitled Flow") && !slugFollowsName(slug: flow.slug, name: flow.name)
+    }
+
+    /// The Flows the one-time repair changes, as repaired: each is renamed from "Untitled Flow" to its own name under
+    /// the rename rule, so a referenced slug stays. Each repaired slug is unique among every other Flow, including
+    /// the ones repaired before it.
+    public static func repairedFlows(_ flows: [Flow]) -> [Flow] {
+        var current = flows
+        var repaired: [Flow] = []
+        for index in current.indices where needsSlugRepair(current[index]) {
+            let flow = current[index]
+            var old = flow
+            old.name = "Untitled Flow"
+            let fixed = renamed(old, to: flow.name, among: current.filter { $0.id != flow.id })
+            guard fixed.slug != flow.slug else { continue }
+            current[index] = fixed
+            repaired.append(fixed)
+        }
+        return repaired
+    }
 }
