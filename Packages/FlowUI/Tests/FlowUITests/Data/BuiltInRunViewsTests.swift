@@ -88,7 +88,7 @@ struct BuiltInRunViewsTests {
         #expect(BuiltInTable.title(of: BuiltInTable.flowRuns) == "Flow runs")
         #expect(BuiltInTable.title(of: BuiltInTable.flows) == "Flows")
         #expect(BuiltInTable.isBuiltIn("builtin_flow_runs") && BuiltInTable.isBuiltIn("builtin_flows"))
-        #expect(BuiltInTable.emptyText(of: BuiltInTable.flowRuns) == "No runs recorded yet.")
+        #expect(BuiltInTable.emptyText(of: BuiltInTable.flowRuns) == "No Flow has run yet.")
         #expect(BuiltInTable.emptyText(of: BuiltInTable.deviceEvents) == "No device events recorded yet.")
     }
 

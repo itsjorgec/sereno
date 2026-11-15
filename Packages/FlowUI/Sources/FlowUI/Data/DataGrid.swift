@@ -195,7 +195,7 @@ struct DataGrid: View {
         let message = model.isQueryMode
             ? (model.queryResult == nil ? "Run a query (⌘↩) to see results." : "The query returned no rows.")
             : (model.grid.query.isUnfiltered
-                ? (model.isBuiltIn ? "No device events recorded yet." : "This table has no rows yet.") :
+                ? (model.isBuiltIn ? BuiltInTable.emptyText(of: model.openTable) : "This table has no rows yet.") :
                 "No rows match the filters.")
         return DataGridScrollFollower(
             scroll: scroll,

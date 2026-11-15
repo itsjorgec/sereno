@@ -131,6 +131,8 @@ final class DataModel {
 
     /// Device-log stats for the "Built-in" row; `nil` until loaded (tests set it).
     var deviceLogStats: DeviceLogStats?
+    /// The "Flow runs" and "Flows" overview rows (D-57 note 2026-11-15); empty until loaded.
+    var runViewSummaries: [UserTableSummary] = []
 
     @ObservationIgnored var tables: UserTables?
     @ObservationIgnored var deviceLog: DeviceLogRepository?
@@ -681,10 +683,11 @@ extension DataModel {
                 name: summary.name, rowCount: summary.info.rowCount, columns: columns.map(GridColumn.init)
             ))
         }
-        if let stats = deviceLogStats {
-            schema += BuiltInTable.all.map { name in
+        if deviceLogStats != nil {
+            schema += builtInSummaries.map { summary in
                 SQLSchemaTable(
-                    name: name, rowCount: stats.rows, columns: BuiltInTable.viewColumns(of: name)
+                    name: summary.name, rowCount: summary.info.rowCount,
+                    columns: BuiltInTable.viewColumns(of: summary.name)
                 )
             }
         }
