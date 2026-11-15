@@ -508,8 +508,9 @@ public struct QueryResult: Sendable, Hashable {
     public let isTruncated: Bool
     /// Preparation plus stepping, as measured around the read.
     public let duration: Duration
-    /// What the statement reads, from the region the allowlist checks: `user_*` names, and for the built-in view
-    /// `builtin_device_events` plus `device_state_log` and `devices_cache` (ADR 0031 §3, §6).
+    /// What the statement reads, from the region the allowlist checks: `user_*` names, and for a built-in view the
+    /// view plus the tables behind it (`builtin_device_events`: `device_state_log`, `devices_cache`;
+    /// `builtin_flow_runs` / `builtin_flows`: `runs`, `action_executions`, `flows`, `actions`; ADR 0031 §3, §6).
     public let tablesRead: Set<String>
     /// The named parameters the prepared statement uses (`:from`, `:to`, `:bucket_seconds`), when it ran with
     /// ``PanelQueryParameters``; empty otherwise (ADR 0031 §3 wave 2, D-119).
@@ -596,11 +597,16 @@ public extension UserTables {
 }
 
 extension UserTables {
-    /// The read-only views the Data tab's "Built-in" group shows (D-57).
-    public static let builtinViews = ["builtin_device_events"]
+    /// The read-only views the Data tab's "Built-in" group shows (D-57; the two run views, note 2026-11-15).
+    public static let builtinViews = ["builtin_device_events", "builtin_flow_runs", "builtin_flows"]
 
-    /// The tables behind ``builtinViews``; a query on a view reports these in its region.
+    /// The tables behind `builtin_device_events`; a query on the view reports these in its region, and a statement
+    /// may also name them.
     static let builtinViewTables = ["device_state_log", "devices_cache"]
+
+    /// The tables behind `builtin_flow_runs` and `builtin_flows`: admitted in the region only when read through
+    /// those views (``checkViewOnlyTables(sql:tablesRead:db:)``), never named by the statement.
+    static let viewOnlyTables = V010FlowRunsViews.Sources().all
 
     /// Eponymous virtual tables that expose engine data or schema; `json_each`/`json_tree` stay allowed.
     static let forbiddenFunctionTables = [
@@ -634,6 +640,7 @@ extension UserTables {
             throw QueryError(kind: .notReadOnly, message: "Only read-only SELECT queries can run here.")
         }
         let tablesRead = try checkTables(read: statement.databaseRegion, db: db)
+        try checkViewOnlyTables(sql: sql, tablesRead: tablesRead, db: db)
         let parameterNames = try bind(statement, arguments: arguments, parameters: parameters)
         var rows: [[JSONValue]] = []
         var truncated = false
@@ -682,14 +689,15 @@ extension UserTables {
 
     /// Refuses a statement that reads any table other than a `user_*` one or the tables behind a built-in view.
     ///
-    /// GRDB's `DatabaseRegion` reports a view and the tables it reads, so the allowlist names the two tables
-    /// behind `builtin_device_events` (D-57) as well as the views. Returns the admitted names the region reads
-    /// (``QueryResult/tablesRead``), probed per schema table since `DatabaseRegion` has no public table list.
+    /// GRDB's `DatabaseRegion` reports a view and the tables it reads, so the allowlist names the tables behind
+    /// the built-in views (D-57) as well as the views; the run views' tables get a column check here and a second
+    /// compile in query mode. Returns the admitted names the region reads (``QueryResult/tablesRead``), probed per
+    /// schema table since `DatabaseRegion` has no public table list.
     static func checkTables(read region: DatabaseRegion, db: Database) throws -> Set<String> {
         guard !region.isFullDatabase else {
             throw QueryError(kind: .forbiddenTable("*"), message: forbiddenTableMessage)
         }
-        let admitted = Set(builtinViews + builtinViewTables)
+        let admitted = Set(builtinViews + builtinViewTables + viewOnlyTables)
         let schema = try Row.fetchAll(db, sql: """
         SELECT name, name LIKE 'user\\_%' ESCAPE '\\' AS is_user FROM sqlite_master WHERE type IN ('table', 'view')
         """).map { (name: $0["name"] as String, isUser: $0["is_user"] as Bool) }
@@ -702,6 +710,7 @@ extension UserTables {
                 message: "\(Self.forbiddenTableMessage.dropLast()); “\(name)” is not one."
             )
         }
+        try checkViewOnlyColumns(read: region, db: db)
         return Set(schema.map(\.name).filter { region.isModified(byEventsOfKind: .delete(tableName: $0)) })
     }
 

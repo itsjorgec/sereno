@@ -29,7 +29,7 @@ struct UserTablesBuiltinQueryTests {
             observedAt: Date(timeIntervalSince1970: 1_800_000_000)
         )])
         let tables = database.userTables
-        #expect(UserTables.builtinViews == ["builtin_device_events"])
+        #expect(UserTables.builtinViews == ["builtin_device_events", "builtin_flow_runs", "builtin_flows"])
         let result = try await tables.query(sql: "SELECT device_name, room, capability FROM builtin_device_events")
         #expect(result.rows == [["Lamp", "Den", "on"]])
         _ = try await tables.query(sql: "SELECT COUNT(*) FROM device_state_log")
