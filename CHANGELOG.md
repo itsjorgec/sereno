@@ -8,6 +8,12 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-15 (the assistant skill writes Data-tab queries)
+
+- The `sereno-flows` skill now also answers "how many times did my lamp turn on each day?" with one read-only SQL
+  query to paste into Data › Query, with ten worked examples over the device log, run history and user tables
+  (`references/queries.md`), and offers to turn it into a dashboard panel (ADR 0036 note).
+
 ### Fixed — 2026-11-15 (HomeKit last event, webhook port)
 
 - Settings › HomeKit no longer says "No events yet" while devices are reporting: "Last event" now counts every
