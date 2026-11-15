@@ -11,7 +11,8 @@
 // Versioning (ADR 0028 §3): the slice-1 members (`init`, `install`, `bridgeVersion`) are required; everything
 // slice 7 added (v2) and slice 7c added (v3, `setCursor`; 7d.7 `sleepSettings` and the delegate's
 // `bridgeSleepSettingsChanged`) and D-101 added (v4, `setNavigationButtonsObserved` and the delegate's
-// `bridgeNavigationButton`) is `@objc optional`, so an older bundle still loads and the host calls
+// `bridgeNavigationButton`) and D-126 added (v5, `restoreWindowFrame` and the delegate's
+// `bridgeWindowFullScreenChanged`) is `@objc optional`, so an older bundle still loads and the host calls
 // `bridge.member?(…)`.
 // Values crossing the boundary are Foundation types only (String, Bool, Int, [String: Any], [[String: String]]).
 
@@ -45,6 +46,12 @@ import Foundation
     /// window's model (`HostServices.onNavigationButton`), so Back / Forward run in that window, not necessarily the
     /// key window.
     @objc optional func bridgeNavigationButton(_ direction: String)
+
+    // MARK: D-126 (v5) — optional
+
+    /// The window that `restoreWindowFrame(_:fullScreen:)` adopted entered (`true`) or left (`false`) full screen;
+    /// the host keeps the flag for the next launch. Closing the window reports nothing.
+    @objc optional func bridgeWindowFullScreenChanged(_ fullScreen: Bool)
 }
 
 /// Implemented by `MacBridge`, the principal class of macOSBridge.bundle.
@@ -114,4 +121,14 @@ import Foundation
     /// delivers: an `NSEvent` local monitor for `.otherMouseDown` that reacts to button numbers 3 and 4 only and
     /// returns every other event untouched. Presses arrive as `MacBridgeDelegate.bridgeNavigationButton(_:)`.
     @objc optional func setNavigationButtonsObserved(_ on: Bool)
+
+    // MARK: D-126 (v5) — optional
+
+    /// Puts the app's document window (the visible, titled, top-level `NSWindow` behind the scene: the key window,
+    /// else the main window, else the only one) back at the frame AppKit saved under `autosaveName`, then keeps
+    /// saving it there (`setFrameUsingName` + `setFrameAutosaveName`); with no saved frame the window keeps its size.
+    /// `fullScreen` enters full screen after the frame is restored. Returns `false` while no window can be told
+    /// apart (the host retries), `true` once a visible window holds the name. Full-screen changes of that window
+    /// arrive as `MacBridgeDelegate.bridgeWindowFullScreenChanged(_:)`.
+    @objc optional func restoreWindowFrame(_ autosaveName: String, fullScreen: Bool) -> Bool
 }

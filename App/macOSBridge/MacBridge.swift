@@ -8,9 +8,9 @@
 // Slice 7 (ADR 0028) implements the optional members: the status item (StatusItemController.swift), the Dock
 // icon through the activation policy, the keep-awake assertion and the sleep/wake observers
 // (PowerObserver.swift); slice 7c adds the resize cursors (CursorController.swift) and 7d.7 the sleep-timer read
-// (SleepSettingsReader.swift); D-101 the mouse's back / forward buttons (MouseButtonObserver.swift). The host owns
-// every decision; this
-// class only executes it and reports back.
+// (SleepSettingsReader.swift); D-101 the mouse's back / forward buttons (MouseButtonObserver.swift); D-126 the
+// window frame autosave and full screen (WindowFrameController.swift). The host owns every decision; this class
+// only executes it and reports back.
 
 import AppKit
 import Foundation
@@ -32,6 +32,7 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
     private let power = PowerObserver()
     private let cursor = CursorController()
     private let mouseButtons = MouseButtonObserver()
+    private let windowFrame = WindowFrameController()
 
     /// Weak, as the protocol documents: the host owns the bridge, not the other way round.
     public weak var delegate: (any MacBridgeDelegate)? {
@@ -39,6 +40,7 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
             statusItem.delegate = delegate
             power.delegate = delegate
             mouseButtons.delegate = delegate
+            windowFrame.delegate = delegate
         }
     }
 
@@ -109,5 +111,11 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
 
     public func setNavigationButtonsObserved(_ on: Bool) {
         mouseButtons.setObserving(on)
+    }
+
+    // MARK: D-126 (v5)
+
+    public func restoreWindowFrame(_ autosaveName: String, fullScreen: Bool) -> Bool {
+        windowFrame.restore(autosaveName, fullScreen: fullScreen)
     }
 }

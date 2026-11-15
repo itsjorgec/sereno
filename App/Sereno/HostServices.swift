@@ -1,8 +1,8 @@
 // HostServices.swift — the App's `HostServices` (ADR 0028 §2): the login item through `SMAppService` (Catalyst
 // has it), the menu-bar mode / Dock icon / keep-awake preferences in `UserDefaults` forwarded to the macOSBridge,
-// and the bridge's `MacBridgeDelegate` (sleep/wake, sleep-timer changes, status-item menu). The one place that turns
-// bridge events
-// into runtime calls.
+// the main window's frame and full screen across launches (D-126), and the bridge's `MacBridgeDelegate` (sleep/wake,
+// sleep-timer changes, status-item menu, full-screen changes). The one place that turns bridge events into runtime
+// calls.
 
 import FlowEngine
 import FlowServices
@@ -23,7 +23,15 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         static let menuBarMode = "ui.menuBarMode"
         static let showInDock = "ui.showInDock"
         static let keepAwake = "ui.keepAwake"
+        /// D-126: whether the main window was in full screen when the app last quit.
+        static let windowFullScreen = "ui.window.fullScreen"
+        /// D-126: the AppKit frame autosave name; AppKit keeps the frame as `NSWindow Frame ui.window.main`.
+        static let windowFrameAutosave = "ui.window.main"
     }
+
+    /// How often, and how far apart, `restoreWindowFrame()` asks the bridge while the window is not on screen yet.
+    private static let windowFrameAttempts = 20
+    private static let windowFrameRetry = Duration.milliseconds(100)
 
     private(set) var status = HostStatus() {
         didSet {
@@ -61,6 +69,7 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
     private let bridge: (any MacBridgeProtocol)?
     private let defaults: UserDefaults
     private var settingsPending = false
+    private var windowFrameTask: Task<Void, Never>?
 
     /// Creates the services, publishes them as `shared`, registers as the bridge's delegate and applies the
     /// persisted preferences (status item, activation policy, assertion) — call before any scene exists.
@@ -79,7 +88,9 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
     private init(bridge: (any MacBridgeProtocol)?, defaults: UserDefaults) {
         self.bridge = bridge
         self.defaults = defaults
-        defaults.register(defaults: [Keys.menuBarMode: false, Keys.showInDock: true, Keys.keepAwake: false])
+        defaults.register(defaults: [
+            Keys.menuBarMode: false, Keys.showInDock: true, Keys.keepAwake: false, Keys.windowFullScreen: false,
+        ])
         super.init()
     }
 
@@ -109,6 +120,30 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         }
         status = next
         Self.logger.notice("host settings applied \(Self.describe(next), privacy: .public)")
+    }
+
+    // MARK: Window frame (D-126)
+
+    /// Puts the main window back at the frame and full-screen state it had when the app last quit, through the
+    /// bridge's AppKit frame autosave. Called when the shell appears; the `NSWindow` may not be on screen yet, so
+    /// the bridge is asked again every 100 ms for 2 s. Idempotent: a window that already holds the name is left
+    /// alone, and a later window (⌘N, or a new one after the last was closed) gets it only once no window has it.
+    func restoreWindowFrame() {
+        guard windowFrameTask == nil,
+              supports(#selector(MacBridgeProtocol.restoreWindowFrame(_:fullScreen:)))
+        else { return }
+        let fullScreen = defaults.bool(forKey: Keys.windowFullScreen)
+        windowFrameTask = Task { @MainActor [weak self] in
+            defer { self?.windowFrameTask = nil }
+            for _ in 0 ..< Self.windowFrameAttempts {
+                guard let self, !Task.isCancelled else { return }
+                if bridge?.restoreWindowFrame?(Keys.windowFrameAutosave, fullScreen: fullScreen) == true {
+                    return
+                }
+                try? await Task.sleep(for: Self.windowFrameRetry)
+            }
+            Self.logger.error("window frame: no window to restore into")
+        }
     }
 
     // MARK: HostServices
@@ -212,6 +247,11 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
     func bridgeNavigationButton(_ direction: String) {
         guard let direction = NavigationDirection(rawValue: direction) else { return }
         onNavigationButton?(direction)
+    }
+
+    func bridgeWindowFullScreenChanged(_ fullScreen: Bool) {
+        defaults.set(fullScreen, forKey: Keys.windowFullScreen)
+        Self.logger.notice("window full screen \(fullScreen, privacy: .public)")
     }
 
     func bridgeOpenRequested() {
