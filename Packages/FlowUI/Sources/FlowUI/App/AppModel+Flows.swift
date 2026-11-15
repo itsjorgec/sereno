@@ -162,12 +162,15 @@ public extension AppModel {
     }
 
     /// "Export…" / Share: the Flow as `.flow.json` (PRD §10), device ids replaced by symbolic refs built from the
-    /// hub's devices. Throws `FlowFormatError.unmappedDevice` for a device the hub does not know.
+    /// hub's devices, and `SecretRedactor` run over it like every other export (ADR 0019). Throws
+    /// `FlowFormatError.unmappedDevice` for a device the hub does not know.
     func exportDocument(for id: FlowID) async throws -> (data: Data, filename: String) {
         guard let flow = flow(id) else { throw AppRuntimeError.flowNotFound(id) }
         let devices = await runtime.deviceHub?.devices() ?? []
         let refs = Self.deviceRefs(for: devices)
-        let document = try FlowExporter.document(from: flow) { refs[$0] }
+        let names = await (try? runtime.secretStore?.names()) ?? []
+        let document = try SecretRedactor(referenceNames: Set(names))
+            .redact(FlowExporter.document(from: flow) { refs[$0] })
         return try (FlowFormat.encode(document), "\(flow.slug.rawValue).flow.json")
     }
 

@@ -2,6 +2,7 @@
 // (ADR 0027 §2, §6; DESIGN §10).
 
 import FlowEngine
+import FlowFormat
 import FlowServices
 @testable import FlowUI
 import Foundation
@@ -159,6 +160,39 @@ struct AppModelTests {
         let (data, filename) = try await model.exportDocument(for: flow.id)
         #expect(filename == "untitled_flow.flow.json")
         #expect(String(bytes: data, encoding: .utf8)?.contains("\"sereno.flow\"") == true)
+        await model.stop()
+        await runtime.stop()
+    }
+
+    @Test("export masks a typed token and keeps credential references and the webhook secret name")
+    func exportRedacts() async throws {
+        let runtime = UITest.runtime()
+        await runtime.start()
+        try await runtime.secretStore?.setSecret("x-value", named: "webhook.leaky.hook")
+        let model = try model(runtime)
+        model.start()
+        await model.waitUntilLoaded()
+        let token = "Bearer abcdefghijklmnopqrstuvwxyz0123456789"
+        let flow = Flow(
+            slug: "leaky", name: "Leaky",
+            actions: [
+                Action(slug: "hook", type: .webhook, name: "Hook", config: ["secret": "webhook.leaky.hook"]),
+                Action(
+                    slug: "call", type: .httpRequest, name: "Call",
+                    config: ["headers": ["Authorization": .string(token), "X-Key": "{{ credentials.api_key }}"]],
+                    position: Point(x: 0, y: 140)
+                ),
+            ],
+            edges: [Edge(from: "hook", to: "call")]
+        )
+        let saved = try #require(await runtime.flowRepository?.save(flow, at: UITest.t0))
+        await model.reload()
+        let (data, _) = try await model.exportDocument(for: saved.id)
+        let text = try #require(String(bytes: data, encoding: .utf8))
+        #expect(!text.contains("abcdefghijklmnopqrstuvwxyz0123456789"))
+        #expect(text.contains("{{ credentials.api_key }}"))
+        #expect(text.contains("webhook.leaky.hook"))
+        #expect(text.contains(SecretRedactor.mask))
         await model.stop()
         await runtime.stop()
     }

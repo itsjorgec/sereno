@@ -151,6 +151,9 @@ public final class EditorDocument {
     /// The window's undo manager; registering makes the Edit menu's Undo/Redo and ⌘Z/⇧⌘Z drive this stack.
     @ObservationIgnored public weak var undoManager: UndoManager?
     @ObservationIgnored public var clipboard: any FlowClipboard
+    /// The credential names, read when the document opens: the ⌘C copy keeps them as references through
+    /// `SecretRedactor(referenceNames:)` (a webhook's `secret` names a credential).
+    @ObservationIgnored public var credentialNames: Set<String> = []
 
     @ObservationIgnored let runtime: AppRuntime?
     @ObservationIgnored let defaults: UserDefaults

@@ -22,9 +22,14 @@ struct SeamTests {
     @Test("Placeholders resolve whole or embedded; unknown names fail; other text passes through")
     func resolver() async throws {
         let store = InMemorySecretStore(["openweather_key": "sk-1", "token": "t-2"])
-        #expect(try await CredentialResolver.resolve("$credential:openweather_key", using: store) == "sk-1")
-        #expect(try await CredentialResolver.resolve("Bearer $credential:token", using: store) == "Bearer t-2")
-        #expect(try await CredentialResolver.resolve("plain", using: store) == "plain")
+        let trusted = ["$credential:openweather_key": "openweather_key", "$credential:token": "token"]
+        #expect(try await CredentialResolver
+            .resolve("$credential:openweather_key", trusted: trusted, using: store) == "sk-1")
+        #expect(try await CredentialResolver
+            .resolve("Bearer $credential:token", trusted: trusted, using: store) == "Bearer t-2")
+        #expect(try await CredentialResolver.resolve("plain", trusted: trusted, using: store) == "plain")
+        #expect(try await CredentialResolver
+            .resolve("$credential:other", trusted: trusted, using: store) == "$credential:other")
         #expect(CredentialPlaceholderScanner.names(in: "$credential:a.b-c_d/$credential:a $credential:a") == [
             "a.b-c_d",
             "a",
@@ -32,7 +37,11 @@ struct SeamTests {
         #expect(CredentialPlaceholderScanner.names(in: "$credential:") == [])
         #expect(CredentialPlaceholderScanner.contains("x $credential:y"))
         await #expect(throws: CredentialResolver.Failure.unknownCredential("nope")) {
-            try await CredentialResolver.resolve("$credential:nope", using: store)
+            try await CredentialResolver.resolve(
+                "$credential:nope",
+                trusted: ["$credential:nope": "nope"],
+                using: store
+            )
         }
     }
 

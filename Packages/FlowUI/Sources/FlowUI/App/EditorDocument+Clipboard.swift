@@ -2,6 +2,7 @@
 
 import CoreGraphics
 import FlowEngine
+import FlowFormat
 import Foundation
 
 public extension EditorDocument {
@@ -9,7 +10,7 @@ public extension EditorDocument {
     /// reconnecting through (`mockups/01-canvas.html`: cut = copy + ⌫). Returns whether anything was copied.
     @discardableResult
     func copy(_ slugs: Set<Slug>, cut: Bool) -> Bool {
-        let fragment = ClipboardFragment(copying: slugs, from: flow)
+        let fragment = redacted(ClipboardFragment(copying: slugs, from: flow))
         guard !fragment.actions.isEmpty else { return false }
         do {
             clipboard.string = try fragment.encoded()
@@ -21,6 +22,23 @@ public extension EditorDocument {
             deleteActions(slugs, reconnecting: true)
         }
         return true
+    }
+
+    /// `fragment` through `SecretRedactor` with the credential names as references: a Flow copied out of Sereno is
+    /// leaving it, so a token a user typed into a config (a literal `Authorization` header) becomes `•••` like in an
+    /// export (ADR 0019), while `{{ credentials.x }}`, `$device.` refs and a webhook's `secret` naming a credential
+    /// are untouched.
+    func redacted(_ fragment: ClipboardFragment) -> ClipboardFragment {
+        let redactor = SecretRedactor(referenceNames: credentialNames)
+        var result = fragment
+        result.actions = fragment.actions.map { entry in
+            var copy = entry
+            copy.name = redactor.redact(entry.name)
+            copy.notes = entry.notes.map(redactor.redact)
+            copy.config = redactor.redact(.object(entry.config)).objectValue ?? [:]
+            return copy
+        }
+        return result
     }
 
     /// Pastes the clipboard at `canvasPoint` (the fragment's top-left lands there), or 24 pt down-right of the
