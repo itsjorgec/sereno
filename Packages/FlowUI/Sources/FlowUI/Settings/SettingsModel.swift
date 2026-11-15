@@ -20,6 +20,9 @@ final class SettingsModel {
     @ObservationIgnored private let databaseOverride: AppDatabase?
     /// Tells the recorder the device-log keys changed; the runtime's by default, a spy in tests.
     @ObservationIgnored private let deviceLogChanged: @MainActor () async -> Void
+    /// Asks for Touch ID before the webhook server leaves loopback (`AppModel.sensitiveConfirmer`, ADR 0038 §2
+    /// rule 2); `nil` proceeds as before (previews, tests that do not test it).
+    @ObservationIgnored private let confirmSensitive: (@MainActor (String) async -> Bool)?
 
     // General › Location
     var location = LocationForm()
@@ -54,9 +57,11 @@ final class SettingsModel {
         timeZone: TimeZone = .current,
         database: AppDatabase? = nil,
         deviceLogChanged: (@MainActor () async -> Void)? = nil,
+        confirmSensitive: (@MainActor (String) async -> Bool)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.runtime = runtime
+        self.confirmSensitive = confirmSensitive
         databaseOverride = database
         self.deviceLogChanged = deviceLogChanged ?? { await runtime.deviceLogSettingsChanged() }
         #if canImport(CoreLocation)
@@ -193,11 +198,20 @@ final class SettingsModel {
         webhook = WebhookForm(configuration)
     }
 
+    /// Applies the form. Turning `bindLAN` on over the applied configuration asks for Touch ID first (ADR 0038 §2
+    /// rule 2); a refusal applies nothing and puts the Bind segment back on `127.0.0.1`. Going back to loopback does
+    /// not ask.
     func applyWebhook() async {
         guard !webhookBusy, let configuration = webhook.configuration(over: webhookBase) else { return }
         webhookBusy = true
         webhookNote = nil
         defer { webhookBusy = false }
+        if configuration.bindLAN, !webhookBase.bindLAN, let confirmSensitive,
+           await !confirmSensitive(SensitiveReason.webhookLAN)
+        {
+            webhook.bindLAN = webhookBase.bindLAN
+            return
+        }
         await runtime.reconfigureWebhook(configuration)
         webhookBase = configuration
         webhookNote = "Applied."

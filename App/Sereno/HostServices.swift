@@ -2,7 +2,8 @@
 // has it), the menu-bar mode / Dock icon / keep-awake preferences in `UserDefaults` forwarded to the macOSBridge,
 // the main window's frame and full screen across launches (D-126), and the bridge's `MacBridgeDelegate` (sleep/wake,
 // sleep-timer changes, status-item menu, full-screen changes). The one place that turns bridge events into runtime
-// calls.
+// calls. "Confirm sensitive actions with Touch ID" (ADR 0038) is `ui.confirmSensitiveActions`, on by default; the
+// dialog itself is `SensitiveActionConfirmer`.
 
 import FlowEngine
 import FlowServices
@@ -27,6 +28,8 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         static let windowFullScreen = "ui.window.fullScreen"
         /// D-126: the AppKit frame autosave name; AppKit keeps the frame as `NSWindow Frame ui.window.main`.
         static let windowFrameAutosave = "ui.window.main"
+        /// ADR 0038 §3: a host preference, never in a backup.
+        static let confirmSensitiveActions = "ui.confirmSensitiveActions"
     }
 
     /// How often, and how far apart, `restoreWindowFrame()` asks the bridge while the window is not on screen yet.
@@ -68,6 +71,7 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
 
     private let bridge: (any MacBridgeProtocol)?
     private let defaults: UserDefaults
+    private let confirmer = SensitiveActionConfirmer()
     private var settingsPending = false
     private var windowFrameTask: Task<Void, Never>?
 
@@ -90,6 +94,7 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         self.defaults = defaults
         defaults.register(defaults: [
             Keys.menuBarMode: false, Keys.showInDock: true, Keys.keepAwake: false, Keys.windowFullScreen: false,
+            Keys.confirmSensitiveActions: true,
         ])
         super.init()
     }
@@ -102,6 +107,7 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         next.loginItem = Self.loginItemStatus()
         next.keepAwakeAvailable = supports(#selector(MacBridgeProtocol.setKeepAwake(_:)))
         next.sleepPolicy = readSleepPolicy()
+        next.sensitiveConfirmation = readSensitiveConfirmation()
         let menuBarMode = defaults.bool(forKey: Keys.menuBarMode) && supportsMenuBarMode
         // D-40: the Dock icon may be hidden only while the status item is shown.
         let showInDock = !menuBarMode || defaults.bool(forKey: Keys.showInDock)
@@ -208,6 +214,29 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         // "Could create the assertion the last time it was asked": a failed `on` disables the row.
         next.keepAwakeAvailable = on ? held : true
         status = next
+    }
+
+    // MARK: Touch ID confirmation (ADR 0038)
+
+    func setConfirmSensitiveActions(_ on: Bool) {
+        guard status.sensitiveConfirmation != .unavailable else { return }
+        defaults.set(on, forKey: Keys.confirmSensitiveActions)
+        status.sensitiveConfirmation = on ? .on : .off
+        Self.logger.notice("sensitive confirmation \(on ? "on" : "off", privacy: .public)")
+    }
+
+    func refreshSensitiveConfirmation() {
+        status.sensitiveConfirmation = readSensitiveConfirmation()
+    }
+
+    func confirmSensitiveAction(reason: String) async -> Bool {
+        await confirmer.confirm(reason: reason)
+    }
+
+    /// `unavailable` when the Mac cannot evaluate the device-owner policy, else the stored preference (default on).
+    private func readSensitiveConfirmation() -> SensitiveConfirmation {
+        guard confirmer.canEvaluate() else { return .unavailable }
+        return defaults.bool(forKey: Keys.confirmSensitiveActions) ? .on : .off
     }
 
     /// D-28 resize cursors through the bridge's `NSCursor` (v3); a bundle without `setCursor` keeps the arrow.
@@ -337,7 +366,7 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
     static func describe(_ status: HostStatus) -> String {
         "bridge=\(status.bridgeLoaded) login=\(status.loginItem.rawValue) menuBar=\(status.menuBarMode) "
             + "dock=\(status.showInDock) keepAwake=\(status.keepAwake) keepAwakeAvailable=\(status.keepAwakeAvailable) "
-            + "sleep=\(describe(status.sleepPolicy))"
+            + "sleep=\(describe(status.sleepPolicy)) sensitive=\(status.sensitiveConfirmation.rawValue)"
     }
 
     static func describe(_ policy: SleepPolicy?) -> String {

@@ -20,6 +20,9 @@ root `CLAUDE.md`.
 | `bootstrap.sh [--yes]` | Toolchain, Homebrew tools, `App/Local.xcconfig`, project | Idempotent |
 | `build-app.sh` | `xcodegen` if stale, `xcodebuild` for Catalyst into `App/DerivedData` | CI: `--no-sign`; a signed build is Release unless `--debuggable` (Debug carries `get-task-allow`; the script fails on it otherwise) |
 | `check-imports.sh` | Five import and shell-out rules over `Packages/` and `App/` | Exit 1 lists `file:line` |
+
+| `build-app.sh` | `xcodegen` if stale, `xcodebuild` for Catalyst into `App/DerivedData` | CI: `--no-sign` |
+| `check-imports.sh` | Six import and shell-out rules over `Packages/` and `App/` (vi: `LocalAuthentication` only under `App/Sereno/`, ADR 0038) | Exit 1 lists `file:line` |
 | `coverage-gate.sh` | Per-file line-coverage floor for a package | FlowEngine template and cron at 100% |
 | `perf-canvas.sh` | PRD §11.11 canvas harness, JSON reports | See `Canvas/CLAUDE.md` |
 | `homekit-probe.sh` | Signed build, launch read-only HomeKit console, tail log | Touches real HomeKit |

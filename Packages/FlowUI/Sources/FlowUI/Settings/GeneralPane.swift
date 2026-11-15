@@ -1,4 +1,4 @@
-// GeneralPane — slice-7 rows, default theme and the Location group (DESIGN §10).
+// GeneralPane — slice-7 rows, the Security group (D-133), default theme and the Location group (DESIGN §10).
 
 import SwiftUI
 
@@ -17,6 +17,7 @@ struct GeneralPane: View {
         PaneScaffold(title: "General") {
             startupGroup
             powerGroup
+            securityGroup
             SettingsGroup(title: "Appearance") {
                 LabeledRow("Default theme") {
                     SegmentedControl(
@@ -97,6 +98,25 @@ struct GeneralPane: View {
             if let line = startup.sleepPolicyLine {
                 SettingsNote(text: line)
             }
+        }
+    }
+
+    /// D-133: the Touch ID switch, or the one note that stands in for it when the Mac cannot confirm.
+    private var securityGroup: some View {
+        SettingsGroup(title: "Security") {
+            if startup.showsSensitiveSwitch {
+                LabeledRow("Touch ID") {
+                    AccentSwitch(
+                        "Confirm sensitive actions with Touch ID",
+                        isOn: binding(
+                            { startup.sensitiveConfirmationOn },
+                            { on in Task { await startup.setConfirmSensitiveActions(on) } }
+                        ),
+                        showsLabel: true
+                    )
+                }
+            }
+            SettingsNote(text: startup.sensitiveNote)
         }
     }
 

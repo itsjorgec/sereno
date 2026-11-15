@@ -1,5 +1,6 @@
-// StartupModel — Settings › General "Startup" and "Power" rows over the HostServices seam (ADR 0028 §1, §2, §5;
-// D-40, D-42). UIKit-free: it only reads `AppModel.hostStatus` and forwards to `hostServices`.
+// StartupModel — Settings › General "Startup", "Power" and "Security" rows over the HostServices seam (ADR 0028 §1,
+// §2, §5; ADR 0038 §3; D-40, D-42, D-133). UIKit-free: it only reads `AppModel.hostStatus` and forwards to
+// `hostServices`.
 
 import Foundation
 import Observation
@@ -54,10 +55,42 @@ final class StartupModel {
         }
     }
 
+    // MARK: - Security (ADR 0038 §3, D-133)
+
+    static let sensitiveNote = "Asks for Touch ID, or your password, before a Flow that controls a lock, garage door "
+        + "or security system is enabled, before webhooks are accepted from the network, before an export and "
+        + "before a credential is deleted."
+    static let sensitiveUnavailableNote = "This Mac cannot confirm with Touch ID or a password. Sensitive actions "
+        + "ask the usual confirmation only."
+
+    /// The "Confirm sensitive actions with Touch ID" switch shows only when the Mac can evaluate the policy.
+    var showsSensitiveSwitch: Bool {
+        status.sensitiveConfirmation != .unavailable
+    }
+
+    var sensitiveConfirmationOn: Bool {
+        status.sensitiveConfirmation == .on
+    }
+
+    /// The note under the switch, or the one line that stands in for it.
+    var sensitiveNote: String {
+        showsSensitiveSwitch ? Self.sensitiveNote : Self.sensitiveUnavailableNote
+    }
+
+    /// The switch: turning it on applies at once; turning it off asks for Touch ID first (ADR 0038 §2 rule 5), and a
+    /// refusal leaves it on.
+    func setConfirmSensitiveActions(_ on: Bool) async {
+        if !on, await !app.confirmSensitive(SensitiveReason.turnOff) {
+            return
+        }
+        app.hostServices.setConfirmSensitiveActions(on)
+    }
+
     // MARK: - Actions
 
     func refresh() {
         app.hostServices.refreshLoginItem()
+        app.hostServices.refreshSensitiveConfirmation()
     }
 
     func setLoginItem(_ on: Bool) {

@@ -340,6 +340,8 @@ struct DeleteCredentialSheet: View {
             switch outcome {
             case .deleted: onFinish(name)
             case let .blocked(uses): blockedBy = uses
+            // Touch ID refused (ADR 0038, D-133): the sheet stays as it was, Delete ready for another attempt.
+            case .cancelled: break
             case .failed: onFinish(nil)
             }
         }

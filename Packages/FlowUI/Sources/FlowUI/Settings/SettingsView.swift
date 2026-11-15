@@ -9,7 +9,10 @@ struct SettingsView: View {
 
     init(model: AppModel) {
         self.model = model
-        _settings = State(initialValue: SettingsModel(runtime: model.runtime))
+        _settings = State(initialValue: SettingsModel(
+            runtime: model.runtime,
+            confirmSensitive: model.sensitiveConfirmer
+        ))
         _pane = State(initialValue: SettingsPane.resolve(link: model.settingsPane, current: .general))
     }
 

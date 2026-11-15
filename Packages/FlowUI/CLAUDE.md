@@ -13,8 +13,10 @@ the root `CLAUDE.md`.
   `FlowServices`, plus `SimulatedBackend` for previews (`Package.swift`). ADR 0016, ADR 0027 §3.
 - UIKit code sits under `#if canImport(UIKit)` so `swift build` on macOS still compiles. SwiftUI-only and logic
   files stay UIKit-free. `scripts/check-imports.sh` allows `SwiftUI`/`UIKit`/`AppKit` only in FlowUI and `App/`.
-- macOS-only calls (login item, Dock icon, status item, power assertion, resize cursors) go through
-  `HostServices` (`App/HostServices.swift`); the App implements them (ADR 0028 §1). Previews use `NoHostServices`.
+- macOS-only calls (login item, Dock icon, status item, power assertion, resize cursors, the Touch ID prompt) go
+  through `HostServices` (`App/HostServices.swift`); the App implements them (ADR 0028 §1). Previews use
+  `NoHostServices`, which keeps `sensitiveConfirmation` `unavailable` and never prompts. FlowUI never imports
+  `LocalAuthentication` (`scripts/check-imports.sh` rule vi).
 
 ## Map
 
@@ -62,6 +64,14 @@ All under `Sources/FlowUI/`.
 - Secrets: credential values are write-only in the UI, never rendered, logged, copied or exported (ADR 0019).
   Exports show names only; the redactor runs in FlowServices before `AppModel.pendingExport` is set.
 - Files move only through `.fileExporter` / `.fileImporter` / drop with security scope (ADR 0018, ADR 0029 §4).
+- Touch ID (ADR 0038, D-133): every sensitive gesture goes through `AppModel.confirmSensitive(_:)`
+  (`App/AppModel+SensitiveActions.swift`), the one call site; it is `true` at once unless the host's setting is
+  `on`, allows one prompt at a time (the prompt holds a token in `navigationBlocker`, so Back / Forward stand
+  down) and the reason is product words (`SensitiveWrites`, `SensitiveReason`). The gates: `setEnabled(true, for:)`,
+  `EditorDocument.performSave()` through `EditorCommandHandling.confirmSave(of:replacing:)` (a refusal reverts to
+  `lastSaved` as one undo entry), `SettingsModel.applyWebhook()` and `CredentialsModel.delete(name:)` through their
+  `confirmSensitive` closure (`AppModel.sensitiveConfirmer`), `ExportModel.run`, and the setting's own off
+  (`StartupModel`). Cancel changes nothing and shows nothing. A new sensitive gesture needs an ADR change first.
 - UI rules live in `docs/DECISIONS.md` as `D-NN` rows (spec in `docs/DESIGN.md`). Check the table before changing
   layout, labels or shortcuts; tests such as `FormChecklistTests` enforce some of them.
 

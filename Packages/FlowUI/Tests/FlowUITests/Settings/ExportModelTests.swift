@@ -158,6 +158,32 @@ struct ExportModelTests {
         #expect(export.filename(.diagnostics, at: late) == "sereno-diagnostics-2026-09-30-2005.json")
     }
 
+    @Test("both exports ask for Touch ID; a refusal writes nothing and leaves the note (ADR 0038)")
+    func exportsAsk() async throws {
+        let runtime = UITest.runtime()
+        await runtime.start()
+        let stub = StubHostServices()
+        stub.status.sensitiveConfirmation = .on
+        stub.answer = false
+        let app = try AppModel(
+            runtime: runtime, services: stub, defaults: UITest.defaults(), clipboard: MemoryClipboard(),
+            autosaveDelay: nil
+        )
+        let export = ExportModel(app: app, timeZone: Self.utc, logs: LogCollector(maxEntries: 5), now: { UITest.t0 })
+        await export.exportEverything()
+        await export.exportDiagnostics()
+        #expect(stub.reasons == ["export everything Sereno stores to a file", "export diagnostics to a file"])
+        #expect(app.pendingExport == nil)
+        #expect(export.note == nil)
+        #expect(!export.isBusy)
+
+        stub.answer = true
+        await export.exportDiagnostics()
+        #expect(stub.reasons.count == 3)
+        #expect(app.pendingExport?.filename == "sereno-diagnostics-2026-09-30-1200.json")
+        await runtime.stop()
+    }
+
     @Test("note counts are singular for one")
     func counts() {
         #expect(ExportModel.count(1, "Flow") == "1 Flow")

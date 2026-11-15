@@ -13,6 +13,8 @@
 #         (PRD §5.1).
 #   (v)   No shelling out: `Process(` / `NSTask` may not appear in any Swift file under
 #         Packages/ or App/ (PRD §5.4).
+#   (vi)  `import LocalAuthentication` may appear only under App/Sereno/, the host that
+#         presents the Touch ID confirmation (ADR 0038 §4).
 #
 # Usage: scripts/check-imports.sh [--help]
 #
@@ -32,6 +34,7 @@ Enforces the PRD §5.1 / ADR 0016 import-layering rules across Packages/ and App
   - FlowServices may import Network/UserNotifications/Security but never GRDB (use FlowStore) or HomeKit
   - only App/ may `import HomeKitAdapter`
   - no `Process(`/`NSTask` (no shelling out) anywhere under Packages/ or App/
+  - only App/Sereno/ may `import LocalAuthentication` (the Touch ID confirmation, ADR 0038)
 
 No options. Exits 0 (clean) or 1 (violations), printing `file:line: message` per
 violation and a one-line summary.
@@ -98,6 +101,16 @@ while IFS= read -r line; do
   [[ -z "$line" ]] && continue
   report "$line: shelling out is forbidden (PRD §5.4) — no 'Process(' or 'NSTask'"
 done < <(grep -rn --include='*.swift' -e 'Process(' -e 'NSTask' Packages App 2>/dev/null || true)
+
+# --- (vi) `import LocalAuthentication` only under App/Sereno/ ------------------
+while IFS= read -r line; do
+  [[ -z "$line" ]] && continue
+  file="${line%%:*}"
+  case "$file" in
+    App/Sereno/*) continue ;;
+  esac
+  report "$line: 'import LocalAuthentication' is only allowed under App/Sereno/, the host (ADR 0038 §4)"
+done < <(grep -rn --include='*.swift' -E '^[[:space:]]*import[[:space:]]+LocalAuthentication\b' Packages App 2>/dev/null || true)
 
 echo "---"
 if [[ "$violations" -eq 0 ]]; then

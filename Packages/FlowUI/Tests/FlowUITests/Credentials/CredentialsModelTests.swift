@@ -190,6 +190,35 @@ struct CredentialsModelTests {
         #expect(fixture.model.items.isEmpty)
     }
 
+    @Test("delete asks for Touch ID after the uses check; a refusal keeps the credential (ADR 0038)")
+    func deleteAsksAfterUsesCheck() async throws {
+        let host = StubHostServices()
+        host.answer = false
+        let flows = [httpFlow(slug: "weather", action: "fetch", url: "$credential:owm_key")]
+        let store = InMemorySecretStore()
+        let repository = try CredentialRepository(database: AppDatabase.inMemory())
+        let model = CredentialsModel(
+            secretStore: store, repository: repository, flowSource: { flows },
+            confirmSensitive: { await host.confirmSensitiveAction(reason: $0) }
+        )
+        await model.create(name: "owm_key", kind: .apiKey, secret: "example", note: nil)
+        await model.create(name: "gone", kind: .custom, secret: "example", note: nil)
+        if case .blocked = await model.delete(name: "owm_key") {} else {
+            Issue.record("a referenced credential is blocked first")
+        }
+        #expect(host.reasons.isEmpty, "a blocked delete never asks")
+
+        #expect(await model.delete(name: "gone") == .cancelled)
+        #expect(host.reasons == ["delete the credential “gone”"])
+        #expect(try await store.secret(named: "gone") == "example")
+        #expect(try await repository.credential(named: "gone") != nil)
+
+        host.answer = true
+        #expect(await model.delete(name: "gone") == .deleted)
+        #expect(host.reasons.count == 2)
+        #expect(try await store.secret(named: "gone") == nil)
+    }
+
     @Test("delete unblocks once the Flow no longer references the credential")
     func deleteAfterUnreference() async throws {
         let box = FlowBox([httpFlow(slug: "weather", action: "fetch", url: "{{ credentials.k }}")])

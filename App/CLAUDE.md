@@ -21,7 +21,8 @@ Repo-wide rules: see the root `CLAUDE.md`.
 |---|---|---|
 | `Sereno/SerenoApp.swift` | Entry point, bridge loading | `SerenoApp`, `AppDelegate`, `LaunchDiagnostics` |
 | `Sereno/RuntimeHost.swift` | Builds and starts `AppRuntime`; launch flags | `RuntimeHost`, `RuntimeLaunch` |
-| `Sereno/HostServices.swift` | Login item, menu-bar mode, Dock, bridge delegate | `SerenoHostServices` |
+| `Sereno/HostServices.swift` | Login item, menu-bar mode, Dock, Touch ID setting (`ui.confirmSensitiveActions`), bridge delegate | `SerenoHostServices` |
+| `Sereno/SensitiveActionConfirmer.swift` | The Touch ID / password dialog (ADR 0038 §4): a fresh `LAContext` per prompt, every error `false`, refusals logged as a count | `SensitiveActionConfirmer` |
 | `Sereno/MenuBar.swift` | `UIMenuBuilder` from FlowUI's `MenuModel` | `MenuBar` |
 | `Sereno/ContentView.swift` | Picks shell, probe, diagnostics or perf harness | `ContentView` |
 | `Sereno/HomeKitProbeView.swift`, `Sereno/RuntimeFactsView.swift` | `--homekit-probe` console; the Runtime block under the diagnostics strip | `HomeKitProbeView`, `RuntimeFactsView` |
@@ -33,7 +34,10 @@ Repo-wide rules: see the root `CLAUDE.md`.
 
 - Only the bridge touches AppKit and IOKit (`NSStatusItem`, activation policy, `IOPMAssertion`, `NSCursor`, the
   sleep-timer read). `SMAppService`
-  works from Catalyst and stays in `SerenoHostServices`.
+  works from Catalyst and stays in `SerenoHostServices`; so does `LocalAuthentication` (ADR 0038), whose only
+  import is `Sereno/SensitiveActionConfirmer.swift` (`scripts/check-imports.sh` rule vi). No bridge member.
+- The Touch ID gate is a UI gate: the runtime and the Keychain items never see it (ADR 0038 §1, §5). The prompt's
+  reason names a Flow, a device or a credential, so it is never logged; a refusal logs only the launch's count.
 - Everything crossing the bridge is Foundation types (`String`, `Bool`, `[String: Any]`, `[[String: String]]`),
   main-actor only.
 - `@objc(MacBridgeProtocol)` and `@objc(MacBridgeDelegate)` carry explicit names. Both targets compile the file,

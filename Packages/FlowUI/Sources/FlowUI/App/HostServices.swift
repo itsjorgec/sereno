@@ -1,9 +1,9 @@
 // HostServices — the seam between FlowUI and the macOS-only services the App target owns (ADR 0028): the login
 // item (`SMAppService`), menu-bar mode and the Dock icon (the macOSBridge status item and activation policy), the
 // keep-awake power assertion, the sleep/wake evidence the bridge reports, the D-28 resize cursors and a mouse's
-// back / forward buttons (D-101). FlowUI never
-// imports AppKit or
-// ServiceManagement (ADR 0016); Settings › General and the sleep banner read `AppModel.hostStatus` and call the
+// back / forward buttons (D-101) and the Touch ID confirmation of sensitive actions (ADR 0038). FlowUI never
+// imports AppKit, ServiceManagement or LocalAuthentication (ADR 0016); Settings › General and the sleep banner read
+// `AppModel.hostStatus` and call the
 // setters. `NoHostServices` is what previews and `swift test` get.
 
 import Foundation
@@ -20,7 +20,6 @@ public enum LoginItemStatus: String, Sendable, Hashable {
     case notFound
 }
 
-/// What the host knows about itself; a value so the UI can diff it (ADR 0028 §1).
 /// The power source the Mac is drawing from when the sleep policy was read (ADR 0028 §5, D-61).
 public enum PowerSource: String, Sendable, Hashable {
     case ac
@@ -60,6 +59,18 @@ public struct SleepPolicy: Sendable, Hashable {
     }
 }
 
+/// Whether sensitive actions wait for Touch ID or the account password (ADR 0038 §3, D-133).
+public enum SensitiveConfirmation: String, Sendable, Hashable {
+    /// The Mac cannot evaluate the device-owner policy, or there is no host (previews, tests): the switch is
+    /// hidden and the gestures proceed as before.
+    case unavailable
+    /// The user turned the setting off.
+    case off
+    /// The default whenever the policy can be evaluated.
+    case on
+}
+
+/// What the host knows about itself; a value so the UI can diff it (ADR 0028 §1).
 public struct HostStatus: Sendable, Hashable {
     /// `macOSBridge.bundle` loaded; without it menu-bar mode, the Dock toggle and keep-awake are unavailable.
     public var bridgeLoaded = false
@@ -77,6 +88,8 @@ public struct HostStatus: Sendable, Hashable {
     public var lastWake: Date?
     /// The active power source's sleep timer (D-61); `nil` without the bridge or when IOKit refused.
     public var sleepPolicy: SleepPolicy?
+    /// "Confirm sensitive actions with Touch ID" (ADR 0038 §3, D-133); `unavailable` without a host.
+    public var sensitiveConfirmation: SensitiveConfirmation = .unavailable
 
     public init(
         bridgeLoaded: Bool = false,
@@ -87,7 +100,8 @@ public struct HostStatus: Sendable, Hashable {
         keepAwakeAvailable: Bool = false,
         lastSleep: Date? = nil,
         lastWake: Date? = nil,
-        sleepPolicy: SleepPolicy? = nil
+        sleepPolicy: SleepPolicy? = nil,
+        sensitiveConfirmation: SensitiveConfirmation = .unavailable
     ) {
         self.bridgeLoaded = bridgeLoaded
         self.loginItem = loginItem
@@ -98,6 +112,7 @@ public struct HostStatus: Sendable, Hashable {
         self.lastSleep = lastSleep
         self.lastWake = lastWake
         self.sleepPolicy = sleepPolicy
+        self.sensitiveConfirmation = sensitiveConfirmation
     }
 }
 
@@ -144,11 +159,29 @@ public protocol HostServices: AnyObject {
     /// Shows a resize cursor, or the arrow for `nil` (D-28). Catalyst needs the bridge's `NSCursor` for this;
     /// called on every hover move while a handle is active, so it must be cheap.
     func setCursor(_ cursor: ResizeCursor?)
+    /// Turns "Confirm sensitive actions with Touch ID" on or off (`ui.confirmSensitiveActions`, ADR 0038 §3); ignored
+    /// while the status is `unavailable`. Turning it off is itself confirmed, by `AppModel`, before this is called.
+    func setConfirmSensitiveActions(_ on: Bool)
+    /// Re-reads whether the Mac can evaluate the device-owner policy (Settings › General appearing, ADR 0038 §3).
+    func refreshSensitiveConfirmation()
+    /// Shows the system's Touch ID / password dialog with `reason` after "Sereno is trying to" and returns whether
+    /// the owner confirmed; every failure (cancel, fallback declined, lockout) is `false` (ADR 0038 §4). Only
+    /// `AppModel.confirmSensitive(_:)` calls it, and only while the status is `on`.
+    func confirmSensitiveAction(reason: String) async -> Bool
 }
 
 public extension HostServices {
     /// Additive like the bridge (ADR 0028 §3): a host that predates resize cursors keeps the arrow.
     func setCursor(_: ResizeCursor?) {}
+
+    /// Additive (ADR 0038 §4): a host without Touch ID confirmation keeps `unavailable` and never prompts.
+    func setConfirmSensitiveActions(_: Bool) {}
+
+    func refreshSensitiveConfirmation() {}
+
+    func confirmSensitiveAction(reason _: String) async -> Bool {
+        true
+    }
 
     /// Additive (ADR 0028 §3): a host without the bridge's button monitor never calls it.
     var onNavigationButton: (@MainActor (NavigationDirection) -> Void)? {
