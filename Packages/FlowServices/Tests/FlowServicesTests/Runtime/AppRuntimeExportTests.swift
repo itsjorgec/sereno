@@ -67,7 +67,7 @@ struct AppRuntimeExportTests {
         let harness = try await seeded()
         let backup = try await harness.runtime.backupDocument(appVersion: "0.1.0 (42)")
         #expect(backup.format == "sereno.backup")
-        #expect(backup.formatVersion == 1)
+        #expect(backup.formatVersion == 2)
         #expect(backup.appVersion == "0.1.0 (42)")
         #expect(backup.exportedAt == Harness.t0)
         #expect(backup.flows.map(\.flow.slug) == ["alpha", "hooked"])
@@ -116,6 +116,26 @@ struct AppRuntimeExportTests {
         #expect(table.rows.count == 1)
         #expect(table.rows.first?.objectValue?["data"] == ["temp": 21.5, "where": "porch"])
         await harness.runtime.stop()
+    }
+
+    @Test("every dashboard is in the backup as a sereno.dashboard document, by slug (D-127)")
+    func backupDashboards() async throws {
+        let harness = try await seeded()
+        let runtime = harness.runtime
+        #expect(try await runtime.backupDocument(appVersion: "0.1.0").dashboards.isEmpty)
+        let health = Dashboard.automationHealth()
+        try await runtime.saveDashboard(health)
+        var energy = Dashboard.makeEmpty(slug: "energy", name: "Energy")
+        energy.panels = Dashboard.humidityPanels()
+        try await runtime.saveDashboard(energy)
+        let backup = try await runtime.backupDocument(appVersion: "0.1.0 (42)")
+        #expect(backup.dashboards.map(\.dashboard.slug) == ["automation_health", "energy"])
+        #expect(backup.dashboards.allSatisfy { $0.format == DashboardDocument.formatIdentifier })
+        #expect(backup.dashboards.allSatisfy { $0.appVersion == "0.1.0 (42)" && $0.exportedAt == Harness.t0 })
+        #expect(backup.dashboards.first?.dashboard == health, "time range, ids and panels are kept")
+        let decoded = try BackupDocument.decode(BackupDocument.encode(backup))
+        #expect(decoded.dashboards == backup.dashboards)
+        await runtime.stop()
     }
 
     @Test("the Automation health seed flag (D-124) is backed up once set, and absent before")

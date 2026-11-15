@@ -1,8 +1,9 @@
 // DashboardListModel — the Dashboards list page (D-72, D-102, D-106): the stored dashboards as sortable rows (Name ·
 // Panels · Last updated · Description) with the table's selection and dragged column widths, the Add dashboard
-// sheet's slug rules, and Rename, Duplicate and Delete. Changes to the dashboard `DashboardModel` has open go through
-// it (rename edits its document, delete discards it), so a pending autosave never writes back an old name or a
-// deleted dashboard. Home is created on the first load only (`homeSeedKey`), so a user who deletes every dashboard
+// sheet's slug rules, and Rename, Duplicate, Delete and Import (D-127). Changes to the dashboard `DashboardModel`
+// has open go through it (rename edits its document, delete and a replacing import discard it), so a pending
+// autosave never writes back an old name or a deleted or replaced dashboard. Home is created on the first load only
+// (`homeSeedKey`), so a user who deletes every dashboard
 // keeps an empty list; "Automation health" is seeded once per database the same way (D-124,
 // `DashboardStore.seedAutomationHealth()`), then is an ordinary dashboard.
 
@@ -347,6 +348,19 @@ public final class DashboardListModel {
         try await store.save(copy)
         await reloadQuietly()
         return copy.slug
+    }
+
+    /// Import (D-127): saves `dashboard` as the import sheet built it, then lists it. With `replacing`, the stored
+    /// dashboard with its slug is overwritten (same id), and an open copy of it is discarded first so a pending
+    /// autosave cannot write the old one back.
+    ///
+    /// - Throws: `DashboardRepositoryError.slugTaken` when another dashboard took the slug meanwhile.
+    public func importDashboard(_ dashboard: Dashboard, replacing: Bool) async throws {
+        if replacing {
+            section?.discard(slug: dashboard.slug)
+        }
+        try await store.save(dashboard)
+        await reloadQuietly()
     }
 
     /// Delete… (D-72): any dashboard, Home included; an open one is discarded first so it is not saved back.

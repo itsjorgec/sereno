@@ -59,6 +59,7 @@ struct DashboardValidatorTests {
         let notice = Self.validate(Self.document()).notice
         #expect(notice.contains("real SQL guard"))
         #expect(notice.contains("FlowStore"))
+        #expect(notice.contains("tables their text names"))
     }
 
     @Test func nonObjectAndGarbageAreMalformed() {

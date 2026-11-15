@@ -1,5 +1,6 @@
 // SkillExamplesTests — the worked examples the sereno-flows Claude skill ships (ADR 0036) validate clean through
-// the same path as `sereno-validate`, and a broken copy is reported with its path.
+// the same path as `sereno-validate`, and a broken copy is reported with its path. The dashboard examples (D-127)
+// are the app's own exports of its sample dashboards, byte for byte.
 import FlowEngine
 import FlowFormat
 import Foundation
@@ -80,6 +81,75 @@ struct SkillExamplesTests {
         let edges = DocumentReport(validating: Data(dangling.utf8))
         #expect(edges.status == 1)
         #expect(edges.errors.map(\.path) == ["edges.at_sunset->porch"])
+    }
+
+    // MARK: - Dashboards (D-127)
+
+    static let dashboardExamples: [String] = {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: examplesDirectory.path)) ?? []
+        return names.filter { $0.hasSuffix(".dashboard.json") }.sorted()
+    }()
+
+    /// The examples' fixed envelope: 2026-11-15T00:00:00Z, the current app version.
+    static let exampleExportedAt = Date(timeIntervalSince1970: 1_794_700_800)
+
+    /// `00000000-0000-4000-8000-00000000000N`, one per call from 1.
+    static func sequentialIDs() -> () -> UUID {
+        var next = 0
+        return {
+            next += 1
+            return UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", next)) ?? UUID()
+        }
+    }
+
+    /// What File › Export… writes for the seeded "Automation health" dashboard (D-124), with fixed ids.
+    static func automationHealthExport() -> DashboardDocument {
+        SecretRedactor().redact(DashboardDocument.make(
+            dashboard: Dashboard.automationHealth(makeID: sequentialIDs()),
+            appVersion: FlowFormat.currentAppVersion, exportedAt: exampleExportedAt
+        ))
+    }
+
+    /// The humidity example: the three ADR 0032 §4 panels over the device log, Last 24 h.
+    static func humidityExport() -> DashboardDocument {
+        let makeID = sequentialIDs()
+        let dashboard = Dashboard(
+            id: makeID(), slug: "humidity", name: "Humidity",
+            description: "Average humidity, by room and over time, from the device log",
+            timeRange: .object(["preset": .string("24h")]),
+            panels: Dashboard.humidityPanels(source: .deviceLog, makeID: makeID)
+        )
+        return SecretRedactor().redact(DashboardDocument.make(
+            dashboard: dashboard, appVersion: FlowFormat.currentAppVersion, exportedAt: exampleExportedAt
+        ))
+    }
+
+    @Test func theDashboardExamplesAreThere() {
+        #expect(Self.dashboardExamples == ["automation-health.dashboard.json", "humidity.dashboard.json"])
+    }
+
+    @Test("validates clean through sereno-validate's path", arguments: dashboardExamples)
+    func dashboardExampleIsClean(name: String) throws {
+        let data = try Self.data(name)
+        let report = DocumentReport(validating: data)
+        #expect(report.lines.isEmpty, "\(name): \(report.text)")
+        #expect(report.status == DocumentReport.cleanStatus)
+        let document = try DashboardDocument.decode(data)
+        #expect(document.dashboard.panels.allSatisfy { DashboardSQL.refusedTables($0.sql).isEmpty })
+    }
+
+    /// The Automation health example is the exact export of `Dashboard.automationHealth()`, so it never drifts from
+    /// the seeded dashboard; the humidity one is the export of the device-log sample panels.
+    @Test func dashboardExamplesAreTheAppsOwnExports() throws {
+        let automationHealth = try DashboardDocument.encode(Self.automationHealthExport())
+        #expect(try Self.data("automation-health.dashboard.json") == automationHealth)
+        #expect(try Self.data("humidity.dashboard.json") == DashboardDocument.encode(Self.humidityExport()))
+        // Redaction changes nothing in a dashboard the app wrote (D-127).
+        let unredacted = DashboardDocument.make(
+            dashboard: Dashboard.automationHealth(makeID: Self.sequentialIDs()),
+            appVersion: FlowFormat.currentAppVersion, exportedAt: Self.exampleExportedAt
+        )
+        #expect(try DashboardDocument.encode(unredacted) == automationHealth)
     }
 
     /// Every string leaf under `value`.

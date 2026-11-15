@@ -53,6 +53,14 @@ existing import sheet (D-122).
 - Documentation only, no skill: the format reference exists (PRD §10, `docs/TEMPLATE.md`) and did not make Flows
   easy to write; an assistant needs the per-action field table and the safety rules in one place.
 
+## Notes
+
+2026-11-15 (D-127): the skill also writes `sereno.dashboard` documents (SKILL.md §9, `references/dashboards.md`, two
+examples that are the app's own exports, asserted byte for byte by `SkillExamplesTests`). They are pasted with ⌘V
+on the Dashboards list page into the same import sheet; `sereno-validate` already took dashboards and now also
+refuses panel SQL naming a table outside the allowlist. The contract rule above covers dashboard fields and the
+allowlist too.
+
 ## Related
 
 ADR 0005 (fixed actions), 0009 (export format), 0019 (Keychain-only secrets), 0020 (webhook loopback), 0022

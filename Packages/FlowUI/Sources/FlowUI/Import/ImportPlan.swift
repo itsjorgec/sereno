@@ -1,6 +1,7 @@
-// ImportPlan — what the import sheet shows for one `.flow.json` (PRD §10, ADR 0029 §1, D-39): decode → validate →
-// device rows ranked by type and capabilities → credential rows present/missing → a diff when the slug exists.
-// UIKit-free; tested by `swift test`.
+// ImportPlan — what the import sheet shows for one file or pasted document (PRD §10, ADR 0029 §1, D-39, D-127): a
+// `sereno.flow` goes decode → validate → device rows ranked by type and capabilities → credential rows
+// present/missing → a diff when the slug exists; a `sereno.dashboard` goes to `DashboardImportPlan`; a backup gets a
+// notice. UIKit-free; tested by `swift test`.
 
 import DeviceKit
 import FlowEngine
@@ -11,6 +12,8 @@ import Foundation
 public enum ImportPlan: Sendable, Hashable {
     /// A Flow document, ready for the mapping sheet.
     case flow(FlowImportPlan)
+    /// A dashboard document (D-127).
+    case dashboard(DashboardImportPlan)
     /// A Sereno backup (ADR 0029 §2); restoring one arrives in a later release.
     case backup(flowCount: Int)
 
@@ -20,23 +23,28 @@ public enum ImportPlan: Sendable, Hashable {
     /// Files larger than this are refused before decoding (a `.flow.json` of 500 actions is ~250 KB).
     public static let maxFileBytes = 10 * 1024 * 1024
 
-    /// Reads `data` as a backup or a `.flow.json`.
+    /// Reads `data` as a backup, a dashboard (by its `format`, D-127) or a `.flow.json`.
     ///
     /// - Parameters:
     ///   - devices: the hub's devices, ranked per device ref.
     ///   - credentialNames: the Keychain's credential names (never values).
+    ///   - dashboards: the stored dashboards and user tables a dashboard document is checked against.
     ///   - existing: the stored Flow with a slug, for the conflict section.
     /// - Throws: `FlowFormatError` for a file that is not a readable `.flow.json` or needs a newer Sereno
-    ///   (`requiresNewerApp`); ``ImportFileError/tooLarge``.
+    ///   (`requiresNewerApp`); ``ImportFileError/tooLarge``; ``ImportFileError/unreadableDashboard(_:)``.
     public static func make(
         data: Data,
         devices: [Device],
         credentialNames: [String],
+        dashboards: DashboardImportContext = DashboardImportContext(),
         existing: (Slug) -> Flow?
     ) throws -> ImportPlan {
         guard data.count <= maxFileBytes else { throw ImportFileError.tooLarge }
         if let count = backupFlowCount(data) {
             return .backup(flowCount: count)
+        }
+        if format(of: data) == DashboardExportDocument.formatIdentifier {
+            return try .dashboard(DashboardImportPlan(data: data, context: dashboards))
         }
         let document = try FlowFormat.decode(data)
         // A file that needs a newer Sereno is refused before the mapping sheet (ADR 0034 §8).
@@ -57,9 +65,36 @@ public enum ImportPlan: Sendable, Hashable {
         return (object["flows"] as? [Any])?.count ?? 0
     }
 
-    /// The Flow plan, or `nil` for a backup.
+    /// The `format` of a JSON object, or `nil` for anything else.
+    public static func format(of data: Data) -> String? {
+        guard data.count <= maxFileBytes,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        return object["format"] as? String
+    }
+
+    /// The `dashboard.slug` of a dashboard document, when it is a valid slug (the app loads the stored dashboard
+    /// with it before the plan is made).
+    public static func dashboardSlug(in data: Data) -> Slug? {
+        guard data.count <= maxFileBytes,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let dashboard = object["dashboard"] as? [String: Any],
+              let raw = dashboard["slug"] as? String
+        else { return nil }
+        return Slug(rawValue: raw)
+    }
+
+    /// The Flow plan, or `nil` for a dashboard or a backup.
     public var flowPlan: FlowImportPlan? {
         if case let .flow(plan) = self {
+            return plan
+        }
+        return nil
+    }
+
+    /// The dashboard plan, or `nil` for a Flow or a backup.
+    public var dashboardPlan: DashboardImportPlan? {
+        if case let .dashboard(plan) = self {
             return plan
         }
         return nil
@@ -80,15 +115,32 @@ public enum ImportPlan: Sendable, Hashable {
         else { return false }
         return object["format"] as? String == FlowFormat.formatIdentifier && object["flow"] is [String: Any]
     }
+
+    /// Whether clipboard bytes are a whole `sereno.dashboard` document (D-127, as ``isFlowDocument(_:)`` for Flows):
+    /// a JSON object whose `format` is the dashboard format and that has a `dashboard` object. Decoding is left to
+    /// the sheet, so a broken document gets its message; anything else is `false`.
+    public static func isDashboardDocument(_ data: Data) -> Bool {
+        guard data.count <= maxFileBytes,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return false }
+        return object["format"] as? String == DashboardExportDocument.formatIdentifier
+            && object["dashboard"] is [String: Any]
+    }
 }
 
-/// Why an import file was refused before decoding.
+/// Why an import file was refused before (or instead of) the sheet.
 public enum ImportFileError: Error, Sendable, Hashable, CustomStringConvertible {
     case tooLarge
+    /// A `sereno.dashboard` document that does not decode; the validator's first message.
+    case unreadableDashboard(String)
+    /// Import was asked for while the document has errors.
+    case blocked
 
     public var description: String {
         switch self {
         case .tooLarge: "The file is larger than 10 MB."
+        case let .unreadableDashboard(message): message
+        case .blocked: "The document has errors; fix them in the file before importing."
         }
     }
 }

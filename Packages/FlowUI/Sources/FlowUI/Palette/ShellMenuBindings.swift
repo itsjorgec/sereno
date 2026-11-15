@@ -41,11 +41,7 @@ enum ShellMenuBindings {
         bindings[.closeFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: { model.open(nil) })
         always(.importFlow) { model.requestImport() }
         bindDashboards(into: &bindings, model: model)
-        bindings[.exportFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: {
-            if let id = model.document?.flow.id {
-                Task { await model.requestExport(id) }
-            }
-        })
+        bindExport(into: &bindings, model: model)
         for theme in ThemePreference.allCases {
             let command: MenuCommand = switch theme {
             case .system: .themeSystem
@@ -93,6 +89,25 @@ enum ShellMenuBindings {
             )
         }
         return bindings
+    }
+
+    /// File › Export… (⌘⇧E, D-127): in Dashboards, the open, loaded dashboard (`<slug>.dashboard.json`; off on the
+    /// list page); anywhere else, the open Flow as before (`<slug>.flow.json`).
+    static func bindExport(into bindings: inout [MenuCommand: MenuBinding], model: AppModel) {
+        bindings[.exportFlow] = MenuBinding(
+            isEnabled: {
+                model.selectedSection == .dashboards ? loadedDashboard(model) != nil : model.document != nil
+            },
+            perform: {
+                if model.selectedSection == .dashboards {
+                    if let slug = loadedDashboard(model)?.slug {
+                        Task { await model.requestDashboardExport(slug) }
+                    }
+                } else if let id = model.document?.flow.id {
+                    Task { await model.requestExport(id) }
+                }
+            }
+        )
     }
 
     /// View › Back / Forward (D-101): one path with the toolbar arrows and the mouse buttons; off with nowhere to go

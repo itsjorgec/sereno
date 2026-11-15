@@ -1,4 +1,4 @@
-// ImportModel — the import sheet's state and its Import action (PRD §10, ADR 0029 §1, D-39).
+// ImportModel — the import sheet's state and its Import action (PRD §10, ADR 0029 §1, D-39; dashboards D-127).
 
 import DeviceKit
 import FlowEngine
@@ -7,7 +7,7 @@ import Foundation
 import Observation
 
 /// Holds one import's plan and the user's choices; `perform()` saves the Flow disabled through
-/// `AppRuntime.importFlow` and opens it.
+/// `AppRuntime.importFlow` and opens it, or saves the dashboard through the Dashboards store and opens it.
 @MainActor
 @Observable
 public final class ImportModel {
@@ -22,19 +22,39 @@ public final class ImportModel {
         self.app = app
     }
 
-    /// The Flow plan, or `nil` for a backup.
+    /// The Flow plan, or `nil` for a dashboard or a backup.
     public var flowPlan: FlowImportPlan? {
         plan.flowPlan
     }
 
+    /// The dashboard plan, or `nil` for a Flow or a backup (D-127).
+    public var dashboardPlan: DashboardImportPlan? {
+        plan.dashboardPlan
+    }
+
     public var canImport: Bool {
-        guard let flowPlan else { return false }
-        return !flowPlan.blocked && !isImporting
+        guard !isImporting else { return false }
+        switch plan {
+        case let .flow(flowPlan): return !flowPlan.blocked
+        case let .dashboard(dashboardPlan): return !dashboardPlan.blocked
+        case .backup: return false
+        }
     }
 
     public var resolution: FlowImportPlan.Resolution {
-        get { flowPlan?.resolution ?? .copy }
-        set { update { $0.resolution = newValue } }
+        get { flowPlan?.resolution ?? dashboardPlan?.resolution ?? .copy }
+        set {
+            switch plan {
+            case var .flow(flowPlan):
+                flowPlan.resolution = newValue
+                plan = .flow(flowPlan)
+            case var .dashboard(dashboardPlan):
+                dashboardPlan.resolution = newValue
+                plan = .dashboard(dashboardPlan)
+            case .backup:
+                break
+            }
+        }
     }
 
     /// Chooses a device for `ref`; `nil` leaves it unmapped.
@@ -51,6 +71,10 @@ public final class ImportModel {
     /// list, opens it and says so. On failure the sheet stays with `error` set.
     @discardableResult
     public func perform() async -> Flow? {
+        if dashboardPlan != nil {
+            await performDashboard()
+            return nil
+        }
         guard let flowPlan, canImport else { return nil }
         isImporting = true
         defer { isImporting = false }
@@ -77,6 +101,34 @@ public final class ImportModel {
         } catch {
             AppModel.logger.error("import failed: \(String(describing: error), privacy: .public)")
             self.error = "Could not import the Flow: \(error)"
+            return nil
+        }
+    }
+
+    /// Saves the dashboard (over the stored one on Replace, which is first dropped from the open-dashboard model so
+    /// a pending autosave cannot write the old one back), lists it, opens it and says so (D-127). On failure the
+    /// sheet stays with `error` set. Returns the saved slug.
+    @discardableResult
+    public func performDashboard() async -> Slug? {
+        guard let dashboardPlan, canImport else { return nil }
+        isImporting = true
+        defer { isImporting = false }
+        error = nil
+        do {
+            let dashboard = try dashboardPlan.importedDashboard()
+            try await app.dashboardListModel().importDashboard(dashboard, replacing: dashboardPlan.isReplacing)
+            let wasShowing = app.selectedSection == .dashboards && app.dashboardRoute == .open(dashboard.slug)
+            app.openDashboard(dashboard.slug)
+            if wasShowing {
+                // The page is already on this slug, so its `.task(id:)` will not run again for the new document.
+                await app.dashboardModel().activate(slug: dashboard.slug)
+            }
+            app.message = ImportText.importedDashboardMessage(name: dashboard.name)
+            app.clearPendingImport()
+            return dashboard.slug
+        } catch {
+            AppModel.logger.error("dashboard import failed: \(String(describing: error), privacy: .public)")
+            self.error = "Could not import the dashboard: \(error)"
             return nil
         }
     }

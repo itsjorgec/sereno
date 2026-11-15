@@ -20,7 +20,8 @@
 // The one exception is ⌘V with no Flow open (D-122, ADR 0036): there is no canvas to take `paste:`, so a hidden
 // button exists, and only exists, while the Flows section shows no Flow, no text is being edited and no sheet or
 // palette is up (`isPasteFlowKeyEnabled`); it hands the clipboard to `AppModel.pasteFlow()`. The button is removed,
-// not disabled, in every other state, for the same reason as ⎋ above.
+// not disabled, in every other state, for the same reason as ⎋ above. D-127 adds its twin for the Dashboards list
+// page (`isPasteDashboardKeyEnabled` → `AppModel.pasteDashboard()`); the two never exist at once.
 
 import FlowEngine
 import SwiftUI
@@ -46,6 +47,12 @@ struct ShellKeyCommands: View {
                 isBlocked: model.isNavigationBlocked
             ) {
                 key("Paste Flow", "v") { model.pasteFlow() }
+            } else if Self.isPasteDashboardKeyEnabled(
+                section: model.selectedSection, route: model.dashboardRoute,
+                isEditingText: model.isEditingText, textEntry: TextEntryFocus.shared,
+                isBlocked: model.isNavigationBlocked
+            ) {
+                key("Paste Dashboard", "v") { model.pasteDashboard() }
             }
         }
         .frame(width: 0, height: 0)
@@ -92,6 +99,19 @@ struct ShellKeyCommands: View {
         isBlocked: Bool
     ) -> Bool {
         section == .flows && !hasDocument && !isEditingText && !textEntry.isActive && !isBlocked
+    }
+
+    /// Whether the ⌘V button that imports a pasted dashboard exists (D-127, D-122's rules): the Dashboards list page
+    /// (an open dashboard has no paste), nothing typing (the list's search keeps its ⌘V), and no sheet, prompt or
+    /// palette up (`AppModel.isNavigationBlocked` covers the list's own sheets and the import sheet).
+    static func isPasteDashboardKeyEnabled(
+        section: AppSection,
+        route: DashboardRoute,
+        isEditingText: Bool,
+        textEntry: TextEntryFocus,
+        isBlocked: Bool
+    ) -> Bool {
+        section == .dashboards && route == .list && !isEditingText && !textEntry.isActive && !isBlocked
     }
 
     private func key(

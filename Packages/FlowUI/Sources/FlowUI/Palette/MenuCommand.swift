@@ -87,8 +87,10 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         switch self {
         case .newFlow: "Add Flow"
         case .save: "Save"
-        case .importFlow: "Import Flow…"
-        case .exportFlow: "Export Flow…"
+        // D-127: one item each for Flows and dashboards. The menu bar is built once from `MenuModel`, so a title
+        // cannot follow the section, and two items cannot share ⌘⇧I / ⌘⇧E.
+        case .importFlow: "Import…"
+        case .exportFlow: "Export…"
         case .closeFlow: "Close Flow"
         case .duplicate: "Duplicate"
         case .rename: "Rename"

@@ -39,9 +39,25 @@ struct ExportModelTests {
         #expect(pending.filename == "sereno-backup-2026-09-30.json")
         let backup = try BackupDocument.decode(pending.data)
         #expect(backup.flows.map(\.flow.name) == ["Porch lights"])
-        #expect(export.note?.hasPrefix("Backup ready: 1 Flow, 0 tables, ") == true)
+        #expect(export.note?.hasPrefix("Backup ready: 1 Flow, 0 tables, 0 dashboards, ") == true)
         #expect(!export.noteIsError)
         #expect(!export.isBusy)
+        await app.runtime.stop()
+    }
+
+    @Test("the backup counts dashboards and holds the open dashboard's unsaved edit (D-127)")
+    func exportEverythingSavesTheOpenDashboard() async throws {
+        let (app, export) = try await started()
+        let section = app.dashboardModel()
+        await section.open(slug: Dashboard.homeSlug)
+        let document = try #require(section.document)
+        document.update { $0.name = "Home, renamed" }
+        #expect(try await app.runtime.loadDashboard(slug: Dashboard.homeSlug)?.name == "Home", "not saved yet")
+        await export.exportEverything()
+        let backup = try BackupDocument.decode(#require(app.pendingExport).data)
+        #expect(backup.dashboards.map(\.dashboard.name) == ["Home, renamed"])
+        #expect(export.note?.hasPrefix("Backup ready: 1 Flow, 0 tables, 1 dashboard, ") == true)
+        await section.close()
         await app.runtime.stop()
     }
 

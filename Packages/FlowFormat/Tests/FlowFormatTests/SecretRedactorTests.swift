@@ -167,4 +167,30 @@ struct SecretRedactorTests {
         #expect(redacted.tables[0].name == "tokens")
         #expect(redacted.tables[0].rows == [["data": ["password": .string(mask), "temp": 1]]])
     }
+
+    /// D-127: a dashboard's free text goes through the same pass; structure stays.
+    @Test func dashboardTextIsRedactedAndStructureKept() {
+        let key = "sk_live_" + String(repeating: "aB3x", count: 10)
+        var document = DashboardDocumentTests.sample()
+        document.dashboard.description = "Bearer abc.def"
+        document.dashboard.panels[0].sql = "SELECT '\(key)' FROM user_humidity"
+        document.dashboard.panels[0].title = "token=hunter2"
+        let redacted = SecretRedactor().redact(document)
+        #expect(redacted.dashboard.description == "Bearer \(mask)")
+        #expect(!redacted.dashboard.panels[0].sql.contains(key))
+        #expect(redacted.dashboard.panels[0].sql.hasSuffix("FROM user_humidity"))
+        #expect(redacted.dashboard.panels[0].title == "token=\(mask)")
+        #expect(redacted.dashboard.id == document.dashboard.id)
+        #expect(redacted.dashboard.slug == document.dashboard.slug)
+        #expect(redacted.dashboard.panels.map(\.frame) == document.dashboard.panels.map(\.frame))
+        #expect(redacted.dashboard.timeRange == document.dashboard.timeRange)
+        #expect(SecretRedactor().redact(DashboardDocumentTests.sample()) == DashboardDocumentTests.sample())
+    }
+
+    @Test func backupDashboardsAreRedacted() {
+        var dashboard = DashboardDocumentTests.sample()
+        dashboard.dashboard.name = "password: hunter2"
+        let backup = BackupDocument(exportedAt: .distantPast, appVersion: "1", dashboards: [dashboard])
+        #expect(SecretRedactor().redact(backup).dashboards[0].dashboard.name == "password: \(mask)")
+    }
 }

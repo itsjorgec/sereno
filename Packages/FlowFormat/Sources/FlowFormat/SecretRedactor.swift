@@ -263,10 +263,44 @@ public extension SecretRedactor {
         return result
     }
 
-    /// `backup` with its Flows, settings values, credential notes and table rows redacted.
+    /// `document` with the dashboard's name, description, panel titles, SQL and option strings passed through
+    /// ``redact(_:)-(String)`` (D-127). A dashboard holds no credential by construction (`DashboardDocument`), so for
+    /// one the app wrote this changes nothing; it runs so every exported document goes through the same pass. Ids,
+    /// the slug, the grid, frames and the time range are structural and kept.
+    func redact(_ document: DashboardDocument) -> DashboardDocument {
+        var result = document
+        result.dashboard.name = redact(document.dashboard.name)
+        result.dashboard.description = document.dashboard.description.map(redact)
+        result.dashboard.panels = document.dashboard.panels.map { panel in
+            var copy = panel
+            copy.title = redact(panel.title)
+            copy.sql = redact(panel.sql)
+            copy.options = redact(panel.options)
+            return copy
+        }
+        return result
+    }
+
+    private func redact(_ options: PanelOptions) -> PanelOptions {
+        switch options {
+        case let .stat(stat):
+            .stat(StatOptions(unit: stat.unit.map(redact), decimals: stat.decimals))
+        case .table:
+            .table
+        case let .bar(bar):
+            .bar(BarOptions(x: bar.x.map(redact), y: bar.y.map(redact), seriesBy: bar.seriesBy.map(redact)))
+        case let .line(line):
+            .line(LineOptions(
+                x: line.x.map(redact), series: line.series.map(redact), seriesBy: line.seriesBy.map(redact)
+            ))
+        }
+    }
+
+    /// `backup` with its Flows, dashboards, settings values, credential notes and table rows redacted.
     func redact(_ backup: BackupDocument) -> BackupDocument {
         var result = backup
         result.flows = backup.flows.map(redact)
+        result.dashboards = backup.dashboards.map(redact)
         result.settings = redact(.object(backup.settings)).objectValue ?? [:]
         result.credentials = backup.credentials.map { entry in
             var copy = entry

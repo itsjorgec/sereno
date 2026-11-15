@@ -8,18 +8,24 @@ import FlowStore
 import Foundation
 
 public extension AppRuntime {
-    /// Every Flow (symbolic device refs), the non-secret settings (no `location.*`), credential names and kinds,
-    /// and every `user_*` table with its rows — redacted.
-    /// - Throws: ``AppRuntimeError/notRunning`` while stopped; a store or export error otherwise.
+    /// Every Flow (symbolic device refs), every dashboard (each a `sereno.dashboard` document, by slug; D-127), the
+    /// non-secret settings (no `location.*`), credential names and kinds, and every `user_*` table with its rows —
+    /// redacted.
+    /// - Throws: ``AppRuntimeError/notRunning`` while stopped; a store or export error otherwise, a dashboard row
+    ///   whose definition does not decode included (``DashboardRuntimeError/corruptDefinition(slug:detail:)``), so
+    ///   a backup never silently drops one.
     func backupDocument(appVersion: String) async throws -> BackupDocument {
         guard let system else { throw AppRuntimeError.notRunning }
         let exporter = await SymbolicFlowExport(devices: system.hub.devices())
         let flows = try await system.flows.allFlows().sorted { $0.slug < $1.slug }
         let credentials = try await credentialEntries(system)
+        let exportedAt = await clock.now
+        let dashboards = try await backupDashboards(appVersion: appVersion, exportedAt: exportedAt)
         let document = try await BackupDocument(
-            exportedAt: clock.now,
+            exportedAt: exportedAt,
             appVersion: appVersion,
             flows: flows.map(exporter.document(from:)),
+            dashboards: dashboards,
             settings: Self.storedSettings(system.database),
             credentials: credentials,
             tables: Self.tableEntries(UserTables(database: system.database))
@@ -52,6 +58,16 @@ public extension AppRuntime {
 // MARK: - Sections
 
 extension AppRuntime {
+    /// Every stored dashboard as its own `sereno.dashboard` document, sorted by slug, stamped like the backup.
+    func backupDashboards(appVersion: String, exportedAt: Date) async throws -> [DashboardDocument] {
+        var documents: [DashboardDocument] = []
+        for summary in try await dashboards().sorted(by: { $0.slug < $1.slug }) {
+            guard let dashboard = try await loadDashboard(slug: summary.slug) else { continue }
+            documents.append(.make(dashboard: dashboard, appVersion: appVersion, exportedAt: exportedAt))
+        }
+        return documents
+    }
+
     /// The `settings` keys the app stores, minus `location.*` (privacy; diagnostics reduce it to set/unset).
     static let exportedSettingKeys = [
         SettingsKey.maxConcurrentRuns, SettingsKey.retentionDays, SettingsKey.retentionMaxBytes,

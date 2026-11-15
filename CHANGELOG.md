@@ -39,6 +39,23 @@ once it has a first release.
 - "Copy JSON", "Copy run JSON", "Copy accessory details" and the device ID copy button show a green check and
   "Copied" for two seconds instead of a toast. Menu items still toast.
 
+### Added — 2026-11-15 (import and export dashboards, D-127)
+
+- Dashboards move like Flows. With a dashboard open, File › Export… (⌘⇧E) saves it as a `.dashboard.json` file.
+  File › Import… (⌘⇧I) opens either a Flow or a dashboard file, and on the Dashboards list page ⌘V imports a
+  dashboard copied as JSON (for example one the Claude skill wrote).
+- The import sheet shows the dashboard's name, how many panels it has and which tables they read. It warns about a
+  table you do not have yet, and it will not import a dashboard whose SQL reads anything but your own tables and the
+  built-in views. When a dashboard with the same slug exists, choose Replace or Import as copy. An imported
+  dashboard keeps its time range and opens straight away.
+- Settings › Advanced › Export everything… now includes every dashboard. Older backup files still open.
+- The Claude skill can now write dashboards too, and `sereno-validate` checks the tables a panel reads.
+
+### Changed — 2026-11-15 (menu titles)
+
+- The File menu's "Import Flow…" and "Export Flow…" are now "Import…" and "Export…", since they also handle
+  dashboards. The shortcuts are unchanged.
+
 ### Changed — 2026-11-15 (dashboards: move and resize panels at any time, D-125)
 
 - There is no "Edit layout" mode any more. Point at a dashboard panel and its drag handle (top left) and resize

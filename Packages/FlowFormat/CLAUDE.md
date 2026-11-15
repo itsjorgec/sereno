@@ -28,8 +28,9 @@ network calls, or write files itself (the app writes through save panels). Repo-
 | `DeviceReference.swift` | The `$device.<ref>` syntax | `DeviceReference` |
 | `FlowDiff.swift` | What importing over an existing slug would change | `FlowDiff` |
 | `DashboardDocument.swift` | One dashboard as `sereno.dashboard` (ADR 0031 §2); the stored time range (D-119) | `DashboardDocument`, `DashboardTimeRange` |
-| `DashboardValidator.swift` | Structural checks of a dashboard document (strict keys, panels, grid) | `DashboardValidator` |
-| `BackupDocument.swift` | "Export everything" document | `BackupDocument` |
+| `DashboardValidator.swift` | Structural checks of a dashboard document (strict keys, panels, grid), plus one error per panel whose SQL names a table outside the allowlist | `DashboardValidator` |
+| `DashboardSQL.swift` | The tables a panel's SQL names, read from the text (never run), and how the query guard treats each (D-127) | `DashboardSQL` |
+| `BackupDocument.swift` | "Export everything" document; version 2 adds `dashboards` (D-127), version 1 still reads | `BackupDocument` |
 | `SecretRedactor.swift` | Masks token-shaped strings | `SecretRedactor` |
 | `DocumentReport.swift` | One validation pass as `severity: path: message` lines plus an exit status (ADR 0036) | `DocumentReport` |
 | `Schema/flow.v1.schema.json` | The published JSON Schema (a bundled resource) | n/a |
@@ -50,8 +51,14 @@ dashboards both go through it; the input's `format` picks the validator.
 - Exports never contain secrets, run history or raw device ids. Devices become `$device.<ref>` strings resolved
   through `device_refs`; credentials appear as `{{ credentials.<name> }}` templates plus `credential_refs` names.
   Keychain values never reach this package (ADR 0019).
-- `SecretRedactor` masks to `•••` and runs on every string of the backup and diagnostics documents. It must not
-  touch `$device.` refs, `{{ }}` template regions, slugs or timestamps (ADR 0029 §3).
+- `SecretRedactor` masks to `•••` and runs on every string of the backup and diagnostics documents, and on every
+  exported dashboard (name, description, titles, SQL, options; D-127). It must not touch `$device.` refs, `{{ }}`
+  template regions, slugs or timestamps (ADR 0029 §3). It leaves the sample dashboards byte-identical
+  (`SkillExamplesTests.dashboardExamplesAreTheAppsOwnExports`).
+- `DashboardSQL` mirrors FlowStore's allowlist by name (`user_*`, the three `builtin_*` views, `device_state_log`,
+  `devices_cache`, `json_each` / `json_tree`); a change to `UserTables.builtinViews` or its admitted tables changes
+  `DashboardSQL` in the same change. It is a lexical reading for the import sheet and `sereno-validate`, not the
+  guard: FlowStore still checks the compiled statement at query time.
 - Two app versions live in `FlowFormat.swift`: `exportedAppMinVersion` ("0.1.0", the floor of an export) and
   `capabilitySetV2AppMinVersion` ("0.2.0"); `FlowExporter` writes the latter into `requires.app_min_version` when a
   Device Event or Device Action names one of the 29 ADR 0034 slugs. `currentAppVersion` ("0.2.0") is what the
@@ -100,7 +107,10 @@ swift run --package-path Packages/FlowFormat sereno-validate Fixtures/sample-flo
 ```
 
 - `DocumentReportTests` covers the validator command's library (`DocumentReport`); tests never run the executable.
-- `SkillExamplesTests` validates every `.claude/skills/sereno-flows/references/examples/*.flow.json` clean.
+- `SkillExamplesTests` validates every `.claude/skills/sereno-flows/references/examples/*.flow.json` and
+  `*.dashboard.json` clean, and asserts `automation-health.dashboard.json` / `humidity.dashboard.json` equal the
+  encoded export of `Dashboard.automationHealth()` / the device-log humidity panels with fixed ids and date. After
+  changing a sample in FlowEngine, regenerate the file from that test's `automationHealthExport()`.
 
 - Fixtures: `Tests/FlowFormatTests/Fixtures/` is a bundled copy; `Support/Fixtures.swift` loads it and
   `FlowDocumentDecodingTests.bundledFixturesMatchRepoFixtures` fails if it drifts from the root `Fixtures/`.

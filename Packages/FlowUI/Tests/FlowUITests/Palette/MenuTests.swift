@@ -1,6 +1,7 @@
 // MenuTests — the menu model (every DESIGN §7 shortcut once), the keyboard map, the relay and the shell bindings.
 
 import FlowEngine
+import FlowFormat
 @testable import FlowUI
 import Foundation
 import Testing
@@ -345,6 +346,34 @@ struct ShellMenuBindingsTests {
         #expect(document.storedCanvasOptions?.showGrid == false)
         relay.perform(.toggleGrid)
         #expect(relay.isChecked(.toggleGrid))
+    }
+
+    @Test("File › Import… / Export… serve Flows and dashboards (D-127)")
+    func importExportTitles() {
+        #expect(MenuCommand.importFlow.title == "Import…")
+        #expect(MenuCommand.exportFlow.title == "Export…")
+    }
+
+    @Test("Export… exports the open Flow in Flows and the open dashboard in Dashboards, never the list page (D-127)")
+    func exportFollowsTheSection() async throws {
+        let shell = try makeShell()
+        let model = shell.model
+        let relay = shell.relay
+        #expect(relay.isEnabled(.exportFlow), "Flows with a Flow open")
+        let store = InMemoryDashboardStore(dashboards: [Dashboard.automationHealth()])
+        let section = model.dashboardModel { DashboardModel(store: store, autosaveDelay: nil) }
+        model.selectedSection = .dashboards
+        #expect(!relay.isEnabled(.exportFlow), "the list page has nothing open, even with a Flow open in Flows")
+        model.openDashboard(Dashboard.automationHealthSlug)
+        #expect(!relay.isEnabled(.exportFlow), "still loading")
+        await section.open(slug: Dashboard.automationHealthSlug)
+        #expect(relay.isEnabled(.exportFlow))
+        relay.perform(.exportFlow)
+        try await UITest.waitUntil("the dashboard export") { model.pendingExport != nil }
+        let export = try #require(model.pendingExport)
+        #expect(export.filename == "automation_health.dashboard.json")
+        let decoded = try DashboardExportDocument.decode(export.data)
+        #expect(decoded.dashboard == section.document?.dashboard, "the stored dashboard, time range and ids kept")
     }
 
     @Test("Auto-layout through the menu is one undo entry")

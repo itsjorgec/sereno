@@ -1,0 +1,68 @@
+{
+  "app_version" : "0.2.0",
+  "dashboard" : {
+    "description" : "Average humidity, by room and over time, from the device log",
+    "grid" : {
+      "columns" : 12
+    },
+    "id" : "00000000-0000-4000-8000-000000000001",
+    "name" : "Humidity",
+    "panels" : [
+      {
+        "h" : 4,
+        "id" : "00000000-0000-4000-8000-000000000002",
+        "options" : {
+          "decimals" : 1,
+          "unit" : "%"
+        },
+        "refresh_seconds" : 60,
+        "sql" : "SELECT round(avg(json_extract(value, '$')), 1) FROM builtin_device_events\nWHERE capability = 'humidity' AND kind = 'state'\n  AND observed_at BETWEEN :from AND :to;",
+        "title" : "Average humidity",
+        "visualization" : "stat",
+        "w" : 4,
+        "x" : 0,
+        "y" : 0
+      },
+      {
+        "h" : 4,
+        "id" : "00000000-0000-4000-8000-000000000003",
+        "options" : {
+          "x" : "room",
+          "y" : "humidity"
+        },
+        "refresh_seconds" : 60,
+        "sql" : "SELECT room, round(avg(json_extract(value, '$')), 1) AS humidity, count(*) AS samples\nFROM builtin_device_events\nWHERE capability = 'humidity' AND kind = 'state'\n  AND observed_at BETWEEN :from AND :to\nGROUP BY room ORDER BY room;",
+        "title" : "Humidity by room",
+        "visualization" : "bar",
+        "w" : 8,
+        "x" : 4,
+        "y" : 0
+      },
+      {
+        "h" : 6,
+        "id" : "00000000-0000-4000-8000-000000000004",
+        "options" : {
+          "series" : [
+            "humidity"
+          ],
+          "series_by" : "room",
+          "x" : "bucket"
+        },
+        "refresh_seconds" : 60,
+        "sql" : "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', (unixepoch(observed_at) / :bucket_seconds) * :bucket_seconds,\n  'unixepoch') AS bucket, room,\n  round(avg(json_extract(value, '$')), 1) AS humidity\nFROM builtin_device_events\nWHERE capability = 'humidity' AND kind = 'state'\n  AND observed_at BETWEEN :from AND :to\nGROUP BY (strftime('%s', observed_at) / :bucket_seconds), room ORDER BY bucket;",
+        "title" : "Humidity by room over time",
+        "visualization" : "line",
+        "w" : 12,
+        "x" : 0,
+        "y" : 4
+      }
+    ],
+    "slug" : "humidity",
+    "time_range" : {
+      "preset" : "24h"
+    }
+  },
+  "exported_at" : "2026-11-15T00:00:00Z",
+  "format" : "sereno.dashboard",
+  "format_version" : 1
+}
