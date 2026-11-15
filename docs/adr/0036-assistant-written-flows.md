@@ -61,6 +61,10 @@ on the Dashboards list page into the same import sheet; `sereno-validate` alread
 refuses panel SQL naming a table outside the allowlist. The contract rule above covers dashboard fields and the
 allowlist too.
 
+2026-11-15: the skill also writes read-only queries for the Data tab's Query mode (SKILL.md §10,
+`references/queries.md`): one `SELECT`, pasted by the user, over the same tables as dashboard panels. It writes SQL
+text only; nothing runs outside the app's own query guard, and no new document format is involved.
+
 ## Related
 
 ADR 0005 (fixed actions), 0009 (export format), 0019 (Keychain-only secrets), 0020 (webhook loopback), 0022

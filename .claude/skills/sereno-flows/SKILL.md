@@ -1,6 +1,6 @@
 ---
 name: sereno-flows
-description: Write, fix or explain a Sereno Flow as a `sereno.flow` JSON document, or a Sereno dashboard as a `sereno.dashboard` document, that the user pastes into the Sereno Mac app (⌘V on the Flows list or an open Flow's canvas; ⌘V on the Dashboards list). Use whenever the user asks to write, create, generate or build a Sereno Flow or dashboard, wants an automation for HomeKit devices in Sereno, wants charts or panels over their Sereno data, run history or device log, mentions `sereno.flow`, `.flow.json`, `sereno.dashboard` or `.dashboard.json`, or asks to fix, check or debug their Flow or dashboard JSON. Covers the eleven action types, the `{{ }}` template language, device and credential references, the safety rules, dashboard panels and their read-only SQL, and the `sereno-validate` command.
+description: Write, fix or explain a Sereno Flow as a `sereno.flow` JSON document, or a Sereno dashboard as a `sereno.dashboard` document, that the user pastes into the Sereno Mac app (⌘V on the Flows list or an open Flow's canvas; ⌘V on the Dashboards list). Use whenever the user asks to write, create, generate or build a Sereno Flow or dashboard, wants an automation for HomeKit devices in Sereno, wants charts or panels over their Sereno data, run history or device log, asks to "write a query", for "SQL for the Data tab", "how many times did X" or to query their device log or run history, mentions `sereno.flow`, `.flow.json`, `sereno.dashboard` or `.dashboard.json`, or asks to fix, check or debug their Flow or dashboard JSON. Covers the eleven action types, the `{{ }}` template language, device and credential references, the safety rules, dashboard panels and their read-only SQL, read-only SQL queries for the Data tab, and the `sereno-validate` command.
 ---
 
 # Writing Sereno Flows
@@ -12,7 +12,8 @@ user's own Claude, outside the app (ADR 0036).
 
 Read `references/actions.md` before writing any action config, `references/templates.md` before writing any
 `{{ … }}`, and copy the shape of a file in `references/examples/` rather than inventing one. For a dashboard, read
-§9 and `references/dashboards.md` instead.
+§9 and `references/dashboards.md` instead. For a one-off question about the user's data ("how many times…"), read
+§10 and `references/queries.md`.
 
 ## 1. What a Flow is
 
@@ -225,3 +226,27 @@ draws the result as a `stat` (one big number), a `table`, a `bar` chart or a `li
 |---|---|
 | `automation-health.dashboard.json` | The app's own "Automation health" dashboard, exactly as exported: failure-rate stat, runs per day (bar, `series_by` flow), run duration (line, `series_by` flow), last failures and silent Flows (tables), over `builtin_flow_runs` / `builtin_flows`, Last 7 days |
 | `humidity.dashboard.json` | Average humidity (stat, `%`, 1 decimal), by room (bar), by room over time (bucketed line, `series_by` room), over `builtin_device_events`, Last 24 h |
+
+## 10. Writing a query for the Data tab
+
+For a one-off question ("how many times was the desk lamp turned on each day?") write one SQL query, not a Flow.
+Examples are in `references/queries.md`.
+
+- **Where it runs.** Data › any table › **Query** (⌘↩ runs). Read-only: one `SELECT` or `WITH … SELECT`
+  (comments may come first), CTEs and window functions are fine, no `;`-separated second statement. Same tables as
+  dashboards (§9: `builtin_device_events`, `builtin_flow_runs`, `builtin_flows`, `user_<name>`). At most **1,000
+  rows**: aggregate in SQL. The `:from` / `:to` / `:bucket_seconds` parameters work only in a dashboard panel;
+  in Query write the dates out or use `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-24 hours')`.
+- **`value` is JSON text.** Read it with `json_extract(value, '$')`. Booleans come back as `1` / `0`: compare
+  `= 1`, not `= 'true'`. Enumerations are JSON strings, which `json_extract` returns unquoted (`= 'closed'`).
+- **Times are UTC ISO text** (`2026-11-15T09:30:00.000Z`). For the user's days write
+  `date(observed_at, 'localtime')`; `date(observed_at)` is a UTC day.
+- **Device log.** Filter `kind = 'state'` (the other kinds are `reachability`, `added`, `removed`). `previous` is the
+  value before the change, as JSON text, `NULL` for the first one seen: a transition is a row whose `value` differs
+  from its `previous`. Pick a device by `device_name` and `room` together, since two rooms can have the same name.
+- **Ask first** which device, which room and which capability slug (`on_off`, `humidity`, …) unless the user
+  named them.
+- **Output contract.** One `sql` code block, then one line saying what each column means and how to run it: "Data ›
+  any table › Query › paste › Run". Then offer to turn it into a dashboard panel (§9): the same SQL plus
+  `AND observed_at BETWEEN :from AND :to`. Never `;`, never a table outside the list, and never claim a result: you
+  cannot run it, the user does.
