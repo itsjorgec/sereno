@@ -76,9 +76,10 @@ test rules). Keep its bounds.
 
 ## Gotchas
 
-- Open (2026-11-15, outside 8.26's files): `DataModel` needs one stored property (`runViewSummaries`) before the
-  overview lists Flow runs and Flows (`builtInSummaries` passes `runViews: []` until then); the patch is described in
-  PLAN 8.26. The empty-grid text of a built-in comes from `BuiltInTable.emptyText(of:)` once `DataGrid` calls it.
+- The run views' overview rows live in the stored `DataModel.runViewSummaries` (an extension cannot hold state),
+  reloaded with the device-log stats in `reloadDeviceLogStats()` and written only when they changed; the
+  autocomplete schema takes each built-in's own row count from `builtInSummaries`. A built-in's empty-grid text is
+  `BuiltInTable.emptyText(of:)` (`BuiltInRunViewsOverviewTests`).
 - The toolbar Import… and Add table › From CSV file… both create a table from a CSV (open: merge them; PLAN
   slice 8 wave 1 open items).
 - Two near-identical search fields exist: `SectionListHeader`'s and `DataSearchField` in `DataView.swift`.

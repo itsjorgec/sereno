@@ -19,13 +19,35 @@ struct AutomationHealthSampleTests {
             "Failure rate", "Runs per day by Flow", "Run duration by Flow", "Last failures", "Flows silent for a day",
         ])
         #expect(panels.map(\.visualization) == [.stat, .bar, .line, .table, .table])
+        // D-124: Failure rate and Flows silent on the first row, the two charts on the second, Last failures below.
         #expect(panels.frames == [
-            frame(0, 0, 4, 4), frame(4, 0, 8, 4), frame(0, 4, 12, 6), frame(0, 10, 8, 6), frame(8, 10, 4, 6),
+            frame(0, 0, 4, 4), frame(0, 4, 6, 6), frame(6, 4, 6, 6), frame(0, 10, 12, 6), frame(4, 0, 8, 4),
         ])
         #expect(GridLayout.isValid(panels, columns: 12))
+        #expect(GridLayout.floatUp(panels) == panels, "already floated up")
         #expect(Dashboard(slug: "health", name: "Automation health", panels: panels).validationIssues().isEmpty)
         #expect(panels.allSatisfy { Panel.isReadQueryShaped($0.sql) })
         #expect(Set(Dashboard.automationHealthPanels().map(\.id)).count == 5)
+    }
+
+    @Test("the seeded dashboard: slug, name, Last 7 days, the five panels, valid; ids from makeID in order")
+    func dashboard() {
+        var next: UInt8 = 0
+        let dashboard = Dashboard.automationHealth {
+            next += 1
+            return panelID(next)
+        }
+        #expect(dashboard.id == panelID(1))
+        #expect(dashboard.panels.map(\.id) == (2 ... 6).map(panelID))
+        #expect(dashboard.slug == Dashboard.automationHealthSlug)
+        #expect(dashboard.slug.rawValue == "automation_health")
+        #expect(dashboard.name == "Automation health")
+        #expect(dashboard.description?.isEmpty == false)
+        #expect(dashboard.timeRange == .object(["preset": .string("7d")]))
+        #expect(dashboard.grid == GridLayout.Config())
+        #expect(dashboard.panels.map(\.title) == Dashboard.automationHealthPanels().map(\.title))
+        #expect(dashboard.validationIssues().isEmpty)
+        #expect(Dashboard.automationHealth().id != Dashboard.automationHealth().id, "a fresh row id per seed")
     }
 
     @Test("options: a % stat with one decimal, the charts split by Flow")

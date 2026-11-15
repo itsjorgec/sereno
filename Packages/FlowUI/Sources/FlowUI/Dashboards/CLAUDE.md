@@ -9,7 +9,8 @@ panel editor sheet and the dashboard time range. Package rules (tokens, previews
 - ADR 0031 (dashboards), ADR 0032 (sensor history samples); DESIGN §14 (§14.10 time range and its SQL idioms).
 - D-63 (superseded by D-72), D-64 grid, D-65 card, D-66 editor (preview, 2026-11-13 note), D-67 chart colours,
   D-72 / D-73 list page, D-119 time range (supersedes D-70; notes 2026-11-14: coarser buckets, 10 s device-log refresh),
-  D-120 hover, legend, `series_by`, ⌘D, 200-row table draw, D-121 date-time picker in Custom…, D-123 panel menu.
+  D-120 hover, legend, `series_by`, ⌘D, 200-row table draw, D-121 date-time picker in Custom…, D-123 panel menu,
+  D-124 the seeded "Automation health" dashboard.
 - The card's "…" menu is the app's own (`Panels/PanelMenu.swift`, D-123): E / D / ⌫ only while it is open (pure
   `PanelMenuState`); it draws in the `.appMenuHost()` that `DashboardGridHost` puts around the grid (no host, no
   menu), and on close the grid takes the keyboard back (`.tableHeaderMenuReturnsFocus` in `DashboardGridView`).
@@ -53,8 +54,13 @@ panel editor sheet and the dashboard time range. Package rules (tokens, previews
   `builtin_flows`, `runs`, `flows`) re-run on `DashboardRefreshSignal.flowRuns` (one per finished run) in the same
   window; the window collects the tables its signals changed (`pendingSignalTables`), so a flush and a finished run
   in one window re-run each panel once (`PanelRunRefreshTests`).
-- Samples: `Dashboard.humidityPanels` (the "Add humidity panels" button) and `Dashboard.automationHealthPanels`
-  (five panels over the run views, ADR 0031 §3 note 2026-11-15; its button is not wired yet, PLAN 8.26).
+- Samples: `Dashboard.humidityPanels` (the "Add humidity panels" button, D-63: it depends on the user's data) and
+  the "Automation health" dashboard (`Dashboard.automationHealth`, five panels over the run views, D-124), seeded
+  once per database by `DashboardStore.seedAutomationHealth()`, which `DashboardListModel.load()` calls once per
+  model after the Home seed. The runtime store keeps the flag in the database setting
+  `dashboards.seeded.automation_health` (`SettingsKey.automationHealthSeeded`); it never overwrites a dashboard
+  with the slug and never recreates a deleted one. After the seed it is an ordinary dashboard (no read-only kind).
+  `InMemoryDashboardStore` starts with the flag set; pass `automationHealthSeeded: false` to test the seed.
 - `PanelEditorModel` takes a `Preview` returning a `PanelQueryRun`; its plain-`QueryResult` initialiser (tests,
   previews) wins for closure literals (`@_disfavoredOverload`).
 - The runner follows the document through `DashboardDocument.onPanelsChange` (commits, undo, redo), not view

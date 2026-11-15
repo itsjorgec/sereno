@@ -386,7 +386,7 @@ enum BuiltInTable {
     /// The grid's text when an unfiltered built-in has no rows.
     static func emptyText(of name: String?) -> String {
         switch name {
-        case flowRuns: "No runs recorded yet."
+        case flowRuns: "No Flow has run yet."
         case flows: "No Flows yet."
         default: "No device events recorded yet."
         }

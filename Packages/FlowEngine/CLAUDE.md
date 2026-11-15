@@ -26,7 +26,7 @@ root `CLAUDE.md`.
 | `Template/` | Lexer, parser, evaluator, filters, edit-time checks | `Template`, `FilterSignature`, `TemplateError` |
 | `Schedule/` | Cron, interval, daily, solar; injected clock | `Scheduler`, `CronExpression`, `SchedulerClock` |
 | `Runtime/` | Run execution, executor and store protocols | `RunCoordinator`, `ActionExecutor`, `RunStore`, `Run` |
-| `Dashboard/` | Dashboard and panel model, grid math, validation, humidity samples (ADR 0031) | `Dashboard`, `Panel`, `PanelOptions`, `GridLayout`, `GridFrame` |
+| `Dashboard/` | Dashboard and panel model, grid math, validation, humidity samples, the seeded "Automation health" dashboard (ADR 0031, D-124) | `Dashboard`, `Panel`, `PanelOptions`, `GridLayout`, `GridFrame` |
 | `Executors/` | Executors that need no framework | `ConditionExecutor`, `TransformExecutor`, `DelayExecutor` |
 
 Executors for the other types live elsewhere: Store in FlowStore, Device Action in DeviceKit, HTTP Request and

@@ -27,6 +27,9 @@ public enum SettingsKey {
     public static let latitude = "location.latitude"
     /// Home longitude in degrees, for sunrise/sunset schedules (ADR 0024). No default.
     public static let longitude = "location.longitude"
+    /// `true` once the "Automation health" dashboard has been seeded into this database (D-124), so a user who
+    /// deletes or renames it never gets it back. Absent until the first seed.
+    public static let automationHealthSeeded = "dashboards.seeded.automation_health"
 }
 
 /// Values used when a key is absent or unusable (PRD §9.1, ADR 0023 §4).

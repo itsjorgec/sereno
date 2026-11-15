@@ -30,6 +30,9 @@ extension DataModel {
         if stats != deviceLogStats {
             deviceLogStats = stats
         }
+        if let runViews = await loadRunViewSummaries(), runViews != runViewSummaries {
+            runViewSummaries = runViews
+        }
     }
 
     /// The stats, and the open page when a built-in table is open outside query mode.
@@ -106,7 +109,7 @@ extension DataModel {
 
     /// The "Built-in" overview rows; empty until the log's stats have loaded.
     var builtInSummaries: [UserTableSummary] {
-        Self.builtInSummaries(deviceLog: deviceLogStats, runViews: [])
+        Self.builtInSummaries(deviceLog: deviceLogStats, runViews: runViewSummaries)
     }
 
     /// Device events (once its stats loaded), then the run views that answered.

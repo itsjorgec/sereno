@@ -154,8 +154,19 @@ public final class DashboardModel {
             }
         }
         if let stats = try? await runtime.deviceLogStats() {
-            schema += BuiltInTable.all.map { name in
-                SQLSchemaTable(name: name, rowCount: stats.rows, columns: BuiltInTable.viewColumns(of: name))
+            schema.append(SQLSchemaTable(
+                name: BuiltInTable.deviceEvents, rowCount: stats.rows,
+                columns: BuiltInTable.viewColumns(of: BuiltInTable.deviceEvents)
+            ))
+        }
+        if let tables = await runtime.userTables {
+            for view in BuiltInTable.runViews {
+                guard let stats = try? await tables.query(sql: BuiltInTable.runViewStatsSQL(of: view), limit: 1)
+                else { continue }
+                let summary = BuiltInTable.runViewSummary(view, stats: stats)
+                schema.append(SQLSchemaTable(
+                    name: view, rowCount: summary.info.rowCount, columns: BuiltInTable.viewColumns(of: view)
+                ))
             }
         }
         return schema

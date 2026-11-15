@@ -982,7 +982,7 @@ The full, dated decision log with owners is `docs/DECISIONS.md`; this table list
 | §11.9 "Click → detail with current characteristic values, a manual control panel …" | the detail is a full page in place of the table ("Devices › name", "N of M", previous / next), not a pane; the table keeps its state | D-85; the owner chose a page over a docked pane 2026-11-05 |
 | §11.2 subtitle example "Living Room Motion · changed" | a device node reads "Dining Lights · Brightness → 40%": device, capability, formatted value; truncation is by measured width, in the middle of the device name only (minimum 3 characters), the full line is the tooltip, "Choose a device" / "Missing device" are in `warning` | D-93 |
 
-## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73, D-119, D-120)
+## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73, D-119, D-120, D-124)
 
 A dashboard is a grid of panels; each panel is one read-only SQL query drawn as a stat, table, bar or line chart.
 Wave 1 ships multiple dashboards (D-72, task 8.16 brought forward), starting with "Home" (`Dashboard.homeSlug`),
@@ -1021,12 +1021,18 @@ its undo history; undo is per open dashboard.
 Empty state: "Add panel" and, when a `user_humidity` table or humidity events exist, "Add humidity panels", which
 adds the three ADR 0032 §4 panels (stat, bar, line) as one undo entry; they follow the time range (§14.10).
 
-Sample set "Automation health" (`Dashboard.automationHealthPanels`, ADR 0031 §3 note 2026-11-15), over the run
-views: "Failure rate" (stat, `%`, one decimal: failed among finished runs), "Runs per day by Flow" (bar, `series_by`
-`flow`), "Run duration by Flow" (line, average `duration_ms` per bucket, `series_by` `flow`), "Last failures" (table,
-newest 20) and "Flows silent for a day" (table: enabled schedule Flows with no run in the last 24 h; relative to now,
-so its card shows "No time range"). The first four follow the time range (§14.10). Its button beside "Add humidity
-panels" is not wired yet (PLAN 8.26).
+"Automation health" dashboard (D-124; `Dashboard.automationHealth`, ADR 0031 §3 note 2026-11-15): it ships with
+the app and is seeded once per database beside Home, the first time the list loads, as an ordinary dashboard (slug
+`automation_health`, time range Last 7 days). The setting `dashboards.seeded.automation_health` records the seed, so
+a deleted or renamed one is never recreated and an existing dashboard with the slug is left alone. Once seeded it
+is the user's: rename, duplicate, delete, edit layout and panels as any other; no pill, no special row. Its panels,
+over the run views: "Failure rate" (stat, `%`, one decimal: failed among finished runs; 4×4, top left) and "Flows
+silent for a day" (table: enabled schedule Flows with no run in the last 24 h; relative to now, so its card shows
+"No time range"; 8×4, top right); "Runs per day by Flow" (bar, `series_by` `flow`) and "Run duration by Flow" (line,
+average `duration_ms` per bucket, `series_by` `flow`), 6×6 each on the second row; "Last failures" (table, newest
+20, 12×6) below. All but the silent Flows follow the time range (§14.10). There is no "Add automation health
+panels" button: a sample set that works on every install ships as a seeded dashboard, one that depends on the
+user's own data stays an empty-state shortcut (D-63).
 
 ### 14.2 Grid (D-64)
 

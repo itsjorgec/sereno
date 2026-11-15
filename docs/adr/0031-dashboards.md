@@ -88,6 +88,13 @@ by x (wave 1); wave 2 adds SQL-side grouping through `:bucket_seconds`.
 > `count(*)` reports the tables only). The 1,000-row cap and the read-only guard are unchanged. Measured on 50,000
 > runs × 5 executions over 90 days: 1.5 to 57 ms per sample query; no index was added.
 
+> **Note, 2026-11-15 (task 8.27, D-124).** The "Automation health" panels ship as a dashboard, not a button:
+> `Dashboard.automationHealth()` (FlowEngine) is seeded once per database into `dashboards` beside Home, an ordinary
+> row like any other, by `DashboardStore.seedAutomationHealth()` (FlowUI; the runtime store reads and writes the
+> setting `dashboards.seeded.automation_health`, FlowStore `SettingsKey.automationHealthSeeded`). There is no
+> built-in or read-only dashboard kind and no change to §1's storage: once seeded the user may edit, rename or
+> delete it, and the flag keeps a deleted one from coming back. A dashboard already holding the slug is left alone.
+
 ### 4. Visualizations
 
 Swift Charts (`import Charts`; macOS 13+/macCatalyst 16+, below the 26 floors in `Packages/FlowUI/Package.swift`)
