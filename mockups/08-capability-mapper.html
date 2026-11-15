@@ -1,0 +1,877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sereno — Custom capability mapper</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<link rel="stylesheet" href="shared/node.css">
+<script src="shared/theme.js"></script>
+<style>
+/* Mockup 08: the custom-capability mapper, a proposal for the owner's review (2026-11-15). Nothing here is built,
+   no ADR or D-row is written yet (ADR 0037 would follow). A design board like mockup 05: each window is a static
+   picture of one state. Hover works; clicking a Characteristic cell shows the "Copied" state; nothing else acts.
+   Colours, type sizes, radii and spacing come from shared/tokens.css (DESIGN §2); the table follows the D-102 look
+   (Metrics.TableLook) as mockup 07 draws it. Window sizes and column widths are layout constants of this page.
+   All devices, values and characteristic ids are invented. No network. */
+
+/* PROPOSED TOKENS — none. The D-102 table look values below are the ones mockup 07 proposed (Metrics.TableLook). */
+:root {
+  --tl-header-h: 40px;
+  --tl-row-h: 28px;
+  --tl-lead: 34px;
+  --tl-row-inset: 16px;
+  --tl-chevron: 9px;
+}
+
+button { appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 0;
+  background: transparent; font: inherit; color: inherit; cursor: default; text-align: inherit; }
+.spacer { flex: 1; }
+.tnum { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--font-mono); font-size: 11px; }
+
+/* ---------------------------------------------------------------- page (as mockup 05) */
+html, body { height: auto; min-height: 100%; }
+body { background: var(--surface-sunken); overflow: auto; }
+.page { padding: var(--sp-8) var(--sp-8) var(--sp-10); min-width: 1400px; }
+.page-head { display: flex; align-items: flex-start; gap: var(--sp-4); margin-bottom: var(--sp-6); }
+.page-head h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.page-head p { margin: var(--sp-1) 0 0; color: var(--text-secondary); max-width: 900px; }
+.page-nav { display: flex; gap: var(--sp-1); align-items: center; }
+.page-nav a { font-size: var(--fs-sm); color: var(--accent); text-decoration: none; padding: 4px 8px; white-space: nowrap;
+  border-radius: var(--r-control); }
+.page-nav a:hover { background: var(--surface-hover); }
+.page-head, .opt-head, .note, .callouts, .today { -webkit-user-select: text; user-select: text; }
+.block { margin-bottom: var(--sp-10); }
+.opt-head { margin-bottom: var(--sp-3); max-width: 1100px; }
+.eyebrow { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em; display: flex; align-items: center; gap: var(--sp-2); }
+.badge { font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 1px 6px; border-radius: var(--r-pill);
+  background: var(--accent-soft); color: var(--accent); letter-spacing: 0; text-transform: none; }
+.opt-head h2 { margin: 2px 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.opt-head p { margin: 0; color: var(--text-secondary); }
+.side-by-side { display: flex; gap: var(--sp-6); align-items: flex-start; flex-wrap: wrap; }
+.fig { display: flex; flex-direction: column; gap: var(--sp-2); }
+.fig-cap { font-size: var(--fs-sm); color: var(--text-secondary); max-width: 560px; }
+.fig-cap b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.note { font-size: var(--fs-sm); color: var(--text-secondary); margin-top: var(--sp-3); max-width: 1100px; }
+.today { display: flex; gap: var(--sp-3); align-items: center; padding: var(--sp-3); margin-bottom: var(--sp-8);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel); max-width: 1100px; }
+.today .k { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary);
+  text-transform: uppercase; letter-spacing: 0.04em; flex: none; }
+.today p { margin: 0; font-size: var(--fs-md); }
+
+/* Open questions: numbered callouts beside or under a picture. A pin in the picture carries the same number. */
+.callouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: var(--sp-3);
+  max-width: 1340px; margin-top: var(--sp-4); }
+.callout { display: flex; gap: var(--sp-2); padding: var(--sp-3); background: var(--surface);
+  border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: var(--r-panel); }
+.callout p { margin: 0; font-size: var(--fs-md); line-height: var(--lh-normal); }
+.callout p + p { margin-top: var(--sp-1); color: var(--text-secondary); font-size: var(--fs-sm); }
+.callout b { font-weight: var(--fw-semibold); }
+.qn, .pin { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent); color: var(--text-on-accent); font-size: var(--fs-xs); font-weight: var(--fw-bold); }
+.pin { position: absolute; z-index: 5; box-shadow: 0 0 0 2px var(--surface); }
+.rel { position: relative; }
+
+/* ---------------------------------------------------------------- window shell (as mockups 04, 05, 07) */
+.win { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-node); box-shadow: var(--shadow-popover); overflow: hidden; position: relative; flex: none; }
+.toolbar { height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--sp-1);
+  padding: 0 var(--sp-2); border-bottom: 1px solid var(--border); background: var(--surface); }
+.lights { display: flex; gap: 8px; padding: 0 var(--sp-3) 0 var(--sp-1); }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: var(--border-strong); }
+.toolbar-btn { width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+  border-radius: var(--r-control); color: var(--text-secondary); }
+.toolbar-btn svg { width: 15px; height: 15px; }
+.toolbar-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.toolbar-title { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.body { flex: 1; display: flex; min-height: 0; }
+.main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); }
+
+/* Settings tab list (190 pt, DESIGN §10) */
+.snav { width: var(--settings-nav-w); flex: none; padding: var(--sp-2); border-right: 1px solid var(--border);
+  background: var(--surface-sunken); display: flex; flex-direction: column; gap: 1px; }
+.nav-item { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: 0 var(--sp-2);
+  border-radius: var(--r-control); font-size: var(--fs-md); color: var(--text-primary); white-space: nowrap; }
+.nav-item svg { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
+.nav-item:hover { background: var(--surface-hover); }
+.nav-item.is-active { background: var(--accent-soft); color: var(--accent); }
+.nav-item.is-active svg { color: var(--accent); }
+.nav-item.is-new::after { content: "New"; margin-left: auto; font-size: var(--fs-xs); font-weight: var(--fw-semibold);
+  color: var(--accent); }
+.nav-item.is-active.is-new::after { content: ""; }
+
+/* Section header (D-78) and its controls (as mockup 07) */
+.view-toolbar { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: var(--toolbar-h);
+  padding: 0 var(--sp-3) 0 var(--sp-4); border-bottom: 1px solid var(--border); }
+.view-title { font-size: var(--fs-lg); font-weight: var(--fw-semibold); margin-right: var(--sp-1); white-space: nowrap; }
+.count-label { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; }
+.search-field { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; width: 200px; flex: none;
+  border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--border); }
+.search-field svg { width: 12px; height: 12px; color: var(--text-tertiary); flex: none; }
+.search-field span { font-size: var(--fs-sm); color: var(--text-tertiary); }
+.btn { height: 24px; padding: 0 var(--sp-3); border-radius: var(--r-control); border: 1px solid var(--border);
+  background: var(--surface-raised); font-size: var(--fs-sm); color: var(--text-primary); display: inline-flex;
+  align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none; }
+.btn:hover { background: var(--surface-hover); }
+.btn svg { width: 12px; height: 12px; }
+.btn.is-open { background: var(--surface-active); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.btn-primary:hover { background: var(--accent); opacity: 0.9; }
+.icon-btn { width: 24px; height: 24px; flex: none; display: grid; place-items: center;
+  border-radius: var(--r-control); color: var(--text-secondary); border: 1px solid var(--border); background: var(--surface-raised); }
+.icon-btn svg { width: 12px; height: 12px; }
+.icon-btn:hover, .icon-btn.is-open { background: var(--surface-active); color: var(--text-primary); }
+.text-btn { color: var(--accent); font-size: var(--fs-sm); height: 22px; padding: 0 6px; border-radius: var(--r-control);
+  white-space: nowrap; }
+.text-btn:hover { background: var(--surface-hover); }
+
+/* ---------------------------------------------------------------- the table, D-102 look, header menus (D-106) */
+.grid { width: 100%; }
+.thead, .tr { display: grid; grid-template-columns: var(--cols); align-items: center; }
+.thead { height: var(--tl-header-h); }
+.th { display: flex; align-items: center; gap: 4px; height: 100%; min-width: 0; padding: 0 var(--sp-2) 0 var(--sp-3); }
+.th:first-child { padding-left: var(--tl-lead); }
+.th-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--accent); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.th-chev { flex: none; width: var(--tl-chevron); height: var(--tl-chevron); color: var(--accent); display: grid; }
+.th-chev svg { width: var(--tl-chevron); height: var(--tl-chevron); }
+.th-menu { flex: none; width: 18px; height: 18px; margin-left: auto; border-radius: var(--r-pill); display: grid;
+  place-items: center; color: var(--text-secondary); border: 1px solid var(--border); background: var(--surface-raised);
+  opacity: 0; transition: opacity var(--t-fast) var(--ease); }
+.th-menu svg { width: 10px; height: 10px; }
+.th:hover .th-menu { opacity: 1; }
+.tr { position: relative; isolation: isolate; height: var(--tl-row-h); font-size: var(--fs-md); }
+.tr::after { content: ""; position: absolute; left: var(--tl-lead); right: 0; bottom: 0; height: 1px; background: var(--border); }
+.td { min-width: 0; padding: 0 var(--sp-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
+.td:first-child { padding-left: var(--tl-lead); color: var(--text-primary); }
+.td.num { justify-content: flex-end; }
+.td .dash { color: var(--text-tertiary); }
+.tr.is-selected::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: var(--tl-row-inset);
+  right: var(--tl-row-inset); border-radius: var(--r-control); background: var(--accent); }
+.tr.is-selected::after { background: transparent; }
+.tr.is-selected .td, .tr.is-selected .td .dash, .tr.is-selected .ph, .tr.is-selected .uuid { color: var(--text-on-accent); }
+.tr.is-selected .name-field { border-color: transparent; }
+.group-row { height: 26px; display: flex; align-items: flex-end; padding: 0 0 4px var(--tl-lead);
+  font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-tertiary); text-transform: uppercase;
+  letter-spacing: 0.04em; }
+.pager { flex: none; display: flex; align-items: center; gap: var(--sp-2); height: 32px; padding: 0 var(--sp-3) 0 var(--sp-4);
+  border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-secondary); }
+.pager b { color: var(--text-primary); font-weight: var(--fw-medium); }
+
+/* Name cell: an inline field. Unset shows HomeKit's name (or the D-89 fallback) as a grey placeholder. */
+.name-field { flex: 1; min-width: 0; height: 22px; display: flex; align-items: center; padding: 0 6px; margin-left: -7px;
+  border: 1px solid transparent; border-radius: var(--r-pill); overflow: hidden; }
+.tr:hover .name-field { border-color: var(--border); background: var(--surface); }
+.name-field.is-editing { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 2px var(--accent-soft); }
+.name-field.is-editing .caret { display: inline-block; width: 1px; height: 14px; background: var(--accent); margin-left: 1px; }
+.ph { color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; }
+.dot-unnamed { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; margin-left: -14px; margin-right: 2px; }
+.uuid { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; }
+.copy-cell { display: flex; align-items: center; gap: 4px; min-width: 0; border-radius: var(--r-pill); padding: 1px 4px; margin-left: -4px; }
+.copy-cell:hover { background: var(--surface-hover); }
+.copy-cell svg { width: 11px; height: 11px; flex: none; color: var(--text-tertiary); opacity: 0; }
+.copy-cell:hover svg { opacity: 1; }
+.copied { font-size: var(--fs-xs); color: var(--success); font-family: var(--font-ui); flex: none; }
+.kind { font-size: var(--fs-sm); }
+
+/* Switches (accent, never green: DESIGN §10 Controls) */
+.switch { position: relative; width: 34px; height: 20px; border-radius: var(--r-full); background: var(--border-strong); flex: none; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--text-on-accent); box-shadow: var(--shadow-node); }
+.switch.is-on { background: var(--accent); }
+.switch.is-on::after { transform: translateX(14px); }
+.switch.is-mini { width: 26px; height: 16px; }
+.switch.is-mini::after { width: 12px; height: 12px; }
+.switch.is-mini.is-on::after { transform: translateX(10px); }
+.switch.is-disabled { opacity: 0.4; }
+
+/* Pills */
+.pill { font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 1px 6px; border-radius: var(--r-pill);
+  background: var(--surface-active); color: var(--text-secondary); white-space: nowrap; flex: none; }
+.pill.is-accent { background: var(--accent-soft); color: var(--accent); }
+
+/* Empty state */
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2);
+  padding: var(--sp-8); text-align: center; }
+.empty svg { width: 28px; height: 28px; color: var(--text-tertiary); }
+.empty h4 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.empty p { margin: 0; font-size: var(--fs-md); color: var(--text-secondary); max-width: 360px; }
+
+/* ---------------------------------------------------------------- popovers and menus (as mockups 04, 07) */
+.popover { position: absolute; z-index: var(--z-popover); background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: var(--r-panel); box-shadow: var(--shadow-popover); padding: 6px; }
+.pop-title { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-tertiary); text-transform: uppercase;
+  letter-spacing: 0.04em; padding: 6px 6px 3px; }
+.pop-sep { height: 1px; background: var(--border); margin: 5px 2px; }
+.mi { display: flex; align-items: center; gap: 8px; height: 24px; padding: 0 6px; width: 100%; border-radius: var(--r-pill);
+  font-size: var(--fs-md); color: var(--text-primary); white-space: nowrap; }
+.mi .mi-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mi .mi-sub { color: var(--text-tertiary); font-size: var(--fs-sm); }
+.mi .mi-key { color: var(--text-tertiary); font-size: var(--fs-sm); }
+.mi .check { width: 12px; height: 12px; flex: none; color: var(--accent); display: grid; }
+.mi .check svg { width: 12px; height: 12px; }
+.mi:hover, .mi.is-active { background: var(--accent); color: var(--text-on-accent); }
+.mi:hover .mi-sub, .mi.is-active .mi-sub, .mi:hover .mi-key, .mi.is-active .mi-key,
+.mi:hover .check, .mi.is-active .check { color: var(--text-on-accent); }
+.mi:hover .pill, .mi.is-active .pill { background: transparent; color: var(--text-on-accent); }
+.mi.is-disabled { color: var(--text-tertiary); }
+.mi.is-disabled:hover { background: transparent; color: var(--text-tertiary); }
+.pop-hint { margin: 2px 6px 4px; font-size: var(--fs-sm); color: var(--text-tertiary); line-height: var(--lh-normal); white-space: normal; }
+
+/* ---------------------------------------------------------------- sheet (440 pt, scrim behind; DESIGN §10) */
+.sheet-stage { position: relative; display: grid; place-items: start center; padding: var(--sp-6) var(--sp-5);
+  background: var(--scrim); border-radius: var(--r-node); border: 1px solid var(--border); }
+.sheet { width: var(--sheet-w); background: var(--surface); border-radius: var(--r-panel); box-shadow: var(--shadow-popover);
+  display: flex; flex-direction: column; overflow: visible; position: relative; }
+.sheet-head { padding: var(--sp-4) var(--sp-4) var(--sp-2); }
+.sheet-head h4 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.sheet-head .sub { margin-top: 2px; font-size: var(--fs-sm); color: var(--text-secondary); display: flex; gap: 6px;
+  align-items: center; min-width: 0; }
+.sheet-head .sub .uuid { flex: 1; min-width: 0; white-space: nowrap; }
+.sheet-body { padding: var(--sp-1) var(--sp-4) var(--sp-3); }
+.frow { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; column-gap: var(--sp-3);
+  min-height: var(--row-h); padding: 3px 0; }
+.frow > label { font-size: var(--fs-sm); color: var(--text-secondary); text-align: right; }
+.frow.is-top { align-items: start; }
+.frow.is-top > label { padding-top: 5px; }
+.fctl { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; font-size: var(--fs-md); }
+.input { height: 24px; flex: 1; min-width: 0; display: flex; align-items: center; padding: 0 6px; border: 1px solid var(--border);
+  border-radius: var(--r-control); background: var(--surface); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; }
+.input.is-narrow { flex: none; width: 76px; }
+.input.is-focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.input .ph { font-size: var(--fs-md); }
+.minmax { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-control); background: var(--surface-active); }
+.seg span { height: 20px; padding: 0 var(--sp-3); display: inline-flex; align-items: center; border-radius: var(--r-pill);
+  font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-secondary); }
+.seg span.is-on { background: var(--surface-raised); color: var(--text-primary); box-shadow: var(--shadow-node); }
+.popup { height: 24px; flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 8px;
+  border: 1px solid var(--border); border-radius: var(--r-control); background: var(--surface-raised); font-size: var(--fs-md); }
+.popup .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popup svg { width: 9px; height: 9px; color: var(--text-secondary); flex: none; }
+.popup.is-disabled { opacity: 0.45; }
+.help { grid-column: 2; font-size: var(--fs-sm); color: var(--text-secondary); line-height: var(--lh-normal); margin: 0 0 2px; }
+.help.is-warn { color: var(--warning); display: flex; gap: 5px; align-items: flex-start; }
+.help.is-warn svg { width: 12px; height: 12px; flex: none; margin-top: 2px; }
+.vl { width: 100%; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; }
+.vl-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) 22px; align-items: center; height: 26px;
+  border-bottom: 1px solid var(--border); font-size: var(--fs-md); }
+.vl-row > span { padding: 0 8px; }
+.vl-row .vl-x { color: var(--text-tertiary); display: grid; place-items: center; }
+.vl-row .vl-x svg { width: 9px; height: 9px; }
+.vl-head { height: 22px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-tertiary);
+  text-transform: uppercase; letter-spacing: 0.04em; background: var(--surface-sunken); }
+.vl-add { display: flex; align-items: center; height: 26px; padding: 0 4px; }
+.sheet-foot { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--border); }
+.used-by { flex: 1; min-width: 0; font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.used-by b { color: var(--text-primary); font-weight: var(--fw-regular); }
+.sec-label { font-size: var(--fs-xs); font-weight: var(--fw-semibold); color: var(--text-tertiary); text-transform: uppercase;
+  letter-spacing: 0.04em; margin: var(--sp-3) 0 2px 108px; }
+
+/* ---------------------------------------------------------------- device page (as mockup 05's capability rows) */
+.dpage { padding: var(--sp-4) var(--sp-5); }
+.dp-title h3 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.dp-title .sub { font-size: var(--fs-sm); color: var(--text-secondary); margin-top: 2px; }
+.cap-sec { margin-top: var(--sp-4); }
+.section-title { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); text-transform: uppercase;
+  letter-spacing: 0.04em; margin: 0 0 2px; display: flex; gap: 6px; }
+.section-title .n { color: var(--text-tertiary); font-weight: var(--fw-regular); }
+.cap-row { display: grid; grid-template-columns: 16px 170px minmax(0, 1fr) auto; column-gap: var(--sp-2); align-items: center;
+  min-height: 34px; padding: 4px 0; border-bottom: 1px solid var(--border); position: relative; }
+.cap-row:last-child { border-bottom: 0; }
+.cap-ic { color: var(--text-secondary); display: grid; place-items: center; }
+.cap-ic svg { width: 14px; height: 14px; }
+.cap-label { min-width: 0; font-size: var(--fs-md); display: flex; flex-direction: column; }
+.cap-label .l1 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cap-label .l1 span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-label .l2 { font-size: var(--fs-xs); color: var(--text-tertiary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cap-label.is-raw .l1 span:first-child { color: var(--text-secondary); }
+.cap-val { font-size: var(--fs-md); white-space: nowrap; }
+.cap-val .u { color: var(--text-secondary); }
+.cap-val.is-raw { color: var(--text-secondary); font-family: var(--font-mono); font-size: 11px; }
+.cap-end { display: flex; align-items: center; gap: 4px; }
+.more-btn { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-control); color: var(--text-tertiary); }
+.more-btn svg { width: 13px; height: 13px; }
+
+/* ---------------------------------------------------------------- strips (section 4) */
+.strip { width: 420px; }
+.strip-head { font-size: var(--fs-sm); font-weight: var(--fw-semibold); margin-bottom: var(--sp-2); }
+.insp { width: 420px; height: 360px; position: relative; }
+.insp-body { padding: var(--sp-3) var(--sp-4); }
+.insp-sec { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); text-transform: uppercase;
+  letter-spacing: 0.04em; margin: 0 0 var(--sp-1); }
+.insp .frow { grid-template-columns: 84px minmax(0, 1fr); }
+.insp .frow > label { text-align: left; }
+.canvas { width: 420px; height: 360px; position: relative; background-color: var(--surface-sunken);
+  background-image: radial-gradient(var(--grid-dot-color) 1px, transparent 1px); background-size: var(--grid-dot) var(--grid-dot); }
+.canvas .node { left: 70px; top: 70px; }
+.canvas .node.n2 { top: 220px; }
+.canvas svg.edge { position: absolute; left: 0; top: 0; width: 100%; height: 100%; z-index: var(--z-edges); pointer-events: none; }
+.canvas svg.edge path { fill: none; stroke: var(--edge); stroke-width: var(--edge-w); }
+.events { width: 420px; height: 360px; position: relative; }
+.tip { position: absolute; z-index: var(--z-popover); padding: 5px 8px; border-radius: var(--r-control);
+  background: var(--surface-raised); box-shadow: var(--shadow-popover); font-size: var(--fs-sm); white-space: nowrap; }
+.tip .mono { color: var(--text-secondary); }
+
+/* ---------------------------------------------------------------- section 5: menu and JSON */
+.json { margin: 0; padding: var(--sp-3); width: 520px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-panel); font-family: var(--font-mono); font-size: 11px; line-height: 1.6; white-space: pre;
+  overflow: hidden; -webkit-user-select: text; user-select: text; }
+.json .k { color: var(--json-key); } .json .s { color: var(--json-string); } .json .n { color: var(--json-number); }
+.json .b { color: var(--json-bool); }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 16 16"><path d="M2 3.5h12M4.5 8h7M7 12.5h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="12.5" cy="8" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 10 10"><path d="M2 3.5 5 6.5 8 3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-updown" viewBox="0 0 10 10"><path d="M2.5 4 5 1.5 7.5 4M2.5 6 5 8.5 7.5 6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 10.5V3.8C3 3.3 3.3 3 3.8 3h6.7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 10 10"><path d="M2.5 2.5l5 5M7.5 2.5l-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M3.6 12.4 5 11M11 5l1.4-1.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.5 7.5 8 2.8l5.5 4.7V13a.8.8 0 0 1-.8.8H3.3a.8.8 0 0 1-.8-.8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 16 16"><path d="M2.5 2.5h5.3l5.7 5.7-5.3 5.3-5.7-5.7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="5.5" cy="5.5" r="1.1" fill="currentColor"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8zM6.5 14h3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2.2 8h11.6M8 2.2c1.8 1.7 1.8 9.9 0 11.6M8 2.2c-1.8 1.7-1.8 9.9 0 11.6" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="6" cy="4" r="1.5" fill="var(--surface-sunken)" stroke="currentColor" stroke-width="1.3"/><circle cx="10.5" cy="8" r="1.5" fill="var(--surface-sunken)" stroke="currentColor" stroke-width="1.3"/><circle cx="5" cy="12" r="1.5" fill="var(--surface-sunken)" stroke="currentColor" stroke-width="1.3"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 16 16"><path d="M9 1.8 3.8 9h3.7L7 14.2 12.2 7H8.5z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 16 16"><path d="M1.5 8h2l1.5-4 2 8 2-8 2 8 1.5-4h2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-dot" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="2 2"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 16 16"><rect x="1.8" y="5" width="11" height="6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M14.2 7v2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><rect x="3.3" y="6.5" width="5" height="3" fill="currentColor"/></symbol>
+    <symbol id="i-power" viewBox="0 0 16 16"><path d="M8 2v6M4.5 4.3a5 5 0 1 0 7 0" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2 14.5 13.5h-13z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.7v.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+    <symbol id="i-trigger" viewBox="0 0 16 16"><path d="M9 1.8 3.8 9h3.7L7 14.2 12.2 7H8.5z" fill="currentColor"/></symbol>
+    <symbol id="i-notify" viewBox="0 0 16 16"><path d="M4 11V7a4 4 0 0 1 8 0v4l1.2 1.5H2.8z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Custom capabilities: name them once, see the name everywhere</h1>
+      <p>Mockup 08, for the owner’s review before an ADR (0037) or any code. The windows are static pictures; hover
+        works, and a click on a Characteristic cell shows the copy state. Devices, values and characteristic ids are
+        invented. Numbered pins match the open questions under each picture.</p>
+    </div>
+    <div class="spacer"></div>
+    <nav class="page-nav" aria-label="On this page">
+      <a href="#pane">1 · Settings pane</a><a href="#sheet">2 · Editor sheet</a><a href="#device">3 · Device page</a>
+      <a href="#where">4 · Where the name appears</a><a href="#share">5 · Import / share</a>
+      <button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button>
+    </nav>
+  </header>
+
+  <div class="today">
+    <span class="k">Today</span>
+    <p>A characteristic outside the 49 standard capabilities is <code>custom(&lt;UUID&gt;)</code>. The app shows HomeKit’s
+      own name for it when the accessory supplies one (D-71), else “Characteristic” and the first eight characters of
+      the id (D-89). It has no unit, no kind beyond “any”, and a Flow cannot write it. <b>Proposal:</b> one alias per
+      characteristic UUID (not per device) holding a name, a unit, a kind, an optional standard capability to treat it
+      as, and a Writable switch. Slugs never change; only what people read does.</p>
+  </div>
+
+  <!-- ============================================================ 1. Settings pane -->
+  <section class="block" id="pane">
+    <div class="opt-head">
+      <div class="eyebrow">Section 1 <span class="badge">New Settings pane</span></div>
+      <h2>Settings › Custom capabilities</h2>
+      <p>A new pane under HomeKit, the Devices-related pane. One row per characteristic UUID seen on any device, in the
+        app’s table look: header menus (D-106), Filter and search as on the Data overview. Unnamed rows come first.
+        The Name cell is edited in place; a row opens the editor sheet (section 2) on the Devices gesture.</p>
+    </div>
+
+    <div class="side-by-side">
+      <div class="fig">
+        <div class="win rel" style="width: 1080px; height: 556px;">
+          <div class="toolbar"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="toolbar-title">Settings</span></div>
+          <div class="body">
+            <nav class="snav" aria-label="Settings panes">
+              <div class="nav-item"><svg><use href="#i-gear"/></svg>General</div>
+              <div class="nav-item"><svg><use href="#i-home"/></svg>HomeKit</div>
+              <div class="nav-item is-active is-new"><svg><use href="#i-tag"/></svg>Custom capabilities</div>
+              <div class="nav-item"><svg><use href="#i-bell"/></svg>Notifications</div>
+              <div class="nav-item"><svg><use href="#i-globe"/></svg>Webhook server</div>
+              <div class="nav-item"><svg><use href="#i-sliders"/></svg>Advanced</div>
+            </nav>
+            <div class="main">
+              <div class="view-toolbar">
+                <span class="view-title">Custom capabilities</span>
+                <span class="count-label tnum">12 custom capabilities · 4 unnamed</span>
+                <div class="spacer"></div>
+                <div class="search-field"><svg><use href="#i-search"/></svg><span>Search names, ids, devices</span></div>
+                <button class="btn"><svg><use href="#i-filter"/></svg>Filter</button>
+                <button class="icon-btn" aria-label="More"><svg><use href="#i-more"/></svg></button>
+              </div>
+              <div class="grid" id="capGrid" style="--cols: minmax(0, 1.5fr) 150px 92px 104px 74px 120px 76px;">
+                <div class="thead">
+                  <div class="th"><span class="th-title">Name</span><span class="th-chev"><svg><use href="#i-chev"/></svg></span><button class="th-menu" aria-label="Name column menu"><svg><use href="#i-chev"/></svg></button></div>
+                  <div class="th"><span class="th-title">Characteristic</span><button class="th-menu" aria-label="Characteristic column menu"><svg><use href="#i-chev"/></svg></button></div>
+                  <div class="th"><span class="th-title">Devices</span><button class="th-menu" aria-label="Devices column menu"><svg><use href="#i-chev"/></svg></button></div>
+                  <div class="th"><span class="th-title">Last value</span><button class="th-menu" aria-label="Last value column menu"><svg><use href="#i-chev"/></svg></button></div>
+                  <div class="th"><span class="th-title">Kind</span><button class="th-menu" aria-label="Kind column menu"><svg><use href="#i-chev"/></svg></button></div>
+                  <div class="th"><span class="th-title">Treat as</span><button class="th-menu" aria-label="Treat as column menu"><svg><use href="#i-chev"/></svg></button></div>
+                  <div class="th"><span class="th-title">Writable</span><button class="th-menu" aria-label="Writable column menu"><svg><use href="#i-chev"/></svg></button></div>
+                </div>
+                <div id="capRows"></div>
+              </div>
+              <div class="spacer"></div>
+              <div class="pager"><span>Unnamed first, then by name.</span><div class="spacer"></div><span>Names show in place of HomeKit’s everywhere in the app; slugs in Flows and the log do not change.</span></div>
+            </div>
+          </div>
+          <span class="pin" style="left: 236px; top: 98px;">1</span>
+          <span class="pin" style="left: 560px; top: 98px;">2</span>
+          <span class="pin" style="left: 1046px; top: 98px;">3</span>
+        </div>
+        <div class="fig-cap"><b>The pane, twelve characteristics.</b> The blue dot marks an unnamed row; its Name cell shows
+          HomeKit’s name, or the D-89 fallback, as a grey placeholder. “Total Consumption” is being renamed in place.
+          The selected row opens the editor sheet with ↩ or a double-click.</div>
+      </div>
+
+      <div class="fig">
+        <div class="win" style="width: 470px; height: 300px;">
+          <div class="toolbar"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="toolbar-title">Settings › Custom capabilities</span></div>
+          <div class="view-toolbar">
+            <span class="view-title">Custom capabilities</span>
+            <span class="count-label">12 custom capabilities · all named</span>
+          </div>
+          <div class="empty">
+            <svg><use href="#i-check"/></svg>
+            <h4>Every custom capability has a name</h4>
+            <p>New ones appear here, unnamed and first, when a device reports a characteristic Sereno doesn’t know.</p>
+            <button class="text-btn">Show all 12</button>
+          </div>
+        </div>
+        <div class="fig-cap"><b>Empty state</b>, with the “Unnamed only” filter on and nothing left to name. With no
+          custom capabilities at all it reads “No custom capabilities. Every characteristic on your devices is a standard
+          one.” and the pane still shows in the list.</div>
+      </div>
+    </div>
+
+    <div class="callouts">
+      <div class="callout"><span class="qn">1</span><div><p><b>One alias per characteristic UUID, not per device?</b>
+        As drawn, naming Eve’s consumption once names it on all three Eve Energy plugs.</p>
+        <p>A per-device override would be a second layer; left out until someone needs it.</p></div></div>
+      <div class="callout"><span class="qn">2</span><div><p><b>Click to copy the full UUID</b>, shown truncated in
+        monospace. The cell flashes “Copied”.</p><p>The search field also matches ids, so a pasted UUID finds its row.</p></div></div>
+      <div class="callout"><span class="qn">3</span><div><p><b>Writable is off by default, and on only by hand.</b>
+        Turning it on in the table asks for the same confirmation the sheet shows (“Writes reach the real accessory”)?</p>
+        <p>As drawn the table switch opens the sheet at the Writable row instead of flipping in place.</p></div></div>
+      <div class="callout"><span class="qn">4</span><div><p><b>Should rows nobody can name be hideable?</b> A hub can
+        report a dozen characteristics with no HomeKit name and no meaning (firmware counters).</p>
+        <p>As drawn every one is listed; a “Hide” would also hide it from pickers and the device page.</p></div></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 2. Editor sheet -->
+  <section class="block" id="sheet">
+    <div class="opt-head">
+      <div class="eyebrow">Section 2 <span class="badge">Sheet, 440 pt</span></div>
+      <h2>The row editor sheet</h2>
+      <p>Opens on a row of the pane, or from “Name this…” on a device page. Kind is pre-filled from HomeKit’s metadata
+        (format, unit, min, max, step, valid values); every field can be changed. Two examples: a number and a list.</p>
+    </div>
+
+    <div class="side-by-side">
+      <div class="fig">
+        <div class="sheet-stage" style="width: 520px;">
+          <div class="sheet">
+            <div class="sheet-head">
+              <h4>Custom capability</h4>
+              <div class="sub"><span>On 3 devices</span><span class="uuid">E9A1C40D-27B3-4F18-9C61-3D7B0A55F21C</span></div>
+            </div>
+            <div class="sheet-body">
+              <div class="frow"><label>Name</label><div class="fctl"><div class="input is-focus">Consumption<span class="caret" style="display:inline-block;width:1px;height:14px;background:var(--accent);margin-left:1px"></span></div></div></div>
+              <p class="help">HomeKit calls it “Characteristic E9A1C40D”.</p>
+              <div class="frow"><label>Unit</label><div class="fctl"><div class="input is-narrow">W</div><span class="count-label">free text: W, ppm, kWh…</span></div></div>
+              <div class="frow"><label>Kind</label><div class="fctl"><span class="seg"><span>Toggle</span><span class="is-on">Number</span><span>Text</span><span>List</span></span></div></div>
+              <div class="frow"><label>Range</label><div class="fctl minmax">min <div class="input is-narrow tnum">0</div> max <div class="input is-narrow tnum">3680</div></div></div>
+              <div class="frow"><label>Step</label><div class="fctl"><div class="input is-narrow tnum">0.1</div></div></div>
+              <div class="frow rel"><label>Treat as</label><div class="fctl"><div class="popup is-disabled"><span class="v">— none —</span><svg><use href="#i-updown"/></svg></div></div>
+                <span class="pin" style="right: -9px; top: 4px;">5</span></div>
+              <p class="help">No standard capability is a number in W. Gives the device the standard control and lets
+                Flows written by an assistant use it by name.</p>
+              <div class="frow"><label>Writable</label><div class="fctl"><span class="switch"></span><span class="count-label">Off</span></div></div>
+              <p class="help is-warn"><svg><use href="#i-warn"/></svg>Writes reach the real accessory.</p>
+            </div>
+            <div class="sheet-foot">
+              <span class="used-by">Used by: <b>Living Room Lamp, Eve Energy ×2</b></span>
+              <button class="btn">Cancel</button><button class="btn btn-primary">Save</button>
+            </div>
+          </div>
+        </div>
+        <div class="fig-cap"><b>Number: Eve “Consumption”, in W.</b> The accessory gives no name, so the help line shows the
+          D-89 fallback. Treat as is greyed because none of the 49 is a number in watts.</div>
+      </div>
+
+      <div class="fig">
+        <div class="sheet-stage" style="width: 520px;">
+          <div class="sheet">
+            <div class="sheet-head">
+              <h4>Custom capability</h4>
+              <div class="sub"><span>On 2 devices</span><span class="uuid">4C7F02B8-91D6-4E0A-B35F-8A1E6C9D2704</span></div>
+            </div>
+            <div class="sheet-body">
+              <div class="frow"><label>Name</label><div class="fctl"><div class="input">Vibration level</div></div></div>
+              <p class="help">HomeKit calls it “Vibration level”; leave as is or change it.</p>
+              <div class="frow"><label>Unit</label><div class="fctl"><div class="input is-narrow"><span class="ph">none</span></div></div></div>
+              <div class="frow"><label>Kind</label><div class="fctl"><span class="seg"><span>Toggle</span><span>Number</span><span>Text</span><span class="is-on">List</span></span></div></div>
+              <div class="frow is-top"><label>Values</label><div class="fctl">
+                <div class="vl">
+                  <div class="vl-row vl-head"><span>Value</span><span>Label</span><span></span></div>
+                  <div class="vl-row"><span class="mono tnum">0</span><span>Still</span><span class="vl-x"><svg><use href="#i-x"/></svg></span></div>
+                  <div class="vl-row"><span class="mono tnum">1</span><span>Light</span><span class="vl-x"><svg><use href="#i-x"/></svg></span></div>
+                  <div class="vl-row" style="border-bottom:0"><span class="mono tnum">2</span><span>Strong</span><span class="vl-x"><svg><use href="#i-x"/></svg></span></div>
+                </div></div></div>
+              <div class="frow" style="min-height:0;padding:0"><label></label><div class="vl-add"><button class="text-btn">+ Add value</button><span class="count-label">from HomeKit’s valid values: 0, 1, 2</span></div></div>
+              <div class="frow"><label>Treat as</label><div class="fctl"><div class="popup is-disabled"><span class="v">— none —</span><svg><use href="#i-updown"/></svg></div></div></div>
+              <p class="help">No standard list has these three values. Gives the device the standard control and lets
+                Flows written by an assistant use it by name.</p>
+              <div class="frow"><label>Writable</label><div class="fctl"><span class="switch is-disabled"></span><span class="count-label">HomeKit marks it read only</span></div></div>
+            </div>
+            <div class="sheet-foot">
+              <span class="used-by">Used by: <b>Aqara Vibration Sensor, Garage Shelf Sensor</b></span>
+              <button class="btn">Cancel</button><button class="btn btn-primary">Save</button>
+            </div>
+          </div>
+        </div>
+        <div class="fig-cap"><b>List: Aqara “Vibration level”.</b> HomeKit’s name is kept as the starting value. The labels
+          are what the device page, the picker and the log show; Flows still compare the stored value (0, 1, 2).</div>
+      </div>
+
+      <div class="fig">
+        <div class="win rel" style="width: 300px; height: 330px; overflow: visible;">
+          <div class="sheet-body" style="padding-top: var(--sp-4);">
+            <div class="frow" style="grid-template-columns: 64px minmax(0,1fr);"><label>Treat as</label><div class="fctl"><div class="popup"><span class="v">Temperature</span><svg><use href="#i-updown"/></svg></div></div></div>
+          </div>
+          <div class="popover" style="left: 86px; top: 46px; width: 200px;">
+            <div class="mi"><span class="check"></span><span class="mi-label">— none —</span></div>
+            <div class="pop-sep"></div>
+            <div class="pop-title">Readings · number in °C</div>
+            <div class="mi is-active"><span class="check"><svg><use href="#i-check"/></svg></span><span class="mi-label">Temperature</span></div>
+            <div class="pop-title">Controls · needs Writable</div>
+            <div class="mi is-disabled"><span class="check"></span><span class="mi-label">Target temperature</span></div>
+            <div class="mi is-disabled"><span class="check"></span><span class="mi-label">Heating threshold</span></div>
+            <div class="mi is-disabled"><span class="check"></span><span class="mi-label">Cooling threshold</span></div>
+            <p class="pop-hint">Only capabilities whose value kind and unit match are listed.</p>
+          </div>
+          <span class="pin" style="left: 278px; top: 118px;">6</span>
+        </div>
+        <div class="fig-cap" style="max-width: 300px;"><b>Treat as, when something matches.</b> A vendor sensor’s
+          “Ambient temp” (number, °C). Writable standard capabilities are listed but greyed until Writable is on.</div>
+      </div>
+    </div>
+
+    <div class="callouts">
+      <div class="callout"><span class="qn">5</span><div><p><b>Nothing in the 49 reads watts, volts, amps or kWh</b>, so
+        the brief’s “Eve Consumption → power reading” cannot be a Treat as today (Power state is on / off).</p>
+        <p>Keep energy readings custom, or add <code>power</code>, <code>energy</code>, <code>voltage</code>,
+        <code>current</code> as standard readings in an ADR 0034 follow-up?</p></div></div>
+      <div class="callout"><span class="qn">6</span><div><p><b>What Treat as does to slugs.</b> As proposed the device
+        also answers to the standard slug (<code>temperature</code>) and <code>custom(…)</code> keeps working.</p>
+        <p>If the alias is later removed, a Flow written against <code>temperature</code> fails with
+        <code>capability_not_supported</code>. Acceptable, or should removal warn with the Flows that use it?</p></div></div>
+      <div class="callout"><span class="qn">7</span><div><p><b>Kind: pre-filled from metadata, and overridable?</b> As
+        drawn every field can be changed. A Kind that disagrees with HomeKit’s format (Toggle over a float) would read
+        as garbage.</p><p>Alternative: lock Kind to the metadata and allow only labels, unit and range.</p></div></div>
+      <div class="callout"><span class="qn">8</span><div><p><b>Name rules.</b> Names must be unique among custom
+        capabilities, and may not equal a standard name (“Temperature”) unless the alias is treated as it.</p>
+        <p>Same rule as <code>CapabilityDisplayTests</code> holds for the standard set. Too strict?</p></div></div>
+      <div class="callout"><span class="qn">9</span><div><p><b>Writable means Device Action may write it</b>, checked
+        only against the Kind, range and list here (no ADR 0034 §5 table for it). HomeKit’s own read-only flag still
+        wins (D-113), as on the Aqara sheet.</p><p>Is a sheet-level switch enough, or should the first write ask?</p></div></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 3. Device page -->
+  <section class="block" id="device">
+    <div class="opt-head">
+      <div class="eyebrow">Section 3 <span class="badge">Device page</span></div>
+      <h2>Custom capability rows on the device page</h2>
+      <p>Custom capabilities sit in “Other”, after Controls and Readings (D-109). A named one shows its name, its value
+        with the unit, and a small “Custom” pill; an unnamed one shows HomeKit’s name, or the fallback with the UUID under
+        it, and a “Name this…” link that opens the sheet.</p>
+    </div>
+    <div class="side-by-side">
+      <div class="fig">
+        <div class="win rel" style="width: 560px;">
+          <div class="toolbar"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="toolbar-title">Devices › Living Room Lamp</span></div>
+          <div class="dpage">
+            <div class="dp-title"><h3>Living Room Lamp</h3><div class="sub">Outlet · Living Room · Eve Energy</div></div>
+            <div class="cap-sec">
+              <div class="section-title">Controls <span class="n">1</span></div>
+              <div class="cap-row"><span class="cap-ic"><svg><use href="#i-power"/></svg></span><span class="cap-label"><span class="l1"><span>On / off</span></span></span><span class="cap-val">On</span><span class="cap-end"><span class="switch is-on"></span></span></div>
+            </div>
+            <div class="cap-sec">
+              <div class="section-title">Other <span class="n">3</span></div>
+              <div class="cap-row"><span class="cap-ic"><svg><use href="#i-bolt"/></svg></span><span class="cap-label"><span class="l1"><span>Consumption</span><span class="pill">Custom</span></span></span><span class="cap-val tnum">42.6 <span class="u">W</span></span><span class="cap-end"><span class="more-btn"><svg><use href="#i-more"/></svg></span></span></div>
+              <div class="cap-row"><span class="cap-ic"><svg><use href="#i-bolt"/></svg></span><span class="cap-label"><span class="l1"><span>Voltage</span><span class="pill">Custom</span></span></span><span class="cap-val tnum">231.4 <span class="u">V</span></span><span class="cap-end"><span class="more-btn"><svg><use href="#i-more"/></svg></span></span></div>
+              <div class="cap-row"><span class="cap-ic"><svg><use href="#i-dot"/></svg></span><span class="cap-label is-raw"><span class="l1"><span>Total Consumption</span></span><span class="l2">HomeKit’s name · not named in Sereno</span></span><span class="cap-val is-raw tnum">118.27</span><span class="cap-end"><button class="text-btn">Name this…</button></span></div>
+            </div>
+          </div>
+        </div>
+        <div class="fig-cap"><b>Named and unnamed side by side.</b> The ⋯ on a named row holds “Edit custom capability…”
+          and “Copy characteristic id”.</div>
+      </div>
+
+      <div class="fig">
+        <div class="win rel" style="width: 560px;">
+          <div class="toolbar"><div class="lights" aria-hidden="true"><i></i><i></i><i></i></div><span class="toolbar-title">Devices › Aqara Vibration Sensor</span></div>
+          <div class="dpage">
+            <div class="dp-title"><h3>Aqara Vibration Sensor</h3><div class="sub">Sensor · Garage · Aqara</div></div>
+            <div class="cap-sec">
+              <div class="section-title">Readings <span class="n">1</span></div>
+              <div class="cap-row"><span class="cap-ic"><svg><use href="#i-battery"/></svg></span><span class="cap-label"><span class="l1"><span>Battery</span></span></span><span class="cap-val tnum">86 <span class="u">%</span></span><span class="cap-end"></span></div>
+            </div>
+            <div class="cap-sec">
+              <div class="section-title">Other <span class="n">2</span></div>
+              <div class="cap-row"><span class="cap-ic"><svg><use href="#i-wave"/></svg></span><span class="cap-label"><span class="l1"><span>Vibration level</span><span class="pill">Custom</span></span></span><span class="cap-val">Light</span><span class="cap-end"><span class="more-btn"><svg><use href="#i-more"/></svg></span></span></div>
+              <div class="cap-row"><span class="cap-ic"><svg><use href="#i-dot"/></svg></span><span class="cap-label is-raw"><span class="l1"><span>Characteristic 9A3C11F0</span></span><span class="l2 mono">9A3C11F0-5B2E-4D71-A0C8-2F64E1B7D93A</span></span><span class="cap-val is-raw tnum">3</span><span class="cap-end"><button class="text-btn">Name this…</button></span></div>
+            </div>
+          </div>
+          <span class="pin" style="left: 254px; top: 230px;">10</span>
+        </div>
+        <div class="fig-cap"><b>A list value shows its label</b> (“Light” for 1). The characteristic with no HomeKit name
+          shows the D-89 fallback and the full UUID under it.</div>
+      </div>
+    </div>
+    <div class="callouts">
+      <div class="callout"><span class="qn">10</span><div><p><b>Where does a Treat as row go?</b> As proposed, one treated
+        as Temperature moves to Readings and gets the standard control; the “Custom” pill stays so it is not mistaken
+        for HomeKit’s own.</p><p>Alternative: it stays in Other and only the control changes.</p></div></div>
+      <div class="callout"><span class="qn">11</span><div><p><b>Devices table cells</b> (Controls / Readings columns) are
+        not drawn. As proposed, Other is still not a column; named custom capabilities only appear there once Treat as
+        puts them in Readings.</p></div></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 4. Where the name appears -->
+  <section class="block" id="where">
+    <div class="opt-head">
+      <div class="eyebrow">Section 4 <span class="badge">Display only</span></div>
+      <h2>Where the name appears</h2>
+      <p>Slugs in Flows and in the log never change; only the display does. A Flow saved today with
+        <code>custom(E9A1C40D-…)</code> keeps that slug after the alias is named, renamed or removed.</p>
+    </div>
+    <div class="side-by-side">
+      <div class="fig">
+        <div class="strip-head">Device Event trigger, capability picker</div>
+        <div class="win insp" style="overflow: visible;">
+          <div class="insp-body">
+            <div class="insp-sec">Trigger</div>
+            <div class="frow"><label>Device</label><div class="fctl"><div class="popup"><span class="v">Eve Energy</span><svg><use href="#i-updown"/></svg></div></div></div>
+            <div class="frow"><label>Capability</label><div class="fctl"><div class="popup" style="border-color: var(--accent);"><span class="v">Consumption</span><svg><use href="#i-updown"/></svg></div></div></div>
+          </div>
+          <div class="popover" style="left: 112px; top: 102px; width: 292px;">
+            <div class="pop-title">Controls</div>
+            <div class="mi"><span class="check"></span><span class="mi-label">On / off</span></div>
+            <div class="pop-title">Other</div>
+            <div class="mi is-active"><span class="check"><svg><use href="#i-check"/></svg></span><span class="mi-label">Consumption</span><span class="mi-sub">W</span><span class="pill">Custom</span></div>
+            <div class="mi"><span class="check"></span><span class="mi-label">Voltage</span><span class="mi-sub">V</span><span class="pill">Custom</span></div>
+            <div class="mi"><span class="check"></span><span class="mi-label" style="color: var(--text-secondary);">Total Consumption</span><span class="mi-sub">not named</span></div>
+            <div class="pop-sep"></div>
+            <div class="mi"><span class="check"></span><span class="mi-label" style="color: var(--accent);">Name custom capabilities…</span></div>
+          </div>
+        </div>
+        <div class="fig-cap" style="max-width: 420px;">Named custom capabilities carry their unit and the pill; unnamed
+          ones show HomeKit’s name in secondary text. The last item opens the Settings pane.</div>
+      </div>
+
+      <div class="fig">
+        <div class="strip-head">Canvas node subtitle</div>
+        <div class="win canvas">
+          <svg class="edge" aria-hidden="true"><path d="M210 140 C210 180 210 180 210 220"/></svg>
+          <div class="node" data-category="trigger" data-status="ok">
+            <div class="port port-in" data-port="in"></div>
+            <div class="node-header">
+              <div class="node-icon"><svg viewBox="0 0 16 16" width="15" height="15"><use href="#i-trigger"/></svg></div>
+              <div class="node-title"><div class="node-name">Power spike</div><div class="node-subtitle">Eve Energy · Consumption &gt; 120 W</div></div>
+              <div class="node-badge" title="Last run: ok"></div>
+            </div>
+          </div>
+          <div class="node n2" data-category="io" data-status="never">
+            <div class="port port-in" data-port="in"></div>
+            <div class="node-header">
+              <div class="node-icon"><svg viewBox="0 0 16 16" width="15" height="15"><use href="#i-notify"/></svg></div>
+              <div class="node-title"><div class="node-name">Tell me</div><div class="node-subtitle">Notify · “Lamp drawing {{ value }} W”</div></div>
+              <div class="node-badge" title="Never run"></div>
+            </div>
+          </div>
+        </div>
+        <div class="fig-cap" style="max-width: 420px;">The subtitle reads the alias name and unit. Unnamed, the same node
+          reads “Eve Energy · Characteristic E9A1C40D &gt; 120”.</div>
+      </div>
+
+      <div class="fig">
+        <div class="strip-head">Device events table</div>
+        <div class="win events" style="overflow: visible;">
+          <div class="grid" style="--cols: 76px minmax(0, 1fr) minmax(0, 1fr) 72px;">
+            <div class="thead">
+              <div class="th"><span class="th-title">Time</span><span class="th-chev"><svg><use href="#i-chev"/></svg></span></div>
+              <div class="th"><span class="th-title">Device</span></div>
+              <div class="th"><span class="th-title">Capability</span></div>
+              <div class="th" style="justify-content:flex-end"><span class="th-title">Value</span></div>
+            </div>
+            <div class="tr"><div class="td tnum">21:14:08</div><div class="td">Eve Energy</div><div class="td" style="color:var(--text-primary)">Consumption</div><div class="td num tnum">131.2 W</div></div>
+            <div class="tr"><div class="td tnum">21:13:50</div><div class="td">Aqara Vibration…</div><div class="td">Vibration level</div><div class="td num">Light</div></div>
+            <div class="tr"><div class="td tnum">21:13:02</div><div class="td">Living Room Lamp</div><div class="td">On / off</div><div class="td num">On</div></div>
+            <div class="tr"><div class="td tnum">21:12:47</div><div class="td">Eve Energy</div><div class="td">Consumption</div><div class="td num tnum">118.9 W</div></div>
+            <div class="tr"><div class="td tnum">21:11:30</div><div class="td">Garage Shelf Se…</div><div class="td">Characteristic 9A3C11F0</div><div class="td num tnum">3</div></div>
+          </div>
+          <div class="tip" style="left: 150px; top: 72px;">custom(E9A1C40D-27B3-4F18-9C61-3D7B0A55F21C)<br><span class="mono">stored as this slug; shown as “Consumption”</span></div>
+          <span class="pin" style="left: 396px; top: 48px;">12</span>
+        </div>
+        <div class="fig-cap" style="max-width: 420px;">The Capability column reads the mapped name; hovering it shows the
+          stored slug. Filters and SQL over the device log still match the slug.</div>
+      </div>
+    </div>
+    <div class="callouts">
+      <div class="callout"><span class="qn">12</span><div><p><b>Does the log store the label or the value for a List?</b>
+        As drawn it stores the value (1) and shows the label (Light). Dashboards and SQL see 1.</p>
+        <p>Same for units: the log stores the number; “W” is display only.</p></div></div>
+      <div class="callout"><span class="qn">13</span><div><p><b>Do assistant-written Flows see the names?</b> The
+        sereno-flows skill writes slugs and knows only the 49. A Flow it writes can say <code>temperature</code> on a
+        treated alias, but never “Consumption”.</p><p>Pasting the pane’s JSON (section 5) into the conversation would
+        give it the mapping; worth a line in the skill?</p></div></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ 5. Import / share -->
+  <section class="block" id="share">
+    <div class="opt-head">
+      <div class="eyebrow">Section 5 <span class="badge">Menu</span></div>
+      <h2>Import and share</h2>
+      <p>The pane’s ⋯ menu copies every alias as JSON and pastes one back, so a mapping made for Eve plugs can be handed to
+        someone with the same plugs. Aliases ride in the backup (“Export everything…”), which would take
+        <code>format_version</code> 3.</p>
+    </div>
+    <div class="side-by-side">
+      <div class="fig">
+        <div class="win rel" style="width: 460px; height: 270px; overflow: visible;">
+          <div class="view-toolbar">
+            <span class="view-title">Custom capabilities</span>
+            <div class="spacer"></div>
+            <button class="btn"><svg><use href="#i-filter"/></svg>Filter</button>
+            <button class="icon-btn is-open" aria-label="More" aria-expanded="true"><svg><use href="#i-more"/></svg></button>
+          </div>
+          <div class="popover" role="menu" style="right: 12px; top: 40px; width: 270px;">
+            <div class="mi" role="menuitem"><span class="mi-label">Copy as JSON</span><span class="mi-key">⌘C</span></div>
+            <div class="mi is-active" role="menuitem"><span class="mi-label">Paste</span><span class="mi-key">⌘V</span></div>
+            <div class="pop-sep"></div>
+            <div class="mi" role="menuitem"><span class="mi-label">Copy selected row as JSON</span></div>
+            <div class="pop-sep"></div>
+            <div class="mi" role="menuitem"><span class="mi-label">Show unnamed only</span></div>
+            <p class="pop-hint">Names, units, kinds and labels are copied. Device names never are.</p>
+          </div>
+          <span class="pin" style="left: 16px; top: 120px;">14</span>
+        </div>
+        <div class="fig-cap" style="max-width: 460px;">⌘C with nothing selected copies all; with a row selected, that row.
+          ⌘V on the pane pastes, as on the Flows and Dashboards lists.</div>
+      </div>
+      <div class="fig">
+        <pre class="json" aria-label="Copied JSON">{
+  <span class="k">"format"</span>: <span class="s">"sereno.capability_aliases"</span>,
+  <span class="k">"format_version"</span>: <span class="n">1</span>,
+  <span class="k">"aliases"</span>: [
+    {
+      <span class="k">"characteristic"</span>: <span class="s">"E9A1C40D-27B3-4F18-9C61-3D7B0A55F21C"</span>,
+      <span class="k">"name"</span>: <span class="s">"Consumption"</span>, <span class="k">"unit"</span>: <span class="s">"W"</span>,
+      <span class="k">"kind"</span>: { <span class="k">"number"</span>: { <span class="k">"min"</span>: <span class="n">0</span>, <span class="k">"max"</span>: <span class="n">3680</span>, <span class="k">"step"</span>: <span class="n">0.1</span> } },
+      <span class="k">"treat_as"</span>: <span class="b">null</span>, <span class="k">"writable"</span>: <span class="b">false</span>
+    },
+    {
+      <span class="k">"characteristic"</span>: <span class="s">"4C7F02B8-91D6-4E0A-B35F-8A1E6C9D2704"</span>,
+      <span class="k">"name"</span>: <span class="s">"Vibration level"</span>,
+      <span class="k">"kind"</span>: { <span class="k">"list"</span>: { <span class="s">"0"</span>: <span class="s">"Still"</span>, <span class="s">"1"</span>: <span class="s">"Light"</span>, <span class="s">"2"</span>: <span class="s">"Strong"</span> } },
+      <span class="k">"treat_as"</span>: <span class="b">null</span>, <span class="k">"writable"</span>: <span class="b">false</span>
+    }
+  ]
+}</pre>
+        <div class="fig-cap">What “Copy as JSON” puts on the clipboard: a FlowFormat document with <code>format</code> and
+          <code>format_version</code>, validated on paste like Flows and dashboards.</div>
+      </div>
+    </div>
+    <div class="callouts">
+      <div class="callout"><span class="qn">14</span><div><p><b>Paste over an existing alias.</b> As proposed, paste
+        shows a one-line sheet: “3 new, 1 already named here: Replace / Keep mine”.</p>
+        <p>Aliases for characteristics no device here reports are kept, unnamed in the list until one appears?</p></div></div>
+      <div class="callout"><span class="qn">15</span><div><p><b>Does a pasted alias keep Writable?</b> As proposed paste
+        always arrives with Writable off, so a shared file can never make a write possible on its own.</p></div></div>
+    </div>
+  </section>
+
+  <p class="note">Not in this mockup: the Devices table’s cells, the Flow inspector’s Device Action value field for a
+    writable custom capability, the dashboard panel options, and VoiceOver labels. Nothing here records a decision.</p>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  /* Dark first; a stored choice from another mockup wins; ?theme=light|dark overrides for screenshots. */
+  try { if (!localStorage.getItem('sereno.theme')) Theme.set('dark', false); } catch (_) { Theme.set('dark', false); }
+  var forced = new URLSearchParams(location.search).get('theme');
+  if (forced === 'light' || forced === 'dark') Theme.set(forced, false);
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+  /* Invented rows. name: the alias (null = unnamed); hk: HomeKit's name or the D-89 fallback. */
+  var ROWS = [
+    { name: null, hk: 'Total Consumption', id: '6B2E90A4-1C3F-4A85-9D07-E41F38C2B6D1', n: 3, last: '118.27', kind: 'Number', treat: null, w: false, editing: true },
+    { name: null, hk: 'Air Pressure', id: 'D07C5E31-8A49-4F26-B1E3-5C90A2F47E18', n: 1, last: '1012.4', kind: 'Number', treat: null, w: false },
+    { name: null, hk: 'Characteristic 9A3C11F0', id: '9A3C11F0-5B2E-4D71-A0C8-2F64E1B7D93A', n: 2, last: '3', kind: 'Number', treat: null, w: false },
+    { name: null, hk: 'Characteristic 51E8B7C2', id: '51E8B7C2-0F94-4C3A-8E26-B7D1094A5F63', n: 1, last: '“v2.1.4”', kind: 'Text', treat: null, w: false },
+    { name: 'Ambient temp', hk: 'Temp', id: '2D94F6A1-7E30-4B58-A2C9-81F0E5D3B746', n: 1, last: '21.4 °C', kind: 'Number', treat: 'Temperature', w: false },
+    { name: 'Child lock', hk: 'Lock Physical Controls', id: 'A3E1074B-6D2F-4E91-B85C-0C7F3A9E1D52', n: 1, last: 'On', kind: 'Toggle', treat: null, w: true },
+    { name: 'Consumption', hk: 'Characteristic E9A1C40D', id: 'E9A1C40D-27B3-4F18-9C61-3D7B0A55F21C', n: 3, last: '42.6 W', kind: 'Number', treat: null, w: false, selected: true },
+    { name: 'Current', hk: 'Characteristic 3F81A2D6', id: '3F81A2D6-C4E7-4B09-9A15-6E2D8F0B7C34', n: 3, last: '0.18 A', kind: 'Number', treat: null, w: false },
+    { name: 'Motion sensitivity', hk: 'Sensitivity', id: '7C05D9E2-3B6A-4F87-8D14-A9E2C61F0B35', n: 2, last: 'High', kind: 'List', treat: null, w: true },
+    { name: 'Valve position', hk: 'Valve Position', id: 'F4B2830E-95C1-4D6A-B7E0-1A3C5F8D2E97', n: 1, last: '35 %', kind: 'Number', treat: null, w: false },
+    { name: 'Vibration level', hk: 'Vibration level', id: '4C7F02B8-91D6-4E0A-B35F-8A1E6C9D2704', n: 2, last: 'Light', kind: 'List', treat: null, w: false },
+    { name: 'Voltage', hk: 'Characteristic 8E5D1B39', id: '8E5D1B39-A06F-4C27-9B48-D3F17E0A6C52', n: 3, last: '231.4 V', kind: 'Number', treat: null, w: false }
+  ];
+
+  function chev(s) { return '<svg><use href="#i-' + s + '"/></svg>'; }
+
+  var rowsEl = document.getElementById('capRows');
+  rowsEl.innerHTML = ROWS.map(function (r, i) {
+    var nameCell;
+    if (r.editing) {
+      nameCell = '<span class="dot-unnamed" title="Unnamed"></span><span class="name-field is-editing">Total energy<span class="caret"></span></span>';
+    } else if (r.name) {
+      nameCell = '<span class="name-field">' + esc(r.name) + '</span>';
+    } else {
+      nameCell = '<span class="dot-unnamed" title="Unnamed"></span><span class="name-field"><span class="ph">' + esc(r.hk) + '</span></span>';
+    }
+    return '<div class="tr' + (r.selected ? ' is-selected' : '') + '">' +
+      '<div class="td">' + nameCell + '</div>' +
+      '<div class="td"><span class="copy-cell" data-i="' + i + '" title="' + esc(r.id) + ' (click to copy)"><span class="uuid">' + esc(r.id) + '</span>' + chev('copy') + '</span></div>' +
+      '<div class="td tnum">' + r.n + (r.n === 1 ? ' device' : ' devices') + '</div>' +
+      '<div class="td tnum">' + esc(r.last) + '</div>' +
+      '<div class="td kind">' + r.kind + '</div>' +
+      '<div class="td">' + (r.treat ? esc(r.treat) : '<span class="dash">—</span>') + '</div>' +
+      '<div class="td"><span class="switch is-mini' + (r.w ? ' is-on' : '') + '" role="switch" aria-checked="' + r.w + '" aria-label="Writable"></span></div>' +
+      '</div>';
+  }).join('');
+
+  /* Copy state: the only click that does something. */
+  rowsEl.addEventListener('click', function (e) {
+    var c = e.target.closest('.copy-cell');
+    if (!c) return;
+    var r = ROWS[+c.dataset.i];
+    try { navigator.clipboard && navigator.clipboard.writeText(r.id); } catch (_) {}
+    var old = c.innerHTML;
+    c.innerHTML = '<span class="uuid">' + esc(r.id) + '</span><span class="copied">Copied</span>';
+    setTimeout(function () { c.innerHTML = old; }, 1200);
+  });
+})();
+</script>
+</body>
+</html>
