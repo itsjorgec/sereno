@@ -149,7 +149,7 @@ struct DashboardIntegrationTests {
         #expect(model.editorPanel(for: .edit(UUID())) == nil)
     }
 
-    @Test("onPanelsChange fires for panel edits and undo, not for selection or layout mode")
+    @Test("onPanelsChange fires for panel edits and undo, not for selection")
     func panelsChangeHook() {
         let document = DashboardDocument(dashboard: .makeHome(), save: nil)
         var calls: [[Panel]] = []
@@ -157,7 +157,7 @@ struct DashboardIntegrationTests {
         let id = document.addNewPanel()
         #expect(calls.count == 1)
         document.selectedPanelID = nil
-        document.toggleEditingLayout()
+        document.selectedPanelID = id
         #expect(calls.count == 1)
         document.duplicatePanel(id)
         #expect(calls.last?.count == 2)

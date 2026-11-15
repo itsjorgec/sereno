@@ -10,7 +10,12 @@ panel editor sheet and the dashboard time range. Package rules (tokens, previews
 - D-63 (superseded by D-72), D-64 grid, D-65 card, D-66 editor (preview, 2026-11-13 note), D-67 chart colours,
   D-72 / D-73 list page, D-119 time range (supersedes D-70; notes 2026-11-14: coarser buckets, 10 s device-log refresh),
   D-120 hover, legend, `series_by`, ⌘D, 200-row table draw, D-121 date-time picker in Custom…, D-123 panel menu,
-  D-124 the seeded "Automation health" dashboard.
+  D-124 the seeded "Automation health" dashboard, D-125 no layout mode.
+- There is no layout mode (D-125): the grip and the resize corner (`Grid/GridHandles.swift`) are always live and
+  show on hover (`GridHoverState`, written by the cell's `.onHover` in `DashboardGridView`) and on the selected
+  panel (`GridHandleVisibility`); hidden they are transparent and not hit-testable. Only the handles read the hover,
+  so a pointer crossing cards re-runs no card body; never put hover into `GridCellSlot`'s equality or the card.
+  Arrows and ⇧-arrows act on the selection at any time (`GridKeyCommand.resolve`).
 - The card's "…" menu is the app's own (`Panels/PanelMenu.swift`, D-123): E / D / ⌫ only while it is open (pure
   `PanelMenuState`); it draws in the `.appMenuHost()` that `DashboardGridHost` puts around the grid (no host, no
   menu), and on close the grid takes the keyboard back (`.tableHeaderMenuReturnsFocus` in `DashboardGridView`).
@@ -27,7 +32,7 @@ panel editor sheet and the dashboard time range. Package rules (tokens, previews
 
 | Path | What |
 |---|---|
-| `DashboardsView`, `DashboardToolbar`, `DashboardListView` + `DashboardListGrid` | Section shell, toolbar (Refresh, Edit layout, time range, Add panel), list page on `SectionGrid` |
+| `DashboardsView`, `DashboardToolbar`, `DashboardListView` + `DashboardListGrid` | Section shell, toolbar (Refresh, time range, Add panel: `DashboardToolbar.Item`), list page on `SectionGrid` |
 | `DashboardModel`, `DashboardListModel`, `DashboardStore` | Open dashboard (owns `PanelRunner`, `activate` / `deactivate`, `setTimeRange`); list; store seam over `AppRuntime` |
 | `DashboardDocument` | Edits, undo, save; `onPanelsChange`; `setTimeRange` (no undo entry) |
 | `TimeRange.swift`, `TimeRangePicker`, `CustomRangeSheet` | Pure titles, `interval(now:)`, `parameters(now:)`, `TimeBucket` ladder, `TimeRangeMarker`; picker; Custom… with `DateTimeField`s |
@@ -78,7 +83,7 @@ Keep these, or the dashboard lags while idle:
 2. `PanelBody` mounts `LineChartPanel`, `BarChartPanel` and `TablePanel` with `.equatable()`, so a refresh with the
    same rows redraws no chart.
 3. Each panel is its own observable `PanelSlot`; a card reads only its own. Never put per-panel state back in one
-   observed dictionary. Grid cells sit in an `Equatable` slot keyed on panel, selection and mode: a card reads live
+   observed dictionary. Grid cells sit in an `Equatable` slot keyed on panel and selection: a card reads live
    state through observation in its own body, never through values captured in the cell closure.
 4. Results are shaped by a `@concurrent` function inside the run, off the main actor.
 5. `TableOrderCache` keeps the table panel's order; `PanelEditorModel.previewContent` keeps the shaped preview per

@@ -92,7 +92,7 @@
             let runner = PanelRunner(query: { _, _, _ in DashboardModel.emptyResult }, signals: nil)
             let harness = GridMenuHarness(
                 PanelCardView(
-                    panel: panel, runner: runner, isEditingLayout: false, isSelected: false,
+                    panel: panel, runner: runner, isSelected: false,
                     onEdit: {}, onDuplicate: {}, onDelete: {}
                 )
                 .frame(width: 420, height: 260)

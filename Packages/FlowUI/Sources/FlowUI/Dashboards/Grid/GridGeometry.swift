@@ -202,8 +202,8 @@ enum GridKey: Equatable {
     case left, right, up, down, returnKey, delete, escape
 }
 
-/// What a key does to the grid: arrows move and ⇧-arrows resize the selected panel by one cell in Edit layout,
-/// ↩ opens its editor, ⌫ asks to delete it, ⎋ clears the selection. ⌘D is the menu bar's Duplicate (D-120).
+/// What a key does to the grid: arrows move and ⇧-arrows resize the selected panel by one cell (at any time,
+/// D-125), ↩ opens its editor, ⌫ asks to delete it, ⎋ clears the selection. ⌘D is the menu bar's Duplicate (D-120).
 enum GridKeyCommand: Equatable {
     case nudge(dx: Int, dy: Int)
     case grow(dw: Int, dh: Int)
@@ -211,15 +211,14 @@ enum GridKeyCommand: Equatable {
     case requestDelete
     case deselect
 
-    /// `nil` when the key does nothing (no selection, or an arrow outside Edit layout); the press then passes on.
-    static func resolve(_ key: GridKey, shift: Bool, isEditingLayout: Bool, hasSelection: Bool) -> GridKeyCommand? {
+    /// `nil` when the key does nothing (no selection); the press then passes on.
+    static func resolve(_ key: GridKey, shift: Bool, hasSelection: Bool) -> GridKeyCommand? {
         guard hasSelection else { return nil }
         switch key {
         case .returnKey: return .open
         case .delete: return .requestDelete
         case .escape: return .deselect
         case .left, .right, .up, .down:
-            guard isEditingLayout else { return nil }
             let (dx, dy) = delta(key)
             return shift ? .grow(dw: dx, dh: dy) : .nudge(dx: dx, dy: dy)
         }
@@ -259,7 +258,7 @@ struct GridMoveAction: Equatable {
 /// VoiceOver wording for a grid cell.
 @MainActor
 enum GridAccessibility {
-    /// "Move left/right/up/down" actions in Edit layout, with the nudge each one sends.
+    /// "Move left/right/up/down" actions on every cell, with the nudge each one sends.
     static let moveActions: [GridMoveAction] = [
         GridMoveAction(name: "Move left", dx: -1, dy: 0), GridMoveAction(name: "Move right", dx: 1, dy: 0),
         GridMoveAction(name: "Move up", dx: 0, dy: -1), GridMoveAction(name: "Move down", dx: 0, dy: 1),

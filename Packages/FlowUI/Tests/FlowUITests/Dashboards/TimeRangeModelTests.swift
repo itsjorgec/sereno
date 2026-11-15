@@ -97,7 +97,6 @@ struct TimeRangeModelTests {
         await model.activate(slug: "climate")
         try await UITest.waitUntil("first runs") { await recorder.count == 2 }
         let document = try #require(model.document)
-        #expect(!document.isEditingLayout)
 
         model.setTimeRange(.preset(.lastHour))
         #expect(model.timeRange == .preset(.lastHour))

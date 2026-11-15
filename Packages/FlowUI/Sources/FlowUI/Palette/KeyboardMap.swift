@@ -54,7 +54,6 @@ public enum KeyboardMap {
             entry(.dashboardsSection, "Show Dashboards"),
             entry(.addDashboard, "Add dashboard"),
             entry(.addPanel, "Add panel to the dashboard"),
-            entry(.toggleEditLayout, "Edit dashboard layout"),
             entry(.refreshDashboard, "Refresh dashboard panels"),
             plain("↑↓←→ / ⇧↑↓←→", "Move / resize selected panel one cell"),
             Entry(keys: "? / ⌘?", action: "Show this keyboard map", command: .keyboardShortcuts),

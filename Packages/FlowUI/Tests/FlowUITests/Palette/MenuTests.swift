@@ -15,11 +15,15 @@ struct MenuModelTests {
         (.zoomIn, "⌘+"), (.zoomOut, "⌘−"), (.fit, "⌘0"), (.actualSize, "⌘⇧0"), (.autoLayout, "⇧⌥L"),
         (.importFlow, "⌘⇧I"), (.exportFlow, "⌘⇧E"), (.settings, "⌘,"),
         (.back, "⌘["), (.forward, "⌘]"),
-        (.dashboardsSection, "⌘5"), (.addDashboard, "⌘⇧N"), (.addPanel, "⌘⌥N"), (.toggleEditLayout, "⌘⌥E"), (
-            .refreshDashboard,
-            "⌘⌥R"
-        ),
+        (.dashboardsSection, "⌘5"), (.addDashboard, "⌘⇧N"), (.addPanel, "⌘⌥N"), (.refreshDashboard, "⌘⌥R"),
     ]
+
+    @Test("No menu item, shortcut or keyboard-map row for Edit Layout (D-125)")
+    func noEditLayout() {
+        #expect(!MenuModel.commands.contains { $0.title == "Edit Layout" })
+        #expect(!MenuCommand.allCases.contains { $0.shortcut?.display == "⌘⌥E" })
+        #expect(!KeyboardMap.entries.contains { $0.keys.contains("⌘⌥E") })
+    }
 
     @Test("every DESIGN §7 menu shortcut is carried by exactly one menu item", arguments: expected.map(\.1))
     func shortcutOnce(display: String) {
@@ -75,7 +79,7 @@ struct MenuModelTests {
     func toggles() {
         let toggles = MenuCommand.allCases.filter(\.isToggle)
         #expect(Set(toggles) == [
-            .toggleGrid, .toggleSnap, .toggleMinimap, .toggleEditLayout, .themeSystem, .themeLight, .themeDark,
+            .toggleGrid, .toggleSnap, .toggleMinimap, .themeSystem, .themeLight, .themeDark,
         ])
     }
 

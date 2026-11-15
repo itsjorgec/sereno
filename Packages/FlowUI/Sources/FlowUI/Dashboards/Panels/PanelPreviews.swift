@@ -104,10 +104,13 @@ private struct PanelCardPreview: View {
         VStack(spacing: DesignTokens.Spacing.sp3) {
             ForEach(Array(cases.enumerated()), id: \.offset) { index, item in
                 PanelCardView(
-                    panel: item.0, runner: runner, isEditingLayout: index == 0, isSelected: index == 0,
+                    panel: item.0, runner: runner, isSelected: index == 0,
                     onEdit: {}, onDuplicate: {}, onDelete: {},
-                    dragGrip: AnyView(Image(systemName: "line.3.horizontal")
-                        .foregroundStyle(DesignTokens.Colors.textTertiary))
+                    // The selected card shows its grip (D-125); the grid hides the others' until hovered.
+                    dragGrip: index == 0
+                        ? AnyView(Image(systemName: "line.3.horizontal")
+                            .foregroundStyle(DesignTokens.Colors.textTertiary))
+                        : nil
                 )
                 .frame(height: 220)
             }
@@ -134,7 +137,7 @@ private struct TableCardPreview: View {
             )
         )])
         PanelCardView(
-            panel: panel, runner: runner, isEditingLayout: false, isSelected: false,
+            panel: panel, runner: runner, isSelected: false,
             onEdit: {}, onDuplicate: {}, onDelete: {}
         )
         .frame(width: size.width, height: size.height)

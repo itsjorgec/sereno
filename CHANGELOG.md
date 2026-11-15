@@ -8,6 +8,15 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-11-15 (dashboards: move and resize panels at any time, D-125)
+
+- There is no "Edit layout" mode any more. Point at a dashboard panel and its drag handle (top left) and resize
+  corner (bottom right) appear; drag the handle to move the panel and the corner to resize it. The selected panel
+  always shows both. A click anywhere else on a panel still just selects it, and a double click opens it.
+- The arrow keys move the selected panel and Shift-arrows resize it whenever the dashboard has the keyboard.
+- The dashboard toolbar is now Refresh, the time range and Add panel; the "Edit layout" button, the View menu's Edit
+  Layout item and ⌘⌥E are gone. The three toolbar controls are now the same height.
+
 ### Added — 2026-11-15 (Flow runs and Flows as built-in tables; the Automation health dashboard)
 
 - Data has two more read-only built-in tables beside Device events: "Flow runs", one row per run (which Flow, its

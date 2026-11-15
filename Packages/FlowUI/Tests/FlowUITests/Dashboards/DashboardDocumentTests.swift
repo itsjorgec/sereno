@@ -214,21 +214,29 @@ struct DashboardDocumentTests {
         #expect(document.undoStack.undoCount == count)
     }
 
-    @Test("Edit layout toggles and leaving it ends coalescing")
-    func editLayout() throws {
+    /// Rewritten from "Edit layout toggles and leaving it ends coalescing" (D-125 removed the mode): layout edits
+    /// need nothing switched on, and the explicit `endCoalescing()` still splits typing into two entries.
+    @Test("No layout mode: a drop, a resize and an arrow step each commit at once; endCoalescing splits typing")
+    func layoutWithoutMode() throws {
         let clock = Clock()
         let document = makeDocument(clock: clock)
         let id = document.addNewPanel()
-        #expect(!document.isEditingLayout)
-        document.toggleEditingLayout()
-        #expect(document.isEditingLayout)
+        document.movePanel(id, to: GridFrame(x: 6, y: 0, width: 6, height: 4))
+        #expect(frame(document, id)?.x == 6)
+        document.resizePanel(id, width: 4, height: 3)
+        #expect(frame(document, id) == GridFrame(x: 6, y: 0, width: 4, height: 3))
+        document.selectedPanelID = id
+        document.nudge(dx: -1, dy: 0)
+        #expect(frame(document, id)?.x == 5)
+        #expect(document.undoStack.undoCount == 4)
+
         var panel = try #require(document.dashboard.panel(id))
         panel.title = "A"
         document.updatePanel(panel, token: .panel(id, "title"))
-        document.toggleEditingLayout()
+        document.endCoalescing()
         panel.title = "AB"
         document.updatePanel(panel, token: .panel(id, "title"))
-        #expect(document.undoStack.undoCount == 3)
+        #expect(document.undoStack.undoCount == 6)
     }
 
     @Test("autosave fires once, after the delay, for a burst of edits")

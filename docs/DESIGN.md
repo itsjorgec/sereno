@@ -170,7 +170,9 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
   22 pt inside dense panels. Never the platform's default push-button chrome.
 - **Segmented controls** (Tree/Raw, Succeed/Fail, theme): hairline-bordered group, selected segment `accentSoft`
   with `accent` text. **Tabs** (Input/Output/Error): underline tabs, 2 pt `accent` underline on the selected tab.
-  **Switches:** accent track, white knob. **Popups:** macOS popup button style.
+  **Switches:** accent track, white knob. **Popups:** macOS popup button style, 24 pt tall in forms, sheets and
+  panes (`Metrics.popupFieldHeight`); a popup in a toolbar beside 28 pt buttons takes their height
+  (`ControlDensity.regular`; the dashboard time range, D-125).
 - **Copy JSON:** every view that shows JSON has a "Copy JSON" text button in its header — event-pane tabs,
   sample event, test result, declared output shape, data-grid rows (on hover), diagnostics. It copies the
   pretty-printed value and toasts "Copied JSON". Per-key and per-value click-to-copy remain in tree views.
@@ -305,17 +307,18 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). Addit
 | ⌘↑ / ⌘↓ | Jump upstream / downstream | | ⌘, | Settings |
 | ⌘V (Flows, no Flow open) | Import a `sereno.flow` document from the clipboard through the import sheet (D-122) | | | |
 
-Dashboards (§14; D-63, D-64, D-72, D-73, D-120):
+Dashboards (§14; D-63, D-64, D-72, D-73, D-120, D-125):
 
 | Keys | Action | | Keys | Action |
 |---|---|---|---|---|
 | ⌘5 | Dashboards section | | ↑↓←→ / ⇧↑↓←→ | Move / resize the selected panel by one cell |
 | ⌘⇧N | Add dashboard (in the section) | | ↩ | Open the selected panel's editor |
 | ⌘⌥N | Add panel | | ⌫ | Delete the selected panel, after a confirm sheet |
-| ⌘⌥E | Edit layout (toggle) | | ⎋ | Clear the panel selection |
-| ⌘⌥R | Refresh dashboard | | ⌘D | Duplicate the selected panel (D-120) |
+| ⌘⌥R | Refresh dashboard | | ⎋ | Clear the panel selection |
+| | | | ⌘D | Duplicate the selected panel (D-120) |
 
-The arrow keys move and resize only while Edit layout is on. ⌘Z / ⇧⌘Z undo and redo layout changes.
+There is no layout mode (D-125): the arrow keys move and resize the selected panel whenever the grid has the
+keyboard. ⌘Z / ⇧⌘Z undo and redo layout changes.
 
 Navigation (D-101), in every section:
 
@@ -982,7 +985,7 @@ The full, dated decision log with owners is `docs/DECISIONS.md`; this table list
 | §11.9 "Click → detail with current characteristic values, a manual control panel …" | the detail is a full page in place of the table ("Devices › name", "N of M", previous / next), not a pane; the table keeps its state | D-85; the owner chose a page over a docked pane 2026-11-05 |
 | §11.2 subtitle example "Living Room Motion · changed" | a device node reads "Dining Lights · Brightness → 40%": device, capability, formatted value; truncation is by measured width, in the middle of the device name only (minimum 3 characters), the full line is the tooltip, "Choose a device" / "Missing device" are in `warning` | D-93 |
 
-## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73, D-119, D-120, D-124)
+## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73, D-119, D-120, D-124, D-125)
 
 A dashboard is a grid of panels; each panel is one read-only SQL query drawn as a stat, table, bar or line chart.
 Wave 1 ships multiple dashboards (D-72, task 8.16 brought forward), starting with "Home" (`Dashboard.homeSlug`),
@@ -1012,9 +1015,9 @@ until the user edits it. A malformed or taken slug shows inline under the field,
 `slugTaken` error. Create saves an empty dashboard and opens it.
 
 **Open dashboard**: the breadcrumb `Dashboards › <name>`, whose first crumb is a button back to the list, the
-toolbar, and the grid. Toolbar, left to right (order 2026-11-13): Refresh (⌘⌥R, `arrow.clockwise`), "Edit layout"
-(a toggle, ⌘⌥E, filled while on), the time range picker (§14.10, D-119), then the primary "Add panel" (⌘⌥N, D-73) at the trailing
-end. Tooltips read their shortcut from
+toolbar, and the grid. Toolbar, left to right (order 2026-11-13, D-125): Refresh (⌘⌥R, `arrow.clockwise`), the time
+range picker (§14.10, D-119), then the primary "Add panel" (⌘⌥N, D-73) at the trailing end; there is no "Edit
+layout" button (§14.3). Tooltips read their shortcut from
 `MenuCommand` so they cannot drift. Opening another dashboard saves the current one, stops its panels and drops
 its undo history; undo is per open dashboard.
 
@@ -1025,7 +1028,7 @@ adds the three ADR 0032 §4 panels (stat, bar, line) as one undo entry; they fol
 the app and is seeded once per database beside Home, the first time the list loads, as an ordinary dashboard (slug
 `automation_health`, time range Last 7 days). The setting `dashboards.seeded.automation_health` records the seed, so
 a deleted or renamed one is never recreated and an existing dashboard with the slug is left alone. Once seeded it
-is the user's: rename, duplicate, delete, edit layout and panels as any other; no pill, no special row. Its panels,
+is the user's: rename, duplicate, delete, move, resize and edit panels as any other; no pill, no special row. Its panels,
 over the run views: "Failure rate" (stat, `%`, one decimal: failed among finished runs; 4×4, top left) and "Flows
 silent for a day" (table: enabled schedule Flows with no run in the last 24 h; relative to now, so its card shows
 "No time range"; 8×4, top right); "Runs per day by Flow" (bar, `series_by` `flow`) and "Run duration by Flow" (line,
@@ -1043,10 +1046,14 @@ user's own data stays an empty-state shortcut (D-63).
 - Panels float up: after any change `GridLayout.floatUp` closes gaps, so the layout is always packed.
 - Dropping or resizing onto another panel pushes it down; the result is previewed live while dragging.
 
-### 14.3 Edit layout
+### 14.3 Moving and resizing (D-125)
 
-Edit layout off: panels are static; clicking a panel selects it (2 px `accent` ring), double-click or ↩ opens the
-editor. Edit layout on:
+There is no layout mode. Clicking anywhere on a panel selects it (2 px `accent` ring); double-click or ↩ opens the
+editor. Every panel has two handles, always live: they show while the pointer is over the card and always on the
+selected panel, and are otherwise transparent and not hit-testable, so a hidden handle never takes a click
+(`GridHandleVisibility`, `GridHoverState`; the reveal fades over `t.fast`). The grip keeps its place in the header
+while hidden, so the title does not shift on hover. Nothing else on the card starts a drag: chart hover and the
+table panel's scroll behave as before.
 
 - The header grip (`GridDragGrip`) drags the panel. A ghost outline shows the target cell, and the other panels
   float to their previewed positions (`GridDragController`). Dropping commits one undo entry.
@@ -1059,14 +1066,15 @@ editor. Edit layout on:
 ### 14.4 Keyboard
 
 See the dashboard table in §7. Arrows move the selected panel by one cell and ⇧-arrows resize it by one cell
-(`GridLayout.move`, `GridLayout.resize`), only while Edit layout is on. ↩ opens the editor. ⌫ asks "Delete panel
+(`GridLayout.move`, `GridLayout.resize`) at any time (D-125). ↩ opens the editor. ⌫ asks "Delete panel
 “Title”?" in a confirm sheet before deleting. ⎋ clears the selection. ⌘D (Edit › Duplicate, the same menu item as on the
-canvas) duplicates the selected panel in either mode and selects the copy (D-120). ⌘Z / ⇧⌘Z undo and redo.
+canvas) duplicates the selected panel and selects the copy (D-120). ⌘Z / ⇧⌘Z undo and redo.
 
 ### 14.5 Panel card and states (D-65)
 
 Card: `surfaceRaised` fill, `r.panel` corners, `border` hairline. Header: title in `fs.md` medium ("Untitled panel" in
-`textSecondary` when blank), the drag grip in Edit layout, and a "…" menu (Edit…, Duplicate, Delete…). The "…" menu is
+`textSecondary` when blank), the drag grip on hover and on the selected panel (§14.3, D-125), and a "…" menu (Edit…,
+Duplicate, Delete…). The "…" menu is
 the app's own (§12 #45, D-123), not the system menu: the header menus' surface, rows and placement,
 `dashboard.panelMenuW` (180 pt) wide, the rows "Edit…" `E`, "Duplicate" `D`, a divider, "Delete…" in `danger` `⌫`, the
 keys in `fs.sm` `textTertiary` at each row's trailing edge; while it is open E, D and ⌫ (or ⌦) trigger their row, ↑ ↓
@@ -1181,7 +1189,7 @@ range shows Last 24h.
 `{"preset": "15m" | "30m" | "1h" | "24h" | "7d" | "30d" | "60d" | "90d"}` or `{"from": "<StoreTimestamp>", "to":
 "<StoreTimestamp>"}`. `DashboardTimeRange` (FlowFormat) is the one reading of it; `DashboardValidator` rejects any
 other shape (`invalidTimeRange`); the app reads an unreadable one as the default. Picking saves at once: it is state,
-not a layout edit, so it needs no Edit layout and adds no undo entry (undo never restores an older range).
+not a layout edit, so it adds no undo entry (undo never restores an older range).
 
 **Binding.** Each run binds `:from` and `:to` as `StoreTimestamp` text and `:bucket_seconds` as an integer, each only
 when the prepared statement names it (`sqlite3_bind_parameter_index`); any other parameter, `?` included, fails the

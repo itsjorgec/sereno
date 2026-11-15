@@ -1,6 +1,7 @@
 // PanelCardView — one dashboard panel (D-65): `surfaceRaised` card with a `border` hairline, a header with the
-// title, the grid's drag grip in edit mode and the panel menu; the visualization or its state in the body; the
-// "Updated … ago · N rows" footer with a `warning` chip when the result was truncated and the `textTertiary` "No
+// title, the grid's drag grip (shown on hover and on the selected panel, D-125) and the panel menu; the
+// visualization or its state in the body; the "Updated … ago · N rows" footer with a `warning` chip when the result was
+// truncated and the `textTertiary` "No
 // time range" marker when the query names neither `:from` nor `:to` (D-119). The grid (task 8.6) mounts
 // one per cell and owns layout, selection and the actions behind the menu. The menu is the app's own, with one-letter
 // keys while it is open (D-123, `PanelMenu.swift`); it draws in the nearest `.appMenuHost()` above the grid.
@@ -12,18 +13,17 @@ import SwiftUI
 public struct PanelCardView: View {
     private let panel: Panel
     private let runner: PanelRunner
-    private let isEditingLayout: Bool
     private let isSelected: Bool
     private let onEdit: () -> Void
     private let onDuplicate: () -> Void
     private let onDelete: () -> Void
     private let dragGrip: AnyView?
 
-    /// `dragGrip` is shown in the header only while `isEditingLayout`; `nil` hides it.
+    /// `dragGrip` sits at the header's leading edge and shows itself on hover and selection (D-125); `nil` (a card
+    /// outside the grid) has none.
     public init(
         panel: Panel,
         runner: PanelRunner,
-        isEditingLayout: Bool,
         isSelected: Bool,
         onEdit: @escaping () -> Void,
         onDuplicate: @escaping () -> Void,
@@ -32,7 +32,6 @@ public struct PanelCardView: View {
     ) {
         self.panel = panel
         self.runner = runner
-        self.isEditingLayout = isEditingLayout
         self.isSelected = isSelected
         self.onEdit = onEdit
         self.onDuplicate = onDuplicate
@@ -78,7 +77,7 @@ public struct PanelCardView: View {
 
     private var header: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
-            if isEditingLayout, let dragGrip {
+            if let dragGrip {
                 dragGrip
             }
             Text(PanelText.title(panel.title))
