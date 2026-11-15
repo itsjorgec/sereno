@@ -176,8 +176,9 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
 - **Segmented controls** (Tree/Raw, Succeed/Fail, theme): hairline-bordered group, selected segment `accentSoft`
   with `accent` text. **Tabs** (Input/Output/Error): underline tabs, 2 pt `accent` underline on the selected tab.
   **Switches:** accent track, white knob. **Popups:** macOS popup button style, 24 pt tall in forms, sheets and
-  panes (`Metrics.popupFieldHeight`); a popup in a toolbar beside 28 pt buttons takes their height
-  (`ControlDensity.regular`; the dashboard time range, D-125).
+  panes (`Metrics.popupFieldHeight`); a popup in a toolbar, header or footer row takes the row's control
+  height (`ControlDensity.regular` beside 28 pt buttons: the dashboard time range, D-125, and the Data footer's rows
+  per page). The Runs drawer's filter popups sit beside 22 pt chips, so they keep 24 pt.
 - **Copy JSON:** every view that shows JSON has a "Copy JSON" text button in its header — event-pane tabs,
   sample event, test result, declared output shape, data-grid rows (on hover), diagnostics. It copies the
   pretty-printed value. Per-key and per-value click-to-copy remain in tree views.
