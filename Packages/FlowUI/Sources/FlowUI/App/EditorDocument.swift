@@ -77,6 +77,15 @@ public protocol EditorCommandHandling: AnyObject {
     func testAction(_ flowID: FlowID, slug: Slug)
     func openDevice(_ flowID: FlowID, slug: Slug)
     func focusInspector()
+    /// The other Flows in the library (a Flow's slug follows its name only while no other Flow references it and
+    /// stays unique among them, D-128). Defaults to none.
+    func otherFlows(than flowID: FlowID) -> [Flow]
+}
+
+public extension EditorCommandHandling {
+    func otherFlows(than _: FlowID) -> [Flow] {
+        []
+    }
 }
 
 /// The open Flow and everything that edits it (ADR 0027 §2).
@@ -202,9 +211,21 @@ public final class EditorDocument {
         undoStack.breakCoalescing()
     }
 
-    /// The Flow's display name (toolbar inline edit); coalesces while typing.
+    /// The Flow's display name (toolbar inline edit, Flow settings); coalesces while typing. The slug follows the
+    /// name in the same undo entry while it is still auto-derived and nothing references it (D-128).
     public func setFlowName(_ name: String) {
-        update(.flowName) { $0.name = name }
+        let others = otherFlows
+        update(.flowName) { $0 = FlowListing.renamed($0, to: name, among: others) }
+    }
+
+    /// The other Flows in the library, as the app model knows them (empty without one).
+    var otherFlows: [Flow] {
+        commands?.otherFlows(than: flow.id) ?? []
+    }
+
+    /// "Slug kept: referenced by <Flow>" for the Flow settings page; `nil` when the slug matches the name.
+    public var slugNote: String? {
+        FlowListing.slugNote(for: flow, among: otherFlows)
     }
 
     /// Replaces the Flow's tags.
@@ -259,6 +280,7 @@ public final class EditorDocument {
     /// no autosave; the graph is left as edited.
     public func adoptSaved(_ saved: Flow) {
         guard saved.id == flow.id else { return }
+        flow.slug = saved.slug
         flow.enabled = saved.enabled
         flow.version = saved.version
         flow.createdAt = saved.createdAt

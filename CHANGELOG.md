@@ -29,6 +29,16 @@ once it has a first release.
   your zoom and keeps the middle of the view in the middle. Fit to screen (⌘0) makes the canvas follow the window
   again.
 
+### Changed — 2026-11-15 (a Flow's slug follows its name, D-128; copy buttons confirm in place, D-129)
+
+- Renaming a Flow now renames its slug too, as long as the slug was the one its old name produced and no Send to Flow
+  action points at it and it has no webhook secret named after it. A Flow created as "Untitled Flow" and renamed
+  "ISP Power Cycle" is now `isp_power_cycle`. When the slug is kept, Flow settings says why under it ("Slug kept:
+  referenced by <Flow>"). Runs and history are not affected. On the next launch, Flows still carrying
+  `untitled_flow` under another name get their proper slug once.
+- "Copy JSON", "Copy run JSON", "Copy accessory details" and the device ID copy button show a green check and
+  "Copied" for two seconds instead of a toast. Menu items still toast.
+
 ### Changed — 2026-11-15 (dashboards: move and resize panels at any time, D-125)
 
 - There is no "Edit layout" mode any more. Point at a dashboard panel and its drag handle (top left) and resize

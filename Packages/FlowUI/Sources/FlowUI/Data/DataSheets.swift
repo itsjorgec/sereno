@@ -510,8 +510,7 @@ struct DataRowDetailSheet: View {
             }
             JSONViewer(
                 value: model.rowObject(id: rowID) ?? .null,
-                emptyText: "This row is no longer on the page.",
-                onCopyJSON: { toasts?.show(CopyJSON.toastMessage) }
+                emptyText: "This row is no longer on the page."
             )
             .frame(minHeight: DesignTokens.Metrics.sheetWidth * 0.6, maxHeight: DesignTokens.Metrics.sheetWidth * 1.2)
         }

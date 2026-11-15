@@ -6,7 +6,6 @@ import SwiftUI
 public struct JSONEditor: View {
     @Binding var value: JSONValue
     let valueEditor: @MainActor (Binding<String>) -> AnyView
-    let onCopyJSON: (() -> Void)?
     let copyHandler: (@MainActor (String) -> Void)?
 
     @State private var model: JSONEditorModel
@@ -18,13 +17,11 @@ public struct JSONEditor: View {
     public init(
         value: Binding<JSONValue>,
         valueEditor: @escaping @MainActor (Binding<String>) -> AnyView = JSONEditor.defaultValueEditor,
-        copyHandler: (@MainActor (String) -> Void)? = nil,
-        onCopyJSON: (() -> Void)? = nil
+        copyHandler: (@MainActor (String) -> Void)? = nil
     ) {
         _value = value
         self.valueEditor = valueEditor
         self.copyHandler = copyHandler
-        self.onCopyJSON = onCopyJSON
         _model = State(initialValue: JSONEditorModel(value.wrappedValue))
     }
 
@@ -64,14 +61,13 @@ public struct JSONEditor: View {
         HStack(spacing: DesignTokens.Spacing.sp1) {
             Spacer(minLength: 0)
             JSONTextButton(title: isRaw ? "Structured" : "Raw JSON") { toggleRaw() }
-            JSONTextButton(title: "Copy JSON") {
+            CopyButton("Copy JSON") {
                 let text = model.prettyJSON
                 if let copyHandler {
                     copyHandler(text)
                 } else {
                     JSONClipboard.copy(text)
                 }
-                onCopyJSON?()
             }
         }
     }

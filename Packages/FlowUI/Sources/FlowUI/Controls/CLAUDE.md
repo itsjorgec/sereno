@@ -18,7 +18,7 @@ fields, sheets): see `Packages/FlowUI/CLAUDE.md`. Pure parts are UIKit-free and 
 
 | Path | What |
 |---|---|
-| top level | `FieldKind`, `Buttons`, `Chips`, `PopupButton`, `SegmentedControl`, `Toast`, `SectionListHeader` (D-78), `TopLeadingScrollView`, `DeviceConditionWording` ("Fires when", also the canvas wording) |
+| top level | `FieldKind`, `Buttons` (with `CopyButton` and `CopyConfirmation`: the label turns into a `success` check and "Copied" for `DesignTokens.Motion.copyConfirmation`, never a toast, D-129; menu rows keep `ToastCenter`), `Chips`, `PopupButton`, `SegmentedControl`, `Toast`, `SectionListHeader` (D-78), `TopLeadingScrollView`, `DeviceConditionWording` ("Fires when", also the canvas wording) |
 | `Fields/` device configuration | `DeviceFieldDisplay`, `DevicePickerPopover` + `DevicePickerModel`, `DevicePickerRows`, `DevicePickerHighlight`, `DevicePickerReadingFit`, `DevicePickerKeys` (pure key rules: Space, the "Other accessories" stop, ← / →), `HomeAnswer` (the Home-loaded rule shared with the canvas) |
 | `Fields/` capabilities | `CapabilityListing` + `CapabilityPickerPopover`, `CapabilityNowLine`, `CapabilityValueField` + `SetToControls` ("Set to"), `CapabilityValueModel+Range`, `SliderScale`, `DeviceConditionField`, `CapabilityChoice` |
 | `Fields/` text | `EscapeAwareTextField`, `RoundedTextField`, `FieldTextInput`; `BasicFields.swift`, `PickerFields.swift` (the plain field controls) |

@@ -1,7 +1,12 @@
 // Buttons — primary, secondary, text and icon buttons (DESIGN §2.5, D-29). Never the platform's push-button
 // chrome: each is a `ButtonStyle` over a plain button.
 
+import FlowEngine
+import Observation
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// Height class of a shared control: 28 pt in toolbars and footers, 22 pt inside dense panels (DESIGN §2.5).
 public enum ControlDensity: Sendable, Hashable {
@@ -121,6 +126,29 @@ public struct TextButtonStyle: ButtonStyle {
             configuration: configuration, density: density, foreground: DesignTokens.Colors.accent,
             background: Color.clear, hoverFill: DesignTokens.Colors.surfaceHover, border: nil
         )
+    }
+}
+
+/// Pretty-printing and pasteboard access for the copy controls.
+public enum CopyJSON {
+    public static let toastMessage = "Copied JSON"
+
+    /// Pretty-printed JSON with sorted keys and unescaped slashes.
+    public static func prettyString(_ value: JSONValue) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(value), let text = String(data: data, encoding: .utf8) else {
+            return value.description
+        }
+        return text
+    }
+
+    /// Puts `text` on the general pasteboard. A no-op where UIKit is unavailable (plain-macOS `swift test`).
+    @MainActor
+    public static func copyToPasteboard(_ text: String) {
+        #if canImport(UIKit)
+            UIPasteboard.general.string = text
+        #endif
     }
 }
 
@@ -265,6 +293,120 @@ public struct TextButton: View {
         Button(action: action) { ButtonLabel(title: title, systemImage: systemImage) }
             .buttonStyle(TextButtonStyle(density: density))
             .accessibilityLabel(title)
+    }
+}
+
+/// The state behind a ``CopyButton``: `isCopied` is true for `DesignTokens.Motion.copyConfirmationDuration` after
+/// each ``confirm()``, and a second click inside that window restarts the timer (D-129). The clock is injectable
+/// so tests do not wait in real time.
+@MainActor @Observable
+public final class CopyConfirmation {
+    /// Whether the button shows its confirmation.
+    public private(set) var isCopied = false
+
+    @ObservationIgnored private let duration: Duration
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var resetTask: Task<Void, Never>?
+
+    public init(
+        duration: Duration = DesignTokens.Motion.copyConfirmationDuration,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.duration = duration
+        self.sleep = sleep
+    }
+
+    /// Shows the confirmation and schedules its end.
+    public func confirm() {
+        resetTask?.cancel()
+        generation += 1
+        let current = generation
+        isCopied = true
+        let duration = duration
+        let sleep = sleep
+        resetTask = Task { [weak self] in
+            do { try await sleep(duration) } catch { return }
+            self?.expire(generation: current)
+        }
+    }
+
+    /// Suspends until the pending timer finishes (tests).
+    public func waitUntilReset() async {
+        await resetTask?.value
+    }
+
+    private func expire(generation expected: Int) {
+        guard generation == expected else { return }
+        isCopied = false
+    }
+}
+
+/// A copy control that confirms itself (D-129): after the click the label becomes a `success` check and "Copied"
+/// for two seconds (`DesignTokens.Motion.copyConfirmation`), then returns. Both labels share one frame, so the
+/// width never jumps. It never posts a toast. Look: ``TextButtonStyle`` for the titled form, ``IconButtonStyle``
+/// for the icon form.
+public struct CopyButton: View {
+    private let title: String
+    private let systemImage: String?
+    private let density: ControlDensity
+    private let copy: () -> Void
+    @State private var confirmation: CopyConfirmation
+
+    /// A text button titled `title` ("Copy JSON"); `copy` writes the pasteboard.
+    public init(
+        _ title: String, density: ControlDensity = .dense, confirmation: CopyConfirmation? = nil,
+        copy: @escaping () -> Void
+    ) {
+        self.title = title
+        systemImage = nil
+        self.density = density
+        self.copy = copy
+        _confirmation = State(initialValue: confirmation ?? CopyConfirmation())
+    }
+
+    /// An icon button (`systemImage`, usually `doc.on.doc`) described by `label` for accessibility.
+    public init(
+        systemImage: String, label: String, density: ControlDensity = .regular,
+        confirmation: CopyConfirmation? = nil, copy: @escaping () -> Void
+    ) {
+        title = label
+        self.systemImage = systemImage
+        self.density = density
+        self.copy = copy
+        _confirmation = State(initialValue: confirmation ?? CopyConfirmation())
+    }
+
+    public var body: some View {
+        let action = {
+            copy()
+            confirmation.confirm()
+        }
+        Group {
+            if let systemImage {
+                Button(action: action) {
+                    Image(systemName: confirmation.isCopied ? "checkmark" : systemImage)
+                        .foregroundStyle(confirmation.isCopied ? DesignTokens.Colors.success : DesignTokens.Colors
+                            .textSecondary)
+                }
+                .buttonStyle(IconButtonStyle(density: density))
+                .help(title)
+            } else {
+                Button(action: action) {
+                    ZStack {
+                        Text(title).lineLimit(1).opacity(confirmation.isCopied ? 0 : 1)
+                        HStack(spacing: DesignTokens.Spacing.sp1) {
+                            Image(systemName: "checkmark").foregroundStyle(DesignTokens.Colors.success)
+                            Text("Copied").lineLimit(1)
+                        }
+                        .opacity(confirmation.isCopied ? 1 : 0)
+                    }
+                }
+                .buttonStyle(TextButtonStyle(density: density))
+            }
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(confirmation.isCopied ? "Copied" : "")
     }
 }
 

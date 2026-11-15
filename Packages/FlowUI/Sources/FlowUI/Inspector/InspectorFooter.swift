@@ -120,7 +120,6 @@ struct InspectorFooter: View {
 
     private func copy(_ text: String) {
         CopyJSON.copyToPasteboard(text)
-        model?.message = CopyJSON.toastMessage
     }
 }
 
@@ -128,6 +127,7 @@ struct InspectorFooter: View {
 /// close, then the output or error as a JSON tree; fills the space the resizable footer gives it (D-50).
 struct TestResultSection: View {
     let result: ActionTestResult
+    /// Writes the pasteboard for the viewer's copies; its "Copy JSON" button confirms itself (D-129).
     let copyText: @MainActor (String) -> Void
     let onClose: () -> Void
     var body: some View {
@@ -144,7 +144,6 @@ struct TestResultSection: View {
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                CopyJSONButton(value: presentation.payload, copy: copyText)
                 IconButton(systemImage: "xmark", label: "Close the test result", density: .dense, action: onClose)
             }
             .padding(.horizontal, DesignTokens.Spacing.sp2)

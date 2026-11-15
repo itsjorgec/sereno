@@ -370,6 +370,10 @@ public extension DesignTokens {
         /// The shortest gap between two writes of one continuous control while it is dragged (D-96): at most ten
         /// writes a second per device and capability, latest value wins.
         public static let continuousWriteInterval: Duration = .milliseconds(100)
+        /// How long a copy button shows its green check and "Copied" before the label returns (D-129).
+        public static let copyConfirmation: TimeInterval = 2
+        /// ``copyConfirmation`` as a `Duration` (D-129).
+        public static let copyConfirmationDuration: Duration = .seconds(2)
 
         /// Cubic-bezier control points for a `.timingCurve` animation (DESIGN.md §2.3).
         public struct EasingCurve: Sendable, Equatable {

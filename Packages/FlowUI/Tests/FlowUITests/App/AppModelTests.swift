@@ -115,7 +115,8 @@ struct AppModelTests {
 
         await model.renameFlow(created.id, to: "  Morning  ")
         #expect(try await runtime.flowRepository?.flow(id: created.id)?.name == "Morning")
-        #expect(model.flow(created.id)?.slug == "untitled_flow")
+        #expect(model.flow(created.id)?.slug == "morning")
+        #expect(try await runtime.flowRepository?.flow(id: created.id)?.slug == "morning")
 
         await model.deleteFlow(copy.id)
         #expect(model.flows.count == 2)

@@ -452,7 +452,7 @@ struct DataGridCell: View {
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            CopyJSONButton(value: value)
+            CopyButton("Copy JSON") { CopyJSON.copyToPasteboard(CopyJSON.prettyString(value)) }
                 .opacity(showsCopy || isExpanded ? 1 : 0)
         }
     }

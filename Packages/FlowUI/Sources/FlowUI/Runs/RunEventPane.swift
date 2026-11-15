@@ -73,7 +73,6 @@ struct RunEventPane: View {
             JSONViewer(
                 value: value,
                 rootSlug: tab == .input ? step.inputSlug : step.slug.rawValue,
-                onCopyJSON: { runs.app.message = CopyJSON.toastMessage },
                 onToast: { runs.app.message = $0 }
             )
             .id("\(step.id)-\(tab.rawValue)")

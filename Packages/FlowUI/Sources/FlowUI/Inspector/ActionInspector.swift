@@ -240,10 +240,7 @@ struct ActionInspector: View {
             configIssues: ActionConfigs.issues(for: action),
             controllers: controllers,
             onNewCredential: { model?.selectedSection = .credentials },
-            copyText: { text in
-                CopyJSON.copyToPasteboard(text)
-                model?.message = CopyJSON.toastMessage
-            },
+            copyText: { CopyJSON.copyToPasteboard($0) },
             deviceFeed: data.feed,
             nowFeed: data.nowFeed,
             lastKnownDeviceNames: data.knownNames,
@@ -279,7 +276,6 @@ struct ActionInspector: View {
                 model?.message = insertSampleReference(reference) { CopyJSON.copyToPasteboard($0) }
             },
             copyHandler: { CopyJSON.copyToPasteboard($0) },
-            onCopyJSON: { model?.message = CopyJSON.toastMessage },
             onToast: { model?.message = $0 }
         )
     }
