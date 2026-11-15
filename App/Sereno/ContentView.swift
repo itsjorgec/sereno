@@ -34,7 +34,11 @@ struct ContentView: View {
                 .onAppear { applyMinimumWindowSize() }
         } else if let host = RuntimeHost.shared {
             AppShellView(runtime: host.runtime, observer: host.observer, services: SerenoHostServices.shared)
-                .onAppear { applyMinimumWindowSize() }
+                .onAppear {
+                    applyMinimumWindowSize()
+                    // D-126: the window comes back at the size, position and full screen it had at the last quit.
+                    SerenoHostServices.shared?.restoreWindowFrame()
+                }
         } else {
             diagnosticsBody
         }

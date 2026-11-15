@@ -46,6 +46,13 @@ public struct CanvasViewport: Sendable, Hashable {
         return CanvasViewport(scale: target, offset: offset)
     }
 
+    /// The same zoom after the view went from `oldSize` to `newSize`, with the canvas point that was at the old
+    /// view's centre at the new view's centre (D-126). An old size without area has no centre: unchanged.
+    public func recentred(from oldSize: CGSize, to newSize: CGSize) -> CanvasViewport {
+        guard oldSize.width > 0, oldSize.height > 0 else { return self }
+        return panned(by: CGPoint(x: (newSize.width - oldSize.width) / 2, y: (newSize.height - oldSize.height) / 2))
+    }
+
     /// Fit `bounds` inside `viewSize` with 24 pt padding, never above 100% (DESIGN §5, D-03).
     public static func fitting(_ bounds: CGRect, in viewSize: CGSize) -> CanvasViewport {
         guard bounds.width > 0, bounds.height > 0, viewSize.width > 0, viewSize.height > 0 else {

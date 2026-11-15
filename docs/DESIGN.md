@@ -88,6 +88,10 @@ set; other sections hide it without changing what is remembered, and there its t
 disabled. The toolbar's "Flows ▾" chooser shows only while the sidebar is collapsed (D-77); with the sidebar showing,
 the toolbar starts with the sidebar toggle and then the title.
 
+Window (D-126): the main window is at least 900 × 600 pt and reopens at the size and position it had when the app
+last quit, in full screen if it was in full screen; the first launch uses the system's default size, and a second
+window opens at the default size.
+
 Back and Forward (D-101) sit right after the sidebar toggle in every section: two icon buttons (`chevron.backward`,
 `chevron.forward`, 28 pt square, `navArrowSpacing` apart), each off when there is nothing in that direction. The
 tooltip names the destination and the key ("Back to Den Lights (⌘[)"), the spoken label the destination ("Back to
@@ -239,6 +243,12 @@ Validated in `mockups/01-canvas.html`.
 - **Pan:** plain wheel/trackpad scroll, space+drag, middle-drag. **Zoom:** ⌘+wheel and pinch, ⌘+/⌘− in 1.2× steps,
   ⌘0 fit (24 pt padding, animated 240 ms, capped at 100% so small Flows don't balloon), ⌘⇧0 = 100%. Zoom is always
   around the cursor; range 10%–300%. The toolbar shows the zoom percentage; clicking it opens Fit / 100% / 50% / 200%.
+- **Fit follows the window (D-126):** opening a Flow fits it, and that fit is provisional: until the user zooms or
+  pans (scroll, ⌘+wheel, pinch, space- or middle-drag, ⌘+ / ⌘−, ⌘⇧0, the toolbar's 100% / 50% / 200%, a minimap
+  jump, centring on a node), any change in the canvas's size (window resize, full screen, a pane shown, hidden or
+  dragged) fits again with the same rule and cap, at once, not animated. ⌘0 and Fit make the fit provisional again
+  and re-fit what they fitted (the selection of more than one node, else the Flow). Once the view was moved, a resize
+  keeps the zoom and keeps the canvas point at the centre of the canvas at its centre.
 - **Select:** click; ⇧click add/remove; drag-marquee on empty canvas (1 pt accent stroke, `accentSoft` fill); ⌘A.
   Multi-select shows "N actions selected" in the inspector with bulk Enable / Disable / Delete.
 - **Move:** drag; ↑↓←→ nudge 1 pt, ⇧ = 10 pt; snap-to-grid 8 pt, on by default, toggled from the canvas menu,

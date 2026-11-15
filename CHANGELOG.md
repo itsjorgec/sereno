@@ -13,6 +13,15 @@ once it has a first release.
 - The hour and minute fields in the date picker's calendar are sized from their font, so the digits no longer show as
   "…" or cut off ("2:").
 
+### Changed — 2026-11-15 (the window remembers its size; the Flow fits a resized window, D-126)
+
+- Sereno reopens its window at the size and place it had when you quit, and in full screen if it was in full
+  screen. The first launch still opens at the default size.
+- When you open a Flow it is fitted to the window, and it now stays fitted when you make the window bigger or
+  smaller, go full screen, or show or hide a side pane. Once you zoom or scroll the canvas yourself, resizing keeps
+  your zoom and keeps the middle of the view in the middle. Fit to screen (⌘0) makes the canvas follow the window
+  again.
+
 ### Changed — 2026-11-15 (dashboards: move and resize panels at any time, D-125)
 
 - There is no "Edit layout" mode any more. Point at a dashboard panel and its drag handle (top left) and resize

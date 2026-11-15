@@ -69,6 +69,9 @@
             let area = containerView.canvasArea
             let translation = gesture.translation(in: area)
             gesture.setTranslation(.zero, in: area)
+            if translation != .zero {
+                userMovedViewport()
+            }
             if gesture.modifierFlags.contains(.command) {
                 let factor = CanvasZoom.wheelZoomFactor(deltaY: translation.y)
                 applyViewport(renderer.viewport.zoomed(by: factor, around: gesture.location(in: area)))
@@ -84,6 +87,9 @@
             // `scale` is reset after each event, so it is the increment since the last one (not cumulative).
             let factor = CanvasZoom.pinchZoomFactor(scale: gesture.scale)
             gesture.scale = 1
+            if factor != 1 {
+                userMovedViewport()
+            }
             applyViewport(renderer.viewport.zoomed(by: factor, around: gesture.location(in: containerView.canvasArea)))
             if gesture.state == .ended || gesture.state == .cancelled {
                 scheduleViewportNotification(immediately: true)
@@ -96,6 +102,7 @@
             switch gesture.state {
             case .began:
                 panStart = renderer.viewport
+                userMovedViewport()
                 fallthrough
             case .changed:
                 if let panStart {
