@@ -1,6 +1,7 @@
 // PanelRunner — runs a dashboard's panel queries, caches their results and keeps them fresh (ADR 0031 §6): a
-// per-panel `refresh_seconds` timer while started, device-log flushes coalesced to one refresh per 10 s window for
-// the panels that read the log (D-119 note 2026-11-14), and manual refreshes. One run per panel at a time; a
+// per-panel `refresh_seconds` timer while started, device-log flushes and finished runs coalesced to one refresh per
+// 10 s window for the panels that read the log or the run views (D-119 note 2026-11-14, ADR 0031 §6 note
+// 2026-11-15), and manual refreshes. One run per panel at a time; a
 // refresh asked for during a run is remembered and runs once after it. Every run binds the dashboard's time range
 // at that moment (D-119), so a preset such as "Last 24 h" moves with each refresh; changing the range re-runs every
 // panel. A statement that groups by `:bucket_seconds` and comes back truncated climbs to coarser buckets inside the
@@ -69,8 +70,12 @@ public final class PanelRunner {
 
     /// Tables whose rows the device log writes: a panel reading any of them refreshes on a flush (ADR 0031 §6).
     public static let deviceLogTables: Set<String> = ["device_state_log", "devices_cache", "builtin_device_events"]
-    /// The first device-log flush starts a window this long; the panels reading the log re-run once when it ends
-    /// and flushes inside it are absorbed (`t.deviceLogRefresh`, D-119 note 2026-11-14).
+    /// Tables a finished run changes: a panel whose last result read any of them refreshes on
+    /// ``DashboardRefreshSignal/flowRuns`` (ADR 0031 §6 note 2026-11-15). A run's start sends no signal.
+    public static let flowRunTables: Set<String> = ["builtin_flow_runs", "builtin_flows", "runs", "flows"]
+    /// The first device-log flush (or finished run) starts a window this long; the panels reading what the signals
+    /// in it changed re-run once when it ends, and signals inside it are absorbed (`t.deviceLogRefresh`, D-119 note
+    /// 2026-11-14).
     public static let signalCoalesceWindow: Duration = DesignTokens.Motion.dashboardDeviceLogRefresh
 
     /// Panels with a query in flight.
@@ -103,6 +108,8 @@ public final class PanelRunner {
     @ObservationIgnored private var rungEpochs: [Panel.ID: Int] = [:]
     @ObservationIgnored private var signalTask: Task<Void, Never>?
     @ObservationIgnored private var pendingSignalRefresh: Task<Void, Never>?
+    /// The tables the signals of the pending window changed (``deviceLogTables``, ``flowRunTables`` or both).
+    @ObservationIgnored private var pendingSignalTables: Set<String> = []
     @ObservationIgnored public private(set) var isStarted = false
     /// The open dashboard's range; ``setTimeRange(_:)`` changes it and re-runs the panels.
     @ObservationIgnored public private(set) var timeRange = DashboardTimeRange.defaultRange
@@ -277,6 +284,7 @@ public final class PanelRunner {
         signalTask = nil
         pendingSignalRefresh?.cancel()
         pendingSignalRefresh = nil
+        pendingSignalTables = []
     }
 
     // MARK: - Refresh
@@ -470,18 +478,22 @@ public final class PanelRunner {
         signalsReceived += 1
         switch signal {
         case .deviceLog:
-            scheduleDeviceLogRefresh()
+            scheduleSignalRefresh(of: Self.deviceLogTables)
+        case .flowRuns:
+            scheduleSignalRefresh(of: Self.flowRunTables)
         case .storeWrite:
             // Wave 2 (task 8.18): refresh the panels reading that `user_<table>`.
             break
         }
     }
 
-    /// Refreshes the device-log panels `coalesceWindow` after the first signal of a burst (at the window's end, so
-    /// the run sees every row that landed in it); later signals join the pending refresh rather than pushing it
-    /// back, and the first signal after it opens a new window. User refreshes (toolbar, range, save, open) run at
-    /// once through ``refresh(_:)`` and leave a pending window alone (D-119 note 2026-11-14).
-    private func scheduleDeviceLogRefresh() {
+    /// Refreshes the panels reading `tables` `coalesceWindow` after the first signal of a burst (at the window's end,
+    /// so the run sees every row that landed in it); later signals join the pending refresh (adding their tables)
+    /// rather than pushing it back, and the first signal after it opens a new window. Device-log flushes and finished
+    /// runs share the one window. User refreshes (toolbar, range, save, open) run at once through ``refresh(_:)`` and
+    /// leave a pending window alone (D-119 note 2026-11-14).
+    private func scheduleSignalRefresh(of tables: Set<String>) {
+        pendingSignalTables.formUnion(tables)
         guard pendingSignalRefresh == nil else { return }
         let clock = clock
         let window = coalesceWindow
@@ -493,7 +505,9 @@ public final class PanelRunner {
             }
             guard let self, !Task.isCancelled else { return }
             pendingSignalRefresh = nil
-            for id in order where !tablesRead(for: id).isDisjoint(with: Self.deviceLogTables) {
+            let changed = pendingSignalTables
+            pendingSignalTables = []
+            for id in order where !tablesRead(for: id).isDisjoint(with: changed) {
                 refresh(id)
             }
         }
