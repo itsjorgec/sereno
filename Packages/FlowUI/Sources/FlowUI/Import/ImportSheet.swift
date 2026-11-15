@@ -1,4 +1,5 @@
-// ImportSheet — the PRD §10 mapping sheet (ADR 0029 §1, D-39; DESIGN §10 sheet metrics): Mapping · Credentials ·
+// ImportSheet — the PRD §10 mapping sheet (ADR 0029 §1, D-39; DESIGN §10 sheet metrics): What it does (D-134) ·
+// Mapping · Credentials ·
 // Conflict (Replace / Import as copy) · Issues, Cancel · Import. A dashboard (D-127) gets name, panel count and the
 // tables its SQL reads · Tables (missing user tables) · Conflict · Issues. A backup gets a one-line notice instead.
 
@@ -53,6 +54,10 @@ struct ImportSheet: View {
             header(plan)
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp4) {
+                    let summary = plan.summary
+                    if !summary.isEmpty {
+                        whatItDoes(summary)
+                    }
                     if !plan.deviceRows.isEmpty {
                         mapping(plan)
                     }
@@ -86,6 +91,29 @@ struct ImportSheet: View {
             Text(ImportText.disabledNote)
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
+        }
+    }
+
+    /// D-134: what the Flow does, read from its configs (writes, calls, credentials sent, webhooks, raw ids).
+    private func whatItDoes(_ summary: ImportSummary) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+            SectionHeader(ImportText.summaryTitle)
+            ForEach(summary.lines) { line in
+                HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sp2) {
+                    if line.isWarning {
+                        Image(systemName: "exclamationmark.triangle")
+                            .foregroundStyle(DesignTokens.Colors.warning)
+                            .accessibilityHidden(true)
+                    }
+                    Text(line.text)
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(line.isWarning ? DesignTokens.Colors.warning : DesignTokens.Colors
+                            .textSecondary)
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
     }
 
@@ -276,14 +304,17 @@ struct ImportDeviceRowView: View {
                     .font(DesignTokens.Typography.body)
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
                     .lineLimit(1)
-                Text(row.type)
+                Text(ImportText.deviceType(row))
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .lineLimit(1)
                 Spacer(minLength: 0)
             }
             if !row.capabilities.isEmpty {
                 ChipRow {
-                    ForEach(row.capabilities, id: \.self) { Chip($0) }
+                    ForEach(Array(ImportText.capabilityChips(row.capabilities).enumerated()), id: \.offset) {
+                        Chip($0.element)
+                    }
                 }
             }
             devicePopup

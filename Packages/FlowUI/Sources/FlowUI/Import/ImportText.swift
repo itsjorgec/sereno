@@ -114,6 +114,28 @@ enum ImportText {
 
     /// "light · on_off, brightness" style capability line is drawn as chips; this is the row's secondary text.
     static func deviceTitle(_ row: ImportDeviceRow) -> String {
-        row.hint.isEmpty ? row.ref.rawValue : row.hint
+        FlowFormat.displayFragment(row.hint.isEmpty ? row.ref.rawValue : row.hint)
     }
+
+    /// The device ref's declared type, a fragment at most (the document's text is unbounded).
+    static func deviceType(_ row: ImportDeviceRow) -> String {
+        FlowFormat.displayFragment(row.type)
+    }
+
+    /// The most capability chips one device row draws before a "+N" chip.
+    static let maxCapabilityChips = 8
+
+    /// The row's capability chips: distinct capabilities, each a fragment at most, at most ``maxCapabilityChips``,
+    /// then "+N" for the rest.
+    static func capabilityChips(_ capabilities: [String]) -> [String] {
+        var seen: Set<String> = []
+        let distinct = capabilities.filter { seen.insert($0).inserted }
+        var chips = distinct.prefix(maxCapabilityChips).map { FlowFormat.displayFragment($0) }
+        if distinct.count > maxCapabilityChips {
+            chips.append("+\(distinct.count - maxCapabilityChips)")
+        }
+        return chips
+    }
+
+    static let summaryTitle = "What it does"
 }

@@ -20,7 +20,46 @@ public enum FlowValidator {
     /// strings containing `{{`, so a document's `$device.<ref>` strings (mapped or not) cannot change
     /// the result.
     public static func validate(_ document: FlowDocument) -> [FlowIssue] {
-        flow(from: document).validate()
+        flow(from: document).validate() + rawDeviceIDIssues(document)
+    }
+
+    /// The device fields that name a device (`device_id`, `device_ids[]` of a Device Event or a Device Action).
+    static let deviceFields = ["device_id", "device_ids"]
+
+    /// Whether a device field's string is a raw device id: not a `$device.<ref>`, not `"any"`, not a `{{ }}`
+    /// template, not empty.
+    public static func isRawDeviceID(_ text: String) -> Bool {
+        !text.isEmpty && !text.hasPrefix(DeviceReference.prefix) && text != DeviceEventConfig.anyDevice
+            && !Template.containsExpression(text)
+    }
+
+    /// One warning per device field that holds a raw device id. An export never writes one (it maps them to
+    /// `$device.<ref>`), so a document carrying one was written by hand or by another tool, and `FlowImporter`
+    /// keeps it verbatim: the Flow would control that device, if it exists here, without the mapping sheet ever
+    /// asking about it. A warning, not an error, so such a document still imports (disabled, like every import).
+    /// The code is `invalid_config` because FlowEngine's codes have no closer one.
+    static func rawDeviceIDIssues(_ document: FlowDocument) -> [FlowIssue] {
+        var issues: [FlowIssue] = []
+        for entry in document.actions where entry.type == .deviceEvent || entry.type == .deviceAction {
+            for field in deviceFields {
+                let texts: [String] = switch entry.config[field] {
+                case let .string(text)?: [text]
+                case let .array(elements)?: elements.compactMap(\.stringValue)
+                default: []
+                }
+                guard let raw = texts.first(where: isRawDeviceID) else { continue }
+                issues.append(FlowIssue(
+                    severity: .warning,
+                    code: .invalidConfig,
+                    message: "Action \"\(entry.slug)\", field \(field): names a device by its id "
+                        + "(\"\(FlowFormat.displayFragment(raw))\") instead of a device reference, so import cannot "
+                        + "ask which of your devices it means; the Flow uses that device if it is in this Home.",
+                    action: entry.slug,
+                    field: field
+                ))
+            }
+        }
+        return issues
     }
 
     /// Reads and validates the `.flow.json` file at `url`.

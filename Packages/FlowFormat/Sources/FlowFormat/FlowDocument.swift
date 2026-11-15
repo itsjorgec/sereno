@@ -156,11 +156,13 @@ public struct FlowDocument: Sendable, Hashable, Codable {
         var result: [Slug: DeviceRef] = [:]
         for key in refsContainer.allKeys {
             guard let slug = Slug(rawValue: key.stringValue) else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: key,
-                    in: refsContainer,
-                    debugDescription: "Invalid device_refs key \"\(key.stringValue)\"; expected [a-z][a-z0-9_]*"
-                )
+                // The coding path stops at `device_refs`: the key is the document's own text, unbounded, and the
+                // error's description (path included) reaches the import alert. Only a fragment of it is quoted.
+                throw DecodingError.dataCorrupted(DecodingError.Context(
+                    codingPath: refsContainer.codingPath,
+                    debugDescription: "Invalid device_refs key \"\(FlowFormat.displayFragment(key.stringValue))\"; "
+                        + "expected [a-z][a-z0-9_]*"
+                ))
             }
             let refDecoder = try refsContainer.superDecoder(forKey: key)
             do {

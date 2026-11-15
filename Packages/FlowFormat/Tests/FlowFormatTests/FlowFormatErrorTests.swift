@@ -174,4 +174,103 @@ struct FlowFormatErrorTests {
         #expect(flow.enabled == false, "an imported Flow must start disabled until reviewed")
         #expect(flow.validate() == issues)
     }
+
+    // MARK: Bounded messages (security review 2026-11-15, finding 16)
+
+    @Test func displayFragmentCutsLongTextAndBlanksControlCharacters() {
+        #expect(FlowFormat.displayFragment("sereno.flow") == "sereno.flow")
+        let exact = String(repeating: "a", count: FlowFormat.displayFragmentLimit)
+        #expect(FlowFormat.displayFragment(exact) == exact)
+        let long = String(repeating: "b", count: 10000)
+        #expect(FlowFormat.displayFragment(long) == String(repeating: "b", count: 64) + "…")
+        #expect(FlowFormat.displayFragment("one\ntwo\tthree") == "one two three")
+    }
+
+    @Test func wrongFormatMessageQuotesOnlyAFragment() throws {
+        var dict = Self.minimalDocument()
+        let long = String(repeating: "x", count: 100_000)
+        dict["format"] = long
+        do {
+            _ = try FlowFormat.decode(Self.encode(dict))
+            Issue.record("expected wrongFormat")
+        } catch let error as FlowFormatError {
+            #expect(error == .wrongFormat(found: long), "the error keeps the value; only the message is cut")
+            #expect(error.description.count < 200)
+            #expect(error.description.contains(String(repeating: "x", count: 64) + "…"))
+        }
+    }
+
+    @Test func unknownKeyMessageQuotesOnlyAFragment() throws {
+        var dict = Self.minimalDocument()
+        dict[String(repeating: "k", count: 50000)] = true
+        do {
+            _ = try FlowFormat.decode(Self.encode(dict))
+            Issue.record("expected unknownKey")
+        } catch let error as FlowFormatError {
+            #expect(error.description.count < 200)
+        }
+    }
+
+    @Test func invalidDeviceRefKeyMessageQuotesOnlyAFragment() throws {
+        var dict = Self.minimalDocument()
+        let key = "Not A Slug " + String(repeating: "z", count: 50000)
+        dict["device_refs"] = [key: ["type": "light", "capabilities": ["on_off"], "hint": "Lamp"]]
+        do {
+            _ = try FlowFormat.decode(Self.encode(dict))
+            Issue.record("expected malformedJSON")
+        } catch let FlowFormatError.malformedJSON(message) {
+            #expect(message.contains("Invalid device_refs key"))
+            #expect(!message.contains(String(repeating: "z", count: 65)), "neither the message nor the coding path")
+            #expect(message.count < 1000)
+        }
+    }
+
+    // MARK: Raw device ids (security review 2026-11-15, finding 7)
+
+    /// `minimalDocument()` plus a Device Action with `config`, wired from the trigger.
+    private static func documentWithDeviceAction(_ config: [String: Any]) -> [String: Any] {
+        var dict = minimalDocument()
+        var actions = dict["actions"] as? [[String: Any]] ?? []
+        actions.append([
+            "slug": "door", "type": "device_action", "name": "Door", "config": config,
+            "position": ["x": 0, "y": 100],
+        ])
+        dict["actions"] = actions
+        dict["edges"] = [["from": "trigger_one", "port": "default", "to": "door"]]
+        return dict
+    }
+
+    @Test func rawDeviceIDIsAWarningThatDoesNotBlock() throws {
+        let raw = "6F1A2B3C-0000-4000-8000-ABCDEF012345"
+        let dict = Self.documentWithDeviceAction(["device_id": raw, "capability": "lock", "value": "unsecured"])
+        let document = try FlowFormat.decode(Self.encode(dict))
+        let issue = try #require(FlowValidator.validate(document).first { $0.field == "device_id" })
+        #expect(issue.severity == .warning)
+        #expect(issue.action == "door")
+        #expect(issue.message.contains("names a device by its id"))
+        #expect(issue.message.contains(raw))
+        let flow = try FlowImporter.flow(from: document)
+        #expect(flow.actions.last?.config["device_id"] == .string(raw), "kept verbatim, so the sheet must say so")
+
+        let listed = Self.documentWithDeviceAction([
+            "device_ids": ["$device.lamp", raw], "capability": "on_off", "value": true,
+        ])
+        #expect(try FlowValidator.validate(FlowFormat.decode(Self.encode(listed))).contains {
+            $0.field == "device_ids"
+        })
+    }
+
+    @Test func referencesAnyAndTemplatesAreNotRawDeviceIDs() throws {
+        for deviceID in ["$device.front_door", "{{ trigger.device.id }}"] {
+            let dict = Self.documentWithDeviceAction(["device_id": deviceID, "capability": "lock", "value": "secured"])
+            let issues = try FlowValidator.validate(FlowFormat.decode(Self.encode(dict)))
+            #expect(!issues.contains { $0.field == "device_id" }, "\(deviceID)")
+        }
+        let any = Self.documentWithDeviceAction(["device_id": "any", "capability": "lock", "mode": "get"])
+        #expect(try !FlowValidator.validate(FlowFormat.decode(Self.encode(any))).contains {
+            $0.field == "device_id"
+        })
+        #expect(FlowValidator.isRawDeviceID("ABC"))
+        #expect(!FlowValidator.isRawDeviceID(""))
+    }
 }

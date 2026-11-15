@@ -36,6 +36,21 @@ once it has a first release.
   indexes keep their names; no migration.
 - Data queries refuse every `pragma_*` function, not a fixed list of them.
 
+- The import sheet now says what a Flow will do before you import it, read from its actions rather than from what
+  the file claims about itself: a new "What it does" section lists the devices it writes to (with the capability),
+  the addresses it calls (marked "insecure TLS" when certificate checks are off), which credentials it sends to
+  which address, its webhook addresses (and when Sereno will generate the missing secret), and any device named by
+  a raw id. Lock, garage door and security system writes, insecure calls and raw ids are shown in the warning
+  colour (D-134, Proposed).
+- A Flow file that names a device by its raw id instead of a device reference now gets a warning in the import
+  sheet and from `sereno-validate`: import cannot ask which of your devices it means, and the Flow would use that
+  device if it is in this Home. The file still imports, disabled.
+- Error messages, alerts and the import sheet no longer show a file's own text at any length: a wrong `format`, an
+  unknown key, a bad device reference name, a device type or a capability is cut to 64 characters, and a device
+  row shows at most eight capabilities, then "+N".
+- Pasting on the canvas (⌘V) now refuses clipboard text over 10 MB before reading it, as pasting a Flow on the Flows
+  list and File › Import… already did.
+
 ### Security — 2026-11-15 (hardened runtime)
 
 - Sereno and its AppKit helper bundle now run with the Hardened Runtime, with no exception entitlements.

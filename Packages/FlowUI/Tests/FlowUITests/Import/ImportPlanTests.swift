@@ -236,4 +236,114 @@ struct ImportPlanTests {
         #expect(try plan.importedFlow().id == existing.id)
         #expect(plan.conflict?.diff.headerChanges == ["name"])
     }
+
+    // MARK: What it does (D-134, security review 2026-11-15)
+
+    /// A webhook (no secret) → unlock the front door → open the garage → an insecure call that sends a token → a
+    /// lamp write to a raw device id; `device_refs` declares only the door and the garage.
+    private static func risky(rawID: String = "6F1A2B3C-0000-4000-8000-ABCDEF012345") -> FlowDocument {
+        FlowDocument(
+            flow: .init(slug: "movie", name: "Movie"),
+            actions: [
+                .init(slug: "hook", type: .webhook, name: "Hook", config: ["path": "movie"]),
+                .init(
+                    slug: "unlock", type: .deviceAction, name: "Unlock",
+                    config: ["device_id": "$device.front_door", "capability": "lock", "value": "unsecured"],
+                    position: Point(x: 0, y: 140)
+                ),
+                .init(
+                    slug: "garage", type: .deviceAction, name: "Garage",
+                    config: ["device_id": "$device.garage", "capability": "target_position", "value": 100],
+                    position: Point(x: 0, y: 280)
+                ),
+                .init(
+                    slug: "call", type: .httpRequest, name: "Call",
+                    config: [
+                        "url": "https://192.168.1.20:8443/scene",
+                        "insecure_tls": true,
+                        "headers": ["Authorization": "Bearer {{ credentials.slack_token }}"],
+                    ],
+                    position: Point(x: 0, y: 420)
+                ),
+                .init(
+                    slug: "lamp", type: .deviceAction, name: "Lamp",
+                    config: ["device_id": .string(rawID), "capability": "on_off", "value": true],
+                    position: Point(x: 0, y: 560)
+                ),
+            ],
+            edges: [
+                Edge(from: "hook", to: "unlock"), Edge(from: "unlock", to: "garage"),
+                Edge(from: "garage", to: "call"), Edge(from: "call", to: "lamp"),
+            ],
+            deviceRefs: [
+                "front_door": .init(type: "lock", capabilities: ["lock"], hint: "Front Door"),
+                "garage": .init(type: "garage_door", capabilities: ["target_position"], hint: "Garage"),
+            ],
+            credentialRefs: ["slack_token"]
+        )
+    }
+
+    @Test("the summary reads the configs: writes, hosts, credentials sent, webhooks and raw ids")
+    func summaryLines() throws {
+        let summary = try plan(Self.risky()).summary
+        #expect(summary.lines.map(\.kind) == [.writes, .calls, .credentials, .webhooks, .rawDeviceID])
+        let writes = try #require(summary.line(.writes))
+        #expect(writes.text == "Writes to: Front Door (lock), Garage (target position), a raw device id (on / off)")
+        #expect(writes.isWarning, "a lock or garage door write is drawn in the warning colour")
+        let calls = try #require(summary.line(.calls))
+        #expect(calls.text == "Calls: 192.168.1.20:8443 (insecure TLS)")
+        #expect(calls.isWarning)
+        #expect(summary.line(.credentials)?.text == "Sends credentials: slack_token → 192.168.1.20:8443")
+        #expect(summary.line(.credentials)?.isWarning == false)
+        #expect(summary.line(.webhooks)?.text == "Webhooks: /hooks/movie (no secret: Sereno generates one)")
+        let raw = try #require(summary.line(.rawDeviceID))
+        #expect(raw.text.hasSuffix(": Lamp"))
+        #expect(raw.isWarning)
+    }
+
+    @Test("the summary names the mapped device; a lamp-only Flow has no warning")
+    func summaryFollowsMapping() throws {
+        var plan = try plan()
+        #expect(plan.summary.line(.writes)?.text == "Writes to: Living Room · Lamp (on / off)")
+        plan.select(DeviceFixtures.lamp.id, for: "lamp")
+        let writes = try #require(plan.summary.line(.writes))
+        #expect(writes.text == "Writes to: Living Room Lamp (on / off)")
+        #expect(!writes.isWarning)
+        #expect(plan.summary.line(.calls)?.text == "Calls: example.com")
+        #expect(plan.summary.line(.credentials)?.text == "Sends credentials: hub_token → example.com")
+        #expect(plan.summary.line(.rawDeviceID) == nil)
+        #expect(plan.summary.line(.webhooks) == nil)
+    }
+
+    @Test("a target position write is sensitive on a garage door or any device only")
+    func sensitiveWrites() {
+        #expect(ImportSummary.isSensitive(capability: "lock", deviceType: nil))
+        #expect(ImportSummary.isSensitive(capability: "security_system", deviceType: "security_system"))
+        #expect(ImportSummary.isSensitive(capability: "target_position", deviceType: "garage_door"))
+        #expect(ImportSummary.isSensitive(capability: "target_position", deviceType: "any"))
+        #expect(!ImportSummary.isSensitive(capability: "target_position", deviceType: "window_covering"))
+        #expect(!ImportSummary.isSensitive(capability: "on_off", deviceType: "lock"))
+    }
+
+    @Test("hosts: a literal host, a templated host, userinfo dropped, a fragment at most")
+    func hosts() {
+        #expect(ImportSummary.host(ofURL: "https://api.slack.com/x/{{ trigger.id }}") == "api.slack.com")
+        #expect(ImportSummary.host(ofURL: "https://{{ env.host }}/x") == "an address chosen when it runs")
+        #expect(ImportSummary.host(ofURL: "https://api.{{ env.zone }}.com/x") == "an address chosen when it runs")
+        #expect(ImportSummary.host(ofURL: "{{ trigger.url }}") == "an address chosen when it runs")
+        #expect(ImportSummary.host(ofURL: "http://user:secret@10.0.0.2/x") == "10.0.0.2")
+        let long = "https://" + String(repeating: "a", count: 300) + ".com/"
+        #expect(ImportSummary.host(ofURL: long).count == FlowFormat.displayFragmentLimit + 1)
+    }
+
+    @Test("a get-mode Device Action is not a write; a webhook with a secret has no note; items cap at six")
+    func summaryEdges() throws {
+        var document = Self.risky()
+        document.actions[1].config["mode"] = "get"
+        document.actions[0].config["secret"] = "hook_secret"
+        let summary = try plan(document).summary
+        #expect(summary.line(.writes)?.text.contains("Front Door") == false)
+        #expect(summary.line(.webhooks)?.text == "Webhooks: /hooks/movie")
+        #expect(ImportSummary.list((1 ... 8).map(String.init)) == "1, 2, 3, 4, 5, 6, +2")
+    }
 }
