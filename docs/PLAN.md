@@ -28,6 +28,8 @@
 > sub-maps for Dashboards, Controls, Data, Devices and Inspector.
 > **2026-11-15: ADR 0037 custom capability aliases Proposed with D-130 to D-132** (this file, "Custom capability
 > aliases"; mockup 08); code (CA.1 to CA.6) starts on the owner's go.
+> **2026-11-15: ADR 0038 Touch ID confirmation Proposed with D-133** (this file, "Touch ID confirmation"); the owner
+> asked for it, so TI.1 starts at once.
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
@@ -1085,6 +1087,27 @@ capabilities in an ADR 0034 follow-up, or kept custom and only named; whether th
 mockup, for his eye: a List alias has no Treat as in this release (ADR §2); the table's Writable switch opens the sheet
 instead of flipping (pin 3); a Hidden switch exists (pin 4); the pane's row opens on ↩ or a double click because the
 Name cell takes the single click (D-130).
+
+**Touch ID confirmation (2026-11-15, ADR 0038).**
+
+The owner asked to "add the touchid as a verification step if it's not too bad" (2026-11-15). ADR 0038 (Proposed) is a
+confirmation step, not a login: `LocalAuthentication`'s device-owner policy (Touch ID, else the account password; an
+Apple Watch counts) on five UI gestures only (enabling a Flow with a lock / security-system / garage-door write, or
+saving an enabled Flow that gained one; binding the webhook server to `0.0.0.0`; Export everything and Export
+diagnostics; Delete credential; turning the setting off), never in the runtime. D-133 (Proposed) is the Settings ›
+General switch and the prompt's place. The owner asked for it, so TI.1 starts without waiting for the acceptance; the
+ADR and D-133 stay Proposed until he says so. One Opus day; TI.2 after it. This block takes the `TI.` prefix.
+
+| id | task | files (exclusive) | owner model | status |
+|---|---|---|---|---|
+| TI.0 | Docs: ADR 0038, index row, D-133, `docs/CLAUDE.md` D counter, this block | `docs/adr/0038-touch-id-confirmation.md`, `docs/adr/README.md`, `docs/DECISIONS.md`, `docs/CLAUDE.md`, `docs/PLAN.md` (this block) | Fable | ◐ on `p1/touchid-adr`; ⏸ owner's acceptance of ADR 0038 and D-133 |
+| TI.1 | Code (ADR 0038 §2 to §4): FlowUI `HostStatus.sensitiveConfirmation` (`unavailable` / `off` / `on`), `HostServices.setConfirmSensitiveActions(_:)` and `confirmSensitiveAction(reason:) async -> Bool` with additive defaults (`NoHostServices` never prompts); `SensitiveWrites.find(in:deviceType:)` (pure; `lock`, `security_system`, `target_position` on a `garage_door` or "any device", `mode: set` only, disabled nodes count) and the reason builder in product words; `AppModel.confirmSensitive(_:)` (returns `true` unless `on`, one prompt at a time, blocks Back / Forward while up); the gates: `AppModel.setEnabled(true, for:)`, `EditorDocument.performSave()` for an enabled Flow that gained a sensitive write (cancel restores the saved version as one undo entry, no retry until the next edit), `SettingsModel.applyWebhook()` when `bindLAN` turns on, `ExportModel.exportEverything()` / `exportDiagnostics()`, `CredentialsModel.delete(name:)` after the uses check, the setting's own off; Settings › General "Security" group (D-133) in `GeneralPane` over `StartupModel`; App: `SerenoHostServices` reads `canEvaluatePolicy` at launch and on pane appearance, persists `ui.confirmSensitiveActions` (default on), `SensitiveActionConfirmer` runs a fresh `LAContext` per prompt (`deviceOwnerAuthentication`; every error is `false`; refusals logged as a count, no names), then `xcodegen generate --spec App/project.yml`; `check-imports.sh` rule: `import LocalAuthentication` only under `App/Sereno/`. Tests: `SensitiveWritesTests` (new), `SensitiveActionsTests` (new; `StubHostServices` records reasons: each gesture asks once with its reason, cancel changes nothing, `off` / `unavailable` never ask, a second gesture during a prompt is refused), `StartupModelTests` (row hidden when `unavailable`, setter called), `ExportModelTests`, `CredentialsModelTests`, `SettingsTests` (webhook) | `Packages/FlowUI/Sources/FlowUI/App/HostServices.swift`, `App/SensitiveWrites.swift` (new), `App/AppModel+SensitiveActions.swift` (new), `App/AppModel+Flows.swift`, `App/AppModel+Navigation.swift` (`isNavigationBlocked` only), `App/EditorDocument.swift`, `Settings/StartupModel.swift`, `Settings/GeneralPane.swift`, `Settings/SettingsModel.swift`, `Settings/ExportModel.swift`, `Credentials/CredentialsModel.swift`, `Credentials/CredentialSheets.swift`; `Tests/FlowUITests/App/SensitiveWritesTests.swift` (new), `App/SensitiveActionsTests.swift` (new), `Settings/StartupModelTests.swift`, `Settings/ExportModelTests.swift`, `Settings/SettingsTests.swift`, `Credentials/CredentialsModelTests.swift`; `Packages/FlowUI/CLAUDE.md`; `App/Sereno/HostServices.swift`, `App/Sereno/SensitiveActionConfirmer.swift` (new), `App/CLAUDE.md`; `scripts/check-imports.sh`, `scripts/CLAUDE.md` | Opus | ☐ |
+| TI.2 | Docs close: DESIGN §10 (the Security group, the hidden-switch note, where the prompt appears) and §12 row 30, D-133 status, ADR 0038 Status and notes, ADR 0016 (the import rule, dated note), `CHANGELOG.md`, `README.md` (one line), this block; then the independent read-only review (no Flow, device or credential name in any log line; the runtime has no prompt path; `NoHostServices` never prompts; cancel on each of the five gestures changes nothing; the Keychain items are untouched), full checks, CI, signed build | `docs/DESIGN.md`, `docs/DECISIONS.md` (status only), `docs/adr/0038-touch-id-confirmation.md`, `docs/adr/0016-package-layering-homekit-import-rule.md`, `CHANGELOG.md`, `README.md`, `docs/PLAN.md` (this block) | Sonnet, then Fable | ☐ after TI.1 |
+
+Open for the owner (ADR 0038): whether a cancelled save of an enabled Flow should instead save the Flow disabled
+(the ADR reverts to the last saved version, one ⌘Z away); whether Exporting one Flow should prompt too (the ADR says
+no: names and device refs only); whether the Delete Flow confirmation should join the list (the ADR leaves it to
+D-105). Hands-on after TI.1: Touch ID, the password fallback, an Apple Watch, cancel on each gesture, the switch off.
 
 **UI pass follow-ups (2026-11-05).**
 
