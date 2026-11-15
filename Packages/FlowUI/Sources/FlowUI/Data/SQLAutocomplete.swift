@@ -19,7 +19,8 @@ public struct SQLSchemaTable: Sendable, Hashable {
         self.columns = columns
     }
 
-    /// A built-in view (`builtin_device_events`) is named as itself; a user table is `user_<name>`.
+    /// A built-in view (`builtin_device_events`, `builtin_flow_runs`, `builtin_flows`) is named as itself; a user table
+    /// is `user_<name>`.
     public var isBuiltIn: Bool {
         UserTables.builtinViews.contains(name)
     }

@@ -35,15 +35,15 @@ struct BuiltInTableTests {
         let newest = Date(timeIntervalSince1970: 1_700_086_400)
         model.deviceLogStats = DeviceLogStats(rows: 1204, bytes: 2_100_000, oldest: oldest, newest: newest)
         let row = try #require(model.builtInSummaries.first)
-        #expect(model.builtInSummaries.count == 1)
+        #expect(model.builtInSummaries.count { $0.name == BuiltInTable.deviceEvents } == 1)
         #expect(row.name == "builtin_device_events")
         #expect(model.title(of: row.name) == "Device events")
         #expect(row.info.rowCount == 1204)
         #expect(row.info.sizeBytes == 2_100_000)
         #expect(row.createdAt == oldest && row.lastWriteAt == newest)
-        #expect(model.visibleBuiltInSummaries.count == 1)
+        #expect(model.visibleBuiltInSummaries.count { $0.name == BuiltInTable.deviceEvents } == 1)
         model.overviewSearch = "device"
-        #expect(model.visibleBuiltInSummaries.count == 1)
+        #expect(model.visibleBuiltInSummaries.map(\.name) == [BuiltInTable.deviceEvents])
         model.overviewSearch = "readings"
         #expect(model.visibleBuiltInSummaries.isEmpty)
     }
@@ -59,7 +59,8 @@ struct BuiltInTableTests {
         }
         func names(_ ascending: Bool) -> [String] {
             DataOverviewListing.rows(
-                builtIn: model.visibleBuiltInSummaries, user: summaries,
+                builtIn: model.visibleBuiltInSummaries.filter { $0.name == BuiltInTable.deviceEvents },
+                user: summaries,
                 sort: RowSort(column: OverviewColumn.name.rawValue, ascending: ascending),
                 writers: [:], retention: [:]
             ).map(\.summary.name)
