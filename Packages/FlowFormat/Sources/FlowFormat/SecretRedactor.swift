@@ -3,11 +3,13 @@
 // into a config, a table row or a log line).
 //
 // Masked (→ "•••"):
-//   - the token after `Bearer` / `Basic`;
-//   - runs of ≥ 32 hex digits, and runs of ≥ 32 base64/base64url characters that mix upper case, lower
+//   - the token after `Bearer` / `Basic`, and after `Token` when it is 12+ characters;
+//   - URL userinfo (`https://user:pw@host` → `https://•••@host`) and AWS access key ids (`AKIA…`, `ASIA…`);
+//   - runs of ≥ 24 hex digits, and runs of ≥ 24 base64/base64url characters that mix upper case, lower
 //     case and digits (a random key, not a word, path, slug or UUID);
 //   - in a JSON object, the value of any key whose lowercased name contains `secret`, `token`, `password`,
-//     `passwd`, `api_key` / `apikey`, or equals `authorization` / `x-sereno-secret`;
+//     `passwd`, `api_key` / `api-key` / `apikey`, `private_key`, `access_key`, `secret_key`, `credential`,
+//     `cookie` (hyphen or underscore), or equals `authorization` / `x-sereno-secret`;
 //   - in free text, the value after such a key and `:` or `=`.
 // Never touched: `$device.<ref>` strings, `{{ … }}` template regions (`{{ credentials.name }}` is a
 // reference, not a value), `$credential:<name>`, the names in `referenceNames`, slugs, ISO timestamps,
@@ -19,7 +21,7 @@ public struct SecretRedactor: Sendable, Hashable {
     /// What every masked value becomes.
     public static let mask = "•••"
     /// The shortest hex or base64 run treated as a key.
-    public static let minimumTokenLength = 32
+    public static let minimumTokenLength = 24
 
     /// Strings that are references, never values — the credential names, so a Webhook trigger's
     /// `secret: "<credential name>"` survives a backup.
@@ -76,7 +78,10 @@ public struct SecretRedactor: Sendable, Hashable {
         return sensitiveKeyFragments.contains { lowered.contains($0) }
     }
 
-    static let sensitiveKeyFragments = ["secret", "token", "password", "passwd", "api_key", "apikey"]
+    static let sensitiveKeyFragments = [
+        "secret", "token", "password", "passwd", "api_key", "apikey", "api-key", "private_key", "private-key",
+        "access_key", "access-key", "secret_key", "secret-key", "credential", "cookie",
+    ]
 
     // MARK: - Values under sensitive keys
 
@@ -116,25 +121,43 @@ public struct SecretRedactor: Sendable, Hashable {
     // MARK: - Literal text
 
     private static func redactLiteral(_ text: String) -> String {
-        var result = maskAuthSchemes(in: text)
+        var result = maskURLUserinfo(in: text)
+        result = maskAuthSchemes(in: result)
         result = maskKeyValues(in: result)
         return TokenRuns.mask(in: result)
     }
 
-    /// `Bearer <token>` / `Basic <b64>` → `Bearer •••`.
+    /// `https://admin:hunter2@host/` → `https://•••@host/`.
+    private static func maskURLUserinfo(in text: String) -> String {
+        guard let regex = try? Regex(#"([A-Za-z][A-Za-z0-9+.\-]*://)([^\s/@"']+)@"#) else { return text }
+        return text.replacing(regex) { match in
+            let scheme = match.output[1].substring.map(String.init) ?? ""
+            return scheme + mask + "@"
+        }
+    }
+
+    /// `Bearer <token>` / `Basic <b64>` / `Token <t>` → `Bearer •••`.
     private static func maskAuthSchemes(in text: String) -> String {
-        guard let regex = try? Regex(#"\b(Bearer|bearer|BEARER|Basic|BASIC)(\s+)([^\s"',;]+)"#) else { return text }
+        guard let regex = try? Regex(#"\b(Bearer|bearer|BEARER|Basic|BASIC|Token|TOKEN)(\s+)([^\s"',;]+)"#)
+        else { return text }
         return text.replacing(regex) { match in
             let scheme = match.output[1].substring.map(String.init) ?? ""
             let space = match.output[2].substring.map(String.init) ?? " "
             let token = match.output[3].substring.map(String.init) ?? ""
+            // `Token` is also a plain word: only a long value after it is a credential.
+            if scheme.lowercased() == "token",
+               token.count < 12
+            {
+                return match.output[0].substring.map(String.init) ?? ""
+            }
             return token == mask ? scheme + space + token : scheme + space + mask
         }
     }
 
     /// `password=hunter2`, `"api_key": "abc"`, `X-Sereno-Secret: abc` → the value masked.
     private static func maskKeyValues(in text: String) -> String {
-        let keys = #"[A-Za-z0-9_.\-]*(?:secret|token|password|passwd|api_key|apikey|authorization)[A-Za-z0-9_.\-]*"#
+        let fragments = "secret|token|password|passwd|api[_-]?key|private[_-]key|access[_-]key|credential|cookie"
+        let keys = #"[A-Za-z0-9_.\-]*(?:"# + fragments + #"|authorization)[A-Za-z0-9_.\-]*"#
         guard let regex = try? Regex(#"(?i)("# + keys + #")("?\s*[:=]\s*"?)([^\s"',;&]+)"#) else { return text }
         return text.replacing(regex) { match in
             let key = match.output[1].substring.map(String.init) ?? ""
@@ -198,6 +221,9 @@ enum TokenRuns {
 
     /// The run, the whole of it masked when it is a mixed-case base64 key, else its long hex stretches masked.
     static func masked(_ run: String) -> String {
+        if isAWSKeyID(run) {
+            return SecretRedactor.mask
+        }
         guard run.count >= SecretRedactor.minimumTokenLength, !isUUID(run) else { return run }
         if looksLikeBase64Key(run) {
             return SecretRedactor.mask
@@ -228,6 +254,12 @@ enum TokenRuns {
             }
         }
         return result + (stretch.count >= SecretRedactor.minimumTokenLength ? SecretRedactor.mask : stretch)
+    }
+
+    /// An AWS access key id: `AKIA` / `ASIA` and 16 upper-case letters or digits.
+    static func isAWSKeyID(_ run: String) -> Bool {
+        guard run.count == 20, run.hasPrefix("AKIA") || run.hasPrefix("ASIA") else { return false }
+        return run.allSatisfy { $0.isASCII && ($0.isUppercase || $0.isNumber) }
     }
 
     /// `8-4-4-4-12` hex digits.

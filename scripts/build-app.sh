@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the Sereno Mac Catalyst app.
 #
-#   scripts/build-app.sh [--no-sign] [--without-homekit] [--configuration Debug|Release] [--open] [--register]
+#   scripts/build-app.sh [--no-sign] [--without-homekit] [--configuration Debug|Release] [--debuggable] [--open] [--register]
 #
 # Regenerates App/Sereno.xcodeproj from App/project.yml when it is missing or
 # stale, then runs xcodebuild for the Mac Catalyst destination into
@@ -11,7 +11,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-configuration="Debug"
+configuration=""
+debuggable=0
 sign=1
 homekit=1
 open_app=0
@@ -23,7 +24,7 @@ derived_data="$repo_root/App/DerivedData"
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/build-app.sh [--no-sign] [--without-homekit] [--configuration Debug|Release] [--open] [--register]
+Usage: scripts/build-app.sh [--no-sign] [--without-homekit] [--configuration Debug|Release] [--debuggable] [--open] [--register]
 
   --no-sign               Build without code signing. No Apple Developer account
                           and no App/Local.xcconfig needed. The result cannot be
@@ -33,7 +34,10 @@ Usage: scripts/build-app.sh [--no-sign] [--without-homekit] [--configuration Deb
                           Team can build and RUN the app. Every HomeKit call then
                           fails with a typed error; use it until you have a paid
                           Apple Developer membership.
-  --configuration <name>  Debug (default) or Release.
+  --configuration <name>  Debug or Release. Default: Release when signing, Debug with --no-sign.
+  --debuggable            Allow a signed Debug build. Debug carries get-task-allow, so any
+                          process of the same user can attach to the HomeKit-granted app;
+                          a signed build fails when get-task-allow is present without this flag.
   --open                  Open the built app when the build succeeds.
   --register              Keep the build registered with LaunchServices. By default a build
                           made inside .claude/worktrees/ is unregistered (lsregister -u),
@@ -49,6 +53,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --no-sign) sign=0 ;;
     --without-homekit) homekit=0 ;;
+    --debuggable) debuggable=1 ;;
     --open) open_app=1 ;;
     --register) register=1 ;;
     --configuration)
@@ -70,6 +75,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+if [ -z "$configuration" ]; then
+  if [ "$sign" -eq 1 ] && [ "$debuggable" -eq 0 ]; then configuration="Release"; else configuration="Debug"; fi
+fi
 case "$configuration" in
   Debug | Release) ;;
   *) die "unknown configuration '${configuration}' (expected Debug or Release)" ;;
@@ -126,6 +134,9 @@ if [ "$sign" -eq 1 ]; then
       *) die "hardened runtime is off for ${target} (flags: ${flags:-none})" ;;
     esac
   done
+  if codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'get-task-allow'; then
+    [ "$debuggable" -eq 1 ] || die "the signed app carries get-task-allow (any same-user process could attach); build Release or pass --debuggable"
+  fi
   printf '  entitlements: %s\n' "$(codesign -d --entitlements - --xml "$app" 2>/dev/null \
     | plutil -convert json -o - - 2>/dev/null | tr -d '\n' || true)"
 else

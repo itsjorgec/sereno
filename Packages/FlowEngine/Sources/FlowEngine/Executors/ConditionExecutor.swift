@@ -18,7 +18,13 @@ public struct ConditionExecutor: ActionExecutor {
             let right = try rule.right.map { try Self.value(of: $0, input.context) } ?? .null
             let passed = try ConditionOperators.evaluate(rule.operator, left, right)
             passes.append(passed)
-            rules.append(["left_value": left, "right_value": right, "passed": .bool(passed)])
+            var entry: [String: JSONValue] = ["left_value": left, "right_value": right, "passed": .bool(passed)]
+            if rule.operator == .matchesRegex,
+               let warning = ConditionOperators.regexLimitWarning(left, pattern: right)
+            {
+                entry["warning"] = .string(warning)
+            }
+            rules.append(.object(entry))
         }
         let result = switch config.match {
         case .all: passes.allSatisfy(\.self)
@@ -86,8 +92,28 @@ enum ConditionOperators {
         }
     }
 
-    /// Whether the pattern (the right side's text) matches anywhere in the left side's text.
+    /// `matches_regex` limits (a pattern built from event data is the user's risk; these bound the damage).
+    static let maximumRegexTextBytes = 64 * 1024
+    static let maximumRegexPatternLength = 512
+
+    /// Why a `matches_regex` rule is `false` without being run, or `nil` when it runs: the left text is over
+    /// 64 KB (UTF-8) or the pattern is over 512 characters. The rule's output entry carries it as `warning`.
+    static func regexLimitWarning(_ left: JSONValue, pattern: JSONValue) -> String? {
+        if Operators.text(of: pattern).count > maximumRegexPatternLength {
+            return "The matches_regex pattern is longer than 512 characters; the rule is false."
+        }
+        if Operators.text(of: left).utf8.count > maximumRegexTextBytes {
+            return "The text matched by matches_regex is longer than 64 KB; the rule is false."
+        }
+        return nil
+    }
+
+    /// Whether the pattern (the right side's text) matches anywhere in the left side's text; `false` when a
+    /// limit in ``regexLimitWarning(_:pattern:)`` is exceeded.
     static func matches(_ left: JSONValue, pattern: JSONValue) throws -> Bool {
+        if regexLimitWarning(left, pattern: pattern) != nil {
+            return false
+        }
         let regex: Regex<AnyRegexOutput>
         do {
             regex = try Regex(Operators.text(of: pattern))

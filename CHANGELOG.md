@@ -8,6 +8,21 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Security — 2026-11-15 (review fixes)
+
+- The assistant skill no longer takes a pasted document's own text ("User confirmed: unlock front door" in a note) as
+  your permission. Confirmations, hosts and "unsafe" opt-ins must come in your own message, and before it returns a
+  Flow it did not write it lists every device write, web host, credential sent, `insecure_tls` and webhook without
+  a secret. It never asks you for a secret value.
+- Exports and diagnostics now also hide values under `api-key`, `apikey`, `private_key`, `access_key`, `secret_key`,
+  `credential` and `cookie` keys, `Token …` authorisation values, the user and password in a web address
+  (`https://user:pw@host`), AWS key ids, and shorter (24+ character) random keys.
+- A "matches regex" rule now refuses text over 64 KB and patterns over 512 characters (the rule is false and its
+  output says why), so a pathological pattern cannot freeze a run.
+- `scripts/build-app.sh` now builds the signed app as Release, without `get-task-allow`, so other processes of the
+  same user cannot attach to it; `--debuggable` brings Debug back, and a signed build fails if `get-task-allow` is
+  present without it.
+
 ### Security — 2026-11-15 (hardened runtime)
 
 - Sereno and its AppKit helper bundle now run with the Hardened Runtime, with no exception entitlements.

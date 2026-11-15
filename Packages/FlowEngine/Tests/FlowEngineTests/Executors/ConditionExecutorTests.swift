@@ -96,6 +96,40 @@ struct ConditionExecutorTests {
         }
     }
 
+    @Test("matches_regex caps its input: 64 KB of text, 512 characters of pattern; catastrophic pattern returns")
+    func regexLimits() throws {
+        let clock = ContinuousClock()
+        var result = true
+        let elapsed = try clock.measure {
+            result = try ConditionOperators.matches(
+                .string(String(repeating: "a", count: 70 * 1024) + "!"),
+                pattern: "(a+)+$"
+            )
+        }
+        #expect(!result)
+        #expect(elapsed < .seconds(2))
+        #expect(ConditionOperators.regexLimitWarning(.string(String(repeating: "a", count: 70 * 1024)), pattern: "a")
+            == "The text matched by matches_regex is longer than 64 KB; the rule is false.")
+        let longPattern = JSONValue.string(String(repeating: "a", count: 513))
+        #expect(try !ConditionOperators.matches("a", pattern: longPattern))
+        #expect(ConditionOperators.regexLimitWarning("a", pattern: longPattern)
+            == "The matches_regex pattern is longer than 512 characters; the rule is false.")
+        #expect(ConditionOperators.regexLimitWarning("a", pattern: "a") == nil)
+        #expect(try ConditionOperators.matches(.string(String(repeating: "a", count: 64 * 1024)), pattern: "^a+$"))
+    }
+
+    @Test("An over-limit regex rule reports a warning in the rule's output")
+    func regexWarningInOutput() async throws {
+        let input = ExecutorInput.make(.condition, [
+            "rules": [["left": "{{ trigger.text }}", "operator": "matches_regex", "right": "a"]],
+        ], context: ["trigger": ["text": .string(String(repeating: "a", count: 70 * 1024))]])
+        let result = try await ConditionExecutor().execute(input)
+        #expect(result.port == .false)
+        let rule = try #require(result.output["rules"]?.arrayValue?.first?.objectValue)
+        #expect(rule["passed"] == false)
+        #expect(rule["warning"] == "The text matched by matches_regex is longer than 64 KB; the rule is false.")
+    }
+
     @Test("Templates render typed, literals are D-17 typed; match all routes to true")
     func matchAll() async throws {
         let input = ExecutorInput.make(.condition, [
