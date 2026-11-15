@@ -63,6 +63,11 @@ struct DataView: View {
                     url.stopAccessingSecurityScopedResource()
                 }
             }
+            // Look at the size before reading: a huge file must not be loaded just to be refused.
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size <= ImportPreview.maxFileBytes else {
+                throw CSVFormat.ParseError.tooLarge(bytes: size, limit: ImportPreview.maxFileBytes)
+            }
             try model.prepareImport(data: Data(contentsOf: url), filename: url.lastPathComponent)
             model.sheet = .importPreview
         } catch {

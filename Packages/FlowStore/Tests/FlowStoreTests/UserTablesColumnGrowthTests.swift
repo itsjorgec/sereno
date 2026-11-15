@@ -56,7 +56,7 @@ struct UserTablesColumnGrowthTests {
         let indexed = try await database.read { db in
             try db.indexes(on: "user_humidity").map(\.name)
         }
-        #expect(indexed.contains("idx_user_humidity_value"))
+        #expect(indexed.contains("idx_user_humidity__value"))
     }
 
     @Test("a key that first appears in the third row gets a column")
@@ -169,5 +169,33 @@ struct UserTablesColumnGrowthTests {
         #expect(cache.columns(of: "user_t", schemaVersion: 4).isEmpty)
         cache.store(["b"], for: "user_u", schemaVersion: 4)
         #expect(cache.columns(of: "user_t", schemaVersion: 4).isEmpty, "a new version drops older entries")
+    }
+
+    @Test("a table stops growing columns at the cap; later keys stay in data and Store still works")
+    func columnCap() async throws {
+        let database = try AppDatabase.inMemory()
+        let cap = maxGeneratedColumns
+        func key(_ n: Int) -> String {
+            "k" + String(format: "%04d", n)
+        }
+        let first: JSONValue = .object(["k0000": 0])
+        try await store(first, into: "wide", database)
+        // One row with far more scalar keys than the cap.
+        let members = Dictionary(uniqueKeysWithValues: (0 ..< cap + 40).map { (key($0), JSONValue.number(Double($0))) })
+        try await store(.object(members), into: "wide", database)
+        #expect(try await columns("wide", database).count == cap)
+        // The table still takes rows (SQLite's 2,000-column limit is nowhere near).
+        try await store(.object(["k0000": 1, "extra_key": "x"]), into: "wide", database)
+        let result = try await database.userTables.query(
+            sql: "SELECT json_extract(data, '$.\(key(cap + 39))') FROM user_wide ORDER BY id"
+        )
+        #expect(result.rows == [[.null], [.number(Double(cap + 39))], [.null]])
+        #expect(try await columns("wide", database).count == cap)
+    }
+
+    @Test("the first row of a new table is capped too")
+    func firstRowCap() {
+        let members = Dictionary(uniqueKeysWithValues: (0 ..< 500).map { ("c\($0)", JSONValue.number(1)) })
+        #expect(UserTables.inferredColumns(from: members).count == maxGeneratedColumns)
     }
 }

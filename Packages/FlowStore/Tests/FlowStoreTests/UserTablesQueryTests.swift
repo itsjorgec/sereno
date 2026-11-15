@@ -371,6 +371,10 @@ struct UserTablesQueryTests {
             ("SELECT COUNT(*) FROM runs", "runs"),
             ("SELECT name FROM sqlite_master", "sqlite_master"),
             ("SELECT * FROM pragma_table_info('flows')", "pragma_table_info"),
+            // Not in any hand-kept list: the whole `pragma_` prefix is refused (review 2026-11-15, 15).
+            ("SELECT * FROM pragma_page_count", "pragma_page_count"),
+            ("SELECT * FROM pragma_user_version", "pragma_user_version"),
+            ("SELECT * FROM pragma_data_version", "pragma_data_version"),
             ("SELECT r.id FROM user_readings r JOIN settings s ON 1", "settings"),
             ("WITH x AS (SELECT * FROM credentials) SELECT * FROM x", "credentials"),
         ]

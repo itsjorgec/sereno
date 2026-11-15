@@ -23,6 +23,19 @@ once it has a first release.
   same user cannot attach to it; `--debuggable` brings Debug back, and a signed build fails if `get-task-allow` is
   present without it.
 
+- Data › Import… now refuses a file over 10 MB (checked before it is read) and more than 200,000 rows, for CSV and
+  JSON, with the same "The file is … MB; the limit is …" message as Add table from CSV; the write itself also stops
+  at the row limit.
+- A Store action can no longer fill a table with generated columns: after 128 per table, new keys stay in the row's
+  JSON (still readable with `json_extract`) and the Store keeps working instead of failing at SQLite's 2,000-column
+  limit.
+- Exported CSV cells that are text and start with `=`, `+`, `-`, `@`, a tab or a return get a leading `'`, so
+  Excel or Numbers shows them as text instead of running them. Importing that file again keeps the `'`.
+- Index names for a table's columns now join the parts with `__` (`__` is no longer allowed inside a table or column
+  name), so table `a` with column `b_c` and table `a_b` with column `c` cannot take the same index name. Existing
+  indexes keep their names; no migration.
+- Data queries refuse every `pragma_*` function, not a fixed list of them.
+
 ### Security — 2026-11-15 (hardened runtime)
 
 - Sereno and its AppKit helper bundle now run with the Hardened Runtime, with no exception entitlements.

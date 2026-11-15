@@ -93,7 +93,7 @@ struct StoreExecutorTests {
                 sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'user_latest'"
             )
         }
-        #expect(indexes.contains("user_latest_room_key"))
+        #expect(indexes.contains("user_latest__room__key"))
     }
 
     @Test("an upsert key field that is not a generated column is invalid_config naming it")

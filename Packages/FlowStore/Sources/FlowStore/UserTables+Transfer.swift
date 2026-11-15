@@ -60,6 +60,24 @@ public enum CSVFormat {
         return CSVTable(header: header, rows: decoder.rows)
     }
 
+    static func requireSize(of text: String, atMost limit: Int) throws {
+        let size = text.utf8.count
+        guard size <= limit else { throw ParseError.tooLarge(bytes: size, limit: limit) }
+    }
+
+    static func requireRows(_ count: Int, atMost limit: Int) throws {
+        guard count <= limit else { throw ParseError.tooManyRows(limit: limit) }
+    }
+
+    /// A text cell a spreadsheet would run as a formula (`= + - @`, tab, carriage return first) gets a leading
+    /// single quote, so opening the export in Excel or Numbers shows the text instead of executing it. Only text
+    /// is touched: numbers, booleans and JSON cells are written as they are. Re-importing the file keeps the
+    /// quote (the importer reads cells verbatim), so a round trip turns `=1+1` into `'=1+1`.
+    public static func neutralizingFormula(_ text: String) -> String {
+        guard let first = text.unicodeScalars.first, "=+-@\t\r".unicodeScalars.contains(first) else { return text }
+        return "'" + text
+    }
+
     /// One field, quoted only when it has to be.
     public static func field(_ text: String) -> String {
         let needsQuotes = text.contains { $0 == "," || $0 == "\"" || $0 == "\n" || $0 == "\r" }
@@ -77,14 +95,19 @@ public enum CSVFormat {
     public static func cell(_ value: JSONValue) -> String {
         switch value {
         case .null: ""
-        case let .string(text): text
+        case let .string(text): neutralizingFormula(text)
         case .bool, .number, .array, .object: value.description
         }
     }
 
     /// Parses CSV into rows of fields; accepts `\n` and `\r\n`, a leading BOM, and quoted line breaks.
     /// Blank lines are skipped.
-    public static func parse(_ text: String) throws -> [[String]] {
+    /// The lenient reader behind Import (ragged rows pass). Capped like ``decode(_:maxRows:)``: more than
+    /// `maxBytes` of UTF-8 or more than `maxRows` data rows throws before the rest is read.
+    public static func parse(
+        _ text: String, maxBytes: Int = maxDecodeBytes, maxRows: Int = UserTables.bulkInsertRowLimit
+    ) throws -> [[String]] {
+        try requireSize(of: text, atMost: maxBytes)
         var rows: [[String]] = []
         var row: [String] = []
         var field = ""
@@ -121,6 +144,8 @@ public enum CSVFormat {
                 field = ""
                 if !(row.count == 1 && row[0].isEmpty) {
                     rows.append(row)
+                    // The header is the first row, so the data rows are one fewer.
+                    try requireRows(rows.count - 1, atMost: maxRows)
                 }
                 row = []
                 line += 1
@@ -389,9 +414,13 @@ public struct ImportPreview: Sendable, Hashable {
         .map { DeclaredColumn(name: $0.name, type: $0.type) }
     }
 
+    /// The largest file Data › Import… reads (CSV or JSON). Smaller than ``CSVFormat/maxDecodeBytes``: the preview
+    /// holds every row as `JSONValue`s in memory, several times the file's size.
+    public static let maxFileBytes = 10 * 1024 * 1024
+
     /// Reads CSV: the first row is the header.
     public static func csv(_ text: String) throws -> ImportPreview {
-        let rows = try CSVFormat.parse(text)
+        let rows = try CSVFormat.parse(text, maxBytes: maxFileBytes)
         guard let header = rows.first else { return ImportPreview(
             columns: [],
             sourceRows: [],
@@ -407,8 +436,10 @@ public struct ImportPreview: Sendable, Hashable {
     /// Reads a JSON array of objects (or one object). Sereno's own export shape `{ id, created_at, updated_at,
     /// data: { … } }` imports its `data` and keeps `created_at`.
     public static func json(_ text: String) throws -> ImportPreview {
+        try CSVFormat.requireSize(of: text, atMost: maxFileBytes)
         let value = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
         let elements = value.arrayValue ?? [value]
+        try CSVFormat.requireRows(elements.count, atMost: UserTables.bulkInsertRowLimit)
         var keys: [String] = []
         var seen: Set<String> = []
         let records = elements.compactMap { element -> [String: JSONValue]? in
@@ -599,6 +630,9 @@ public extension UserTables {
 
     /// ``importRows(into:preview:)`` inside a caller-owned transaction.
     static func importRows(into table: String, preview: ImportPreview, db: Database) throws -> ImportResult {
+        guard preview.sourceRows.count <= bulkInsertRowLimit else {
+            throw BulkInsertError.tooManyRows(count: preview.sourceRows.count, limit: bulkInsertRowLimit)
+        }
         let physical = try physicalName(of: table)
         let exists = try db.tableExists(physical.rawValue)
         if !exists {
