@@ -39,6 +39,15 @@ is no public API that reads the configured sleep timer.
    returns every other event untouched. Each press reaches the host through the optional delegate member
    `bridgeNavigationButton(_ direction: String)` (`"back"` / `"forward"`); `HostServices.onNavigationButton` hands
    it to the window's `AppModel`, which runs the same Back / Forward as the toolbar, ⌘[ / ⌘] and the View menu.
+   *2026-11-15 (D-126, v5):* `restoreWindowFrame(_ autosaveName: String, fullScreen: Bool) -> Bool`
+   (`WindowFrameController`) puts AppKit's frame autosave on the `NSWindow` behind the scene (the visible, titled,
+   top-level window: key, else main, else the only one): `setFrameUsingName` restores the frame saved at the last
+   move or resize, `setFrameAutosaveName` keeps saving it, and `fullScreen` enters full screen afterwards. It returns
+   `false` while no window can be told apart; `SerenoHostServices.restoreWindowFrame()`, called when the shell
+   appears, retries every 100 ms for 2 s. The autosave records no full screen, so the optional delegate member
+   `bridgeWindowFullScreenChanged(_ fullScreen: Bool)` reports entering and leaving it and the host keeps
+   `ui.window.fullScreen`. Chosen over saving the `UIWindowScene` frame by hand: AppKit already clamps a saved frame
+   to the screens present and saves on every move without a host hook.
 4. **Real wake.** `NSWorkspace.didWakeNotification` → delegate → `AppRuntime.wake()`; `didBecomeActive` stays
    only as the fallback when the bridge did not load.
 5. **Sleep.** No sleep-timer read: the banner stays until dismissed, gains evidence ("slept 02:14 → 07:03")

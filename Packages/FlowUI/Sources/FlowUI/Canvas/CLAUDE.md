@@ -87,6 +87,11 @@ dropped frames while panning, hit-test p99 under 1 ms, first paint of 100 nodes 
 - The perf harness drives the bare renderer; gestures and the controller are not part of the measurement.
 - `CanvasView` retries a pending "centre on" request every 50 ms for up to 2 s instead of using a layout hook.
 - Dimmed nodes in a run overlay are by design (D-23, `CanvasRunStyle.dimmedOpacity`), not a bug.
+- The opening fit follows the canvas's size until the user moves the view (D-126): `CanvasController.fitFollow`
+  (`Interaction/CanvasFitFollow.swift`, tested in `CanvasFitFollowTests`) is set by `fitToScreen` and cleared by
+  `userMovedViewport()`, which every user zoom or pan calls (scroll, pinch, drag-pan, `zoom(to:)`, `center(on:)`);
+  `canvasAreaDidResize` re-fits while it is set, else keeps the centre (`CanvasViewport.recentred`). A new way to
+  move the view must call `userMovedViewport()`, or a later resize undoes it.
 - Pointer scroll and pinch zoom around the cursor; rates live in `CanvasNavigationMath`, tested in
   `CanvasPointerMathTests`.
 - The tray hover card (D-52) is driven by one `UIHoverGestureRecognizer` on the whole rail; the pure

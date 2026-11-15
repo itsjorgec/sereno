@@ -26,7 +26,7 @@ Repo-wide rules: see the root `CLAUDE.md`.
 | `Sereno/ContentView.swift` | Picks shell, probe, diagnostics or perf harness | `ContentView` |
 | `Sereno/HomeKitProbeView.swift`, `Sereno/RuntimeFactsView.swift` | `--homekit-probe` console; the Runtime block under the diagnostics strip | `HomeKitProbeView`, `RuntimeFactsView` |
 | `Shared/MacBridgeProtocol.swift` | Contract between the two targets | `MacBridgeProtocol`, `MacBridgeDelegate` |
-| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver`, `SleepSettingsReader`, `CursorController` (resize cursors, D-28), `MouseButtonObserver` (D-101 back / forward buttons) |
+| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver`, `SleepSettingsReader`, `CursorController` (resize cursors, D-28), `MouseButtonObserver` (D-101 back / forward buttons), `WindowFrameController` (D-126 window frame and full screen) |
 | `project.yml`, `Config/*.xcconfig` | Targets, settings, per-contributor values | `Local.xcconfig.example` |
 
 ## Invariants
@@ -100,6 +100,12 @@ The app has no test target; logic is tested in the packages. Logs are `os.Logger
 - `sleepSettings()` (7d.7, D-61) resolves `IOPMCopyActivePMPreferences` with `dlsym`: it is exported by IOKit but
   not declared in the public SDK headers. Any failure is `nil`, and the banner falls back to the 7c wording. The
   bridge re-reads on power-source change, wake and app activation and calls `bridgeSleepSettingsChanged()`.
+- The window frame (D-126) is AppKit's frame autosave (`NSWindow Frame ui.window.main` in the app's defaults),
+  applied by the bridge's `restoreWindowFrame` once the shell's `NSWindow` is on screen, so the window can show at
+  the default size for a moment before it moves. Full screen is the host's `ui.window.fullScreen`, written when the
+  bridge reports a change. Only one window holds the name; others open at the default size. To test a first launch,
+  `defaults delete <bundle id> "NSWindow Frame ui.window.main"` on a build you launched yourself, never on the
+  owner's.
 - Notification Center caches app icons: after the icon changes, `killall NotificationCenter` (PLAN 7c.3).
 - Edit › Paste stays disabled on the Flows list: `AppDelegate` (`Sereno/SerenoApp.swift`) does not yet forward the
   responder `paste:` action to `AppModel.pasteFlow()`; ⌘V works through FlowUI's hidden key command (D-122). Open
