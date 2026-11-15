@@ -69,11 +69,7 @@ struct TableHeaderMenu: View {
         .padding(Size.padding)
         .frame(width: Size.width)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { menuHeight = $0 }
-        .background(DesignTokens.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.panel).strokeBorder(DesignTokens.Colors.border)
-        }
-        .tokenShadow(.popover)
+        .appMenuSurface()
         .escapeAction { onClose() }
         .submitAction { requestApply() }
         .task(id: valueQuery) { await loadValues() }

@@ -24,6 +24,7 @@ fields, sheets): see `Packages/FlowUI/CLAUDE.md`. Pure parts are UIKit-free and 
 | `Fields/` text | `EscapeAwareTextField`, `RoundedTextField`, `FieldTextInput`; `BasicFields.swift`, `PickerFields.swift` (the plain field controls) |
 | `Fields/` date and time (D-121) | `DateTimeField` (+ pure `DateTimeFieldText`), `CalendarPopover` (+ `CalendarDayCell`, `CalendarTimeField`, DEBUG `CalendarProbe`), pure `CalendarMonth` / `CalendarTime` |
 | `SectionGrid/` | `SectionGrid`, `SectionGridColumn`, `SectionGridRow`, `SectionGridHeader`, `SectionGridWidths`, `SectionGridKeys`, `SectionGridFocus`, `SectionGridProbe` (DEBUG), `SectionTableHeaderMenu` |
+| `Menu/` | `AppMenu` (D-106, D-123): `appMenuSurface()` (the header and panel menus' surface) and `appMenuHost()` (a self-owned `TableHeaderMenuCenter` host for a menu that is not a column's) |
 | `TableFilter/` | `TableFilterBar`, `TableFilterEditor`, `TableFilterColumn`, `TableFilterMatcher`; header menu `TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeaderMenuState` (pure staging), `TableHeaderMenuPlacement`, `TableValueList`, `TableValueSelection`, `TableDayInput` |
 
 ## SectionGrid (D-102, D-106)

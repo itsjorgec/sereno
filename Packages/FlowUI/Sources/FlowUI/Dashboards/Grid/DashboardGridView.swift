@@ -7,7 +7,9 @@
 // a ghost marks the landing cell and the other panels sit at the float-up preview (`GridDragSession`), and the
 // drop commits once (`onMove` / `onResize`, one undo entry). Keyboard on the focused grid: arrows move and
 // ⇧-arrows resize the selected panel (Edit layout), ↩ opens, ⌫ asks "Delete panel “Title”?", ⎋ deselects. ⌘D
-// is the menu bar's Duplicate (`ShellMenuBindings.bindDuplicate`, D-120), not a grid key.
+// is the menu bar's Duplicate (`ShellMenuBindings.bindDuplicate`, D-120), not a grid key. When a card's "…" menu
+// closes (D-123) the grid takes the keyboard back (`.tableHeaderMenuReturnsFocus`, from the host around it), so ⌫ and
+// the arrows act on the selected panel without a click.
 //
 // Performance (ADR 0031: 20 panels at 60 fps while dragging): a pointer event changes only the controller's
 // session; the preview is recomputed only when the target cell changes; each cell sits in an `Equatable` slot
@@ -86,6 +88,8 @@ struct DashboardGridView<Cell: View>: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
+        .tableHeaderMenuReturnsFocus($focused)
+        .modifier(DashboardGridFocusProbe(isFocused: focused))
         .onKeyPress(phases: .down) { press in
             handle(press)
         }
@@ -283,6 +287,27 @@ struct DashboardGridView<Cell: View>: View {
     }
 }
 
+#if DEBUG
+    /// Whether the grid holds the keyboard, for the hosted tests (focus is private view state). Debug builds only.
+    @MainActor
+    enum DashboardGridProbe {
+        static var isFocused = false
+    }
+#endif
+
+/// Reports the grid's focus to `DashboardGridProbe` in debug builds; nothing in release.
+private struct DashboardGridFocusProbe: ViewModifier {
+    let isFocused: Bool
+
+    func body(content: Content) -> some View {
+        #if DEBUG
+            content.onChange(of: isFocused, initial: true) { _, focused in DashboardGridProbe.isFocused = focused }
+        #else
+            content
+        #endif
+    }
+}
+
 /// One cell, compared by the inputs its body reads, so moving frames during a drag never re-runs the card's body.
 /// The grip reaches the live drag through the controller (a stable reference), not through captured state.
 private struct GridCellSlot<Cell: View>: View, Equatable {
@@ -342,6 +367,7 @@ private struct GridCellSlot<Cell: View>: View, Equatable {
                     }
                 )
                 .frame(height: DesignTokens.Metrics.minimumWindow.height / 2)
+                .appMenuHost()
             }
         }
     }

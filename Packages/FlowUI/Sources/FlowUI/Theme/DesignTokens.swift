@@ -642,3 +642,11 @@ public extension DesignTokens.Motion {
     /// device-log write, at the window's end, 10 s (D-119 note 2026-11-14).
     static let dashboardDeviceLogRefresh: Duration = .seconds(10)
 }
+
+// MARK: - Panel card menu (D-123, DESIGN.md §14.5)
+
+public extension DesignTokens.Metrics {
+    /// `dashboard.panelMenuW` — the width of a panel card's "…" menu (Edit…, Duplicate, Delete… and their keys),
+    /// 180 pt (D-123).
+    static let dashboardPanelMenuWidth: CGFloat = 180
+}

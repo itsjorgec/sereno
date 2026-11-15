@@ -9,7 +9,10 @@ panel editor sheet and the dashboard time range. Package rules (tokens, previews
 - ADR 0031 (dashboards), ADR 0032 (sensor history samples); DESIGN §14 (§14.10 time range and its SQL idioms).
 - D-63 (superseded by D-72), D-64 grid, D-65 card, D-66 editor (preview, 2026-11-13 note), D-67 chart colours,
   D-72 / D-73 list page, D-119 time range (supersedes D-70; notes 2026-11-14: coarser buckets, 10 s device-log refresh),
-  D-120 hover, legend, `series_by`, ⌘D, 200-row table draw, D-121 date-time picker in Custom…
+  D-120 hover, legend, `series_by`, ⌘D, 200-row table draw, D-121 date-time picker in Custom…, D-123 panel menu.
+- The card's "…" menu is the app's own (`Panels/PanelMenu.swift`, D-123): E / D / ⌫ only while it is open (pure
+  `PanelMenuState`); it draws in the `.appMenuHost()` that `DashboardGridHost` puts around the grid (no host, no
+  menu), and on close the grid takes the keyboard back (`.tableHeaderMenuReturnsFocus` in `DashboardGridView`).
 - `Panels/` is the only place that may `import Charts` (`LineChartPanel`, `BarChartPanel`; `check-imports.sh`).
 - Numbers that are rules, not tuning: a panel query returns at most 1,000 rows (`UserTables.defaultQueryLimit`,
   FlowStore); a table panel and the editor's Rows grid draw at most 200 (`DesignTokens` `dashboard.tableRows`,

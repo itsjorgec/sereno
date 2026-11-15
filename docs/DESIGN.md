@@ -948,6 +948,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 38 | `PanelEditorSheet`, `PanelEditorModel`, `PanelOptionsForm`, `PanelPreviewPane` | editor sheet, SQL preview, options (§14) | 29, 36 |
 | 39 | `DataRetentionSheet` | per-table retention sheet (§10, D-68) | 29 |
 | 44 | `DateTimeField`, `CalendarPopover`, `CalendarMonth` | the app's own date-and-time field (`Controls/Fields/`, D-121): the `RoundedTextField` look with the value in the Mac's medium date and short time joined by a comma ("Nov 6, 2026, 11:27 PM") and a calendar `IconButton` inside its trailing edge; typed text the Mac's date formats read becomes the value as it is typed (a date alone keeps the time), ↩ or leaving the field rewrites it, unreadable text puts the last good value back with a `danger` border for `t.errorBeat`, an optional range clamps. The popover under it (`surfaceRaised`, `r.panel`, `border` hairline, `shadow.popover`): month and year (`fs.md` medium) with ‹ › and Today; two-letter weekdays in the locale's order (`fs.sm` `textTertiary`); six weeks of `calendar.cell` cells (`r.control`; other months `textTertiary`, today an `accent` ring, selected `accent` with `textOnAccent`, hover `surfaceHover`, outside the range `textTertiary` and not clickable); a time row of two-digit monospaced hour and minute fields (`calendar.timeFieldW`), AM/PM only in a 12-hour locale, the zone's abbreviation in `textTertiary`. A day click keeps the time and closes nothing; ↩ or a click outside applies and closes; ⎋ closes without change; ← → day, ↑ ↓ week, ⌥← ⌥→ month, Home / End first / last day; ↑ ↓ in a time field step it (minutes by 1, ⇧ by 5). The grid is one VoiceOver element containing labelled days ("Friday, November 6, 2026"). `CalendarMonth` is the pure month arithmetic (calendar, locale and zone injected) | 15, 26 |
+| 45 | `AppMenu` (`appMenuSurface`, `appMenuHost`), `PanelMenu` | the app's own popover menu shell (`Controls/Menu/`), shared by the column header menus (§10 "Header menus", D-106) and the panel card's "…" menu (§14.5, D-123): `surfaceRaised`, `r.panel`, `border` hairline, popover shadow, `TableMenuRow` rows and `TableMenuSeparator` dividers, drawn by a host outside the scroll view and placed by `TableHeaderMenuPlacement` (trailing edge on the button's, flipped only when there is no room), closed by a click outside, ⎋, a resize or a scroll; the panel menu adds one-letter keys shown at each row's trailing edge, live only while it is open | 36, 43 |
 
 **Primary Add button (D-73).** Every section's primary action is one `PrimaryAddButton(noun:)`
 (`Controls/Buttons.swift`): the accent `PrimaryButton` titled "Add <noun>" (sentence case, no ellipsis, even when it
@@ -1045,8 +1046,12 @@ canvas) duplicates the selected panel in either mode and selects the copy (D-120
 ### 14.5 Panel card and states (D-65)
 
 Card: `surfaceRaised` fill, `r.panel` corners, `border` hairline. Header: title in `fs.md` medium ("Untitled panel" in
-`textSecondary` when blank), the drag grip in Edit layout, and a "…" menu (Edit…, Duplicate, Delete…). Body: the
-visualization. Footer: `fs.sm` `textSecondary`, "Updated 12 s ago · 240 rows", the age ticking in place
+`textSecondary` when blank), the drag grip in Edit layout, and a "…" menu (Edit…, Duplicate, Delete…). The "…" menu is
+the app's own (§12 #45, D-123), not the system menu: the header menus' surface, rows and placement,
+`dashboard.panelMenuW` (180 pt) wide, the rows "Edit…" `E`, "Duplicate" `D`, a divider, "Delete…" in `danger` `⌫`, the
+keys in `fs.sm` `textTertiary` at each row's trailing edge; while it is open E, D and ⌫ (or ⌦) trigger their row, ↑ ↓
+↩ choose one and ⎋ closes, and with it closed no bare letter does anything. Body: the visualization.
+Footer: `fs.sm` `textSecondary`, "Updated 12 s ago · 240 rows", the age ticking in place
 (`PanelAgeSchedule`); a table panel cut at `dashboard.tableRows` reads "first 200 of 1,000 rows" (§14.7, D-120);
 when the result hit the 1000-row cap a `warning` chip reads "Truncated at 1,000 rows"; when
 the panel's statement names neither `:from` nor `:to`, a `textTertiary` "No time range" marker sits before it
