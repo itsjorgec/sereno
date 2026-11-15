@@ -75,4 +75,36 @@ struct ShellKeyCommandsTests {
         entry.set(search, holding: false)
         #expect(enabled())
     }
+
+    @Test("⌘V imports a pasted dashboard only on the Dashboards list page, nothing typing, no sheet up (D-127)")
+    func pasteDashboardKeyRule() {
+        let entry = TextEntryFocus()
+        func enabled(
+            section: AppSection = .dashboards, route: DashboardRoute = .list, isEditingText: Bool = false,
+            isBlocked: Bool = false
+        ) -> Bool {
+            ShellKeyCommands.isPasteDashboardKeyEnabled(
+                section: section, route: route, isEditingText: isEditingText, textEntry: entry, isBlocked: isBlocked
+            )
+        }
+        #expect(enabled(), "the list page: ⌘V opens the import sheet")
+        #expect(!enabled(route: .open("home")), "an open dashboard has no paste")
+        #expect(!enabled(isEditingText: true))
+        #expect(!enabled(isBlocked: true), "a list sheet, the import sheet or the palette is up")
+        for section in AppSection.allCases where section != .dashboards {
+            #expect(!enabled(section: section), "\(section)")
+        }
+        let search = UUID()
+        entry.set(search, holding: true)
+        #expect(!enabled(), "the list's search field keeps its own ⌘V")
+        entry.set(search, holding: false)
+        #expect(enabled())
+        // The Flows key and the dashboards key never exist at once.
+        for section in AppSection.allCases {
+            let flows = ShellKeyCommands.isPasteFlowKeyEnabled(
+                section: section, hasDocument: false, isEditingText: false, textEntry: entry, isBlocked: false
+            )
+            #expect(!(flows && enabled(section: section)))
+        }
+    }
 }

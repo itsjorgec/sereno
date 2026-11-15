@@ -1,8 +1,10 @@
 // ImportSheet — the PRD §10 mapping sheet (ADR 0029 §1, D-39; DESIGN §10 sheet metrics): Mapping · Credentials ·
-// Conflict (Replace / Import as copy) · Issues, Cancel · Import. A backup gets a one-line notice instead.
+// Conflict (Replace / Import as copy) · Issues, Cancel · Import. A dashboard (D-127) gets name, panel count and the
+// tables its SQL reads · Tables (missing user tables) · Conflict · Issues. A backup gets a one-line notice instead.
 
 import DeviceKit
 import FlowEngine
+import FlowFormat
 import SwiftUI
 
 /// The import sheet for one file.
@@ -16,6 +18,8 @@ struct ImportSheet: View {
                 backup(flowCount)
             case let .flow(plan):
                 flowSheet(plan)
+            case let .dashboard(plan):
+                dashboardSheet(plan)
             }
         }
         .padding(DesignTokens.Spacing.sp5)
@@ -155,6 +159,10 @@ struct ImportSheet: View {
     }
 
     private func footer(_ plan: FlowImportPlan) -> some View {
+        footer(blocked: plan.blocked)
+    }
+
+    private func footer(blocked: Bool) -> some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
             Spacer(minLength: 0)
             SecondaryButton("Cancel") { model.cancel() }
@@ -164,9 +172,95 @@ struct ImportSheet: View {
             }
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canImport)
-            .help(plan.blocked ? "The file has errors; it cannot be imported." : "")
+            .help(blocked ? "The file has errors; it cannot be imported." : "")
         }
         .padding(.top, DesignTokens.Spacing.sp1)
+    }
+
+    // MARK: Dashboard (D-127)
+
+    /// Name and summary · Tables (one row each, a warning for a user table that is not here) · Conflict · Issues.
+    private func dashboardSheet(_ plan: DashboardImportPlan) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                Text("Import “\(plan.name)”")
+                    .font(DesignTokens.Typography.panelTitle)
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    .lineLimit(2)
+                Text(ImportText.dashboardSummary(plan))
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(ImportText.dashboardNote)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp4) {
+                    if !plan.missingTables.isEmpty {
+                        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                            SectionHeader("Tables")
+                            ForEach(plan.missingTables, id: \.self) { name in
+                                FieldMessageView(message: .warning(ImportText.missingTable(name)))
+                            }
+                        }
+                    }
+                    if let conflict = plan.conflict {
+                        dashboardConflict(conflict)
+                    }
+                    if !plan.issues.isEmpty {
+                        dashboardIssues(plan)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: DesignTokens.Metrics.rowHeight * 16)
+            .fixedSize(horizontal: false, vertical: true)
+            if let error = model.error {
+                FieldMessageView(message: .error(error))
+            }
+            footer(blocked: plan.blocked)
+        }
+    }
+
+    private func dashboardConflict(_ conflict: DashboardImportPlan.Conflict) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+            SectionHeader("Conflict")
+            Text(ImportText.dashboardConflictTitle(slug: conflict.existing.slug))
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                ForEach(conflict.changes, id: \.self) { line in
+                    Text(line)
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            SegmentedControl(
+                selection: $model.resolution,
+                options: DashboardImportPlan.Resolution.allCases,
+                accessibilityLabel: "When the slug exists"
+            ) { $0.title }
+        }
+    }
+
+    private func dashboardIssues(_ plan: DashboardImportPlan) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+            SectionHeader("Issues")
+            if plan.blocked {
+                Text("Fix these in the file before importing:")
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.danger)
+                ForEach(Array(plan.errors.enumerated()), id: \.offset) { _, issue in
+                    FieldMessageView(message: .error(issue.message))
+                }
+            }
+            ForEach(Array(plan.warnings.enumerated()), id: \.offset) { _, issue in
+                FieldMessageView(message: .warning(issue.message))
+            }
+        }
     }
 }
 
@@ -262,6 +356,15 @@ struct ImportDeviceRowView: View {
 
 #Preview("Import sheet") {
     ImportSheet(model: FlowImportPreview.model())
+}
+
+#Preview("Import sheet — dashboard") {
+    let document = DashboardExportDocument.make(dashboard: Dashboard.automationHealth(), appVersion: "0.2.0")
+    let plan = DashboardImportPlan(
+        document: document, issues: [],
+        context: DashboardImportContext(slugs: ["automation_health"], existing: Dashboard.automationHealth())
+    )
+    ImportSheet(model: ImportModel(plan: .dashboard(plan), app: ShellPreview.model()))
 }
 
 #Preview("Import sheet — backup") {

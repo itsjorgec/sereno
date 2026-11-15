@@ -56,6 +56,62 @@ enum ImportText {
         return names.count > 3 ? "\(shown), +\(names.count - 3)" : shown
     }
 
+    // MARK: Dashboards (D-127)
+
+    static let dashboardNote = "Imported dashboards keep their time range. Panel queries run only after the import."
+
+    /// "3 panels · reads builtin_flow_runs, user_humidity"; "No panels" for an empty dashboard.
+    static func dashboardSummary(_ plan: DashboardImportPlan) -> String {
+        let panels = switch plan.panelCount {
+        case 0: "No panels"
+        case 1: "1 panel"
+        default: "\(plan.panelCount) panels"
+        }
+        guard !plan.tables.isEmpty else { return panels }
+        return "\(panels) · reads \(plan.tables.joined(separator: ", "))"
+    }
+
+    static func missingTable(_ name: String) -> String {
+        "There is no table “\(name)” here; the panels that read it show an error until it exists."
+    }
+
+    static func dashboardConflictTitle(slug: Slug) -> String {
+        "A dashboard with slug `\(slug.rawValue)` exists"
+    }
+
+    static func importedDashboardMessage(name: String) -> String {
+        "Imported dashboard '\(name)'"
+    }
+
+    /// What importing `incoming` over `existing` changes, one short line each; one "no changes" line when the name,
+    /// description, time range and panels (frames, SQL, options) are all the same.
+    static func changes(from existing: Dashboard, to incoming: Dashboard) -> [String] {
+        var lines: [String] = []
+        if existing.name != incoming.name {
+            lines.append("Name: \(existing.name) → \(incoming.name)")
+        }
+        if (existing.description ?? "") != (incoming.description ?? "") {
+            lines.append("Description changes")
+        }
+        if existing.panels.count != incoming.panels.count {
+            lines.append("Panels: \(existing.panels.count) → \(incoming.panels.count)")
+        } else if !samePanels(existing.panels, incoming.panels) {
+            lines.append("Panels: \(incoming.panels.count), some changed")
+        }
+        if DashboardTimeRange.resolved(existing.timeRange) != DashboardTimeRange.resolved(incoming.timeRange) {
+            lines.append("Time range changes")
+        }
+        return lines.isEmpty ? ["No changes to the name, panels or time range."] : lines
+    }
+
+    /// Panels equal in order, ignoring their ids (an export of a copy has other ids).
+    private static func samePanels(_ lhs: [Panel], _ rhs: [Panel]) -> Bool {
+        zip(lhs, rhs).allSatisfy { left, right in
+            left.title == right.title && left.frame == right.frame && left.sql == right.sql
+                && left.options == right.options && left.refreshSeconds == right.refreshSeconds
+        }
+    }
+
     /// "light · on_off, brightness" style capability line is drawn as chips; this is the row's secondary text.
     static func deviceTitle(_ row: ImportDeviceRow) -> String {
         row.hint.isEmpty ? row.ref.rawValue : row.hint
