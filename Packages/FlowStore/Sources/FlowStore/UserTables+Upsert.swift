@@ -25,7 +25,7 @@ public extension UserTables {
         let physical = try physicalName(of: table)
         guard let members = row.objectValue else { throw UserTableError.rowIsNotAnObject(row.typeName) }
         guard try db.tableExists(physical.rawValue) else { throw UserTableError.tableNotFound(table) }
-        let keys = try keyFields.map(SQLIdentifier.init)
+        let keys = try keyFields.map { try SQLIdentifier($0) }
         let generated = try Set(declaredColumns(of: physical, db: db).map(\.name))
         for key in keys where !generated.contains(key.rawValue) {
             throw UserTableError.keyFieldNotAColumn(table: table, field: key.rawValue)
@@ -51,8 +51,12 @@ public extension UserTables {
 
     /// Creates `UNIQUE INDEX user_<table>_<field…>_key` over `keys` unless it exists (PRD §7.2 A6).
     static func ensureUniqueKey(_ keys: [SQLIdentifier], on table: SQLIdentifier, db: Database) throws {
-        let index = try SQLIdentifier(([table.rawValue] + keys.map(\.rawValue) + ["key"]).joined(separator: "_"))
-        guard try !db.indexes(on: table.rawValue).contains(where: { $0.name == index.rawValue }) else { return }
+        let parts = [table.rawValue] + keys.map(\.rawValue) + ["key"]
+        let index = try SQLIdentifier(composite: parts.joined(separator: SQLIdentifier.compositeSeparator))
+        // A key index made before the `__` separator carries the old single-underscore name; it still counts.
+        let legacy = parts.joined(separator: "_")
+        guard try !db.indexes(on: table.rawValue).contains(where: { $0.name == index.rawValue || $0.name == legacy })
+        else { return }
         let columns = keys.map(\.quoted).joined(separator: ", ")
         do {
             try db.execute(sql: "CREATE UNIQUE INDEX \(index.quoted) ON \(table.quoted)(\(columns))")
@@ -71,8 +75,10 @@ public extension UserTables {
     /// ``ColumnType/boolean``. `null`, arrays and objects stay nested in `data` (there is no scalar type to
     /// declare), as do keys that are not valid identifiers or are reserved; all remain queryable through
     /// `json_extract` and can be promoted later (DESIGN §10).
-    static func inferredColumns(from row: [String: JSONValue]) -> [DeclaredColumn] {
-        row.keys.sorted().compactMap { key in
+    static func inferredColumns(
+        from row: [String: JSONValue], limit: Int? = nil
+    ) -> [DeclaredColumn] {
+        row.keys.sorted().compactMap { key -> DeclaredColumn? in
             guard SQLIdentifier.isValid(key), !reservedColumnNames.contains(key) else { return nil }
             return switch row[key] {
             case .string: DeclaredColumn(name: key, type: .text)
@@ -80,6 +86,6 @@ public extension UserTables {
             case .bool: DeclaredColumn(name: key, type: .boolean)
             case .null, .array, .object, nil: nil
             }
-        }
+        }.prefix(limit ?? maxGeneratedColumns).map(\.self)
     }
 }

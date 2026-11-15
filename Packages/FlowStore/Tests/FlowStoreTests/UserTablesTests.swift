@@ -37,7 +37,7 @@ struct UserTablesTests {
             """)
             return rows.compactMap { $0["detail"] as String? }.joined(separator: "\n")
         }
-        #expect(plan.contains("idx_user_readings_temperature_c"), "plan was: \(plan)")
+        #expect(plan.contains("idx_user_readings__temperature_c"), "plan was: \(plan)")
     }
 
     @Test("promote to column makes existing rows queryable immediately (DESIGN §10)")
@@ -58,7 +58,7 @@ struct UserTablesTests {
             """)
             return rows.compactMap { $0["detail"] as String? }.joined(separator: "\n")
         }
-        #expect(plan.contains("idx_user_readings_sensor"), "plan was: \(plan)")
+        #expect(plan.contains("idx_user_readings__sensor"), "plan was: \(plan)")
     }
 
     @Test("a json column creates no generated column (DESIGN §10)")
@@ -76,7 +76,7 @@ struct UserTablesTests {
             SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'user_events' AND sql IS NOT NULL
             """)
         }
-        #expect(indexes == ["idx_user_events_kind"])
+        #expect(indexes == ["idx_user_events__kind"])
     }
 
     @Test("promoting a json column is rejected")
@@ -142,7 +142,18 @@ struct UserTablesTests {
 
 @Suite("SQL identifier validation")
 struct SQLIdentifierTests {
-    static let rejected = [#""drop"; --"#, "Readings", "1abc", "", "user readings", "réadings", "a-b", "_x"]
+    static let rejected = [
+        #""drop"; --"#,
+        "Readings",
+        "1abc",
+        "",
+        "user readings",
+        "réadings",
+        "a-b",
+        "_x",
+        "a__b",
+        "a___b",
+    ]
 
     @Test("rejects anything outside ^[a-z][a-z0-9_]*$", arguments: rejected)
     func rejectsInvalid(candidate: String) {
@@ -150,6 +161,29 @@ struct SQLIdentifierTests {
         #expect(throws: UserTableError.invalidIdentifier(candidate)) {
             _ = try SQLIdentifier(candidate)
         }
+    }
+
+    @Test("two names whose joined index names would match get different index names (review 2026-11-15, 14)")
+    func indexNamesDoNotCollide() throws {
+        let first = try UserTables.indexName(table: SQLIdentifier("user_a"), column: SQLIdentifier("b_c"))
+        let second = try UserTables.indexName(table: SQLIdentifier("user_a_b"), column: SQLIdentifier("c"))
+        #expect(first != second)
+        #expect(first.rawValue == "idx_user_a__b_c")
+    }
+
+    @Test("tables a/b_c and a_b/c both keep their index (fails with the single-underscore join)")
+    func collidingTablesBothIndexed() async throws {
+        let database = try AppDatabase.inMemory()
+        let tables = database.userTables
+        try await tables.createTable("a", columns: [DeclaredColumn(name: "b_c", type: .text)])
+        try await tables.createTable("a_b", columns: [DeclaredColumn(name: "c", type: .text)])
+        let indexes = try await database.read { db in
+            try String.fetchAll(
+                db,
+                sql: "SELECT name FROM sqlite_master WHERE type = 'index' AND name LIKE 'idx_user%'"
+            )
+        }
+        #expect(Set(indexes) == ["idx_user_a__b_c", "idx_user_a_b__c"])
     }
 
     @Test("accepts and quotes valid identifiers")

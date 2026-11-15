@@ -2,6 +2,7 @@
 import FlowEngine
 import Foundation
 import GRDB
+import os
 
 /// The type a user declares for a column of a Store-action table (PRD §9.3, DESIGN §10).
 public enum ColumnType: String, Codable, Sendable, CaseIterable {
@@ -324,15 +325,28 @@ extension AppDatabase {
 
 // MARK: - Internals
 
+/// The most generated (indexed) columns a user table grows or is created with on its own. SQLite stops at 2,000
+/// columns, after which every Store into the table would fail; a row with thousands of distinct keys must not get
+/// there. Keys past the cap stay in `data` and are queryable with `json_extract`. Columns declared on the Data
+/// tab are not counted against it by design: the owner chose those.
+let maxGeneratedColumns = 128
+
+let columnCapLogger = Logger(subsystem: "com.jorgecastro.sereno", category: "FlowStore")
+
 extension UserTables {
     /// `readings` → the validated identifier `user_readings`.
     static func physicalName(of name: String) throws -> SQLIdentifier {
         try SQLIdentifier(tableNamePrefix + SQLIdentifier(name).rawValue)
     }
 
-    /// The index backing a generated column: `idx_user_<table>_<column>`.
+    /// The index backing a generated column: `idx_user_<table>__<column>`. The parts are joined with `__`, which
+    /// no table or column name contains, so `a`/`b_c` and `a_b`/`c` get different names. Indexes created before
+    /// this (`idx_user_<table>_<column>`) keep their names: they are found by table, never by name, and only a
+    /// name-for-name collision could have lost an index, which needs a second table that does not exist yet
+    /// in any shipped database.
     static func indexName(table: SQLIdentifier, column: SQLIdentifier) throws -> SQLIdentifier {
-        try SQLIdentifier("idx_\(table.rawValue)_\(column.rawValue)")
+        let separator = SQLIdentifier.compositeSeparator
+        return try SQLIdentifier(composite: "idx_\(table.rawValue)\(separator)\(column.rawValue)")
     }
 
     /// Validates declared columns, rejecting bad names, reserved names and duplicates, before any SQL runs.
@@ -394,17 +408,32 @@ extension UserTables {
         known: Set<String>,
         db: Database
     ) throws -> Set<String> {
-        let candidates = inferredColumns(from: members).filter { !known.contains($0.name) }
+        let candidates = inferredColumns(from: members, limit: Int.max).filter { !known.contains($0.name) }
         guard !candidates.isEmpty else { return known }
         let physical = try physicalName(of: table)
         var columns = try existingColumnNames(of: physical, db: db)
+        var generated = try generatedColumns(of: physical, db: db).count
+        let startedBelowCap = generated < maxGeneratedColumns
+        var skipped: [String] = []
         let now = StoreTimestamp.string(from: Date())
         for column in candidates where !columns.contains(column.name) {
+            // Past the cap the key stays in `data`, readable with json_extract; no error.
+            guard generated < maxGeneratedColumns else {
+                skipped.append(column.name)
+                continue
+            }
+            generated += 1
             try addGeneratedColumn(SQLIdentifier(column.name), type: column.type, to: physical, db: db)
             try recordColumn(column.name, type: column.type, table: table, now: now, db: db)
             columns.insert(column.name)
         }
-        return columns
+        // Only the call that crosses the cap starts below it, so this logs once per table. A count, never a name.
+        if !skipped.isEmpty, startedBelowCap {
+            let (cap, count) = (maxGeneratedColumns, skipped.count)
+            columnCapLogger.notice("A user table hit \(cap) generated columns; \(count) keys stay in data")
+        }
+        // The keys left in `data` count as handled, so a table at the cap does not re-read its schema per row.
+        return columns.union(skipped)
     }
 
     static func existingColumnNames(of table: SQLIdentifier, db: Database) throws -> Set<String> {

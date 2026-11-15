@@ -69,3 +69,10 @@ date); the File items are "Import…" and "Export…" for both kinds.
 
 - 0008 (MCP consumes `FlowDocument`), 0009 (export format), 0018 (panels, no `Process`), 0019 (secrets never
   leave Keychain), 0022 §6 (validation), 0028 (host services, same slice)
+
+## Note 2026-11-15 (review fixes)
+
+Data › Import… (CSV and JSON preview) is capped at 10 MB (`ImportPreview.maxFileBytes`, read from the file's size
+before loading) and `UserTables.bulkInsertRowLimit` rows; `importRows` enforces the row limit too. CSV export
+prefixes text cells that start with `= + - @`, tab or return with `'`; the importer reads cells verbatim, so a round
+trip keeps the quote.

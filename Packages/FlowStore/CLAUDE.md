@@ -76,6 +76,13 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   `UserTables.queryPlan` (`UserTables+QueryPlan.swift`) is `@_spi(Testing)`: tests only (`@_spi(Testing) import
   FlowStore`), to pin which index a Data query seeks; it applies the same guards as query mode except the run views'
   second compile (it calls `checkTables` only; the column footprint still applies) and never executes the statement.
+- User-table hardening (review 2026-11-15): `SQLIdentifier` refuses `__`, which joins the parts of generated index
+  names (`idx_user_<table>__<column>`, `user_<table>__<field>__key`; older single-underscore indexes keep their names
+  and are still recognised). A table grows at most `maxGeneratedColumns` (128) generated columns on its own, from
+  the first row or later keys; the rest stay in `data` (use `json_extract`), with one count-only log line. Query mode
+  refuses every `pragma_*` function (the names come from `pragma_pragma_list`). `CSVFormat.cell` prefixes formula-like
+  text with `'`. Import is capped: `ImportPreview.maxFileBytes` (10 MB) and `bulkInsertRowLimit` rows, in the
+  preview and again in `importRows`.
 - Size caps: event payloads over 256 KB (`PayloadTruncation.limitBytes`) become a `{ "$truncated": true, "bytes": n }`
   marker. Retention defaults are 30 days and 500 MB (`SettingsDefault`); `RunRepository.prune(olderThan:maxBytes:)`
   never deletes `running` runs.

@@ -83,4 +83,6 @@ test rules). Keep its bounds.
 - The toolbar Import… and Add table › From CSV file… both create a table from a CSV (open: merge them; PLAN
   slice 8 wave 1 open items).
 - Two near-identical search fields exist: `SectionListHeader`'s and `DataSearchField` in `DataView.swift`.
+- Import… (`DataView.importFile`) checks the file's size against `ImportPreview.maxFileBytes` (10 MB) before reading
+  it, and the preview refuses more than `bulkInsertRowLimit` rows; the error shows the "The file is … MB" wording.
 - A bare-date value in a cell, and CSV import's dates, are read as midnight UTC (D-108 open).

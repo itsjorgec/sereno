@@ -15,7 +15,11 @@ public struct SQLIdentifier: Sendable, Hashable, CustomStringConvertible {
     private static let leadingCharacters = Set("abcdefghijklmnopqrstuvwxyz")
     private static let trailingCharacters = Set("abcdefghijklmnopqrstuvwxyz0123456789_")
 
-    /// Validates `rawValue` against `^[a-z][a-z0-9_]*$`.
+    /// The separator the generated index names join their parts with (`idx_user_a__b_c`). A name a user chooses
+    /// never contains it, so two different (table, column) pairs cannot produce the same index name.
+    static let compositeSeparator = "__"
+
+    /// Validates `rawValue` against `^[a-z][a-z0-9_]*$` with no `__` inside.
     ///
     /// - Throws: ``UserTableError/invalidIdentifier(_:)`` before any SQL is built or run.
     public init(_ rawValue: String) throws {
@@ -23,11 +27,23 @@ public struct SQLIdentifier: Sendable, Hashable, CustomStringConvertible {
         self.rawValue = rawValue
     }
 
-    /// Whether `candidate` matches `^[a-z][a-z0-9_]*$` — lower-case ASCII start, then letters, digits and `_`.
+    /// A name the store builds itself from validated parts (an index name): the same characters, but `__` is
+    /// allowed because it is the separator between the parts.
+    init(composite rawValue: String) throws {
+        guard Self.hasValidCharacters(rawValue) else { throw UserTableError.invalidIdentifier(rawValue) }
+        self.rawValue = rawValue
+    }
+
+    /// Whether `candidate` matches `^[a-z][a-z0-9_]*$` — lower-case ASCII start, then letters, digits and `_` —
+    /// and has no `__`, which separates the parts of a generated index name (``compositeSeparator``).
     ///
     /// Lower case only, on purpose: SQLite identifiers are case-insensitive, so accepting `Readings` and
     /// `readings` would let two names collide in the database while looking distinct in the UI.
     public static func isValid(_ candidate: String) -> Bool {
+        hasValidCharacters(candidate) && !candidate.contains(compositeSeparator)
+    }
+
+    private static func hasValidCharacters(_ candidate: String) -> Bool {
         guard let first = candidate.first, leadingCharacters.contains(first) else { return false }
         return candidate.dropFirst().allSatisfy(trailingCharacters.contains)
     }

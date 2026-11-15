@@ -304,8 +304,8 @@ public extension UserTables {
             } else {
                 continue
             }
-            let oldIndex = try SQLIdentifier(index.name)
-            let newIndex = try SQLIdentifier(renamed)
+            let oldIndex = try SQLIdentifier(composite: index.name)
+            let newIndex = try SQLIdentifier(composite: renamed)
             let columns = try index.columns.map { try SQLIdentifier($0).quoted }.joined(separator: ", ")
             try db.execute(sql: "DROP INDEX \(oldIndex.quoted)")
             try db.execute(sql: """
@@ -702,7 +702,10 @@ extension UserTables {
         SELECT name, name LIKE 'user\\_%' ESCAPE '\\' AS is_user FROM sqlite_master WHERE type IN ('table', 'view')
         """).map { (name: $0["name"] as String, isUser: $0["is_user"] as Bool) }
         let engineTables = schema.filter { !$0.isUser && !admitted.contains($0.name) }.map(\.name)
-        for name in engineTables + forbiddenFunctionTables
+        // Every `pragma_<name>` table-valued function SQLite has, not a hand-kept list: a prefix refusal, as
+        // `DashboardSQL.access` does. `sqlite_*` tables not in the schema are in `forbiddenFunctionTables`.
+        let pragmaFunctions = try String.fetchAll(db, sql: "SELECT 'pragma_' || name FROM pragma_pragma_list")
+        for name in engineTables + forbiddenFunctionTables + pragmaFunctions
             where region.isModified(byEventsOfKind: .delete(tableName: name))
         {
             throw QueryError(

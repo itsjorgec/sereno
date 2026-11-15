@@ -17,6 +17,27 @@ struct UserTablesTransferTests {
         #expect(CSVFormat.encode([["a", "b"], ["1", "x,y"]]) == "a,b\n1,\"x,y\"")
     }
 
+    @Test("CSV text cells that start like a formula get a single quote; numbers and plain text do not (review 13)")
+    func csvCellNeutralizesFormulas() {
+        for text in ["=1+1", "+1", "-1", "@SUM(A1)", "\tx", "\rx"] {
+            #expect(CSVFormat.cell(.string(text)) == "'" + text)
+        }
+        #expect(CSVFormat.cell(.string("plain")) == "plain")
+        #expect(CSVFormat.cell(.string("a=b")) == "a=b")
+        #expect(CSVFormat.cell(.string("")) == "")
+        #expect(CSVFormat.cell(-5) == "-5")
+        #expect(CSVFormat.cell(.bool(false)) == "false")
+        #expect(CSVFormat
+            .encode([["=HYPERLINK(\"x\")"].map { CSVFormat.cell(.string($0)) }]) == "\"'=HYPERLINK(\"\"x\"\")\"")
+    }
+
+    @Test("a neutralised cell keeps its quote on re-import: the round trip is text, never a formula")
+    func neutralisedCellRoundTrip() throws {
+        let exported = CSVFormat.encode([["note"], [CSVFormat.cell(.string("=1+1"))]])
+        let preview = try ImportPreview.csv(exported)
+        #expect(preview.sourceRows == [["note": .string("'=1+1")]])
+    }
+
     @Test("CSV cells: null empty, numbers bare, JSON compact")
     func csvCell() {
         #expect(CSVFormat.cell(.null) == "")
