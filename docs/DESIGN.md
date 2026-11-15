@@ -303,11 +303,12 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). Addit
 | ⌘L | Rename selected node | | Space+drag | Pan |
 | ↩ | Focus inspector for selection | | ⌥+drag node | Ignore snap |
 | ⎋ | Deselect / close palette or menu / leave field | | ⌥+drag port | New connected node via palette |
-| ⇥ / ⇧⇥ | Next / previous node in graph order | | ⌘⇧E | Export Flow |
+| ⇥ / ⇧⇥ | Next / previous node in graph order | | ⌘⇧E | File › Export…: the open Flow, or the open dashboard in Dashboards (D-127) |
 | ⌘↑ / ⌘↓ | Jump upstream / downstream | | ⌘, | Settings |
-| ⌘V (Flows, no Flow open) | Import a `sereno.flow` document from the clipboard through the import sheet (D-122) | | | |
+| ⌘V (Flows, no Flow open) | Import a `sereno.flow` document from the clipboard through the import sheet (D-122) | | ⌘⇧I | File › Import…: a `.flow.json` or `.dashboard.json` (D-127) |
+| ⌘V (Dashboards list page) | Import a `sereno.dashboard` document from the clipboard through the import sheet (D-127) | | | |
 
-Dashboards (§14; D-63, D-64, D-72, D-73, D-120, D-125):
+Dashboards (§14; D-63, D-64, D-72, D-73, D-120, D-125, D-127):
 
 | Keys | Action | | Keys | Action |
 |---|---|---|---|---|
@@ -887,7 +888,8 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   reachable/unreachable counts, "Re-subscribe all", "Open System Settings › Privacy & Security › HomeKit"),
   Notifications (permission state, test notification), Webhook server (enabled, bind 127.0.0.1 or 0.0.0.0 with an
   inline warning for LAN, port default 8642, base URL with copy), Advanced (retention days, size cap, prune now; "Export diagnostics…" saves a redacted
-  `sereno.diagnostics` file, "Export everything…" saves a `sereno.backup` file without credential values).
+  `sereno.diagnostics` file, "Export everything…" saves a `sereno.backup` file without credential values; since
+  D-127 it also holds every dashboard, `format_version` 2).
   Credentials moved out of Settings to their own section (see above). Connection state (HomeKit link) and per-device
   reachability are independent signals.
 - **Status item (menu-bar mode, D-41):** the app symbol (warning while reconnecting, danger when not authorized or
@@ -985,7 +987,7 @@ The full, dated decision log with owners is `docs/DECISIONS.md`; this table list
 | §11.9 "Click → detail with current characteristic values, a manual control panel …" | the detail is a full page in place of the table ("Devices › name", "N of M", previous / next), not a pane; the table keeps its state | D-85; the owner chose a page over a docked pane 2026-11-05 |
 | §11.2 subtitle example "Living Room Motion · changed" | a device node reads "Dining Lights · Brightness → 40%": device, capability, formatted value; truncation is by measured width, in the middle of the device name only (minimum 3 characters), the full line is the tooltip, "Choose a device" / "Missing device" are in `warning` | D-93 |
 
-## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73, D-119, D-120, D-124, D-125)
+## 14. Dashboards (ADR 0031; D-63 to D-70, D-72, D-73, D-119, D-120, D-124, D-125, D-127)
 
 A dashboard is a grid of panels; each panel is one read-only SQL query drawn as a stat, table, bar or line chart.
 Wave 1 ships multiple dashboards (D-72, task 8.16 brought forward), starting with "Home" (`Dashboard.homeSlug`),
@@ -1008,6 +1010,18 @@ slug stays); Duplicate saves "<name> copy" under the next free slug with new pan
 and deletes any dashboard, "Home" included. An empty list shows "No dashboards yet" with "Add dashboard". "Home"
 (`home`) is created once, on the first visit (`ensureHomeDashboard()`), so the list is not empty on day one; it is
 not recreated after the user deletes it.
+
+**Import and export** (D-127): on the list page, ⌘V with a whole `sereno.dashboard` document on the clipboard opens
+the import sheet (only there, with no field typing and no sheet up, as D-122 for Flows); File › Import… (⌘⇧I) and
+a drop take a `.dashboard.json` too. The sheet (`sheet.w`, the §10 import sheet's layout): `Import “<name>”`, a
+subtitle "5 panels · reads builtin_flow_runs, builtin_flows" and the note "Imported dashboards keep their time
+range. Panel queries run only after the import."; then **Tables**, a warning per `user_*` table this database lacks
+("There is no table “user_x” here; the panels that read it show an error until it exists."); **Conflict** when a
+dashboard has the slug (one line per change: name, description, panel count or "some changed", time range; then
+Replace / Import as copy); **Issues**, the validator's errors (a panel naming a table outside the allowlist among
+them: Import stays disabled) and warnings. Import saves, opens the dashboard and shows "Imported dashboard '<name>'".
+Replace keeps the stored dashboard's identity (an open copy is reloaded, never saved back); Import as copy takes the
+next free slug and new panel ids. With a dashboard open, File › Export… (⌘⇧E) saves `<slug>.dashboard.json`.
 
 **Add dashboard sheet** (`NewDashboardSheet`, `sheet.w`): Name (required), Description (optional), Slug derived
 from the name with the `Slug` rules (`dashboard` when the name has no letter or digit, `_2`, `_3` … when taken)

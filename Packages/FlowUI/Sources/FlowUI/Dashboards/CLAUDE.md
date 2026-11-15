@@ -10,7 +10,13 @@ panel editor sheet and the dashboard time range. Package rules (tokens, previews
 - D-63 (superseded by D-72), D-64 grid, D-65 card, D-66 editor (preview, 2026-11-13 note), D-67 chart colours,
   D-72 / D-73 list page, D-119 time range (supersedes D-70; notes 2026-11-14: coarser buckets, 10 s device-log refresh),
   D-120 hover, legend, `series_by`, ⌘D, 200-row table draw, D-121 date-time picker in Custom…, D-123 panel menu,
-  D-124 the seeded "Automation health" dashboard, D-125 no layout mode.
+  D-124 the seeded "Automation health" dashboard, D-125 no layout mode, D-127 import and export.
+- Import and export (D-127): the import sheet's dashboard half lives in `Import/` (`DashboardImportPlan`, with
+  `ImportModel.performDashboard()` saving through `DashboardListModel.importDashboard(_:replacing:)`, which discards
+  an open copy before a Replace); ⌘V on the list page is `AppModel.pasteDashboard()` (`ShellKeyCommands`); File ›
+  Export… on an open dashboard is `AppModel.dashboardExport(slug:appVersion:at:)` (`App/AppModel+Export.swift`).
+  FlowUI's own `DashboardDocument` (the editor) shadows FlowFormat's; reach the file type as
+  `DashboardExportDocument`.
 - There is no layout mode (D-125): the grip and the resize corner (`Grid/GridHandles.swift`) are always live and
   show on hover (`GridHoverState`, written by the cell's `.onHover` in `DashboardGridView`) and on the selected
   panel (`GridHandleVisibility`); hidden they are transparent and not hit-testable. Only the handles read the hover,

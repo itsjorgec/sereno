@@ -158,12 +158,14 @@ open a follow-up issue for a component that needs re-scoping.
 - **`docs/DECISIONS.md`** — a UI/UX decision that deviates from
   `docs/DESIGN.md` (a dated row, not a full ADR). `docs/DESIGN.md` §13
   summarizes the deviations from the PRD in the same spirit.
-- **The Flow format is a public contract** (ADR 0036): the Claude skill in
-  `.claude/skills/sereno-flows/` writes `sereno.flow` documents from its
-  `references/`. A change to the document shape, a config field, a capability
-  slug or a template filter updates those references (and `docs/TEMPLATE.md`,
-  which `references/templates.md` copies) in the same pull request;
-  `SkillExamplesTests` in FlowFormat keeps the examples valid.
+- **The Flow and dashboard formats are a public contract** (ADR 0036,
+  D-127): the Claude skill in `.claude/skills/sereno-flows/` writes
+  `sereno.flow` and `sereno.dashboard` documents from its `references/`. A
+  change to the document shape, a config field, a capability slug, a template
+  filter, a dashboard field or the panel SQL allowlist updates those
+  references (and `docs/TEMPLATE.md`, which `references/templates.md` copies)
+  in the same pull request; `SkillExamplesTests` in FlowFormat keeps the
+  examples valid and the two dashboard examples equal to the app's exports.
 
 ## Swift 6 strict concurrency
 

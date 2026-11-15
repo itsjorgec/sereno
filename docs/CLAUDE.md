@@ -41,9 +41,10 @@ Each question has one owner file; other files link to it instead of restating it
 - Research files are dated records of what was true that day; add a new file rather than rewriting an old one.
 - Claims about code must name a path or symbol that exists. Check with `grep` before writing one.
 - Secrets never appear in any document: no credential values, webhook secrets or Team IDs (SECURITY.md).
-- The Flow format is a public contract an assistant writes against (ADR 0036): a change to the document shape, a
-  config field, a capability slug or a template filter updates `.claude/skills/sereno-flows/references/` (and
-  `TEMPLATE.md`, which `references/templates.md` copies) in the same change.
+- The Flow and dashboard formats are a public contract an assistant writes against (ADR 0036, D-127): a change to
+  the document shape, a config field, a capability slug, a template filter, a dashboard field or visualization
+  option, or the panel SQL allowlist updates `.claude/skills/sereno-flows/references/` (and `TEMPLATE.md`, which
+  `references/templates.md` copies) in the same change.
 - Keep lines at 120 columns, headings in sentence case, no marketing tone in specs.
 
 ## How to extend
@@ -57,7 +58,7 @@ Decision, Consequences, Alternatives and Related (150 to 400 words, link instead
 and add a row to the index table in `adr/README.md`. Cite it from code comments and the guide that depends on it.
 
 **Add a decision row.** Append `| D-NN | date | decision | spec | mockup | phase 1 | status |` to the table in
-`DECISIONS.md` with the next number (the last is D-125). State the rule in the DESIGN section it names in the same
+`DECISIONS.md` with the next number (the last is D-127). State the rule in the DESIGN section it names in the same
 change. Use `Proposed` unless the owner already approved it.
 
 **Add a PLAN row.** Put a task in the current slice table with its files, owner model and status

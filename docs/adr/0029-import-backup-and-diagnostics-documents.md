@@ -56,6 +56,15 @@ DESIGN §10 for "Export everything…"; neither has a format yet. ADR 0018 requi
 - **Zip** — rejected: no shelling out (PRD §5.4) and no compression dependency.
 - **Backup restore in MVP** — deferred: a multi-Flow mapping sheet is a second UI; the dogfood decides.
 
+## Notes
+
+2026-11-15 (D-127, PLAN 8.17): §2's backup is now `format_version: 2` and adds `dashboards: [DashboardDocument]`,
+each in its own `sereno.dashboard` envelope stamped with the backup's `exported_at` and `app_version`, sorted by slug
+and redacted. Readers accept 1 and 2; a version 1 file decodes with no dashboards, and a nested document of another
+format or a newer version is refused as malformed. A dashboard row whose definition does not decode fails the
+backup rather than being dropped. §1's sheet also takes a `sereno.dashboard` document (ADR 0031 note of the same
+date); the File items are "Import…" and "Export…" for both kinds.
+
 ## Related
 
 - 0008 (MCP consumes `FlowDocument`), 0009 (export format), 0018 (panels, no `Process`), 0019 (secrets never

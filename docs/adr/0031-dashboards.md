@@ -178,6 +178,17 @@ in FlowUI. Grid drag and drop on Catalyst is hand-made; budget: 20 panels at 60 
   wave 2 into wave 1 (task 8.16 brought forward).
 - Every section's primary "Add <noun>" button must look and sit the same. A new D row will follow.
 
+2026-11-15, import and export (owner: "Can we import dashboards too?", D-127, PLAN 8.17). §2 stands with three
+changes. The import sheet is a dashboard variant of the ADR 0029 sheet (`Import/DashboardImportPlan.swift`),
+reached by File › Import…, a drop or ⌘V on the Dashboards list page; File › Export… writes the open dashboard.
+The validator now also refuses a panel whose SQL text names a table outside the §3 allowlist
+(`FlowFormat.DashboardSQL`, a lexical reading that mirrors `UserTables.builtinViews` and its admitted tables; the
+compiled-statement guard of §3 still runs at query time), so a document naming `runs` cannot be saved; the sheet
+adds a warning per `user_*` table this database lacks. Exported dashboards now go through `SecretRedactor` like
+every other export, for one uniform pipeline; for a dashboard the app wrote it changes nothing (the shipped examples
+prove it byte for byte). And `sereno.backup` carries `dashboards` from format_version 2 (ADR 0029 note of the same
+date), not in wave 2.
+
 ## Related
 
 ADR 0002/0014 (one SQLite file, GRDB), 0016 (layering, `check-imports.sh`), 0017 (`DashboardDocument` is
