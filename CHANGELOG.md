@@ -8,6 +8,15 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-11-15 (HomeKit last event, webhook port)
+
+- Settings › HomeKit no longer says "No events yet" while devices are reporting: "Last event" now counts every
+  notification HomeKit sends, including a sensor repeating the value it already had (before, only a real change
+  counted, while "Last seen" counted both).
+- Saving or editing a Flow with a Webhook trigger no longer makes the listener stop and start again on the same port
+  too fast, which logged "Address already in use" and could leave the webhook marked failed. Starting the listener
+  twice is now harmless, and a restart waits for the old socket to close.
+
 ### Fixed — 2026-11-15 (popup heights in footers)
 
 - The Data table's "Rows per page" popup was 24 pt next to the 28 pt Prev and Next buttons; it is now 28 pt. A popup in

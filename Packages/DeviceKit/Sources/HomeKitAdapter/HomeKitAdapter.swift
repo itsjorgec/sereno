@@ -158,7 +158,8 @@
                 await enumerate()
             case let .valueUpdated(ref, value, at):
                 let events = tracker.characteristicUpdated(value, for: ref, at: at)
-                guard !events.isEmpty else { return }
+                // Every notification is an event for the health panel, also one that repeats the known value
+                // (sensors do this); it already stamps the device's Last seen in the tracker.
                 await feed(.eventReceived(at: at))
                 publish(events)
             case let .reachability(accessory, reachable, at):
