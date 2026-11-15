@@ -268,6 +268,8 @@ practice that means:
 - Everything stays on your Mac, in one local database. Nothing is sent anywhere unless a Flow you wrote says so
   (an HTTP Request action). There is no telemetry and no cloud sync.
 - Secrets live in the macOS Keychain and are referred to by name. They are never shown, logged or exported.
+- Touch ID (or your Mac password) confirms the few actions that matter most: arming a Flow that writes to a lock,
+  alarm or garage door, opening the webhook server to the network, exporting everything, and deleting a credential.
 - The Webhook trigger listens on loopback only (127.0.0.1) unless you turn that off yourself.
 - Flows cannot run shell commands or read and write files. The only SQL a Flow or dashboard can run is read-only.
 - On: Hardened Runtime for the app and its AppKit helper bundle, and code signing with the developer's own

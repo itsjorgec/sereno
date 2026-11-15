@@ -86,20 +86,6 @@ public enum CredentialResolver {
         output += text[index...]
         return output
     }
-
-    /// Replaces every `$credential:<name>` occurrence in `text`, whatever produced it. Unsafe over rendered
-    /// text: data that reads `$credential:<name>` would resolve. No production path calls it; it remains only
-    /// until `SeamTests` moves to `resolve(_:trusted:using:)`.
-    @available(*, deprecated, message: "Resolves placeholders from data; use resolve(_:trusted:using:)")
-    public static func resolve(_ text: String, using store: any SecretStore) async throws -> String {
-        guard text.contains(CredentialPlaceholderScanner.prefix) else { return text }
-        var output = text
-        for name in CredentialPlaceholderScanner.names(in: text) {
-            guard let secret = try await store.secret(named: name) else { throw Failure.unknownCredential(name) }
-            output = output.replacingOccurrences(of: CredentialPlaceholderScanner.prefix + name, with: secret)
-        }
-        return output
-    }
 }
 
 /// Finds placeholder names in text. A name runs to the first character outside `[A-Za-z0-9_.-]`.

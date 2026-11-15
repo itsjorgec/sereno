@@ -60,6 +60,10 @@ floors and toolchain are ADR 0021.
 - **`FlowEngine` depending on `DeviceKit`** — rejected: it would pull the device layer and HomeKit-adjacent targets
   into the engine's `swift test`.
 
+*Note (2026-11-15, ADR 0038, Proposed):* `import LocalAuthentication` may appear only under `App/Sereno/` (the host;
+`SensitiveActionConfirmer.swift`). No package imports it, so FlowUI reaches the Touch ID dialog through
+`HostServices` and tests use a fake host. `scripts/check-imports.sh` rule (vi) enforces it.
+
 ## Related
 
 - 0007 (HomeKit-only backend and the DAL this layering builds on)

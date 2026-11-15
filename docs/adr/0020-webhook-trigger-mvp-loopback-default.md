@@ -43,6 +43,10 @@ runs only while an enabled Flow has a Webhook trigger, or the user turns the ser
   lightweight `NWListener` server.
 - **LAN by default** — rejected: needless exposure for no stated benefit.
 
+*Note (2026-11-15, awaiting the owner's confirmation):* unknown webhook paths now answer `401` with an empty body,
+like a wrong or missing secret, so a caller cannot tell which paths exist (ADR 0026 "Hardening (2026-11-15)", row 3).
+The `404` for unknown paths in the line above is the original wording and is superseded by this note once confirmed.
+
 ## Related
 
 - 0008 (the future MCP listener §5.4's random-port default applies to)

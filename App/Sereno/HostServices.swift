@@ -73,6 +73,8 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
     private let defaults: UserDefaults
     private let confirmer = SensitiveActionConfirmer()
     private var settingsPending = false
+    /// Menu-bar runs refused because the Flow is turned off (logged as a count only).
+    private var refusedMenuRuns = 0
     private var windowFrameTask: Task<Void, Never>?
 
     /// Creates the services, publishes them as `shared`, registers as the bridge's delegate and applies the
@@ -304,8 +306,14 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         }
         Task {
             do {
-                let run = try await runtime.runFlow(flowID: FlowID(uuid: uuid))
+                let run = try await runtime.runEnabledFlow(flowID: FlowID(uuid: uuid))
                 Self.logger.notice("status item ran flow \(flowID, privacy: .public) run=\(run, privacy: .public)")
+            } catch AppRuntimeUIError.flowDisabled {
+                refusedMenuRuns += 1
+                Self.logger
+                    .notice(
+                        "status item run refused, Flow turned off (\(self.refusedMenuRuns, privacy: .public) so far)"
+                    )
             } catch {
                 Self.logger.error("status item run of \(flowID, privacy: .public) failed: \(error, privacy: .public)")
             }

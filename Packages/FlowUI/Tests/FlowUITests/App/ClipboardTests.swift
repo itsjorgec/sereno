@@ -25,6 +25,33 @@ struct ClipboardTests {
         #expect(!document.copy([], cut: false))
     }
 
+    @Test("copy masks a typed token and keeps credential references and the webhook secret name")
+    func copyRedacts() throws {
+        let clipboard = MemoryClipboard()
+        let flow = Flow(
+            slug: "leaky", name: "Leaky",
+            actions: [
+                Action(slug: "hook", type: .webhook, name: "Hook", config: ["secret": "webhook.leaky.hook"]),
+                Action(
+                    slug: "call", type: .httpRequest, name: "Call",
+                    config: ["headers": [
+                        "Authorization": "Bearer abcdefghijklmnopqrstuvwxyz0123456789",
+                        "X-Key": "{{ credentials.api_key }}",
+                    ]],
+                    position: Point(x: 0, y: 140)
+                ),
+            ],
+            edges: [Edge(from: "hook", to: "call")]
+        )
+        let document = try UITest.document(flow, clipboard: clipboard)
+        #expect(document.copy(["hook", "call"], cut: false))
+        let text = try #require(clipboard.string)
+        #expect(!text.contains("abcdefghijklmnopqrstuvwxyz0123456789"))
+        #expect(text.contains("{{ credentials.api_key }}"))
+        #expect(text.contains("webhook.leaky.hook"))
+        #expect(text.contains(SecretRedactor.mask))
+    }
+
     @Test("copy then paste round-trips with fresh slugs and references rewritten to the pasted copies")
     func roundTrip() throws {
         let clipboard = MemoryClipboard()

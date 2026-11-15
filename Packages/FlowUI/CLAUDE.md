@@ -24,7 +24,7 @@ All under `Sources/FlowUI/`.
 
 | Folder | Responsibility | Key types |
 |---|---|---|
-| `App/` | Root state, editor document, undo, clipboard, Back / Forward | `AppModel`, `AppModel+Navigation`, `NavigationHistory`, `EditorDocument`, `UndoStack`, `HostServices` |
+| `App/` | Root state, editor document, undo, clipboard, Back / Forward | `AppModel`, `AppModel+Navigation`, `AppModel+SensitiveActions` (Touch ID gate), `SensitiveWrites`, `NavigationHistory`, `EditorDocument`, `UndoStack`, `HostServices` |
 | `Shell/` | Window layout, toolbar, sidebar, panes | `AppShellView`, `SidebarView`, `ResizeHandle` |
 | `Inspector/` | Generated config forms, footer, test (own guide) | `ActionSchemas`, `FieldSchema`, `InspectorFieldRow`, `InspectorData` |
 | `Controls/` | Shared controls, device and capability fields, date-time picker, `SectionGrid/`, `TableFilter/` (own guide) | `FieldKind`, `Buttons`, `Chips`, `Toast`, `SectionGrid`, `DateTimeField` |
@@ -35,7 +35,7 @@ All under `Sources/FlowUI/`.
 | `Devices/` | Devices table and device page (own guide) | `DevicesModel`, `DevicesTable`, `DevicePageView`, `LatestWinsWriter` |
 | `Data/` | Data overview, grid, query mode, sheets (own guide) | `DataModel`, `DataGrid`, `BuiltInTable`, `DataOpenRequest` |
 | `Credentials/` | Credentials section (names and kinds only, ADR 0019) | `CredentialsModel`, `CredentialsTable` |
-| `Import/` | Import plan and mapping sheet for a `sereno.flow` or a `sereno.dashboard` (by `format`, D-127: tables read, missing user tables, refused tables, Replace / Import as copy); ⌘V on the Flows list with no Flow open sends a whole `sereno.flow` document on the clipboard through the same sheet (`AppModel.pasteFlow()` → `pendingPaste`, `ImportPlan.isFlowDocument`, D-122), and ⌘V on the Dashboards list page a `sereno.dashboard` (`AppModel.pasteDashboard()`, `ImportPlan.isDashboardDocument`); both keys live in `ShellKeyCommands`. Dashboard export is `App/AppModel+Export.swift` | `ImportPlan`, `DashboardImportPlan`, `ImportModel`, `ImportSheet` |
+| `Import/` | Import plan and mapping sheet for a `sereno.flow` or a `sereno.dashboard` (by `format`, D-127: tables read, missing user tables, refused tables, Replace / Import as copy); ⌘V on the Flows list with no Flow open sends a whole `sereno.flow` document on the clipboard through the same sheet (`AppModel.pasteFlow()` → `pendingPaste`, `ImportPlan.isFlowDocument`, D-122), and ⌘V on the Dashboards list page a `sereno.dashboard` (`AppModel.pasteDashboard()`, `ImportPlan.isDashboardDocument`); both keys live in `ShellKeyCommands`. Dashboard export is `App/AppModel+Export.swift` | `ImportPlan`, `ImportSummary` ("What it does", D-134), `DashboardImportPlan`, `ImportModel`, `ImportSheet` |
 | `Settings/` | Settings panes | `SettingsView`, `SettingsPane`, `SettingsModel` (`DeviceLogForm` = the four `device_log.*` keys) |
 | `JSON/` | JSON viewer and editor | `JSONViewer`, `JSONEditor` |
 | `Theme/` | Tokens and theme preference | `DesignTokens`, `ThemePreference` |
@@ -62,7 +62,9 @@ All under `Sources/FlowUI/`.
   with light and dark values, mirrored in DESIGN §2. No literal `Color(...)`, hex or magic point sizes in views.
 - Every view has a `#Preview` that compiles; use `ControlPreviewPair` for light and dark side by side.
 - Secrets: credential values are write-only in the UI, never rendered, logged, copied or exported (ADR 0019).
-  Exports show names only; the redactor runs in FlowServices before `AppModel.pendingExport` is set.
+  Exports show names only; the redactor runs before `AppModel.pendingExport` is set (in FlowServices for backup and
+  diagnostics, in `AppModel+Flows` / `AppModel+Export` for a Flow and a dashboard). The canvas ⌘C copy is redacted too
+  (`EditorDocument.credentialNames`), so a literal secret typed into a config does not survive a copy.
 - Files move only through `.fileExporter` / `.fileImporter` / drop with security scope (ADR 0018, ADR 0029 §4).
 - Touch ID (ADR 0038, D-133): every sensitive gesture goes through `AppModel.confirmSensitive(_:)`
   (`App/AppModel+SensitiveActions.swift`), the one call site; it is `true` at once unless the host's setting is

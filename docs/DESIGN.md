@@ -914,6 +914,15 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   D-127 it also holds every dashboard, `format_version` 2).
   Credentials moved out of Settings to their own section (see above). Connection state (HomeKit link) and per-device
   reachability are independent signals.
+- **Security: Touch ID (D-133, ADR 0038; both Proposed until the owner has seen it).** Settings › General ends with a
+  "Security" group holding one switch, "Confirm sensitive actions with Touch ID", on by default. When the Mac can
+  confirm with neither Touch ID nor an account password the switch is hidden and one line of secondary text stands
+  in its place: "This Mac cannot confirm with Touch ID or a password. Sensitive actions ask the usual confirmation
+  only." Five gestures ask, each once, through the system dialog: turning on (or saving) a Flow that writes to a lock,
+  alarm or garage door; opening the webhook server to the network; Export everything and Export diagnostics;
+  Delete credential; turning the switch off. Cancel does nothing: the switch stays off, the setting stays as it was,
+  no file is written, the credential stays, and there is no toast or error line, since the dialog closing is the
+  feedback. Everything else (Run now, Test, device writes, disabling or deleting a Flow, exporting one Flow) never asks.
 - **Status item (menu-bar mode, D-41):** the app symbol (warning while reconnecting, danger when not authorized or
   failed) with a menu of a summary line, Open Sereno, Run Flow ▸ (enabled Flows), Settings… and Quit Sereno.
 - **First launch (PRD §3 C4, C5):** HomeKit permission sheet with a denied state that shows the recovery path;

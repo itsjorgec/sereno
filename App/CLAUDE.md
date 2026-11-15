@@ -38,6 +38,8 @@ Repo-wide rules: see the root `CLAUDE.md`.
   import is `Sereno/SensitiveActionConfirmer.swift` (`scripts/check-imports.sh` rule vi). No bridge member.
 - The Touch ID gate is a UI gate: the runtime and the Keychain items never see it (ADR 0038 §1, §5). The prompt's
   reason names a Flow, a device or a credential, so it is never logged; a refusal logs only the launch's count.
+- The status item's "Run Flow" calls `runtime.runEnabledFlow(flowID:)`, so a Flow turned off since the menu was
+  built is refused (logged as a count, never an id); `runFlow(flowID:)` is for the in-app Run button only.
 - Everything crossing the bridge is Foundation types (`String`, `Bool`, `[String: Any]`, `[[String: String]]`),
   main-actor only.
 - `@objc(MacBridgeProtocol)` and `@objc(MacBridgeDelegate)` carry explicit names. Both targets compile the file,

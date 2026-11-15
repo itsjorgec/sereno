@@ -141,7 +141,9 @@ it can only hold constants.
    with the toolbar or File › Close Flow) and press **⌘V**; the import sheet opens. With a Flow open, ⌘V on the
    canvas pastes the actions into that Flow instead (as a fragment). File › Import… (⌘⇧I) with the JSON saved
    as a `.flow.json` file does the same as the paste.
-5. Say what the sheet will ask: one row per `device_refs` entry ("Porch Light → pick one of your lights"), a line
+5. Say what the sheet shows: a "What it does" section first (the devices it writes to, the addresses it calls, which
+   credentials it sends where, its webhooks, any raw device id; lock, garage and alarm writes in the warning
+   colour), then one row per `device_refs` entry ("Porch Light → pick one of your lights"), a line
    per credential (present or missing), and Replace / Import as copy if a Flow with the same slug exists. Then
    what the canvas should show (the nodes top to bottom, the branch ports) and what to check in the inspector
    (the device each node points at, the thresholds, the table name), and that the Flow is off until they enable
