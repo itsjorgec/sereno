@@ -15,8 +15,9 @@ public struct WebhookConfig: ActionConfig {
 
     /// The URL path segment after `/hooks/`: letters, digits, `-`, `_`, `.`, `~` and `/` (PRD §7.1 T3).
     public var path: String
-    /// The credential name holding the shared secret checked as `X-Sereno-Secret` or `?secret=`; `nil` when
-    /// the hook is unauthenticated (PRD §7.1 T3, §5.5).
+    /// The credential name holding the shared secret checked as `X-Sereno-Secret` or `?secret=`; `nil` means
+    /// Sereno generates one, named `webhook.<flow slug>.<trigger slug>`, in Credentials. A secret is always
+    /// required (PRD §7.1 T3, §5.5, ADR 0026 §5).
     public var secret: String?
     /// The accepted methods; `[POST]` when absent (PRD §7.1 T3).
     public var methods: [HTTPMethod]

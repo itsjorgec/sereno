@@ -37,17 +37,18 @@ public extension AppRuntime {
         return saved
     }
 
-    /// `--run-fixture`: decodes a `.flow.json`, imports it with `mapping`, enables it, saves it (replacing a
-    /// stored Flow with the same slug) and registers its triggers; returns the saved Flow (PRD §10).
+    /// `--run-fixture` (Debug builds only): decodes a `.flow.json`, imports it with `mapping`, saves it (replacing
+    /// a stored Flow with the same slug) and applies it; returns the saved Flow (PRD §10). The Flow is saved
+    /// disabled, so none of its triggers register, unless `enable` (`--enable-fixture`) asks for it.
     @discardableResult
-    func runFixture(url: URL, mapping: DeviceMapping = .init()) async throws -> Flow {
+    func runFixture(url: URL, mapping: DeviceMapping = .init(), enable: Bool) async throws -> Flow {
         guard let system else { throw AppRuntimeError.notRunning }
         let document = try FlowFormat.decode(Data(contentsOf: url))
         var flow = try FlowImporter.flow(from: document, mapping: mapping)
         if let existing = try await system.flows.flow(slug: flow.slug) {
             flow.id = existing.id
         }
-        flow.enabled = true
+        flow.enabled = enable
         let saved = try await system.flows.save(flow, at: clock.now)
         await apply(flow: saved)
         return saved

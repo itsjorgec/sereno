@@ -61,7 +61,8 @@ struct AppRuntimeTests {
         let mapping = DeviceMapping(devices: ["living_room_sensor": Harness.climateID.rawValue])
         let flow = try await harness.runtime.runFixture(
             url: Harness.fixture("runner/condition-branches.flow.json"),
-            mapping: mapping
+            mapping: mapping,
+            enable: true
         )
         #expect(flow.enabled)
         var status = await harness.runtime.status
@@ -90,6 +91,27 @@ struct AppRuntimeTests {
             await finishedLine(harness.events.events)
         }
         #expect(await finishedLine(harness.events.events))
+        await harness.runtime.stop()
+    }
+
+    @Test("runFixture without enable saves the Flow disabled: no trigger registers and a device change runs nothing")
+    func fixtureImportsDisabledByDefault() async throws {
+        let harness = try Harness()
+        try await harness.start()
+        let mapping = DeviceMapping(devices: ["living_room_sensor": Harness.climateID.rawValue])
+        let flow = try await harness.runtime.runFixture(
+            url: Harness.fixture("runner/condition-branches.flow.json"),
+            mapping: mapping,
+            enable: false
+        )
+        #expect(!flow.enabled)
+        let status = await harness.runtime.status
+        #expect(status.registeredTriggers.isEmpty)
+        #expect(status.enabledFlowCount == 0)
+        let stored = try #require(await harness.runtime.flowRepository?.flow(id: flow.id))
+        #expect(!stored.enabled)
+        await harness.setTemperature(75, from: 21.3)
+        #expect(try await harness.runs(of: flow.id).isEmpty)
         await harness.runtime.stop()
     }
 
@@ -292,7 +314,7 @@ struct AppRuntimeTests {
             return
         }
         await #expect(throws: AppRuntimeError.notRunning) {
-            try await runtime.runFixture(url: Harness.fixture("runner/delay.flow.json"))
+            try await runtime.runFixture(url: Harness.fixture("runner/delay.flow.json"), enable: false)
         }
     }
 }

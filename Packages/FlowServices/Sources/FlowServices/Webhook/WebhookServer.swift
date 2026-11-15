@@ -237,7 +237,9 @@ public actor WebhookServer {
             state = .failed(error.localizedDescription)
             return
         }
-        listener.newConnectionLimit = configuration.maxConnections
+        // `newConnectionLimit` is deliberately left at its default (infinite): it is a budget the system spends
+        // one per accepted connection and never refills, so a finite value stops the listener for good after that
+        // many connections. Concurrency is bounded in `accept` instead.
         listener.stateUpdateHandler = { [weak self] state in
             let event = ListenerEvent(state)
             Task { await self?.listenerChanged(event, generation: generation) }
@@ -311,6 +313,15 @@ public actor WebhookServer {
             connection.cancel()
             return
         }
+        // At most `maxConnections` are served at once; one more is closed at once (the caller sees a reset and may
+        // retry), so a burst cannot hold more sockets or tasks than that, and the next one after a slot frees is
+        // served as usual.
+        let open = connections.count
+        guard open < configuration.maxConnections else {
+            Self.logger.info("connection refused: \(open, privacy: .public) already open")
+            connection.cancel()
+            return
+        }
         let id = nextConnectionID
         nextConnectionID += 1
         connections[id] = Task {
@@ -321,6 +332,11 @@ public actor WebhookServer {
 
     private func connectionFinished(_ id: Int) {
         connections[id] = nil
+    }
+
+    /// Connections being served now (tests).
+    var openConnectionCount: Int {
+        connections.count
     }
 
     /// Counts one request from `address` and answers whether it is within

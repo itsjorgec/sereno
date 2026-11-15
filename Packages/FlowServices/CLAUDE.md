@@ -52,7 +52,13 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
   limited, `WebhookRateLimiter`). The secret is checked before routing reveals anything: unknown path, missing or
   wrong secret and wrong method without the secret are the same empty `401` after the same secret-store lookup
   (`decoyCredentialName`); `405` only after a good secret. Compared in constant time (ADR 0020, ADR 0026 §3 and
-  "Hardening (2026-11-15)"). Log lines: method, path, status, `loopback=`.
+  "Hardening (2026-11-15)"). Log lines: method, path, status, `loopback=`. At most 32 connections are served at
+  once (`maxConnections`, enforced in `WebhookServer.accept`; one more is closed at once). Never set
+  `NWListener.newConnectionLimit`: it is a budget spent per connection and never refilled, so a finite value stops
+  the listener for good. Over the LAN rate limit every request is `429`, malformed ones included.
+- `runFixture(url:mapping:enable:)` saves a disabled Flow unless `enable` (`--enable-fixture`, Debug builds only).
+  The status item runs Flows through `runEnabledFlow(flowID:)`, which refuses a disabled one; the editor's
+  `runFlow(flowID:)` runs disabled Flows on purpose (DESIGN §9).
 - Redaction happens before a document leaves `AppRuntime`: `diagnosticsReport(app:)` and the backup path both end in
   `SecretRedactor(referenceNames:).redact(...)`. Location is reduced to `"set"`/`"unset"`; run payloads are omitted.
 - Files are written by the UI through `.fileExporter`; this package only builds the `Data` (ADR 0029 §4, ADR 0018).
