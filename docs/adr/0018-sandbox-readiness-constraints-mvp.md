@@ -37,6 +37,17 @@ launch-at-login uses `SMAppService`; (8) HomeKit adds no extra sandbox requireme
 - Every file path must go through `AppPaths`; diagnostics and export must use the save panel rather than writing
   directly to a fixed location like `~/Desktop`.
 
+## Note 2026-11-15: Hardened Runtime and entitlements
+
+Hardened Runtime is on for the app and the `macOSBridge` bundle (`ENABLE_HARDENED_RUNTIME` in `App/project.yml`;
+`scripts/build-app.sh` fails if either lacks the `runtime` flag or if `codesign --verify --deep --strict` fails).
+No `com.apple.security.cs.*` exception is used: the bridge is `dlopen`ed and signed with the app's Team ID, so
+library validation passes. Entitlements: `com.apple.developer.homekit` (HomeKit) and
+`com.apple.security.personal-information.location` (the one-time "Use my location" for sunrise and sunset schedules;
+Hardened Runtime denies CoreLocation without it, sandbox or not). `com.apple.security.network.server` is not needed
+outside the sandbox and the webhook binds loopback (ADR 0020); it becomes necessary, with `network.client`, the day
+the sandbox is turned on. Notifications need no entitlement. Debug builds also carry `get-task-allow`, added by Xcode.
+
 ## Alternatives considered
 
 - **Sandbox from day one** — rejected: complicates the HomeKit/AppKit-bridge debugging loop for no MVP benefit,

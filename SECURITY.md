@@ -10,8 +10,8 @@ release, this section will list which versions receive security fixes.
 
 Please use [GitHub private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability)
 on this repository (Security tab → "Report a vulnerability"). Do not open a
-public issue for a security report. There is no dedicated security email
-address for this project.
+public issue for a security report. Other contact: <security contact>
+(placeholder: the maintainer has not published a security email yet).
 
 ## Scope
 

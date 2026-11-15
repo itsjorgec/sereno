@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Location for sunrise and sunset schedules; Hardened Runtime needs it (see Sereno.entitlements). -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
+
 	<!-- Used by `scripts/build-app.sh --without-homekit` only. A free Personal Team cannot carry
 	     com.apple.developer.homekit on a Mac Catalyst app, so this file lets the app be signed and
 	     run without HomeKit (every HomeKit call fails with a typed DeviceError). The real

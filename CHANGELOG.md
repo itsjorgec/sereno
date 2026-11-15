@@ -8,6 +8,15 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Security — 2026-11-15 (hardened runtime)
+
+- Sereno and its AppKit helper bundle now run with the Hardened Runtime, with no exception entitlements.
+- The app declares the location entitlement the Hardened Runtime requires for "Use my location" (sunrise and sunset
+  schedules); without it macOS would silently refuse the request.
+- `scripts/build-app.sh` now verifies the signature (`codesign --verify --deep --strict`), checks the runtime flag on
+  both bundles and prints the entitlements; any failure stops the build.
+- README gains a Security section; SECURITY.md gains a contact placeholder; ADR 0018 records the entitlement audit.
+
 ### Fixed — 2026-11-15 (HomeKit last event, webhook port)
 
 - Settings › HomeKit no longer says "No events yet" while devices are reporting: "Last event" now counts every

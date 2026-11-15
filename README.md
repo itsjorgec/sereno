@@ -260,6 +260,21 @@ practice that means:
 - A Mac App Store build (sandboxed, no re-signing) is a phase 3 decision and
   is not available today.
 
+## Security
+
+- Everything stays on your Mac, in one local database. Nothing is sent anywhere unless a Flow you wrote says so
+  (an HTTP Request action). There is no telemetry and no cloud sync.
+- Secrets live in the macOS Keychain and are referred to by name. They are never shown, logged or exported.
+- The Webhook trigger listens on loopback only (127.0.0.1) unless you turn that off yourself.
+- Flows cannot run shell commands or read and write files. The only SQL a Flow or dashboard can run is read-only.
+- On: Hardened Runtime for the app and its AppKit helper bundle, and code signing with the developer's own
+  Apple Developer certificate (`scripts/build-app.sh` verifies both after every signed build).
+- Off: the App Sandbox and notarization. Apple does not allow the HomeKit entitlement in Developer ID builds, so a
+  notarized download is not possible, and the sandbox is deferred (ADR 0018; the code is written to be
+  sandbox-ready). What that means for you: build it from source and read it, or trust the signature of whoever
+  built it for you.
+- To report a vulnerability, see [`SECURITY.md`](SECURITY.md).
+
 ## Repository layout
 
 ```
