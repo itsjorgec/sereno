@@ -460,6 +460,7 @@ public final class AppModel {
         Task { [weak document] in
             let context = await runtime.validationContext()
             document?.validator = { $0.validate(context: context) }
+            document?.credentialNames = await Set((try? runtime.secretStore?.names()) ?? [])
         }
         self.document = document
         selectedSection = .flows

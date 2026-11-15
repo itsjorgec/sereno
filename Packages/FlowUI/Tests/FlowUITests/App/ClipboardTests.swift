@@ -44,12 +44,17 @@ struct ClipboardTests {
             edges: [Edge(from: "hook", to: "call")]
         )
         let document = try UITest.document(flow, clipboard: clipboard)
+        document.credentialNames = ["webhook.leaky.hook", "api_key"]
         #expect(document.copy(["hook", "call"], cut: false))
         let text = try #require(clipboard.string)
         #expect(!text.contains("abcdefghijklmnopqrstuvwxyz0123456789"))
         #expect(text.contains("{{ credentials.api_key }}"))
         #expect(text.contains("webhook.leaky.hook"))
         #expect(text.contains(SecretRedactor.mask))
+        // Without the name known, the webhook secret is masked like any value under a `secret` key.
+        document.credentialNames = []
+        #expect(document.copy(["hook"], cut: false))
+        #expect(try !#require(clipboard.string).contains("webhook.leaky.hook"))
     }
 
     @Test("copy then paste round-trips with fresh slugs and references rewritten to the pasted copies")

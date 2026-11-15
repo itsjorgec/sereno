@@ -10,7 +10,7 @@ public extension EditorDocument {
     /// reconnecting through (`mockups/01-canvas.html`: cut = copy + ⌫). Returns whether anything was copied.
     @discardableResult
     func copy(_ slugs: Set<Slug>, cut: Bool) -> Bool {
-        let fragment = Self.redacted(ClipboardFragment(copying: slugs, from: flow))
+        let fragment = redacted(ClipboardFragment(copying: slugs, from: flow))
         guard !fragment.actions.isEmpty else { return false }
         do {
             clipboard.string = try fragment.encoded()
@@ -24,20 +24,12 @@ public extension EditorDocument {
         return true
     }
 
-    /// `fragment` through `SecretRedactor`: a Flow copied out of Sereno is leaving it, so a token a user typed into a
-    /// config (a literal `Authorization` header) becomes `•••` on the clipboard like in an export (ADR 0019); an
-    /// in-app paste of it gets the mask and the user re-picks the credential. `{{ credentials.x }}` references and
-    /// `$device.` refs are untouched. The editor holds no credential list (the copy is synchronous), so the names the
-    /// redactor must keep are the Flow's own webhook `secret` values that are plain names (no token shape): a
-    /// webhook trigger's `secret` is a credential name by contract.
-    static func redacted(_ fragment: ClipboardFragment) -> ClipboardFragment {
-        var names: Set<String> = []
-        for action in fragment.actions where action.type == .webhook {
-            if case let .string(name)? = action.config["secret"], isPlainName(name) {
-                names.insert(name)
-            }
-        }
-        let redactor = SecretRedactor(referenceNames: names)
+    /// `fragment` through `SecretRedactor` with the credential names as references: a Flow copied out of Sereno is
+    /// leaving it, so a token a user typed into a config (a literal `Authorization` header) becomes `•••` like in an
+    /// export (ADR 0019), while `{{ credentials.x }}`, `$device.` refs and a webhook's `secret` naming a credential
+    /// are untouched.
+    func redacted(_ fragment: ClipboardFragment) -> ClipboardFragment {
+        let redactor = SecretRedactor(referenceNames: credentialNames)
         var result = fragment
         result.actions = fragment.actions.map { entry in
             var copy = entry
@@ -47,12 +39,6 @@ public extension EditorDocument {
             return copy
         }
         return result
-    }
-
-    private static func isPlainName(_ text: String) -> Bool {
-        !text.isEmpty && text.count <= 128
-            && text.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "_.-".contains($0)) }
-            && SecretRedactor.redact(text) == text
     }
 
     /// Pastes the clipboard at `canvasPoint` (the fragment's top-left lands there), or 24 pt down-right of the
