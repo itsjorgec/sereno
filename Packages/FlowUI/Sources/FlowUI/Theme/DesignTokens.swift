@@ -624,7 +624,8 @@ public extension DesignTokens.Metrics {
     static let calendarCell: CGFloat = 28
     /// `calendar.gridW` — the month grid's width: seven cells and six `sp.1` gaps, 220 pt (D-121).
     static let calendarGridWidth: CGFloat = 7 * calendarCell + 6 * DesignTokens.Spacing.sp1
-    /// `calendar.timeFieldW` — the popover's two-digit hour and minute fields, 32 pt (D-121).
+    /// `calendar.timeFieldW` — the least width of the popover's hour and minute fields, 32 pt; the fields are sized
+    /// from their font and never narrower than this (D-121).
     static let calendarTimeFieldWidth: CGFloat = 32
     /// `dashboard.customRangeW` — the Custom time range sheet's width, 420 pt (D-121).
     static let dashboardCustomRangeWidth: CGFloat = 420

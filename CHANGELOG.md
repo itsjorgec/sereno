@@ -8,6 +8,11 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-11-15 (date picker time fields)
+
+- The hour and minute fields in the date picker's calendar are sized from their font, so the digits no longer show as
+  "…" or cut off ("2:").
+
 ### Changed — 2026-11-15 (dashboards: move and resize panels at any time, D-125)
 
 - There is no "Edit layout" mode any more. Point at a dashboard panel and its drag handle (top left) and resize

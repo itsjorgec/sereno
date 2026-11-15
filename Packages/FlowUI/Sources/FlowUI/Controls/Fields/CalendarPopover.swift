@@ -8,6 +8,11 @@
 // it (minutes by 1, ⇧ by 5) and typing a valid hour or minute sets it. All date arithmetic is `CalendarMonth`'s.
 
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#elseif canImport(AppKit)
+    import AppKit
+#endif
 
 struct CalendarPopover: View {
     @Binding var selection: Date
@@ -290,11 +295,35 @@ struct CalendarDayCell: View {
     }
 }
 
+// MARK: - Time field width
+
+/// The width of a time field, from its font (D-121): two monospaced digits plus the dense padding on both sides,
+/// rounded up, never under `calendarTimeFieldWidth`. A fixed width truncated the digits to "…" once the system
+/// bezel's own insets were taken out of it.
+enum CalendarTimeFieldMetrics {
+    static let padding = DesignTokens.Spacing.sp2
+
+    /// The width the two digits "00" take in the field's font (monospaced, so every pair measures the same).
+    static func digitsWidth(fontSize: CGFloat = DesignTokens.Typography.fsMD) -> CGFloat {
+        #if canImport(UIKit)
+            let font = UIFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+            return ("00" as NSString).size(withAttributes: [.font: font]).width
+        #elseif canImport(AppKit)
+            let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+            return ("00" as NSString).size(withAttributes: [.font: font]).width
+        #else
+            return fontSize * 1.2
+        #endif
+    }
+
+    static func width(fontSize: CGFloat = DesignTokens.Typography.fsMD) -> CGFloat {
+        max(DesignTokens.Metrics.calendarTimeFieldWidth, (digitsWidth(fontSize: fontSize) + 2 * padding).rounded(.up))
+    }
+}
+
 // MARK: - Time field
 
 #if canImport(UIKit)
-    import UIKit
-
     /// A two-digit monospaced field (the dense `RoundedTextField` look) that owns ↑ ↓ (⇧ too), ⎋ and ↩ while
     /// focused. The text follows `value` except while the user is typing in it; a step resyncs it at once.
     struct CalendarTimeField: UIViewRepresentable {
@@ -307,7 +336,10 @@ struct CalendarDayCell: View {
 
         func makeUIView(context _: Context) -> CalendarTimeUITextField {
             let field = CalendarTimeUITextField()
-            field.borderStyle = .roundedRect
+            field.borderStyle = .none
+            field.horizontalPadding = CalendarTimeFieldMetrics.padding
+            field.layer.cornerRadius = DesignTokens.Radius.control
+            field.layer.borderWidth = DesignTokens.Metrics.hairline
             field.font = UIFont.monospacedSystemFont(ofSize: DesignTokens.Typography.fsMD, weight: .regular)
             field.textAlignment = .center
             field.textColor = TemplatePalette.textPrimary
@@ -334,7 +366,10 @@ struct CalendarDayCell: View {
         }
 
         func sizeThatFits(_: ProposedViewSize, uiView: CalendarTimeUITextField, context _: Context) -> CGSize? {
-            CGSize(width: DesignTokens.Metrics.calendarTimeFieldWidth, height: uiView.intrinsicContentSize.height)
+            CGSize(
+                width: CalendarTimeFieldMetrics.width(),
+                height: max(DesignTokens.Metrics.ValueControls.controlHeight, uiView.intrinsicContentSize.height)
+            )
         }
     }
 
@@ -345,6 +380,8 @@ struct CalendarDayCell: View {
         var onText: (String) -> Void = { _ in }
         var onEscape: () -> Void = {}
         var onReturn: () -> Void = {}
+        /// Space between the field's edge and its text, on both sides.
+        var horizontalPadding: CGFloat = 0
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -358,6 +395,21 @@ struct CalendarDayCell: View {
         @available(*, unavailable)
         required init?(coder _: NSCoder) {
             fatalError("CalendarTimeUITextField is built in code")
+        }
+
+        override func textRect(forBounds bounds: CGRect) -> CGRect {
+            bounds.insetBy(dx: horizontalPadding, dy: 0)
+        }
+
+        override func editingRect(forBounds bounds: CGRect) -> CGRect {
+            bounds.insetBy(dx: horizontalPadding, dy: 0)
+        }
+
+        /// The `surface` fill and `border` hairline, resolved for the current appearance.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            backgroundColor = UIColor(DesignTokens.Colors.surface).resolvedColor(with: traitCollection)
+            layer.borderColor = UIColor(DesignTokens.Colors.border).resolvedColor(with: traitCollection).cgColor
         }
 
         override var keyCommands: [UIKeyCommand]? {
@@ -445,7 +497,7 @@ struct CalendarDayCell: View {
                 .textFieldStyle(.roundedBorder)
                 .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsMD))
                 .multilineTextAlignment(.center)
-                .frame(width: DesignTokens.Metrics.calendarTimeFieldWidth)
+                .frame(width: CalendarTimeFieldMetrics.width())
                 .accessibilityLabel(accessibilityName)
                 .focused($focused)
                 .onAppear { text = value }
