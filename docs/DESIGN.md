@@ -802,7 +802,14 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   "Device events" (`builtin_device_events`; columns: observed at, device, room, capability, value, previous, kind).
   Its table view header carries a read-only chip. Grid, filters, sort, CSV/JSON
   export and query mode work on it; New table, Import, Rename, Delete, row edits and "promote to column" are hidden.
-  Query mode also reads `builtin_device_events`. While the tab is open, row counts, size and an open
+  Query mode also reads `builtin_device_events`. Two more built-ins follow the same rules (D-57 note 2026-11-15,
+  ADR 0031 §3 note): "Flow runs" (`builtin_flow_runs`, newest first; columns: started at, Flow, status, duration
+  (ms), trigger, trigger type, steps, retries, failed step, error code, error message, error action, finished at,
+  Flow enabled, Flow slug, trigger slug, with `flow_id` and `id` hidden) and "Flows" (`builtin_flows`, by name;
+  name, slug, enabled, trigger type, last run at, last run status, runs and failures in the last 24 h, version,
+  created, updated, with `id` hidden). Timestamps are date columns, counts and the duration numbers, `enabled` and
+  `flow_enabled` booleans. Their overview rows show the row count, the oldest and newest timestamp and no size;
+  opening a row opens the grid only (a run's steps stay in the Runs drawer). While the tab is open, row counts, size and an open
   built-in page (outside query mode) reload when the recorder flushes a batch or a prune deletes rows (bursts
   within 250 ms coalesce, so a new event shows within about 1 s), with a 30 s safety reload.
   Settings › Advanced has a "Device event log" group: a switch, retention in days, a size cap in MB and the
@@ -1013,6 +1020,13 @@ its undo history; undo is per open dashboard.
 
 Empty state: "Add panel" and, when a `user_humidity` table or humidity events exist, "Add humidity panels", which
 adds the three ADR 0032 §4 panels (stat, bar, line) as one undo entry; they follow the time range (§14.10).
+
+Sample set "Automation health" (`Dashboard.automationHealthPanels`, ADR 0031 §3 note 2026-11-15), over the run
+views: "Failure rate" (stat, `%`, one decimal: failed among finished runs), "Runs per day by Flow" (bar, `series_by`
+`flow`), "Run duration by Flow" (line, average `duration_ms` per bucket, `series_by` `flow`), "Last failures" (table,
+newest 20) and "Flows silent for a day" (table: enabled schedule Flows with no run in the last 24 h; relative to now,
+so its card shows "No time range"). The first four follow the time range (§14.10). Its button beside "Add humidity
+panels" is not wired yet (PLAN 8.26).
 
 ### 14.2 Grid (D-64)
 
@@ -1230,6 +1244,8 @@ ORDER BY bucket;
 `GROUP BY (strftime('%s', observed_at) / :bucket_seconds)` works as written, as does `unixepoch(…) / :bucket_seconds`.
 The "Add humidity panels" samples (§14.1) are written this way: all three use `observed_at BETWEEN :from AND :to`,
 and the line ("Humidity by room over time", x = `bucket`) groups by `:bucket_seconds`.
+The automation health samples use `started_at BETWEEN :from AND :to`; "Runs per day by Flow" groups by
+`max(:bucket_seconds, 86400)`, so a day is its finest bucket and a coarser span (or the ladder) coarsens it.
 
 ## Appendix A. Review script for checkpoint (a)
 

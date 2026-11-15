@@ -56,6 +56,10 @@ public enum DashboardRefreshSignal: Sendable, Hashable {
     /// Reserved for wave 2, task 8.18 (`RuntimeEvent.executionFinished` of a Store action): declared now so
     /// callers switch over it exhaustively, never emitted yet.
     case storeWrite(table: String)
+    /// A run finished (`RuntimeEvent.runFinished`, published by `ObservedRunStore.recordRunFinished`): panels whose
+    /// `QueryResult.tablesRead` include `builtin_flow_runs`, `builtin_flows`, `runs` or `flows` refresh, coalesced
+    /// in the same window as the device log (ADR 0031 §6 note 2026-11-15). A run starting sends nothing.
+    case flowRuns
 }
 
 public extension AppRuntime {
@@ -129,15 +133,28 @@ public extension AppRuntime {
         return home
     }
 
-    /// The refresh signals for dashboard panels (ADR 0031 §6). Today only ``DashboardRefreshSignal/deviceLog(_:)``,
-    /// passed through from ``deviceLogFlushes()``; it can be subscribed before `start()` and ends when the
-    /// caller stops iterating.
+    /// The refresh signals for dashboard panels (ADR 0031 §6): ``DashboardRefreshSignal/deviceLog(_:)`` passed
+    /// through from ``deviceLogFlushes()``, and ``DashboardRefreshSignal/flowRuns`` for every
+    /// `RuntimeEvent.runFinished` on ``events()``. It can be subscribed before `start()`; it ends when the caller
+    /// stops iterating, or once both sources have ended.
     nonisolated func dashboardRefreshSignals() -> AsyncStream<DashboardRefreshSignal> {
         let flushes = deviceLogFlushes()
+        let events = events()
         return AsyncStream(bufferingPolicy: .bufferingNewest(16)) { continuation in
             let task = Task {
-                for await flush in flushes {
-                    continuation.yield(.deviceLog(flush))
+                await withTaskGroup(of: Void.self) { group in
+                    group.addTask {
+                        for await flush in flushes {
+                            continuation.yield(.deviceLog(flush))
+                        }
+                    }
+                    group.addTask {
+                        for await event in events {
+                            if let signal = Self.refreshSignal(for: event) {
+                                continuation.yield(signal)
+                            }
+                        }
+                    }
                 }
                 continuation.finish()
             }
@@ -147,6 +164,15 @@ public extension AppRuntime {
 }
 
 extension AppRuntime {
+    /// The dashboard signal a runtime event sends: ``DashboardRefreshSignal/flowRuns`` for a finished run, nothing
+    /// for anything else (a run starting included).
+    nonisolated static func refreshSignal(for event: RuntimeEvent) -> DashboardRefreshSignal? {
+        if case .runFinished = event {
+            return .flowRuns
+        }
+        return nil
+    }
+
     private func dashboardRepository() throws -> DashboardRepository {
         guard let system else { throw AppRuntimeError.notRunning }
         return DashboardRepository(database: system.database)

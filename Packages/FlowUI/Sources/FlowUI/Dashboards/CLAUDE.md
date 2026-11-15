@@ -49,7 +49,12 @@ panel editor sheet and the dashboard time range. Package rules (tokens, previews
   options change; the card reads `coarserBucket(for:)` for the "2-h buckets" footer line.
 - Device-log panels re-run at most once per `PanelRunner.signalCoalesceWindow` (=
   `Motion.dashboardDeviceLogRefresh`, 10 s), at the window's end; Refresh, a range change, a save and opening a
-  dashboard never wait for it.
+  dashboard never wait for it. Panels reading the run views (`PanelRunner.flowRunTables`: `builtin_flow_runs`,
+  `builtin_flows`, `runs`, `flows`) re-run on `DashboardRefreshSignal.flowRuns` (one per finished run) in the same
+  window; the window collects the tables its signals changed (`pendingSignalTables`), so a flush and a finished run
+  in one window re-run each panel once (`PanelRunRefreshTests`).
+- Samples: `Dashboard.humidityPanels` (the "Add humidity panels" button) and `Dashboard.automationHealthPanels`
+  (five panels over the run views, ADR 0031 §3 note 2026-11-15; its button is not wired yet, PLAN 8.26).
 - `PanelEditorModel` takes a `Preview` returning a `PanelQueryRun`; its plain-`QueryResult` initialiser (tests,
   previews) wins for closure literals (`@_disfavoredOverload`).
 - The runner follows the document through `DashboardDocument.onPanelsChange` (commits, undo, redo), not view

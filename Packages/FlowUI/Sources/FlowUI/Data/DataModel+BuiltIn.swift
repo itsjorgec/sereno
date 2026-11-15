@@ -1,5 +1,6 @@
 // DataModel+BuiltIn — the "Built-in" group's side of the Data model (D-57): the single `isBuiltIn` switch, the
-// overview rows, a built-in's page through the read-only query path, and its export.
+// overview rows (Device events from the log's stats; Flow runs and Flows from one count query each, D-57 note
+// 2026-11-15), a built-in's page through the read-only query path, and its export.
 
 import FlowEngine
 import FlowServices
@@ -105,7 +106,27 @@ extension DataModel {
 
     /// The "Built-in" overview rows; empty until the log's stats have loaded.
     var builtInSummaries: [UserTableSummary] {
-        deviceLogStats.map { [BuiltInTable.summary($0)] } ?? []
+        Self.builtInSummaries(deviceLog: deviceLogStats, runViews: [])
+    }
+
+    /// Device events (once its stats loaded), then the run views that answered.
+    static func builtInSummaries(
+        deviceLog: DeviceLogStats?, runViews: [UserTableSummary]
+    ) -> [UserTableSummary] {
+        (deviceLog.map { [BuiltInTable.summary($0)] } ?? []) + runViews
+    }
+
+    /// The overview rows of Flow runs and Flows, read through the query path; a view that fails to answer (a
+    /// database before v010, a stopped runtime) is left out. `nil` without tables.
+    func loadRunViewSummaries() async -> [UserTableSummary]? {
+        guard let tables else { return nil }
+        var summaries: [UserTableSummary] = []
+        for view in BuiltInTable.runViews {
+            if let stats = try? await tables.query(sql: BuiltInTable.runViewStatsSQL(of: view), limit: 1) {
+                summaries.append(BuiltInTable.runViewSummary(view, stats: stats))
+            }
+        }
+        return summaries
     }
 
     /// The built-in rows matching the overview search (by title or view name).

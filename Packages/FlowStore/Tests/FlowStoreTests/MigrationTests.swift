@@ -3,7 +3,7 @@ import FlowEngine
 import GRDB
 import Testing
 
-@Suite("Migrations v001 through v009")
+@Suite("Migrations v001 through v010")
 struct MigrationTests {
     /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them and v003 to
     /// `credentials`; v005 to `devices_cache` and `device_state_log`. v006 adds `dashboards` (ADR 0031 §1);
@@ -155,6 +155,7 @@ struct MigrationTests {
             "v007_capability_names",
             "v008_device_log_last_change",
             "v009_capability_aliases",
+            "v010_flow_runs_views",
         ])
     }
 }
@@ -316,7 +317,7 @@ struct LegacyCapabilityMigrationTests {
     func migratesV8() throws {
         let queue = try Self.v8Database()
         try SchemaMigrator.migrator.migrate(queue)
-        #expect(try queue.read(SchemaMigrator.appliedVersion) == 9)
+        #expect(try queue.read(SchemaMigrator.appliedVersion) == 10)
         #expect(try Self.capabilities(queue) == [
             "speed_changed": "fan_speed",
             "set_speed": "fan_speed",

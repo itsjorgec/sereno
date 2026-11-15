@@ -1,7 +1,7 @@
 // BuiltInTable — the Data tab's read-only "Built-in" group (D-57, DESIGN §10): `builtin_device_events`, the device
-// event log joined to the device cache. The grid, filters, search and sort run over the view through query mode's
-// read-only path (so the allowlist in FlowStore stays the one guard); the SQL is built here with escaped literals.
-// Pure and tested on macOS.
+// event log joined to the device cache, and the run views `builtin_flow_runs` / `builtin_flows` (D-57 note
+// 2026-11-15). The grid, filters, search and sort run over the view through query mode's read-only path (so the
+// allowlist in FlowStore stays the one guard); the SQL is built here with escaped literals. Pure and tested on macOS.
 
 import FlowEngine
 import FlowServices
@@ -11,13 +11,22 @@ import Foundation
 enum BuiltInTable {
     /// The view behind the "Device events" row.
     static let deviceEvents = "builtin_device_events"
+    /// The view behind the "Flow runs" row: one row per run.
+    static let flowRuns = "builtin_flow_runs"
+    /// The view behind the "Flows" row: one row per Flow.
+    static let flows = "builtin_flows"
 
     /// Every built-in name; `UserTables.builtinViews` is the store's allowlist, this is its UI face.
     static let all = UserTables.builtinViews
 
     /// What the overview, breadcrumb and export file name call each built-in.
     static func title(of name: String) -> String {
-        name == deviceEvents ? "Device events" : name
+        switch name {
+        case deviceEvents: "Device events"
+        case flowRuns: "Flow runs"
+        case flows: "Flows"
+        default: name
+        }
     }
 
     static func isBuiltIn(_ name: String?) -> Bool {
@@ -49,26 +58,99 @@ enum BuiltInTable {
         Column(name: "id", type: .number, expression: "id"),
     ]
 
+    /// Started, Flow, status, duration and the counts first; ids last and hidden. The names are the view's own.
+    static let flowRunColumns: [Column] = [
+        Column(name: "started_at", type: .datetime, expression: "started_at"),
+        Column(name: "flow_name", type: .text, expression: "flow_name"),
+        Column(name: "status", type: .text, expression: "status"),
+        Column(name: "duration_ms", type: .number, expression: "duration_ms"),
+        Column(name: "trigger_name", type: .text, expression: "trigger_name"),
+        Column(name: "trigger_type", type: .text, expression: "trigger_type"),
+        Column(name: "steps", type: .number, expression: "steps"),
+        Column(name: "retries", type: .number, expression: "retries"),
+        Column(name: "failed_step", type: .text, expression: "failed_step"),
+        Column(name: "error_code", type: .text, expression: "error_code"),
+        Column(name: "error_message", type: .text, expression: "error_message"),
+        Column(name: "error_action", type: .text, expression: "error_action"),
+        Column(name: "finished_at", type: .datetime, expression: "finished_at"),
+        Column(name: "flow_enabled", type: .boolean, expression: "flow_enabled"),
+        Column(name: "flow_slug", type: .text, expression: "flow_slug"),
+        Column(name: "trigger_slug", type: .text, expression: "trigger_slug"),
+        Column(name: "flow_id", type: .text, expression: "flow_id"),
+        Column(name: "id", type: .text, expression: "id"),
+    ]
+
+    /// Name, state, trigger, last run and the 24-hour counts first; `id` last and hidden.
+    static let flowColumns: [Column] = [
+        Column(name: "name", type: .text, expression: "name"),
+        Column(name: "slug", type: .text, expression: "slug"),
+        Column(name: "enabled", type: .boolean, expression: "enabled"),
+        Column(name: "trigger_type", type: .text, expression: "trigger_type"),
+        Column(name: "last_run_at", type: .datetime, expression: "last_run_at"),
+        Column(name: "last_run_status", type: .text, expression: "last_run_status"),
+        Column(name: "runs_24h", type: .number, expression: "runs_24h"),
+        Column(name: "failures_24h", type: .number, expression: "failures_24h"),
+        Column(name: "version", type: .number, expression: "version"),
+        Column(name: "created_at", type: .datetime, expression: "created_at"),
+        Column(name: "updated_at", type: .datetime, expression: "updated_at"),
+        Column(name: "id", type: .text, expression: "id"),
+    ]
+
     static func columns(of name: String) -> [Column] {
-        name == deviceEvents ? deviceEventColumns : []
+        switch name {
+        case deviceEvents: deviceEventColumns
+        case flowRuns: flowRunColumns
+        case flows: flowColumns
+        default: []
+        }
     }
 
-    /// The view's own columns, what query mode and its autocomplete name (the grid's `device` is derived).
+    /// The view's own columns, in the view's order: what query mode and its autocomplete name (the device events
+    /// grid's `device` is derived; the run views' grid columns are the view's, reordered).
     static func viewColumns(of name: String) -> [GridColumn] {
-        guard name == deviceEvents else { return [] }
-        return [
-            GridColumn(name: "id", type: .number), GridColumn(name: "observed_at", type: .datetime),
-            GridColumn(name: "device_id", type: .text), GridColumn(name: "device_name", type: .text),
-            GridColumn(name: "room", type: .text), GridColumn(name: "capability", type: .text),
-            GridColumn(name: "value", type: .text), GridColumn(name: "previous", type: .text),
-            GridColumn(name: "kind", type: .text),
-        ]
+        let names: [String]
+        switch name {
+        case deviceEvents:
+            return [
+                GridColumn(name: "id", type: .number), GridColumn(name: "observed_at", type: .datetime),
+                GridColumn(name: "device_id", type: .text), GridColumn(name: "device_name", type: .text),
+                GridColumn(name: "room", type: .text), GridColumn(name: "capability", type: .text),
+                GridColumn(name: "value", type: .text), GridColumn(name: "previous", type: .text),
+                GridColumn(name: "kind", type: .text),
+            ]
+        case flowRuns:
+            names = [
+                "id", "flow_id", "flow_slug", "flow_name", "flow_enabled", "trigger_slug", "trigger_name",
+                "trigger_type", "status", "started_at", "finished_at", "duration_ms", "error_code", "error_message",
+                "error_action", "steps", "retries", "failed_step",
+            ]
+        case flows:
+            names = [
+                "id", "slug", "name", "enabled", "version", "created_at", "updated_at", "trigger_type", "last_run_at",
+                "last_run_status", "runs_24h", "failures_24h",
+            ]
+        default:
+            return []
+        }
+        let columns = columns(of: name)
+        return names.compactMap { column in
+            columns.first { $0.name == column }.map { GridColumn(name: $0.name, type: $0.type) }
+        }
     }
 
-    /// Columns hidden when the table first opens.
+    /// Columns hidden when the table first opens, across the built-ins (each hides the ones it has).
     /// `device_id` is the exact device filter "View history in Data" sets (the visible `device` column falls back
-    /// to the id and is ambiguous when two devices share a name); neither is searched or exported.
-    static let hiddenByDefault: Set<String> = ["id", "device_id"]
+    /// to the id and is ambiguous when two devices share a name); the ids are not searched or exported.
+    static let hiddenByDefault: Set<String> = ["id", "device_id", "flow_id"]
+
+    /// The page order when the user has not sorted: newest first for the logs, by name for Flows.
+    static func defaultOrder(of name: String) -> String {
+        switch name {
+        case flowRuns: " ORDER BY started_at DESC, id DESC"
+        case flows: " ORDER BY name ASC, id ASC"
+        default: " ORDER BY observed_at DESC, id DESC"
+        }
+    }
 
     // MARK: SQL
 
@@ -146,9 +228,7 @@ enum BuiltInTable {
         view: String, columns: [Column], query: RowQuery, page: PageRequest, now: Date
     ) throws -> Statement {
         let select = columns.map { "\($0.expression) AS \($0.name)" }.joined(separator: ", ")
-        let order = query.sort.isEmpty
-            ? " ORDER BY observed_at DESC, id DESC"
-            : try orderSQL(query.sort, columns: columns)
+        let order = query.sort.isEmpty ? defaultOrder(of: view) : try orderSQL(query.sort, columns: columns)
         let filter = try whereSQL(query, columns: columns, now: now)
         return Statement(sql: "SELECT \(select) FROM \(view)") + filter
             + Statement(sql: order + " LIMIT \(page.limit) OFFSET \(page.offset)")
@@ -189,7 +269,9 @@ enum BuiltInTable {
         case .text: return textCondition(filter, expr: expr)
         case .number: return try numberCondition(filter, expr: expr, column: column.name)
         case .datetime: return try datetimeCondition(filter, expr: expr, column: column.name, now: now)
-        case .boolean, .json: throw RowQueryError.operatorNotAllowed(column: column.name, op: filter.op.label)
+        // As user tables store them: 1 / 0 (`UserTables.condition`).
+        case .boolean: return Statement(sql: "\(expr) = \(filter.op == .isTrue ? 1 : 0)")
+        case .json: throw RowQueryError.operatorNotAllowed(column: column.name, op: filter.op.label)
         }
     }
 
@@ -251,13 +333,22 @@ enum BuiltInTable {
 
     // MARK: Rows
 
-    /// A query-mode result as a ``RowPage``: column `id` becomes the row identity.
+    /// A query-mode result as a ``RowPage``: a numeric column `id` becomes the row identity; a view whose ids are
+    /// text (the run views' UUIDs) numbers its rows by position from `offset`, which is enough for a read-only grid.
+    /// Boolean columns come back from SQLite as 1 / 0 and are shown as booleans.
     static func page(
         from result: QueryResult, columns: [Column], total: Int, matching: Int, offset: Int
     ) -> RowPage {
-        let idIndex = columns.firstIndex { $0.name == "id" }
-        let rows = result.rows.map { values in
-            let id = idIndex.flatMap { values[$0].doubleValue }.map { Int64($0) } ?? 0
+        let idIndex = columns.firstIndex { $0.name == "id" && $0.type == .number }
+        let booleans = columns.indices.filter { columns[$0].type == .boolean }
+        let rows = result.rows.enumerated().map { position, row in
+            var values = row
+            for index in booleans where index < values.count {
+                if let number = values[index].doubleValue {
+                    values[index] = .bool(number != 0)
+                }
+            }
+            let id = idIndex.flatMap { values[$0].doubleValue }.map { Int64($0) } ?? Int64(offset + position + 1)
             return TableRow(id: id, values: values)
         }
         return RowPage(
@@ -274,5 +365,40 @@ enum BuiltInTable {
             ),
             createdAt: stats.oldest, lastWriteAt: stats.newest
         )
+    }
+
+    /// The overview row of a run view from ``runViewStatsSQL(of:)``'s one row: count, oldest and newest timestamp.
+    /// The size is unknown (the views hold no payloads of their own).
+    static func runViewSummary(_ view: String, stats: QueryResult) -> UserTableSummary {
+        let row = stats.rows.first ?? []
+        func date(_ index: Int) -> Date? {
+            row.indices.contains(index) ? row[index].stringValue.flatMap(StoreTimestamp.date(from:)) : nil
+        }
+        let oldest = date(1)
+        return UserTableSummary(
+            info: UserTableInfo(
+                name: view, rowCount: row.first?.intValue ?? 0, declaredColumns: [], sizeBytes: nil, createdAt: oldest
+            ),
+            createdAt: oldest, lastWriteAt: date(2)
+        )
+    }
+
+    /// The grid's text when an unfiltered built-in has no rows.
+    static func emptyText(of name: String?) -> String {
+        switch name {
+        case flowRuns: "No runs recorded yet."
+        case flows: "No Flows yet."
+        default: "No device events recorded yet."
+        }
+    }
+
+    /// The run views in overview order.
+    static let runViews = [flowRuns, flows]
+
+    /// Count, oldest and newest of a run view, read through the query path like its pages.
+    static func runViewStatsSQL(of view: String) -> String {
+        view == flowRuns
+            ? "SELECT count(*), min(started_at), max(coalesce(finished_at, started_at)) FROM builtin_flow_runs"
+            : "SELECT count(*), min(created_at), max(updated_at) FROM builtin_flows"
     }
 }

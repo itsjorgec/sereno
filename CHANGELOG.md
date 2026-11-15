@@ -8,6 +8,17 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-15 (Flow runs and Flows as built-in tables; automation health panels)
+
+- Data has two more read-only built-in tables beside Device events: "Flow runs", one row per run (which Flow, its
+  trigger, status, start and finish, duration, steps, retries, the step that failed and the error), and "Flows", one
+  row per Flow (enabled, trigger type, last run, runs and failures in the last 24 hours). They never show a step's
+  input or output, an action's settings or a Flow's description. Dashboard SQL can read them as `builtin_flow_runs`
+  and `builtin_flows`; the run tables behind them stay off limits.
+- Dashboard panels over these tables refresh when a run finishes, at most once every 10 seconds.
+- Five sample "Automation health" panels are ready to add: failure rate, runs per day by Flow, run duration by Flow,
+  the last 20 failures, and schedule Flows that have not run for a day.
+
 ### Changed — 2026-11-14 (dashboards: panel menu keys, D-123)
 
 - The "…" menu on a dashboard panel is now the app's own menu, drawn like the table column menus, and shows a key

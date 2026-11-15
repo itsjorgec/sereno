@@ -20,7 +20,7 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 | Path (`Sources/FlowStore/`) | Responsibility | Key types |
 |---|---|---|
 | `AppDatabase.swift`, `FlowStore.swift` | Open (WAL pool) or in-memory, migrate to head | `AppDatabase`, `FlowStore` |
-| `Migrations/` | Append-only schema steps `V00N...` and the registry | `SchemaMigrator`, `V009CapabilityAliases` (latest, data only: rewrites moved `custom(<UUID>)` references, ADR 0034 §7; v008 added an index on the device event log for "Changed … ago", v006 `dashboards`, v007 `capability_names`) |
+| `Migrations/` | Append-only schema steps `V0NN...` and the registry | `SchemaMigrator`, `V010FlowRunsViews` (latest: the run views `builtin_flow_runs` / `builtin_flows`, ADR 0031 §3 note 2026-11-15), `V009CapabilityAliases` (data only: rewrites moved `custom(<UUID>)` references, ADR 0034 §7; v008 added an index on the device event log for "Changed … ago", v006 `dashboards`, v007 `capability_names`) |
 | `Records/` | GRDB records for the fixed engine tables | `FlowRecord`, `RunRecord`, `CredentialRecord`, `DeviceLogEntry` |
 | `DeviceLogRepository*.swift` | Device event log, `devices_cache`, its retention (ADR 0030); `+LastChange` is the newest `state` row per capability for one or several devices in one read; `lastKnownName(of:)` is the name `devices_cache` last saw | `DeviceLogRepository`, `DeviceLogQuery` |
 | `FlowRepository.swift` | Save, load, version Flows (50 versions kept) | `FlowRepository` |
@@ -28,7 +28,7 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 | `CredentialRepository.swift` | Credential names and metadata only | `CredentialRepository` |
 | `SettingsKeys.swift` | Settings keys, defaults, typed accessors | `SettingsKey`, `SettingsDefault` |
 | `DashboardRepository.swift` | Dashboards, one row per dashboard, panels as JSON (ADR 0031 §1) | `DashboardRepository`, `DashboardRecord` |
-| `UserTables*.swift`, `SQLIdentifier` | `user_*` tables, Data tab and panel queries; `UserTables+Query` (query mode, capped at `defaultQueryLimit` = 1,000 rows; panel SQL binds only `:from`, `:to`, `:bucket_seconds` by name, `PanelQueryParameters`, D-119); `UserTables+Upsert`; `UserTables+Retention` (per-table retention), `UserTables+QueryDeadline` (panel query deadline, `tablesRead`); `UserTables+RowFilter` (`RowFilter`, its `Operator`s and `values`); `UserTables+ValueList` (`RowListSQL`: filter conditions, `dateCondition`, local-day keys; `distinctValues`) | `UserTables`, `ColumnType`, `QueryResult` |
+| `UserTables*.swift`, `SQLIdentifier` | `user_*` tables, Data tab and panel queries; `UserTables+Query` (query mode, capped at `defaultQueryLimit` = 1,000 rows; panel SQL binds only `:from`, `:to`, `:bucket_seconds` by name, `PanelQueryParameters`, D-119); `UserTables+Upsert`; `UserTables+Retention` (per-table retention), `UserTables+QueryDeadline` (panel query deadline, `tablesRead`, the run views' view-only check `checkViewOnlyColumns` / `checkViewOnlyTables` / `ViewOnlyCheck`); `UserTables+RowFilter` (`RowFilter`, its `Operator`s and `values`); `UserTables+ValueList` (`RowListSQL`: filter conditions, `dateCondition`, local-day keys; `distinctValues`) | `UserTables`, `ColumnType`, `QueryResult` |
 | `CSVColumnInference.swift`, `CSVFormat.decode` | Add table from CSV (D-74): RFC 4180 decode to `CSVTable` (ragged rows, 50 MB and 200 000-row caps), column names and types inferred, cells converted; `UserTables.insert(rows:into:)` and `createTable(_:columns:rows:)` write in one transaction | `CSVTable`, `InferredColumn`, `CSVColumnInference`, `BulkInsertError` |
 | `Executors/StoreExecutor.swift` | The Store action; with `each` (ADR 0033 §4) one row per element in one transaction, codes `each_not_array` / `each_too_long` | `StoreExecutor` |
 | `PayloadTruncation`, `StoreTimestamp` | 256 KB payload cap; UTC timestamps | `PayloadTruncation`, `StoreTimestamp` |
@@ -41,7 +41,7 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   only in the Keychain, handled in FlowServices (`KeychainSecretStore`). `StoreExecutor` refuses any row that
   contains a `$credential:` placeholder (`credential_in_row`).
 - Migrations are append-only and frozen once shipped; `eraseDatabaseOnSchemaChange` stays `false`. Identifiers look
-  like `v004_user_table_metadata`. The latest is `v009_capability_aliases`; the setting
+  like `v004_user_table_metadata`. The latest is `v010_flow_runs_views`; the setting
   `device_log.excluded_capabilities` is one list for every device (`setCapabilityExcluded` in FlowServices writes it).
 - `v009_capability_aliases` changes no schema (`schema-v9.sql` equals `schema-v8.sql`); it runs
   `LegacyCapabilityRewrite.apply(db:)` in the migration's transaction. It rewrites `custom(<UUID>)` capabilities of
@@ -63,9 +63,19 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 - User tables are named `user_<slug>`; metadata tables are `meta_user_tables` and `meta_user_table_columns`, which
   sit outside the `user_` prefix so the SQL query guard refuses them. Identifiers are validated by `SQLIdentifier`.
 - Query mode (`UserTables.query`) runs one read-only `SELECT`/`WITH`, checked with `sqlite3_stmt_readonly` and the
-  SQLite authorizer, on a read-only connection. Do not relax it. `UserTables.queryPlan` (`UserTables+QueryPlan.swift`)
-  is `@_spi(Testing)`: tests only (`@_spi(Testing) import FlowStore`), to pin which index a Data query seeks; it applies
-  the same guards as query mode and never executes the statement.
+  SQLite authorizer, on a read-only connection. Do not relax it. Built-in views (`UserTables.builtinViews`):
+  `builtin_device_events` (its tables `device_state_log` and `devices_cache` may also be named directly, as
+  before), `builtin_flow_runs` and `builtin_flows` (v010). The run views' tables (`runs`, `action_executions`,
+  `flows`, `actions`; `UserTables.viewOnlyTables`) are admitted only through the views: `checkViewOnlyColumns` (in
+  `checkTables`, so every path) refuses a column outside `viewFootprint`, and `checkViewOnlyTables` (query mode)
+  compiles the statement again, never run, on a private in-memory connection holding the schema with those four
+  tables renamed (`ViewOnlyCheck.renamed`) and the two views rebuilt over the new names from
+  `V010FlowRunsViews.views(reading:)`, with stubs for the connection's own functions and collations. A statement
+  that compiles there names none of the four. A later migration that changes either view must keep
+  `views(reading:)`, `viewFootprint` and the migration in step (`FlowRunsViewTests` compares the stored text).
+  `UserTables.queryPlan` (`UserTables+QueryPlan.swift`) is `@_spi(Testing)`: tests only (`@_spi(Testing) import
+  FlowStore`), to pin which index a Data query seeks; it applies the same guards as query mode except the run views'
+  second compile (it calls `checkTables` only; the column footprint still applies) and never executes the statement.
 - Size caps: event payloads over 256 KB (`PayloadTruncation.limitBytes`) become a `{ "$truncated": true, "bytes": n }`
   marker. Retention defaults are 30 days and 500 MB (`SettingsDefault`); `RunRepository.prune(olderThan:maxBytes:)`
   never deletes `running` runs.
@@ -99,6 +109,11 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   in the outer query, so `sereno_lower`, `sereno_number_key` and the day label run once per distinct value; never
   write a search as a `HAVING` on the grouped column. `ValueListCallCountTests` pins the call counts.
   `VALUE_LIST_PROBE_PRINT=1 swift test --filter ValueListTiming` prints every measurement (`ValueListTimingTests`).
+- Run views (2026-11-15): `AutomationHealthQueryTests` runs the five "Automation health" samples and plain view
+  reads on 12 Flows and 50,000 runs × 5 executions over 90 days: 1.5 to 57 ms (the windowed ones seek
+  `idx_runs_started_at` / `idx_runs_status_started_at`; the per-run subqueries seek
+  `idx_action_executions_run_id_started_at`, `builtin_flows`' seek `idx_runs_flow_id_started_at`); no index was added.
+  `DASH_PERF_PRINT=1` prints plans and times.
 - Dashboard sample queries (dash-perf, 2026-11-14): `DashboardQueryPlanTests` plans and times the six humidity
   sample panels on 100,000 device-log and 50,000 `user_humidity` rows over 90 days. The user table seeks its
   generated `observed_at` index; the device log uses `idx_device_state_log_device_kind_capability_observed_at` as a
@@ -108,11 +123,11 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 ## How to extend
 
 **Add a migration** (schema change):
-1. Create `Migrations/V010<Name>.swift` with an `enum` holding `statements: [String]` (and a backfill if needed).
+1. Create `Migrations/V011<Name>.swift` with an `enum` holding `statements: [String]` (and a backfill if needed).
    Prefer additive `ALTER TABLE ... ADD COLUMN` so existing rows survive.
-2. Register it in `SchemaMigrator.migrator` (`Migrations/Migrator.swift`) as `v010_<snake_name>` and bump
+2. Register it in `SchemaMigrator.migrator` (`Migrations/Migrator.swift`) as `v011_<snake_name>` and bump
    `SchemaMigrator.latestVersion`; `FlowStore.schemaVersion` follows it.
-3. Add `Tests/FlowStoreTests/Fixtures/schema-v10.sql` (the output of `SchemaMigrator.canonicalSchemaDump`) and update
+3. Add `Tests/FlowStoreTests/Fixtures/schema-v11.sql` (the output of `SchemaMigrator.canonicalSchemaDump`) and update
    the head assertions in `SchemaFixtureTests.swift` and `AppDatabaseTests.swift`. Never edit an older fixture.
 4. Add an upgrade test in `MigrationTests.swift` that migrates up to the previous step, inserts rows, then to head.
 5. Naming: engine tables are plain names; Store-action tables are `user_*`; internal metadata about them is `meta_*`.

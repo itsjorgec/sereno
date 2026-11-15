@@ -1,5 +1,6 @@
 // UserTables+QueryDeadline — the dashboard panel query path (ADR 0031 §3): the per-query deadline and, in wave 2,
-// the named parameters `:from`, `:to` and `:bucket_seconds` (`PanelQueryParameters`, D-119).
+// the named parameters `:from`, `:to` and `:bucket_seconds` (`PanelQueryParameters`, D-119); and the view-only
+// check behind `tablesRead` for the run views (`builtin_flow_runs`, `builtin_flows`, ADR 0031 §3 note 2026-11-15).
 import Foundation
 import GRDB
 import SQLite3
@@ -148,5 +149,171 @@ struct QueryDeadline: Sendable {
         let (seconds, attoseconds) = duration.components
         let value = Double(seconds) + Double(attoseconds) / 1e18
         return value == value.rounded() ? String(Int64(value)) : String(format: "%g", value)
+    }
+}
+
+// MARK: - View-only tables
+
+extension UserTables {
+    /// Refuses a statement that names `runs`, `action_executions`, `flows` or `actions` itself rather than reading
+    /// them through `builtin_flow_runs` / `builtin_flows` (ADR 0031 §3 note 2026-11-15).
+    ///
+    /// GRDB's region cannot tell a view's reads from the statement's own, and the SQLite authorizer is GRDB's
+    /// (one per connection). So when the region reaches one of those tables, the statement is compiled once more,
+    /// never run, on a private in-memory connection holding only the schema: every table as bare columns, except
+    /// the four, which exist there only under other names, and the two views rebuilt over those names. A statement
+    /// that compiles there names none of the four; one that does not is refused, naming the table SQLite missed.
+    static func checkViewOnlyTables(sql: String, tablesRead: Set<String>, db: Database) throws {
+        guard !tablesRead.isDisjoint(with: viewOnlyTables) else { return }
+        guard let message = try ViewOnlyCheck.compileError(of: sql, db: db) else { return }
+        let missing = ViewOnlyCheck.missingTable(in: message)
+        guard let missing, viewOnlyTables.contains(missing) else {
+            throw QueryError(
+                kind: .forbiddenTable(missing ?? "?"),
+                message: "This query could not be checked against the built-in views (\(message))."
+            )
+        }
+        throw viewOnlyError(missing)
+    }
+}
+
+extension UserTables {
+    /// The columns of the view-only tables that `builtin_flow_runs` and `builtin_flows` read. Any other column of
+    /// those tables (`input`, `output`, `config`, `description`, `tags`, …, and any column added later) is never
+    /// read by a view, so a region that reads one named the table itself.
+    static let viewFootprint: [String: Set<String>] = [
+        "runs": ["id", "flow_id", "trigger_action_id", "status", "started_at", "finished_at", "error"],
+        "action_executions": ["id", "run_id", "action_id", "action_slug", "status", "started_at", "attempt"],
+        "flows": ["id", "slug", "name", "enabled", "version", "created_at", "updated_at"],
+        "actions": ["id", "flow_id", "slug", "name", "type"],
+    ]
+
+    /// The first check on the run views' tables, from the region alone, so every path that applies
+    /// ``checkTables(read:db:)`` has it (the plan path too): a read of a column outside ``viewFootprint`` is
+    /// refused. A read inside the footprint, and a read of the whole table without a column (what SQLite reports
+    /// for `count(*)`, through a view too), are left to ``checkViewOnlyTables(sql:tablesRead:db:)``.
+    static func checkViewOnlyColumns(read region: DatabaseRegion, db: Database) throws {
+        for table in viewOnlyTables where region.isModified(byEventsOfKind: .delete(tableName: table)) {
+            // A region over the whole table also "reads" a column no table has.
+            let wholeTable = region.isModified(byEventsOfKind: .update(tableName: table, columnNames: [" none "]))
+            guard !wholeTable else { continue }
+            let footprint = viewFootprint[table] ?? []
+            let columns = try String.fetchAll(db, sql: "SELECT name FROM pragma_table_xinfo(?)", arguments: [table])
+            let outside = Set(columns.map { $0.lowercased() }).subtracting(footprint)
+            if !outside.isEmpty, region.isModified(byEventsOfKind: .update(tableName: table, columnNames: outside)) {
+                throw viewOnlyError(table)
+            }
+        }
+    }
+
+    static func viewOnlyError(_ table: String) -> QueryError {
+        QueryError(
+            kind: .forbiddenTable(table),
+            message: "\(forbiddenTableMessage.dropLast()); “\(table)” is read through builtin_flow_runs or "
+                + "builtin_flows."
+        )
+    }
+}
+
+/// The schema-only second compile of ``UserTables/checkViewOnlyTables(sql:tablesRead:db:)``.
+enum ViewOnlyCheck {
+    /// The name the four view-only tables take in the copy; never a `user_` table, never an engine table.
+    static func renamed(_ table: String) -> String {
+        "sereno_view_source_" + table
+    }
+
+    /// SQLite's message when `sql` does not compile against the copy of `db`'s schema; `nil` when it does.
+    static func compileError(of sql: String, db: Database) throws -> String? {
+        var handle: OpaquePointer?
+        let flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_PRIVATECACHE
+        defer { sqlite3_close_v2(handle) }
+        guard sqlite3_open_v2(":memory:", &handle, flags, nil) == SQLITE_OK, let connection = handle else {
+            return "the check could not open its connection"
+        }
+        if let failure = try build(connection, from: db) {
+            return failure
+        }
+        var statement: OpaquePointer?
+        let code = sqlite3_prepare_v2(connection, sql, -1, &statement, nil)
+        sqlite3_finalize(statement)
+        return code == SQLITE_OK ? nil : String(cString: sqlite3_errmsg(connection))
+    }
+
+    /// `runs` from SQLite's `no such table: main.runs`; `nil` for any other message.
+    static func missingTable(in message: String) -> String? {
+        let prefix = "no such table: "
+        guard message.hasPrefix(prefix) else { return nil }
+        let name = message.dropFirst(prefix.count)
+        return String(name.split(separator: ".").last ?? name).lowercased()
+    }
+
+    /// Fills `connection` with `db`'s tables (columns only), its views, and stubs for the functions and
+    /// collations `db` has beyond SQLite's own, so only table names decide whether a statement compiles.
+    /// Returns SQLite's message when a step fails.
+    private static func build(_ connection: OpaquePointer, from db: Database) throws -> String? {
+        let viewOnly = Set(UserTables.viewOnlyTables)
+        var script: [String] = []
+        let tables = try String.fetchAll(db, sql: """
+        SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name
+        """)
+        for table in tables {
+            let columns = try String.fetchAll(db, sql: "SELECT name FROM pragma_table_xinfo(?)", arguments: [table])
+            let name = viewOnly.contains(table) ? renamed(table) : table
+            script.append("CREATE TABLE \(quoted(name)) (\(columns.map(quoted).joined(separator: ", ")))")
+        }
+        let renamedSources = V010FlowRunsViews.Sources(
+            runs: renamed("runs"), executions: renamed("action_executions"), flows: renamed("flows"),
+            actions: renamed("actions")
+        )
+        let rebuilt = Dictionary(uniqueKeysWithValues: zip(
+            ["builtin_flow_runs", "builtin_flows"], V010FlowRunsViews.views(reading: renamedSources)
+        ))
+        for row in try Row.fetchAll(db, sql: "SELECT name, sql FROM sqlite_master WHERE type = 'view' ORDER BY name") {
+            let name: String = row["name"]
+            script.append(rebuilt[name] ?? row["sql"])
+        }
+        for statement in script where sqlite3_exec(connection, statement, nil, nil, nil) != SQLITE_OK {
+            return String(cString: sqlite3_errmsg(connection))
+        }
+        try stubFunctions(connection, from: db)
+        try stubCollations(connection, from: db)
+        return nil
+    }
+
+    /// The functions `db` defines (Sereno's and GRDB's), as stubs that are never called: the copy only compiles.
+    private static func stubFunctions(_ connection: OpaquePointer, from db: Database) throws {
+        let rows = try Row.fetchAll(
+            db,
+            sql: "SELECT DISTINCT name, type, narg FROM pragma_function_list WHERE builtin = 0"
+        )
+        for row in rows {
+            let name: String = row["name"]
+            let arguments: Int32 = row["narg"]
+            if row["type"] as String == "s" {
+                sqlite3_create_function_v2(
+                    connection, name, arguments, SQLITE_UTF8, nil, { context, _, _ in sqlite3_result_null(context) },
+                    nil, nil, nil
+                )
+            } else {
+                sqlite3_create_function_v2(
+                    connection, name, arguments, SQLITE_UTF8, nil, nil, { _, _, _ in },
+                    { context in sqlite3_result_null(context) }, nil
+                )
+            }
+        }
+    }
+
+    /// The collations `db` has that a fresh connection lacks, as stubs that are never called.
+    private static func stubCollations(_ connection: OpaquePointer, from db: Database) throws {
+        let builtin: Set = ["BINARY", "NOCASE", "RTRIM"]
+        for name in try String.fetchAll(db, sql: "SELECT name FROM pragma_collation_list")
+            where !builtin.contains(name.uppercased())
+        {
+            sqlite3_create_collation_v2(connection, name, SQLITE_UTF8, nil, { _, _, _, _, _ in 0 }, nil)
+        }
+    }
+
+    private static func quoted(_ identifier: String) -> String {
+        "\"" + identifier.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }
