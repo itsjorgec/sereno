@@ -1,7 +1,7 @@
 // TimeRangePicker — the open dashboard's time range popup (D-119), left of "Add panel" in `DashboardToolbar`:
 // Last 15 min · Last 30 min · Last 1h · Last 24h · Last 7d · Last 30d · Last 60d · Last 90d, then Custom…,
 // which opens `CustomRangeSheet`. A custom range in use shows as its own checked row with its two ends. Picking
-// saves the dashboard at once and re-runs every panel (`DashboardModel.setTimeRange`); Edit layout need not be on.
+// saves the dashboard at once and re-runs every panel (`DashboardModel.setTimeRange`).
 
 import FlowFormat
 import SwiftUI

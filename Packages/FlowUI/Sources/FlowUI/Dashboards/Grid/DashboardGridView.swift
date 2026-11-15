@@ -2,18 +2,20 @@
 // (task 8.7) plugs in through `cell`. Layout: `GridGeometry` turns grid frames into points for the available width
 // (rows of `dashboardRowHeight`, gutter `sp3`), and the grid scrolls vertically.
 //
-// Edit layout off: cells are static; click selects, double-click opens. Edit layout on: the cell's header grip
-// (`DashboardGridCellContext.dragGrip`) drags the panel and the bottom-right corner resizes it; while dragging,
-// a ghost marks the landing cell and the other panels sit at the float-up preview (`GridDragSession`), and the
-// drop commits once (`onMove` / `onResize`, one undo entry). Keyboard on the focused grid: arrows move and
-// ⇧-arrows resize the selected panel (Edit layout), ↩ opens, ⌫ asks "Delete panel “Title”?", ⎋ deselects. ⌘D
+// No layout mode (D-125): a click anywhere on a cell selects it and a double-click opens it; the cell's header grip
+// (`DashboardGridCellContext.dragGrip`) drags the panel and the bottom-right corner resizes it, both shown on hover
+// and on the selected panel (`GridHoverState`, `GridHandleVisibility`); while dragging, a ghost marks the landing
+// cell and the other panels sit at the float-up preview (`GridDragSession`), and the drop commits once (`onMove` /
+// `onResize`, one undo entry). Keyboard on the focused grid: arrows move and ⇧-arrows resize the selected panel,
+// ↩ opens, ⌫ asks "Delete panel “Title”?", ⎋ deselects. ⌘D
 // is the menu bar's Duplicate (`ShellMenuBindings.bindDuplicate`, D-120), not a grid key. When a card's "…" menu
 // closes (D-123) the grid takes the keyboard back (`.tableHeaderMenuReturnsFocus`, from the host around it), so ⌫ and
 // the arrows act on the selected panel without a click.
 //
 // Performance (ADR 0031: 20 panels at 60 fps while dragging): a pointer event changes only the controller's
 // session; the preview is recomputed only when the target cell changes; each cell sits in an `Equatable` slot
-// keyed on the panel, its selection and the mode, so during a drag only frames change and no card body re-runs.
+// keyed on the panel and its selection, so during a drag only frames change and no card body re-runs; the hover is
+// read only by the handles, so moving the pointer across cards re-runs no card body either.
 
 import FlowEngine
 import SwiftUI
@@ -21,8 +23,7 @@ import SwiftUI
 /// What the grid tells a cell besides its panel.
 struct DashboardGridCellContext {
     var isSelected: Bool
-    var isEditingLayout: Bool
-    /// The header grip to place in the card; empty outside Edit layout.
+    /// The header grip to place in the card (it shows itself on hover and on the selected panel, D-125).
     var dragGrip: AnyView
     /// Asks "Delete panel “Title”?" (the card menu's Delete…), the same confirmation as ⌫.
     var requestDelete: () -> Void = {}
@@ -31,7 +32,6 @@ struct DashboardGridCellContext {
 struct DashboardGridView<Cell: View>: View {
     let panels: [Panel]
     let columns: Int
-    let isEditingLayout: Bool
     @Binding var selection: Panel.ID?
     let onMove: (Panel.ID, GridFrame) -> Void
     let onResize: (Panel.ID, Int, Int) -> Void
@@ -42,6 +42,7 @@ struct DashboardGridView<Cell: View>: View {
     let cell: (Panel, DashboardGridCellContext) -> Cell
 
     @State private var controller = GridDragController()
+    @State private var hover = GridHoverState()
     @State private var pendingDelete: GridDeleteConfirmation?
     @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -50,7 +51,6 @@ struct DashboardGridView<Cell: View>: View {
     init(
         panels: [Panel],
         columns: Int,
-        isEditingLayout: Bool,
         selection: Binding<Panel.ID?>,
         onMove: @escaping (Panel.ID, GridFrame) -> Void,
         onResize: @escaping (Panel.ID, Int, Int) -> Void,
@@ -62,7 +62,6 @@ struct DashboardGridView<Cell: View>: View {
     ) {
         self.panels = panels
         self.columns = columns
-        self.isEditingLayout = isEditingLayout
         _selection = selection
         self.onMove = onMove
         self.onResize = onResize
@@ -92,11 +91,6 @@ struct DashboardGridView<Cell: View>: View {
         .modifier(DashboardGridFocusProbe(isFocused: focused))
         .onKeyPress(phases: .down) { press in
             handle(press)
-        }
-        .onChange(of: isEditingLayout) {
-            if !isEditingLayout {
-                controller.cancel()
-            }
         }
         .onDisappear { controller.cancel() }
         .alert(
@@ -166,8 +160,8 @@ struct DashboardGridView<Cell: View>: View {
         return GridCellSlot(
             panel: panel,
             isSelected: isSelected,
-            isEditingLayout: isEditingLayout,
             controller: controller,
+            hover: hover,
             requestDelete: { pendingDelete = GridDeleteConfirmation(panel.id, in: panels) },
             cell: cell
         )
@@ -181,11 +175,10 @@ struct DashboardGridView<Cell: View>: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if isEditingLayout {
-                GridResizeCorner(id: panel.id, controller: controller)
-            }
+            GridResizeCorner(id: panel.id, controller: controller, hover: hover, isSelected: isSelected)
         }
         .contentShape(Rectangle())
+        .onHover { hover.set(panel.id, hovering: $0) }
         .onTapGesture(count: 2) {
             selection = panel.id
             onOpen(panel.id)
@@ -200,12 +193,10 @@ struct DashboardGridView<Cell: View>: View {
         .accessibilityActions {
             Button("Edit") { onOpen(panel.id) }
             Button("Delete") { pendingDelete = GridDeleteConfirmation(panel.id, in: panels) }
-            if isEditingLayout {
-                ForEach(GridAccessibility.moveActions, id: \.name) { action in
-                    Button(action.name) {
-                        selection = panel.id
-                        onNudge(action.dx, action.dy)
-                    }
+            ForEach(GridAccessibility.moveActions, id: \.name) { action in
+                Button(action.name) {
+                    selection = panel.id
+                    onNudge(action.dx, action.dy)
                 }
             }
         }
@@ -256,7 +247,6 @@ struct DashboardGridView<Cell: View>: View {
         guard let command = GridKeyCommand.resolve(
             key,
             shift: press.modifiers.contains(.shift),
-            isEditingLayout: isEditingLayout,
             hasSelection: selected != nil
         ), let selected else { return .ignored }
         perform(command, on: selected)
@@ -313,62 +303,60 @@ private struct DashboardGridFocusProbe: ViewModifier {
 private struct GridCellSlot<Cell: View>: View, Equatable {
     let panel: Panel
     let isSelected: Bool
-    let isEditingLayout: Bool
     let controller: GridDragController
+    let hover: GridHoverState
     let requestDelete: () -> Void
     let cell: (Panel, DashboardGridCellContext) -> Cell
 
     var body: some View {
         cell(panel, DashboardGridCellContext(
             isSelected: isSelected,
-            isEditingLayout: isEditingLayout,
-            dragGrip: isEditingLayout
-                ? AnyView(GridDragGrip(id: panel.id, controller: controller))
-                : AnyView(EmptyView()),
+            dragGrip: AnyView(GridDragGrip(id: panel.id, controller: controller, hover: hover, isSelected: isSelected)),
             requestDelete: requestDelete
         ))
     }
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.panel == rhs.panel && lhs.isSelected == rhs.isSelected && lhs.isEditingLayout == rhs.isEditingLayout
+        lhs.panel == rhs.panel && lhs.isSelected == rhs.isSelected
     }
 }
 
-#Preview("Dashboard grid, view and edit layout") {
+#Preview("Dashboard grid, first panel selected (its handles show; hover shows the others')") {
     @Previewable @State var panels = Dashboard.humidityPanels()
     @Previewable @State var selection: Panel.ID?
     @Previewable @State var runner = PanelRunner(query: { _, _, _ in DashboardModel.emptyResult }, signals: nil)
     ControlPreviewPair {
-        VStack(spacing: DesignTokens.Spacing.sp3) {
-            ForEach([false, true], id: \.self) { editing in
-                DashboardGridView(
-                    panels: panels,
-                    columns: GridLayout.Config.defaultColumns,
-                    isEditingLayout: editing,
-                    selection: $selection,
-                    onMove: { id, frame in
-                        panels = GridLayout.place(id, at: frame, in: panels, columns: GridLayout.Config.defaultColumns)
-                    },
-                    onResize: { id, width, height in
-                        panels = GridLayout.resize(
-                            id, width: width, height: height, in: panels, columns: GridLayout.Config.defaultColumns
-                        )
-                    },
-                    onNudge: { _, _ in },
-                    onGrow: { _, _ in },
-                    onOpen: { _ in },
-                    onDelete: { id in panels.removeAll { $0.id == id } },
-                    cell: { panel, context in
-                        PanelCardView(
-                            panel: panel, runner: runner, isEditingLayout: context.isEditingLayout,
-                            isSelected: context.isSelected, onEdit: {}, onDuplicate: {},
-                            onDelete: context.requestDelete, dragGrip: context.dragGrip
-                        )
-                    }
+        DashboardGridView(
+            panels: panels,
+            columns: GridLayout.Config.defaultColumns,
+            selection: $selection,
+            onMove: { id, frame in
+                panels = GridLayout.place(id, at: frame, in: panels, columns: GridLayout.Config.defaultColumns)
+            },
+            onResize: { id, width, height in
+                panels = GridLayout.resize(
+                    id, width: width, height: height, in: panels, columns: GridLayout.Config.defaultColumns
                 )
-                .frame(height: DesignTokens.Metrics.minimumWindow.height / 2)
-                .appMenuHost()
+            },
+            onNudge: { dx, dy in
+                if let selection {
+                    panels = GridLayout.move(
+                        selection, dx: dx, dy: dy, in: panels, columns: GridLayout.Config.defaultColumns
+                    )
+                }
+            },
+            onGrow: { _, _ in },
+            onOpen: { _ in },
+            onDelete: { id in panels.removeAll { $0.id == id } },
+            cell: { panel, context in
+                PanelCardView(
+                    panel: panel, runner: runner, isSelected: context.isSelected, onEdit: {}, onDuplicate: {},
+                    onDelete: context.requestDelete, dragGrip: context.dragGrip
+                )
             }
-        }
+        )
+        .frame(height: DesignTokens.Metrics.minimumWindow.height / 2)
+        .appMenuHost()
+        .onAppear { selection = panels.first?.id }
     }
 }

@@ -55,7 +55,7 @@ final class GridDragController {
         }
     }
 
-    /// Abandons the drag without writing (the view disappeared, Edit layout turned off).
+    /// Abandons the drag without writing (the view disappeared).
     func cancel() {
         session = nil
     }

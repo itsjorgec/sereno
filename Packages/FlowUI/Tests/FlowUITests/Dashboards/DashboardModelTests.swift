@@ -149,8 +149,6 @@ struct DashboardModelTests {
         model.refresh()
         model.refresh()
         #expect(model.refreshGeneration == 2)
-        model.toggleEditLayout()
-        #expect(model.document?.isEditingLayout == true)
     }
 
     @Test("AppModel makes the dashboards model once and keeps it")
@@ -174,7 +172,7 @@ struct DashboardModelTests {
         let relay = MenuActionRelay()
         relay.install(ShellMenuBindings.make(model: app))
         #expect(relay.isEnabled(.dashboardsSection))
-        for command in [MenuCommand.addPanel, .toggleEditLayout, .refreshDashboard] {
+        for command in [MenuCommand.addPanel, .refreshDashboard] {
             #expect(!relay.isEnabled(command))
         }
         #expect(relay.perform(.dashboardsSection))
@@ -187,14 +185,18 @@ struct DashboardModelTests {
         app.openDashboard(Dashboard.homeSlug)
         #expect(relay.perform(.addPanel))
         #expect(model.panelEditor == .new)
-        #expect(!relay.isChecked(.toggleEditLayout))
-        #expect(relay.perform(.toggleEditLayout))
-        #expect(relay.isChecked(.toggleEditLayout))
         #expect(relay.perform(.refreshDashboard))
         #expect(model.refreshGeneration == 1)
 
         app.selectedSection = .data
         #expect(!relay.isEnabled(.refreshDashboard))
+    }
+
+    @Test("No layout mode (D-125): no shell binding answers ⌘⌥E")
+    func noEditLayoutBinding() throws {
+        let app = try AppModel(runtime: UITest.runtime(), defaults: UITest.defaults(), autosaveDelay: nil)
+        let bound = ShellMenuBindings.make(model: app).keys
+        #expect(!bound.contains { $0.shortcut?.display == "⌘⌥E" })
     }
 }
 

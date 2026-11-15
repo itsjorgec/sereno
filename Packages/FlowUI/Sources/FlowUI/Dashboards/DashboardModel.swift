@@ -383,10 +383,6 @@ public final class DashboardModel {
         document?.duplicatePanel(id)
     }
 
-    public func toggleEditLayout() {
-        document?.toggleEditingLayout()
-    }
-
     /// Refresh (toolbar, ⌘⌥R): bumps `refreshGeneration` and re-runs every panel while the section shows.
     public func refresh() {
         refreshGeneration += 1

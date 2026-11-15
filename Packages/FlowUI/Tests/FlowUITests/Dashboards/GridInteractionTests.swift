@@ -140,7 +140,8 @@ struct GridInteractionTests {
 
     // MARK: Keyboard
 
-    @Test("In Edit layout arrows nudge and ⇧-arrows grow the selection by one cell")
+    /// Rewritten from "In Edit layout arrows nudge…", which also pinned arrows doing nothing outside the mode.
+    @Test("Arrows nudge and ⇧-arrows grow the selection by one cell, with no layout mode (D-125)")
     func arrowKeys() {
         let cases: [(GridKey, delta: (Int, Int))] = [
             (.left, (-1, 0)),
@@ -149,27 +150,115 @@ struct GridInteractionTests {
             (.down, (0, 1)),
         ]
         for (key, (dx, dy)) in cases {
-            #expect(GridKeyCommand.resolve(key, shift: false, isEditingLayout: true, hasSelection: true)
-                == .nudge(dx: dx, dy: dy))
-            #expect(GridKeyCommand.resolve(key, shift: true, isEditingLayout: true, hasSelection: true)
-                == .grow(dw: dx, dh: dy))
-            #expect(GridKeyCommand.resolve(key, shift: false, isEditingLayout: false, hasSelection: true) == nil)
+            #expect(GridKeyCommand.resolve(key, shift: false, hasSelection: true) == .nudge(dx: dx, dy: dy))
+            #expect(GridKeyCommand.resolve(key, shift: true, hasSelection: true) == .grow(dw: dx, dh: dy))
         }
+    }
+
+    @Test("An arrow on the selected panel moves it in the document, one undo entry, nothing switched on")
+    func arrowMovesDocument() throws {
+        let only = panel("A", 0, 0)
+        let document = DashboardDocument(dashboard: Dashboard(slug: "home", name: "Home", panels: [only]), save: nil)
+        document.selectedPanelID = only.id
+        let command = try #require(GridKeyCommand.resolve(.right, shift: false, hasSelection: true))
+        guard case let .nudge(dx, dy) = command else {
+            Issue.record("expected a nudge")
+            return
+        }
+        document.nudge(dx: dx, dy: dy)
+        #expect(document.dashboard.panel(only.id)?.frame.x == 1)
+        let grow = try #require(GridKeyCommand.resolve(.down, shift: true, hasSelection: true))
+        guard case let .grow(dw, dh) = grow else {
+            Issue.record("expected a grow")
+            return
+        }
+        document.grow(dw: dw, dh: dh)
+        #expect(document.dashboard.panel(only.id)?.frame.height == 5)
+        #expect(document.undoStack.undoCount == 2)
     }
 
     @Test("↩ opens, ⌫ asks to delete, ⎋ deselects; nothing without a selection")
     func otherKeys() {
-        for editing in [false, true] {
-            #expect(GridKeyCommand
-                .resolve(.returnKey, shift: false, isEditingLayout: editing, hasSelection: true) == .open)
-            #expect(GridKeyCommand.resolve(.delete, shift: false, isEditingLayout: editing, hasSelection: true)
-                == .requestDelete)
-            #expect(GridKeyCommand
-                .resolve(.escape, shift: false, isEditingLayout: editing, hasSelection: true) == .deselect)
-        }
+        #expect(GridKeyCommand.resolve(.returnKey, shift: false, hasSelection: true) == .open)
+        #expect(GridKeyCommand.resolve(.delete, shift: false, hasSelection: true) == .requestDelete)
+        #expect(GridKeyCommand.resolve(.escape, shift: false, hasSelection: true) == .deselect)
         for key in [GridKey.left, .right, .up, .down, .returnKey, .delete, .escape] {
-            #expect(GridKeyCommand.resolve(key, shift: false, isEditingLayout: true, hasSelection: false) == nil)
+            #expect(GridKeyCommand.resolve(key, shift: false, hasSelection: false) == nil)
         }
+    }
+
+    // MARK: Handles (D-125)
+
+    @Test("Handles are hidden at rest and show on hover and on the selected panel")
+    func handleVisibility() {
+        #expect(!GridHandleVisibility.isShown(isHovered: false, isSelected: false))
+        #expect(GridHandleVisibility.isShown(isHovered: true, isSelected: false))
+        #expect(GridHandleVisibility.isShown(isHovered: false, isSelected: true))
+        #expect(GridHandleVisibility.isShown(isHovered: true, isSelected: true))
+    }
+
+    @Test("The hover follows the pointer; a late exit from the previous panel does not clear the new one")
+    func hoverState() {
+        let first = UUID()
+        let second = UUID()
+        let hover = GridHoverState()
+        #expect(hover.panelID == nil)
+        hover.set(first, hovering: true)
+        #expect(hover.isHovered(first))
+        hover.set(second, hovering: true)
+        hover.set(first, hovering: false)
+        #expect(hover.isHovered(second))
+        #expect(!hover.isHovered(first))
+        hover.set(second, hovering: false)
+        #expect(hover.panelID == nil)
+    }
+
+    @Test("A drag from the grip moves the panel in the document, one undo entry, with no layout mode")
+    func gripDragMovesDocument() {
+        let panels = [panel("A", 0, 0), panel("B", 6, 0)]
+        let document = DashboardDocument(dashboard: Dashboard(slug: "home", name: "Home", panels: panels), save: nil)
+        let controller = GridDragController()
+        controller.sync(
+            panels: document.dashboard.panels,
+            geometry: geometry,
+            onBegin: { document.selectedPanelID = $0 },
+            onCommit: { commit in
+                if case let .move(id, frame) = commit {
+                    document.movePanel(id, to: frame)
+                }
+            }
+        )
+        controller.drag(panels[0].id, kind: .move, translation: CGSize(width: 6 * 62, height: 0))
+        controller.end()
+        #expect(document.selectedPanelID == panels[0].id, "the drag selected the panel")
+        #expect(document.dashboard.panel(panels[0].id)?.frame.x == 6)
+        #expect(document.undoStack.undoCount == 1)
+    }
+
+    @Test("A drag from the corner resizes the panel in the document, one undo entry, with no layout mode")
+    func cornerDragResizesDocument() {
+        let panels = [panel("A", 0, 0), panel("B", 6, 0)]
+        let document = DashboardDocument(dashboard: Dashboard(slug: "home", name: "Home", panels: panels), save: nil)
+        let controller = GridDragController()
+        controller.sync(
+            panels: document.dashboard.panels,
+            geometry: geometry,
+            onBegin: { document.selectedPanelID = $0 },
+            onCommit: { commit in
+                if case let .resize(id, width, height) = commit {
+                    document.resizePanel(id, width: width, height: height)
+                }
+            }
+        )
+        controller.drag(panels[0].id, kind: .resize, translation: CGSize(width: -2 * 62, height: 2 * 72))
+        controller.end()
+        #expect(document.dashboard.panel(panels[0].id)?.frame == GridFrame(x: 0, y: 0, width: 4, height: 6))
+        #expect(document.undoStack.undoCount == 1)
+    }
+
+    @Test("The toolbar is Refresh, time range, Add panel: no Edit layout (D-125)")
+    func toolbarItems() {
+        #expect(DashboardToolbar.Item.allCases == [.refresh, .timeRange, .addPanel])
     }
 
     @Test("Key equivalents map to grid keys")

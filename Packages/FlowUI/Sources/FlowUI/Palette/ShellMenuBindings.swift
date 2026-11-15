@@ -146,20 +146,8 @@ enum ShellMenuBindings {
         func loaded() -> DashboardModel? {
             loadedDashboard(model)
         }
-        func bind(
-            _ command: MenuCommand,
-            isChecked: (@MainActor (DashboardDocument) -> Bool)? = nil,
-            perform: @escaping @MainActor (DashboardModel) -> Void
-        ) {
-            var checkedState: (@MainActor () -> Bool)?
-            if let isChecked {
-                checkedState = { loaded()?.document.map(isChecked) ?? false }
-            }
-            bindings[command] = MenuBinding(
-                isEnabled: { loaded() != nil },
-                isChecked: checkedState,
-                perform: { loaded().map(perform) ?? () }
-            )
+        func bind(_ command: MenuCommand, perform: @escaping @MainActor (DashboardModel) -> Void) {
+            bindings[command] = MenuBinding(isEnabled: { loaded() != nil }, perform: { loaded().map(perform) ?? () })
         }
         bindings[.dashboardsSection] = MenuBinding { model.selectedSection = .dashboards }
         bindings[.addDashboard] = MenuBinding(
@@ -167,7 +155,6 @@ enum ShellMenuBindings {
             perform: { model.requestAddDashboard() }
         )
         bind(.addPanel) { $0.requestAddPanel() }
-        bind(.toggleEditLayout, isChecked: { $0.isEditingLayout }, perform: { $0.toggleEditLayout() })
         bind(.refreshDashboard) { $0.refresh() }
     }
 

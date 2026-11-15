@@ -35,7 +35,7 @@
         var body: some View {
             VStack {
                 PanelCardView(
-                    panel: panel, runner: runner, isEditingLayout: false, isSelected: false,
+                    panel: panel, runner: runner, isSelected: false,
                     onEdit: { calls.edits += 1 }, onDuplicate: { calls.duplicates += 1 },
                     onDelete: { calls.deletes += 1 }
                 )

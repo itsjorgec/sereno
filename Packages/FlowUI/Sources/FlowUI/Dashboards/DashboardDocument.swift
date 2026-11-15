@@ -25,15 +25,6 @@ public final class DashboardDocument {
     public static let untitledPanel = "Untitled panel"
 
     public private(set) var dashboard: Dashboard
-    /// Edit layout (D-63 toolbar toggle): the grid shows grips and resize handles.
-    public var isEditingLayout = false {
-        didSet {
-            if !isEditingLayout {
-                endCoalescing()
-            }
-        }
-    }
-
     /// The selected panel (keyboard move and resize, ↩ edit, ⌫ delete; D-64).
     public var selectedPanelID: Panel.ID?
     public private(set) var saveState: SaveState = .saved
@@ -244,14 +235,10 @@ public final class DashboardDocument {
         }
     }
 
-    public func toggleEditingLayout() {
-        isEditingLayout.toggle()
-    }
-
     // MARK: Time range
 
     /// The toolbar picker (D-119): stores `range` (the `time_range` JSON) and saves at once. It is state, not a
-    /// layout edit: no undo entry, and Edit layout need not be on.
+    /// layout edit: no undo entry.
     public func setTimeRange(_ range: JSONValue?) {
         guard range != dashboard.timeRange else { return }
         dashboard.timeRange = range
