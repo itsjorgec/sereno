@@ -195,6 +195,33 @@ struct WebhookServerTests {
         #expect(await harness.server.registrations.isEmpty)
     }
 
+    @Test("start is idempotent: a second start leaves the one listener up and the state listening")
+    func startTwice() async {
+        let harness = WebhookHarness(configuration: .init(port: 0, alwaysOn: true))
+        await harness.server.start()
+        guard let port = await WebhookHarness.port(of: harness.server) else { return }
+        await harness.server.start()
+        await harness.server.start()
+        #expect(await harness.server.state == .listening(port: port))
+        #expect(await harness.server.state.label == "listening on port \(port)")
+        await harness.server.stop()
+    }
+
+    @Test("stop then start on a fixed port never fails with address in use")
+    func restartOnTheSamePort() async throws {
+        let probe = WebhookHarness(configuration: .init(port: 0, alwaysOn: true))
+        await probe.server.start()
+        guard let port = await WebhookHarness.port(of: probe.server) else { return }
+        await probe.server.stop()
+        try await Task.sleep(for: .milliseconds(300)) // the probe is another server: let the port free up
+        let harness = WebhookHarness(configuration: .init(port: port, alwaysOn: true))
+        for _ in 0 ..< 10 {
+            await harness.server.start()
+            #expect(await harness.server.state == .listening(port: port))
+            await harness.server.stop()
+        }
+    }
+
     @Test("alwaysOn keeps the listener up with no registration")
     func alwaysOn() async throws {
         let harness = WebhookHarness(configuration: .init(port: 0, alwaysOn: true))

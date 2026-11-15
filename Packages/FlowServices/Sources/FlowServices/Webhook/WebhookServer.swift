@@ -40,6 +40,9 @@ public actor WebhookServer {
     /// Bumped on every start and stop so callbacks from an older listener are ignored.
     private var generation = 0
     private var startWaiters: [CheckedContinuation<Void, Never>] = []
+    /// Generations of cancelled listeners whose socket the system has not released yet (`.cancelled` not seen).
+    private var closing: Set<Int> = []
+    private var closeWaiters: [CheckedContinuation<Void, Never>] = []
     private var connections: [Int: Task<Void, Never>] = [:]
     private var nextConnectionID = 0
 
@@ -142,9 +145,14 @@ public actor WebhookServer {
 
     /// Starts the listener and returns once it is listening or has failed; does nothing when already up
     /// (ADR 0026 §3). A failed listener is retried.
+    /// Idempotent: while a listener is starting or up this only waits for it. A listener that was just stopped is
+    /// given time to release the port first, so a stop followed by a start never races its own old socket.
     public func start() async {
+        await waitForClosedListeners()
         if listener == nil {
             startListener()
+        } else {
+            Self.logger.debug("start ignored: a listener is already starting or up")
         }
         guard listener != nil, !isListening else { return }
         await withCheckedContinuation { startWaiters.append($0) }
@@ -152,8 +160,11 @@ public actor WebhookServer {
 
     /// Stops the listener and closes every open connection; handlers still running are cancelled.
     public func stop() {
+        if let listener {
+            closing.insert(generation)
+            listener.cancel()
+        }
         generation += 1
-        listener?.cancel()
         listener = nil
         for task in connections.values {
             task.cancel()
@@ -211,6 +222,10 @@ public actor WebhookServer {
     }
 
     private func listenerChanged(_ event: ListenerEvent, generation: Int) {
+        if case .cancelled = event {
+            closing.remove(generation)
+            resumeCloseWaitersIfDone()
+        }
         guard generation == self.generation, let listener else { return }
         switch event {
         case .ready:
@@ -226,6 +241,31 @@ public actor WebhookServer {
             return
         }
         resumeStartWaiters()
+    }
+
+    private func waitForClosedListeners() async {
+        while !closing.isEmpty {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                await self?.giveUpWaitingForClose()
+            }
+            await withCheckedContinuation { closeWaiters.append($0) }
+        }
+    }
+
+    private func resumeCloseWaitersIfDone() {
+        guard closing.isEmpty else { return }
+        let waiters = closeWaiters
+        closeWaiters = []
+        for waiter in waiters {
+            waiter.resume()
+        }
+    }
+
+    /// A cancelled listener that never reports `.cancelled` must not block the next start for good.
+    private func giveUpWaitingForClose() {
+        closing = []
+        resumeCloseWaitersIfDone()
     }
 
     private func resumeStartWaiters() {
