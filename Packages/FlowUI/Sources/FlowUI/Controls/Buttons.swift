@@ -1,8 +1,12 @@
 // Buttons — primary, secondary, text and icon buttons (DESIGN §2.5, D-29). Never the platform's push-button
 // chrome: each is a `ButtonStyle` over a plain button.
 
+import FlowEngine
 import Observation
 import SwiftUI
+#if canImport(UIKit)
+    import UIKit
+#endif
 
 /// Height class of a shared control: 28 pt in toolbars and footers, 22 pt inside dense panels (DESIGN §2.5).
 public enum ControlDensity: Sendable, Hashable {
@@ -122,6 +126,29 @@ public struct TextButtonStyle: ButtonStyle {
             configuration: configuration, density: density, foreground: DesignTokens.Colors.accent,
             background: Color.clear, hoverFill: DesignTokens.Colors.surfaceHover, border: nil
         )
+    }
+}
+
+/// Pretty-printing and pasteboard access for the copy controls.
+public enum CopyJSON {
+    public static let toastMessage = "Copied JSON"
+
+    /// Pretty-printed JSON with sorted keys and unescaped slashes.
+    public static func prettyString(_ value: JSONValue) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(value), let text = String(data: data, encoding: .utf8) else {
+            return value.description
+        }
+        return text
+    }
+
+    /// Puts `text` on the general pasteboard. A no-op where UIKit is unavailable (plain-macOS `swift test`).
+    @MainActor
+    public static func copyToPasteboard(_ text: String) {
+        #if canImport(UIKit)
+            UIPasteboard.general.string = text
+        #endif
     }
 }
 

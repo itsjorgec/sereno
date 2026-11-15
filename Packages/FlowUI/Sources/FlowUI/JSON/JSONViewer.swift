@@ -10,7 +10,6 @@ public struct JSONViewer: View {
     let isExpanded: Binding<Bool>?
     let emptyText: String
     let copyHandler: (@MainActor (String) -> Void)?
-    let onCopyJSON: (() -> Void)?
     let onToast: ((String) -> Void)?
     let onKeyActivate: ((String) -> Void)?
     let onShowMore: (() -> Void)?
@@ -22,7 +21,6 @@ public struct JSONViewer: View {
     ///   - rootSlug: slug used to build `{{ slug.path }}` references; nil copies the bare path.
     ///   - title: optional section header text (e.g. "SAMPLE EVENT"); with `isExpanded` the header collapses the body.
     ///   - copyHandler: replaces the system pasteboard (tests, macOS shells).
-    ///   - onCopyJSON: called after the header's "Copy JSON" copied the pretty-printed value (toast "Copied JSON").
     ///   - onToast: called with a short message after a key or value copy.
     ///   - onKeyActivate: when set, clicking a key calls this with `{{ slug.path }}` instead of copying.
     ///   - onShowMore: called from a truncation marker's "Show more" button.
@@ -33,7 +31,6 @@ public struct JSONViewer: View {
         isExpanded: Binding<Bool>? = nil,
         emptyText: String = "No data",
         copyHandler: (@MainActor (String) -> Void)? = nil,
-        onCopyJSON: (() -> Void)? = nil,
         onToast: ((String) -> Void)? = nil,
         onKeyActivate: ((String) -> Void)? = nil,
         onShowMore: (() -> Void)? = nil
@@ -44,7 +41,6 @@ public struct JSONViewer: View {
         self.isExpanded = isExpanded
         self.emptyText = emptyText
         self.copyHandler = copyHandler
-        self.onCopyJSON = onCopyJSON
         self.onToast = onToast
         self.onKeyActivate = onKeyActivate
         self.onShowMore = onShowMore
@@ -122,10 +118,7 @@ public struct JSONViewer: View {
                         .accessibilityLabel("View mode")
                 }
             }
-            JSONTextButton(title: "Copy JSON") {
-                copy(model.prettyJSON)
-                onCopyJSON?()
-            }
+            CopyButton("Copy JSON") { copy(model.prettyJSON) }
         }
         .padding(.horizontal, DesignTokens.Spacing.sp2)
         .padding(.vertical, DesignTokens.Spacing.sp1)

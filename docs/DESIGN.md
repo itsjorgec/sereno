@@ -180,8 +180,9 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
 - **Copy confirmation (D-129):** a copy *button* (`CopyButton`: Copy JSON, Copy run JSON, Copy accessory details, the
   device ID icon) confirms in place, not with a toast: its label becomes a `success` checkmark and "Copied" for
   `t.copyConfirmation` (2 s), then returns; both labels share one frame so the width never jumps, and a second click
-  restarts the 2 s. Copies that have no button surface (menu and context-menu rows, ⌘C in the Data grid, the
-  JSON viewer's own header button until it moves to `CopyButton`) keep the "Copied …" toast.
+  restarts the 2 s. The JSON viewer and editor headers, the Webhook pane's base URL "Copy" and the test result use
+  it too. Copies that have no button surface (menu and context-menu rows, ⌘C in the Data grid) keep the
+  "Copied …" toast.
 - **Resize handles** (reference: the runs drawer in mockup 03): a 6 pt transparent strip centered on the
   boundary that fills `accentSoft` on hover and for the whole drag; `col-resize` / `row-resize` cursor; live
   resize with no ghost; double-click resets the default; limits per §2.2; size persisted. The strip is focusable

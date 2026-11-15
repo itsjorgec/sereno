@@ -33,12 +33,8 @@ struct WebhookPane: View {
                             .font(DesignTokens.Typography.template)
                             .foregroundStyle(DesignTokens.Colors.textPrimary)
                             .textSelection(.enabled)
-                        Button("Copy") {
-                            CopyJSON.copyToPasteboard(settings.webhook.baseURL())
-                            model.message = "Copied base URL"
-                        }
-                        .buttonStyle(TextButtonStyle())
-                        .disabled(!settings.webhook.isValid)
+                        CopyButton("Copy") { CopyJSON.copyToPasteboard(settings.webhook.baseURL()) }
+                            .disabled(!settings.webhook.isValid)
                     }
                 }
                 LabeledRow("Status") { listenerState }

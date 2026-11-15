@@ -149,11 +149,29 @@ struct FlowSlugFollowsNameTests {
         )
         model.start()
         await model.waitUntilLoaded()
-        #expect(await model.repairUntitledSlugs() == 1)
+        // Loading already ran the repair, so a second pass finds nothing.
         #expect(try await repository.flow(id: isp.id)?.slug == "isp_power_cycle")
         #expect(try await repository.flow(id: lamp.id)?.slug == "untitled_flow_2")
         #expect(model.flow(isp.id)?.slug == "isp_power_cycle")
         #expect(await model.repairUntitledSlugs() == 0)
+        await model.stop()
+        await runtime.stop()
+    }
+
+    @Test("loading the Flows runs the repair")
+    func reloadRepairs() async throws {
+        let runtime = UITest.runtime()
+        await runtime.start()
+        let repository = try #require(await runtime.flowRepository)
+        let isp = try await repository.save(Flow(slug: "untitled_flow", name: "ISP Power Cycle"), at: UITest.t0)
+        let model = try AppModel(
+            runtime: runtime, defaults: UITest.defaults(), clipboard: MemoryClipboard(),
+            autosaveDelay: nil, pollInterval: .milliseconds(5)
+        )
+        model.start()
+        await model.waitUntilLoaded()
+        #expect(try await repository.flow(id: isp.id)?.slug == "isp_power_cycle")
+        #expect(model.flow(isp.id)?.slug == "isp_power_cycle")
         await model.stop()
         await runtime.stop()
     }

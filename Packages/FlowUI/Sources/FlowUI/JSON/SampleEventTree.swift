@@ -10,7 +10,6 @@ public struct SampleEventTree: View {
     @Binding var isExpanded: Bool
     let onInsertPath: ((String) -> Void)?
     let copyHandler: (@MainActor (String) -> Void)?
-    let onCopyJSON: (() -> Void)?
     let onToast: ((String) -> Void)?
 
     /// - Parameters:
@@ -23,7 +22,6 @@ public struct SampleEventTree: View {
         isExpanded: Binding<Bool>,
         onInsertPath: ((String) -> Void)? = nil,
         copyHandler: (@MainActor (String) -> Void)? = nil,
-        onCopyJSON: (() -> Void)? = nil,
         onToast: ((String) -> Void)? = nil
     ) {
         self.value = value
@@ -31,7 +29,6 @@ public struct SampleEventTree: View {
         _isExpanded = isExpanded
         self.onInsertPath = onInsertPath
         self.copyHandler = copyHandler
-        self.onCopyJSON = onCopyJSON
         self.onToast = onToast
     }
 
@@ -43,7 +40,6 @@ public struct SampleEventTree: View {
             isExpanded: $isExpanded,
             emptyText: "No sample event yet",
             copyHandler: copyHandler,
-            onCopyJSON: onCopyJSON,
             onToast: onToast,
             onKeyActivate: onInsertPath
         )
