@@ -1,7 +1,8 @@
-// DashboardValidator — checks a `sereno.dashboard` file before import (ADR 0031 §2).
+// DashboardValidator — checks a `sereno.dashboard` file before import (ADR 0031 §2, D-127).
 //
 // `Slug` and `Visualization` throw on decode, so a bad slug or an unknown visualization never becomes a value;
-// those are reported here from the raw JSON. Everything else is a decoded `Dashboard.validationIssues()` result.
+// those are reported here from the raw JSON. The rest is a decoded `Dashboard.validationIssues()` result, plus one
+// error per panel whose SQL names a table outside the query guard's allowlist (`DashboardSQL`, read from the text).
 import FlowEngine
 import Foundation
 
@@ -25,6 +26,8 @@ public struct DashboardDocumentIssue: Sendable, Hashable {
         case unknownKey
         /// `dashboard.time_range` is neither a known preset nor a custom from/to pair (D-119).
         case invalidTimeRange
+        /// A panel's SQL names a table the query guard refuses (`runs`, `sqlite_master`, …; `DashboardSQL`, D-127).
+        case forbiddenTable
         /// A `DashboardIssue` from `Dashboard.validationIssues()`, carried through with its own code.
         case dashboard(DashboardIssue.Code)
     }
@@ -85,8 +88,9 @@ public struct DashboardValidation: Sendable, Hashable {
 public enum DashboardValidator {
     /// A panel's SQL passing this validator is not a safety claim.
     public static let sqlGuardNotice =
-        "Panel queries are only checked for a leading SELECT or WITH here. The real SQL guard (table allowlist, "
-            + "read-only connection, row cap, 2 s deadline) runs when a panel queries, in FlowStore."
+        "Panel queries are only checked here for a leading SELECT or WITH and for the tables their text names. The "
+            + "real SQL guard (table allowlist on the compiled statement, read-only connection, row cap, 2 s "
+            + "deadline) runs when a panel queries, in FlowStore."
 
     static let timeRangeMessage = "time_range must be {\"preset\": \"15m\"} (15m, 30m, 1h, 24h, 7d, 30d, 60d "
         + "or 90d) or {\"from\": …, \"to\": …} with two ISO-8601 timestamps, from before to."
@@ -156,7 +160,24 @@ public enum DashboardValidator {
                 panelID: issue.panel, panelTitle: issue.panel.flatMap { titles[$0] }
             ))
         }
+        issues += forbiddenTables(document.dashboard.panels)
         return DashboardValidation(issues: issues, document: document)
+    }
+
+    /// One error per panel whose SQL names a table the guard refuses (D-127).
+    static func forbiddenTables(_ panels: [Panel]) -> [DashboardDocumentIssue] {
+        panels.compactMap { panel in
+            let refused = DashboardSQL.refusedTables(panel.sql)
+            guard !refused.isEmpty else { return nil }
+            let trimmed = panel.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = trimmed.isEmpty ? "Untitled panel" : "Panel \"\(trimmed)\""
+            let names = refused.map { "\"\($0)\"" }.joined(separator: ", ")
+            return .init(
+                severity: .error, code: .forbiddenTable,
+                message: "\(label) reads \(names); \(DashboardSQL.allowlistText).",
+                panelID: panel.id, panelTitle: panel.title
+            )
+        }
     }
 
     // MARK: - Raw JSON checks

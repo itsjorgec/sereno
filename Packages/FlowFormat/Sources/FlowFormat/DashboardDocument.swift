@@ -3,10 +3,11 @@
 // `{ format: "sereno.dashboard", format_version: 1, exported_at, app_version, dashboard }`, encoded and checked
 // like `BackupDocument`.
 //
-// There is deliberately no redaction pass (unlike backups and diagnostics, ADR 0029 §3). The document holds
-// titles, grid layout and the user's own SQL text. No field can carry a credential: SQL never reaches the
-// Keychain, `StoreExecutor` refuses `$credential:` placeholders, and a panel's query results are not part of
-// the document, so no row can contain one either.
+// No field can carry a credential: the document holds titles, grid layout and the user's own SQL text; SQL never
+// reaches the Keychain, `StoreExecutor` refuses `$credential:` placeholders, and a panel's query results are not part
+// of the document, so no row can contain one either. The app still runs `SecretRedactor.redact(_:)` over every
+// dashboard it exports, alone (File › Export…) or in a backup, so every exported document takes the same pass
+// (D-127); for a dashboard the app wrote it changes nothing.
 import FlowEngine
 import Foundation
 

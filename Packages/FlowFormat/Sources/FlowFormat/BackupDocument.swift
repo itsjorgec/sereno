@@ -1,18 +1,20 @@
 // BackupDocument — "Export everything…" as one JSON file (ADR 0029 §2, DESIGN §10 Settings › Advanced).
 //
-// `{ format: "sereno.backup", format_version: 1, exported_at, app_version, flows: [FlowDocument],
-//    settings: {non-secret keys}, credentials: [{name, kind, note}], tables: [{name, columns, rows}] }`.
-// Pure data: Keychain values and run history never appear (ADR 0019). Restoring arrives in a later slice;
-// Import… recognises a backup by its `format` and says so.
+// `{ format: "sereno.backup", format_version: 2, exported_at, app_version, flows: [FlowDocument],
+//    dashboards: [DashboardDocument], settings: {non-secret keys}, credentials: [{name, kind, note}],
+//    tables: [{name, columns, rows}] }`.
+// Version 2 (D-127, ADR 0029 note 2026-11-15) added `dashboards`; a version 1 file has none and still reads, with
+// `dashboards` empty. Pure data: Keychain values and run history never appear (ADR 0019). Restoring arrives in a
+// later slice; Import… recognises a backup by its `format` and says so.
 import FlowEngine
 import Foundation
 
-/// Every Flow, the non-secret settings, credential metadata and the `user_*` tables (ADR 0029 §2).
+/// Every Flow and dashboard, the non-secret settings, credential metadata and the `user_*` tables (ADR 0029 §2).
 public struct BackupDocument: Sendable, Hashable, Codable {
     /// `format` of every backup.
     public static let formatIdentifier = "sereno.backup"
-    /// `format_version` this build writes; readers accept `1...formatVersion`.
-    public static let formatVersion = 1
+    /// `format_version` this build writes; readers accept `1...formatVersion`. Version 2 added `dashboards`.
+    public static let formatVersion = 2
 
     /// Must equal ``formatIdentifier``; checked by ``decode(_:)``.
     public var format: String
@@ -22,6 +24,8 @@ public struct BackupDocument: Sendable, Hashable, Codable {
     public var exportedAt: Date
     public var appVersion: String
     public var flows: [FlowDocument]
+    /// Every stored dashboard, each in its own `sereno.dashboard` envelope (version 2; empty for a version 1 file).
+    public var dashboards: [DashboardDocument]
     /// `settings` rows by key; location and anything secret are left out by the producer.
     public var settings: [String: JSONValue]
     public var credentials: [CredentialEntry]
@@ -33,6 +37,7 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         exportedAt: Date,
         appVersion: String,
         flows: [FlowDocument] = [],
+        dashboards: [DashboardDocument] = [],
         settings: [String: JSONValue] = [:],
         credentials: [CredentialEntry] = [],
         tables: [TableEntry] = []
@@ -42,6 +47,7 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         self.exportedAt = exportedAt
         self.appVersion = appVersion
         self.flows = flows
+        self.dashboards = dashboards
         self.settings = settings
         self.credentials = credentials
         self.tables = tables
@@ -52,7 +58,21 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         case formatVersion = "format_version"
         case exportedAt = "exported_at"
         case appVersion = "app_version"
-        case flows, settings, credentials, tables
+        case flows, dashboards, settings, credentials, tables
+    }
+
+    /// `dashboards` is optional on read, so a version 1 backup (which has none) decodes with an empty list.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        format = try container.decode(String.self, forKey: .format)
+        formatVersion = try container.decode(Int.self, forKey: .formatVersion)
+        exportedAt = try container.decode(Date.self, forKey: .exportedAt)
+        appVersion = try container.decode(String.self, forKey: .appVersion)
+        flows = try container.decode([FlowDocument].self, forKey: .flows)
+        dashboards = try container.decodeIfPresent([DashboardDocument].self, forKey: .dashboards) ?? []
+        settings = try container.decode([String: JSONValue].self, forKey: .settings)
+        credentials = try container.decode([CredentialEntry].self, forKey: .credentials)
+        tables = try container.decode([TableEntry].self, forKey: .tables)
     }
 }
 
@@ -122,8 +142,8 @@ public enum BackupDocumentError: Error, Sendable, Hashable, CustomStringConverti
 
 public extension BackupDocument {
     /// Decodes a backup and checks its envelope: `.wrongFormat` when `format` is not ``formatIdentifier``,
-    /// `.unsupportedVersion` outside `1...formatVersion`, `.malformedJSON` for anything else (a nested Flow's
-    /// `FlowFormatError` is rethrown as is).
+    /// `.unsupportedVersion` outside `1...formatVersion`, `.malformedJSON` for anything else, a nested dashboard
+    /// with another `format` or a newer version included (a nested Flow's `FlowFormatError` is rethrown as is).
     static func decode(_ data: Data) throws -> BackupDocument {
         let document: BackupDocument
         do {
@@ -138,6 +158,15 @@ public extension BackupDocument {
         }
         guard (1 ... formatVersion).contains(document.formatVersion) else {
             throw BackupDocumentError.unsupportedVersion(found: document.formatVersion)
+        }
+        for (index, dashboard) in document.dashboards.enumerated() {
+            guard dashboard.format == DashboardDocument.formatIdentifier,
+                  (1 ... DashboardDocument.formatVersion).contains(dashboard.formatVersion)
+            else {
+                throw BackupDocumentError.malformedJSON(
+                    "dashboards[\(index)] is not a \(DashboardDocument.formatIdentifier) document this build reads."
+                )
+            }
         }
         return document
     }

@@ -114,5 +114,16 @@ struct DocumentReportTests {
         #expect(broken.status == 1)
         #expect(broken.errors.first?.path == "dashboard.panels[\"P1\"]")
         #expect(broken.errors.first?.message.contains("unknown visualization") == true)
+        #expect(broken.text.hasSuffix("1 error, 0 warnings; the dashboard will not import."))
+    }
+
+    /// D-127: `sereno-validate` refuses a dashboard whose SQL names an engine table, with the panel's path.
+    @Test func aDashboardReadingRunsFails() {
+        let report = Self.report(DashboardValidatorTests.document(
+            panels: [DashboardValidatorTests.panel(1, x: 0, y: 0, sql: "SELECT count(*) FROM runs")]
+        ))
+        #expect(report.status == DocumentReport.errorStatus)
+        #expect(report.errors.map(\.path) == ["dashboard.panels[\"P1\"]"])
+        #expect(report.errors.first?.message.contains("\"runs\"") == true)
     }
 }

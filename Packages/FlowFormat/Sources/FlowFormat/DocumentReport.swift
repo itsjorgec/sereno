@@ -57,13 +57,13 @@ public struct DocumentReport: Sendable, Hashable {
             status = Self.unreadableStatus
             return
         }
-        if object["format"] as? String == DashboardDocument.formatIdentifier {
-            lines = Self.dashboardLines(data)
-        } else {
-            lines = Self.flowLines(data)
-        }
+        isDashboard = object["format"] as? String == DashboardDocument.formatIdentifier
+        lines = isDashboard ? Self.dashboardLines(data) : Self.flowLines(data)
         status = lines.contains { $0.severity == .error } ? Self.errorStatus : Self.cleanStatus
     }
+
+    /// Whether the input named the dashboard format (the summary line says "the dashboard", not "the Flow").
+    public private(set) var isDashboard = false
 
     /// The report's text: one line per finding, then a summary line.
     public var text: String {
@@ -72,7 +72,8 @@ public struct DocumentReport: Sendable, Hashable {
         case Self.unreadableStatus:
             out.append("Could not read the document.")
         case Self.errorStatus:
-            out.append(Self.summary(errors: errors.count, warnings: warnings.count) + "; the Flow will not import.")
+            let subject = isDashboard ? "the dashboard" : "the Flow"
+            out.append(Self.summary(errors: errors.count, warnings: warnings.count) + "; \(subject) will not import.")
         default:
             out.append(lines.isEmpty ? "Valid." : Self.summary(errors: 0, warnings: warnings.count) + "; valid.")
         }
