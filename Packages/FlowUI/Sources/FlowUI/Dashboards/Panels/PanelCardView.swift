@@ -2,7 +2,8 @@
 // title, the grid's drag grip in edit mode and the panel menu; the visualization or its state in the body; the
 // "Updated … ago · N rows" footer with a `warning` chip when the result was truncated and the `textTertiary` "No
 // time range" marker when the query names neither `:from` nor `:to` (D-119). The grid (task 8.6) mounts
-// one per cell and owns layout, selection and the actions behind the menu.
+// one per cell and owns layout, selection and the actions behind the menu. The menu is the app's own, with one-letter
+// keys while it is open (D-123, `PanelMenu.swift`); it draws in the nearest `.appMenuHost()` above the grid.
 
 import FlowEngine
 import FlowStore
@@ -99,25 +100,12 @@ public struct PanelCardView: View {
         }
     }
 
+    /// The app's own menu with one-letter keys (D-123, `PanelMenu.swift`).
     private var menu: some View {
-        Menu {
-            Button("Edit…", action: onEdit)
-            Button("Duplicate", action: onDuplicate)
-            Divider()
-            Button("Delete…", role: .destructive, action: onDelete)
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM))
-                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                .frame(width: DesignTokens.Spacing.sp6, height: DesignTokens.Spacing.sp6)
-                .contentShape(Rectangle())
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help("Panel actions")
-        .accessibilityLabel("Actions for \(PanelText.title(panel.title))")
+        PanelMenuButton(
+            panelID: panel.id, panelTitle: PanelText.title(panel.title),
+            onEdit: onEdit, onDuplicate: onDuplicate, onDelete: onDelete
+        )
     }
 }
 

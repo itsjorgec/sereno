@@ -8,6 +8,12 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-11-14 (dashboards: panel menu keys, D-123)
+
+- The "…" menu on a dashboard panel is now the app's own menu, drawn like the table column menus, and shows a key
+  beside each item: with the menu open, press E to edit the panel, D to duplicate it or Delete to delete it (no ⌘
+  needed); ↑ ↓ and Return pick an item and Escape closes the menu. The letters do nothing while the menu is closed.
+
 ### Changed — 2026-11-14 (dashboards: coarser buckets, calmer device-log refresh, D-119 notes)
 
 - A line or bar chart grouped by time (`:bucket_seconds`) that would be cut at 1,000 rows, such as humidity by
