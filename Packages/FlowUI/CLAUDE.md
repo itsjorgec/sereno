@@ -33,7 +33,7 @@ All under `Sources/FlowUI/`.
 | `Devices/` | Devices table and device page (own guide) | `DevicesModel`, `DevicesTable`, `DevicePageView`, `LatestWinsWriter` |
 | `Data/` | Data overview, grid, query mode, sheets (own guide) | `DataModel`, `DataGrid`, `BuiltInTable`, `DataOpenRequest` |
 | `Credentials/` | Credentials section (names and kinds only, ADR 0019) | `CredentialsModel`, `CredentialsTable` |
-| `Import/` | Import plan and mapping sheet; ⌘V on the Flows list with no Flow open sends a whole `sereno.flow` document on the clipboard through the same sheet (`AppModel.pasteFlow()` → `pendingPaste`, `ImportPlan.isFlowDocument`; the key lives in `ShellKeyCommands`, D-122) | `ImportPlan`, `ImportModel`, `ImportSheet` |
+| `Import/` | Import plan and mapping sheet for a `sereno.flow` or a `sereno.dashboard` (by `format`, D-127: tables read, missing user tables, refused tables, Replace / Import as copy); ⌘V on the Flows list with no Flow open sends a whole `sereno.flow` document on the clipboard through the same sheet (`AppModel.pasteFlow()` → `pendingPaste`, `ImportPlan.isFlowDocument`, D-122), and ⌘V on the Dashboards list page a `sereno.dashboard` (`AppModel.pasteDashboard()`, `ImportPlan.isDashboardDocument`); both keys live in `ShellKeyCommands`. Dashboard export is `App/AppModel+Export.swift` | `ImportPlan`, `DashboardImportPlan`, `ImportModel`, `ImportSheet` |
 | `Settings/` | Settings panes | `SettingsView`, `SettingsPane`, `SettingsModel` (`DeviceLogForm` = the four `device_log.*` keys) |
 | `JSON/` | JSON viewer and editor | `JSONViewer`, `JSONEditor` |
 | `Theme/` | Tokens and theme preference | `DesignTokens`, `ThemePreference` |
