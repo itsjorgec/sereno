@@ -26,7 +26,9 @@ extension WebhookServer {
     /// Serves the one request `connection` carries, answers it with `Connection: close`, and closes it.
     ///
     /// A LAN caller over ``WebhookServerConfiguration/rateLimitPerMinute`` still has its request read (within the
-    /// usual caps and read timeout) so the `429` reaches it instead of a reset; nothing is routed or checked.
+    /// usual caps and read timeout) so the `429` reaches it instead of a reset; nothing is routed or checked. Every
+    /// request is counted before it is read, so malformed ones (`400`, `413`, `431`, `501`) use up the budget too
+    /// and, once it is spent, are answered `429` like the rest.
     nonisolated func serve(_ connection: NWConnection) async {
         connection.start(queue: queue)
         defer { connection.cancel() }
@@ -40,13 +42,16 @@ extension WebhookServer {
         ) {
             admitted = await admit(remote, at: clock.now)
         }
+        let limited = HTTPResponse(status: .tooManyRequests, headers: [.init(name: "Retry-After", value: "60")])
         switch await readRequest(connection) {
         case .closed:
             return
+        case .rejected where !admitted:
+            // A malformed request counts against the limit like any other, and over it gets the same `429`.
+            await answer(connection, method: "-", path: "-", loopback: loopback, limited)
         case let .rejected(status):
             await answer(connection, method: "-", path: "-", loopback: loopback, HTTPResponse(status: status))
         case let .request(request) where !admitted:
-            let limited = HTTPResponse(status: .tooManyRequests, headers: [.init(name: "Retry-After", value: "60")])
             await answer(
                 connection,
                 method: request.method,

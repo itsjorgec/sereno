@@ -11,6 +11,8 @@ import Foundation
 public enum AppRuntimeUIError: Error, Sendable, Hashable {
     /// The Flow has no enabled trigger to start a run from.
     case noEnabledTrigger(FlowID)
+    /// ``AppRuntime/runEnabledFlow(flowID:)`` was asked to run a Flow that is turned off.
+    case flowDisabled(FlowID)
     /// `runFlow(flowID:from:)` or `testAction` named an action the Flow does not have.
     case actionNotFound(Slug)
     /// `rerun` named a run the store does not have.
@@ -105,6 +107,19 @@ public extension AppRuntime {
     /// `"synthetic": true`. The Flow need not be enabled. Returns at once with the queued run's id.
     func runFlow(flowID: FlowID) async throws -> RunID {
         let (system, flow) = try await stored(flowID)
+        return try await startSynthetic(flow, in: system)
+    }
+
+    /// The status item's "Run Flow ▸" (D-41): the same run as ``runFlow(flowID:)``, but only for a Flow that is
+    /// enabled in the store now. The menu lists enabled Flows, refreshed every 2 s, so a stale or forged id for a
+    /// Flow turned off since is refused with ``AppRuntimeUIError/flowDisabled(_:)`` and nothing runs.
+    func runEnabledFlow(flowID: FlowID) async throws -> RunID {
+        let (system, flow) = try await stored(flowID)
+        guard flow.enabled else { throw AppRuntimeUIError.flowDisabled(flowID) }
+        return try await startSynthetic(flow, in: system)
+    }
+
+    private func startSynthetic(_ flow: Flow, in system: RuntimeSystem) async throws -> RunID {
         let trigger = try firstTrigger(of: flow)
         let event = Self.sample(of: trigger, marker: "synthetic")
         return try await system.coordinator.start(flow: flow, trigger: trigger, event: event)

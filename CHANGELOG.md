@@ -60,6 +60,21 @@ once it has a first release.
   gets the redirect answer itself, as when "follow redirects" is off. Before, custom headers such as an `X-Api-Key`
   went along to the new address. Redirects within the same site are still followed.
 
+- The webhook server no longer stops answering after its 32nd call. It used to accept 32 connections in its whole
+  life and then leave every later caller waiting until it gave up; now it serves up to 32 at once, for as long as
+  it runs, and a caller beyond that is turned away at once instead of left hanging.
+- With the webhook server open to the local network, broken or oversized requests now count against the
+  60-a-minute limit too, and once a device is over the limit everything it sends gets "429 Too Many Requests".
+- The developer launch options that load a Flow from a file (`--run-fixture`, `--map-device`) exist only in
+  developer (Debug) builds, so another program on the Mac can no longer start the app with a Flow of its own
+  choosing. Even there the loaded Flow stays off unless `--enable-fixture` is given too.
+- The runtime gains a "run only if it is on" command for "Run Flow" in the menu bar, so a Flow turned off since
+  the menu was built can be refused; the menu bar switches to it in a follow-up change. The Run button in the
+  editor still runs a Flow that is off, as before.
+- The webhook Secret field's help no longer says that leaving it empty lets anyone call the webhook. It never did:
+  "Leave empty and Sereno generates one, named webhook.<flow>.<trigger>, in Credentials." The assistant skill says
+  the same.
+
 ### Security — 2026-11-15 (hardened runtime)
 
 - Sereno and its AppKit helper bundle now run with the Hardened Runtime, with no exception entitlements.

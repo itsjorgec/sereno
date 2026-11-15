@@ -24,7 +24,8 @@ public struct WebhookServerConfiguration: Sendable, Hashable {
     public var readTimeout: TimeInterval
     /// Seconds a `wait for flow result` trigger waits for the Run before answering `504` (PRD §7.1 T3).
     public var waitTimeout: TimeInterval
-    /// Connections accepted at once; extra ones queue in the kernel. Bounds LAN-mode resource use (ADR 0020).
+    /// Connections served at once; one arriving while this many are open is closed straight away (the caller sees
+    /// a reset). Bounds LAN-mode resource use (ADR 0020, ADR 0026 "Hardening (2026-11-15)").
     public var maxConnections: Int
     /// The most header fields one request may carry; more is `431` (ADR 0026 "Hardening (2026-11-15)").
     public var maxHeaderCount: Int

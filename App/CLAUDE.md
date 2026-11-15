@@ -83,8 +83,12 @@ scripts/check-imports.sh && swiftlint --strict && swiftformat . --config .swiftf
 
 The app has no test target; logic is tested in the packages. Logs are `os.Logger` under `sereno.app` (App) and
 `sereno.macosbridge` (bundle); read them with Console.app or the `--stderr` file. Launch flags: `--runtime-console`,
-`--run-fixture <path>`, `--map-device <ref>=<id>`, `--diagnostics`, `--token-gallery`, `--homekit-probe`
-(`scripts/homekit-probe.sh`), `--perf-canvas` (`scripts/perf-canvas.sh`). The probe and perf modes keep the runtime off.
+`--run-fixture <path>`, `--map-device <ref>=<id>`, `--enable-fixture`, `--diagnostics`, `--token-gallery`,
+`--homekit-probe` (`scripts/homekit-probe.sh`), `--perf-canvas` (`scripts/perf-canvas.sh`). The probe and perf modes
+keep the runtime off. The three fixture flags exist in Debug builds only (`#if DEBUG` in `RuntimeLaunch.parse`):
+any process running as the user can launch the app with arguments, and a fixture runs under the app's HomeKit
+grant. Even in Debug the fixture is saved disabled unless `--enable-fixture` is also passed (security review
+2026-11-15).
 
 ## Gotchas
 

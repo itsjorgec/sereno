@@ -1,6 +1,7 @@
 // RuntimeHost.swift — the app's owner of AppRuntime (PRD §5.2, ADR 0026 §6): builds it with the HomeKit
 // adapter, starts it at launch, forwards clock changes (and a stand-in wake when the macOSBridge is missing),
-// feeds the status item (D-41), and runs the `--run-fixture` and `--runtime-console` launch modes.
+// feeds the status item (D-41), and runs the `--run-fixture` (Debug builds only) and `--runtime-console` launch
+// modes.
 
 import DeviceKit
 import FlowEngine
@@ -17,12 +18,18 @@ import UserNotifications
 /// wake and health hooks are attached here.
 extension HomeKitAdapter: @retroactive ResubscribingBackend, @retroactive HealthReporting {}
 
-/// What the command line asks the runtime to do (`--runtime-console`, `--run-fixture <path>`,
-/// `--map-device <ref>=<device id>`; probe and perf launches keep the runtime off).
+/// What the command line asks the runtime to do (`--runtime-console`; in Debug builds only `--run-fixture <path>`,
+/// `--map-device <ref>=<device id>` and `--enable-fixture`; probe and perf launches keep the runtime off).
+///
+/// The fixture flags are compiled out of Release builds: any process running as the user can launch the app with
+/// arguments, and a fixture runs under the app's HomeKit grant. Even in Debug a fixture is imported disabled
+/// unless `--enable-fixture` is also given.
 struct RuntimeLaunch: Equatable {
     var console = false
     var fixture: URL?
     var mapping: [String: String] = [:]
+    /// `--enable-fixture`: save the fixture enabled, so its triggers register and it can run on its own.
+    var enableFixture = false
     /// `--homekit-probe` or `--perf-canvas`: those modes own HomeKit or the main thread; no runtime.
     var suppressed = false
 
@@ -31,17 +38,22 @@ struct RuntimeLaunch: Equatable {
         var index = arguments.startIndex
         while index < arguments.endIndex {
             let argument = arguments[index]
-            let next = arguments.index(after: index) < arguments.endIndex ? arguments[index + 1] : nil
+            #if DEBUG
+                let next = arguments.index(after: index) < arguments.endIndex ? arguments[index + 1] : nil
+            #endif
             switch argument {
             case "--homekit-probe", "--perf-canvas": launch.suppressed = true
             case "--runtime-console": launch.console = true
-            case "--run-fixture":
-                launch.fixture = next.map { URL(filePath: $0) }
-                launch.console = true
-            case "--map-device":
-                if let pair = next?.split(separator: "=", maxSplits: 1), pair.count == 2 {
-                    launch.mapping[String(pair[0])] = String(pair[1])
-                }
+            #if DEBUG
+                case "--run-fixture":
+                    launch.fixture = next.map { URL(filePath: $0) }
+                    launch.console = true
+                case "--map-device":
+                    if let pair = next?.split(separator: "=", maxSplits: 1), pair.count == 2 {
+                        launch.mapping[String(pair[0])] = String(pair[1])
+                    }
+                case "--enable-fixture": launch.enableFixture = true
+            #endif
             default: break
             }
             index += 1
@@ -140,7 +152,7 @@ final class RuntimeHost {
         let started = Task {
             await runtime.start()
             if let fixture = launch.fixture {
-                await Self.runFixture(fixture, mapping: launch.mapping, on: runtime)
+                await Self.runFixture(fixture, mapping: launch.mapping, enable: launch.enableFixture, on: runtime)
             }
         }
         if launch.console {
@@ -248,7 +260,12 @@ final class RuntimeHost {
         }
     }
 
-    private static func runFixture(_ url: URL, mapping: [String: String], on runtime: AppRuntime) async {
+    private static func runFixture(
+        _ url: URL,
+        mapping: [String: String],
+        enable: Bool,
+        on runtime: AppRuntime
+    ) async {
         var devices: [Slug: String] = [:]
         for (ref, id) in mapping {
             if let slug = Slug(rawValue: ref) {
@@ -256,7 +273,7 @@ final class RuntimeHost {
             }
         }
         do {
-            let flow = try await runtime.runFixture(url: url, mapping: DeviceMapping(devices: devices))
+            let flow = try await runtime.runFixture(url: url, mapping: DeviceMapping(devices: devices), enable: enable)
             RuntimeConsole.write("fixture loaded flow=\(flow.slug) version=\(flow.version) enabled=\(flow.enabled)")
         } catch {
             RuntimeConsole.write("error: fixture \(url.lastPathComponent) did not load: \(error)")

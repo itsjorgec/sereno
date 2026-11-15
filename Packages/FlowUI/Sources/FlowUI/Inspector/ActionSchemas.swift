@@ -157,7 +157,8 @@ public enum ActionSchemas {
         ),
         FieldSchema(
             "secret", "Secret", .credential,
-            help: "Callers send it as the X-Sereno-Secret header or ?secret=. None lets anyone call it."
+            help: "Callers send it as the X-Sereno-Secret header or ?secret=. Leave empty and Sereno generates one, "
+                + "named webhook.<flow>.<trigger>, in Credentials."
         ),
         FieldSchema(
             "respond_with", "Respond", options([

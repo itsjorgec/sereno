@@ -65,6 +65,9 @@ an `App/Local.xcconfig` you already have. It reads your Team ID out of your
 prefix: any reverse-DNS string you control, defaulting to `com.example`. The
 app's identifier becomes `<prefix>.sereno`, always lower case (set in `App/Config/Shared.xcconfig`).
 
+The developer launch flags `--run-fixture <path>` and `--map-device <ref>=<id>` work in Debug builds only, and the
+Flow they load stays off unless you also pass `--enable-fixture` (`App/CLAUDE.md`).
+
 ### What you should see
 
 The Sereno window: a toolbar, a sidebar (Dashboards, Flows, Devices, Data, Credentials, and Settings pinned at the
