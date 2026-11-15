@@ -3,7 +3,8 @@
 // sheet's slug rules, and Rename, Duplicate and Delete. Changes to the dashboard `DashboardModel` has open go through
 // it (rename edits its document, delete discards it), so a pending autosave never writes back an old name or a
 // deleted dashboard. Home is created on the first load only (`homeSeedKey`), so a user who deletes every dashboard
-// keeps an empty list.
+// keeps an empty list; "Automation health" is seeded once per database the same way (D-124,
+// `DashboardStore.seedAutomationHealth()`), then is an ordinary dashboard.
 
 import FlowEngine
 import FlowServices
@@ -99,6 +100,7 @@ public final class DashboardListModel {
     @ObservationIgnored let section: DashboardModel?
     @ObservationIgnored let defaults: UserDefaults?
     @ObservationIgnored private var seededThisSession = false
+    @ObservationIgnored private var automationHealthAsked = false
 
     /// `section` is the open-dashboard model whose document list changes must respect; `defaults` remembers that
     /// Home was seeded (`nil`: once per model, for tests and previews).
@@ -231,6 +233,7 @@ public final class DashboardListModel {
                 _ = try await store.ensureHome()
                 markHomeSeeded()
             }
+            await seedAutomationHealthOnce()
             summaries = try await store.list()
             phase = .loaded
         } catch is CancellationError {
@@ -251,6 +254,15 @@ public final class DashboardListModel {
     private func markHomeSeeded() {
         seededThisSession = true
         defaults?.set(true, forKey: Self.homeSeedKey)
+    }
+
+    /// The Automation health seed (D-124), asked once per model: the store keeps the once-per-database flag. A
+    /// failed seed never blocks the list; the next model (the next launch) asks again.
+    private func seedAutomationHealthOnce() async {
+        guard !automationHealthAsked else { return }
+        if await (try? store.seedAutomationHealth()) != nil {
+            automationHealthAsked = true
+        }
     }
 
     // MARK: Slugs

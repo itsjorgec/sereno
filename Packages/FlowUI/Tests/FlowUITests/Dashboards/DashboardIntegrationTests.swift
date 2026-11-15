@@ -189,6 +189,10 @@ private actor GatedDashboardStore: DashboardStore {
         return Dashboard.makeHome()
     }
 
+    func seedAutomationHealth() async throws -> Bool {
+        false
+    }
+
     func list() async throws -> [DashboardSummary] {
         []
     }

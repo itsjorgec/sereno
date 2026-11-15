@@ -27,6 +27,15 @@ struct SettingsKeysTests {
         #expect(SettingsKey.maxConcurrentRuns == "runner.max_concurrent_runs")
     }
 
+    @Test("the Automation health seed flag (D-124) is absent until written, then reads back true")
+    func automationHealthSeeded() async throws {
+        let database = try AppDatabase.inMemory()
+        #expect(SettingsKey.automationHealthSeeded == "dashboards.seeded.automation_health")
+        #expect(try await database.setting(SettingsKey.automationHealthSeeded) == nil)
+        try await database.setSetting(SettingsKey.automationHealthSeeded, to: .bool(true))
+        #expect(try await database.setting(SettingsKey.automationHealthSeeded)?.boolValue == true)
+    }
+
     @Test("location needs both coordinates, in range (ADR 0024)")
     func location() async throws {
         let database = try AppDatabase.inMemory()

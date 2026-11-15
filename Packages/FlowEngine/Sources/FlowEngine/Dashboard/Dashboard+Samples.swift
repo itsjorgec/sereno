@@ -1,5 +1,6 @@
-// Dashboard+Samples — the humidity dogfood panels (ADR 0032 §4; D-63 "Add humidity panels") and the automation
-// health panels over the run views `builtin_flow_runs` / `builtin_flows` (ADR 0031 §3 note 2026-11-15).
+// Dashboard+Samples — the humidity dogfood panels (ADR 0032 §4; D-63 "Add humidity panels") and the "Automation
+// health" dashboard over the run views `builtin_flow_runs` / `builtin_flows` (ADR 0031 §3 note 2026-11-15), which the
+// app seeds once beside Home (D-124).
 
 import Foundation
 
@@ -95,13 +96,33 @@ private struct HumidityQueries {
 }
 
 public extension Dashboard {
+    /// The slug of the "Automation health" dashboard the app seeds once beside Home (D-124).
+    static let automationHealthSlug: Slug = "automation_health"
+    /// Its name as seeded; the user may rename it.
+    static let automationHealthName = "Automation health"
+
+    /// The "Automation health" dashboard (D-124): ``automationHealthPanels(makeID:)`` with the range Last 7 days
+    /// (`{"preset": "7d"}`, FlowFormat's `DashboardTimeRange`). It ships with the app as an ordinary dashboard, seeded
+    /// once per database (the app's `DashboardStore.seedAutomationHealth()`); after that it is the user's to edit,
+    /// rename or delete. `makeID` is called once for the dashboard, then once per panel, in order.
+    static func automationHealth(makeID: () -> UUID = { UUID() }) -> Dashboard {
+        Dashboard(
+            id: makeID(),
+            slug: automationHealthSlug,
+            name: automationHealthName,
+            description: "Failure rate, runs and durations by Flow, last failures and silent Flows",
+            timeRange: .object(["preset": .string("7d")]),
+            panels: automationHealthPanels(makeID: makeID)
+        )
+    }
+
     /// The five "Automation health" panels over `builtin_flow_runs` and `builtin_flows` (ADR 0031 §3 note
-    /// 2026-11-15), laid out from row 0: failure rate (stat, 4×4), runs per day by Flow (bar, 8×4), run duration by
-    /// Flow (line, 12×6), last failures (table, 8×6) and Flows silent for a day (table, 4×6). The first four follow
-    /// the dashboard's time range (`started_at BETWEEN :from AND :to`); the two charts bucket by `:bucket_seconds`,
-    /// the runs per day never finer than a day. "Flows silent for a day" is relative to now, not to the range, so
-    /// its card shows "No time range". Add them with ``GridLayout/appending(_:to:columns:)``. `makeID` is called once
-    /// per panel, in order.
+    /// 2026-11-15; D-124 layout), in declaration order: failure rate (stat, 4×4 at the top left), runs per day by Flow
+    /// (bar, 6×6, second row left), run duration by Flow (line, 6×6, second row right), last failures (table, 12×6,
+    /// the full third row) and Flows silent for a day (table, 8×4, top right). The first four follow the dashboard's
+    /// time range (`started_at BETWEEN :from AND :to`); the two charts bucket by `:bucket_seconds`, the runs per day
+    /// never finer than a day. "Flows silent for a day" is relative to now, not to the range, so its card shows "No
+    /// time range". `makeID` is called once per panel, in order.
     static func automationHealthPanels(makeID: () -> UUID = { UUID() }) -> [Panel] {
         typealias SQL = AutomationHealthQueries
         return [
@@ -110,20 +131,20 @@ public extension Dashboard {
                 options: .stat(StatOptions(unit: "%", decimals: 1)), sql: SQL.failureRate
             ),
             Panel(
-                id: makeID(), title: "Runs per day by Flow", frame: GridFrame(x: 4, y: 0, width: 8, height: 4),
+                id: makeID(), title: "Runs per day by Flow", frame: GridFrame(x: 0, y: 4, width: 6, height: 6),
                 options: .bar(BarOptions(x: "day", y: "runs", seriesBy: "flow")), sql: SQL.runsPerDay
             ),
             Panel(
-                id: makeID(), title: "Run duration by Flow", frame: GridFrame(x: 0, y: 4, width: 12, height: 6),
+                id: makeID(), title: "Run duration by Flow", frame: GridFrame(x: 6, y: 4, width: 6, height: 6),
                 options: .line(LineOptions(x: "bucket", series: ["duration_ms"], seriesBy: "flow")),
                 sql: SQL.duration
             ),
             Panel(
-                id: makeID(), title: "Last failures", frame: GridFrame(x: 0, y: 10, width: 8, height: 6),
+                id: makeID(), title: "Last failures", frame: GridFrame(x: 0, y: 10, width: 12, height: 6),
                 options: .table, sql: SQL.lastFailures
             ),
             Panel(
-                id: makeID(), title: "Flows silent for a day", frame: GridFrame(x: 8, y: 10, width: 4, height: 6),
+                id: makeID(), title: "Flows silent for a day", frame: GridFrame(x: 4, y: 0, width: 8, height: 4),
                 options: .table, sql: SQL.silentFlows
             ),
         ]

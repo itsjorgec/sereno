@@ -11,6 +11,11 @@ import Foundation
 public protocol DashboardStore: Sendable {
     /// The "Home" dashboard (`home`), created and saved on the first call so the list is not empty on day one.
     func ensureHome() async throws -> Dashboard
+    /// Seeds the "Automation health" dashboard (`Dashboard.automationHealth()`, D-124) once per database: when the
+    /// seed flag (`SettingsKey.automationHealthSeeded`) is not set, saves it unless a dashboard already has its slug,
+    /// then sets the flag. A deleted or renamed copy is never recreated. Returns whether it saved one.
+    @discardableResult
+    func seedAutomationHealth() async throws -> Bool
     /// Every stored dashboard as a list row (D-72).
     func list() async throws -> [DashboardSummary]
     /// The dashboard with `slug`, or `nil`.
@@ -46,6 +51,28 @@ public struct RuntimeDashboardStore: DashboardStore {
         try await whenRunning { try await $0.ensureHomeDashboard() }
     }
 
+    /// The flag lives in the database's `settings`, so it follows the database (a restored backup included), not
+    /// the Mac. The slug check reads the list, which skips a row it cannot decode instead of throwing.
+    public func seedAutomationHealth() async throws -> Bool {
+        try await whenRunning { runtime in
+            if try await runtime.setting(SettingsKey.automationHealthSeeded)?.boolValue == true {
+                return false
+            }
+            var seeded = false
+            let slugs = try await runtime.dashboards().map(\.slug)
+            if !slugs.contains(Dashboard.automationHealthSlug) {
+                do {
+                    try await runtime.saveDashboard(Dashboard.automationHealth())
+                    seeded = true
+                } catch DashboardRepositoryError.slugTaken {
+                    // A concurrent seed won the insert; the dashboard exists either way.
+                }
+            }
+            try await runtime.setSetting(SettingsKey.automationHealthSeeded, to: .bool(true))
+            return seeded
+        }
+    }
+
     public func list() async throws -> [DashboardSummary] {
         try await whenRunning { try await $0.dashboards() }
     }
@@ -77,16 +104,20 @@ public struct RuntimeDashboardStore: DashboardStore {
 }
 
 /// A store in memory, for previews and tests. Counts how often it created Home and saved; like the runtime it
-/// refuses a slug another dashboard already has.
+/// refuses a slug another dashboard already has. Its Automation health seed flag starts set unless the test asks
+/// for a fresh database (`automationHealthSeeded: false`), so other tests see only the dashboards they pass.
 public actor InMemoryDashboardStore: DashboardStore {
     public private(set) var dashboards: [Slug: Dashboard]
     public private(set) var homeCreations = 0
     public private(set) var saves: [Dashboard] = []
+    /// The stand-in for `SettingsKey.automationHealthSeeded`.
+    public private(set) var automationHealthSeeded: Bool
     private var updatedAt: [Slug: Date] = [:]
     private var tick = 0
     private var failure: String?
 
-    public init(dashboards: [Dashboard] = []) {
+    public init(dashboards: [Dashboard] = [], automationHealthSeeded: Bool = true) {
+        self.automationHealthSeeded = automationHealthSeeded
         self.dashboards = Dictionary(dashboards.map { ($0.slug, $0) }, uniquingKeysWith: { _, last in last })
         for slug in self.dashboards.keys {
             updatedAt[slug] = Self.epoch
@@ -113,6 +144,22 @@ public actor InMemoryDashboardStore: DashboardStore {
         stamp(home.slug)
         homeCreations += 1
         return home
+    }
+
+    public func seedAutomationHealth() async throws -> Bool {
+        if let failure {
+            throw DashboardStoreError(failure)
+        }
+        guard !automationHealthSeeded else { return false }
+        var seeded = false
+        if dashboards[Dashboard.automationHealthSlug] == nil {
+            let dashboard = Dashboard.automationHealth()
+            dashboards[dashboard.slug] = dashboard
+            stamp(dashboard.slug)
+            seeded = true
+        }
+        automationHealthSeeded = true
+        return seeded
     }
 
     public func list() async throws -> [DashboardSummary] {
