@@ -71,12 +71,16 @@ final class ExportModel {
     /// "Export everything…": every Flow, settings, credential names and tables → the save panel.
     func exportEverything() async {
         await run(.everything) { [self] in
+            // Pending edits of the open Flow and the open dashboard are saved first, so the backup holds what the
+            // canvas and the dashboard page show (D-127).
             await app.document?.flush()
+            await app.dashboards?.flush()
             let backup = try await app.runtime.backupDocument(appVersion: appInfo.versionLine)
             let data = try BackupDocument.encode(backup)
             let flows = Self.count(backup.flows.count, "Flow")
             let tables = Self.count(backup.tables.count, "table")
-            return (data, "Backup ready: \(flows), \(tables), \(Self.size(data.count))")
+            let dashboards = Self.count(backup.dashboards.count, "dashboard")
+            return (data, "Backup ready: \(flows), \(tables), \(dashboards), \(Self.size(data.count))")
         }
     }
 
