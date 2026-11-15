@@ -75,6 +75,20 @@ struct DashboardModelTests {
         #expect(stored.panel(id)?.title == "Untitled panel")
     }
 
+    @Test("the panel editor's schema gives each built-in view its own row count")
+    func schemaRowCounts() async throws {
+        let runtime = UITest.runtime()
+        await runtime.start()
+        try await runtime.createFlow(name: "Porch lights")
+        let schema = await DashboardModel.schema(runtime: runtime)
+        let counts = Dictionary(uniqueKeysWithValues: schema.map { ($0.name, $0.rowCount) })
+        #expect(counts[BuiltInTable.deviceEvents] == 0)
+        #expect(counts[BuiltInTable.flowRuns] == 0)
+        #expect(counts[BuiltInTable.flows] == 1, "the Flows view counts Flows, not device events")
+        #expect(schema.first { $0.name == BuiltInTable.flows }?.columns.isEmpty == false)
+        await runtime.stop()
+    }
+
     @Test("Add humidity panels: the user table first, else the device log, else hidden")
     func humidityAvailability() async throws {
         let table = DashboardModel(
