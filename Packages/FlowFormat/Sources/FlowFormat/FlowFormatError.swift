@@ -29,11 +29,12 @@ public enum FlowFormatError: Error, Sendable, Hashable, CustomStringConvertible 
     public var description: String {
         switch self {
         case let .wrongFormat(found):
-            "Expected \"format\": \"\(FlowFormat.formatIdentifier)\", found \"\(found)\"."
+            "Expected \"format\": \"\(FlowFormat.formatIdentifier)\", found \"\(FlowFormat.displayFragment(found))\"."
         case let .unsupportedVersion(found):
             "Unsupported format_version \(found); this build reads versions 1...\(FlowFormat.formatVersion)."
         case let .unknownKey(path):
-            "Unknown key at \"\(path)\"; the schema does not allow additional properties there."
+            "Unknown key at \"\(FlowFormat.displayFragment(path))\"; the schema does not allow additional properties "
+                + "there."
         case let .invalidDocument(issues):
             "The Flow is invalid: " + issues.map(\.message).joined(separator: " ")
         case let .malformedJSON(message):
@@ -43,5 +44,21 @@ public enum FlowFormatError: Error, Sendable, Hashable, CustomStringConvertible 
         case let .requiresNewerApp(required):
             "This Flow needs Sereno \(FlowFormat.displayAppVersion(required)) or newer."
         }
+    }
+}
+
+public extension FlowFormat {
+    /// The most characters of a document's own text an error message, alert or the import sheet shows.
+    static let displayFragmentLimit = 64
+
+    /// `text` as a message may quote it: at most ``displayFragmentLimit`` characters, then "…", with line breaks
+    /// and other control characters shown as spaces. A document's strings are unbounded (a 10 MB `format`), and
+    /// the messages that quote them reach alerts, toasts and the import sheet whole otherwise.
+    static func displayFragment(_ text: String, limit: Int = displayFragmentLimit) -> String {
+        let end = text.index(text.startIndex, offsetBy: max(limit, 0), limitedBy: text.endIndex) ?? text.endIndex
+        let shown = String(String.UnicodeScalarView(text[..<end].unicodeScalars.map { scalar in
+            scalar.properties.generalCategory == .control ? " " : scalar
+        }))
+        return end < text.endIndex ? shown + "…" : shown
     }
 }

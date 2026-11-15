@@ -57,8 +57,11 @@ public struct ClipboardFragment: Sendable, Hashable, Codable {
     }
 
     /// Reads clipboard text as a full `.flow.json` export or a fragment; `nil` for anything else (D-09:
-    /// "pasting non-JSON text does nothing"), including a fragment of another format or an unsupported version.
+    /// "pasting non-JSON text does nothing"), including a fragment of another format or an unsupported version, and
+    /// text larger than ``ImportPlan/maxFileBytes`` (the guard the list paste and Import have: canvas ⌘V decodes on
+    /// the main actor, so an oversized clipboard is refused before any parsing).
     public static func decode(_ text: String) -> ClipboardFragment? {
+        guard text.utf8.count <= ImportPlan.maxFileBytes else { return nil }
         let data = Data(text.utf8)
         if let document = try? FlowFormat.decode(data) {
             return ClipboardFragment(actions: document.actions, edges: document.edges)

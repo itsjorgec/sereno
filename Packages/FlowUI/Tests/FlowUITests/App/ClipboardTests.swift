@@ -89,6 +89,21 @@ struct ClipboardTests {
         #expect(!document.canUndo)
     }
 
+    @Test("a clipboard larger than the import limit is refused before decoding (security review 2026-11-15)")
+    func pasteRefusesOversizedText() throws {
+        let fragment = try ClipboardFragment(
+            actions: [FlowDocument.ActionEntry(slug: "wait", type: .delay, name: "Wait", config: ["duration": "1s"])],
+            edges: []
+        ).encoded()
+        #expect(ClipboardFragment.decode(fragment) != nil)
+        // Still valid JSON (trailing whitespace), one byte over the limit the list paste and Import use.
+        let oversized = fragment + String(repeating: " ", count: ImportPlan.maxFileBytes - fragment.utf8.count + 1)
+        #expect(ClipboardFragment.decode(oversized) == nil)
+        let document = try UITest.document()
+        #expect(document.paste(oversized, at: nil).isEmpty)
+        #expect(!document.canUndo)
+    }
+
     @Test("cut copies and deletes, reconnecting through")
     func cut() throws {
         let clipboard = MemoryClipboard()

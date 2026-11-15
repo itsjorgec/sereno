@@ -993,6 +993,17 @@ are global, so ⌘N stays Add Flow and Dashboards uses ⌘⇧N (Add dashboard) a
 Data (Add table), Credentials (Add credential) and Flows (the Flows empty state, and the sidebar "+" whose help and
 label read "Add Flow"); the canvas "Add action…" (⌘K) opens the action palette and is not a section button.
 
+**Import sheet: What it does (D-134).** The Flow import sheet (`Import/ImportSheet.swift`, `sheet.w`) opens its
+scroll area with a `SectionHeader` "What it does", above Mapping, Credentials, Conflict and Issues. Its lines come
+from `ImportSummary` (`FlowImportPlan.summary`), read from the actions' configs and recomputed as a device is
+mapped: "Writes to: Front Door (lock), Garage (target position)", "Calls: api.example.com, 192.168.1.20 (insecure
+TLS)", "Sends credentials: slack_token → api.slack.com", "Webhooks: /hooks/movie (no secret: Sereno generates one)"
+and "Uses a raw device id, which the mapping cannot change: Lamp", each in `subtitle`, at most six items then "+N",
+every quoted string of the file cut to 64 characters with "…". A line holding a lock, security system or garage
+door write, an insecure TLS call or a raw device id is `warning` with the `exclamationmark.triangle` before it; the
+rest are `textSecondary`. A Flow with none of these has no section. Device rows show the ref's type on one line and
+at most eight capability chips, then a "+N" chip.
+
 ## 13. Deviations from the PRD
 
 The full, dated decision log with owners is `docs/DECISIONS.md`; this table lists only PRD deviations.
