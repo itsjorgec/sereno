@@ -115,7 +115,19 @@ app="$derived_data/Build/Products/${configuration}-maccatalyst/Sereno.app"
 
 printf '\n==> Built %s\n' "$app"
 if [ "$sign" -eq 1 ]; then
+  # A signature that does not verify (app or the embedded AppKit bundle) fails the build.
+  codesign --verify --deep --strict "$app" || die "codesign verification failed for ${app}"
   codesign -dv "$app" 2>&1 | sed -nE 's/^(Identifier|TeamIdentifier|Authority)=/  \1 = /p' | head -3 || true
+  # Hardened Runtime must be on for the app and the bridge bundle (ADR 0018).
+  for target in "$app" "$app/Contents/PlugIns/macOSBridge.bundle"; do
+    flags="$(codesign -dv "$target" 2>&1 | sed -nE 's/^CodeDirectory .*flags=([^ ]*).*/\1/p')"
+    case "$flags" in
+      *runtime*) printf '  hardened runtime: on  (%s)\n' "$(basename "$target")" ;;
+      *) die "hardened runtime is off for ${target} (flags: ${flags:-none})" ;;
+    esac
+  done
+  printf '  entitlements: %s\n' "$(codesign -d --entitlements - --xml "$app" 2>/dev/null \
+    | plutil -convert json -o - - 2>/dev/null | tr -d '\n' || true)"
 else
   printf '  unsigned - cannot be launched; use scripts/build-app.sh to sign it\n'
 fi

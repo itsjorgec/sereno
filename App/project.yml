@@ -77,6 +77,9 @@ targets:
         # on the macosx SDK a Catalyst build uses.
         CODE_SIGN_IDENTITY: Apple Development
         CODE_SIGN_ENTITLEMENTS: Sereno/Sereno.entitlements
+        # Hardened Runtime (codesign --options runtime) with no com.apple.security.cs.* exception:
+        # the AppKit bundle is signed with the same team, so library validation passes (ADR 0018).
+        ENABLE_HARDENED_RUNTIME: true
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         GENERATE_INFOPLIST_FILE: true
@@ -118,6 +121,8 @@ targets:
         # CodeSignOnCopy, so it ends up signed with the APP's identity and team,
         # which is also what library validation requires at dlopen time.
         CODE_SIGNING_ALLOWED: false
+        # Declared for the bundle too, so the embed step signs it with the runtime flag.
+        ENABLE_HARDENED_RUNTIME: true
         # Loaded from Contents/PlugIns, so @loader_path/../Frameworks has to
         # reach the host app's Frameworks directory.
         LD_RUNPATH_SEARCH_PATHS: [$(inherited), "@executable_path/../Frameworks", "@loader_path/../Frameworks"]

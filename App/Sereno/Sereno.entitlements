@@ -9,6 +9,17 @@
 	<key>com.apple.developer.homekit</key>
 	<true/>
 
+	<!-- Location, once, to fill in the coordinates for sunrise and sunset schedules
+	     (LocationProvider, CoreLocation). Hardened Runtime denies location access
+	     without this entitlement, even though the app is not sandboxed. -->
+	<key>com.apple.security.personal-information.location</key>
+	<true/>
+
+	<!-- Not needed, so not present: com.apple.security.network.server (the webhook
+	     listener binds loopback; that entitlement exists only inside the App Sandbox)
+	     and every com.apple.security.cs.* exception (the AppKit bundle shares the app's
+	     Team ID, so library validation passes). Notifications need no entitlement. -->
+
 	<!-- Deliberately NOT present: com.apple.security.app-sandbox.
 	     PRD §5.4 does not require the sandbox in the MVP; it requires that we
 	     stay sandbox-READY (no writes outside the app container except
