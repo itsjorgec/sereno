@@ -114,3 +114,22 @@ the health pill. `swift test` runs it end to end on `SimulatedBackend` + `Manual
 
 - 0016 (graph amended), 0018 (sandbox posture), 0019 (secrets), 0020 (webhook), 0023 (executors), 0025
   (device hub the runtime wires)
+
+## Hardening (2026-11-15)
+
+A pre-launch audit of the Webhook listener (`Packages/FlowServices/Sources/FlowServices/Webhook/`), with a test for
+each row in `Tests/FlowServicesTests/Webhook/WebhookHardeningTests.swift`. §3 above is unchanged except where a row
+says otherwise.
+
+| # | Item | Before | After |
+|---|---|---|---|
+| 1 | Body cap | Already there: 1 MiB (`maxBodyBytes`, ADR 0020); a declared `Content-Length` over it is `413` as soon as the header block arrives, before any body byte is read; chunked bodies are `501`; the connection closes; no Flow starts | Unchanged; a test now proves the `413` comes back without the body ever being sent |
+| 2 | Header cap, read deadline, keep-alive | 16 KiB header block (`431`) and a 10 s deadline for the whole request were there; one request per connection, so no idle keep-alive. No limit on the number of fields | Added 100 fields at most (`maxHeaderCount`, `431`); a stalled half request is closed at the deadline (test) |
+| 3 | Constant-time secret check, no path enumeration | Comparison was constant-time with the length check folded in. But an unknown path was `404` without a secret lookup, and a wrong method was `405` before the secret check, so a caller could tell which paths exist | The secret is checked first. Unknown path, missing or wrong secret, and wrong method without the secret all get the same empty `401`, after the same one secret-store lookup (a decoy credential name and a decoy 43-character secret for an unknown path). `405` only after a correct secret. **This replaces ADR 0020's "unknown paths `404`"** |
+| 4 | Per-source rate limit on the LAN | Missing | With LAN binding on, each remote address gets 60 requests in any 60 s window (`rateLimitPerMinute`, sliding window, at most 1024 addresses tracked); beyond that `429` with `Retry-After: 60` and nothing is routed. Loopback callers (`127.0.0.0/8`, `::1`) are never limited |
+| 5 | Response hygiene | Already there: no `Server` or `Date` header; every response says `Connection: close`; error bodies are empty or fixed text (`timeout`, `body is not valid JSON`, the run's status and error code), never a Flow name or a stack | Unchanged; a test checks the header names of every error response |
+| 6 | Logging | Method, path and status only; never a header, the query or the body | Adds `loopback=true/false`; a test reads this process's log and checks no secret, header or body appears |
+
+Not done, deliberately: no per-address connection cap (the 32-connection listener cap and the 10 s deadline bound a
+single slow caller); no artificial minimum response time (the decoy lookup makes the work the same; Keychain hit
+and miss timings differ by far less than network jitter); no TLS (still out of MVP scope, ADR 0020).

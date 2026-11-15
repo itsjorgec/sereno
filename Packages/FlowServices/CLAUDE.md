@@ -47,8 +47,12 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
   error message or export. Logs carry method, path and status only; `touchLastUsed` takes the name, not the value.
 - `$credential:<name>` placeholders resolve only in HTTP header values, query values and string bodies; anywhere
   else (including Notify) is `credential_misuse` (ADR 0023 §2, ADR 0026 §2, §4).
-- Webhook binds `127.0.0.1:8642` unless Settings opts into LAN; limits are 1 MB body, 16 KB headers, 10 s read,
-  30 s wait; a wrong secret is `401` with an empty body, compared in constant time (ADR 0020, ADR 0026 §3).
+- Webhook binds `127.0.0.1:8642` unless Settings opts into LAN; limits are 1 MB body, 16 KB headers, 100 header
+  fields, 10 s read, 30 s wait, and on the LAN 60 requests a minute per remote address (`429`; loopback never
+  limited, `WebhookRateLimiter`). The secret is checked before routing reveals anything: unknown path, missing or
+  wrong secret and wrong method without the secret are the same empty `401` after the same secret-store lookup
+  (`decoyCredentialName`); `405` only after a good secret. Compared in constant time (ADR 0020, ADR 0026 §3 and
+  "Hardening (2026-11-15)"). Log lines: method, path, status, `loopback=`.
 - Redaction happens before a document leaves `AppRuntime`: `diagnosticsReport(app:)` and the backup path both end in
   `SecretRedactor(referenceNames:).redact(...)`. Location is reduced to `"set"`/`"unset"`; run payloads are omitted.
 - Files are written by the UI through `.fileExporter`; this package only builds the `Data` (ADR 0029 §4, ADR 0018).

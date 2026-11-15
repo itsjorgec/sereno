@@ -9,13 +9,16 @@ import os
 /// The Webhook trigger's HTTP/1.1 listener: one `NWListener` on `127.0.0.1:8642` by default, LAN opt-in, no TLS
 /// (PRD §7.1 T3, ADR 0020, ADR 0026 §3).
 ///
-/// Requests to `/hooks/<path>` are routed to the registered trigger owning `path`; a method outside its `methods`
-/// is `405`, a missing or wrong secret `401`, an unknown path `404`. A request that passes becomes a
+/// Requests to `/hooks/<path>` are routed to the registered trigger owning `path`. The secret is checked first: a
+/// missing or wrong secret and an unknown path are the same empty `401`, after the same secret-store lookup, so a
+/// caller cannot tell which paths exist; only then is a method outside `methods` `405`. On the LAN each remote
+/// address gets ``WebhookServerConfiguration/rateLimitPerMinute`` requests a minute, then `429`. A request that
+/// passes becomes a
 /// ``WebhookFire`` for the handler, whose ``WebhookOutcome`` becomes the response: `202` at once, or with
 /// `wait for flow result` the Run's value as `200`, or `504` after ``WebhookServerConfiguration/waitTimeout``
 /// on the injected clock. The listener starts lazily on the first registration and stops on the last removal
 /// unless ``WebhookServerConfiguration/alwaysOn``. Each connection is served in its own task and carries exactly
-/// one request (`Connection: close`). Only method, path and status are logged.
+/// one request (`Connection: close`). Only method, path, status and whether the caller is on loopback are logged.
 public actor WebhookServer {
     static let logger = Logger(subsystem: "sereno.services", category: "webhook")
 
@@ -45,6 +48,10 @@ public actor WebhookServer {
     private var closeWaiters: [CheckedContinuation<Void, Never>] = []
     private var connections: [Int: Task<Void, Never>] = [:]
     private var nextConnectionID = 0
+    /// Requests per remote address while the listener is on the LAN; reset by ``reconfigure(_:)``.
+    private var rateLimiter: WebhookRateLimiter
+    /// Tests only: limit loopback callers too, so the LAN-mode limit can be exercised over loopback.
+    let limitsLoopback: Bool
 
     public init(
         secrets: any SecretStore,
@@ -53,10 +60,30 @@ public actor WebhookServer {
         onCredentialUsed: (@Sendable (String) async -> Void)? = nil,
         handler: @escaping @Sendable (WebhookFire) async -> WebhookOutcome
     ) {
+        self.init(
+            secrets: secrets,
+            clock: clock,
+            configuration: configuration,
+            onCredentialUsed: onCredentialUsed,
+            limitsLoopback: false,
+            handler: handler
+        )
+    }
+
+    init(
+        secrets: any SecretStore,
+        clock: any SchedulerClock,
+        configuration: WebhookServerConfiguration,
+        onCredentialUsed: (@Sendable (String) async -> Void)?,
+        limitsLoopback: Bool,
+        handler: @escaping @Sendable (WebhookFire) async -> WebhookOutcome
+    ) {
         self.secrets = secrets
         self.onCredentialUsed = onCredentialUsed
         self.clock = clock
         configurationLock = OSAllocatedUnfairLock(initialState: configuration)
+        rateLimiter = WebhookRateLimiter(limit: configuration.rateLimitPerMinute)
+        self.limitsLoopback = limitsLoopback
         self.handler = handler
     }
 
@@ -182,6 +209,7 @@ public actor WebhookServer {
         let wasUp = listener != nil
         stop()
         configurationLock.withLock { $0 = new }
+        rateLimiter = WebhookRateLimiter(limit: new.rateLimitPerMinute)
         if wasUp || new.alwaysOn || !routes.isEmpty {
             await start()
         }
@@ -293,5 +321,11 @@ public actor WebhookServer {
 
     private func connectionFinished(_ id: Int) {
         connections[id] = nil
+    }
+
+    /// Counts one request from `address` and answers whether it is within
+    /// ``WebhookServerConfiguration/rateLimitPerMinute``.
+    func admit(_ address: String, at now: Date) -> Bool {
+        rateLimiter.admit(address, at: now)
     }
 }

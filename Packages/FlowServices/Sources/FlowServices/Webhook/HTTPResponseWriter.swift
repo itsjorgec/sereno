@@ -15,6 +15,7 @@ struct HTTPStatus: Sendable, Hashable, CustomStringConvertible {
     static let notFound = HTTPStatus(code: 404, reason: "Not Found")
     static let methodNotAllowed = HTTPStatus(code: 405, reason: "Method Not Allowed")
     static let contentTooLarge = HTTPStatus(code: 413, reason: "Content Too Large")
+    static let tooManyRequests = HTTPStatus(code: 429, reason: "Too Many Requests")
     static let headerFieldsTooLarge = HTTPStatus(code: 431, reason: "Request Header Fields Too Large")
     static let internalServerError = HTTPStatus(code: 500, reason: "Internal Server Error")
     static let notImplemented = HTTPStatus(code: 501, reason: "Not Implemented")
@@ -45,7 +46,8 @@ struct HTTPResponse: Sendable, Hashable {
     }
 }
 
-/// Serializes an ``HTTPResponse`` as HTTP/1.1 bytes (ADR 0026 §3).
+/// Serializes an ``HTTPResponse`` as HTTP/1.1 bytes (ADR 0026 §3). No `Server` or `Date` banner is ever written
+/// (ADR 0026 "Hardening (2026-11-15)").
 enum HTTPResponseWriter {
     /// The response bytes: status line, `Content-Type` (only with a body), `Content-Length`, `Connection: close`,
     /// the extra fields, a blank line, then the body — omitted for `HEAD`, whose `Content-Length` still

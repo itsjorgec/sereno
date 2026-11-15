@@ -56,7 +56,7 @@ struct WebhookServerTests {
         await harness.server.stop()
     }
 
-    @Test("A missing or wrong secret is 401 with an empty body; unknown paths are 404")
+    @Test("A missing or wrong secret is 401 with an empty body; unknown paths are the same 401")
     func unauthorizedAndNotFound() async throws {
         let harness = WebhookHarness()
         guard let port = try await harness.start() else { return }
@@ -71,8 +71,8 @@ struct WebhookServerTests {
             headers: ["X-Sereno-Secret": "nope"]
         )
         #expect(wrongHeader.status == 401)
-        #expect(try await WebhookClient.send(port: port, path: "/hooks/other").status == 404)
-        #expect(try await WebhookClient.send(port: port, path: "/deploy").status == 404)
+        #expect(try await WebhookClient.send(port: port, path: "/hooks/other").status == 401)
+        #expect(try await WebhookClient.send(port: port, path: "/deploy?secret=s3cret").status == 401)
         #expect(await harness.recorder.fires.isEmpty)
         await harness.server.stop()
     }
@@ -91,7 +91,7 @@ struct WebhookServerTests {
         await harness.server.stop()
     }
 
-    @Test("A method outside `methods` is 405 with Allow")
+    @Test("A method outside `methods` is 405 with Allow, but only once the secret is right")
     func methodNotAllowed() async throws {
         let harness = WebhookHarness()
         guard let port = try await harness.start([
@@ -100,9 +100,13 @@ struct WebhookServerTests {
             "methods": ["POST", "GET"],
         ])
         else { return }
-        let result = try await WebhookClient.send("DELETE", port: port, path: "/hooks/deploy")
+        let unauthenticated = try await WebhookClient.send("DELETE", port: port, path: "/hooks/deploy")
+        #expect(unauthenticated.status == 401)
+        #expect(unauthenticated.response.value(forHTTPHeaderField: "Allow") == nil)
+        let result = try await WebhookClient.send("DELETE", port: port, path: "/hooks/deploy?secret=s3cret")
         #expect(result.status == 405)
         #expect(result.response.value(forHTTPHeaderField: "Allow") == "POST, GET")
+        #expect(await harness.recorder.fires.isEmpty)
         let get = try await WebhookClient.send("GET", port: port, path: "/hooks/deploy?secret=s3cret")
         #expect(get.status == 202)
         await harness.server.stop()
@@ -227,7 +231,7 @@ struct WebhookServerTests {
         let harness = WebhookHarness(configuration: .init(port: 0, alwaysOn: true))
         await harness.server.start()
         guard let port = await WebhookHarness.port(of: harness.server) else { return }
-        #expect(try await WebhookClient.send(port: port, path: "/hooks/none").status == 404)
+        #expect(try await WebhookClient.send(port: port, path: "/hooks/none").status == 401)
         _ = try await harness.start()
         await harness.server.unregister(actionID: harness.actionID)
         #expect(await harness.server.state == .listening(port: port))

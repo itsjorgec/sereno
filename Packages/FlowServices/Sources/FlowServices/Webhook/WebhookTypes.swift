@@ -26,6 +26,11 @@ public struct WebhookServerConfiguration: Sendable, Hashable {
     public var waitTimeout: TimeInterval
     /// Connections accepted at once; extra ones queue in the kernel. Bounds LAN-mode resource use (ADR 0020).
     public var maxConnections: Int
+    /// The most header fields one request may carry; more is `431` (ADR 0026 "Hardening (2026-11-15)").
+    public var maxHeaderCount: Int
+    /// Requests one remote address may make in any 60 s window while the listener is on the LAN; more is `429`.
+    /// Loopback callers are never limited (ADR 0026 "Hardening (2026-11-15)").
+    public var rateLimitPerMinute: Int
 
     public init(
         port: UInt16 = WebhookServerConfiguration.defaultPort,
@@ -35,7 +40,9 @@ public struct WebhookServerConfiguration: Sendable, Hashable {
         maxHeaderBytes: Int = 16 << 10,
         readTimeout: TimeInterval = 10,
         waitTimeout: TimeInterval = 30,
-        maxConnections: Int = 32
+        maxConnections: Int = 32,
+        maxHeaderCount: Int = 100,
+        rateLimitPerMinute: Int = 60
     ) {
         self.port = port
         self.bindLAN = bindLAN
@@ -45,6 +52,8 @@ public struct WebhookServerConfiguration: Sendable, Hashable {
         self.readTimeout = readTimeout
         self.waitTimeout = waitTimeout
         self.maxConnections = maxConnections
+        self.maxHeaderCount = maxHeaderCount
+        self.rateLimitPerMinute = rateLimitPerMinute
     }
 }
 
