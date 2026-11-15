@@ -132,8 +132,21 @@ public extension AppModel {
     }
 
     /// The enabled switch and "Enable/Disable": `AppRuntime.setEnabled` saves and re-registers; pending edits of
-    /// the open Flow are saved first so the toggle does not overwrite them.
+    /// the open Flow are saved first so the toggle does not overwrite them. Turning on a Flow with a lock,
+    /// security-system or garage-door write asks for Touch ID first (ADR 0038 §2 1(a)); a refusal leaves it off.
     func setEnabled(_ enabled: Bool, for id: FlowID) async {
+        if enabled {
+            // A Flow the list does not hold yet is read from the store, so the check is never skipped.
+            let known = flow(id)
+            let current = if let known {
+                known
+            } else {
+                try? await runtime.flowRepository?.flow(id: id)
+            }
+            if let current, !current.enabled, await !confirmEnabling(current) {
+                return
+            }
+        }
         if id == openFlowID {
             await document?.flush()
         }

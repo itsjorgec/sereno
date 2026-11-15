@@ -80,11 +80,18 @@ public protocol EditorCommandHandling: AnyObject {
     /// The other Flows in the library (a Flow's slug follows its name only while no other Flow references it and
     /// stays unique among them, D-128). Defaults to none.
     func otherFlows(than flowID: FlowID) -> [Flow]
+    /// Whether a save of `snapshot` over `lastSaved` may go ahead (ADR 0038 §2 1(b): an enabled Flow that gained a
+    /// sensitive write asks for Touch ID). Defaults to yes.
+    func confirmSave(of snapshot: Flow, replacing lastSaved: Flow) async -> Bool
 }
 
 public extension EditorCommandHandling {
     func otherFlows(than _: FlowID) -> [Flow] {
         []
+    }
+
+    func confirmSave(of _: Flow, replacing _: Flow) async -> Bool {
+        true
     }
 }
 
@@ -154,6 +161,9 @@ public final class EditorDocument {
     @ObservationIgnored private var nextZoomID = 0
     /// Saves that completed, for tests and diagnostics.
     public private(set) var saveCount = 0
+    /// The Flow as last stored (opened, saved, or adopted from another path's save): the save gate compares against
+    /// it (ADR 0038 §2 1(b)) and a refused save returns to it.
+    @ObservationIgnored private(set) var lastSaved: Flow
 
     /// - Parameters:
     ///   - runtime: saves go to its `flowRepository` and are applied with `apply(flow:)`; `nil` never saves
@@ -168,6 +178,7 @@ public final class EditorDocument {
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.flow = flow
+        lastSaved = flow
         self.runtime = runtime
         self.defaults = defaults
         self.clipboard = clipboard ?? FlowClipboards.system()
@@ -285,6 +296,7 @@ public final class EditorDocument {
         flow.version = saved.version
         flow.createdAt = saved.createdAt
         flow.updatedAt = saved.updatedAt
+        lastSaved = saved
     }
 
     private func didChangeFlow() {
@@ -470,6 +482,10 @@ public final class EditorDocument {
         guard let runtime else { return }
         let snapshot = flow
         saveState = .saving
+        if let commands, await !commands.confirmSave(of: snapshot, replacing: lastSaved) {
+            revertToLastSaved()
+            return
+        }
         do {
             guard let repository = await runtime.flowRepository else { throw AppRuntimeError.notRunning }
             let saved = try await repository.save(snapshot, at: now())
@@ -482,6 +498,22 @@ public final class EditorDocument {
             saveState = .failed(String(describing: error))
             Self.logger.error("save failed: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// A refused save (ADR 0038 §2 1(b)): the Flow returns to its last saved version, and the dropped edits become
+    /// one undo entry so ⌘Z brings them back for another attempt. Nothing is pending afterwards, so no autosave or
+    /// flush retries until the next edit.
+    private func revertToLastSaved() {
+        var reverted = applyingCapabilityRewrites(to: lastSaved)
+        reverted.enabled = flow.enabled
+        reverted.version = flow.version
+        reverted.createdAt = flow.createdAt
+        reverted.updatedAt = flow.updatedAt
+        undoStack.breakCoalescing()
+        commit(reverted)
+        undoStack.breakCoalescing()
+        cancelAutosave()
+        saveState = .saved
     }
 
     /// Equal apart from the metadata a save stamps.

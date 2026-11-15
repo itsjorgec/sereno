@@ -43,6 +43,8 @@ public enum CredentialDeleteOutcome: Sendable, Hashable {
     case deleted
     /// Refused: these actions still reference it.
     case blocked([CredentialUse])
+    /// The owner did not confirm with Touch ID (ADR 0038 §2 rule 4): nothing was deleted.
+    case cancelled
     case failed
 }
 
@@ -86,18 +88,24 @@ public final class CredentialsModel {
     @ObservationIgnored private let repository: CredentialRepository
     @ObservationIgnored private let flowSource: (@MainActor () -> [Flow])?
     @ObservationIgnored private let now: @MainActor () -> Date
+    @ObservationIgnored private let confirmSensitive: (@MainActor (String) async -> Bool)?
 
-    /// - Parameter flowSource: the Flows to scan for usage (the app passes its in-memory list, which includes
-    ///   unsaved edits); `nil` scans the stored Flows through the repository.
+    /// - Parameters:
+    ///   - flowSource: the Flows to scan for usage (the app passes its in-memory list, which includes unsaved
+    ///     edits); `nil` scans the stored Flows through the repository.
+    ///   - confirmSensitive: asks for Touch ID before a delete (`AppModel.sensitiveConfirmer`, ADR 0038 §2 rule 4);
+    ///     `nil` deletes after the D-105 sheet alone.
     public init(
         secretStore: any SecretStore,
         repository: CredentialRepository,
         flowSource: (@MainActor () -> [Flow])? = nil,
+        confirmSensitive: (@MainActor (String) async -> Bool)? = nil,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.secretStore = secretStore
         self.repository = repository
         self.flowSource = flowSource
+        self.confirmSensitive = confirmSensitive
         self.now = now
     }
 
@@ -240,11 +248,15 @@ public final class CredentialsModel {
         return true
     }
 
-    /// Deletes the secret and its row, unless a Flow still references the credential.
+    /// Deletes the secret and its row, unless a Flow still references the credential. After the uses check it asks
+    /// for Touch ID (ADR 0038 §2 rule 4); a refusal is `.cancelled` and the credential stays.
     public func delete(name: String) async -> CredentialDeleteOutcome {
         await refresh()
         let uses = uses(of: name)
         guard uses.isEmpty else { return .blocked(uses) }
+        if let confirmSensitive, await !confirmSensitive(SensitiveReason.deleteCredential(name)) {
+            return .cancelled
+        }
         do {
             try await secretStore.deleteSecret(named: name)
             try await repository.delete(named: name)

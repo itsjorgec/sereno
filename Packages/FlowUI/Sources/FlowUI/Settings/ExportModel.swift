@@ -16,6 +16,14 @@ final class ExportModel {
     enum Kind: Sendable, Hashable {
         case everything
         case diagnostics
+
+        /// The Touch ID prompt's reason (ADR 0038 §4).
+        var reason: String {
+            switch self {
+            case .everything: SensitiveReason.exportEverything
+            case .diagnostics: SensitiveReason.exportDiagnostics
+            }
+        }
     }
 
     @ObservationIgnored let app: AppModel
@@ -95,11 +103,13 @@ final class ExportModel {
     }
 
     /// Runs one export: busy while `build` runs, a second call meanwhile is ignored; the result goes to the save
-    /// panel and the note.
+    /// panel and the note. Both exports ask for Touch ID first (ADR 0038 §2 rule 3); a refusal builds and writes
+    /// nothing and leaves the note as it was.
     func run(_ kind: Kind, build: @MainActor () async throws -> (Data, String)) async {
         guard !isBusy else { return }
         isBusy = true
         defer { isBusy = false }
+        guard await app.confirmSensitive(kind.reason) else { return }
         let date = now()
         do {
             let (data, summary) = try await build()

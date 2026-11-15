@@ -233,6 +233,41 @@ struct SettingsModelTests {
         return (model, stub)
     }
 
+    @Test("bindLAN on asks for Touch ID before reconfiguring; a refusal applies nothing; loopback never asks")
+    func webhookLANAsks() async throws {
+        let host = StubHostServices()
+        host.answer = false
+        host.holdsPrompt = true
+        let made = SettingsModel(
+            runtime: ShellPreview.runtime(), confirmSensitive: { await host.confirmSensitiveAction(reason: $0) }
+        )
+        made.webhook.bindLAN = true
+        let refused = Task { await made.applyWebhook() }
+        try await UITest.waitUntil("the prompt") { host.reasons.count == 1 }
+        #expect(host.reasons == ["accept webhooks from other devices on your network"])
+        #expect(!made.webhookBase.bindLAN, "asked before anything was applied")
+        host.release()
+        await refused.value
+        host.holdsPrompt = false
+        #expect(!made.webhookBase.bindLAN)
+        #expect(!made.webhook.bindLAN, "the Bind segment returns to 127.0.0.1")
+        #expect(made.webhookNote == nil)
+
+        host.answer = true
+        made.webhook.bindLAN = true
+        await made.applyWebhook()
+        #expect(host.reasons.count == 2)
+        #expect(made.webhookBase.bindLAN)
+        #expect(made.webhookNote == "Applied.")
+
+        made.webhook.portText = "9000"
+        await made.applyWebhook()
+        made.webhook.bindLAN = false
+        await made.applyWebhook()
+        #expect(host.reasons.count == 2, "staying on, or going back to loopback, never asks")
+        #expect(!made.webhookBase.bindLAN)
+    }
+
     @Test func useMyLocationDeniedShowsRecoveryPath() async {
         let (model, stub) = make(.failure(.denied))
         await model.useMyLocation()

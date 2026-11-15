@@ -48,6 +48,41 @@ final class StubHostServices: HostServices {
         calls.append("keepAwake:\(on)")
         status.keepAwake = on
     }
+
+    // MARK: Touch ID confirmation (ADR 0038): records the reasons, never prompts.
+
+    /// Every reason a prompt was asked with, in order.
+    var reasons: [String] = []
+    /// What the next prompts answer.
+    var answer = true
+    /// While true, a prompt waits until `release()` (a second gesture while one is up).
+    var holdsPrompt = false
+    private var held: [CheckedContinuation<Void, Never>] = []
+
+    func setConfirmSensitiveActions(_ on: Bool) {
+        calls.append("sensitive:\(on)")
+        status.sensitiveConfirmation = on ? .on : .off
+    }
+
+    func refreshSensitiveConfirmation() {
+        calls.append("refreshSensitive")
+    }
+
+    func confirmSensitiveAction(reason: String) async -> Bool {
+        reasons.append(reason)
+        if holdsPrompt {
+            await withCheckedContinuation { held.append($0) }
+        }
+        return answer
+    }
+
+    func release() {
+        let waiting = held
+        held = []
+        for continuation in waiting {
+            continuation.resume()
+        }
+    }
 }
 
 @Suite("Startup model")
@@ -75,7 +110,45 @@ struct StartupModelTests {
 
     @Test func refreshForwards() {
         startup.refresh()
-        #expect(stub.calls == ["refresh"])
+        #expect(stub.calls == ["refresh", "refreshSensitive"])
+    }
+
+    // MARK: Security (ADR 0038 §3, D-133)
+
+    @Test("unavailable: the switch is hidden and the one note stands in for it")
+    func sensitiveSwitchHiddenWhenUnavailable() {
+        #expect(stub.status.sensitiveConfirmation == .unavailable)
+        #expect(!startup.showsSensitiveSwitch)
+        #expect(startup.sensitiveNote == "This Mac cannot confirm with Touch ID or a password. "
+            + "Sensitive actions ask the usual confirmation only.")
+        stub.status.sensitiveConfirmation = .on
+        #expect(startup.showsSensitiveSwitch)
+        #expect(startup.sensitiveConfirmationOn)
+        #expect(startup.sensitiveNote.hasPrefix("Asks for Touch ID, or your password, before a Flow that controls"))
+        stub.status.sensitiveConfirmation = .off
+        #expect(startup.showsSensitiveSwitch)
+        #expect(!startup.sensitiveConfirmationOn)
+    }
+
+    @Test("turning the setting off asks first and the setter gets the switch's value; on does not ask")
+    func sensitiveSwitchOffAsks() async {
+        stub.status.sensitiveConfirmation = .on
+        stub.answer = false
+        await startup.setConfirmSensitiveActions(false)
+        #expect(stub.reasons == ["stop asking for Touch ID before sensitive actions"])
+        #expect(stub.calls.isEmpty, "refused: the setter is not called")
+        #expect(app.hostStatus.sensitiveConfirmation == .on)
+
+        stub.answer = true
+        await startup.setConfirmSensitiveActions(false)
+        #expect(stub.reasons.count == 2)
+        #expect(stub.calls == ["sensitive:false"])
+        #expect(app.hostStatus.sensitiveConfirmation == .off)
+
+        await startup.setConfirmSensitiveActions(true)
+        #expect(stub.reasons.count == 2, "turning it on never asks")
+        #expect(stub.calls == ["sensitive:false", "sensitive:true"])
+        #expect(app.hostStatus.sensitiveConfirmation == .on)
     }
 
     @Test func loginItemToggleSuccessClearsMessage() {
