@@ -2,7 +2,8 @@
 // from `model.document`; the selection is the document's `selectedPanelID`; drops, resizes and keys call the
 // document's mutations (each one undo entry) and ↩ / double-click open the panel editor through `model`. Each cell
 // is a `PanelCardView` (D-65) reading `model.runner`; its menu edits through `model`, duplicates through the
-// document and deletes through the grid's confirmation (the same one ⌫ asks).
+// document and deletes through the grid's confirmation (the same one ⌫ asks). The card menus draw in the app menu
+// host around the grid (`.appMenuHost()`, D-123), above its scroll view, and give the keyboard back to the grid.
 
 import FlowEngine
 import SwiftUI
@@ -36,6 +37,7 @@ struct DashboardGridHost: View {
                     )
                 }
             )
+            .appMenuHost()
         }
     }
 

@@ -9,7 +9,9 @@
 //
 // Placement and closing come from the host (`.appMenuHost()` above the grid's scroll view): right-aligned to the
 // button, flipped only when there is no room; a click outside, a window resize or a scroll (the button moved) closes
-// it. Without a host up the hierarchy the button falls back to the system popover with the same menu inside.
+// it. When it closes the host asks for the keyboard back and the grid takes it (`.tableHeaderMenuReturnsFocus`), so
+// ⌫ and the arrows act on the selected panel at once. Without a host up the hierarchy (a preview of a lone card) the
+// button opens nothing.
 
 import FlowEngine
 import SwiftUI
@@ -225,7 +227,6 @@ struct PanelMenuButton: View {
     @Environment(\.tableHeaderMenuCenter) private var center
     @Environment(\.colorScheme) private var colorScheme
     @State private var anchor = TableHeaderAnchorBox()
-    @State private var showsPopover = false
 
     /// The menu's id in its host (the host's `columnID`).
     static func menuID(_ id: Panel.ID) -> String {
@@ -237,7 +238,7 @@ struct PanelMenuButton: View {
     }
 
     private var isOpen: Bool {
-        showsPopover || center?.openColumn == menuID
+        center?.openColumn == menuID
     }
 
     var body: some View {
@@ -262,19 +263,22 @@ struct PanelMenuButton: View {
                 center?.dismiss()
             }
         }
-        .onAppear { center?.register(menuID) }
-        .onDisappear { center?.unregister(menuID) }
+        .onAppear {
+            center?.register(menuID)
+            #if DEBUG
+                PanelMenuProbe.openers[menuID] = { open() }
+            #endif
+        }
+        .onDisappear {
+            center?.unregister(menuID)
+            #if DEBUG
+                PanelMenuProbe.openers[menuID] = nil
+            #endif
+        }
         .onChange(of: center?.pendingOpen) { _, requested in
             guard requested == menuID else { return }
             center?.clearRequest()
             open()
-        }
-        .popover(isPresented: $showsPopover, arrowEdge: .top) {
-            PanelMenuView(panelTitle: panelTitle, onSelect: { item in
-                showsPopover = false
-                // After the popover has gone, so a sheet or an alert can present.
-                Task { @MainActor in perform(item) }
-            }, onClose: { showsPopover = false })
         }
         .help("Panel actions")
         .accessibilityLabel("Actions for \(panelTitle)")
@@ -282,19 +286,15 @@ struct PanelMenuButton: View {
 
     private func toggle() {
         if isOpen {
-            showsPopover = false
             center?.dismiss()
         } else {
             open()
         }
     }
 
-    /// Opens the menu in the host, or as a system popover with none.
+    /// Opens the menu in the host (`.appMenuHost()`); with none there is nowhere to draw it.
     private func open() {
-        guard let center else {
-            showsPopover = true
-            return
-        }
+        guard let center else { return }
         let frame = anchor.frame
         let menu = PanelMenuView(panelTitle: panelTitle, onSelect: { [center] item in
             center.dismiss()
@@ -318,7 +318,8 @@ struct PanelMenuButton: View {
 #if DEBUG
     /// What the open panel menu last drew (rows and their key hints, the highlight) and a way to press its keys as the
     /// keyboard would, for the hosted tests (an offscreen host takes no key events). `press` is `nil` while no menu
-    /// is open. One global, so those tests are serialized. Debug builds only.
+    /// is open. `openers` opens a card's menu as a click on its "…" button would, keyed by `PanelMenuButton.menuID`.
+    /// One global, so those tests are serialized. Debug builds only.
     @MainActor
     enum PanelMenuProbe {
         struct Row: Equatable {
@@ -329,11 +330,11 @@ struct PanelMenuButton: View {
         static var rows: [Row] = []
         static var highlight: PanelMenuItem?
         static var press: ((PanelMenuKey) -> Bool)?
+        static var openers: [String: () -> Void] = [:]
 
         static func reset() {
-            rows = []
-            highlight = nil
-            press = nil
+            closed()
+            openers = [:]
         }
 
         static func drew(
@@ -346,7 +347,9 @@ struct PanelMenuButton: View {
         }
 
         static func closed() {
-            reset()
+            rows = []
+            highlight = nil
+            press = nil
         }
     }
 #endif
