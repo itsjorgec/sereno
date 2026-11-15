@@ -164,6 +164,26 @@ struct HomeKitSessionTests {
         #expect(session.health.lastEventAt == Self.t1)
     }
 
+    /// What the adapter does for a notification: the tracker stamps Last seen and may publish nothing (a repeated
+    /// value), and the session still counts it, so Settings › HomeKit "Last event" moves with "Last seen".
+    @Test func aNotificationThatChangesNothingStillStampsLastEvent() {
+        var session = Self.connected([Self.plug("A")])
+        var tracker = HomeKitStateTracker()
+        tracker.load([HAP.lamp()])
+        let ref = HAPCharacteristicRef(
+            accessory: "LAMP",
+            service: "SVC-LIGHT",
+            characteristic: HAPCharacteristic.brightness
+        )
+        tracker.record(60, for: ref, at: Self.t0)
+        #expect(session.health.lastEventAt == nil)
+        let events = tracker.characteristicUpdated(60, for: ref, at: Self.t1)
+        #expect(events.isEmpty)
+        #expect(tracker.lastSeen(HomeKitStateTrackerTests.lamp) == Self.t1)
+        _ = session.handle(.eventReceived(at: Self.t1))
+        #expect(session.health.lastEventAt == Self.t1)
+    }
+
     @Test func wakeResubscribesAndReconcilesEverything() {
         var session = Self.connected([Self.plug("B"), Self.plug("A")])
         #expect(session.handle(.wake) == [
