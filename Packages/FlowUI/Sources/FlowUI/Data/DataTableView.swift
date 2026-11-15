@@ -9,6 +9,9 @@ import FlowStore
 import SwiftUI
 
 struct DataTableView: View {
+    /// The footer's Prev / Next / Delete buttons are 28 pt, so its "Rows per page" popup is too.
+    static let footerControlDensity = ControlDensity.regular
+
     @Bindable var model: DataModel
     @State private var filterPresentation = TableFilterPresentation()
     @State private var showsColumns = false
@@ -274,7 +277,8 @@ struct DataTableView: View {
                 }
             }),
             items: GridState.pageSizes.map { PopupItem($0, title: "\($0) rows") },
-            accessibilityLabel: "Rows per page"
+            accessibilityLabel: "Rows per page",
+            density: Self.footerControlDensity
         )
         .fixedSize()
         Spacer(minLength: 0)

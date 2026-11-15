@@ -8,6 +8,11 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-11-15 (popup heights in footers)
+
+- The Data table's "Rows per page" popup was 24 pt next to the 28 pt Prev and Next buttons; it is now 28 pt. A popup in
+  a toolbar, header or footer row takes the row's control height.
+
 ### Fixed — 2026-11-15 (schedule time zone)
 
 - A scheduled Flow with the default time zone ("System") never fired: the scheduler refused it, so the trigger was
