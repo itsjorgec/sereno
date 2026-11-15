@@ -14,7 +14,8 @@ once it has a first release.
   corner (bottom right) appear; drag the handle to move the panel and the corner to resize it. The selected panel
   always shows both. A click anywhere else on a panel still just selects it, and a double click opens it.
 - The arrow keys move the selected panel and Shift-arrows resize it whenever the dashboard has the keyboard.
-- The dashboard toolbar is now Refresh, the time range and Add panel; the "Edit layout" button and ⌘⌥E are gone.
+- The dashboard toolbar is now Refresh, the time range and Add panel; the "Edit layout" button, the View menu's Edit
+  Layout item and ⌘⌥E are gone. The three toolbar controls are now the same height.
 
 ### Added — 2026-11-15 (Flow runs and Flows as built-in tables; the Automation health dashboard)
 
