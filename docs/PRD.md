@@ -264,6 +264,13 @@ Device log (ADR 0030, D-57): migration `v005_device_log` added `device_state_log
 `device_log.excluded_capabilities` (none) control it.
 The Data tab shows the view read-only as Built-in › Device events.
 
+Run views: migration v010 adds the read-only views `builtin_flow_runs` (one row per run: Flow and trigger names,
+status, timestamps, duration, the engine's error code and message, step and retry counts, the failed step) and
+`builtin_flows` (one row per Flow: trigger type, last run, runs and failures in the last 24 h); neither exposes
+step input or output, action config, or a Flow's description or tags. The Data tab shows them read-only as
+Built-in › Flow runs and Built-in › Flows; dashboards and query mode read them, never `runs` or
+`action_executions` directly.
+
 Dashboards (ADR 0031): migration `v006_dashboards` adds the `dashboards` table and
 `meta_user_tables.retention_days` (per-table retention, ADR 0032).
 
