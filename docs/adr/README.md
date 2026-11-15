@@ -68,3 +68,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0034 | Capability set v2: 29 standard capabilities for fans, climate, coverings, security, water and air | Accepted | 2026-11-06 |
 | 0035 | OAuth 2.0 credentials: sign in once, tokens refresh themselves | Proposed | 2026-11-09 |
 | 0036 | Flows written by an assistant: a Claude skill, a validator command, paste to import | Proposed | 2026-11-14 |
+| 0037 | Custom capability aliases: name a vendor characteristic once, see the name everywhere | Proposed | 2026-11-15 |
