@@ -170,7 +170,7 @@ struct ScheduleSpec: Sendable, Hashable {
         case nil, .null:
             return .current
         case let .string(identifier):
-            if let zone = TimeZone(identifier: identifier) {
+            if let zone = TimeZone.sereno(parsing: identifier) {
                 return zone
             }
         default:
