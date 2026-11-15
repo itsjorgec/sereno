@@ -140,6 +140,7 @@ public struct DevicesView: View {
                         CopyJSON.copyToPasteboard(text)
                         model.message = "Copied"
                     },
+                    copyQuietly: { CopyJSON.copyToPasteboard($0) },
                     openFlow: { model.open($0) },
                     viewHistory: { model.showHistory(of: $0, on: device) }
                 )

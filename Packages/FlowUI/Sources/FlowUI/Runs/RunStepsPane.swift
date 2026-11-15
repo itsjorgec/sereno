@@ -11,8 +11,7 @@ struct RunStepsPane: View {
         VStack(spacing: 0) {
             RunsPaneHead(title: "Steps") {
                 if runs.selectedRow != nil {
-                    TextButton("Copy run JSON") { runs.copySelectedRunJSON() }
-                        .accessibilityLabel("Copy run JSON")
+                    CopyButton("Copy run JSON") { runs.copySelectedRunJSON() }
                 }
             }
             if let row = runs.selectedRow {

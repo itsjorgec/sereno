@@ -95,11 +95,11 @@ struct DevicePageDetails: View {
                     .truncationMode(.middle)
                     .textSelection(.enabled)
                     .accessibilityLabel("Device ID \(device.id.rawValue)")
-                IconButton(systemImage: "doc.on.doc", label: "Copy device ID", density: .dense, action: onCopyID)
+                CopyButton(systemImage: "doc.on.doc", label: "Copy device ID", density: .dense, copy: onCopyID)
             }
             if isOtherAccessory {
                 VStack(alignment: .leading, spacing: 0) {
-                    TextButton("Copy accessory details", action: onCopyAccessory)
+                    CopyButton("Copy accessory details", copy: onCopyAccessory)
                     Text("Types and names only, no values. Paste it into a request for a standard capability.")
                         .font(DesignTokens.Typography.subtitle)
                         .foregroundStyle(DesignTokens.Colors.textSecondary)

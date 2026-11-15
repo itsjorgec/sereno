@@ -12,8 +12,10 @@ struct DevicePageActions {
     var back: () -> Void = {}
     /// "Create Flow from this device" (`nil`) or "Create Flow when … changes…" (the capability).
     var createFlow: (Capability?) -> Void = { _ in }
-    /// Copies the text and says so.
+    /// Copies the text and says so (a menu row has no surface to confirm on: it toasts).
     var copy: (String) -> Void = { _ in }
+    /// Copies the text and nothing else: the copy button confirms itself (D-129).
+    var copyQuietly: (String) -> Void = { _ in }
     var openFlow: (FlowID) -> Void = { _ in }
     /// "View history in Data": Data › Device events filtered to this device and capability.
     var viewHistory: (Capability) -> Void = { _ in }
@@ -292,8 +294,8 @@ struct DevicePageView: View {
     private var details: some View {
         DevicePageDetails(
             device: device, now: devices.now, isOtherAccessory: isOtherAccessory,
-            onCopyID: { actions.copy(device.id.rawValue) },
-            onCopyAccessory: { actions.copy(DevicePageLayout.accessoryDetails(of: device)) }
+            onCopyID: { actions.copyQuietly(device.id.rawValue) },
+            onCopyAccessory: { actions.copyQuietly(DevicePageLayout.accessoryDetails(of: device)) }
         )
     }
 }

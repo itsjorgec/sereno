@@ -400,12 +400,11 @@ public final class RunsModel {
         }
     }
 
-    /// "Copy run JSON" (Steps pane header): the run and every step, pretty-printed.
+    /// "Copy run JSON" (Steps pane header): the run and every step, pretty-printed. The button confirms itself (D-129).
     public func copySelectedRunJSON() {
         guard let row = selectedRow else { return }
         let value = RunJSON.run(row.run, flow: flow(of: row.run), steps: steps)
         CopyJSON.copyToPasteboard(CopyJSON.prettyString(value))
-        app.message = RunJSON.toastMessage
     }
 
     /// A step row's "Copy JSON": that step's `{input, output, error}`.
