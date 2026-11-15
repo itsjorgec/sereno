@@ -36,14 +36,19 @@ struct WebhookHarness {
         configuration: WebhookServerConfiguration = .init(port: 0),
         secrets: [String: String] = ["hook_secret": "s3cret"],
         outcome: @escaping @Sendable (WebhookFire) async -> WebhookOutcome = { _ in .accepted(runID: "run-1") },
-        onCredentialUsed: (@Sendable (String) async -> Void)? = nil
+        onCredentialUsed: (@Sendable (String) async -> Void)? = nil,
+        limitsLoopback: Bool = false
     ) {
         clock = ManualClock(now: Self.epoch)
         self.secrets = InMemorySecretStore(secrets)
         let recorder = FireRecorder(outcome: outcome)
         self.recorder = recorder
         server = WebhookServer(
-            secrets: self.secrets, clock: clock, configuration: configuration, onCredentialUsed: onCredentialUsed
+            secrets: self.secrets,
+            clock: clock,
+            configuration: configuration,
+            onCredentialUsed: onCredentialUsed,
+            limitsLoopback: limitsLoopback
         ) { fire in
             await recorder.handle(fire)
         }

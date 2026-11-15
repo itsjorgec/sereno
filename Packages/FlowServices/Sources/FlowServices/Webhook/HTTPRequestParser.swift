@@ -45,9 +45,10 @@ struct HTTPRequest: Sendable, Hashable {
 ///
 /// Feed it whatever the socket delivers with ``append(_:)``; it answers ``Progress/needMore`` until one whole
 /// request has arrived. Only `Content-Length` bodies are understood: any `Transfer-Encoding` is `501`, a header
-/// block over `maxHeaderBytes` is `431`, a declared body over `maxBodyBytes` is `413` (answered before the body
-/// is read), anything malformed is `400`. The server handles one request per connection, so bytes after the
-/// first request (a pipelined second request) are ignored.
+/// block over `maxHeaderBytes` or with more than `maxHeaderCount` fields is `431`, a declared body over
+/// `maxBodyBytes` is `413` (answered before the body is read, so an oversized body is never buffered), anything
+/// malformed is `400`. The server handles one request per connection, so bytes after the first request (a
+/// pipelined second request) are ignored.
 struct HTTPRequestParser: Sendable {
     /// What the parser knows after the bytes so far.
     enum Progress: Sendable, Hashable {
@@ -65,14 +66,16 @@ struct HTTPRequestParser: Sendable {
 
     let maxHeaderBytes: Int
     let maxBodyBytes: Int
+    let maxHeaderCount: Int
     private var buffer = Data()
     private var head: Head?
     private var bodyStart = 0
     private var result: Progress = .needMore
 
-    init(maxHeaderBytes: Int, maxBodyBytes: Int) {
+    init(maxHeaderBytes: Int, maxBodyBytes: Int, maxHeaderCount: Int = 100) {
         self.maxHeaderBytes = maxHeaderBytes
         self.maxBodyBytes = maxBodyBytes
+        self.maxHeaderCount = maxHeaderCount
     }
 
     /// Whether any byte has been received yet.
@@ -95,7 +98,10 @@ struct HTTPRequestParser: Sendable {
             }
             guard end.lowerBound <= maxHeaderBytes else { return .failed(.headerFieldsTooLarge) }
             do {
-                let parsed = try Self.parseHead(buffer[buffer.startIndex ..< buffer.startIndex + end.lowerBound])
+                let parsed = try Self.parseHead(
+                    buffer[buffer.startIndex ..< buffer.startIndex + end.lowerBound],
+                    maxHeaderCount: maxHeaderCount
+                )
                 guard parsed.contentLength <= maxBodyBytes else { return .failed(.contentTooLarge) }
                 head = parsed
                 bodyStart = end.upperBound
@@ -127,7 +133,7 @@ struct HTTPRequestParser: Sendable {
         var status: HTTPStatus
     }
 
-    private static func parseHead(_ bytes: Data) throws(HeadError) -> Head {
+    private static func parseHead(_ bytes: Data, maxHeaderCount: Int) throws(HeadError) -> Head {
         guard let text = String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .isoLatin1) else {
             throw HeadError(status: .badRequest)
         }
@@ -137,6 +143,7 @@ struct HTTPRequestParser: Sendable {
         guard parts.count == 3, isToken(parts[0]), parts[1].hasPrefix("/"), !parts[1].contains(where: \.isWhitespace),
               parts[2] == "HTTP/1.1" || parts[2] == "HTTP/1.0"
         else { throw HeadError(status: .badRequest) }
+        guard lines.count <= maxHeaderCount else { throw HeadError(status: .headerFieldsTooLarge) }
         var headers: [HTTPHeaderField] = []
         for line in lines {
             try headers.append(parseField(line))

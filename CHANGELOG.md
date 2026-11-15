@@ -23,6 +23,18 @@ once it has a first release.
   query to paste into Data › Query, with ten worked examples over the device log, run history and user tables
   (`references/queries.md`), and offers to turn it into a dashboard panel (ADR 0036 note).
 
+### Security — 2026-11-15 (webhook server hardening)
+
+- A webhook caller can no longer find out which webhook addresses exist: a wrong address, a missing or wrong secret,
+  and a wrong method without the secret all get the same "401 Unauthorized" answer. "Method not allowed" is only
+  said to a caller who knows the secret. Before, an unknown address answered "404 Not Found".
+- With the webhook server open to the local network, each device on the network can call it at most 60 times a
+  minute; beyond that it gets "429 Too Many Requests" and no Flow runs. Calls from this Mac are never limited.
+- A request with more than 100 header lines is refused. A body over 1 MB is still refused before it is read, and a
+  caller that stops halfway is still disconnected after 10 seconds.
+- The webhook log line now also says whether the call came from this Mac; it still never holds the secret,
+  headers or body.
+
 ### Fixed — 2026-11-15 (HomeKit last event, webhook port)
 
 - Settings › HomeKit no longer says "No events yet" while devices are reporting: "Last event" now counts every

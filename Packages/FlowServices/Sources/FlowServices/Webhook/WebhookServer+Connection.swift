@@ -17,17 +17,46 @@ extension WebhookServer {
     /// The route prefix every Webhook trigger path hangs off (PRD §7.1 T3 `/hooks/<path>`).
     static let hooksPrefix = "/hooks/"
 
+    /// The credential name looked up for a path no trigger owns, so an unknown path costs the same secret-store
+    /// round trip as a known one (a slug never starts with `-`, so no generated credential has this name).
+    static let decoyCredentialName = "webhook.-unknown-path-"
+    /// What a supplied secret is compared with when there is no real one: same length as a generated secret.
+    static let decoySecret = WebhookEvent.generateSecret()
+
     /// Serves the one request `connection` carries, answers it with `Connection: close`, and closes it.
+    ///
+    /// A LAN caller over ``WebhookServerConfiguration/rateLimitPerMinute`` still has its request read (within the
+    /// usual caps and read timeout) so the `429` reaches it instead of a reset; nothing is routed or checked.
     nonisolated func serve(_ connection: NWConnection) async {
         connection.start(queue: queue)
         defer { connection.cancel() }
+        let endpoint = connection.endpoint
+        let loopback = WebhookRateLimiter.isLoopback(endpoint)
+        var admitted = true
+        if let remote = WebhookRateLimiter.key(
+            for: endpoint,
+            bindLAN: configuration.bindLAN,
+            includingLoopback: limitsLoopback
+        ) {
+            admitted = await admit(remote, at: clock.now)
+        }
         switch await readRequest(connection) {
         case .closed:
             return
         case let .rejected(status):
-            await answer(connection, method: "-", path: "-", HTTPResponse(status: status))
+            await answer(connection, method: "-", path: "-", loopback: loopback, HTTPResponse(status: status))
+        case let .request(request) where !admitted:
+            let limited = HTTPResponse(status: .tooManyRequests, headers: [.init(name: "Retry-After", value: "60")])
+            await answer(
+                connection,
+                method: request.method,
+                path: request.path,
+                loopback: loopback,
+                limited,
+                isHead: request.method == "HEAD"
+            )
         case let .request(request):
-            await respond(to: request, on: connection)
+            await respond(to: request, on: connection, loopback: loopback)
         }
     }
 
@@ -49,9 +78,11 @@ extension WebhookServer {
     }
 
     private nonisolated func receiveRequest(_ connection: NWConnection) async -> ReadResult {
+        let configuration = configuration
         var parser = HTTPRequestParser(
             maxHeaderBytes: configuration.maxHeaderBytes,
-            maxBodyBytes: configuration.maxBodyBytes
+            maxBodyBytes: configuration.maxBodyBytes,
+            maxHeaderCount: configuration.maxHeaderCount
         )
         while true {
             guard case let .data(bytes) = await connection.receiveChunk() else {
@@ -65,31 +96,37 @@ extension WebhookServer {
         }
     }
 
-    private nonisolated func respond(to request: HTTPRequest, on connection: NWConnection) async {
+    private nonisolated func respond(to request: HTTPRequest, on connection: NWConnection, loopback: Bool) async {
         let path = request.path
         let answer: @Sendable (HTTPResponse) async -> Void = { response in
             await self.answer(
                 connection,
                 method: request.method,
                 path: path,
+                loopback: loopback,
                 response,
                 isHead: request.method == "HEAD"
             )
         }
-        guard path.hasPrefix(Self.hooksPrefix),
-              let route = await route(path: String(path.dropFirst(Self.hooksPrefix.count)))
-        else { return await answer(HTTPResponse(status: .notFound)) }
+        let route: WebhookRegistration? = if path.hasPrefix(Self.hooksPrefix) {
+            await self.route(path: String(path.dropFirst(Self.hooksPrefix.count)))
+        } else {
+            nil
+        }
+        let query = WebhookEvent.query(request.rawQuery)
+        // The secret is checked before the method so neither `405` nor `404` tells a caller a path exists.
+        switch await authenticate(
+            WebhookEvent.suppliedSecret(request, query: query),
+            credential: route?.credentialName
+        ) {
+        case .ok: break
+        case let .denied(status): return await answer(HTTPResponse(status: status))
+        }
+        guard let route else { return await answer(HTTPResponse(status: .unauthorized)) }
+        await onCredentialUsed?(route.credentialName)
         guard route.methods.contains(where: { $0.rawValue == request.method }) else {
             let allow = route.methods.map(\.rawValue).joined(separator: ", ")
             return await answer(HTTPResponse(status: .methodNotAllowed, headers: [.init(name: "Allow", value: allow)]))
-        }
-        let query = WebhookEvent.query(request.rawQuery)
-        switch await authenticate(
-            WebhookEvent.suppliedSecret(request, query: query),
-            credential: route.credentialName
-        ) {
-        case .ok: await onCredentialUsed?(route.credentialName)
-        case let .denied(status): return await answer(HTTPResponse(status: status))
         }
         let event: JSONValue
         do {
@@ -115,18 +152,22 @@ extension WebhookServer {
         case denied(HTTPStatus)
     }
 
-    /// Compares the supplied secret with the credential in constant time: missing, wrong, or a credential that
-    /// no longer exists is `401`; a secret store that fails is `500` (ADR 0020).
-    private nonisolated func authenticate(_ supplied: String?, credential: String) async -> Authentication {
+    /// Compares the supplied secret with the credential in constant time: missing, wrong, a credential that no
+    /// longer exists, or no credential at all (`nil`: the path is unknown) is `401`; a secret store that fails is
+    /// `500` (ADR 0020). Every case does one store lookup and one full-length comparison, so a remote caller sees
+    /// the same answer after the same work whether or not the path exists.
+    private nonisolated func authenticate(_ supplied: String?, credential: String?) async -> Authentication {
         let expected: String?
         do {
-            expected = try await secrets.secret(named: credential)
+            expected = try await secrets.secret(named: credential ?? Self.decoyCredentialName)
         } catch {
             return .denied(.internalServerError)
         }
-        guard let supplied, let expected,
-              WebhookEvent.constantTimeEquals(Array(supplied.utf8), Array(expected.utf8))
-        else { return .denied(.unauthorized) }
+        let matches = WebhookEvent.constantTimeEquals(
+            Array((supplied ?? "").utf8),
+            Array((expected ?? Self.decoySecret).utf8)
+        )
+        guard matches, credential != nil, supplied != nil, expected != nil else { return .denied(.unauthorized) }
         return .ok
     }
 
@@ -162,18 +203,23 @@ extension WebhookServer {
         }
     }
 
-    /// Writes `response`, closes the connection, and logs method, path and status only (ADR 0026 §3).
+    /// Writes `response`, closes the connection, and logs method, path, status and whether the caller is on
+    /// loopback, never a header, the query or the body (ADR 0026 §3).
     private nonisolated func answer(
         _ connection: NWConnection,
         method: String,
         path: String,
+        loopback: Bool,
         _ response: HTTPResponse,
         isHead: Bool = false
     ) async {
         await connection.sendFinal(HTTPResponseWriter.bytes(for: response, omitBody: isHead))
         connection.cancel()
         Self.logger.info(
-            "\(method, privacy: .public) \(path, privacy: .public) \(response.status.code, privacy: .public)"
+            """
+            \(method, privacy: .public) \(path, privacy: .public) \(response.status.code, privacy: .public) \
+            loopback=\(loopback, privacy: .public)
+            """
         )
     }
 }
