@@ -12,7 +12,13 @@ tests): see `Packages/FlowUI/CLAUDE.md`. SQL itself lives in FlowStore (`UserTab
 - D-57 Built-in group, D-68 retention, D-74 Add table from CSV, D-75 one flat overview with a Built-in pill,
   D-102 table look, D-103 Filter, D-106 header menus (`Controls/CLAUDE.md`), D-108 local days (Proposed).
 - `Data/BuiltInTable.swift` + `DataModel.isBuiltIn` are the one switch for the read-only Built-in group; a built-in
-  is read through the read-only query path, never written.
+  is read through the read-only query path, never written. The group has three tables (D-57 note 2026-11-15):
+  Device events, Flow runs (`builtin_flow_runs`) and Flows (`builtin_flows`). Each has its column table
+  (`deviceEventColumns`, `flowRunColumns`, `flowColumns`), `viewColumns(of:)` for query mode and the autocomplete,
+  and `defaultOrder(of:)`; `hiddenByDefault` is one set across them (each grid hides the ones it has). The run views'
+  ids are text, so `BuiltInTable.page` numbers their rows by position; boolean columns (1 / 0 in SQLite) become
+  booleans there. Their overview rows come from one count query each (`runViewStatsSQL`, `runViewSummary`,
+  `DataModel.loadRunViewSummaries`, size unknown).
 - Query mode is one read-only `SELECT` / `WITH`, capped at 1,000 rows (`UserTables.defaultQueryLimit`), guarded in
   FlowStore; never relax the guard from here.
 
@@ -70,6 +76,9 @@ test rules). Keep its bounds.
 
 ## Gotchas
 
+- Open (2026-11-15, outside 8.26's files): `DataModel` needs one stored property (`runViewSummaries`) before the
+  overview lists Flow runs and Flows (`builtInSummaries` passes `runViews: []` until then); the patch is described in
+  PLAN 8.26. The empty-grid text of a built-in comes from `BuiltInTable.emptyText(of:)` once `DataGrid` calls it.
 - The toolbar Import… and Add table › From CSV file… both create a table from a CSV (open: merge them; PLAN
   slice 8 wave 1 open items).
 - Two near-identical search fields exist: `SectionListHeader`'s and `DataSearchField` in `DataView.swift`.

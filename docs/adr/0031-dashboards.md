@@ -72,6 +72,22 @@ by x (wave 1); wave 2 adds SQL-side grouping through `:bucket_seconds`.
 > `tablesRead` for a query on `builtin_device_events` includes `device_state_log` and `devices_cache`. Panels
 > decide "reads the device log" from that set, so the view and its tables both count.
 
+> **Note, 2026-11-15 (task 8.26, owner request "automation health").** Migration `v010_flow_runs_views` adds two more
+> built-in views, admitted beside `builtin_device_events`: `builtin_flow_runs` (one row per run: `id, flow_id,
+> flow_slug, flow_name, flow_enabled, trigger_slug, trigger_name, trigger_type, status, started_at, finished_at,
+> duration_ms, error_code, error_message, error_action, steps, retries, failed_step`) and `builtin_flows` (one row per
+> Flow: `id, slug, name, enabled, version, created_at, updated_at, trigger_type, last_run_at, last_run_status,
+> runs_24h, failures_24h`). They deliberately omit every step's `input`, `output` and `error` JSON, every action's
+> `config`, and the Flow's `description` and `tags`; the error fields are the engine's `code`, `message` and
+> `action` from `runs.error`. Unlike the device log's tables, `runs`, `action_executions`, `flows` and `actions` are
+> admitted only as tables a view reads: `checkTables` refuses a column of theirs outside the views' footprint (every
+> path), and query mode compiles a statement that touches them a second time, never run, on a schema-only in-memory
+> copy in which the four tables exist under other names and the two views are rebuilt over those names, so a
+> statement that names one of them itself (bare, `main.`, quoted, or under a CTE named like a view) is refused
+> (`UserTables.checkViewOnlyTables`). `tablesRead` reports the view and its tables as for device events (a
+> `count(*)` reports the tables only). The 1,000-row cap and the read-only guard are unchanged. Measured on 50,000
+> runs × 5 executions over 90 days: 1.5 to 57 ms per sample query; no index was added.
+
 ### 4. Visualizations
 
 Swift Charts (`import Charts`; macOS 13+/macCatalyst 16+, below the 26 floors in `Packages/FlowUI/Package.swift`)
@@ -100,6 +116,12 @@ Per panel: the `refresh_seconds` timer while the section is visible (the `keepSt
 latency item in PLAN "Open items surfaced in slice 8a") coalesced to ≥ 1 s for panels whose `tablesRead` include
 `device_state_log` or `builtin_device_events`. Wave 2: `RuntimeEvent.executionFinished` of a Store action
 refreshes panels reading that `user_<table>`.
+
+> **Note, 2026-11-15 (task 8.26).** `DashboardRefreshSignal.flowRuns` is sent for every `RuntimeEvent.runFinished`
+> (published by `ObservedRunStore.recordRunFinished`; a run's start sends nothing). Panels whose last `tablesRead`
+> include `builtin_flow_runs`, `builtin_flows`, `runs` or `flows` re-run at the end of the same 10 s window the
+> device-log panels use (`PanelRunner.signalCoalesceWindow`, `t.deviceLogRefresh`); a flush and a finished run in one
+> window re-run each panel once.
 
 ### 7. Out of scope
 
