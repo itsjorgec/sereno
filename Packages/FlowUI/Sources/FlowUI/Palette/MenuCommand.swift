@@ -62,8 +62,8 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
     case back, forward
     case toggleSidebar, toggleInspector, toggleDrawer, zoomIn, zoomOut, fit, actualSize
     case toggleGrid, toggleSnap, toggleMinimap
-    // View › Dashboards (D-63, D-72, D-73)
-    case dashboardsSection, addDashboard, addPanel, toggleEditLayout, refreshDashboard
+    // View › Dashboards (D-63, D-72, D-73; no Edit Layout item since D-125)
+    case dashboardsSection, addDashboard, addPanel, refreshDashboard
     case themeSystem, themeLight, themeDark
     // Application and Help
     case settings, keyboardShortcuts
@@ -115,7 +115,6 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .dashboardsSection: "Dashboards"
         case .addDashboard: "Add Dashboard…"
         case .addPanel: "Add Panel…"
-        case .toggleEditLayout: "Edit Layout"
         case .refreshDashboard: "Refresh Dashboard"
         case .themeSystem: "System"
         case .themeLight: "Light"
@@ -154,7 +153,6 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         // ⌘N stays Add Flow: a menu key equivalent cannot change owner per section (D-73).
         case .addDashboard: KeyShortcut("n", [.command, .shift])
         case .addPanel: KeyShortcut("n", [.command, .option])
-        case .toggleEditLayout: KeyShortcut("e", [.command, .option])
         case .refreshDashboard: KeyShortcut("r", [.command, .option])
         case .settings: KeyShortcut(",")
         case .keyboardShortcuts: KeyShortcut("?")
@@ -166,7 +164,7 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
     /// Checkmark items reflect state (View menu).
     public var isToggle: Bool {
         switch self {
-        case .toggleGrid, .toggleSnap, .toggleMinimap, .toggleEditLayout, .themeSystem, .themeLight, .themeDark: true
+        case .toggleGrid, .toggleSnap, .toggleMinimap, .themeSystem, .themeLight, .themeDark: true
         default: false
         }
     }
@@ -213,8 +211,7 @@ public enum MenuModel {
     public static let view = Menu(title: "View", items: [
         .command(.back), .command(.forward), .separator,
         .command(.toggleSidebar), .command(.toggleInspector), .command(.toggleDrawer), .separator,
-        .command(.dashboardsSection), .command(.addDashboard), .command(.addPanel), .command(.toggleEditLayout),
-        .command(.refreshDashboard),
+        .command(.dashboardsSection), .command(.addDashboard), .command(.addPanel), .command(.refreshDashboard),
         .separator,
         .command(.zoomIn), .command(.zoomOut), .command(.fit), .command(.actualSize), .separator,
         .command(.toggleGrid), .command(.toggleSnap), .command(.toggleMinimap), .separator,
