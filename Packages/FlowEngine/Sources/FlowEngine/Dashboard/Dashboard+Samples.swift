@@ -1,4 +1,5 @@
-// Dashboard+Samples — the humidity dogfood panels (ADR 0032 §4; D-63 "Add humidity panels").
+// Dashboard+Samples — the humidity dogfood panels (ADR 0032 §4; D-63 "Add humidity panels") and the automation
+// health panels over the run views `builtin_flow_runs` / `builtin_flows` (ADR 0031 §3 note 2026-11-15).
 
 import Foundation
 
@@ -91,4 +92,87 @@ private struct HumidityQueries {
             """
         }
     }
+}
+
+public extension Dashboard {
+    /// The five "Automation health" panels over `builtin_flow_runs` and `builtin_flows` (ADR 0031 §3 note
+    /// 2026-11-15), laid out from row 0: failure rate (stat, 4×4), runs per day by Flow (bar, 8×4), run duration by
+    /// Flow (line, 12×6), last failures (table, 8×6) and Flows silent for a day (table, 4×6). The first four follow
+    /// the dashboard's time range (`started_at BETWEEN :from AND :to`); the two charts bucket by `:bucket_seconds`,
+    /// the runs per day never finer than a day. "Flows silent for a day" is relative to now, not to the range, so
+    /// its card shows "No time range". Add them with ``GridLayout/appending(_:to:columns:)``. `makeID` is called once
+    /// per panel, in order.
+    static func automationHealthPanels(makeID: () -> UUID = { UUID() }) -> [Panel] {
+        typealias SQL = AutomationHealthQueries
+        return [
+            Panel(
+                id: makeID(), title: "Failure rate", frame: GridFrame(x: 0, y: 0, width: 4, height: 4),
+                options: .stat(StatOptions(unit: "%", decimals: 1)), sql: SQL.failureRate
+            ),
+            Panel(
+                id: makeID(), title: "Runs per day by Flow", frame: GridFrame(x: 4, y: 0, width: 8, height: 4),
+                options: .bar(BarOptions(x: "day", y: "runs", seriesBy: "flow")), sql: SQL.runsPerDay
+            ),
+            Panel(
+                id: makeID(), title: "Run duration by Flow", frame: GridFrame(x: 0, y: 4, width: 12, height: 6),
+                options: .line(LineOptions(x: "bucket", series: ["duration_ms"], seriesBy: "flow")),
+                sql: SQL.duration
+            ),
+            Panel(
+                id: makeID(), title: "Last failures", frame: GridFrame(x: 0, y: 10, width: 8, height: 6),
+                options: .table, sql: SQL.lastFailures
+            ),
+            Panel(
+                id: makeID(), title: "Flows silent for a day", frame: GridFrame(x: 8, y: 10, width: 4, height: 6),
+                options: .table, sql: SQL.silentFlows
+            ),
+        ]
+    }
+}
+
+/// The SQL of the automation health panels. Run statuses are `running`, `succeeded`, `failed` and `aborted`
+/// (`RunStatus`); the failure rate counts finished runs only. Buckets are UTC, labelled with their start, as the
+/// humidity line's (DESIGN §14.10).
+enum AutomationHealthQueries {
+    static let window = "started_at BETWEEN :from AND :to"
+
+    static let failureRate = """
+    SELECT round(100.0 * sum(status = 'failed') / count(*), 1) AS failure_rate
+    FROM builtin_flow_runs
+    WHERE \(window) AND status <> 'running';
+    """
+
+    /// One bar per Flow per day; a span whose own bucket is coarser than a day (or a truncated result, through the
+    /// ladder) groups by that instead.
+    static let runsPerDay = """
+    SELECT strftime('%Y-%m-%d', (unixepoch(started_at) / max(:bucket_seconds, 86400)) * max(:bucket_seconds, 86400),
+      'unixepoch') AS day, flow_name AS flow, count(*) AS runs
+    FROM builtin_flow_runs
+    WHERE \(window)
+    GROUP BY day, flow ORDER BY day, flow;
+    """
+
+    static let duration = """
+    SELECT strftime('%Y-%m-%dT%H:%M:%SZ', (unixepoch(started_at) / :bucket_seconds) * :bucket_seconds,
+      'unixepoch') AS bucket, flow_name AS flow, round(avg(duration_ms)) AS duration_ms
+    FROM builtin_flow_runs
+    WHERE \(window) AND duration_ms IS NOT NULL
+    GROUP BY bucket, flow ORDER BY bucket;
+    """
+
+    static let lastFailures = """
+    SELECT started_at, flow_name, failed_step, error_code, error_message
+    FROM builtin_flow_runs
+    WHERE status = 'failed' AND \(window)
+    ORDER BY started_at DESC LIMIT 20;
+    """
+
+    /// Enabled Flows started only by a schedule whose newest run is missing or older than 24 hours.
+    static let silentFlows = """
+    SELECT name, last_run_at, last_run_status
+    FROM builtin_flows
+    WHERE enabled = 1 AND trigger_type = 'schedule'
+      AND (last_run_at IS NULL OR last_run_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day'))
+    ORDER BY last_run_at, name;
+    """
 }
