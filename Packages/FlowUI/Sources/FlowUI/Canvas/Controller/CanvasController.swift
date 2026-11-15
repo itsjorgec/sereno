@@ -64,6 +64,8 @@
         var viewportAnimation: ViewportAnimation?
         private var viewportNotify: Task<Void, Never>?
         private var needsInitialFit = true
+        /// Whether a resize fits again (D-126): on from the opening fit and every ⌘0, off once the user moves.
+        private(set) var fitFollow = CanvasFitFollow()
 
         public init(
             host: any CanvasHost, options: CanvasOptions = CanvasOptions(), deviceNames: CanvasDeviceNames = .notLoaded
@@ -308,19 +310,45 @@
             onZoomChange?(renderer.viewport.scale)
         }
 
-        func canvasAreaDidResize(from _: CGSize) {
+        func canvasAreaDidResize(from oldSize: CGSize) {
             updateMinimapVisibility()
-            if needsInitialFit, canvasSize.width > 0, canvasSize.height > 0 {
+            if needsInitialFit {
+                guard canvasSize.width > 0, canvasSize.height > 0 else { return }
                 needsInitialFit = false
                 fitToScreen(animated: false)
             } else {
-                updateMinimapViewport()
+                followResize(from: oldSize)
             }
         }
 
+        /// D-126: while the fit is provisional a resize fits again, at once; otherwise the zoom stays and the
+        /// canvas point at the centre stays at the centre. A zoom animation the user started finishes as it was.
+        private func followResize(from oldSize: CGSize) {
+            guard fitFollow.isFollowing || viewportAnimation == nil else {
+                updateMinimapViewport()
+                return
+            }
+            let next = fitFollow.viewport(
+                afterResize: renderer.viewport, from: oldSize, to: canvasSize, nodes: renderer.currentNodes
+            )
+            guard next != renderer.viewport else {
+                updateMinimapViewport()
+                return
+            }
+            viewportAnimation?.cancel()
+            viewportAnimation = nil
+            applyViewport(next)
+        }
+
+        /// The user zoomed or panned: resizes stop fitting (D-126).
+        func userMovedViewport() {
+            fitFollow.userMoved()
+        }
+
         /// ⌘0: fit the selection when more than one node is selected, else the Flow; 24 pt padding, capped
-        /// at 100%, animated 240 ms (DESIGN §5, D-03).
+        /// at 100%, animated 240 ms (DESIGN §5, D-03). The fit then follows resizes until the user moves (D-126).
         public func fitToScreen(animated: Bool = true) {
+            fitFollow.fitted(selection: selection)
             guard let bounds = CanvasZoom.fitBounds(nodes: renderer.currentNodes, selection: selection),
                   canvasSize.width > 0
             else { return }
@@ -329,6 +357,7 @@
 
         /// Zoom to `scale` around the view centre (the toolbar's 100% / 50% / 200%, ⌘⇧0).
         public func zoom(to scale: CGFloat, animated: Bool = true) {
+            userMovedViewport()
             let centre = CGPoint(x: canvasSize.width / 2, y: canvasSize.height / 2)
             setViewport(CanvasZoom.viewport(renderer.viewport, scale: scale, around: centre), animated: animated)
         }
@@ -349,6 +378,7 @@
         }
 
         public func center(on canvasPoint: CGPoint, animated: Bool = true) {
+            userMovedViewport()
             let target = CanvasZoom.centered(on: canvasPoint, scale: renderer.viewport.scale, in: canvasSize)
             setViewport(target, animated: animated)
         }
