@@ -4,7 +4,7 @@
 import DeviceKit
 import FlowEngine
 import FlowFormat
-import FlowServices
+@testable import FlowServices
 import FlowStore
 import Foundation
 import Testing
@@ -115,6 +115,18 @@ struct AppRuntimeExportTests {
         #expect(table.columns == [.init(name: "temp", type: "number")])
         #expect(table.rows.count == 1)
         #expect(table.rows.first?.objectValue?["data"] == ["temp": 21.5, "where": "porch"])
+        await harness.runtime.stop()
+    }
+
+    @Test("the Automation health seed flag (D-124) is backed up once set, and absent before")
+    func backupKeepsSeedFlag() async throws {
+        #expect(AppRuntime.exportedSettingKeys.contains(SettingsKey.automationHealthSeeded))
+        let harness = try await seeded()
+        let before = try await harness.runtime.backupDocument(appVersion: "0.1.0")
+        #expect(before.settings[SettingsKey.automationHealthSeeded] == nil)
+        try await harness.runtime.setSetting(SettingsKey.automationHealthSeeded, to: true)
+        let after = try await harness.runtime.backupDocument(appVersion: "0.1.0")
+        #expect(after.settings["dashboards.seeded.automation_health"] == true)
         await harness.runtime.stop()
     }
 

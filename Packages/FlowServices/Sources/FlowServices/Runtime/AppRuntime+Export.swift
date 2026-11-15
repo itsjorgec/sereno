@@ -58,6 +58,8 @@ extension AppRuntime {
         WebhookSettingsKey.port, WebhookSettingsKey.bindLAN, WebhookSettingsKey.alwaysOn,
         SettingsKey.deviceLogEnabled, SettingsKey.deviceLogRetentionDays, SettingsKey.deviceLogMaxBytes,
         SettingsKey.deviceLogExcludedCapabilities,
+        // D-124: the backup remembers that Automation health was seeded, so a deleted one is not seeded again.
+        SettingsKey.automationHealthSeeded,
     ]
 
     static func storedSettings(_ database: AppDatabase) async throws -> [String: JSONValue] {
