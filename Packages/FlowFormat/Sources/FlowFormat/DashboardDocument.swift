@@ -55,6 +55,10 @@ public struct DashboardDocument: Sendable, Hashable, Codable {
     }
 }
 
+/// ``DashboardDocument`` under a name FlowUI can reach: FlowUI's own `DashboardDocument` (the open dashboard's editor)
+/// shadows this one there, and `FlowFormat.DashboardDocument` resolves to the `FlowFormat` enum, not the module.
+public typealias DashboardExportDocument = DashboardDocument
+
 // MARK: - Codec
 
 /// What can go wrong reading a dashboard document. Mirrors `BackupDocumentError`; `FlowFormatError`'s messages
