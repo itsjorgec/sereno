@@ -37,6 +37,17 @@ them out of process (HTTP Request headers/body, slice 5) at send time; a Transfo
 `{{ credentials.x }}` into an event copies the placeholder, so secrets never enter run records or exports
 (PRD §5.5, ADR 0019).
 
+*Note (2026-11-15, security review):* a bare `$credential:<name>` was an in-band token, so third-party text a Flow
+forwarded into an HTTP value (a webhook body, a feed title, a device name, a CSV cell) that read
+`$credential:slack_token` was resolved and the secret sent. Placeholders are now `$credential:<nonce>:<name>`, the
+nonce being 128 random bits minted per run (`CredentialPlaceholder.makeNonce`), and a sending executor resolves only
+the exact placeholders its own context's `credentials` object holds (`CredentialPlaceholder.trusted(in:)`); any other
+`$credential:` text, a bare one or one carrying another run's nonce, is sent as literal text. A `$credential:<name>`
+typed into an HTTP Request config value is bound to the run's placeholder before rendering, so it keeps working;
+Notify and Store still refuse any `$credential:` text. Consequence: a placeholder does not carry across runs, so one
+passed to a child through Send to Flow, or read from a recorded run by the inspector's Test, stays literal text
+(the child and the Test have their own `credentials`).
+
 ### 3. Errors, ports, `on_error`, timeouts
 
 An executor either returns `(output, port)` or throws `ActionError(code, message)`. A `TemplateError` is

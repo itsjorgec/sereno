@@ -6,6 +6,7 @@ import FlowEngine
 import FlowServices
 import Foundation
 import Network
+import Synchronization
 import Testing
 
 @Suite("URLSessionTransport on loopback (ADR 0026 §2)")
@@ -73,6 +74,48 @@ struct URLSessionTransportTests {
         try await refused(transport)
     }
 
+    @Test("A redirect to another port or host is returned, not followed, so a custom header never reaches it")
+    func crossOriginRedirect() async throws {
+        let first: LoopbackServer
+        let second: LoopbackServer
+        do {
+            first = try await LoopbackServer.start()
+            second = try await LoopbackServer.start()
+        } catch {
+            withKnownIssue("Loopback listener could not bind; the real-network test is skipped") {
+                Issue.record(error)
+            }
+            return
+        }
+        defer {
+            first.stop()
+            second.stop()
+        }
+        let transport = URLSessionTransport()
+        let options = HTTPTransportOptions(timeout: 2)
+        func request(_ path: String) -> URLRequest {
+            var request = first.request(path)
+            request.setValue("k-secret", forHTTPHeaderField: "X-Api-Key")
+            return request
+        }
+
+        let away = try await transport.perform(request("/away/\(second.port)"), options: options)
+        #expect(away.status == 302)
+        #expect(away.headers["Location"] == "http://127.0.0.1:\(second.port)/json")
+        #expect(second.log.heads.isEmpty, "the other port received nothing, so not the header")
+
+        let otherHost = try await transport.perform(request("/away-host/\(first.port)"), options: options)
+        #expect(otherHost.status == 302)
+        #expect(first.log.heads.count == 2, "the localhost spelling of the same port was not requested")
+
+        let same = try await transport.perform(request("/again/\(first.port)"), options: options)
+        #expect(same.status == 200)
+        #expect(String(bytes: same.body, encoding: .utf8) == #"{"ok":true}"#)
+        let last = try #require(first.log.heads.last).lowercased()
+        #expect(last.hasPrefix("get /json "))
+        #expect(last.contains("x-api-key: k-secret"), "a same-origin redirect is followed with the headers")
+    }
+
     private func executorEndToEnd(_ transport: URLSessionTransport, _ server: LoopbackServer) async throws {
         let executor = HTTPRequestExecutor(transport: transport, secrets: InMemorySecretStore())
         let url = try #require(server.request("/json").url?.absoluteString)
@@ -109,32 +152,48 @@ struct URLSessionTransportTests {
     }
 }
 
+/// The request heads a `LoopbackServer` received, in arrival order.
+final class RequestLog: Sendable {
+    private let storage = Mutex<[String]>([])
+
+    var heads: [String] {
+        storage.withLock { $0 }
+    }
+
+    func append(_ head: String) {
+        storage.withLock { $0.append(head) }
+    }
+}
+
 /// A one-request-per-connection HTTP/1.1 responder on `127.0.0.1:<ephemeral>`.
 final class LoopbackServer: Sendable {
     static let bigSize = 2000
 
     let port: UInt16
+    let log: RequestLog
     private let listener: NWListener
 
-    private init(listener: NWListener, port: UInt16) {
+    private init(listener: NWListener, port: UInt16, log: RequestLog) {
         self.listener = listener
         self.port = port
+        self.log = log
     }
 
     static func start() async throws -> LoopbackServer {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         let listener = try NWListener(using: parameters)
+        let log = RequestLog()
         let (states, continuation) = AsyncStream.makeStream(of: NWListener.State.self)
         listener.stateUpdateHandler = { continuation.yield($0) }
-        listener.newConnectionHandler = { serve($0) }
+        listener.newConnectionHandler = { serve($0, log: log) }
         listener.start(queue: .global())
         for await state in states {
             switch state {
             case .ready:
                 continuation.finish()
                 guard let port = listener.port?.rawValue else { break }
-                return LoopbackServer(listener: listener, port: port)
+                return LoopbackServer(listener: listener, port: port, log: log)
             case let .failed(error), let .waiting(error):
                 listener.cancel()
                 throw error
@@ -159,10 +218,11 @@ final class LoopbackServer: Sendable {
         listener.cancel()
     }
 
-    private static func serve(_ connection: NWConnection) {
+    private static func serve(_ connection: NWConnection, log: RequestLog) {
         connection.start(queue: .global())
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, _, _ in
             let head = data.flatMap { String(bytes: $0, encoding: .utf8) } ?? ""
+            log.append(head)
             let path = head.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
             guard path != "/hang" else { return }
             connection.send(content: response(for: path), completion: .contentProcessed { _ in connection.cancel() })
@@ -179,6 +239,15 @@ final class LoopbackServer: Sendable {
             body = #"{"ok":true}"#
         case "/redirect":
             lines = ["HTTP/1.1 302 Found", "Location: /json"] + lines
+        case _ where path.hasPrefix("/away/"):
+            // To another port on the same host: `/away/<port>`.
+            lines = ["HTTP/1.1 302 Found", "Location: http://127.0.0.1:\(path.dropFirst(6))/json"] + lines
+        case _ where path.hasPrefix("/away-host/"):
+            // To the same port under another host name: `/away-host/<own port>`.
+            lines = ["HTTP/1.1 302 Found", "Location: http://localhost:\(path.dropFirst(11))/json"] + lines
+        case _ where path.hasPrefix("/again/"):
+            // To this same origin, spelled as an absolute URL: `/again/<own port>`.
+            lines = ["HTTP/1.1 302 Found", "Location: http://127.0.0.1:\(path.dropFirst(7))/json"] + lines
         case "/big", "/stream":
             lines = ["HTTP/1.1 200 OK", "Content-Type: text/plain"] + lines
             body = big

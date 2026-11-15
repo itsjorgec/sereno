@@ -177,8 +177,15 @@ struct RunnerBehaviourTests {
         ])])
         let outcome = try await harness.run(flow)
         let output = try #require(await harness.output(outcome.run.id, "probe"))
-        #expect(output["key"] == "$credential:openweather_key")
+        let key = try #require(output["key"]?.stringValue)
+        #expect(key.hasPrefix("$credential:"))
+        #expect(key.hasSuffix(":openweather_key"))
+        #expect(key.count == "$credential:".count + CredentialPlaceholder.nonceLength + ":openweather_key".count)
+        #expect(CredentialPlaceholder.name(in: .string(key)) == "openweather_key")
         #expect(output["missing"] == .null)
+        let again = try await harness.run(flow)
+        let next = try #require(await harness.output(again.run.id, "probe"))
+        #expect(next["key"] != output["key"], "each run mints its own nonce (ADR 0023 §2, 2026-11-15)")
         #expect(output["flow"] == [
             "name": "roots",
             "slug": "roots",

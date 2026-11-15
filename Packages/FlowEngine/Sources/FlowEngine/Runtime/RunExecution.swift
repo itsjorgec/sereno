@@ -97,8 +97,9 @@ struct RunExecution {
         run.startedAt = await services.clock.now
         try? await services.store.recordRunStarted(run)
         let names = await services.environment.credentialNames()
+        let nonce = CredentialPlaceholder.makeNonce()
         credentials = .object(Dictionary(
-            names.map { ($0, CredentialPlaceholder.placeholder(for: $0)) },
+            names.map { ($0, CredentialPlaceholder.placeholder(for: $0, nonce: nonce)) },
             uniquingKeysWith: { first, _ in first }
         ))
         for trigger in job.triggers where !halted {

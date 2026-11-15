@@ -27,6 +27,12 @@ in `action_executions` and shown in the inspector/runs drawer replaces each cred
 such as `•••• (credentials.name)`; exports carry `credential_refs` names only; diagnostics exports and logs apply
 the same redaction; deleting a credential is blocked while any action references it (DESIGN §10).
 
+*Note (2026-11-15, security review):* the context's placeholders carry a per-run 128-bit nonce
+(`$credential:<nonce>:<name>`) and only the run's own placeholders resolve, so data that merely reads
+`$credential:<name>` can no longer pull a secret into a request (ADR 0023 §2 note). An HTTP Request no longer follows
+a redirect to another scheme, host or port, because the system forwards custom headers such as `X-Api-Key` across it
+(ADR 0026 §2 note).
+
 ## Consequences
 
 ### Positive

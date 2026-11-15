@@ -51,6 +51,15 @@ once it has a first release.
 - Pasting on the canvas (⌘V) now refuses clipboard text over 10 MB before reading it, as pasting a Flow on the Flows
   list and File › Import… already did.
 
+- A Flow that passes outside text into a web request (a webhook body, a feed title, a device name another Home member
+  set, a CSV cell) can no longer be tricked into sending one of your saved credentials: text that merely reads
+  `$credential:slack_token` is now sent as that text. `{{ credentials.name }}`, and a `$credential:name` you typed
+  into the request yourself, still send the secret. Each run gets its own random marker for its credentials, so a
+  marker copied from another run does not work either.
+- A web request that is redirected to a different site, port or from https to http is no longer followed: the Flow
+  gets the redirect answer itself, as when "follow redirects" is off. Before, custom headers such as an `X-Api-Key`
+  went along to the new address. Redirects within the same site are still followed.
+
 ### Security — 2026-11-15 (hardened runtime)
 
 - Sereno and its AppKit helper bundle now run with the Hardened Runtime, with no exception entitlements.

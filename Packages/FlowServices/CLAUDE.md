@@ -45,8 +45,14 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
 - Secret values exist in memory in exactly two places: `HTTPRequestExecutor` at send time
   (`HTTPRequestResolution.swift`) and the Webhook secret check. Never put one in an event, run row, log line,
   error message or export. Logs carry method, path and status only; `touchLastUsed` takes the name, not the value.
-- `$credential:<name>` placeholders resolve only in HTTP header values, query values and string bodies; anywhere
-  else (including Notify) is `credential_misuse` (ADR 0023 §2, ADR 0026 §2, §4).
+- `$credential:` placeholders resolve only in HTTP header values, query values and string bodies; anywhere
+  else (including Notify) is `credential_misuse` (ADR 0023 §2, ADR 0026 §2, §4). Only the run's own nonce
+  placeholders resolve (`CredentialResolver.resolve(_:trusted:using:)` over `CredentialPlaceholder.trusted(in:)`);
+  other `$credential:` text is sent as typed. A literal `$credential:<name>` in an HTTP config value is bound to the
+  run's placeholder before rendering (`HTTPRequestExecutor.bindLiteralCredentials`). The deprecated
+  `resolve(_:using:)` resolves anything and stays only for `SeamTests`; never call it.
+- `URLSessionTransport` follows a redirect only within the original scheme, host and port; any other redirect is
+  returned as the 3xx, because CFNetwork forwards custom headers across it (ADR 0026 §2, 2026-11-15 note).
 - Webhook binds `127.0.0.1:8642` unless Settings opts into LAN; limits are 1 MB body, 16 KB headers, 100 header
   fields, 10 s read, 30 s wait, and on the LAN 60 requests a minute per remote address (`429`; loopback never
   limited, `WebhookRateLimiter`). The secret is checked before routing reveals anything: unknown path, missing or

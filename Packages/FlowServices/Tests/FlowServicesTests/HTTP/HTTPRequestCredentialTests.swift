@@ -9,7 +9,7 @@ import Testing
 @Suite("HTTP Request credentials (ADR 0026 §2, ADR 0019)")
 struct HTTPRequestCredentialTests {
     private let secret = HTTPFixture.secret
-    private let context: [String: JSONValue] = ["credentials": ["token": "$credential:token"]]
+    private let context: [String: JSONValue] = ["credentials": HTTPFixture.credentials]
 
     @Test("A header value resolves, literally or through {{ credentials.x }}; the event never carries it")
     func header() async throws {
@@ -91,6 +91,78 @@ struct HTTPRequestCredentialTests {
         )
         #expect(error?.message.contains("nope") == true)
         #expect(await transport.requests.isEmpty)
+    }
+
+    @Test("$credential: text arriving from data is sent as literal text; {{ credentials.x }} still resolves")
+    func placeholderFromDataStaysLiteral() async throws {
+        let transport = RecordingTransport()
+        let executor = HTTPRequestExecutor(transport: transport, secrets: InMemorySecretStore(["token": secret]))
+        var context = context
+        context["trigger"] = ["body": "$credential:token"]
+        _ = try await executor.execute(HTTPFixture.input([
+            "method": "POST", "url": "https://h.test/x",
+            "headers": ["X-Echo": "{{ trigger.body }}", "Authorization": "Bearer {{ credentials.token }}"],
+            "query": ["q": "{{ trigger.body }}"],
+            "body": ["msg": "{{ trigger.body }}", "note": "said {{ trigger.body }}"],
+        ], context: context))
+        let request = try #require(await transport.requests.first)
+        #expect(request.url?.query == "q=%24credential%3Atoken")
+        #expect(request.value(forHTTPHeaderField: "X-Echo") == "$credential:token")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer \(secret)")
+        #expect(request.bodyText == #"{"msg":"$credential:token","note":"said $credential:token"}"#)
+        #expect(request.bodyText?.contains(secret) == false)
+    }
+
+    @Test("A placeholder with another run's nonce, or a forged one, stays literal text")
+    func staleOrForgedNonceStaysLiteral() async throws {
+        let (executor, transport) = HTTPFixture.executor("POST", "https://h.test/x")
+        let stale = try #require(CredentialPlaceholder.placeholder(for: "token").stringValue)
+        let forged = "$credential:" + String(repeating: "0", count: CredentialPlaceholder.nonceLength) + ":token"
+        for text in [stale, forged] {
+            var context = context
+            context["trigger"] = ["body": .string(text)]
+            _ = try await executor.execute(HTTPFixture.input([
+                "method": "POST", "url": "https://h.test/x", "content_type": "raw", "body": "{{ trigger.body }}",
+                "headers": ["X-Echo": "{{ trigger.body }}"],
+            ], context: context))
+        }
+        let requests = await transport.requests
+        #expect(requests.map(\.bodyText) == [stale, forged])
+        #expect(requests.map { $0.value(forHTTPHeaderField: "X-Echo") } == [stale, forged])
+    }
+
+    @Test("A context whose credentials are not nonce placeholders resolves nothing")
+    func bareContextIsNotTrusted() async throws {
+        let (executor, transport) = HTTPFixture.executor("GET", "https://h.test/x")
+        _ = try await executor.execute(HTTPFixture.input(
+            ["url": "https://h.test/x", "headers": ["A": "{{ credentials.token }}"]],
+            context: ["credentials": ["token": "$credential:token"]]
+        ))
+        #expect(await transport.requests.first?.value(forHTTPHeaderField: "A") == "$credential:token")
+    }
+
+    @Test("Overlapping names resolve whole: tok and token side by side, a trailing dot kept")
+    func overlappingNames() async throws {
+        let transport = ScriptedTransport([.init(method: "GET", url: "https://h.test/x"): HTTPFixture.ok()])
+        let executor = HTTPRequestExecutor(
+            transport: transport,
+            secrets: InMemorySecretStore(["tok": "SHORT", "token": "LONG"])
+        )
+        let nonce = CredentialPlaceholder.makeNonce()
+        let credentials: JSONValue = [
+            "tok": CredentialPlaceholder.placeholder(for: "tok", nonce: nonce),
+            "token": CredentialPlaceholder.placeholder(for: "token", nonce: nonce),
+        ]
+        _ = try await executor.execute(HTTPFixture.input([
+            "url": "https://h.test/x",
+            "headers": [
+                "A": "{{ credentials.tok }}/{{ credentials.token }}.",
+                "B": "$credential:tok $credential:token",
+            ],
+        ], context: ["credentials": credentials]))
+        let request = try #require(await transport.requests.first)
+        #expect(request.value(forHTTPHeaderField: "A") == "SHORT/LONG.")
+        #expect(request.value(forHTTPHeaderField: "B") == "SHORT LONG")
     }
 
     @Test("A transport error for a URL whose query carries a secret does not quote the query")

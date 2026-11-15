@@ -8,12 +8,30 @@ import Testing
 enum HTTPFixture {
     static let secret = "sk-live-TOPSECRET-42"
     static let t0 = Date(timeIntervalSince1970: 1_790_000_000)
+    /// The `credentials` root a run gives these tests: one run nonce, the two credentials `executor` stores.
+    static let credentials: JSONValue = {
+        let nonce = CredentialPlaceholder.makeNonce()
+        return [
+            "token": CredentialPlaceholder.placeholder(for: "token", nonce: nonce),
+            "api.key": CredentialPlaceholder.placeholder(for: "api.key", nonce: nonce),
+        ]
+    }()
 
+    /// The trusted placeholder for `name` in `credentials`.
+    static func placeholder(_ name: String) -> String {
+        credentials[name]?.stringValue ?? ""
+    }
+
+    /// An HTTP Request input; `context` gets the run's `credentials` root unless it brings its own.
     static func input(
         _ config: [String: JSONValue],
         context: [String: JSONValue] = [:],
         timeout: Double? = nil
     ) -> ExecutionInput {
+        var context = context
+        if context["credentials"] == nil {
+            context["credentials"] = credentials
+        }
         var config = config
         if let timeout {
             config["timeout_seconds"] = .number(timeout)
@@ -69,6 +87,16 @@ enum HTTPFixture {
 extension URLRequest {
     var bodyText: String? {
         httpBody.flatMap { String(bytes: $0, encoding: .utf8) }
+    }
+}
+
+/// Records every request, whatever its URL, and answers `200`.
+actor RecordingTransport: HTTPTransport {
+    private(set) var requests: [URLRequest] = []
+
+    func perform(_ request: URLRequest, options _: HTTPTransportOptions) async throws -> HTTPTransportResponse {
+        requests.append(request)
+        return HTTPTransportResponse(status: 200, headers: [:], body: Data(), duration: 0)
     }
 }
 
