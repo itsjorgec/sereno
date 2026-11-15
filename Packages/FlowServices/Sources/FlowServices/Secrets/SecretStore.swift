@@ -51,9 +51,46 @@ public enum CredentialResolver {
         case unknownCredential(String)
     }
 
-    /// Replaces every `$credential:<name>` occurrence in `text` with the secret. A string that is exactly one
-    /// placeholder becomes the whole secret; embedded placeholders (`Bearer $credential:token`) are
-    /// substituted in place.
+    /// Replaces each occurrence of a `trusted` placeholder (placeholder text → credential name, from
+    /// `CredentialPlaceholder.trusted(in:)` over the run's own context) with the secret. A string that is
+    /// exactly one placeholder becomes the whole secret; embedded ones (`Bearer $credential:<nonce>:token`) are
+    /// substituted in place. Every other `$credential:` text — a bare `$credential:token` arriving from data,
+    /// or a placeholder carrying another run's nonce — is left as literal text (ADR 0023 §2, 2026-11-15 note).
+    /// Where two trusted placeholders start at the same place, the longer wins.
+    public static func resolve(
+        _ text: String,
+        trusted placeholders: [String: String],
+        using store: any SecretStore
+    ) async throws -> String {
+        let prefix = CredentialPlaceholderScanner.prefix
+        guard !placeholders.isEmpty, text.contains(prefix) else { return text }
+        let candidates = placeholders.keys.sorted { $0.count > $1.count }
+        var secrets: [String: String] = [:]
+        var output = ""
+        var index = text.startIndex
+        while let range = text.range(of: prefix, range: index ..< text.endIndex) {
+            output += text[index ..< range.lowerBound]
+            let rest = text[range.lowerBound...]
+            guard let match = candidates.first(where: { rest.hasPrefix($0) }), let name = placeholders[match] else {
+                output += prefix
+                index = range.upperBound
+                continue
+            }
+            if secrets[name] == nil {
+                guard let secret = try await store.secret(named: name) else { throw Failure.unknownCredential(name) }
+                secrets[name] = secret
+            }
+            output += secrets[name] ?? ""
+            index = rest.index(rest.startIndex, offsetBy: match.count)
+        }
+        output += text[index...]
+        return output
+    }
+
+    /// Replaces every `$credential:<name>` occurrence in `text`, whatever produced it. Unsafe over rendered
+    /// text: data that reads `$credential:<name>` would resolve. No production path calls it; it remains only
+    /// until `SeamTests` moves to `resolve(_:trusted:using:)`.
+    @available(*, deprecated, message: "Resolves placeholders from data; use resolve(_:trusted:using:)")
     public static func resolve(_ text: String, using store: any SecretStore) async throws -> String {
         guard text.contains(CredentialPlaceholderScanner.prefix) else { return text }
         var output = text
@@ -82,6 +119,23 @@ public enum CredentialPlaceholderScanner {
             remainder = remainder[end...]
         }
         return names
+    }
+
+    /// `text` with each `$credential:<name>` token replaced by `replacement(name)`, or left as it is where
+    /// that returns `nil`. Tokens are matched whole, so `$credential:tok` never touches `$credential:token`.
+    public static func replacingNames(in text: String, with replacement: (String) -> String?) -> String {
+        guard text.contains(prefix) else { return text }
+        var output = ""
+        var remainder = Substring(text)
+        while let range = remainder.range(of: prefix) {
+            let start = range.upperBound
+            let end = remainder[start...].firstIndex { !Self.isNameCharacter($0) } ?? remainder.endIndex
+            output += remainder[..<range.lowerBound]
+            let name = String(remainder[start ..< end])
+            output += (name.isEmpty ? nil : replacement(name)) ?? String(remainder[range.lowerBound ..< end])
+            remainder = remainder[end...]
+        }
+        return output + remainder
     }
 
     public static func contains(_ text: String) -> Bool {

@@ -45,10 +45,18 @@ public struct HTTPRequestExecutor: ActionExecutor {
     }
 
     public func execute(_ input: ExecutionInput) async throws -> ExecutionResult {
-        let config = try Self.decode(input.action.config)
+        let trusted = CredentialPlaceholder.trusted(in: input.context)
+        let bound = Self.bindLiteralCredentials(input.action.config, trusted: trusted)
+        let config = try Self.decode(bound.config)
         let rendered = try RenderedHTTPRequest(config, context: input.context)
+        if let unknown = bound.unknown.min() {
+            throw Self.unknownCredential(unknown)
+        }
         let store: any SecretStore = onCredentialUsed.map { ReportingSecretStore(base: secrets, onRead: $0) } ?? secrets
-        let request = try await rendered.urlRequest(resolvingWith: store)
+        let request = try await rendered.urlRequest(resolvingWith: HTTPCredentialResolver(
+            trusted: trusted,
+            store: store
+        ))
         let options = HTTPTransportOptions(
             timeout: input.action.timeoutSeconds,
             followRedirects: config.followRedirects,
@@ -76,6 +84,43 @@ public struct HTTPRequestExecutor: ActionExecutor {
     }
 
     // MARK: - Helpers
+
+    static func unknownCredential(_ name: String) -> ActionError {
+        ActionError(
+            code: ErrorCode.credentialUnknown,
+            message: "No credential is named \"\(name)\"; add it in Settings › Credentials."
+        )
+    }
+
+    /// Binds each `$credential:<name>` the author typed into a config string value (not a key) to this run's
+    /// placeholder for that name, before any template renders, so a literal in the config keeps resolving while
+    /// the same text arriving from data during rendering stays literal (ADR 0023 §2, 2026-11-15 note). Names the
+    /// run has no placeholder for are left as typed and returned in `unknown`.
+    static func bindLiteralCredentials(
+        _ config: [String: JSONValue],
+        trusted: [String: String]
+    ) -> (config: [String: JSONValue], unknown: [String]) {
+        let byName = Dictionary(trusted.map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        var unknown: [String] = []
+        func bind(_ value: JSONValue) -> JSONValue {
+            switch value {
+            case let .string(text):
+                .string(CredentialPlaceholderScanner.replacingNames(in: text) { name in
+                    if byName[name] == nil, !unknown.contains(name) {
+                        unknown.append(name)
+                    }
+                    return byName[name]
+                })
+            case let .array(elements):
+                .array(elements.map(bind))
+            case let .object(members):
+                .object(members.mapValues(bind))
+            case .null, .bool, .number:
+                value
+            }
+        }
+        return (config.mapValues(bind), unknown)
+    }
 
     private static func decode(_ config: [String: JSONValue]) throws(ActionError) -> HTTPRequestConfig {
         if let decoded = HTTPRequestConfig(config: config) {

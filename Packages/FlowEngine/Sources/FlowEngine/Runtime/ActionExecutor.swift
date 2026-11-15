@@ -113,16 +113,54 @@ public protocol RunEnvironment: Sendable {
 }
 
 /// The placeholder the context holds for a credential; only sending executors resolve it (ADR 0023 §2).
+///
+/// A placeholder is `$credential:<nonce>:<name>`, where the nonce is 128 random bits (32 hex digits) minted
+/// for the run. A sending executor resolves only the exact placeholders its own context's `credentials` object
+/// holds (`trusted(in:)`), so text that arrives from data — a webhook body, a feed title, a device name — and
+/// happens to read `$credential:token` (or carries another run's nonce) stays literal text (ADR 0023 §2,
+/// 2026-11-15 note).
 public enum CredentialPlaceholder {
     public static let prefix = "$credential:"
+    /// Hex digits in a nonce.
+    public static let nonceLength = 32
 
-    public static func placeholder(for name: String) -> JSONValue {
-        .string(prefix + name)
+    /// A fresh 128-bit nonce as 32 lowercase hex digits.
+    public static func makeNonce() -> String {
+        var generator = SystemRandomNumberGenerator()
+        return (0 ..< 2).map { _ in
+            let hex = String(generator.next() as UInt64, radix: 16)
+            return String(repeating: "0", count: 16 - hex.count) + hex
+        }.joined()
     }
 
-    /// The credential name a placeholder string stands for, or `nil` for any other string.
+    /// The placeholder for `name` under `nonce`; a fresh nonce when none is given.
+    public static func placeholder(for name: String, nonce: String = makeNonce()) -> JSONValue {
+        .string(prefix + nonce + ":" + name)
+    }
+
+    /// The credential name a placeholder string stands for, or `nil` for any other string (a bare
+    /// `$credential:<name>` included).
     public static func name(in value: JSONValue) -> String? {
         guard let text = value.stringValue, text.hasPrefix(prefix) else { return nil }
-        return String(text.dropFirst(prefix.count))
+        let rest = text.dropFirst(prefix.count)
+        let nonce = rest.prefix(nonceLength)
+        guard nonce.count == nonceLength, nonce.allSatisfy(\.isHexDigit),
+              rest.dropFirst(nonceLength).first == ":"
+        else { return nil }
+        let name = rest.dropFirst(nonceLength + 1)
+        return name.isEmpty ? nil : String(name)
+    }
+
+    /// The placeholders a sending executor may resolve, placeholder text → credential name: the members of
+    /// `context["credentials"]` whose value is a well-formed placeholder for that member's own name.
+    public static func trusted(in context: [String: JSONValue]) -> [String: String] {
+        guard let members = context["credentials"]?.objectValue else { return [:] }
+        var trusted: [String: String] = [:]
+        for (name, value) in members where Self.name(in: value) == name {
+            if let text = value.stringValue {
+                trusted[text] = name
+            }
+        }
+        return trusted
     }
 }

@@ -95,12 +95,34 @@ struct RuntimeContractTests {
         #expect(executors.registeredTypes == [.transform])
         #expect(executors[.transform] != nil)
 
-        let placeholder = CredentialPlaceholder.placeholder(for: "openweather_key")
-        #expect(placeholder == "$credential:openweather_key")
+        let nonce = String(repeating: "ab", count: 16)
+        let placeholder = CredentialPlaceholder.placeholder(for: "openweather_key", nonce: nonce)
+        #expect(placeholder == .string("$credential:\(nonce):openweather_key"))
         #expect(CredentialPlaceholder.name(in: placeholder) == "openweather_key")
         #expect(CredentialPlaceholder.name(in: "sk-live-123") == nil)
         #expect(CredentialPlaceholder.name(in: 42) == nil)
+        #expect(CredentialPlaceholder.name(in: "$credential:openweather_key") == nil, "a bare placeholder is text")
+        #expect(CredentialPlaceholder.name(in: .string("$credential:\(nonce)openweather_key")) == nil)
+        #expect(CredentialPlaceholder.name(in: .string("$credential:\(nonce):")) == nil)
+        #expect(CredentialPlaceholder.name(in: .string("$credential:\(nonce.dropLast())z:k")) == nil)
         #expect(ExecutionResult(output: true).port == .default)
         #expect(ActionError.RunnerCode.templateError == "template_error")
+    }
+
+    @Test("Nonces are 128 random bits; trusted(in:) keeps only well-formed placeholders for their own name")
+    func credentialNonces() {
+        let nonces = (0 ..< 64).map { _ in CredentialPlaceholder.makeNonce() }
+        #expect(Set(nonces).count == nonces.count)
+        #expect(nonces.allSatisfy { $0.count == 32 && $0.allSatisfy(\.isHexDigit) })
+        let good = CredentialPlaceholder.placeholder(for: "token", nonce: nonces[0])
+        let context: [String: JSONValue] = ["credentials": [
+            "token": good,
+            "bare": "$credential:bare",
+            "swapped": CredentialPlaceholder.placeholder(for: "other", nonce: nonces[1]),
+            "number": 3,
+        ]]
+        #expect(CredentialPlaceholder.trusted(in: context) == [good.stringValue ?? "": "token"])
+        #expect(CredentialPlaceholder.trusted(in: [:]).isEmpty)
+        #expect(CredentialPlaceholder.trusted(in: ["credentials": "x"]).isEmpty)
     }
 }

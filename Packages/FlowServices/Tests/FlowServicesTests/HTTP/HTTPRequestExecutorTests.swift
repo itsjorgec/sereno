@@ -10,7 +10,7 @@ import Testing
 struct HTTPRequestExecutorTests {
     private let context: [String: JSONValue] = [
         "trigger": ["city": "Chicago IL", "id": 7, "tags": ["a", "b"]],
-        "credentials": ["token": "$credential:token", "api.key": "$credential:api.key"],
+        "credentials": HTTPFixture.credentials,
     ]
 
     @Test("URL, header values, query values and a JSON body render from the context")
@@ -176,7 +176,10 @@ struct HTTPRequestExecutorTests {
         await HTTPFixture.expectError(
             "invalid_header",
             executor,
-            HTTPFixture.input(["url": "https://h.test/x", "headers": ["X-Key": "$credential:bad"]])
+            HTTPFixture.input(
+                ["url": "https://h.test/x", "headers": ["X-Key": "$credential:bad"]],
+                context: ["credentials": ["bad": CredentialPlaceholder.placeholder(for: "bad")]]
+            )
         )
         #expect(await transport.requests.isEmpty)
     }

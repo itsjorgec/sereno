@@ -6,7 +6,8 @@ import Foundation
 ///
 /// - Sessions are ephemeral: no cookie store, no URL cache, no credential storage, so nothing a request sends
 ///   or receives outlives it on disk (ADR 0019).
-/// - `followRedirects: false` returns the 3xx response itself; `insecureTLS` accepts the server trust for that
+/// - `followRedirects: false` returns the 3xx response itself, and so does a redirect to another scheme, host
+///   or port even when following (custom headers would travel with it); `insecureTLS` accepts the server trust for that
 ///   task only, through a per-task delegate, on a session that strict requests never share — so a connection
 ///   whose certificate was not validated is never reused for a request that asked for validation.
 /// - `timeout` is `URLRequest.timeoutInterval`; the runner's `timeout_seconds` bounds the whole attempt.
@@ -138,13 +139,30 @@ private final class TaskDelegate: NSObject, URLSessionTaskDelegate, Sendable {
         self.insecureTLS = insecureTLS
     }
 
+    /// Follows a redirect only when asked to and only within the original request's origin. CFNetwork carries
+    /// every custom header (`X-Api-Key: <secret>`) to whatever the `Location` names, dropping only
+    /// `Authorization`, so a redirect to another scheme, host or port is not followed: the 3xx itself is the
+    /// response (ADR 0026 §2, 2026-11-15 note).
     func urlSession(
         _: URLSession,
-        task _: URLSessionTask,
+        task: URLSessionTask,
         willPerformHTTPRedirection _: HTTPURLResponse,
         newRequest request: URLRequest
     ) async -> URLRequest? {
-        followRedirects ? request : nil
+        guard followRedirects, Self.sameOrigin(task.originalRequest?.url, request.url) else { return nil }
+        return request
+    }
+
+    /// Scheme, host and port all equal, the port defaulting by scheme (80 for http, 443 for https).
+    static func sameOrigin(_ lhs: URL?, _ rhs: URL?) -> Bool {
+        guard let lhs, let rhs,
+              let lhsScheme = lhs.scheme?.lowercased(), let rhsScheme = rhs.scheme?.lowercased(),
+              let lhsHost = lhs.host()?.lowercased(), let rhsHost = rhs.host()?.lowercased()
+        else { return false }
+        func port(_ url: URL, _ scheme: String) -> Int? {
+            url.port ?? ["http": 80, "https": 443][scheme]
+        }
+        return lhsScheme == rhsScheme && lhsHost == rhsHost && port(lhs, lhsScheme) == port(rhs, rhsScheme)
     }
 
     func urlSession(

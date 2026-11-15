@@ -48,6 +48,13 @@ output event, and neither carries request headers. `follow_redirects` is honoure
 (`http_status`). Any host is allowed, including LAN and loopback — a home-automation app talks to local
 devices by design (PRD §2); the sandbox posture is ADR 0018's.
 
+*Note (2026-11-15, security review):* CFNetwork drops `Authorization` on a redirect but carries every other header,
+custom credential headers such as `X-Api-Key` included, to whatever the `Location` names, https → http too. With
+`follow_redirects` on, the task delegate now follows a redirect only when its scheme, host and port (default 80/443)
+equal the original request's; any other redirect is not followed and the 3xx itself (status, headers, `Location`)
+is the action's output, as with `follow_redirects: false`. Placeholders resolve only when they carry the run's nonce
+(ADR 0023 §2 note).
+
 ### 3. Webhook listener (PRD §7.1 T3, ADR 0020)
 
 `WebhookServer` is an actor over one `NWListener` on `127.0.0.1:8642` (LAN opt-in, port from settings),

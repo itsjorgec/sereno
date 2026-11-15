@@ -45,8 +45,11 @@ Notify in FlowServices (ADR 0023 §5). Triggers are not executors; a trigger sou
   types, never values (ADR 0022 §7). Nesting caps are 32 (parentheses, `map:`/`filter:`) and 128 (tree).
 - Errors: `TemplateError` (with `Code` and `SourceRange`), `ConfigIssue`, `FlowIssue` (errors block save, warnings
   do not), and `ActionError` codes in `ActionExecutor.swift` (`timeout`, `executor_unavailable`, `flow_cycle`, ...).
-- Secrets: the template context holds `credentials` only as `CredentialPlaceholder` strings (`$credential:<name>`).
-  Only sending executors outside this package resolve them. Never add a path that renders a real secret here.
+- Secrets: the template context holds `credentials` only as `CredentialPlaceholder` strings
+  (`$credential:<nonce>:<name>`, one 128-bit nonce per run, minted in `RunExecution.execute`). Only sending executors
+  outside this package resolve them, and only the exact strings `CredentialPlaceholder.trusted(in:)` returns for
+  their own context; a bare `$credential:<name>` from data is literal text (ADR 0023 §2, 2026-11-15 note). Never
+  add a path that renders a real secret here.
 - Send to Flow depth is capped at 8 (`Run.maxDepth`); `RunCoordinator.maxRetainedOutcomes` is 512.
 - `GridLayout` functions are pure: they keep array order, change only frames and always return a floated-up layout.
 - Determinism: validation order, filter output (`keys` sorted) and occurrences are reproducible. Scheduling time
