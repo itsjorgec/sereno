@@ -53,6 +53,9 @@ Repo-wide rules: see the root `CLAUDE.md`.
 - HomeKit needs the `com.apple.developer.homekit` entitlement (`Sereno.entitlements`) and the HomeKit capability
   ticked on the App ID in the developer portal; a paid team is required. `Sereno.NoHomeKit.entitlements` serves
   `build-app.sh --without-homekit` only. The app is not sandboxed yet (ADR 0018).
+- A signed Release build still gets `get-task-allow` from Xcode (the provisioning profile; turning off base-entitlement
+  injection does not help). `build-app.sh` re-signs it with the built entitlements minus `get-task-allow`; do not
+  move that into the xcconfig. `--debuggable` keeps it.
 - TCC rule: launch the signed app only through LaunchServices, never by exec'ing the binary, or macOS attributes the
   HomeKit request to the terminal: `open -n App/DerivedData/Build/Products/Debug-maccatalyst/Sereno.app
   --stderr /tmp/<task>.log --args --runtime-console`. Quit only the PID you started.

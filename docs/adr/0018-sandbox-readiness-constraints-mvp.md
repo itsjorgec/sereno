@@ -48,6 +48,8 @@ Hardened Runtime denies CoreLocation without it, sandbox or not). `com.apple.sec
 outside the sandbox and the webhook binds loopback (ADR 0020); it becomes necessary, with `network.client`, the day
 the sandbox is turned on. Notifications need no entitlement. Debug builds also carry `get-task-allow`, added by Xcode.
 
+2026-11-15 note: Xcode's automatic development signing adds `get-task-allow` to Release too (from the provisioning profile; `CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO` does not stop it), so `scripts/build-app.sh` re-signs a non-`--debuggable` build with the built entitlements minus `get-task-allow` and still fails if it is present.
+
 ## Alternatives considered
 
 - **Sandbox from day one** — rejected: complicates the HomeKit/AppKit-bridge debugging loop for no MVP benefit,

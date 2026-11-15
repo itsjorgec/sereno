@@ -22,6 +22,7 @@ once it has a first release.
 - `scripts/build-app.sh` now builds the signed app as Release, without `get-task-allow`, so other processes of the
   same user cannot attach to it; `--debuggable` brings Debug back, and a signed build fails if `get-task-allow` is
   present without it.
+  Xcode puts `get-task-allow` into Release too, so the script now re-signs the Release app without it.
 
 - Data › Import… now refuses a file over 10 MB (checked before it is read) and more than 200,000 rows, for CSV and
   JSON, with the same "The file is … MB; the limit is …" message as Add table from CSV; the write itself also stops
