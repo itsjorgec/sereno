@@ -114,6 +114,7 @@ window, in memory, 50 entries.
 | `t.base` | 180 ms | panels, popovers, selection ring |
 | `t.slow` | 240 ms | fit-to-screen, auto-layout, drawer |
 | `t.errorBeat` | 800 ms | a field that refused its text keeps its `danger` border (D-121) |
+| `t.copyConfirmation` | 2 s | a copy button shows its green check and "Copied" (§2.5, D-129) |
 | `t.deviceLogRefresh` | 10 s | device-log dashboard panels re-run at most once per window (§14.10, D-119 note 2026-11-14) |
 | `ease` | cubic-bezier(0.2, 0.8, 0.2, 1) | default |
 | `ease.in` | cubic-bezier(0.4, 0, 1, 1) | dismissals |
@@ -175,7 +176,12 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
   (`ControlDensity.regular`; the dashboard time range, D-125).
 - **Copy JSON:** every view that shows JSON has a "Copy JSON" text button in its header — event-pane tabs,
   sample event, test result, declared output shape, data-grid rows (on hover), diagnostics. It copies the
-  pretty-printed value and toasts "Copied JSON". Per-key and per-value click-to-copy remain in tree views.
+  pretty-printed value. Per-key and per-value click-to-copy remain in tree views.
+- **Copy confirmation (D-129):** a copy *button* (`CopyButton`: Copy JSON, Copy run JSON, Copy accessory details, the
+  device ID icon) confirms in place, not with a toast: its label becomes a `success` checkmark and "Copied" for
+  `t.copyConfirmation` (2 s), then returns; both labels share one frame so the width never jumps, and a second click
+  restarts the 2 s. Copies that have no button surface (menu and context-menu rows, ⌘C in the Data grid, the
+  JSON viewer's own header button until it moves to `CopyButton`) keep the "Copied …" toast.
 - **Resize handles** (reference: the runs drawer in mockup 03): a 6 pt transparent strip centered on the
   boundary that fills `accentSoft` on hover and for the whole drag; `col-resize` / `row-resize` cursor; live
   resize with no ghost; double-click resets the default; limits per §2.2; size persisted. The strip is focusable
@@ -368,6 +374,10 @@ Validated in `mockups/02-inspector-autocomplete.html`.
 - **Where it lives:** the right column of the main window (PRD §11.1), 380 pt by default, resizable, hidden/shown
   with ⌘2. It always shows the current selection: a node (config), several nodes (bulk actions), or nothing
   (Flow settings). Click a node or press ↩ on the selected node to move focus into it; ⎋ returns to the canvas.
+- **Flow settings slug (D-128):** the page shows the Flow's slug in monospace under its name. The slug follows the
+  name while it is still auto-derived and nothing holds it; when something does, one `textSecondary` line under the
+  slug says so: "Slug kept: referenced by <Flow name>" (first referrer) or "Slug kept: a webhook secret is named
+  after it". The line is absent when the slug matches the name.
 - **Layout, top to bottom:** header (26 pt category-tinted icon tile; type label 11 pt secondary over the name at
   15 pt semibold; enabled switch at the right), slug row, one-line type description, validation banner (only when
   needed), CONFIGURATION, SAMPLE EVENT (expanded by default; collapse state remembered), footer.
@@ -959,6 +969,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 39 | `DataRetentionSheet` | per-table retention sheet (§10, D-68) | 29 |
 | 44 | `DateTimeField`, `CalendarPopover`, `CalendarMonth` | the app's own date-and-time field (`Controls/Fields/`, D-121): the `RoundedTextField` look with the value in the Mac's medium date and short time joined by a comma ("Nov 6, 2026, 11:27 PM") and a calendar `IconButton` inside its trailing edge; typed text the Mac's date formats read becomes the value as it is typed (a date alone keeps the time), ↩ or leaving the field rewrites it, unreadable text puts the last good value back with a `danger` border for `t.errorBeat`, an optional range clamps. The popover under it (`surfaceRaised`, `r.panel`, `border` hairline, `shadow.popover`): month and year (`fs.md` medium) with ‹ › and Today; two-letter weekdays in the locale's order (`fs.sm` `textTertiary`); six weeks of `calendar.cell` cells (`r.control`; other months `textTertiary`, today an `accent` ring, selected `accent` with `textOnAccent`, hover `surfaceHover`, outside the range `textTertiary` and not clickable); a time row of two-digit monospaced hour and minute fields (`calendar.timeFieldW`), AM/PM only in a 12-hour locale, the zone's abbreviation in `textTertiary`. A day click keeps the time and closes nothing; ↩ or a click outside applies and closes; ⎋ closes without change; ← → day, ↑ ↓ week, ⌥← ⌥→ month, Home / End first / last day; ↑ ↓ in a time field step it (minutes by 1, ⇧ by 5). The grid is one VoiceOver element containing labelled days ("Friday, November 6, 2026"). `CalendarMonth` is the pure month arithmetic (calendar, locale and zone injected) | 15, 26 |
 | 45 | `AppMenu` (`appMenuSurface`, `appMenuHost`), `PanelMenu` | the app's own popover menu shell (`Controls/Menu/`), shared by the column header menus (§10 "Header menus", D-106) and the panel card's "…" menu (§14.5, D-123): `surfaceRaised`, `r.panel`, `border` hairline, popover shadow, `TableMenuRow` rows and `TableMenuSeparator` dividers, drawn by a host outside the scroll view and placed by `TableHeaderMenuPlacement` (trailing edge on the button's, flipped only when there is no room), closed by a click outside, ⎋, a resize or a scroll; the panel menu adds one-letter keys shown at each row's trailing edge, live only while it is open | 36, 43 |
+| 46 | `CopyButton`, `CopyConfirmation` | a copy control that confirms itself: `success` check and "Copied" for 2 s, no toast (`Controls/Buttons.swift`, §2.5, D-129) | 26 |
 
 **Primary Add button (D-73).** Every section's primary action is one `PrimaryAddButton(noun:)`
 (`Controls/Buttons.swift`): the accent `PrimaryButton` titled "Add <noun>" (sentence case, no ellipsis, even when it
