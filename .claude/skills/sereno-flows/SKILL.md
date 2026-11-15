@@ -1,6 +1,6 @@
 ---
 name: sereno-flows
-description: Write, fix or explain a Sereno Flow as a `sereno.flow` JSON document the user pastes into the Sereno Mac app (⌘V on the Flows list or on an open Flow's canvas). Use whenever the user asks to write, create, generate or build a Sereno Flow, wants an automation for HomeKit devices in Sereno, mentions `sereno.flow` or `.flow.json`, or asks to fix, check or debug their Flow JSON. Covers the eleven action types, the `{{ }}` template language, device and credential references, the safety rules and the `sereno-validate` command.
+description: Write, fix or explain a Sereno Flow as a `sereno.flow` JSON document, or a Sereno dashboard as a `sereno.dashboard` document, that the user pastes into the Sereno Mac app (⌘V on the Flows list or an open Flow's canvas; ⌘V on the Dashboards list). Use whenever the user asks to write, create, generate or build a Sereno Flow or dashboard, wants an automation for HomeKit devices in Sereno, wants charts or panels over their Sereno data, run history or device log, mentions `sereno.flow`, `.flow.json`, `sereno.dashboard` or `.dashboard.json`, or asks to fix, check or debug their Flow or dashboard JSON. Covers the eleven action types, the `{{ }}` template language, device and credential references, the safety rules, dashboard panels and their read-only SQL, and the `sereno-validate` command.
 ---
 
 # Writing Sereno Flows
@@ -11,7 +11,8 @@ canvas, **disabled**, so they read it before enabling it. The app never calls a 
 user's own Claude, outside the app (ADR 0036).
 
 Read `references/actions.md` before writing any action config, `references/templates.md` before writing any
-`{{ … }}`, and copy the shape of a file in `references/examples/` rather than inventing one.
+`{{ … }}`, and copy the shape of a file in `references/examples/` rather than inventing one. For a dashboard, read
+§9 and `references/dashboards.md` instead.
 
 ## 1. What a Flow is
 
@@ -134,7 +135,7 @@ it can only hold constants.
    §1 instead.
 4. Tell the user how to paste: copy the block, open Sereno, go to **Flows** with no Flow open (close the open one
    with the toolbar or File › Close Flow) and press **⌘V**; the import sheet opens. With a Flow open, ⌘V on the
-   canvas pastes the actions into that Flow instead (as a fragment). File › Import Flow… (⌘⇧I) with the JSON saved
+   canvas pastes the actions into that Flow instead (as a fragment). File › Import… (⌘⇧I) with the JSON saved
    as a `.flow.json` file does the same as the paste.
 5. Say what the sheet will ask: one row per `device_refs` entry ("Porch Light → pick one of your lights"), a line
    per credential (present or missing), and Replace / Import as copy if a Flow with the same slug exists. Then
@@ -154,3 +155,73 @@ it can only hold constants.
 
 Fixing a user's Flow: run the validator on their JSON (or apply §1 by hand), quote each `error:` line, change the
 smallest thing that fixes it, keep their slugs, names and positions, and return the whole corrected document.
+
+## 9. Writing a dashboard
+
+A dashboard is a 12-column grid of **panels**; each panel runs one read-only SQL query over the user's data and
+draws the result as a `stat` (one big number), a `table`, a `bar` chart or a `line` chart. Every field is in
+`references/dashboards.md`; copy the shape of `references/examples/*.dashboard.json`.
+
+```json
+{
+  "format": "sereno.dashboard",
+  "format_version": 1,
+  "exported_at": "2026-11-15T00:00:00Z",
+  "app_version": "0.2.0",
+  "dashboard": {
+    "id": "00000000-0000-4000-8000-000000000001",
+    "slug": "humidity", "name": "Humidity", "description": "…",
+    "grid": { "columns": 12 },
+    "time_range": { "preset": "24h" },
+    "panels": [
+      { "id": "00000000-0000-4000-8000-000000000002", "title": "Average humidity",
+        "x": 0, "y": 0, "w": 4, "h": 4, "visualization": "stat",
+        "sql": "SELECT round(avg(json_extract(value, '$')), 1) FROM builtin_device_events WHERE …",
+        "options": { "unit": "%", "decimals": 1 }, "refresh_seconds": 60 }
+    ]
+  }
+}
+```
+
+- **Envelope.** `format`, `format_version` (1), `exported_at` (ISO-8601) and `app_version` are required, then
+  `dashboard` with `id` (any UUID), `slug` (`[a-z][a-z0-9_]*`), `name`, optional `description`, `grid`
+  (`{"columns": 12}`), `time_range` and `panels`.
+- **Time range.** `{"preset": "15m" | "30m" | "1h" | "24h" | "7d" | "30d" | "60d" | "90d"}` or `{"from": …, "to":
+  …}`; absent is Last 24 h. The import keeps it.
+- **Panels.** Each has a unique UUID `id`, a `title`, a frame `x`, `y`, `w`, `h` in grid cells (at least 2 × 2,
+  `x + w ≤ 12`, no two overlapping), a `visualization`, the `sql`, `options` and `refresh_seconds` (≥ 5, or
+  `null` for manual; 60 when absent).
+- **Visualizations and options.** `stat`: the first column of the first row; `unit`, `decimals`. `table`: every
+  column, the first 200 rows drawn; `options: {}`. `bar`: `x` (category), `y` (value), `series_by` (a text column
+  that splits each category into side-by-side bars). `line`: `x` (time), `series` (value columns), `series_by` (a
+  text column, one line per value). Name result columns with `AS` and point the options at them.
+- **SQL, in plain words.** One `SELECT` (or `WITH … SELECT`) per panel, read-only. It may read only the user's own
+  tables (`user_<name>`, e.g. `user_humidity`) and three built-in views: `builtin_device_events` (the device log:
+  `observed_at`, `device_name`, `room`, `capability`, `value` as JSON text, `kind`), `builtin_flow_runs` (one row
+  per run: Flow name, status, `started_at`, `duration_ms`, error code and message, failed step) and
+  `builtin_flows` (one row per Flow: trigger type, last run, runs and failures in the last 24 h). Never `runs`,
+  `flows`, `actions`, `action_executions` or any other table: the import sheet refuses the dashboard. A query
+  returns at most **1,000 rows** and has 2 s; aggregate in SQL (`GROUP BY`, `avg`, `count`) rather than returning
+  raw rows.
+- **Following the time range.** The only parameters are `:from` and `:to` (the range's ends, UTC text that
+  compares directly with `observed_at` and `started_at`) and `:bucket_seconds` (a bucket width that suits the
+  range, for charts over time). Write `WHERE observed_at BETWEEN :from AND :to`; bucket with
+  `strftime('%Y-%m-%dT%H:%M:%SZ', (unixepoch(observed_at) / :bucket_seconds) * :bucket_seconds, 'unixepoch') AS
+  bucket`. A panel without `:from`/`:to` shows "No time range" (right for "now"-relative panels).
+- **Ask first** which user tables exist and what their columns are, unless the dashboard uses only the built-in
+  views. A `user_*` table that does not exist yet is only a warning in the sheet; its panels show an error until it
+  does.
+- **Validate** with `swift run --package-path Packages/FlowFormat sereno-validate path/to/x.dashboard.json` when
+  the repository is at hand: the same `severity: path: message` lines (`dashboard.panels["<title>"]`), exit 0, 1
+  ("the dashboard will not import") or 2. It checks the envelope, slug, frames, overlaps, refresh, SQL shape and
+  the tables the SQL names; it cannot know which user tables exist.
+- **How to paste.** Copy the block, open Sereno, go to **Dashboards** (⌘5) and its list page (click "Dashboards"
+  in the breadcrumb if a dashboard is open) and press **⌘V**; the import sheet opens with the name, the panel
+  count, the tables the panels read, a warning per missing user table, any error, and Replace / Import as copy if
+  a dashboard with the slug exists. Import saves it and opens it. File › Import… (⌘⇧I) with a `.dashboard.json`
+  file does the same; File › Export… (⌘⇧E) on an open dashboard writes one.
+
+| Example | Shape |
+|---|---|
+| `automation-health.dashboard.json` | The app's own "Automation health" dashboard, exactly as exported: failure-rate stat, runs per day (bar, `series_by` flow), run duration (line, `series_by` flow), last failures and silent Flows (tables), over `builtin_flow_runs` / `builtin_flows`, Last 7 days |
+| `humidity.dashboard.json` | Average humidity (stat, `%`, 1 decimal), by room (bar), by room over time (bucketed line, `series_by` room), over `builtin_device_events`, Last 24 h |
