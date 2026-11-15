@@ -42,6 +42,7 @@ public struct CredentialsView: View {
         let made = CredentialsModel(
             secretStore: store, repository: repository,
             flowSource: { [model] in model.currentFlows },
+            confirmSensitive: model.sensitiveConfirmer,
             now: { [model] in model.now() }
         )
         credentials = made
