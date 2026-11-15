@@ -98,6 +98,8 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
 
 ## Gotchas
 
+- `matches_regex` is capped: left text over 64 KB or a pattern over 512 characters makes the rule `false` with a
+  `warning` on that rule's output entry. Patterns built from event data are the user's risk.
 - `map:` and `filter:` take an expression in a string literal; `item` is the element root and `true`, `false`,
   `null` and `item` are reserved slugs (`docs/TEMPLATE.md` §8).
 - `format_date` uses the `env.timezone` root for its zone and falls back to `TimeZone.current`; a test that

@@ -193,4 +193,41 @@ struct SecretRedactorTests {
         let backup = BackupDocument(exportedAt: .distantPast, appVersion: "1", dashboards: [dashboard])
         #expect(SecretRedactor().redact(backup).dashboards[0].dashboard.name == "password: \(mask)")
     }
+
+    // MARK: - Review fixes (2026-11-15)
+
+    @Test(arguments: [
+        "api-key", "X-Api-Key", "apikey", "private_key", "access_key", "secret_key", "credential", "cookie",
+        "set-cookie", "Cookie",
+    ])
+    func moreSensitiveKeys(key: String) {
+        #expect(SecretRedactor.isSensitiveKey(key))
+        #expect(SecretRedactor().redact(.object([key: "fake-value"])) == .object([key: .string(mask)]))
+        #expect(SecretRedactor.redact("\(key): fake-value") == "\(key): \(mask)")
+    }
+
+    @Test func tokenSchemeAndUserinfoAndAWSKeyId() {
+        #expect(SecretRedactor.redact("sent Token abcdef123456xyz") == "sent Token \(mask)")
+        #expect(SecretRedactor.redact("token=abc") == "token=\(mask)")
+        #expect(SecretRedactor
+            .redact("GET https://admin:hunter2@host.example/x") == "GET https://\(mask)@host.example/x")
+        #expect(SecretRedactor.redact("id AKIAIOSFODNN7EXAMPLE end") == "id \(mask) end")
+        #expect(SecretRedactor.redact("https://\(mask)@host/") == "https://\(mask)@host/")
+    }
+
+    @Test func twentyFourCharMixedRunIsMasked() {
+        #expect(SecretRedactor.redact("k aB3dE6gH9jK2mN5pQ8sT1vXz") == "k \(mask)")
+    }
+
+    @Test func ordinaryTextIsNotMasked() {
+        let samples = [
+            "Turn the porch light on when the door opens after sunset",
+            "Token expired", "The token is rotated daily",
+            "123e4567-e89b-12d3-a456-426614174000", "2026-11-15T10:30:00Z",
+            "https://example.com/path", "https://host:8080/x",
+        ]
+        for sample in samples {
+            #expect(SecretRedactor.redact(sample) == sample)
+        }
+    }
 }

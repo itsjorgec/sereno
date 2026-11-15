@@ -96,7 +96,7 @@ dashboards both go through it; the input's `format` picks the validator.
 `ActionType` in FlowEngine).
 
 **Extend redaction**: edit `SecretRedactor.swift` and add a positive and a negative case to
-`Tests/FlowFormatTests/SecretRedactorTests.swift`. Prefer false positives to leaks.
+`Tests/FlowFormatTests/SecretRedactorTests.swift`. Prefer false positives to leaks. The run threshold is 24 characters; URL userinfo, AWS key ids and `Token <12+ chars>` have their own rules.
 
 ## Testing
 

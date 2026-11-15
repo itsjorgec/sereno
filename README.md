@@ -156,7 +156,7 @@ it under **System Settings › Privacy & Security › HomeKit** and relaunch.
 
 ```bash
 scripts/build-app.sh --no-sign                # compile and link only; no Apple account needed (this is what CI runs)
-scripts/build-app.sh --configuration Release
+scripts/build-app.sh --debuggable                # signed Debug build (carries get-task-allow); a signed build is Release by default
 xcodegen generate --spec App/project.yml      # regenerate the project after editing App/project.yml
 open App/Sereno.xcodeproj                   # work in Xcode
 ```
