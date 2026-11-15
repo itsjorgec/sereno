@@ -134,6 +134,27 @@ if [ "$sign" -eq 1 ]; then
       *) die "hardened runtime is off for ${target} (flags: ${flags:-none})" ;;
     esac
   done
+  # Automatic development signing merges get-task-allow into every product from the provisioning
+  # profile, Release included (CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO does not stop it). So a
+  # non-debuggable build is re-signed here with the entitlements Xcode produced minus
+  # get-task-allow. The bridge bundle keeps its own signature; the app's seal covers it.
+  if [ "$debuggable" -eq 0 ]; then
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    codesign -d --entitlements - --xml "$app" 2>/dev/null >"$work/built.plist" || die "cannot read the entitlements of ${app}"
+    python3 -I - "$work/built.plist" "$work/release.plist" <<'PY' || die "cannot derive the Release entitlements"
+import plistlib, sys
+ents = plistlib.load(open(sys.argv[1], "rb"))
+for key in ("get-task-allow", "com.apple.security.get-task-allow"):
+    ents.pop(key, None)
+plistlib.dump(ents, open(sys.argv[2], "wb"))
+PY
+    identity="$(codesign -dvv "$app" 2>&1 | sed -nE 's/^Authority=(Apple Development:.*)$/\1/p' | head -1)"
+    [ -n "$identity" ] || die "cannot find the signing identity of ${app}"
+    codesign --force --options runtime --sign "$identity" --entitlements "$work/release.plist" "$app" \
+      || die "re-signing ${app} without get-task-allow failed"
+    codesign --verify --deep --strict "$app" || die "codesign verification failed after re-signing ${app}"
+  fi
   if codesign -d --entitlements - --xml "$app" 2>/dev/null | grep -q 'get-task-allow'; then
     [ "$debuggable" -eq 1 ] || die "the signed app carries get-task-allow (any same-user process could attach); build Release or pass --debuggable"
   fi
