@@ -1,6 +1,17 @@
-// PopupButton — macOS-style popup (DESIGN §2.5 "Popups") over `Menu`.
+// PopupButton — macOS-style popup (DESIGN §2.5 "Popups") over `Menu`. Its height is the form-field height
+// (`Metrics.popupFieldHeight`, 24 pt) unless a `ControlDensity` is passed: a toolbar popup passes `.regular` to sit at
+// the 28 pt of the buttons beside it (the dashboard time range, D-125 note).
 
 import SwiftUI
+
+/// The closed popup's minimum height.
+public enum PopupButtonMetrics {
+    /// `nil`: the form-field height every popup had before densities (`Metrics.popupFieldHeight`); otherwise the
+    /// density's height, the same as a button of that density.
+    public static func height(_ density: ControlDensity?) -> CGFloat {
+        density?.height ?? DesignTokens.Metrics.popupFieldHeight
+    }
+}
 
 /// An action row appended below a popup's items, after a divider ("New credential…").
 public struct PopupAction: Identifiable {
@@ -69,18 +80,21 @@ public struct PopupButton<Value: Hashable & Sendable>: View {
     private let placeholder: String
     private let actions: [PopupAction]
     private let accessibilityName: String
+    private let density: ControlDensity?
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
+    /// `density` `nil` keeps the form-field height (24 pt); `.regular` matches 28 pt toolbar buttons.
     public init(
         selection: Binding<Value?>, items: [PopupItem<Value>], placeholder: String = "Choose…",
-        actions: [PopupAction] = [], accessibilityLabel: String
+        actions: [PopupAction] = [], accessibilityLabel: String, density: ControlDensity? = nil
     ) {
         _selection = selection
         self.items = items
         self.placeholder = placeholder
         self.actions = actions
         accessibilityName = accessibilityLabel
+        self.density = density
     }
 
     private var selectedTitle: String? {
@@ -149,7 +163,7 @@ public struct PopupButton<Value: Hashable & Sendable>: View {
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
             }
             .padding(.horizontal, DesignTokens.Spacing.sp2)
-            .frame(minHeight: 24)
+            .frame(minHeight: PopupButtonMetrics.height(density))
             .background(hovering && isEnabled ? DesignTokens.Colors.surfaceHover : DesignTokens.Colors.surfaceRaised)
             .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
             .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
@@ -181,6 +195,10 @@ public struct PopupButton<Value: Hashable & Sendable>: View {
                     selection: $none, items: items, placeholder: "Select…",
                     actions: [PopupAction("New…", systemImage: "plus") {}], accessibilityLabel: "Letter"
                 )
+                HStack(spacing: DesignTokens.Spacing.sp2) {
+                    PopupButton(selection: $choice, items: items, accessibilityLabel: "Letter", density: .regular)
+                    SecondaryButton("Regular") {}
+                }
             }
             .frame(width: 200)
         }

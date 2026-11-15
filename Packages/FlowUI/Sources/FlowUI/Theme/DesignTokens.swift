@@ -650,3 +650,11 @@ public extension DesignTokens.Metrics {
     /// 180 pt (D-123).
     static let dashboardPanelMenuWidth: CGFloat = 180
 }
+
+// MARK: - Popup height (DESIGN.md §2.5 "Popups")
+
+public extension DesignTokens.Metrics {
+    /// `popup.fieldH` — a closed `PopupButton` in a form, sheet or pane, 24 pt (the height every popup had as a
+    /// literal). A toolbar popup passes `ControlDensity.regular` instead, to match the 28 pt buttons beside it.
+    static let popupFieldHeight: CGFloat = 24
+}

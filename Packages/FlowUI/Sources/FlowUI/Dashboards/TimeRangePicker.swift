@@ -29,7 +29,8 @@ struct TimeRangePicker: View {
             ),
             items: Self.items(for: current),
             actions: [PopupAction(Self.customTitle) { model.isEditingCustomRange = true }],
-            accessibilityLabel: "Time range"
+            accessibilityLabel: "Time range",
+            density: DashboardToolbar.controlDensity
         )
         .fixedSize()
         .disabled(model.document == nil)

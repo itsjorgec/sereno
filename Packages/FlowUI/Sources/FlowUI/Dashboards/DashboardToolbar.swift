@@ -14,6 +14,10 @@ struct DashboardToolbar: View {
         case refresh, timeRange, addPanel
     }
 
+    /// One height for all three controls: Refresh, the time range popup and Add panel are 28 pt
+    /// (`Metrics.rowHeight`) with `Radius.control` corners, centred by the `HStack`.
+    static let controlDensity = ControlDensity.regular
+
     var body: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
             ForEach(Item.allCases, id: \.self) { item in
@@ -26,7 +30,10 @@ struct DashboardToolbar: View {
     private func control(_ item: Item) -> some View {
         switch item {
         case .refresh:
-            IconButton(systemImage: "arrow.clockwise", label: Self.tooltip("Refresh", .refreshDashboard)) {
+            IconButton(
+                systemImage: "arrow.clockwise", label: Self.tooltip("Refresh", .refreshDashboard),
+                density: Self.controlDensity
+            ) {
                 model.refresh()
             }
             .disabled(model.document == nil)
