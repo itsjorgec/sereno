@@ -332,6 +332,7 @@ public final class AppModel {
         if let open = document?.flow, let index = flows.firstIndex(where: { $0.id == open.id }) {
             flows[index] = open
         }
+        await repairUntitledSlugs()
         guard let runs = await runtime.runRepository else { return }
         for flow in flows {
             let last = try? await runs.runs(flowID: flow.id, limit: 1).first
