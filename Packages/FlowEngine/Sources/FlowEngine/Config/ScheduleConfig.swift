@@ -103,6 +103,9 @@ public struct ScheduleConfig: ActionConfig {
             break
         }
         offsetMinutes = reader.integer("offset_minutes") ?? 0
+        if mode == .sunrise || mode == .sunset, abs(offsetMinutes) > ScheduleSpec.maximumOffsetMinutes {
+            reader.report("offset_minutes", "must be between -1440 and 1440 minutes.")
+        }
         timezone = Self.timezone(&reader)
         daysOfWeek = reader.choiceList("days_of_week", ignoringCase: true) ?? []
         catchUp = reader.bool("catch_up", default: false)
@@ -113,6 +116,10 @@ public struct ScheduleConfig: ActionConfig {
             let duration = try DurationLiteral(text)
             guard duration.seconds >= minimumIntervalSeconds else {
                 reader.report("expression", "an interval must be at least 5 seconds.")
+                return nil
+            }
+            guard duration.seconds <= ScheduleSpec.maximumInterval else {
+                reader.report("expression", "an interval must be at most 366 days.")
                 return nil
             }
             return duration
@@ -135,14 +142,31 @@ public struct ScheduleConfig: ActionConfig {
         return TimeOfDay(hour: numbers[0], minute: numbers[1])
     }
 
-    /// An IANA zone id; `""` and `System` (any case, the inspector's default) read as the system zone.
+    /// An IANA zone id; `""` and `System` (any case, the inspector's default) read as the system zone. The
+    /// reading is ``Foundation/TimeZone/sereno(parsing:)``, shared with the scheduler's `ScheduleSpec`.
     private static func timezone(_ reader: inout ConfigReader) -> String? {
-        guard let identifier = reader.string("timezone"), !identifier.isEmpty,
-              identifier.lowercased() != "system" else { return nil }
-        guard TimeZone(identifier: identifier) != nil else {
-            reader.report("timezone", "\(JSONValue.quote(identifier)) is not a known time zone identifier.")
+        guard let text = reader.string("timezone"), !TimeZone.isSystemSpelling(text) else { return nil }
+        guard TimeZone.sereno(parsing: text) != nil else {
+            reader.report("timezone", "\(JSONValue.quote(text)) is not a known time zone identifier.")
             return nil
         }
-        return identifier
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+extension TimeZone {
+    /// Whether `text` names the Mac's own zone: empty, blank or `System` in any case (the inspector's default).
+    /// The one place this is decided; `ScheduleConfig` and `ScheduleSpec` both read time zones through it.
+    static func isSystemSpelling(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.isEmpty || trimmed == "system"
+    }
+
+    /// The zone `text` names: ``current`` for a system spelling, the IANA zone for a known id, `nil` otherwise.
+    static func sereno(parsing text: String) -> TimeZone? {
+        if isSystemSpelling(text) {
+            return .current
+        }
+        return TimeZone(identifier: text.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }

@@ -8,6 +8,13 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-11-15 (schedule time zone)
+
+- A scheduled Flow with the default time zone ("System") never fired: the scheduler refused it, so the trigger was
+  never armed. "System" and an empty time zone now mean this Mac's zone, as the inspector says. The Flow's schedule
+  also now refuses, while you edit it, an interval over 366 days or a sunrise/sunset offset over 1440 minutes,
+  which the scheduler already refused.
+
 ### Fixed — 2026-11-15 (date picker time fields)
 
 - The hour and minute fields in the date picker's calendar are sized from their font, so the digits no longer show as

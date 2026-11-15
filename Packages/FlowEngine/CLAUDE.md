@@ -116,6 +116,9 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
 - `Panel.refresh_seconds`: a missing key decodes to 60 but `null` means manual, so it is always encoded. A
   dashboard's `time_range` stays an opaque `JSONValue` here; its typed reading is FlowFormat's `DashboardTimeRange`
   (D-119). The humidity sample panels name `:from`, `:to` and `:bucket_seconds` (text only, bound in FlowStore).
+- Config reader and spec parser share helpers: `ScheduleConfig` and the scheduler's `ScheduleSpec` read time zones
+  through `TimeZone.sereno(parsing:)` (`""`, blank and `System` are the Mac's zone) and share the interval and
+  offset bounds; `ScheduleParserAgreementTests` fails if they drift. Any new field read by both goes through one helper.
 - Solar schedules need coordinates; `Flow.validate()` only reports `location_required` when given a
   `FlowValidationContext` (`validate(context:)`).
 

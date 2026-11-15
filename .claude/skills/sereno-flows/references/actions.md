@@ -56,7 +56,7 @@ Emits `{ "device": { "id", "name", "room", "type" }, "capability", "capability_n
 | `mode` | `"cron"` \| `"interval"` \| `"daily_at"` \| `"sunrise"` \| `"sunset"` | no | `"daily_at"` | |
 | `expression` | string | for `cron`, `interval`, `daily_at` | | `cron`: five POSIX fields `"0 7 * * 1-5"` (no seconds, no `@` macros); `interval`: `"30s"`, `"5m"`, `"2h"`, `"1h30m"` or seconds, at least 5 s; `daily_at`: `"HH:mm"` 24-hour, two digits each |
 | `offset_minutes` | int | no | `0` | Solar modes only; negative for before |
-| `timezone` | string | no | system | IANA id such as `"Europe/Madrid"`; `""` or `"System"` = the Mac's zone |
+| `timezone` | string | no | system | an IANA name such as `"Europe/Madrid"`; omit it for the Mac's zone |
 | `days_of_week` | `["mon", "tue", "wed", "thu", "fri", "sat", "sun"]` subset | no | `[]` = every day | Any case |
 | `catch_up` | bool | no | `false` | Replay the single most recent missed occurrence after wake or relaunch |
 
