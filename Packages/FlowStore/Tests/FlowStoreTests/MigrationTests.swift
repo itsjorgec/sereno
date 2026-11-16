@@ -3,7 +3,7 @@ import FlowEngine
 import GRDB
 import Testing
 
-@Suite("Migrations v001 through v010")
+@Suite("Migrations v001 through v011")
 struct MigrationTests {
     /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them and v003 to
     /// `credentials`; v005 to `devices_cache` and `device_state_log`. v006 adds `dashboards` (ADR 0031 §1);
@@ -34,9 +34,13 @@ struct MigrationTests {
         ("credentials", ["name", "keychain_ref", "kind", "created_at", "last_used_at", "note"]),
         ("settings", ["key", "value"]),
         ("dashboards", ["id", "slug", "name", "description", "definition", "created_at", "updated_at"]),
+        ("capability_aliases", [
+            "characteristic", "name", "unit", "kind", "number_min", "number_max", "number_step", "list_values",
+            "treat_as", "writable", "hidden", "created_at", "updated_at",
+        ]),
     ]
 
-    @Test("creates all eleven engine tables with the PRD §9.1 columns in order", arguments: expectedTables)
+    @Test("creates all twelve engine tables with the PRD §9.1 columns in order", arguments: expectedTables)
     func tableColumns(table: (name: String, columns: [String])) async throws {
         let database = try AppDatabase.inMemory()
         let columns = try await database.read { db -> [String] in
@@ -46,7 +50,27 @@ struct MigrationTests {
         #expect(columns == table.columns)
     }
 
-    @Test("creates exactly the eleven engine tables and the two user-table metadata tables, no more")
+    @Test("v010 → v011 adds an empty capability_aliases and keeps every row written before it (ADR 0037 §5)")
+    func upgradeFromV10() async throws {
+        let queue = try SchemaFixtureTests.database(upTo: "v010_flow_runs_views")
+        #expect(try await queue.read(SchemaMigrator.appliedVersion) == 10)
+        try await queue.write { db in
+            try Fixtures.insertFlowWithOneAction(db)
+            try db.execute(sql: """
+            INSERT INTO dashboards (id, slug, name, definition, created_at, updated_at)
+            VALUES ('d1', 'home', 'Home', '{}', '2026-09-28T10:00:00.000Z', '2026-09-28T10:00:00.000Z')
+            """)
+        }
+        try SchemaMigrator.migrator.migrate(queue)
+        let database = AppDatabase(writer: queue)
+        #expect(try await database.schemaVersion() == 11)
+        #expect(try await CapabilityAliasRepository(database: database).list().isEmpty)
+        #expect(try await DashboardRepository(database: database).list().map(\.slug) == ["home"])
+        let flows = try await database.read { db in try String.fetchAll(db, sql: "SELECT slug FROM flows") }
+        #expect(flows == ["morning"])
+    }
+
+    @Test("creates exactly the twelve engine tables and the two user-table metadata tables, no more")
     func tableSet() async throws {
         let database = try AppDatabase.inMemory()
         let names = try await database.read { db in
@@ -156,6 +180,7 @@ struct MigrationTests {
             "v008_device_log_last_change",
             "v009_capability_aliases",
             "v010_flow_runs_views",
+            "v011_custom_capability_aliases",
         ])
     }
 }
@@ -317,7 +342,7 @@ struct LegacyCapabilityMigrationTests {
     func migratesV8() throws {
         let queue = try Self.v8Database()
         try SchemaMigrator.migrator.migrate(queue)
-        #expect(try queue.read(SchemaMigrator.appliedVersion) == 10)
+        #expect(try queue.read(SchemaMigrator.appliedVersion) == 11)
         #expect(try Self.capabilities(queue) == [
             "speed_changed": "fan_speed",
             "set_speed": "fan_speed",
