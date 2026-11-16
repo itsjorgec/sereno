@@ -59,7 +59,7 @@ struct DeviceHubTests {
 
         try await hub.write(Self.simulatedLampID, .brightness, 55)
 
-        let event = await firstEvent(in: stream) { event in
+        let event = await firstEvent(in: stream, timeout: .seconds(5)) { event in
             if case .stateChanged(Self.simulatedLampID, .brightness, .number(55), _, _) = event {
                 return true
             }
@@ -85,20 +85,18 @@ struct DeviceHubTests {
         let streamA = await hub.events()
         let streamB = await hub.events()
 
+        // Both waits start before the write; the hub pump delivers asynchronously, so each waits up to
+        // a deadline (the helper returns as soon as the event arrives) rather than a fixed 100 ms.
+        let matches: @Sendable (DeviceEvent) -> Bool = { event in
+            if case .stateChanged(Self.simulatedLampID, .brightness, .number(12), _, _) = event {
+                return true
+            }
+            return false
+        }
+        async let waitA = firstEvent(in: streamA, timeout: .seconds(5), where: matches)
+        async let waitB = firstEvent(in: streamB, timeout: .seconds(5), where: matches)
         try await hub.write(Self.simulatedLampID, .brightness, 12)
-
-        let eventA = await firstEvent(in: streamA) { event in
-            if case .stateChanged(Self.simulatedLampID, .brightness, .number(12), _, _) = event {
-                return true
-            }
-            return false
-        }
-        let eventB = await firstEvent(in: streamB) { event in
-            if case .stateChanged(Self.simulatedLampID, .brightness, .number(12), _, _) = event {
-                return true
-            }
-            return false
-        }
+        let (eventA, eventB) = await (waitA, waitB)
         #expect(eventA != nil)
         #expect(eventB != nil)
     }
