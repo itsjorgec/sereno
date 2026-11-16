@@ -224,6 +224,26 @@ struct DeviceActionExecutorTests {
         await Self.expectError("backend_unavailable", executor, Fix.config(Fix.quietID, "on_off", false))
     }
 
+    @Test("a backend's invalid-value refusal reaches the step's error without the value")
+    func refusedWriteCarriesNoValue() async {
+        let leak = "leaky-token-7731"
+        let failure = DeviceError.invalidValue(.onOff, .string(leak))
+        let executor = await DeviceActionExecutor(
+            hub: Fix.scriptedHub(.failing(failure)),
+            clock: ManualClock(now: Fix.t0)
+        )
+        do {
+            _ = try await executor.execute(Fix.input(Fix.config(Fix.quietID, "on_off", true)))
+            Issue.record("Expected invalid_value")
+        } catch let error as ActionError {
+            #expect(error.code == "invalid_value")
+            #expect(error.message == "The value is not valid for on_off.")
+            #expect(!error.message.contains(leak))
+        } catch {
+            Issue.record("Unexpected \(error)")
+        }
+    }
+
     // MARK: - device_ids[]
 
     @Test("device_ids[] writes in order and emits results")
