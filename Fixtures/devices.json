@@ -63,11 +63,18 @@
       "type": "outlet",
       "capabilities": [
         "on_off",
-        "power_state"
+        "power_state",
+        "custom(E863F10D-079E-48FF-8F27-9C2605A29F52)",
+        "custom(E863F10C-079E-48FF-8F27-9C2605A29F52)"
       ],
       "state": {
         "on_off": true,
-        "power_state": "on"
+        "power_state": "on",
+        "custom(E863F10D-079E-48FF-8F27-9C2605A29F52)": 42.6,
+        "custom(E863F10C-079E-48FF-8F27-9C2605A29F52)": 12.84
+      },
+      "capability_names": {
+        "custom(E863F10C-079E-48FF-8F27-9C2605A29F52)": "Total Consumption"
       },
       "reachable": true,
       "last_seen": "2026-09-18T19:42:08-05:00"

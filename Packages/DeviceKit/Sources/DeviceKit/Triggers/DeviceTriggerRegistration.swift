@@ -102,6 +102,13 @@ struct DeviceTriggerRegistration: Sendable {
         (capability == self.capability || capability == legacyAlias) && (deviceID == nil || deviceID == device)
     }
 
+    /// `watches(_:_:)`, also true when `capability` is a custom whose treated alias gives `device` the standard
+    /// capability this trigger names (`treated`, from `Device.treatedCapability(for:)`; ADR 0037 §7). The alias is
+    /// looked up when the change arrives, not at registration, so a later alias change needs no re-registration.
+    func watches(_ device: DeviceID, _ capability: Capability, treatedAs treated: Capability?) -> Bool {
+        watches(device, capability) || treated.map { watches(device, $0) } == true
+    }
+
     /// Whether a change from `previous` (`nil` when unknown) to `value` fires this trigger (ADR 0025 §3):
     /// `only_if_changed` drops a value equal to a known previous one, then the condition decides. An event-like
     /// capability (`button`) has no state to compare: every press counts, even one equal to the last, so its

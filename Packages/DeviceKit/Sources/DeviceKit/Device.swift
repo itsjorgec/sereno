@@ -29,14 +29,28 @@ public struct Device: Identifiable, Sendable, Hashable {
     public var hardware: Hardware?
     /// Writable capabilities (`Capability.isWritable`, D-109) that this device's own implementation cannot write:
     /// HomeKit marks every characteristic behind them read-only (D-113, `HomeKitMappedDevice.readOnlyCapabilities`).
-    /// The Devices view shows them "Read only" and a Device Action on them fails before writing. Empty for most
-    /// devices; coded as `read_only_capabilities` only when non-empty, so older caches and fixtures decode as empty.
+    /// It also holds every `custom(…)` capability whose characteristic HomeKit marks read-only, so a Writable alias
+    /// cannot override HomeKit's flag (ADR 0037 §3). The Devices view shows them "Read only" and a Device Action on
+    /// them fails before writing. Empty for most devices; coded as `read_only_capabilities` only when non-empty, so
+    /// older caches and fixtures decode as empty.
     public var readOnlyCapabilities: Set<Capability>
     /// What this device says about the numbers its numeric capabilities take (min, max, step), in the stored unit;
     /// the HomeKit mapping fills it from each characteristic's metadata (`HomeKitMapping.ranges`, ADR 0034 §6). The
     /// device page's sliders take it (D-115); writes still snap in the backend. Empty when nothing is known; coded as
     /// `capability_ranges` (an object keyed by slug) only when non-empty, like `read_only_capabilities`.
     public var capabilityRanges: [Capability: CapabilityRange]
+    /// HomeKit's metadata (format, range, step, units, valid values) for each `custom(…)` capability, keyed by
+    /// capability; the alias sheet starts its defaults from it (ADR 0037 §1, `CapabilityAlias.defaultKind(for:)`).
+    /// Not in `Codable`, like `hardware`: it returns with each enumeration.
+    public var characteristicMetadata: [Capability: HAPMetadata]
+    /// The owner's alias of each `custom(…)` capability this device reports, keyed by capability. Filled only by
+    /// `CapabilityAliasTable.apply(to:)` (the hub does it for every device it hands out, ADR 0037 §7); not in
+    /// `Codable`, so it never reaches the device cache, exports, backups or diagnostics.
+    public internal(set) var capabilityAliases: [Capability: CapabilityAlias]
+    /// Standard capability → the `custom(…)` capability whose treated alias gives this device that capability
+    /// (ADR 0037 §2). Every key is also in `capabilities`. Filled only by `CapabilityAliasTable.apply(to:)`; not in
+    /// `Codable`.
+    public internal(set) var aliasedCapabilities: [Capability: Capability]
 
     public init(
         id: DeviceID,
@@ -51,7 +65,8 @@ public struct Device: Identifiable, Sendable, Hashable {
         capabilityNames: [String: String] = [:],
         hardware: Hardware? = nil,
         readOnlyCapabilities: Set<Capability> = [],
-        capabilityRanges: [Capability: CapabilityRange] = [:]
+        capabilityRanges: [Capability: CapabilityRange] = [:],
+        characteristicMetadata: [Capability: HAPMetadata] = [:]
     ) {
         self.id = id
         self.backend = backend
@@ -66,28 +81,67 @@ public struct Device: Identifiable, Sendable, Hashable {
         self.hardware = hardware.flatMap { $0.isEmpty ? nil : $0 }
         self.readOnlyCapabilities = readOnlyCapabilities
         self.capabilityRanges = capabilityRanges.filter { !$0.value.isEmpty }
+        self.characteristicMetadata = characteristicMetadata
+        capabilityAliases = [:]
+        aliasedCapabilities = [:]
     }
 
     /// Whether a Flow or the Devices view may write `capability` on this device: the device has it, it is one of
-    /// the writable capabilities (D-109), and this device does not mark it read-only (D-113).
+    /// the writable capabilities (D-109), and this device does not mark it read-only (D-113). A `custom(…)`
+    /// capability is writable only through an alias with Writable on, and never when HomeKit marks it read-only; a
+    /// treated standard capability is writable when it is a writable capability and its custom is (ADR 0037 §3).
     public func canWrite(_ capability: Capability) -> Bool {
-        capability.isWritable && capabilities.contains(capability) && !readOnlyCapabilities.contains(capability)
+        if let custom = aliasedCapabilities[capability] {
+            return capability.isWritable && canWrite(custom)
+        }
+        if capability.isVendor {
+            return capabilityAliases[capability]?.writable == true && capabilities.contains(capability)
+                && !readOnlyCapabilities.contains(capability)
+        }
+        return capability.isWritable && capabilities.contains(capability) && !readOnlyCapabilities.contains(capability)
     }
 
-    /// The device's last-known value for `capability`, if it has reported one.
+    /// The device's last-known value for `capability`, if it has reported one; a treated standard capability reads
+    /// its custom's value (ADR 0037 §2: `state` keeps the slug the backend reported).
     public func value(of capability: Capability) -> JSONValue? {
-        state[capability.stringValue]
+        state[capability.stringValue] ?? aliasedCapabilities[capability].flatMap { state[$0.stringValue] }
     }
 
-    /// The device's own range for `capability`, `nil` when it reported none.
+    /// The device's own range for `capability`, `nil` when it reported none; else a Number alias's min, max and step.
     public func range(of capability: Capability) -> CapabilityRange? {
-        capabilityRanges[capability]
+        capabilityRanges[capability] ?? alias(for: capability)?.range
     }
 
-    /// The capability's name as people read it on this device: the backend's own name when it gave one,
-    /// else `Capability.displayName`.
+    /// The capability's name as people read it on this device: the owner's alias for a `custom(…)` capability
+    /// (ADR 0037 §7), else the backend's own name when it gave one, else `Capability.displayName`. A treated
+    /// standard capability keeps its standard name.
     public func displayName(of capability: Capability) -> String {
-        capability.displayName(in: capabilityNames)
+        capabilityAliases[capability]?.name ?? capability.displayName(in: capabilityNames)
+    }
+}
+
+// MARK: - Aliases (ADR 0037)
+
+public extension Device {
+    /// The alias behind `capability`: its own for a `custom(…)` capability, its custom's for a treated standard one.
+    func alias(for capability: Capability) -> CapabilityAlias? {
+        capabilityAliases[capability] ?? aliasedCapabilities[capability].flatMap { capabilityAliases[$0] }
+    }
+
+    /// The slug a backend knows `capability` by: the custom behind a treated standard capability, else itself.
+    func backendCapability(for capability: Capability) -> Capability {
+        aliasedCapabilities[capability] ?? capability
+    }
+
+    /// The standard capability a treated alias gives `custom` on this device, `nil` when it gives none.
+    func treatedCapability(for custom: Capability) -> Capability? {
+        aliasedCapabilities.first { $0.value == custom }?.key
+    }
+
+    /// Whether the owner hid `capability` (ADR 0037 §3): a custom with a Hidden alias, or the standard capability
+    /// such an alias is treated as. Display only: the capability stays in `capabilities` and in the device log.
+    func isHidden(_ capability: Capability) -> Bool {
+        alias(for: capability)?.hidden == true
     }
 }
 
@@ -153,6 +207,9 @@ extension Device: Codable {
         capabilityNames = try container.decodeIfPresent([String: String].self, forKey: .capabilityNames) ?? [:]
         readOnlyCapabilities = try container.decodeIfPresent(Set<Capability>.self, forKey: .readOnlyCapabilities) ?? []
         capabilityRanges = try Self.decodeRanges(from: container)
+        characteristicMetadata = [:]
+        capabilityAliases = [:]
+        aliasedCapabilities = [:]
         if let raw = try container.decodeIfPresent(String.self, forKey: .lastSeen) {
             guard let date = Device.parseISO8601(raw) else {
                 throw DecodingError.dataCorruptedError(

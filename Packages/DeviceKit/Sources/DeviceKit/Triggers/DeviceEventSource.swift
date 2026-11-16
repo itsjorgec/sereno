@@ -153,7 +153,8 @@ public actor DeviceEventSource {
                 continue
             }
             if !LooseValue.equal(last, current) {
-                await process(Change(key: key, value: current, at: now), eventPrevious: nil)
+                let treated = byID[key.device]?.treatedCapability(for: key.capability)
+                await process(Change(key: key, value: current, at: now), eventPrevious: nil, treated: treated)
             }
         }
     }
@@ -164,7 +165,10 @@ public actor DeviceEventSource {
         switch event {
         case let .stateChanged(device, capability, value, previous, at):
             let change = Change(key: Key(device: device, capability: capability), value: value, at: at)
-            await process(change, eventPrevious: previous)
+            // A custom's change also reaches triggers on the standard capability its treated alias gives this
+            // device (ADR 0037 §7); events keep the custom slug.
+            let treated = capability.isVendor ? await hub.device(device)?.treatedCapability(for: capability) : nil
+            await process(change, eventPrevious: previous, treated: treated)
         case let .deviceAdded(device):
             let byID = [device.id: device]
             for registration in registrations.values {
@@ -175,12 +179,13 @@ public actor DeviceEventSource {
         }
     }
 
-    /// Records `change` as last seen and offers it to every trigger on its device and capability.
-    private func process(_ change: Change, eventPrevious: JSONValue?) async {
+    /// Records `change` as last seen and offers it to every trigger on its device and capability, and on `treated`,
+    /// the standard capability a treated alias gives that custom on the device.
+    private func process(_ change: Change, eventPrevious: JSONValue?, treated: Capability? = nil) async {
         let previous = lastSeen[change.key] ?? eventPrevious
         lastSeen[change.key] = change.value
         let matching = registrations
-            .filter { $0.value.watches(change.key.device, change.key.capability) }
+            .filter { $0.value.watches(change.key.device, change.key.capability, treatedAs: treated) }
             .sorted { $0.key.uuid.uuidString < $1.key.uuid.uuidString }
         for (id, registration) in matching {
             if registration.debounceMs > 0 {
@@ -247,14 +252,20 @@ public actor DeviceEventSource {
         let device = await hub.device(change.key.device)
         let capability = change.key.capability
         let previous = previous ?? .null
+        // A custom with an alias reads with the owner's name and as the alias formats it (label, unit; ADR 0037 §1);
+        // `value` stays raw.
+        let alias = capability.isVendor ? device?.alias(for: capability) : nil
+        let text = { (value: JSONValue) in
+            alias?.text(value) ?? CapabilityValueFormatter.text(value, for: capability)
+        }
         let event: JSONValue = [
             "device": DeviceJSON.summary(change.key.device, device),
             "capability": .string(capability.stringValue),
-            "capability_name": .string(capability.displayName),
+            "capability_name": .string(alias?.name ?? capability.displayName),
             "value": change.value,
-            "value_text": .string(CapabilityValueFormatter.text(change.value, for: capability)),
+            "value_text": .string(text(change.value)),
             "previous_value": previous,
-            "previous_value_text": .string(CapabilityValueFormatter.text(previous, for: capability)),
+            "previous_value_text": .string(text(previous)),
             "changed_at": .string(DeviceJSON.iso(change.at)),
         ]
         await handler(DeviceTriggerFire(
@@ -268,14 +279,18 @@ public actor DeviceEventSource {
     /// The device and capability pairs `registration` watches among `devices`: its device, or for `any` every
     /// device that reports the capability. A named device's trigger on a type-restricted legacy `custom(<UUID>)`
     /// also watches the capability it became (`legacyAlias`, ADR 0034 §7), so that pair is seeded and reconciled too.
+    /// A treated standard capability is keyed by its custom (ADR 0037 §7), the slug its changes arrive under.
     private func keys(for registration: DeviceTriggerRegistration, in devices: [DeviceID: Device]) -> [Key] {
+        let backend = { (device: DeviceID, capability: Capability) in
+            Key(device: device, capability: devices[device]?.backendCapability(for: capability) ?? capability)
+        }
         if let device = registration.deviceID {
             return [registration.capability, registration.legacyAlias].compactMap(\.self)
-                .map { Key(device: device, capability: $0) }
+                .map { backend(device, $0) }
         }
         return devices.values
             .filter { $0.capabilities.contains(registration.capability) }
-            .map { Key(device: $0.id, capability: registration.capability) }
+            .map { backend($0.id, registration.capability) }
     }
 
     private func seed(_ registration: DeviceTriggerRegistration, from devices: [DeviceID: Device]) {

@@ -258,3 +258,94 @@ struct DeviceActionExecutorTests {
         #expect(try await hub.read(Fix.tvPlugID, .onOff) == true)
     }
 }
+
+/// `DeviceActionExecutor.check` with capability aliases (ADR 0037 §3, §7): legacy first, then the alias table; a
+/// custom write needs a Writable alias and a value its kind accepts; HomeKit's read-only flag still wins.
+@Suite("DeviceActionExecutor and capability aliases", .timeLimit(.minutes(1)))
+struct DeviceActionAliasTests {
+    typealias Alias = AliasFixture
+
+    static func executor(_ hub: DeviceHub) -> DeviceActionExecutor {
+        DeviceActionExecutor(hub: hub, clock: ManualClock(now: ExecutorFixture.t0))
+    }
+
+    static func config(_ capability: String, _ value: JSONValue) -> [String: JSONValue] {
+        ExecutorFixture.config(Alias.hubID, capability, value)
+    }
+
+    @Test("a custom without an alias, or with Writable off, is not writable and never reaches the backend")
+    func writableOff() async {
+        let (hub, backend) = await Alias.vendorHub([Alias.relayAlias(writable: false)])
+        await DeviceActionExecutorTests.expectError(
+            "capability_not_writable", Self.executor(hub), Self.config("custom(\(Alias.relay))", true)
+        )
+        await DeviceActionExecutorTests.expectError(
+            "capability_not_writable", Self.executor(hub), Self.config("on_off", true)
+        )
+        await DeviceActionExecutorTests.expectError(
+            "capability_not_writable", Self.executor(hub), Self.config("custom(\(Alias.mode))", 1)
+        )
+        #expect(await backend.writes.isEmpty)
+    }
+
+    @Test("a custom write is checked against the alias's list or range")
+    func validatedAgainstAlias() async {
+        let range = Alias.number(Alias.warmth, "Warmth", unit: "°C", min: 5, max: 30, writable: true)
+        let (hub, backend) = await Alias.vendorHub([Alias.modeAlias(writable: true), range])
+        let executor = Self.executor(hub)
+        await DeviceActionExecutorTests.expectError(
+            "invalid_value", executor, Self.config("custom(\(Alias.mode))", 5)
+        )
+        await DeviceActionExecutorTests.expectError(
+            "invalid_value", executor, Self.config("custom(\(Alias.warmth))", 31)
+        )
+        #expect(await backend.writes.isEmpty)
+    }
+
+    @Test("a Writable custom is written and verified by the custom's own notification")
+    func writesCustom() async throws {
+        let (hub, backend) = await Alias.vendorHub([Alias.modeAlias(writable: true)])
+        let output = try await Self.executor(hub).execute(ExecutorFixture.input(Self.config(
+            "custom(\(Alias.mode))", 2
+        ))).output
+        #expect(output["capability"] == .string("custom(\(Alias.mode))"))
+        #expect(output["verified"] == true)
+        #expect(output["confirmed_by"] == "notification")
+        #expect(await backend.writes == [.custom(Alias.mode)])
+    }
+
+    @Test("a treated standard slug is written as its custom and confirmed by the custom's notification")
+    func writesTreated() async throws {
+        let (hub, backend) = await Alias.vendorHub([Alias.relayAlias(writable: true)])
+        let output = try await Self.executor(hub).execute(ExecutorFixture.input(Self.config("on_off", true))).output
+        #expect(output["capability"] == "on_off")
+        #expect(output["verified"] == true)
+        #expect(output["confirmed_by"] == "notification")
+        #expect(await backend.writes == [.custom(Alias.relay)])
+    }
+
+    @Test("HomeKit's read-only flag wins over Writable")
+    func homeKitReadOnlyWins() async {
+        var device = Alias.vendorHub
+        device.readOnlyCapabilities = [.custom(Alias.relay)]
+        let (hub, backend) = await Alias.vendorHub([Alias.relayAlias(writable: true)], device: device)
+        await DeviceActionExecutorTests.expectError(
+            "capability_not_writable", Self.executor(hub), Self.config("custom(\(Alias.relay))", true)
+        )
+        await DeviceActionExecutorTests.expectError(
+            "capability_not_writable", Self.executor(hub), Self.config("on_off", true)
+        )
+        #expect(await backend.writes.isEmpty)
+    }
+
+    @Test("get mode reads a treated slug through its custom")
+    func getTreated() async throws {
+        let (hub, backend) = await Alias.vendorHub([Alias.warmthAlias])
+        var config = Self.config("temperature", .null)
+        config["mode"] = "get"
+        config["value"] = nil
+        let output = try await Self.executor(hub).execute(ExecutorFixture.input(config)).output
+        #expect(output["value"] == 21.5)
+        #expect(await backend.reads == [.custom(Alias.warmth)])
+    }
+}

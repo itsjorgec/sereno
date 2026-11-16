@@ -31,6 +31,12 @@ against lives at `Packages/FlowFormat/Sources/FlowFormat/Schema/flow.v1.schema.j
   `custom(000000CA-…)` capability with a `capability_names` entry; it is now `humidifier_threshold`
   with the value `45`.
 
+  Custom characteristics for capability aliases ([ADR 0037](../docs/adr/0037-custom-capability-aliases.md)): the TV
+  Plug reports two Eve-style vendor characteristics, `custom(E863F10D-079E-48FF-8F27-9C2605A29F52)` (consumption,
+  `42.6`, no HomeKit name, so it reads "Characteristic E863F10D" until named) and
+  `custom(E863F10C-079E-48FF-8F27-9C2605A29F52)` (total consumption, `12.84`, HomeKit name "Total Consumption" in
+  `capability_names`). Aliases are not part of the snapshot: tests install them with `DeviceHub.setCapabilityAliases`.
+
 - **`perf-500x800.flow.json`** — the committed performance fixture required by PRD §11.11 (500
   nodes / 800 edges, measured for 120 Hz-smooth pan/zoom). Generated, not hand-written — see
   Regenerating below.
