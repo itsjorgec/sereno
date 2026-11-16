@@ -1,6 +1,6 @@
 ---
 name: sereno-flows
-description: Write, fix or explain a Sereno Flow as a `sereno.flow` JSON document, or a Sereno dashboard as a `sereno.dashboard` document, that the user pastes into the Sereno Mac app (⌘V on the Flows list or an open Flow's canvas; ⌘V on the Dashboards list). Use whenever the user asks to write, create, generate or build a Sereno Flow or dashboard, wants an automation for HomeKit devices in Sereno, wants charts or panels over their Sereno data, run history or device log, asks to "write a query", for "SQL for the Data tab", "how many times did X" or to query their device log or run history, mentions `sereno.flow`, `.flow.json`, `sereno.dashboard` or `.dashboard.json`, or asks to fix, check or debug their Flow or dashboard JSON. Covers the eleven action types, the `{{ }}` template language, device and credential references, the safety rules, dashboard panels and their read-only SQL, read-only SQL queries for the Data tab, and the `sereno-validate` command.
+description: Write, fix or explain a Sereno Flow as a `sereno.flow` JSON document, or a Sereno dashboard as a `sereno.dashboard` document, that the user pastes into the Sereno Mac app (⌘V on the Flows list or an open Flow's canvas; ⌘V on the Dashboards list). Use whenever the user asks to write, create, generate or build a Sereno Flow or dashboard, wants an automation for HomeKit devices in Sereno, wants charts or panels over their Sereno data, run history or device log, asks to "write a query", for "SQL for the Data tab", "how many times did X" or to query their device log or run history, mentions `sereno.flow`, `.flow.json`, `sereno.dashboard` or `.dashboard.json`, or asks to fix, check or debug their Flow or dashboard JSON. Also covers capability aliases, custom capabilities and naming a vendor characteristic (`custom(<UUID>)` slugs, `sereno.capability_aliases` files). Covers the eleven action types, the `{{ }}` template language, device and credential references, the safety rules, dashboard panels and their read-only SQL, read-only SQL queries for the Data tab, and the `sereno-validate` command.
 ---
 
 # Writing Sereno Flows
@@ -12,7 +12,7 @@ user's own Claude, outside the app (ADR 0036).
 
 Read `references/actions.md` before writing any action config, `references/templates.md` before writing any
 `{{ … }}`, and copy the shape of a file in `references/examples/` rather than inventing one. For a dashboard, read
-§9 and `references/dashboards.md` instead. For a one-off question about the user's data ("how many times…"), read
+§9 and `references/dashboards.md` instead. For naming vendor characteristics or reading an alias file, read `references/capability-aliases.md`. For a one-off question about the user's data ("how many times…"), read
 §10 and `references/queries.md`.
 
 ## 1. What a Flow is
@@ -100,6 +100,12 @@ it can only hold constants.
   not guess a device exists.
 - `"any"` as `device_id` means every device that reports the capability (Device Event; Device Action `get`).
   Use it for whole-home sensor Flows; it needs no `device_refs` entry.
+- **Custom capabilities.** A characteristic outside the 49 standard capabilities has the slug `custom(<UUID>)`. A
+  Flow may name one only when the user pasted a device listing, an alias file or a log row that shows that exact
+  UUID; never invent or guess a UUID. Aliases (the user's names for these, `references/capability-aliases.md`) change
+  no slug, so a plain alias is addressed by its `custom(<UUID>)` slug. An alias the user **treated as** a standard
+  capability (say, a vendor probe treated as `temperature`) is used by its standard slug, which the device then
+  answers to. Writes to a custom need the alias's Writable switch on in the app; mention it when a Flow writes one.
 - A credential is referenced by **name only**: `{{ credentials.<name> }}` in a header, query or body, the Webhook
   `secret` field, plus the name in `credential_refs`. Never write a token, key or password into a Flow, not even
   as an example; never invent a credential. If one is needed, tell the user to create it in Credentials first and
