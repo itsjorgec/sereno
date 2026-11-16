@@ -188,14 +188,57 @@ struct DevicePageTests {
     @Test func otherCharacteristicsReadHomeKitsNameOrCharacteristicAndTheirID() {
         let hub = DeviceFixtures.hub
         #expect(DevicePageLayout.name(of: .custom("66"), on: hub) == "Security System Current State")
-        #expect(DevicePageLayout.shortID(of: .custom("66"), on: hub) == "66")
+        #expect(DevicePageLayout.unnamedLine(of: .custom("66"), on: hub) == .homeKitName)
         #expect(DevicePageLayout.name(of: .custom("9715BF53"), on: hub) == "Characteristic 9715BF53")
-        #expect(DevicePageLayout.shortID(of: .custom("9715BF53"), on: hub) == nil)
+        #expect(DevicePageLayout.unnamedLine(of: .custom("9715BF53"), on: hub) == .identifier("9715BF53"))
+        #expect(DevicePageLayout.unnamedLine(of: .brightness, on: DeviceFixtures.lamp) == nil)
         #expect(DevicePageLayout.typeAndRoom(of: hub) == "Unknown type in Living Room")
         #expect(DevicePageLayout.typeAndRoom(of: DeviceFixtures.lock) == "Lock")
         let details = DevicePageLayout.accessoryDetails(of: hub)
         #expect(details.contains("Characteristic: 66 (Security System Current State)"))
         #expect(!details.contains("lumi.gateway"), "names and types only, never values")
+    }
+
+    @Test("D-132: named and unnamed customs sit in Other, a treated one moves to Readings, a hidden one is gone")
+    func aliasesOnThePage() {
+        let consumption = Capability.custom(DeviceFixtures.consumptionID)
+        let total = Capability.custom(DeviceFixtures.totalID)
+        let plug = DeviceFixtures.aliased(DeviceFixtures.tvPlug, [DeviceFixtures.consumption])
+        let sections = DevicePageLayout.sections(of: plug)
+        #expect(sections.map(\.kind) == [.controls, .readings, .other])
+        #expect(sections[2].capabilities == [consumption, total], "named and unnamed side by side")
+
+        let hidden = DeviceFixtures.aliased(
+            DeviceFixtures.tvPlug, [DeviceFixtures.consumption, DeviceFixtures.hiddenTotal]
+        )
+        #expect(DevicePageLayout.sections(of: hidden).last?.capabilities == [consumption])
+
+        let sensor = DeviceFixtures.aliased(DeviceFixtures.ambientSensor, [DeviceFixtures.ambient])
+        let treated = DevicePageLayout.sections(of: sensor)
+        #expect(treated.map(\.kind) == [.readings], "the custom leaves Other")
+        #expect(treated[0].capabilities == [.temperature, .battery])
+    }
+
+    @Test("D-132: the row menu offers Edit custom capability… where an alias stands behind the row")
+    func editCustomInTheMenu() {
+        let consumption = Capability.custom(DeviceFixtures.consumptionID)
+        let plug = DeviceFixtures.aliased(DeviceFixtures.tvPlug, [DeviceFixtures.consumption])
+        let log = DeviceLogMenuState()
+        #expect(DeviceCapabilityMenuItem.shown(in: log, for: consumption, on: plug)
+            == [.createFlow, .editCustom, .copyID])
+        #expect(
+            DeviceCapabilityMenuItem.shown(in: log, for: .custom(DeviceFixtures.totalID), on: plug)
+                == [.createFlow, .copyID],
+            "unnamed: Name this… instead"
+        )
+        #expect(DeviceCapabilityMenuItem.shown(in: log, for: .onOff, on: plug) == [.createFlow, .copyID])
+        let sensor = DeviceFixtures.aliased(DeviceFixtures.ambientSensor, [DeviceFixtures.ambient])
+        #expect(DeviceCapabilityMenuItem.shown(in: log, for: .temperature, on: sensor).contains(.editCustom))
+        #expect(DeviceCapabilityMenuItem.editCustom.title(for: consumption, on: plug) == "Edit custom capability…")
+        #expect(DeviceCapabilityMenuItem.copyID.title(for: consumption, on: plug) == "Copy characteristic ID")
+        #expect(DeviceCapabilityMenuItem.copyText(for: consumption) == DeviceFixtures.consumptionID)
+        #expect(DeviceCapabilityMenuItem.shown(in: log).contains(.editCustom) == false)
+        #expect(SettingsPane(deepLink: DevicePageLayout.customCapabilitiesLink) == .customCapabilities)
     }
 
     // MARK: Used in Flows
@@ -268,7 +311,8 @@ struct DevicePageTests {
         #expect(DeviceCapabilityMenuItem.shown(in: on) == [.createFlow, .viewHistory, .leaveOutOfLog, .copyID])
         #expect(DeviceCapabilityMenuItem.shown(in: DeviceLogMenuState(hasHistory: true))
             == [.createFlow, .viewHistory, .copyID])
-        #expect(DeviceCapabilityMenuItem.allCases == [.createFlow, .viewHistory, .leaveOutOfLog, .copyID])
+        #expect(DeviceCapabilityMenuItem.allCases
+            == [.createFlow, .viewHistory, .leaveOutOfLog, .editCustom, .copyID])
         let lamp = DeviceFixtures.lamp
         #expect(DeviceCapabilityMenuItem.createFlow.title(for: .brightness, on: lamp)
             == "Create Flow when Brightness changes…")

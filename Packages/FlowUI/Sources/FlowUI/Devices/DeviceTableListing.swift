@@ -133,18 +133,16 @@ public enum DeviceTableListing {
     /// The list cells: their value checklist ticks by capability name (D-106).
     static let listColumns: Set<String> = ["controls", "readings"]
 
-    /// The capabilities a list cell holds and the name it ticks each by: Controls' readings; Readings' readings, then
-    /// the characteristics HomeKit gives no name for (counted in the cell, "+2 other").
+    /// The capabilities a list cell holds and the name it ticks each by: the cell's readings (a custom only when the
+    /// owner named it, D-132).
     static func listItems(of device: Device, column: String) -> [(Capability, String)] {
         switch column {
         case "controls":
-            return DeviceReadings.controls(of: device).readings.map { ($0.capability, $0.name) }
+            DeviceReadings.controls(of: device).readings.map { ($0.capability, $0.name) }
         case "readings":
-            let named = DeviceReadings.readings(of: device).readings.map { ($0.capability, $0.name) }
-            let unnamed = device.capabilities.filter { $0.isVendor && !DeviceReadings.isNamed($0, on: device) }
-            return named + unnamed.map { ($0, DeviceLabels.name(of: $0, on: device)) }
+            DeviceReadings.readings(of: device).readings.map { ($0.capability, $0.name) }
         default:
-            return []
+            []
         }
     }
 
@@ -198,10 +196,9 @@ public enum DeviceTableListing {
         }
     }
 
-    /// The Readings cell's text: each reading ("Humidity 48%"), then the unnamed characteristics' lines.
+    /// The Readings cell's text: each reading ("Humidity 48%", "Consumption 42.6 W").
     private static func readingTexts(of device: Device) -> [String] {
-        let cell = DeviceReadings.readings(of: device)
-        return cell.readings.map(\.label) + cell.unnamedOthers
+        DeviceReadings.readings(of: device).readings.map(\.label)
     }
 
     /// Whether `device` belongs in the closing "Other accessories" group (D-84): type unknown and nothing with a

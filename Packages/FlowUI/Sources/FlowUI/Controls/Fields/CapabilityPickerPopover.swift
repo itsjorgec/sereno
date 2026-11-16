@@ -6,7 +6,9 @@
 // long. The footer gives the highlighted row's identifier and kind of value, and when the chosen capability last
 // changed. Keyboard per `CapabilityListKeys`; one ⎋ closes. Read-only: nothing here writes to a device. The highlight
 // is a `PickerHighlight` (as in the device picker): a hover redraws the two rows it touches and the footer, never the
-// list, and only the keyboard scrolls the list.
+// list, and only the keyboard scrolls the list. Aliases (D-132): a named custom reads "name · unit · Custom", an
+// unnamed one its name in `textSecondary` with "not named", and the last row, "Name custom capabilities…", opens
+// Settings › Custom capabilities through `\.openCustomCapabilities`.
 //
 // `CapabilityNowLineView` is the "Now" line under the closed field (D-90). Both get the inspector's devices and live
 // feeds through the `CapabilityFieldContext` the inspector row passes to `CapabilityPickerControl`.
@@ -33,6 +35,7 @@ struct CapabilityPickerPopover: View {
     @State private var highlight = PickerHighlight()
     @State private var searchFocused = true
     @FocusState private var listFocused: Bool
+    @Environment(\.openCustomCapabilities) private var openCustomCapabilities
 
     private typealias Size = DesignTokens.Metrics.CapabilityPicker
 
@@ -69,7 +72,14 @@ struct CapabilityPickerPopover: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 list(listing)
-                    .frame(height: Self.listHeight(listing))
+                    .frame(height: Self.listHeight(listing, nameCustomRow: nameCustomAction(listing) != nil))
+            }
+            if let open = nameCustomAction(listing) {
+                DesignTokens.Colors.border.frame(height: DesignTokens.Metrics.hairline)
+                NameCustomCapabilitiesRow {
+                    dismiss()
+                    open()
+                }
             }
             DesignTokens.Colors.border.frame(height: DesignTokens.Metrics.hairline)
             footer
@@ -128,16 +138,22 @@ struct CapabilityPickerPopover: View {
 
     // MARK: - Layout
 
+    /// The last row's action (D-132): only when the list offers it and the host can open Settings.
+    private func nameCustomAction(_ listing: CapabilityListing) -> (@MainActor () -> Void)? {
+        listing.showsNameCustom ? openCustomCapabilities : nil
+    }
+
     /// The list's height from its content (a hosted popover's `ScrollView` needs an explicit one), capped so the
-    /// popover is at most `CapabilityPicker.height`.
-    static func listHeight(_ listing: CapabilityListing) -> CGFloat {
+    /// popover is at most `CapabilityPicker.height` (with "Name custom capabilities…" below it when shown).
+    static func listHeight(_ listing: CapabilityListing, nameCustomRow: Bool = false) -> CGFloat {
         let row = DesignTokens.Metrics.rowHeight
         var height: CGFloat = listing.note == nil ? 0 : row
         for section in listing.sections {
             height += (section.kind == .gone ? 0 : row) + CGFloat(section.rows.count) * row
         }
         let search = listing.showsSearch ? DesignTokens.Metrics.DevicePicker.searchHeight : 0
-        let cap = Size.height - search - DesignTokens.Metrics.DevicePicker.footerHeight
+        let trailing = nameCustomRow ? row + DesignTokens.Metrics.hairline : 0
+        let cap = Size.height - search - trailing - DesignTokens.Metrics.DevicePicker.footerHeight
             - 2 * DesignTokens.Metrics.hairline
         return min(cap, height + DesignTokens.Spacing.sp1)
     }
@@ -327,13 +343,37 @@ struct CapabilityRowView: View {
                 .frame(width: DesignTokens.Metrics.DevicePicker.glyphColumn)
             Text(row.name)
                 .font(DesignTokens.Typography.body)
-                .foregroundStyle(isDim ? DesignTokens.Colors.textSecondary : DesignTokens.Colors.textPrimary)
+                .foregroundStyle(isDim || row.isUnnamed ? DesignTokens.Colors.textSecondary : DesignTokens.Colors
+                    .textPrimary)
                 .strikethrough(row.value == .gone)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .layoutPriority(1)
+            marks
             Spacer(minLength: DesignTokens.Spacing.sp1)
             value
+        }
+    }
+
+    /// "· W" and the "Custom" pill of a named alias, "not named" beside an unnamed custom (D-132).
+    @ViewBuilder
+    private var marks: some View {
+        if let unit = row.unit {
+            Text(unit)
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        if row.isCustom {
+            BadgePill(DeviceLabels.customPill)
+                .accessibilityHidden(true)
+        } else if row.isUnnamed {
+            Text(CapabilityListText.notNamed)
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .lineLimit(1)
+                .fixedSize()
         }
     }
 
@@ -368,6 +408,37 @@ struct CapabilityRowView: View {
         .lineLimit(1)
         .fixedSize()
     }
+}
+
+/// The list's last row, "Name custom capabilities…" in `accent` (D-132): closes the list and opens Settings › Custom
+/// capabilities. Not a keyboard target: ↑ ↓ walk the capabilities only.
+private struct NameCustomCapabilitiesRow: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                PickerCheckmark(isSelected: false)
+                Text(CapabilityListText.nameCustom)
+                    .font(DesignTokens.Typography.body)
+                    .foregroundStyle(DesignTokens.Colors.accent)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, DesignTokens.Spacing.sp3)
+            .frame(height: DesignTokens.Metrics.rowHeight)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(CapabilityListText.nameCustom)
+        .accessibilityHint("Opens Settings, Custom capabilities")
+    }
+}
+
+extension EnvironmentValues {
+    /// Opens Settings › Custom capabilities (D-132): the capability list's last row. `nil` (the default) leaves the
+    /// row out, so a host that cannot open Settings (previews, tests) shows no dead row; the app shell sets it.
+    @Entry var openCustomCapabilities: (@MainActor () -> Void)?
 }
 
 /// The "Now" line under the Capability field (D-90): it follows its key through the feed while it shows, and
@@ -432,5 +503,7 @@ struct CapabilityNowLineView: View {
             selection: "battery", deviceSelection: [AnyDeviceChoice.value], devices: devices, offered: nil,
             feed: nil, mode: .trigger, choose: { _ in }, dismiss: {}
         )
-    } }
+    }
+    .environment(\.openCustomCapabilities) {}
+    }
 }

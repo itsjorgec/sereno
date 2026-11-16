@@ -1,8 +1,10 @@
 // DeviceReadings — the pure side of the Devices table's Controls and Readings cells (D-80, D-81, D-83). Every
 // capability is a reading: its name and its value as `CapabilityValueFormatter` writes it. Controls holds the
 // writable capabilities of D-109, Readings the rest in `Capability.standard` order with Battery last and Low battery
-// beside it (ADR 0034 §3), then the other characteristics HomeKit names ("Name value"); unnamed ones are only counted
-// ("+2 other"). A writable capability this device's HomeKit implementation marks read-only stays in Controls and
+// beside it (ADR 0034 §3), then the custom capabilities the owner named ("<Name> <value> <unit>", D-132). A custom
+// with no alias, a hidden alias and a custom whose treated alias already shows it under the standard capability do
+// not appear (ADR 0037 §2, §3). A writable capability this device's HomeKit implementation marks read-only stays in
+// Controls and
 // reads "Read only" (D-113). `ReadingFitPlan` is D-81's "whole readings, then +N". No SwiftUI, so it is tested
 // directly.
 
@@ -28,7 +30,7 @@ struct DeviceReading: Identifiable, Hashable, Sendable {
         capability.stringValue
     }
 
-    /// A characteristic with no standard capability, shown because HomeKit names it (D-83).
+    /// A custom capability the owner named (D-132).
     var isOther: Bool {
         capability.isVendor
     }
@@ -41,7 +43,7 @@ struct DeviceReading: Identifiable, Hashable, Sendable {
     /// The reading's tooltip (mockup 05 "Pointer over a reading"): its name, its value, what a Flow can do with it.
     var tooltip: String {
         if isOther {
-            return "\(name) · \(text) · Not a standard capability, shown as HomeKit sends it"
+            return "\(name) · \(text) · Custom capability, named in Sereno"
         }
         return "\(name) · \(text) · " + (canWrite ? "A Flow can set it" : "Read only")
     }
@@ -50,9 +52,9 @@ struct DeviceReading: Identifiable, Hashable, Sendable {
 /// The content of one Controls or Readings cell.
 struct DeviceReadingCell: Hashable, Sendable {
     var readings: [DeviceReading]
-    /// Other characteristics HomeKit gives no name for: counted, never shown one by one (D-83). Each line is
-    /// "Characteristic 1B1515F2 0" for the "+N" tooltip (D-89).
-    var unnamedOthers: [String]
+    /// Lines counted after the readings in the "+N" tooltip. Empty since D-132 (an unnamed custom is left out of the
+    /// cells); the device picker's row still passes its own.
+    var unnamedOthers: [String] = []
 
     var isEmpty: Bool {
         readings.isEmpty && unnamedOthers.isEmpty
@@ -69,26 +71,27 @@ enum DeviceReadings {
     /// Capability filter names leads (D-104, `lead(for:in:)`).
     static func controls(of device: Device, lead: Capability? = nil) -> DeviceReadingCell {
         let readings = standard(of: device).filter(\.isWritable).map { reading($0, on: device) }
-        return DeviceReadingCell(readings: leading(readings, lead), unnamedOthers: [])
+        return DeviceReadingCell(readings: leading(readings, lead))
     }
 
     /// The Readings cell: the device's other standard capabilities in `Capability.standard` order with Battery
-    /// last and Low battery beside it (ADR 0034 §3), then the characteristics HomeKit names, then the unnamed ones
-    /// as a count. The capability a Capability filter names leads (D-104).
+    /// last and Low battery beside it (ADR 0034 §3), then the custom capabilities the owner named in Sereno (D-132).
+    /// The capability a Capability filter names leads (D-104).
     static func readings(of device: Device, lead: Capability? = nil) -> DeviceReadingCell {
         let standard = standard(of: device).filter { !$0.isWritable }
         let ordered = standard.filter { !batteryLast.contains($0) } + batteryLast.filter(standard.contains)
-        var readings = ordered.map { reading($0, on: device) }
-        var unnamed: [String] = []
-        for capability in device.capabilities where capability.isVendor {
-            let reading = reading(capability, on: device)
-            if isNamed(capability, on: device) {
-                readings.append(reading)
-            } else {
-                unnamed.append(reading.label)
-            }
+        let named = namedCustoms(of: device)
+        let readings = (ordered + named).map { reading($0, on: device) }
+        return DeviceReadingCell(readings: leading(readings, lead))
+    }
+
+    /// The custom capabilities of `device` with an alias, not hidden and not shown through a treated alias, in the
+    /// device's order (D-132).
+    static func namedCustoms(of device: Device) -> [Capability] {
+        device.capabilities.filter { capability in
+            capability.isVendor && device.capabilityAliases[capability] != nil
+                && DeviceLabels.isShown(capability, on: device)
         }
-        return DeviceReadingCell(readings: leading(readings, lead), unnamedOthers: unnamed)
     }
 
     /// Whether `device` reports nothing with a standard capability.
@@ -101,7 +104,8 @@ enum DeviceReadings {
         return DeviceReading(
             capability: capability,
             name: DeviceLabels.name(of: capability, on: device),
-            text: value.map { DeviceValueFormatter.format($0, for: capability) } ?? DeviceValueFormatter.placeholder,
+            text: value.map { DeviceValueFormatter.format($0, for: capability, on: device) }
+                ?? DeviceValueFormatter.placeholder,
             value: value,
             canWrite: device.canWrite(capability)
         )
@@ -116,9 +120,11 @@ enum DeviceReadings {
         return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// The device's standard capabilities in `Capability.standard` order, a treated alias's included, a hidden one's
+    /// left out (ADR 0037 §2, §3).
     private static func standard(of device: Device) -> [Capability] {
         let present = Set(device.capabilities)
-        return Capability.standard.filter(present.contains)
+        return Capability.standard.filter { present.contains($0) && !device.isHidden($0) }
     }
 
     private static func leading(_ readings: [DeviceReading], _ lead: Capability?) -> [DeviceReading] {

@@ -5,7 +5,10 @@
 // lists every capability some device reports with how many report it. A stored capability the device does not have
 // stays at the top, struck through. A Control the chosen device's HomeKit implementation marks read-only stays under
 // Controls and reads "Read only" (D-113); a Device Action cannot choose it. The footer names the highlighted row's
-// identifier and kind of value. UIKit-free and SwiftUI-free so `swift test` covers it.
+// identifier and kind of value. Aliases (ADR 0037, D-132): a named custom reads its name with its unit and the
+// "Custom" pill under Other, a treated one sits in its standard group with the pill, an unnamed custom says "not
+// named", a hidden one is not listed, and the list ends with "Name custom capabilities…". UIKit-free and SwiftUI-free
+// so `swift test` covers it.
 
 import DeviceKit
 import FlowEngine
@@ -72,6 +75,14 @@ public struct CapabilityListRow: Identifiable, Sendable, Hashable {
     public var reason: String?
     /// A Control the chosen device(s) mark read-only (D-113): its value reads "… · Read only".
     public var isReadOnly = false
+    /// An alias stands behind the row (a named custom, or a standard capability a treated alias gives): the
+    /// "Custom" pill (D-132).
+    public var isCustom = false
+    /// A named custom's unit, shown after its name ("Consumption · W · Custom", D-132).
+    public var unit: String?
+    /// A custom with no alias: its name (HomeKit's, or the D-89 fallback) reads in `textSecondary` with "not named"
+    /// (D-132).
+    public var isUnnamed = false
 
     public var id: String {
         capability.stringValue
@@ -93,6 +104,11 @@ public struct CapabilityListRow: Identifiable, Sendable, Hashable {
     /// What VoiceOver reads: "Brightness, 75%." then the reason.
     public var spoken: String {
         var parts = [name]
+        if isCustom {
+            parts.append(DeviceLabels.customPill)
+        } else if isUnnamed {
+            parts.append(CapabilityListText.notNamed)
+        }
         if !valueText.isEmpty {
             parts.append(valueText)
         }
@@ -137,6 +153,10 @@ public enum CapabilityListText {
     public static let searchPlaceholder = "Search capabilities"
     public static let placeholder = "Choose a capability…"
     public static let noCapabilities = "No capabilities"
+    /// Beside a custom capability the owner has not named (D-132).
+    public static let notNamed = "not named"
+    /// The list's last row, which opens Settings › Custom capabilities (D-132).
+    public static let nameCustom = "Name custom capabilities\u{2026}"
 
     static func controlsHelp(_ mode: DevicePickerMode, shared: Int?) -> String {
         if let shared {
@@ -175,6 +195,9 @@ public struct CapabilityListing: Sendable, Hashable {
     public var empty: String?
     /// Whether the search field shows: the list is long (mockup "This list is long enough to need a search").
     public var showsSearch: Bool
+    /// Whether the list ends with "Name custom capabilities…", which opens Settings › Custom capabilities (D-132):
+    /// every list the inspector opens, not a given list without devices (`.offered`).
+    public var showsNameCustom = false
 
     /// Rows in order, those the keyboard can reach first-class: every row of every section.
     public var rows: [CapabilityListRow] {
@@ -229,10 +252,16 @@ public struct CapabilityListing: Sendable, Hashable {
         } else {
             nil
         }
+        let isOffered = if case .offered = scope {
+            true
+        } else {
+            false
+        }
         return CapabilityListing(
             sections: sections, note: note,
             empty: !needle.isEmpty && sections.isEmpty ? CapabilityListText.noMatch(needle) : nil,
-            showsSearch: total >= searchThreshold || !needle.isEmpty
+            showsSearch: total >= searchThreshold || !needle.isEmpty,
+            showsNameCustom: !isOffered
         )
     }
 
@@ -262,52 +291,99 @@ public struct CapabilityListing: Sendable, Hashable {
             let present = Set(device.capabilities)
             let standard = Capability.standard.filter(present.contains)
             let others = unique(device.capabilities.filter(\.isVendor))
+            let listed = (standard + others).filter { DeviceLabels.isShown($0, on: device) }
             return grouped(
-                standard + others, mode: mode, shared: nil, readOnly: device.readOnlyCapabilities.contains
+                listed,
+                mode: mode,
+                shared: nil,
+                readOnly: device.readOnlyCapabilities.contains
             ) { capability in
                 let reading = DeviceReadings.reading(capability, on: device)
-                return Described(reading.name, .reading(text: reading.text, raw: reading.value), !device.reachable)
+                return Described(
+                    reading.name, .reading(text: reading.text, raw: reading.value), !device.reachable,
+                    marks: marks(capability, [device])
+                )
             }
         case let .several(devices):
-            let shared = CapabilityFilter.options(chosen: devices)
+            let shared = CapabilityFilter.options(chosen: devices).filter { isListed($0, on: devices) }
             let readOnly = Set(devices.flatMap(\.readOnlyCapabilities))
             var sections = grouped(order(shared), mode: mode, shared: devices.count, readOnly: readOnly.contains) {
-                Described(name($0, devices), .summary(spread($0, on: devices)), true)
+                Described(
+                    name($0, devices), .summary(spread($0, on: devices)), true, marks: marks($0, devices)
+                )
             }
-            let some = order(unique(devices.flatMap(\.capabilities)).filter { !shared.contains($0) })
+            let some = order(unique(devices.flatMap(\.capabilities)).filter {
+                !shared.contains($0) && isListed($0, on: devices)
+            })
             if !some.isEmpty {
                 sections.append(CapabilityListSection(
                     kind: .notShared, title: CapabilityListText.notShared, help: CapabilityListText.notSharedHelp,
                     rows: some.map { capability in
                         let count = devices.filter { $0.capabilities.contains(capability) }.count
-                        return CapabilityListRow(
+                        var row = CapabilityListRow(
                             capability: capability, name: name(capability, devices),
                             value: .summary("\(count) of \(devices.count)"), isChoosable: false, isQuiet: true,
                             reason: CapabilityListText.notSharedHelp
                         )
+                        marks(capability, devices).apply(to: &row)
+                        return row
                     }
                 ))
             }
             return sections
         case let .any(devices):
-            let union = order(AnyDeviceChoice.capabilities(across: devices))
+            let union = order(AnyDeviceChoice.capabilities(across: devices)).filter { isListed($0, on: devices) }
             return grouped(union, mode: mode, shared: nil) { capability in
                 let count = devices.filter { $0.capabilities.contains(capability) }.count
-                return Described(name(capability, devices), .summary(DeviceListing.countText(count)), true)
+                return Described(
+                    name(capability, devices), .summary(DeviceListing.countText(count)), true,
+                    marks: marks(capability, devices)
+                )
             }
         }
     }
 
-    /// A row's name, value and whether its value reads quieter.
+    /// What a row says about the alias behind it (D-132).
+    struct Marks: Hashable {
+        var isCustom = false
+        var unit: String?
+        var isUnnamed = false
+
+        func apply(to row: inout CapabilityListRow) {
+            row.isCustom = isCustom
+            row.unit = unit
+            row.isUnnamed = isUnnamed
+        }
+    }
+
+    /// The pill, unit and "not named" of `capability` on `devices` (D-132): an alias on any of them gives the pill
+    /// (and a custom's unit); a custom without one reads "not named". Aliases are per characteristic, so every device
+    /// with the custom agrees.
+    static func marks(_ capability: Capability, _ devices: [Device]) -> Marks {
+        if let alias = devices.lazy.compactMap({ $0.alias(for: capability) }).first {
+            return Marks(isCustom: true, unit: capability.isVendor ? alias.unit : nil)
+        }
+        return Marks(isUnnamed: capability.isVendor)
+    }
+
+    /// Whether `capability` is listed for `devices` (D-132): shown on at least one device that has it, so a hidden
+    /// alias, and a custom every such device already shows through a treated alias, are left out.
+    static func isListed(_ capability: Capability, on devices: [Device]) -> Bool {
+        devices.contains { $0.capabilities.contains(capability) && DeviceLabels.isShown(capability, on: $0) }
+    }
+
+    /// A row's name, value, whether its value reads quieter, and its alias marks.
     private struct Described {
         var name: String
         var value: CapabilityListRow.Value
         var quiet: Bool
+        var marks: Marks
 
-        init(_ name: String, _ value: CapabilityListRow.Value, _ quiet: Bool) {
+        init(_ name: String, _ value: CapabilityListRow.Value, _ quiet: Bool, marks: Marks = Marks()) {
             self.name = name
             self.value = value
             self.quiet = quiet
+            self.marks = marks
         }
     }
 
@@ -322,10 +398,12 @@ public struct CapabilityListing: Sendable, Hashable {
     ) -> [CapabilityListSection] {
         func row(_ capability: Capability, choosable: Bool, reason: String?) -> CapabilityListRow {
             let described = describe(capability)
-            return CapabilityListRow(
+            var row = CapabilityListRow(
                 capability: capability, name: described.name, value: described.value, isChoosable: choosable,
                 isQuiet: described.quiet, reason: choosable ? nil : reason
             )
+            described.marks.apply(to: &row)
+            return row
         }
         let groups = Groups(capabilities)
         let (controls, readings, others) = (groups.controls, groups.readings, groups.others)
@@ -392,9 +470,11 @@ public struct CapabilityListing: Sendable, Hashable {
         return capabilities.filter { seen.insert($0).inserted }
     }
 
-    /// The capability's name, HomeKit's own on the first device that names it.
+    /// The capability's name: the owner's alias on the first device that has one (D-132), else HomeKit's own on the
+    /// first device that names it.
     private static func name(_ capability: Capability, _ devices: [Device]) -> String {
-        let named = devices.first { DeviceReadings.isNamed(capability, on: $0) }
+        let named = devices.first { $0.capabilityAliases[capability] != nil }
+            ?? devices.first { DeviceReadings.isNamed(capability, on: $0) }
         return named.map { DeviceLabels.name(of: capability, on: $0) } ?? DeviceLabels.name(of: capability)
     }
 

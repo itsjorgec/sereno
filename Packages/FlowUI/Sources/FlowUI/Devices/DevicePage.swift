@@ -49,7 +49,8 @@ enum DevicePageLayout {
     static func sections(of device: Device) -> [DevicePageSection] {
         let controls = DeviceReadings.controls(of: device).readings.map(\.capability)
         let readings = DeviceReadings.readings(of: device).readings.filter { !$0.isOther }.map(\.capability)
-        let other = device.capabilities.filter(\.isVendor)
+        // A custom stays in Other unless its alias is hidden or treated as a standard capability (D-132).
+        let other = device.capabilities.filter { $0.isVendor && DeviceLabels.isShown($0, on: device) }
         return [
             DevicePageSection(kind: .controls, capabilities: controls),
             DevicePageSection(kind: .readings, capabilities: readings),
@@ -58,6 +59,9 @@ enum DevicePageLayout {
     }
 
     /// The characteristic's id inside `custom(…)`; `nil` for a standard capability.
+    /// The Settings deep link of the Custom capabilities pane (`SettingsPane.init(deepLink:)`, ADR 0037 §8).
+    static let customCapabilitiesLink = "custom-capabilities"
+
     static func characteristicID(of capability: Capability) -> String? {
         if case let .custom(id) = capability {
             return id
@@ -65,21 +69,20 @@ enum DevicePageLayout {
         return nil
     }
 
-    /// The row's name: the capability's name; an other characteristic reads HomeKit's name when it gives one,
-    /// else "Characteristic" and the first 8 characters of its id (mockup 05; the word "Other" stays the group's).
+    /// The row's name: the capability's name; a custom reads the owner's alias, else HomeKit's name when it gives
+    /// one, else "Characteristic" and the first 8 characters of its id (D-89, D-132; the word "Other" stays the
+    /// group's).
     static func name(of capability: Capability, on device: Device) -> String {
-        guard let id = characteristicID(of: capability), !DeviceReadings.isNamed(capability, on: device) else {
-            return DeviceLabels.name(of: capability, on: device)
-        }
-        return "Characteristic " + id.prefix(8).uppercased()
+        DeviceLabels.name(of: capability, on: device)
     }
 
-    /// The short id shown after a named other characteristic's name, in monospace (mockup 05).
-    static func shortID(of capability: Capability, on device: Device) -> String? {
-        guard let id = characteristicID(of: capability), DeviceReadings.isNamed(capability, on: device) else {
+    /// The line under an unnamed custom's name (D-132): "HomeKit's name · not named in Sereno" when HomeKit names it,
+    /// else the full UUID in monospace; `nil` for a named custom and every standard capability.
+    static func unnamedLine(of capability: Capability, on device: Device) -> DevicePageUnnamedLine? {
+        guard let id = characteristicID(of: capability), device.capabilityAliases[capability] == nil else {
             return nil
         }
-        return String(id.prefix(8)).uppercased()
+        return DeviceReadings.isNamed(capability, on: device) ? .homeKitName : .identifier(id)
     }
 
     /// "Light in Dining Room", "Unknown type in Living Room", "Lock" (no room).
@@ -114,6 +117,33 @@ enum DevicePageLayout {
 }
 
 /// One label-value row of Details ("Manufacturer", "Aqara"); VoiceOver reads `accessibilityLabel`.
+/// The second line of an unnamed custom capability's row on the device page (D-132).
+enum DevicePageUnnamedLine: Hashable, Sendable {
+    /// HomeKit names it: "HomeKit's name · not named in Sereno".
+    case homeKitName
+    /// HomeKit gives no name: the full characteristic UUID, in monospace.
+    case identifier(String)
+
+    static let homeKitNameText = "HomeKit\u{2019}s name \u{00B7} not named in Sereno"
+
+    var text: String {
+        switch self {
+        case .homeKitName: Self.homeKitNameText
+        case let .identifier(id): id
+        }
+    }
+
+    var isMonospaced: Bool {
+        if case .identifier = self {
+            return true
+        }
+        return false
+    }
+
+    /// The text button that opens the custom capability sheet (D-131, D-132).
+    static let nameThis = "Name this\u{2026}"
+}
+
 struct DevicePageDetailRow: Identifiable, Hashable, Sendable {
     let title: String
     let value: String
@@ -280,21 +310,25 @@ enum DeviceCapabilityMenuItem: CaseIterable, Hashable, Sendable {
     case createFlow
     case viewHistory
     case leaveOutOfLog
+    /// "Edit custom capability…" on a row an alias stands behind (D-132).
+    case editCustom
     case copyID
 
     /// Whether the item applies: "View history in Data" while the log is on or holds rows of the capability on this
-    /// device; the log item while the log is on.
+    /// device; the log item while the log is on. ``editCustom`` also needs the row's alias (``shown(in:for:on:)``).
     func isAvailable(in log: DeviceLogMenuState) -> Bool {
         switch self {
         case .createFlow, .copyID: true
         case .viewHistory: log.logEnabled || log.hasHistory
         case .leaveOutOfLog: log.logEnabled
+        case .editCustom: false
         }
     }
 
-    /// Whether a separator precedes the item (mockup 05: between the history and log items).
+    /// Whether a separator precedes the item (mockup 05: between the history and log items; D-132: before the
+    /// custom capability item).
     var startsGroup: Bool {
-        self == .leaveOutOfLog
+        self == .leaveOutOfLog || self == .editCustom
     }
 
     /// The item's title. The log item asks first (the exclusion applies to every device), so it ends in "…"; once
@@ -308,8 +342,18 @@ enum DeviceCapabilityMenuItem: CaseIterable, Hashable, Sendable {
         case .viewHistory: "View history in Data"
         case .leaveOutOfLog:
             log.isExcluded ? "Record \(name) in the device event log" : "Leave out of the device event log…"
+        case .editCustom: "Edit custom capability\u{2026}"
         case .copyID: capability.isVendor ? "Copy characteristic ID" : "Copy slug"
         }
+    }
+
+    /// The row menu of `capability` on `device`: the log's items, and "Edit custom capability…" when an alias stands
+    /// behind the row (a named custom or a treated standard capability, D-132).
+    static func shown(
+        in log: DeviceLogMenuState, for capability: Capability, on device: Device
+    ) -> [DeviceCapabilityMenuItem] {
+        let custom = DeviceLabels.isCustom(capability, on: device)
+        return allCases.filter { $0 == .editCustom ? custom : $0.isAvailable(in: log) }
     }
 
     /// What "Copy slug" / "Copy characteristic ID" copies: `brightness`, or the id inside `custom(…)`.

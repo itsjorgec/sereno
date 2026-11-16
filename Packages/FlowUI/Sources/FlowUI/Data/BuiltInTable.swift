@@ -3,6 +3,7 @@
 // 2026-11-15). The grid, filters, search and sort run over the view through query mode's read-only path (so the
 // allowlist in FlowStore stays the one guard); the SQL is built here with escaped literals. Pure and tested on macOS.
 
+import DeviceKit
 import FlowEngine
 import FlowServices
 import FlowStore
@@ -390,6 +391,42 @@ enum BuiltInTable {
         case flows: "No Flows yet."
         default: "No device events recorded yet."
         }
+    }
+
+    // MARK: Custom capability names (D-132)
+
+    /// What a Device events cell shows instead of what is stored: the alias name of a `custom(…)` capability with
+    /// its slug in the tooltip, or a value as the alias writes it. Display only: filters, header-menu value lists,
+    /// search and SQL keep reading the stored slug and the raw value (ADR 0037 §4).
+    struct CellDisplay: Equatable {
+        var text: String
+        var tooltip: String?
+    }
+
+    /// The Capability cell of `slug` (D-132): the alias name, hovering "custom(<UUID>)" over "stored as this slug;
+    /// shown as “<Name>”"; `nil` for a standard capability, a marker and a custom with no alias (shown as stored).
+    static func capabilityDisplay(_ slug: String, aliases: CapabilityAliasTable) -> CellDisplay? {
+        guard let capability = Capability(string: slug), let alias = aliases.alias(for: capability) else { return nil }
+        return CellDisplay(text: alias.name, tooltip: storedSlugTooltip(slug: slug, name: alias.name))
+    }
+
+    /// The tooltip of a renamed Capability cell (D-132).
+    static func storedSlugTooltip(slug: String, name: String) -> String {
+        "\(slug)\nstored as this slug; shown as \u{201C}\(name)\u{201D}"
+    }
+
+    /// The Value or Previous cell of a row whose capability is `slug` (D-132): a List value its label, a number with
+    /// the alias's unit; `nil` when the capability has no alias or the cell holds no JSON value (shown as stored).
+    static func valueDisplay(
+        _ stored: JSONValue,
+        capability slug: String,
+        aliases: CapabilityAliasTable
+    ) -> CellDisplay? {
+        guard let capability = Capability(string: slug), let alias = aliases.alias(for: capability),
+              let text = stored.stringValue, let data = text.data(using: .utf8),
+              let value = try? JSONDecoder().decode(JSONValue.self, from: data), !value.isNull
+        else { return nil }
+        return CellDisplay(text: alias.text(value), tooltip: nil)
     }
 
     /// The run views in overview order.
