@@ -19,6 +19,15 @@ struct SensitiveWrite: Sendable, Hashable {
     /// The capability slug: `lock`, `security_system` or `target_position`.
     var capability: String
     var target: Target
+    /// The target device's type, kept for the reason text of a custom-characteristic write (ADR 0038 note, 2026-11-16).
+    var deviceType: DeviceType?
+
+    init(actionID: ActionID, capability: String, target: Target, deviceType: DeviceType? = nil) {
+        self.actionID = actionID
+        self.capability = capability
+        self.target = target
+        self.deviceType = deviceType
+    }
 }
 
 enum SensitiveWrites {
@@ -39,7 +48,16 @@ enum SensitiveWrites {
                   let capability = config["capability"]?.stringValue
             else { continue }
             for target in targets(config) where counts(capability, target, deviceType) {
-                let write = SensitiveWrite(actionID: action.id, capability: capability, target: target)
+                var type: DeviceType?
+                if case let .device(id) = target {
+                    type = deviceType(id)
+                }
+                let write = SensitiveWrite(
+                    actionID: action.id,
+                    capability: capability,
+                    target: target,
+                    deviceType: type
+                )
                 if seen.insert(write).inserted {
                     found.append(write)
                 }
@@ -77,8 +95,25 @@ enum SensitiveWrites {
             guard case let .device(id) = target else { return true }
             return deviceType(id) == .garageDoor
         default:
-            return false
+            guard case .custom = Capability(string: capability) else { return false }
+            guard case let .device(id) = target else { return true }
+            return deviceType(id).map(customGuarded.contains) ?? false
         }
+    }
+
+    /// Device types whose custom (vendor) characteristics count as sensitive writes (ADR 0038 note, 2026-11-16).
+    private static let customKinds: [DeviceType: String] = [
+        .lock: "lock", .securitySystem: "security system", .garageDoor: "garage door",
+    ]
+    private static var customGuarded: Set<DeviceType> {
+        Set(customKinds.keys)
+    }
+
+    private static func isCustom(_ capability: String) -> Bool {
+        if case .custom = Capability(string: capability) {
+            return true
+        }
+        return false
     }
 
     // MARK: - Product words (ADR 0038 §4)
@@ -87,20 +122,23 @@ enum SensitiveWrites {
     /// never an id or a slug. A device the Home does not know reads "a lock" (or "a garage door", ...); "any device"
     /// reads "every garage door". `nil` when `writes` is empty.
     static func devicePhrase(_ writes: [SensitiveWrite], deviceName: (String) -> String?) -> String? {
-        var targets: [(capability: String, target: SensitiveWrite.Target)] = []
+        var targets: [SensitiveWrite] = []
         for write in writes
             where !targets.contains(where: { $0.capability == write.capability && $0.target == write.target })
         {
-            targets.append((write.capability, write.target))
+            targets.append(write)
         }
         guard let first = targets.first else { return nil }
-        let phrase = phrase(first.capability, first.target, deviceName)
+        let phrase = phrase(first.capability, first.target, first.deviceType, deviceName)
         return targets.count > 1 ? "\(phrase) and \(targets.count - 1) more" : phrase
     }
 
     private static func phrase(
-        _ capability: String, _ target: SensitiveWrite.Target, _ deviceName: (String) -> String?
+        _ capability: String, _ target: SensitiveWrite.Target, _ type: DeviceType?, _ deviceName: (String) -> String?
     ) -> String {
+        if isCustom(capability) {
+            return customPhrase(target, type, deviceName)
+        }
         let noun = switch capability {
         case lock: "lock"
         case securitySystem: "security system"
@@ -120,6 +158,16 @@ enum SensitiveWrites {
     }
 
     /// "enable “Night lock”, which controls the Front Door lock".
+    /// "a custom characteristic on Front Door (lock)"; "on any device" for the "any" target.
+    private static func customPhrase(
+        _ target: SensitiveWrite.Target, _ type: DeviceType?, _ deviceName: (String) -> String?
+    ) -> String {
+        guard case let .device(id) = target else { return "a custom characteristic on any device" }
+        let kind = type.flatMap { customKinds[$0] }.map { " (\($0))" } ?? ""
+        let name = deviceName(id)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return name.isEmpty ? "a custom characteristic on a device\(kind)" : "a custom characteristic on \(name)\(kind)"
+    }
+
     static func enableReason(flowName: String, devices: String) -> String {
         "enable “\(flowName)”, which controls \(devices)"
     }

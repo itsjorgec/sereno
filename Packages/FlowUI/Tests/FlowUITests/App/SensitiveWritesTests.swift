@@ -78,6 +78,26 @@ struct SensitiveWritesTests {
         #expect(writes.map(\.target) == [.device(Self.garage), .anyDevice])
     }
 
+    @Test("a custom characteristic write counts on a lock, alarm, garage door or any device, not on a light")
+    func customCharacteristic() {
+        let slug = "custom(E863F10A-079E-48FF-8F27-9C2605A29F52)"
+        let writes = Self.find([
+            Self.action("lock", ["device_id": .string(Self.frontDoor), "capability": .string(slug), "value": 1]),
+            Self.action("alarm", ["device_id": .string(Self.alarm), "capability": .string(slug), "value": 1]),
+            Self.action("garage", ["device_id": .string(Self.garage), "capability": .string(slug), "value": 1]),
+            Self.action("blinds", ["device_id": .string(Self.blinds), "capability": .string(slug), "value": 1]),
+            Self.action("unknown", ["device_id": "homekit:Z:Z", "capability": .string(slug), "value": 1]),
+            Self.action("every", ["device_id": "any", "capability": .string(slug), "value": 1]),
+            Self.action("read", ["mode": "get", "device_id": .string(Self.frontDoor), "capability": .string(slug)]),
+        ])
+        #expect(writes.map(\.target) == [
+            .device(Self.frontDoor), .device(Self.alarm), .device(Self.garage), .anyDevice,
+        ])
+        #expect(Self.phrase([writes[0]]) == "a custom characteristic on Front Door (lock)")
+        #expect(Self.phrase([writes[1]]) == "a custom characteristic on Alarm (security system)")
+        #expect(Self.phrase([writes[3]]) == "a custom characteristic on any device")
+    }
+
     @Test("a disabled node still counts; other capabilities and action types do not")
     func disabledNodeCounts() {
         let writes = Self.find([

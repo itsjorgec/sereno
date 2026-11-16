@@ -22,6 +22,11 @@ once it has a first release.
   too. Slugs in Flows, the device log and dashboard queries stay `custom(<UUID>)`. Awaiting your hands-on pass
   (ADR 0037 and D-130 to D-132 are still Proposed).
 
+### Security — 2026-11-16
+
+- Turning on a Flow that writes a custom (vendor) characteristic on a lock, alarm or garage door, or on "any device",
+  now asks for Touch ID like the other sensitive writes, and the import sheet flags it.
+
 ### Changed — 2026-11-16 (Devices table)
 
 - Characteristics you have not named no longer appear in the Devices table's Readings cell, even when HomeKit gives

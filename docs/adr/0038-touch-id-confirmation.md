@@ -162,6 +162,16 @@ design.
 - `NoHostServices` keeps `unavailable` and `true`, so every existing test is unchanged.
 - Hands-on (owner): Touch ID, password fallback, Apple Watch, cancel on each of the five gestures, the setting off.
 
+## Note, 2026-11-16: custom characteristics on lock / security / garage devices count
+
+An independent security review found that a write to a custom (vendor) characteristic never asked: a vendor lock
+or garage opener can expose a writable proprietary characteristic, and once the owner turns Writable on, a Flow
+writing `custom(<UUID>)` there was enabled without a prompt. A Device Action `set` on any `custom(…)` capability
+now counts as a sensitive write (§2 rule 1) when the target device's type is lock, security system or garage
+door, or when the target is "any device" (the rule `target_position` already follows). The reason reads, for
+example, "a custom characteristic on Front Door (lock)". The import sheet's "What it does" marks the same writes
+as sensitive. Custom writes on any other device type (a light, an energy meter) still do not ask.
+
 ## Related
 
 ADR 0016 (layering; the new import rule), 0019 (Keychain items unchanged), 0020 (loopback default), 0028 (the

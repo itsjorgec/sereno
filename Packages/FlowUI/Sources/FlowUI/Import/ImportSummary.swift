@@ -185,7 +185,7 @@ public struct ImportSummary: Sendable, Hashable {
     }
 
     /// ADR 0038 §1's sensitive writes: `lock` or `security_system`, or `target_position` on a garage door or on
-    /// "any device".
+    /// "any device"; plus any `custom(…)` capability on a lock, security system, garage door or "any device".
     static func isSensitive(capability: String, deviceType: String?) -> Bool {
         switch capability {
         case Capability.lock.stringValue, Capability.securitySystem.stringValue:
@@ -193,7 +193,17 @@ public struct ImportSummary: Sendable, Hashable {
         case Capability.targetPosition.stringValue:
             deviceType == DeviceType.garageDoor.rawValue || deviceType == DeviceActionConfig.anyDevice
         default:
-            false
+            // A custom (vendor) characteristic on a lock, alarm or garage door, or on "any device" (ADR 0038 note).
+            if case .custom = Capability(string: capability) {
+                [
+                    DeviceType.lock.rawValue,
+                    DeviceType.securitySystem.rawValue,
+                    DeviceType.garageDoor.rawValue,
+                    DeviceActionConfig.anyDevice,
+                ].contains(deviceType)
+            } else {
+                false
+            }
         }
     }
 
