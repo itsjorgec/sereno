@@ -213,6 +213,7 @@ struct CustomCapabilitiesTable: View {
             headerAccessory: headerMenu,
             rowMenu: { AnyView(menu($0)) },
             emptyState: model.emptyState.map { AnyView(CustomCapabilitiesEmpty(state: $0, model: model)) },
+            expansion: expansion,
             hover: hover
         )
     }
@@ -709,6 +710,14 @@ enum CustomCapabilitiesPreview {
 #Preview("Custom capabilities") {
     @Previewable @State var presentation = TableFilterPresentation()
     CustomCapabilitiesContent(model: CustomCapabilitiesPreview.model(), filterPresentation: $presentation)
+        .frame(width: 820, height: 420)
+}
+
+#Preview("Custom capabilities, rows open") {
+    @Previewable @State var presentation = TableFilterPresentation()
+    let model = CustomCapabilitiesPreview.model()
+    model.expandedIDs = ["E9A1C40D-27B3-4F18-9C61-3D7B0A55F21C", "4C7F02B8-91D6-4E0A-B35F-8A1E6C9D2704"]
+    return CustomCapabilitiesContent(model: model, filterPresentation: $presentation)
         .frame(width: 820, height: 420)
 }
 

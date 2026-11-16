@@ -9,7 +9,9 @@
 // minimums, sideways scrolling below that), resizable from a header's trailing edge (double-click resets); 28 pt rows
 // with inset separators and the accent selection with rounded ends (`dataGridCellChrome`); single selection, opening
 // by a click or a double click and ↩; ↑ ↓ Home End ⌥↑ ⌥↓ → ← Space while focused; a context menu that selects its
-// row first; the closing group (D-84) as its own stop; lazy rows in a top-leading scroll view.
+// row first; the closing group (D-84) as its own stop; lazy rows in a top-leading scroll view. Optionally per-row
+// expansion (D-135, `SectionGridExpansion`): a chevron before each row's first cell opens a nested table under it whose
+// rows are keyboard stops too.
 //
 // What it does not (yet): type-to-select, multiple selection, column reordering, horizontal-scroll-aware sticky
 // columns. The system table's focus ring is not drawn (as in the Data grid).
@@ -39,8 +41,12 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
     var onWidthChange: ((CGFloat) -> Void)?
     var rowMenu: (@MainActor (Row) -> AnyView)?
     var emptyState: AnyView?
+    var expansion: SectionGridExpansion<Row>?
 
     @State private var actions = SectionGridActions<Row>()
+    /// The nested row selected (D-135), as its row's id and its own; the selection binding keeps the row's id, and
+    /// the nested row counts only while that is still the selection.
+    @State private var detailSelected: SectionGridStop<Row.ID>?
     @State private var hover: SectionGridHeaderHover
     @State private var ownWidths: [String: CGFloat] = [:]
     @State private var tableFrame: CGRect = .zero
@@ -61,6 +67,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
     ///   - onWidthChange: the table's width on every layout change (`DevicesModel.tableWidth`).
     ///   - rowMenu: the row's context menu.
     ///   - emptyState: shown under the header while there are no rows (nor a group).
+    ///   - expansion: lets every row open to a nested table (D-135); `nil` draws no chevron.
     init(
         _ label: String,
         rows: [Row],
@@ -76,6 +83,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
         onWidthChange: ((CGFloat) -> Void)? = nil,
         rowMenu: (@MainActor (Row) -> AnyView)? = nil,
         emptyState: AnyView? = nil,
+        expansion: SectionGridExpansion<Row>? = nil,
         hover: SectionGridHeaderHover? = nil
     ) {
         self.label = label
@@ -92,6 +100,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
         self.onWidthChange = onWidthChange
         self.rowMenu = rowMenu
         self.emptyState = emptyState
+        self.expansion = expansion
         _hover = State(initialValue: hover ?? SectionGridHeaderHover())
     }
 
@@ -113,14 +122,15 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
             overrides: widths.wrappedValue
         )
         let items = items
-        let current = currentStop
+        let current = currentStop(in: items)
+        let rowWidth = layout.map(\.width).reduce(0, +)
         let _ = refreshActions() // swiftlint:disable:this redundant_discardable_let
         ScrollViewReader { proxy in
             TopLeadingScrollView {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                     Section {
                         ForEach(items) { item in
-                            row(item, layout: layout, current: current)
+                            row(item, layout: layout, rowWidth: rowWidth, current: current)
                         }
                     } header: {
                         header(visible, layout: layout)
@@ -151,20 +161,52 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
 
     // MARK: Rows
 
-    /// Rows in display order, then the closing group's header and, while it is open, its rows.
+    /// Rows in display order, each open row followed by its nested table (D-135), then the closing group's header and,
+    /// while it is open, its rows.
     private var items: [SectionGridItem<Row>] {
-        var items = rows.map(SectionGridItem.row)
+        var items = withDetails(rows)
         if let group {
             items.append(.groupHeader)
             if group.isExpanded.wrappedValue {
-                items += group.rows.map(SectionGridItem.row)
+                items += withDetails(group.rows)
             }
         }
         return items
     }
 
-    private var currentStop: SectionGridStop<Row.ID>? {
+    private var expandedIDs: Set<Row.ID> {
+        expansion?.expanded.wrappedValue ?? []
+    }
+
+    private func withDetails(_ rows: [Row]) -> [SectionGridItem<Row>] {
+        guard let expansion else { return rows.map { .row($0, .none) } }
+        let open = expandedIDs
+        var items: [SectionGridItem<Row>] = []
+        for row in rows {
+            guard open.contains(row.id) else {
+                items.append(.row(row, .collapsed))
+                continue
+            }
+            items.append(.row(row, .expanded))
+            let detail = expansion.detail(row)
+            if detail.items.isEmpty {
+                items.append(.detailEmpty(row.id, detail.emptyMessage))
+            } else {
+                items.append(.detailHeader(row.id, detail.columns))
+                items += detail.items.map { .detail(row.id, $0, detail.columns) }
+            }
+        }
+        return items
+    }
+
+    /// The selected stop: a nested row while one is selected under the selected row and still shows, else the row.
+    private func currentStop(in items: [SectionGridItem<Row>]) -> SectionGridStop<Row.ID>? {
         if let selection {
+            if case let .detail(parent, _)? = detailSelected, parent == selection,
+               items.contains(where: { $0.stop == detailSelected })
+            {
+                return detailSelected
+            }
             return .row(selection)
         }
         return groupHeaderSelected && group != nil ? .groupHeader : nil
@@ -172,14 +214,32 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
 
     @ViewBuilder
     private func row(
-        _ item: SectionGridItem<Row>, layout: [SectionGridColumnLayout], current: SectionGridStop<Row.ID>?
+        _ item: SectionGridItem<Row>, layout: [SectionGridColumnLayout], rowWidth: CGFloat,
+        current: SectionGridStop<Row.ID>?
     ) -> some View {
+        let indent = DesignTokens.Metrics.SectionGridLook.disclosureWidth
         switch item {
-        case let .row(value):
+        case let .row(value, disclosure):
             SectionGridRow(
-                row: value, columns: layout, isSelected: current == .row(value.id), context: context, actions: actions
+                row: value, columns: layout, isSelected: current == .row(value.id), context: context, actions: actions,
+                disclosure: disclosure
             )
             .equatable()
+        case let .detailHeader(_, columns):
+            SectionGridDetailHeaderRow(
+                columns: columns, widths: SectionGridDetail.widths(columns, tableWidth: rowWidth, indent: indent)
+            )
+            .equatable()
+        case let .detail(parent, detail, columns):
+            SectionGridDetailRow(
+                parent: parent, item: detail,
+                widths: SectionGridDetail.widths(columns, tableWidth: rowWidth, indent: indent),
+                isSelected: current == .detail(parent, detail.id), actions: actions
+            )
+            .equatable()
+        case let .detailEmpty(_, message):
+            SectionGridDetailEmptyRow(message: message, width: max(0, rowWidth - indent))
+                .equatable()
         case .groupHeader:
             if let group {
                 SectionGridGroupHeaderRow(
@@ -203,6 +263,13 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
             onOpen(id)
         }
         actions.toggleGroup = { toggleGroup() }
+        actions.toggleRow = { id in setExpanded(id, !expandedIDs.contains(id)) }
+        actions.spokenName = expansion?.spokenName
+        actions.spokenCount = expansion?.spokenCount
+        actions.openDetail = { parent, child in
+            select(.detail(parent, child))
+            expansion?.onOpenDetail(parent, child)
+        }
         return true
     }
 
@@ -215,6 +282,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
         switch stop {
         case let .row(id): onOpen(id)
         case .groupHeader: toggleGroup()
+        case let .detail(parent, child): expansion?.onOpenDetail(parent, child)
         }
     }
 
@@ -222,15 +290,38 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
         switch stop {
         case let .row(id):
             groupHeaderSelected = false
+            detailSelected = nil
             if selection != id {
                 selection = id
             }
         case .groupHeader:
             groupHeaderSelected = true
+            detailSelected = nil
             if selection != nil {
                 selection = nil
             }
+        case let .detail(parent, _):
+            groupHeaderSelected = false
+            detailSelected = stop
+            if selection != parent {
+                selection = parent
+            }
         }
+    }
+
+    /// Opens or closes one row's nested table (D-135); closing it with one of its rows selected selects the row.
+    private func setExpanded(_ id: Row.ID, _ expanded: Bool) {
+        guard let expansion else { return }
+        if !expanded, selection == id, case .detail(id, _)? = detailSelected {
+            select(.row(id))
+        }
+        var open = expansion.expanded.wrappedValue
+        if expanded {
+            open.insert(id)
+        } else {
+            open.remove(id)
+        }
+        expansion.expanded.wrappedValue = open
     }
 
     private func toggleGroup() {
@@ -254,21 +345,31 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
         // While a header menu is open, ↑ ↓ ↩ Space belong to the menu (D-106): the grid stands down.
         guard isEnabled, menuCenter?.openColumn == nil, !press.modifiers.contains(.command),
               !press.modifiers.contains(.control), let key = Self.gridKey(press) else { return .ignored }
-        let stops = items.map(\.id)
+        let stops = items.compactMap(\.stop)
         let groupRows = group.map { Set($0.rows.map(\.id)) }
+        let expansionState = expansion.map { _ in
+            SectionGridExpansionState(
+                expandable: Set(rows.map(\.id) + (group?.rows.map(\.id) ?? [])), expanded: expandedIDs
+            )
+        }
         guard let command = SectionGridKeys.command(
-            key, current: currentStop, stops: stops, groupRows: groupRows, groupExpanded: groupExpanded
+            key, current: currentStop(in: items), stops: stops, groupRows: groupRows, groupExpanded: groupExpanded,
+            expansion: expansionState
         ) else {
             return .ignored
         }
         switch command {
         case let .select(stop):
             select(stop)
-            proxy.scrollTo(stop)
+            proxy.scrollTo(SectionGridItemID.stop(stop))
         case let .open(id):
             onOpen(id)
         case let .setGroupExpanded(expanded):
             setGroupExpanded(expanded)
+        case let .setExpanded(id, expanded):
+            setExpanded(id, expanded)
+        case let .openDetail(parent, child):
+            expansion?.onOpenDetail(parent, child)
         }
         return .handled
     }
@@ -372,6 +473,68 @@ private struct SectionGridPreview: View {
 #Preview("Section grid") {
     ControlPreviewPair {
         SectionGridPreview()
+    }
+}
+
+private struct SectionGridExpansionPreview: View {
+    @State private var sort = SectionGridSort(column: "name")
+    @State private var selection: Int?
+    @State private var open: Set<Int> = [1, 2]
+
+    private let rows = [
+        SectionGridPreviewItem(id: 1, name: "Counter strip", room: "Kitchen", count: 2),
+        SectionGridPreviewItem(id: 2, name: "Den blinds", room: "Den", count: 0),
+        SectionGridPreviewItem(id: 3, name: "Reading lamp", room: "Den", count: 1),
+    ]
+
+    var body: some View {
+        SectionGrid(
+            "Preview",
+            rows: rows,
+            columns: [
+                SectionGridColumn("Name", id: "name", width: (160, 220)) { item in
+                    SectionGridText(item.name, style: .primary)
+                },
+                SectionGridColumn("Uses", id: "count", width: (56, 72), alignment: .numeric) { item in
+                    SectionGridText("\(item.count)", isNumeric: true)
+                },
+            ],
+            sort: $sort,
+            selection: $selection,
+            onOpen: { _ in },
+            expansion: SectionGridExpansion(
+                expanded: $open,
+                detail: { item in
+                    SectionGridDetail(
+                        columns: [
+                            SectionGridDetail.Column(id: "part", title: "Part", width: 120),
+                            SectionGridDetail.Column(id: "note", title: "Note", width: nil, minWidth: 80),
+                        ],
+                        items: (0 ..< item.count).map { index in
+                            SectionGridDetail.Item(
+                                id: "\(index)",
+                                cells: [
+                                    SectionGridDetail.Cell(text: "Part \(index + 1)", style: .primary),
+                                    SectionGridDetail.Cell(text: "0x1F", isMonospaced: true),
+                                ],
+                                spoken: "Part \(index + 1)"
+                            )
+                        },
+                        emptyMessage: "Nothing here now."
+                    )
+                },
+                spokenName: \.name,
+                spokenCount: { "\($0.count) parts" },
+                onOpenDetail: { _, _ in }
+            )
+        )
+        .frame(height: DesignTokens.Metrics.TableLook.headerHeight + 9 * DesignTokens.Metrics.TableLook.rowHeight)
+    }
+}
+
+#Preview("Section grid, expanded rows") {
+    ControlPreviewPair {
+        SectionGridExpansionPreview()
     }
 }
 

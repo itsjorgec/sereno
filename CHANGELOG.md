@@ -13,6 +13,13 @@ once it has a first release.
 - The rebuilt app showed the generic icon in the Dock, AltTab and notifications until the bundle folder's date
   changed; the build script now refreshes it.
 
+### Added — 2026-11-16 (custom capabilities: which devices use one)
+
+- Each row of Settings › Custom capabilities now opens, with the arrow before its name or → / ←, to a small table of
+  the devices that report that characteristic: device, room and its current value (with the name's unit or label,
+  or the raw value when it has no name yet). Double-click a device, or press ↩, to open its page; Back returns to the
+  list with the same rows still open. Rows stay open while you sort, search or filter, until the window closes.
+
 ### Fixed — 2026-11-16 (error messages carry no values)
 
 - A refused Device Action write no longer puts the refused value in the run step's error ("The value is not valid for
@@ -42,6 +49,10 @@ once it has a first release.
 - A List custom capability copied with ⌘C now pastes back and restores from a backup: an empty label is allowed
   everywhere, a label is at most 64 characters, and lists, raw values, documents and pasted text have size limits
   (256 values, 64 characters, 1,000 aliases, 10 MB).
+- In the custom capability editor, the Hidden switch sits on the same line as its label (it reads "On" / "Off" like
+  Writable), and the "Used by" line now has a line of its own above Cancel and Save, cut short with "…" and shown
+  in full in its tooltip, instead of running under the buttons. The highlight on Writable, when the editor opens from
+  the table's switch, stays inside the row and goes away at the first change.
 
 ### Changed — 2026-11-16 (Devices table)
 

@@ -3,9 +3,10 @@
 // 96 pt labels: Name (help "HomeKit calls it “…”."), Unit (76 pt), Kind (Toggle · Number · Text · List, pre-selected
 // from HomeKit's metadata), Range and Step for a Number, the Values table for a List, Treat as (only matching
 // capabilities, "Readings · …" then "Controls · needs Writable", the controls disabled until Writable is on), Writable
-// (the warning line; disabled when HomeKit marks it read only) and Hidden. Validation shows inline in `danger`. The
-// footer names the devices ("Used by: …", "×2" for repeats) and "· N Flows" with the names in the tooltip; Cancel ·
-// Save (↩). A save that changes Kind or Treat as while Flows rely on the treated slug first shows the D-105 confirm
+// (the warning line; disabled when HomeKit marks it read only) and Hidden, both switches with "On" / "Off" beside them.
+// Validation shows inline in `danger`. The footer's first line names the devices ("Used by: …", "×2" for repeats) and
+// "· N Flows", one line truncated, everything in its tooltip; under it Cancel · Save (↩), right-aligned. A save that
+// changes Kind or Treat as while Flows rely on the treated slug first shows the D-105 confirm
 // listing them. Also the Remove name confirm and the one-line paste sheet (D-130).
 //
 // `CustomCapabilityDraft` is the sheet's state as a pure value, so defaults, validation and Treat-as filtering are
@@ -382,6 +383,10 @@ struct CustomCapabilitySheet: View {
             }
         }
         .submitAction { save() }
+        // The Writable band goes with the first edit: the switch itself or any other field.
+        .onChange(of: draft) {
+            writableHighlighted = false
+        }
     }
 
     private var form: some View {
@@ -546,30 +551,26 @@ struct CustomCapabilitySheet: View {
             "Writable",
             warning: draft.isReadOnly ? nil : CustomCapabilitySheetText.writableWarning
         ) {
-            HStack(spacing: DesignTokens.Spacing.sp2) {
-                AccentSwitch("Writable", isOn: Binding(get: { draft.writable }, set: { on in
-                    draft.writable = on
-                    writableHighlighted = false
-                }))
-                .disabled(draft.isReadOnly)
-                Text(draft.isReadOnly ? CustomCapabilitySheetText.readOnly : draft.writable ? "On" : "Off")
-                    .font(DesignTokens.Typography.body)
-                    .foregroundStyle(draft.isReadOnly ? DesignTokens.Colors.textTertiary : DesignTokens.Colors
-                        .textSecondary)
-            }
+            SheetSwitch(
+                "Writable", isOn: $draft.writable,
+                text: draft.isReadOnly ? CustomCapabilitySheetText.readOnly : nil
+            )
+            .disabled(draft.isReadOnly)
         }
-        .padding(DesignTokens.Spacing.sp1)
+        // The band of a sheet opened from the table's Writable switch: drawn behind the row's own frame (label column
+        // to the row's trailing edge), reaching only into the spacing above and below; it never moves the layout.
         .background {
             if writableHighlighted {
-                AccentSoftFill().clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+                AccentSoftFill()
+                    .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+                    .padding(.vertical, -DesignTokens.Spacing.sp1)
             }
         }
-        .padding(-DesignTokens.Spacing.sp1)
     }
 
     private var hiddenRow: some View {
         SheetRow("Hidden", help: CustomCapabilitySheetText.hiddenHelp) {
-            AccentSwitch("Hidden", isOn: $draft.hidden)
+            SheetSwitch("Hidden", isOn: $draft.hidden)
         }
     }
 
@@ -582,24 +583,36 @@ struct CustomCapabilitySheet: View {
 
     // MARK: Footer
 
+    /// The Used-by line on its own line, one line truncated with "…" (the full list and the Flows in its tooltip), then
+    /// the buttons row, right-aligned (D-131 note 2026-11-16: the two-line Used-by ran under the buttons).
     private var footer: some View {
-        HStack(alignment: .center, spacing: DesignTokens.Spacing.sp2) {
+        let names = row.devices.map(\.deviceName)
+        let flowNames = usage.map { $0.isEmpty ? [] : $0.flowNames } ?? []
+        return VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
             HStack(spacing: DesignTokens.Spacing.sp1) {
-                Text(CustomCapabilitySheetText.usedBy(row.devices.map(\.deviceName)))
-                    .lineLimit(2)
-                if let usage, !usage.isEmpty {
-                    Text(CustomCapabilitySheetText.flows(usage.flowNames.count))
-                        .help(usage.flowNames.joined(separator: ", "))
+                Text(CustomCapabilitySheetText.usedBy(names))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if !flowNames.isEmpty {
+                    Text(CustomCapabilitySheetText.flows(flowNames.count))
+                        .lineLimit(1)
+                        .fixedSize()
                 }
             }
             .font(DesignTokens.Typography.subtitle)
             .foregroundStyle(DesignTokens.Colors.textSecondary)
-            Spacer(minLength: DesignTokens.Spacing.sp2)
-            SecondaryButton("Cancel", action: onCancel)
-                .keyboardShortcut(.cancelAction)
-            PrimaryButton("Save") { save() }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSave)
+            .modifier(SheetRowProbeFrame(row: "Used by", part: .label))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help(CustomCapabilitySheetText.usedByTooltip(names, flowNames: flowNames))
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                Spacer(minLength: 0)
+                SecondaryButton("Cancel", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                PrimaryButton("Save") { save() }
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canSave)
+            }
+            .modifier(SheetRowProbeFrame(row: "Used by", part: .control))
         }
     }
 
@@ -647,14 +660,19 @@ private struct SheetRow<Control: View>: View {
     }
 
     var body: some View {
+        // The label sits on the control's first text baseline. A control with no text of its own (a bare switch) has
+        // none, so the column's baseline would come from the help line under it and the label would drop to that line
+        // (the Hidden row before 2026-11-16): such controls carry text beside them (`SheetSwitch`).
         HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sp2) {
             Text(label)
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
                 .frame(width: DesignTokens.Metrics.customCapabilityLabelWidth, alignment: .trailing)
                 .accessibilityHidden(true)
+                .modifier(SheetRowProbeFrame(row: label, part: .label))
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
                 control()
+                    .modifier(SheetRowProbeFrame(row: label, part: .control))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel(label)

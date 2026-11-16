@@ -106,11 +106,7 @@ struct CustomCapabilityRow: Identifiable, Equatable, Sendable {
 
     /// The newest value with the alias unit or List label; the raw value for an unnamed row; "—" when none.
     var lastValueText: String {
-        guard let lastValue, !lastValue.isNull else { return CapabilityValueFormatter.placeholder }
-        if let alias {
-            return alias.text(lastValue)
-        }
-        return CustomCapabilityText.plain(lastValue)
+        CustomCapabilityText.value(lastValue, alias: alias)
     }
 }
 
@@ -330,6 +326,13 @@ enum CustomCapabilityText {
         }
     }
 
+    /// A value as the pane shows it, in the Last value cell and a nested device row alike: "—" when never seen (or
+    /// null), the alias's rendering (unit, List label) when named, else the raw value.
+    static func value(_ value: JSONValue?, alias: CapabilityAlias?) -> String {
+        guard let value, !value.isNull else { return CapabilityValueFormatter.placeholder }
+        return alias?.text(value) ?? plain(value)
+    }
+
     /// A raw value as text: numbers in the app's number format, `true` / `false`, strings as they are.
     static func plain(_ value: JSONValue) -> String {
         switch value {
@@ -423,6 +426,14 @@ final class CustomCapabilitiesModel {
     var columnWidths: [String: CGFloat] = [:]
     /// The ⋯ menu's "Show unnamed only".
     var unnamedOnly = false
+    /// The rows open to their device table (D-135), by characteristic id: the working copy of the window's set
+    /// (`AppModel.customCapabilitiesExpanded`, read by `live(app:)`, written back on every change through
+    /// `expandedChanged`), so they survive sort, search, filters, reloads and Back from a device page.
+    var expandedIDs: Set<String> = [] {
+        didSet { expandedChanged(expandedIDs) }
+    }
+
+    @ObservationIgnored var expandedChanged: @MainActor (Set<String>) -> Void = { _ in }
     /// The row whose Name cell is an inline field, and that field's text.
     private(set) var editingID: String?
     var nameDraft = ""
@@ -438,6 +449,8 @@ final class CustomCapabilitiesModel {
     @ObservationIgnored private let clipboard: @MainActor () -> any FlowClipboard
     @ObservationIgnored private let announce: @MainActor (String) -> Void
     @ObservationIgnored private let now: @MainActor () -> Date
+    /// Opens a device's page (`AppModel.showDevicePage`); `CustomCapabilityDevices.swift` calls it.
+    @ObservationIgnored let showDevice: @MainActor (DeviceID, String) -> Void
     @ObservationIgnored private var eventTask: Task<Void, Never>?
 
     init(
@@ -445,24 +458,15 @@ final class CustomCapabilitiesModel {
         flowSource: @escaping @MainActor () -> [Flow] = { [] },
         clipboard: @escaping @MainActor () -> any FlowClipboard = { FlowClipboards.system() },
         announce: @escaping @MainActor (String) -> Void = { _ in },
-        now: @escaping @MainActor () -> Date = { Date() }
+        now: @escaping @MainActor () -> Date = { Date() },
+        showDevice: @escaping @MainActor (DeviceID, String) -> Void = { _, _ in }
     ) {
         self.service = service
         self.flowSource = flowSource
         self.clipboard = clipboard
         self.announce = announce
         self.now = now
-    }
-
-    /// The model the Settings window uses: the runtime's aliases and devices, the app's Flows and clipboard, its toast.
-    static func live(app: AppModel) -> CustomCapabilitiesModel {
-        CustomCapabilitiesModel(
-            service: .live(app.runtime),
-            flowSource: { [weak app] in app?.currentFlows ?? [] },
-            clipboard: { [weak app] in app?.clipboard ?? FlowClipboards.system() },
-            announce: { [weak app] in app?.message = $0 },
-            now: { [weak app] in app?.now() ?? Date() }
-        )
+        self.showDevice = showDevice
     }
 
     // MARK: Lifecycle
