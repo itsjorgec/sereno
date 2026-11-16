@@ -7,6 +7,7 @@
 // Rows are identified by their table `id` (`DataGridRowKey`), not their position, so a live row arriving at the top of
 // a Device events page builds that one row; the rows below keep their views.
 
+import DeviceKit
 import FlowEngine
 import FlowStore
 import SwiftUI
@@ -38,6 +39,9 @@ struct DataGridColumnLayout: Equatable {
     let isLast: Bool
     /// Middle truncation for a built-in's device name, so a long id keeps both ends (D-57).
     let truncatesMiddle: Bool
+    /// The Device events grid's Capability, Value and Previous columns name a custom capability as the owner did
+    /// (D-132); `nil` everywhere else, so other grids draw what is stored.
+    var aliases: DataGridAliasColumn?
 
     /// The grid's columns in display order.
     @MainActor
@@ -45,6 +49,8 @@ struct DataGridColumnLayout: Equatable {
         let grid = model.grid
         let isQueryMode = model.isQueryMode
         let isBuiltIn = model.isBuiltIn
+        let showsAliases = !isQueryMode && model.openTable == BuiltInTable.deviceEvents
+            && !model.capabilityAliases.isEmpty
         return columns.enumerated().map { index, column in
             DataGridColumnLayout(
                 column: column,
@@ -52,8 +58,47 @@ struct DataGridColumnLayout: Equatable {
                 isFrozen: index == 0 && !isQueryMode && grid.isFrozen(column),
                 isFirst: index == 0,
                 isLast: index == columns.count - 1,
-                truncatesMiddle: isBuiltIn && column.name == "device"
+                truncatesMiddle: isBuiltIn && column.name == "device",
+                aliases: showsAliases ? DataGridAliasColumn(column: column.name, table: model.capabilityAliases) : nil
             )
+        }
+    }
+}
+
+/// A Device events column that shows a custom capability's alias (D-132, ADR 0037 §4): the Capability cell reads the
+/// alias name with the stored slug in its tooltip, Value and Previous read as the alias writes them. Display only:
+/// the row's values, the row menu's copies, filters, value lists and SQL keep the slug and the raw value.
+struct DataGridAliasColumn: Equatable {
+    enum Role: Equatable {
+        case capability
+        case value
+    }
+
+    let role: Role
+    let table: CapabilityAliasTable
+
+    /// `nil` for a column that shows nothing of an alias.
+    init?(column: String, table: CapabilityAliasTable) {
+        switch column {
+        case "capability": role = .capability
+        case "value", "previous": role = .value
+        default: return nil
+        }
+        self.table = table
+    }
+
+    /// The cell at `index` of a row: what it shows instead of the stored value, or `nil` to show it as stored.
+    static func display(
+        at index: Int, values: [JSONValue], columns: [DataGridColumnLayout]
+    ) -> BuiltInTable.CellDisplay? {
+        guard columns.indices.contains(index), let aliases = columns[index].aliases,
+              let slugIndex = columns.firstIndex(where: { $0.column.name == "capability" }),
+              values.indices.contains(slugIndex), values.indices.contains(index),
+              let slug = values[slugIndex].stringValue
+        else { return nil }
+        return switch aliases.role {
+        case .capability: BuiltInTable.capabilityDisplay(slug, aliases: aliases.table)
+        case .value: BuiltInTable.valueDisplay(values[index], capability: slug, aliases: aliases.table)
         }
     }
 }
@@ -94,7 +139,9 @@ struct DataGridRow: View, Equatable {
         HStack(alignment: .top, spacing: 0) {
             ForEach(columns.indices, id: \.self) { columnIndex in
                 let layout = columns[columnIndex]
-                let value = values.indices.contains(columnIndex) ? values[columnIndex] : .null
+                let display = DataGridAliasColumn.display(at: columnIndex, values: values, columns: columns)
+                let stored = values.indices.contains(columnIndex) ? values[columnIndex] : .null
+                let value = display.map { JSONValue.string($0.text) } ?? stored
                 let cell = DataGridCell(
                     value: value,
                     column: layout.column,
@@ -123,6 +170,7 @@ struct DataGridRow: View, Equatable {
                     .zIndex(1)
                 } else {
                     cell.dataGridCellChrome(isFirst: layout.isFirst, isLast: layout.isLast, isSelected: isSelected)
+                        .modifier(DataGridCellHelp(text: display?.tooltip))
                 }
             }
         }
@@ -134,6 +182,19 @@ struct DataGridRow: View, Equatable {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
+    }
+}
+
+/// A cell's hover text when it has one (D-132: the stored slug under an alias name); none otherwise.
+private struct DataGridCellHelp: ViewModifier {
+    let text: String?
+
+    func body(content: Content) -> some View {
+        if let text {
+            content.help(text)
+        } else {
+            content
+        }
     }
 }
 

@@ -357,6 +357,18 @@ struct CanvasSubtitleAliasTests {
         #expect(line(.deviceAction, get, aliases: Self.aliases) == "Get · Consumption · Eve Energy")
     }
 
+    @Test("the alias table comes with the devices: the canvas names a custom without being handed one")
+    func aliasesFromTheDevices() {
+        let aliased = CapabilityAliasTable(Self.aliases.aliases).apply(to: Self.eve)
+        let names = CanvasDeviceNames(devices: [aliased])
+        #expect(names.aliases == Self.aliases)
+        #expect(names != CanvasDeviceNames(devices: [Self.eve]), "a renamed alias redraws the nodes")
+        let text = CanvasSubtitles.subtitle(
+            for: Action(slug: "a", type: .deviceEvent, name: "A", config: trigger), devices: names, measure: Self.wide
+        ).text
+        #expect(text == "Eve Energy · Consumption is above 120 W")
+    }
+
     @Test("an unnamed custom reads the D-89 fallback and the raw value")
     func unnamed() {
         #expect(line(.deviceEvent, trigger, aliases: .empty) == "Eve Energy · Characteristic E9A1C40D is above 120")

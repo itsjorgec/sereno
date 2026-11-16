@@ -21,7 +21,10 @@ tests): see `Packages/FlowUI/CLAUDE.md`. SQL itself lives in FlowStore (`UserTab
   `DataModel.loadRunViewSummaries`, size unknown).
 - Device events and custom capability aliases (D-132, ADR 0037 §4): `BuiltInTable.capabilityDisplay` /
   `valueDisplay` give a cell's alias name (tooltip: the stored slug) and value text; display only, the column
-  expressions, filters, value lists and SQL keep the stored `custom(<UUID>)` slug and the raw value.
+  expressions, filters, value lists and SQL keep the stored `custom(<UUID>)` slug and the raw value. The grid
+  reaches them through `DataGridColumnLayout.aliases` (`DataGridAliasColumn`, set only on the Device events grid
+  outside query mode); `DataModel.capabilityAliases` is read from the hub's devices with each Device events page
+  (`reloadCapabilityAliases()`), so a change shows after the next device-log flush or reload.
 - Query mode is one read-only `SELECT` / `WITH`, capped at 1,000 rows (`UserTables.defaultQueryLimit`), guarded in
   FlowStore; never relax the guard from here.
 

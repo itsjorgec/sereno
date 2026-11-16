@@ -51,6 +51,46 @@ struct BuiltInDeviceEventAliasTests {
         #expect(BuiltInTable.valueDisplay(.string("true"), capability: "on_off", aliases: Self.aliases) == nil)
     }
 
+    private func layout(_ name: String, aliased: Bool) -> DataGridColumnLayout {
+        DataGridColumnLayout(
+            column: GridColumn(name: name, type: .text), width: 100, isFrozen: false, isFirst: false, isLast: false,
+            truncatesMiddle: false,
+            aliases: aliased ? DataGridAliasColumn(column: name, table: Self.aliases) : nil
+        )
+    }
+
+    @Test("the grid's Device events row draws the alias name and value; the stored values are untouched")
+    func gridRowDisplay() {
+        let columns = ["device", "capability", "value", "previous"].map { layout($0, aliased: true) }
+        let values: [JSONValue] = [.string("TV Plug"), .string(Self.slug), .string("131.2"), .string("118.9")]
+        let shown = columns.indices.map { DataGridAliasColumn.display(at: $0, values: values, columns: columns) }
+        #expect(shown[0] == nil, "Device is not an alias column")
+        #expect(shown[1]?.text == "Consumption")
+        #expect(shown[1]?.tooltip == BuiltInTable.storedSlugTooltip(slug: Self.slug, name: "Consumption"))
+        #expect(shown[2]?.text == "131.2 W" && shown[2]?.tooltip == nil)
+        #expect(shown[3]?.text == "118.9 W")
+
+        let standard: [JSONValue] = [.string("Lamp"), .string("on_off"), .string("true"), .string("false")]
+        #expect(columns.indices
+            .allSatisfy { DataGridAliasColumn.display(at: $0, values: standard, columns: columns) == nil })
+        let plain = ["device", "capability", "value"].map { layout($0, aliased: false) }
+        #expect(DataGridAliasColumn.display(at: 1, values: values, columns: plain) == nil, "other grids: as stored")
+        #expect(DataGridAliasColumn(column: "room", table: Self.aliases) == nil)
+    }
+
+    @Test("the Data model's alias table is every alias the hub's devices carry")
+    func aliasTableFromDevices() {
+        let consumption = CapabilityAlias(
+            characteristic: Self.id, name: "Consumption", unit: "W", kind: .number(min: nil, max: nil, step: nil)
+        )
+        let plug = CapabilityAliasTable([consumption]).apply(to: Device(
+            id: DeviceID(backend: "homekit", accessory: "P", service: "S"), backend: "homekit", name: "TV Plug",
+            room: nil, type: .outlet, capabilities: [.custom(Self.id)], reachable: true, lastSeen: nil, state: [:]
+        ))
+        #expect(DataModel.aliasTable(from: [plug]) == CapabilityAliasTable([consumption]))
+        #expect(DataModel.aliasTable(from: []).isEmpty)
+    }
+
     @Test("filters and value lists still match the stored slug and the raw value")
     func sqlKeepsTheSlug() throws {
         let query = RowQuery(filters: [

@@ -84,8 +84,8 @@ struct SectionHeaderMenuTests {
             return
         }
         #expect(
-            readingKeys == ["Temperature", "Humidity", "Characteristic VENDOR.X"],
-            "an unnamed characteristic ticks by the name the page gives it"
+            readingKeys == ["Temperature", "Humidity"],
+            "a custom with no alias is not in the Readings cell (D-132)"
         )
         #expect(deviceValue(DeviceFixtures.lock, "readings").listKeys(type: .text) == [nil], "nothing is (Empty)")
     }

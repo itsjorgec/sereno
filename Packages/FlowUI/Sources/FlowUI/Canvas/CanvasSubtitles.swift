@@ -20,15 +20,17 @@ import Foundation
 public enum CanvasSubtitles {
     /// The node's second line as drawn, its full form and its warning (D-93). `measure` decides how much of a
     /// device name fits the line; the default measures the subtitle font at the node's subtitle width.
-    /// `aliases` names custom capabilities as the owner did (ADR 0037, D-132): "Eve Energy · Consumption rises above
-    /// 120 W"; without one a custom reads HomeKit's name or "Characteristic E9A1C40D".
+    /// `aliases` (by default the ones `devices` carry) names custom capabilities as the owner did (ADR 0037, D-132):
+    /// "Eve Energy · Consumption is above 120 W"; without one a custom reads HomeKit's name or
+    /// "Characteristic E9A1C40D".
     public static func subtitle(
         for action: Action,
         devices: CanvasDeviceNames = .notLoaded,
-        aliases: CapabilityAliasTable = .empty,
+        aliases: CapabilityAliasTable? = nil,
         measure: CanvasTextMeasure = .subtitle
     ) -> CanvasSubtitle {
-        switch action.type {
+        let aliases = aliases ?? devices.aliases
+        return switch action.type {
         case .deviceEvent:
             line(deviceEvent(action.config, devices, aliases: aliases), label: action.type.label, measure: measure)
         case .deviceAction:
@@ -39,7 +41,7 @@ public enum CanvasSubtitles {
 
     /// The line as drawn (`subtitle(for:devices:aliases:measure:).text`).
     public static func summary(
-        for action: Action, devices: CanvasDeviceNames = .notLoaded, aliases: CapabilityAliasTable = .empty
+        for action: Action, devices: CanvasDeviceNames = .notLoaded, aliases: CapabilityAliasTable? = nil
     ) -> String {
         subtitle(for: action, devices: devices, aliases: aliases).text
     }
