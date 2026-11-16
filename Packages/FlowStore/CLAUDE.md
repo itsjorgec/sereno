@@ -20,7 +20,7 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 | Path (`Sources/FlowStore/`) | Responsibility | Key types |
 |---|---|---|
 | `AppDatabase.swift`, `FlowStore.swift` | Open (WAL pool) or in-memory, migrate to head | `AppDatabase`, `FlowStore` |
-| `Migrations/` | Append-only schema steps `V0NN...` and the registry | `SchemaMigrator`, `V011CustomCapabilityAliases` (latest: the `capability_aliases` table, ADR 0037 §5), `V010FlowRunsViews` ( the run views `builtin_flow_runs` / `builtin_flows`, ADR 0031 §3 note 2026-11-15), `V009CapabilityAliases` (data only: rewrites moved `custom(<UUID>)` references, ADR 0034 §7; v008 added an index on the device event log for "Changed … ago", v006 `dashboards`, v007 `capability_names`) |
+| `Migrations/` | Append-only schema steps `V0NN...` and the registry | `SchemaMigrator`, `V011CustomCapabilityAliases` (latest: the `capability_aliases` table, ADR 0037 §5), `V010FlowRunsViews` (the run views `builtin_flow_runs` / `builtin_flows`, ADR 0031 §3 note 2026-11-15), `V009CapabilityAliases` (data only: rewrites moved `custom(<UUID>)` references, ADR 0034 §7; v008 added an index on the device event log for "Changed … ago", v006 `dashboards`, v007 `capability_names`) |
 | `Records/` | GRDB records for the fixed engine tables | `FlowRecord`, `RunRecord`, `CredentialRecord`, `DeviceLogEntry` |
 | `DeviceLogRepository*.swift` | Device event log, `devices_cache`, its retention (ADR 0030); `+LastChange` is the newest `state` row per capability for one or several devices in one read; `lastKnownName(of:)` is the name `devices_cache` last saw | `DeviceLogRepository`, `DeviceLogQuery` |
 | `FlowRepository.swift` | Save, load, version Flows (50 versions kept) | `FlowRepository` |
