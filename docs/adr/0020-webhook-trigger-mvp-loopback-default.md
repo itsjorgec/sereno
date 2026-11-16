@@ -22,7 +22,7 @@ Ship T3. A single `NWListener` bound to `127.0.0.1:8642` by default, both config
 transport (ADR 0008 makes it stdio-only, so 8643 is a reservation, not a plan). A stable URL is the point of a
 webhook. Every webhook has an auto-generated secret stored as a credential (ADR
 0019), checked as the `X-Sereno-Secret` header or `?secret=` with constant-time comparison; a missing or wrong
-secret returns `401` with an empty body, unknown paths `404`. Bodies over 1 MB are rejected with `413`
+secret returns `401` with an empty body, and so do unknown paths, so a caller cannot tell which paths exist (`405` only after a correct secret on a wrong method). Bodies over 1 MB are rejected with `413`
 (orchestrator choice; PRD is silent on a body-size limit). JSON is parsed only for `application/json`, else the
 body is a string. Response is `202` immediately, or the Flow result within a 30 s wait (§7.1 T3). The listener
 runs only while an enabled Flow has a Webhook trigger, or the user turns the server on in Settings.
@@ -43,9 +43,8 @@ runs only while an enabled Flow has a Webhook trigger, or the user turns the ser
   lightweight `NWListener` server.
 - **LAN by default** — rejected: needless exposure for no stated benefit.
 
-*Note (2026-11-15, awaiting the owner's confirmation):* unknown webhook paths now answer `401` with an empty body,
-like a wrong or missing secret, so a caller cannot tell which paths exist (ADR 0026 "Hardening (2026-11-15)", row 3).
-The `404` for unknown paths in the line above is the original wording and is superseded by this note once confirmed.
+*Note (2026-11-16):* the owner confirmed the `401` behaviour ("Keep"); the original wording said `404`. Unknown
+webhook paths answer `401` with an empty body, like a wrong or missing secret (ADR 0026 "Hardening (2026-11-15)", row 3).
 
 ## Related
 
