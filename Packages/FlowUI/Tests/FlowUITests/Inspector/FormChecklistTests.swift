@@ -287,3 +287,42 @@ struct NumberRangeTests {
         #expect(NumberFieldControl.message(for: .empty, range: .atLeast(0), unit: "ms") == nil)
     }
 }
+
+/// The D-47 checklist on the custom capability sheet (D-131): sentence-case labels in plain words, help lines that
+/// read as sentences, placeholders that are examples and not the label.
+@Suite("Settings — custom capability sheet checklist (D-47, D-131)")
+struct CustomCapabilitySheetChecklistTests {
+    @Test("every row label is sentence case in plain words, in the D-131 order")
+    func labels() {
+        #expect(CustomCapabilitySheetText.labels
+            == ["Name", "Unit", "Kind", "Range", "Step", "Values", "Treat as", "Writable", "Hidden"])
+        for label in CustomCapabilitySheetText.labels {
+            let words = label.split(separator: " ").map(String.init)
+            #expect(words.first?.first?.isUppercase == true, "\(label)")
+            #expect(words.dropFirst().allSatisfy { $0 == $0.lowercased() }, "\(label)")
+            #expect(!label.contains("_"))
+        }
+    }
+
+    @Test("help and warning lines read as sentences")
+    func helpLines() {
+        let draft = CustomCapabilityDraft(row: CustomCapabilityRow(
+            id: "E9A1C40D-27B3-4F18-9C61-3D7B0A55F21C", alias: nil, homeKitName: nil, devices: [], lastValue: nil,
+            metadata: nil, isReadOnly: false
+        ))
+        for line in [
+            draft.nameHelp, draft.treatAsHelp, CustomCapabilitySheetText.writableWarning,
+            CustomCapabilitySheetText.hiddenHelp, CustomCapabilityText.menuHint, CustomCapabilityText.footer,
+        ] {
+            #expect(line.first?.isUppercase == true && line.hasSuffix("."), "\(line)")
+        }
+    }
+
+    @Test("placeholders are examples, never the label")
+    func placeholders() {
+        #expect(CustomCapabilitySheetText.unitPlaceholder == "none")
+        #expect(CustomCapabilitySheetText.unitHint == "free text: W, ppm, kWh…")
+        #expect(!CustomCapabilitySheetText.labels.contains(CustomCapabilitySheetText.unitPlaceholder))
+        #expect(CustomCapabilitySheetText.noneTreatAs == "— none —")
+    }
+}

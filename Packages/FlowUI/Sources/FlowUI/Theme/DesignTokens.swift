@@ -663,3 +663,45 @@ public extension DesignTokens.Metrics {
     /// literal). A toolbar popup passes `ControlDensity.regular` instead, to match the 28 pt buttons beside it.
     static let popupFieldHeight: CGFloat = 24
 }
+
+// CA.5a
+// MARK: - Settings › Custom capabilities and the custom capability sheet (D-130, D-131, ADR 0037 §8)
+
+public extension DesignTokens.Metrics {
+    /// The Custom capabilities pane's columns: Name · Characteristic · Devices · Last value · Kind · Treat as ·
+    /// Writable (D-130; mockup 08 section 1).
+    enum CustomCapabilityColumns {
+        public static let nameMin: CGFloat = 160
+        public static let nameIdeal: CGFloat = 220
+        public static let characteristicMin: CGFloat = 120
+        public static let characteristicIdeal: CGFloat = 190
+        public static let devicesMin: CGFloat = 60
+        public static let devicesIdeal: CGFloat = 72
+        public static let lastValueMin: CGFloat = 90
+        public static let lastValueIdeal: CGFloat = 116
+        public static let kindMin: CGFloat = 70
+        public static let kindIdeal: CGFloat = 80
+        public static let treatAsMin: CGFloat = 90
+        public static let treatAsIdeal: CGFloat = 120
+        public static let writableMin: CGFloat = 70
+        public static let writableIdeal: CGFloat = 76
+    }
+
+    /// `capability.unnamedDot` — the accent dot before an unnamed row's placeholder name, 6 pt (D-130).
+    static let customCapabilityUnnamedDot: CGFloat = 6
+    /// `capability.miniSwitchW` / `H` — the read-only Writable switch in the pane's table, 26 × 15 pt (D-130).
+    static let customCapabilityMiniSwitchWidth: CGFloat = 26
+    static let customCapabilityMiniSwitchHeight: CGFloat = 15
+    /// `capability.sheetW` — the custom capability sheet, 440 pt (D-131).
+    static let customCapabilitySheetWidth: CGFloat = 440
+    /// `capability.labelW` — the sheet's right-aligned row labels, 96 pt (D-131).
+    static let customCapabilityLabelWidth: CGFloat = 96
+    /// `capability.unitW` — the Unit field, also the Range, Step and list Value fields, 76 pt (D-131).
+    static let customCapabilityUnitWidth: CGFloat = 76
+    /// `capability.valuesH` — one row of the List Values table, 26 pt; the table's height is rows × this (D-131).
+    static let customCapabilityValueRowHeight: CGFloat = 26
+    /// `capability.valuesMaxRows` — the Values table scrolls past this many rows (D-131).
+    static let customCapabilityValuesMaxRows = 6
+    /// `capability.pasteW` — the one-line paste sheet's width, 420 pt (D-130).
+    static let customCapabilityPasteWidth: CGFloat = 420
+}

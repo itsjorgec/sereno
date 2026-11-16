@@ -53,6 +53,13 @@ struct ShellKeyCommands: View {
                 isBlocked: model.isNavigationBlocked
             ) {
                 key("Paste Dashboard", "v") { model.pasteDashboard() }
+            } else if Self.isCustomCapabilitiesKeyEnabled(
+                paneShown: model.isCustomCapabilitiesPaneShown,
+                isEditingText: model.isEditingText, textEntry: TextEntryFocus.shared,
+                isBlocked: model.isNavigationBlocked
+            ) {
+                key("Copy Custom Capabilities", "c") { model.copyCapabilityAliases() }
+                key("Paste Custom Capabilities", "v") { model.pasteCapabilityAliases() }
             }
         }
         .frame(width: 0, height: 0)
@@ -112,6 +119,17 @@ struct ShellKeyCommands: View {
         isBlocked: Bool
     ) -> Bool {
         section == .dashboards && route == .list && !isEditingText && !textEntry.isActive && !isBlocked
+    }
+
+    /// ⌘C / ⌘V on Settings › Custom capabilities (D-130 under D-122's conditions): only while the pane shows, no field
+    /// is typing (its search or an inline Name holds `TextEntryFocus`) and no sheet is up.
+    static func isCustomCapabilitiesKeyEnabled(
+        paneShown: Bool,
+        isEditingText: Bool,
+        textEntry: TextEntryFocus,
+        isBlocked: Bool
+    ) -> Bool {
+        paneShown && !isEditingText && !textEntry.isActive && !isBlocked
     }
 
     private func key(
