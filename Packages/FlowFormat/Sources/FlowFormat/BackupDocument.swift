@@ -14,7 +14,7 @@ public struct BackupDocument: Sendable, Hashable, Codable {
     /// `format` of every backup.
     public static let formatIdentifier = "sereno.backup"
     /// `format_version` this build writes; readers accept `1...formatVersion`. Version 2 added `dashboards`.
-    public static let formatVersion = 2
+    public static let formatVersion = 3
 
     /// Must equal ``formatIdentifier``; checked by ``decode(_:)``.
     public var format: String
@@ -26,6 +26,8 @@ public struct BackupDocument: Sendable, Hashable, Codable {
     public var flows: [FlowDocument]
     /// Every stored dashboard, each in its own `sereno.dashboard` envelope (version 2; empty for a version 1 file).
     public var dashboards: [DashboardDocument]
+    /// Version 3 (ADR 0037 §6); absent in versions 1 and 2. Writable is never carried (ignored on read).
+    public var capabilityAliases: [CapabilityAliasesDocument.Alias]
     /// `settings` rows by key; location and anything secret are left out by the producer.
     public var settings: [String: JSONValue]
     public var credentials: [CredentialEntry]
@@ -38,6 +40,7 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         appVersion: String,
         flows: [FlowDocument] = [],
         dashboards: [DashboardDocument] = [],
+        capabilityAliases: [CapabilityAliasesDocument.Alias] = [],
         settings: [String: JSONValue] = [:],
         credentials: [CredentialEntry] = [],
         tables: [TableEntry] = []
@@ -48,6 +51,7 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         self.appVersion = appVersion
         self.flows = flows
         self.dashboards = dashboards
+        self.capabilityAliases = capabilityAliases
         self.settings = settings
         self.credentials = credentials
         self.tables = tables
@@ -59,6 +63,7 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         case exportedAt = "exported_at"
         case appVersion = "app_version"
         case flows, dashboards, settings, credentials, tables
+        case capabilityAliases = "capability_aliases"
     }
 
     /// `dashboards` is optional on read, so a version 1 backup (which has none) decodes with an empty list.
@@ -70,6 +75,9 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         appVersion = try container.decode(String.self, forKey: .appVersion)
         flows = try container.decode([FlowDocument].self, forKey: .flows)
         dashboards = try container.decodeIfPresent([DashboardDocument].self, forKey: .dashboards) ?? []
+        capabilityAliases = try container.decodeIfPresent(
+            [CapabilityAliasesDocument.Alias].self, forKey: .capabilityAliases
+        ) ?? []
         settings = try container.decode([String: JSONValue].self, forKey: .settings)
         credentials = try container.decode([CredentialEntry].self, forKey: .credentials)
         tables = try container.decode([TableEntry].self, forKey: .tables)

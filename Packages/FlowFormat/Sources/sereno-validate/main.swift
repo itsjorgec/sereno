@@ -16,7 +16,7 @@ guard arguments.count == 1, let argument = arguments.first, argument != "--help"
     let usage = """
     usage: sereno-validate <path/to/flow.json | ->
 
-    Validates a sereno.flow or sereno.dashboard document and prints each finding as
+    Validates a sereno.flow, sereno.dashboard or sereno.capability_aliases document and prints each finding as
     "severity: path: message". Exit status: 0 no errors, 1 errors, 2 unreadable input.
     """
     FileHandle.standardError.write(Data((usage + "\n").utf8))

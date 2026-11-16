@@ -126,4 +126,19 @@ struct DocumentReportTests {
         #expect(report.errors.map(\.path) == ["dashboard.panels[\"P1\"]"])
         #expect(report.errors.first?.message.contains("\"runs\"") == true)
     }
+
+    /// ADR 0037 §6: the input's `format` picks the aliases validator.
+    @Test func capabilityAliasesGoThroughTheAliasesValidator() throws {
+        let clean = try DocumentReport(validating: Fixtures.repoData("samples/eve-energy.capability_aliases.json"))
+        #expect(clean.status == DocumentReport.cleanStatus)
+        #expect(clean.isAliases)
+        #expect(clean.text == "Valid.")
+        let broken = Self.report("""
+        {"format":"sereno.capability_aliases","format_version":1,"aliases":[
+        {"characteristic":"nope","name":"X","kind":{"text":{}}}]}
+        """)
+        #expect(broken.status == DocumentReport.errorStatus)
+        #expect(broken.errors.map(\.path) == ["aliases[0].characteristic"])
+        #expect(broken.text.hasSuffix("1 error, 0 warnings; the aliases will not import."))
+    }
 }
