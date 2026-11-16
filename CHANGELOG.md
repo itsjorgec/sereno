@@ -13,7 +13,7 @@ once it has a first release.
 - Each row of Settings › Custom capabilities now opens, with the arrow before its name or → / ←, to a small table of
   the devices that report that characteristic: device, room and its current value (with the name's unit or label,
   or the raw value when it has no name yet). Double-click a device, or press ↩, to open its page; Back returns to the
-  list. Rows stay open while you sort, search or filter.
+  list with the same rows still open. Rows stay open while you sort, search or filter, until the window closes.
 
 ### Fixed — 2026-11-16 (error messages carry no values)
 
