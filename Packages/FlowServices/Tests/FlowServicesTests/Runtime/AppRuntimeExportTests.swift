@@ -67,7 +67,7 @@ struct AppRuntimeExportTests {
         let harness = try await seeded()
         let backup = try await harness.runtime.backupDocument(appVersion: "0.1.0 (42)")
         #expect(backup.format == "sereno.backup")
-        #expect(backup.formatVersion == 2)
+        #expect(backup.formatVersion == 3)
         #expect(backup.appVersion == "0.1.0 (42)")
         #expect(backup.exportedAt == Harness.t0)
         #expect(backup.flows.map(\.flow.slug) == ["alpha", "hooked"])
@@ -135,6 +135,39 @@ struct AppRuntimeExportTests {
         #expect(backup.dashboards.first?.dashboard == health, "time range, ids and panels are kept")
         let decoded = try BackupDocument.decode(BackupDocument.encode(backup))
         #expect(decoded.dashboards == backup.dashboards)
+        await runtime.stop()
+    }
+
+    @Test("a v3 backup carries every capability alias by characteristic, writable false; diagnostics carry none")
+    func backupCapabilityAliases() async throws {
+        let harness = try await seeded()
+        let runtime = harness.runtime
+        #expect(try await runtime.backupDocument(appVersion: "0.2.0").capabilityAliases.isEmpty)
+        let consumption = "E863F10D-079E-48FF-8F27-9C2605A29F52"
+        let total = "E863F10C-079E-48FF-8F27-9C2605A29F52"
+        try await runtime.saveCapabilityAlias(CapabilityAlias(
+            characteristic: consumption, name: "Consumption", unit: "W", kind: .number(min: 0, max: nil, step: 0.1),
+            writable: true
+        ))
+        try await runtime.saveCapabilityAlias(CapabilityAlias(
+            characteristic: total, name: "Display mode",
+            kind: .list([.init(raw: "2", label: "Off"), .init(raw: "0", label: "Auto")])
+        ))
+        let backup = try await runtime.backupDocument(appVersion: "0.2.0")
+        #expect(backup.formatVersion == 3)
+        #expect(backup.capabilityAliases.map(\.characteristic) == [total, consumption])
+        #expect(backup.capabilityAliases.last?.kind == .number(min: 0, max: nil, step: 0.1))
+        #expect(backup.capabilityAliases.first?.kind.orderedList.map(\.label) == ["Auto", "Off"])
+        let json = try text(BackupDocument.encode(backup))
+        #expect(json.contains("\"capability_aliases\""))
+        #expect(!json.contains("\"writable\" : true"), "a backup never carries Writable on")
+        let decoded = try BackupDocument.decode(BackupDocument.encode(backup))
+        #expect(decoded.capabilityAliases == backup.capabilityAliases)
+
+        let report = await runtime.diagnosticsReport(app: Self.app, logs: LogCollector(maxEntries: 10))
+        let diagnostics = try text(report.encoded())
+        #expect(!diagnostics.contains("Display mode"))
+        #expect(!diagnostics.contains("capability_aliases"))
         await runtime.stop()
     }
 

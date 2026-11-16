@@ -1,7 +1,9 @@
 // AppRuntime+Import — saving an imported Flow (PRD §10; ADR 0029 §1, D-39). FlowUI's import sheet builds the Flow
-// from the `.flow.json` with `FlowImporter` and hands it here.
+// from the `.flow.json` with `FlowImporter` and hands it here. Also the capability alias section of a backup
+// (ADR 0037 §6).
 
 import FlowEngine
+import FlowFormat
 import FlowStore
 import Foundation
 
@@ -43,4 +45,22 @@ public extension AppRuntime {
         await apply(flow: saved)
         return saved
     }
+
+    /// Restores the custom capability aliases of a backup (ADR 0037 §6): a version 3 backup replaces the whole
+    /// table with its `capability_aliases`, every alias with **Writable off**, and installs it in the hub at once. A
+    /// version 1 or 2 backup has no such section and leaves the table as it is; returns `nil` then, else how many
+    /// aliases were stored.
+    /// - Throws: ``AppRuntimeError/notRunning``; ``CapabilityAliasRuntimeError`` or ``CapabilityAliasMappingError``
+    ///   when an alias breaks a rule (nothing is stored then).
+    @discardableResult
+    func restoreCapabilityAliases(from backup: BackupDocument) async throws -> Int? {
+        guard system != nil else { throw AppRuntimeError.notRunning }
+        guard backup.formatVersion >= Self.backupVersionWithCapabilityAliases else { return nil }
+        return try await replaceCapabilityAliases(with: backup.capabilityAliases)
+    }
+}
+
+extension AppRuntime {
+    /// The first `BackupDocument.formatVersion` that carries `capability_aliases`.
+    static let backupVersionWithCapabilityAliases = 3
 }

@@ -130,6 +130,8 @@ public actor AppRuntime {
             self.system = system
             generation += 1
             let generation = generation
+            // The owner's capability aliases are in the hub before any device is handed out (ADR 0037 §7).
+            await loadCapabilityAliases(into: system)
             // Subscribed before the backends connect, so HomeKit's first enumeration is recorded (ADR 0030).
             await system.recorder.start()
             connectTask = Task { [weak self] in
