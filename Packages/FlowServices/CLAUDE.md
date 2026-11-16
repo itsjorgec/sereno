@@ -79,8 +79,10 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
   `device_log.enabled` false it still keeps `devices_cache`. Diagnostics carry `device_log` as numbers only.
   `reloadSettings()` reads through `DeviceLogSettingsSource` (the database in the app, a fake in tests); calls may
   overlap and the newest call's settings win however the reads finish (a failed newest read leaves an older good one).
-- Custom capability aliases (ADR 0037): Writable is never read from a document. An alias that enters from a pasted
-  `sereno.capability_aliases` file or a backup is stored with Writable off (`CapabilityAliasMapping.alias(from:)` of
+- Custom capability aliases (ADR 0037): a backup or pasted alias document carries no dates, so a restore stamps every
+  row `now` (`replaceCapabilityAliases`); an export that skips unreadable stored rows logs `capability aliases skipped
+  on export count=N` (the documents have no field for it). Writable is never read from a document. An alias that enters from a
+  pasted `sereno.capability_aliases` file or a backup is stored with Writable off (`CapabilityAliasMapping.alias(from:)` of
   a document entry sets it false); only `saveCapabilityAlias(_:)`, the sheet's save, stores it on. Alias names,
   units and labels never reach a log line or a `RuntimeEvent` (counts and error types only); the diagnostics report
   carries no alias; the v3 backup carries them in `capability_aliases`, and a v1 / v2 backup's restore leaves the

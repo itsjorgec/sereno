@@ -8,6 +8,11 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-11-16 (error messages carry no values)
+
+- A refused Device Action write no longer puts the refused value in the run step's error ("The value is not valid for
+  brightness."), and exporting capability aliases logs how many unreadable stored rows it left out (a count only).
+
 ### Added — 2026-11-16 (custom capabilities)
 
 - You can now give a name to the vendor characteristics Sereno shows as "Characteristic E9A1C40D" (Eve's consumption,

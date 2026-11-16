@@ -35,8 +35,9 @@ public enum DeviceError: Error, Sendable, Hashable {
             "\(id) does not support capability \(capability.stringValue)"
         case let .notWritable(capability):
             "Capability \(capability.stringValue) is not writable"
-        case let .invalidValue(capability, value):
-            "Invalid value \(value) for capability \(capability.stringValue)"
+        case let .invalidValue(capability, _):
+            // Names the capability, never the value: the message reaches run steps and logs (ADR 0022 §7).
+            "The value is not valid for \(capability.stringValue)."
         case let .unreachable(id):
             "Device \(id) is unreachable"
         case let .backendUnavailable(backend, reason):

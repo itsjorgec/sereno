@@ -242,6 +242,8 @@ extension AppRuntime {
         let aliases = try entries.map(CapabilityAliasMapping.alias(from:))
         let table = CapabilityAliasTable(aliases)
         try Self.check(table, only: nil)
+        // A `sereno.capability_aliases` entry (and so a backup's section) carries no dates, so every restored row is
+        // stamped `now`; `replaceAll` keeps whatever dates the records bring.
         let now = await clock.now
         let records = table.aliases.map { CapabilityAliasMapping.record(from: $0, createdAt: now, updatedAt: now) }
         try await CapabilityAliasRepository(database: system.database).replaceAll(with: records)
@@ -252,7 +254,13 @@ extension AppRuntime {
     /// Every stored alias as a document entry, by characteristic (the backup section and the export).
     static func documentAliases(_ system: RuntimeSystem) async throws -> [CapabilityAliasesDocument.Alias] {
         let records = try await CapabilityAliasRepository(database: system.database).list()
-        return readableAliases(records)
+        let readable = readableAliases(records)
+        let skipped = records.count - readable.count
+        if skipped > 0 {
+            // The documents have no place for a count, so the log line is the only trace of a row left out.
+            Self.logger.error("capability aliases skipped on export count=\(skipped, privacy: .public)")
+        }
+        return readable
             .sorted { $0.characteristic < $1.characteristic }
             .map(CapabilityAliasMapping.documentAlias(from:))
     }

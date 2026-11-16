@@ -263,6 +263,34 @@ struct CapabilityAliasRuntimeTests {
         await runtime.stop()
     }
 
+    @Test("export and backup leave out a stored row that cannot be read, and still succeed")
+    func exportSkipsUnreadableRow() async throws {
+        let harness = try await started()
+        let runtime = harness.runtime
+        try await runtime.saveCapabilityAlias(Self.probe())
+        try await repository(harness).upsert(CapabilityAliasRecord(
+            characteristic: Self.totalID, name: "Broken", kind: .toggle, treatAs: "not_a_capability"
+        ))
+        let document = try await runtime.capabilityAliasesDocument()
+        #expect(document.aliases.map(\.characteristic) == [Self.consumptionID])
+        let backup = try await runtime.backupDocument(appVersion: "0.2.0")
+        #expect(backup.capabilityAliases.map(\.characteristic) == [Self.consumptionID])
+        await runtime.stop()
+    }
+
+    @Test("restore stamps every row with the restore time: the document carries no dates")
+    func restoreStampsNow() async throws {
+        let harness = try await started()
+        let runtime = harness.runtime
+        let backup = BackupDocument(exportedAt: Harness.t0, appVersion: "0.2.0", capabilityAliases: [
+            CapabilityAliasMapping.documentAlias(from: Self.probe("Restored")),
+        ])
+        _ = try await runtime.restoreCapabilityAliases(from: backup)
+        let stored = try #require(await repository(harness).list().first)
+        #expect(stored.createdAt == stored.updatedAt)
+        await runtime.stop()
+    }
+
     @Test("restore from a v3 backup replaces the table with Writable off")
     func restoreWritableOff() async throws {
         let harness = try await started()
