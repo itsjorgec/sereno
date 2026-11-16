@@ -1,3 +1,4 @@
+import DeviceKit
 import FlowEngine
 import FlowFormat
 import FlowServices
@@ -104,6 +105,65 @@ struct AppRuntimeImportTests {
         #expect(!saved.enabled)
         #expect(await harness.runtime.status.registeredTriggers.isEmpty)
         await harness.runtime.stop()
+    }
+
+    // MARK: - Backup capability aliases (ADR 0037 §6)
+
+    static let consumption = "E863F10D-079E-48FF-8F27-9C2605A29F52"
+    static let total = "E863F10C-079E-48FF-8F27-9C2605A29F52"
+
+    /// A backup as JSON at `version`, with a `capability_aliases` section only when `aliases` is true.
+    static func backupJSON(version: Int, aliases: Bool) -> String {
+        let section = aliases ? """
+        , "capability_aliases": [
+          { "characteristic": "\(consumption)", "name": "Consumption", "unit": "W",
+            "kind": { "number": { "min": 0 } }, "treat_as": null, "writable": true, "hidden": false },
+          { "characteristic": "\(total)", "name": "Display mode",
+            "kind": { "list": { "2": "Off", "0": "Auto", "10": "Dim" } }, "treat_as": null, "writable": false,
+            "hidden": true }
+        ]
+        """ : ""
+        return """
+        { "format": "sereno.backup", "format_version": \(version), "exported_at": "2026-09-30T12:00:00.000Z",
+          "app_version": "0.2.0", "flows": [], "settings": {}, "credentials": [], "tables": []\(section) }
+        """
+    }
+
+    @Test("a v3 backup restores its capability aliases with Writable off, lists in display order")
+    func restoreV3Aliases() async throws {
+        let harness = try await started()
+        let runtime = harness.runtime
+        try await runtime.saveCapabilityAlias(CapabilityAlias(
+            characteristic: Self.consumption, name: "Mine", kind: .toggle, writable: true
+        ))
+        let backup = try BackupDocument.decode(Data(Self.backupJSON(version: 3, aliases: true).utf8))
+        #expect(try await runtime.restoreCapabilityAliases(from: backup) == 2)
+        let listed = try await runtime.capabilityAliases()
+        #expect(listed.map(\.alias.name) == ["Consumption", "Display mode"])
+        #expect(listed.allSatisfy { !$0.alias.writable })
+        #expect(listed.last?.alias.kind == .list([
+            .init(raw: "0", label: "Auto"), .init(raw: "2", label: "Off"), .init(raw: "10", label: "Dim"),
+        ]))
+        #expect(listed.last?.alias.hidden == true)
+        let hub = try #require(await runtime.deviceHub)
+        #expect(await hub.capabilityAliases.count == 2)
+        await runtime.stop()
+    }
+
+    @Test("a v2 backup has no capability aliases and leaves the table as it is")
+    func restoreV2LeavesAliases() async throws {
+        let harness = try await started()
+        let runtime = harness.runtime
+        try await runtime.saveCapabilityAlias(CapabilityAlias(
+            characteristic: Self.consumption, name: "Mine", kind: .toggle, writable: true
+        ))
+        let backup = try BackupDocument.decode(Data(Self.backupJSON(version: 2, aliases: false).utf8))
+        #expect(backup.capabilityAliases.isEmpty)
+        #expect(try await runtime.restoreCapabilityAliases(from: backup) == nil)
+        let listed = try await runtime.capabilityAliases()
+        #expect(listed.map(\.alias.name) == ["Mine"])
+        #expect(listed.first?.alias.writable == true)
+        await runtime.stop()
     }
 
     @Test("a stopped runtime throws notRunning; an unknown replace target throws flowNotFound")

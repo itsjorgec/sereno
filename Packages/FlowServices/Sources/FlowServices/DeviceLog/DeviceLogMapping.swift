@@ -32,15 +32,18 @@ public enum DeviceLogCapability {
 
 extension DeviceCacheRow {
     /// The cache row for a hub device: capabilities as a JSON array of capability slugs, and the backend's own
-    /// names for them (D-71), so a removed device's characteristics still read by name.
+    /// names for them (D-71), so a removed device's characteristics still read by name. The capabilities are the
+    /// device's own: a standard capability a treated alias added (`Device.aliasedCapabilities`, ADR 0037 §7) is left
+    /// out, so the cache keeps what the backend reports and never depends on the owner's alias table.
     init(_ device: Device) {
+        let own = device.capabilities.filter { device.aliasedCapabilities[$0] == nil }
         self.init(
             id: device.id.rawValue,
             backend: device.backend,
             name: device.name,
             room: device.room,
             type: device.type.rawValue,
-            capabilities: .array(device.capabilities.map { .string($0.stringValue) }),
+            capabilities: .array(own.map { .string($0.stringValue) }),
             capabilityNames: device.capabilityNames,
             lastSeen: device.lastSeen,
             reachable: device.reachable
