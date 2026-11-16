@@ -1,7 +1,9 @@
 // SectionGridKeys — the keyboard and click rules of `SectionGrid`, pure so they are tested without a view.
-// Stops are what ↑ ↓ visit: every row, then the closing group's header (a stop of its own, D-84), then the group's rows
-// while it is open. ↩ opens a row and toggles the group; → / ← open and close the group (← on a row inside it moves
-// to its header first); Space toggles the group; Home / End and ⌥↑ / ⌥↓ jump. ⎋ and typing are left to the section.
+// Stops are what ↑ ↓ visit: every row, each open row's nested rows right under it (per-row expansion, D-135), then the
+// closing group's header (a stop of its own, D-84), then the group's rows while it is open. ↩ opens a row or a nested
+// row and toggles the group; → / ← open and close an expandable row (← on a nested row moves to its row first) and the
+// group (← on a row inside it moves to its header); Space toggles the group only; Home / End and ⌥↑ / ⌥↓ jump. ⎋ and
+// typing are left to the section.
 
 import Foundation
 
@@ -9,6 +11,8 @@ import Foundation
 enum SectionGridStop<ID: Hashable>: Hashable {
     case row(ID)
     case groupHeader
+    /// A nested row under an open row (D-135): the row's id and the nested row's own id.
+    case detail(ID, String)
 
     var rowID: ID? {
         if case let .row(id) = self {
@@ -35,18 +39,35 @@ enum SectionGridCommand<ID: Hashable>: Hashable {
     case select(SectionGridStop<ID>)
     case open(ID)
     case setGroupExpanded(Bool)
+    /// Opens or closes one row's nested table (D-135).
+    case setExpanded(ID, Bool)
+    /// ↩ on a nested row.
+    case openDetail(ID, String)
+}
+
+/// What the keys need to know about per-row expansion (D-135): which rows can open and which are open.
+struct SectionGridExpansionState<ID: Hashable> {
+    var expandable: Set<ID>
+    var expanded: Set<ID>
 }
 
 enum SectionGridKeys {
     /// The stops in display order.
+    /// - Parameters:
+    ///   - details: the nested rows' ids of each open row; a row not in it has none showing.
     static func stops<ID: Hashable>(
-        main: [ID], groupRows: [ID]?, groupExpanded: Bool
+        main: [ID], groupRows: [ID]?, groupExpanded: Bool, details: [ID: [String]] = [:]
     ) -> [SectionGridStop<ID>] {
-        var stops = main.map(SectionGridStop.row)
+        func withDetails(_ ids: [ID]) -> [SectionGridStop<ID>] {
+            ids.flatMap { id in
+                [SectionGridStop.row(id)] + (details[id] ?? []).map { SectionGridStop.detail(id, $0) }
+            }
+        }
+        var stops = withDetails(main)
         if let groupRows {
             stops.append(.groupHeader)
             if groupExpanded {
-                stops += groupRows.map(SectionGridStop.row)
+                stops += withDetails(groupRows)
             }
         }
         return stops
@@ -57,13 +78,42 @@ enum SectionGridKeys {
     ///   - groupRows: the closing group's row ids, `nil` when the table has no group.
     static func command<ID: Hashable>(
         _ key: SectionGridKey, current: SectionGridStop<ID>?, stops: [SectionGridStop<ID>],
-        groupRows: Set<ID>? = nil, groupExpanded: Bool = false
+        groupRows: Set<ID>? = nil, groupExpanded: Bool = false, expansion: SectionGridExpansionState<ID>? = nil
     ) -> SectionGridCommand<ID>? {
         switch key {
         case .down, .up, .home, .end:
-            move(key, current: current, stops: stops)
+            return move(key, current: current, stops: stops)
         case .returnKey, .space, .right, .left:
-            disclosure(key, current: current, stops: stops, groupRows: groupRows, groupExpanded: groupExpanded)
+            if let current, stops.contains(current),
+               let command = expansionCommand(key, current: current, expansion: expansion)
+            {
+                return command
+            }
+            return disclosure(key, current: current, stops: stops, groupRows: groupRows, groupExpanded: groupExpanded)
+        }
+    }
+
+    /// → ← ↩ on an expandable row or a nested row (D-135); `nil` leaves the key to the group rules.
+    private static func expansionCommand<ID: Hashable>(
+        _ key: SectionGridKey, current: SectionGridStop<ID>, expansion: SectionGridExpansionState<ID>?
+    ) -> SectionGridCommand<ID>? {
+        switch current {
+        case let .detail(parent, child):
+            return switch key {
+            case .returnKey: .openDetail(parent, child)
+            case .left: .select(.row(parent))
+            default: nil
+            }
+        case let .row(id):
+            guard let expansion, expansion.expandable.contains(id) else { return nil }
+            let isOpen = expansion.expanded.contains(id)
+            return switch key {
+            case .right where !isOpen: .setExpanded(id, true)
+            case .left where isOpen: .setExpanded(id, false)
+            default: nil
+            }
+        case .groupHeader:
+            return nil
         }
     }
 

@@ -22,6 +22,12 @@ final class SectionGridActions<Row: Identifiable & Equatable> {
     var secondaryClick: @MainActor (Row.ID) -> Void = { _ in }
     var open: @MainActor (Row.ID) -> Void = { _ in }
     var toggleGroup: @MainActor () -> Void = {}
+    /// Per-row expansion (D-135): the chevron's toggle, what VoiceOver says for a row ("Kitchen sensor") and its
+    /// count ("3 devices"), and a nested row's open.
+    var toggleRow: @MainActor (Row.ID) -> Void = { _ in }
+    var spokenName: (@MainActor (Row) -> String)?
+    var spokenCount: (@MainActor (Row) -> String)?
+    var openDetail: @MainActor (Row.ID, String) -> Void = { _, _ in }
     /// Kept here so two clicks on one row are seen as a double click across grid evaluations.
     var clicks = SectionGridClickTracker<SectionGridStop<Row.ID>>()
 
@@ -38,10 +44,12 @@ struct SectionGridRow<Row: Identifiable & Equatable>: View, @MainActor Equatable
     /// The section's value that every cell may depend on (Credentials: the clock for "Last used").
     let context: AnyHashable
     let actions: SectionGridActions<Row>
+    /// Whether the row opens to a nested table (D-135), and whether it is open.
+    var disclosure: SectionGridDisclosure = .none
 
     static func == (lhs: SectionGridRow, rhs: SectionGridRow) -> Bool {
-        lhs.isSelected == rhs.isSelected && lhs.actions === rhs.actions && lhs.columns == rhs.columns
-            && lhs.context == rhs.context && lhs.row == rhs.row
+        lhs.isSelected == rhs.isSelected && lhs.disclosure == rhs.disclosure && lhs.actions === rhs.actions
+            && lhs.columns == rhs.columns && lhs.context == rhs.context && lhs.row == rhs.row
     }
 
     var body: some View {
@@ -50,14 +58,23 @@ struct SectionGridRow<Row: Identifiable & Equatable>: View, @MainActor Equatable
         #endif
         HStack(spacing: 0) {
             ForEach(columns) { column in
-                actions.cell(column.id, row)
-                    .padding(.horizontal, DesignTokens.Spacing.sp2)
-                    .frame(
-                        width: column.width, height: DesignTokens.Metrics.TableLook.rowHeight,
-                        alignment: column.alignment == .numeric ? .trailing : .leading
-                    )
-                    .clipped()
-                    .dataGridCellChrome(isFirst: column.isFirst, isLast: column.isLast, isSelected: isSelected)
+                HStack(spacing: 0) {
+                    if column.isFirst, disclosure != .none {
+                        SectionGridChevron(
+                            isExpanded: disclosure == .expanded, isSelected: isSelected,
+                            label: (disclosure == .expanded ? "Collapse " : "Expand ")
+                                + (actions.spokenName?(row) ?? "")
+                        ) { [actions, id = row.id] in actions.toggleRow(id) }
+                    }
+                    actions.cell(column.id, row)
+                }
+                .padding(.horizontal, DesignTokens.Spacing.sp2)
+                .frame(
+                    width: column.width, height: DesignTokens.Metrics.TableLook.rowHeight,
+                    alignment: column.alignment == .numeric ? .trailing : .leading
+                )
+                .clipped()
+                .dataGridCellChrome(isFirst: column.isFirst, isLast: column.isLast, isSelected: isSelected)
             }
         }
         .environment(\.sectionGridRowIsSelected, isSelected)
@@ -70,8 +87,64 @@ struct SectionGridRow<Row: Identifiable & Equatable>: View, @MainActor Equatable
             }
         }
         .accessibilityElement(children: .combine)
+        .modifier(SectionGridRowSpeech(disclosure: disclosure, spoken: spoken) { [actions, id = row.id] in
+            actions.toggleRow(id)
+        })
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityAction { [actions, id = row.id] in actions.open(id) }
+    }
+
+    /// "Kitchen sensor, expanded, 3 devices" for an expandable row (D-135); `nil` keeps the cells' combined text.
+    private var spoken: String? {
+        guard disclosure != .none, let name = actions.spokenName?(row) else { return nil }
+        let state = disclosure == .expanded ? "expanded" : "collapsed"
+        let count = actions.spokenCount?(row)
+        return [name, state, count].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+/// Whether a row can open to a nested table (D-135).
+enum SectionGridDisclosure: Hashable {
+    case none
+    case collapsed
+    case expanded
+}
+
+/// An expandable row's spoken label and its Expand / Collapse action (D-135).
+private struct SectionGridRowSpeech: ViewModifier {
+    let disclosure: SectionGridDisclosure
+    let spoken: String?
+    let toggle: @MainActor () -> Void
+
+    func body(content: Content) -> some View {
+        if disclosure == .none {
+            content
+        } else {
+            content
+                .accessibilityLabel(spoken ?? "")
+                .accessibilityAction(named: disclosure == .expanded ? "Collapse" : "Expand", toggle)
+        }
+    }
+}
+
+/// The disclosure chevron before a row's first cell: the group header's (D-84) and an expandable row's (D-135).
+struct SectionGridChevron: View {
+    let isExpanded: Bool
+    let isSelected: Bool
+    let label: String
+    let toggle: @MainActor () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: "chevron.right")
+                .font(DesignTokens.Typography.ui(DesignTokens.Metrics.TableLook.chevronSize, weight: .semibold))
+                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                .foregroundStyle(isSelected ? DesignTokens.Colors.textOnAccent : DesignTokens.Colors.textTertiary)
+                .frame(width: DesignTokens.Metrics.SectionGridLook.disclosureWidth)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
@@ -123,30 +196,47 @@ struct SectionGridGroupHeaderRow<Row: Identifiable & Equatable>: View, @MainActo
     }
 
     private var disclosure: some View {
-        Button { [actions] in actions.toggleGroup() } label: {
-            Image(systemName: "chevron.right")
-                .font(DesignTokens.Typography.ui(DesignTokens.Metrics.TableLook.chevronSize, weight: .semibold))
-                .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                .foregroundStyle(isSelected ? DesignTokens.Colors.textOnAccent : DesignTokens.Colors.textTertiary)
-                .frame(width: DesignTokens.Metrics.SectionGridLook.disclosureWidth)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(isExpanded ? "Collapse \(title)" : "Expand \(title)")
+        SectionGridChevron(
+            isExpanded: isExpanded, isSelected: isSelected,
+            label: isExpanded ? "Collapse \(title)" : "Expand \(title)"
+        ) { [actions] in actions.toggleGroup() }
     }
 }
 
-/// A row in display order: a row value, or the closing group's header.
+/// A row in display order: a row value, the closing group's header, or an open row's nested table (D-135): its title
+/// line, its rows, or the one line that stands in when it has none.
 enum SectionGridItem<Row: Identifiable>: Identifiable {
-    case row(Row)
+    case row(Row, SectionGridDisclosure)
     case groupHeader
+    case detailHeader(Row.ID, [SectionGridDetail.Column])
+    case detail(Row.ID, SectionGridDetail.Item, [SectionGridDetail.Column])
+    case detailEmpty(Row.ID, String)
 
-    var id: SectionGridStop<Row.ID> {
+    var id: SectionGridItemID<Row.ID> {
         switch self {
-        case let .row(row): .row(row.id)
-        case .groupHeader: .groupHeader
+        case let .row(row, _): .stop(.row(row.id))
+        case .groupHeader: .stop(.groupHeader)
+        case let .detailHeader(parent, _): .detailHeader(parent)
+        case let .detail(parent, item, _): .stop(.detail(parent, item.id))
+        case let .detailEmpty(parent, _): .detailEmpty(parent)
         }
     }
+
+    /// The keyboard stop this item is, if it is one (a nested table's title line and empty line are not).
+    var stop: SectionGridStop<Row.ID>? {
+        if case let .stop(stop) = id {
+            return stop
+        }
+        return nil
+    }
+}
+
+/// An item's identity in the grid's `ForEach` and `ScrollViewReader`: a keyboard stop or a nested table's non-stop
+/// line.
+enum SectionGridItemID<ID: Hashable>: Hashable {
+    case stop(SectionGridStop<ID>)
+    case detailHeader(ID)
+    case detailEmpty(ID)
 }
 
 /// A secondary click selects the row before its menu opens, as the system table does. On Catalyst a tap recognizer

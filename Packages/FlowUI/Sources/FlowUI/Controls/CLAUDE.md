@@ -23,7 +23,7 @@ fields, sheets): see `Packages/FlowUI/CLAUDE.md`. Pure parts are UIKit-free and 
 | `Fields/` capabilities | `CapabilityListing` + `CapabilityPickerPopover`, `CapabilityNowLine`, `CapabilityValueField` + `SetToControls` ("Set to"), `CapabilityValueModel+Range`, `SliderScale`, `DeviceConditionField`, `CapabilityChoice` |
 | `Fields/` text | `EscapeAwareTextField`, `RoundedTextField`, `FieldTextInput`; `BasicFields.swift`, `PickerFields.swift` (the plain field controls) |
 | `Fields/` date and time (D-121) | `DateTimeField` (+ pure `DateTimeFieldText`), `CalendarPopover` (+ `CalendarDayCell`, `CalendarTimeField`, DEBUG `CalendarProbe`), pure `CalendarMonth` / `CalendarTime` |
-| `SectionGrid/` | `SectionGrid`, `SectionGridColumn`, `SectionGridRow`, `SectionGridHeader`, `SectionGridWidths`, `SectionGridKeys`, `SectionGridFocus`, `SectionGridProbe` (DEBUG), `SectionTableHeaderMenu` |
+| `SectionGrid/` | `SectionGrid`, `SectionGridColumn`, `SectionGridRow`, `SectionGridExpansion` (+ `SectionGridDetail`), `SectionGridHeader`, `SectionGridWidths`, `SectionGridKeys`, `SectionGridFocus`, `SectionGridProbe` (DEBUG), `SectionTableHeaderMenu` |
 | `Menu/` | `AppMenu` (D-106, D-123): `appMenuSurface()` (the header and panel menus' surface) and `appMenuHost()` (a self-owned `TableHeaderMenuCenter` host for a menu that is not a column's) |
 | `TableFilter/` | `TableFilterBar`, `TableFilterEditor`, `TableFilterColumn`, `TableFilterMatcher`; header menu `TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeaderMenuState` (pure staging), `TableHeaderMenuPlacement`, `TableValueList`, `TableValueSelection`, `TableDayInput` |
 
@@ -42,6 +42,11 @@ clock); `columnWidths` kept in the model; an optional `SectionGridGroup`; `rowMe
 - Users: `Devices/DevicesTable` (`DevicesTable.headers`), `Credentials/CredentialsTable`, `Data/DataOverviewView` +
   `DataOverviewGrid`, `Dashboards/DashboardListView` + `DashboardListGrid`. The Data grid is separate (`Data/`).
 - A disabled grid (`.disabled`) takes no focus, keys or clicks (the Devices table under a device page).
+- Per-row expansion (D-135, `SectionGridExpansion.swift`): pass `expansion:` (a `Set<Row.ID>` binding the model
+  owns, a `SectionGridDetail` per row, the spoken name and count, the nested row's open) and every row gets a chevron
+  and opens to a nested plain-text table whose rows are stops (`SectionGridStop.detail`; → / ← open and close, ← on a
+  nested row returns to its row, Space unchanged); the selection binding keeps the row's id while a nested row is
+  selected. First user: Settings › Custom capabilities.
 
 ## Filters and header menus (D-103, D-106)
 

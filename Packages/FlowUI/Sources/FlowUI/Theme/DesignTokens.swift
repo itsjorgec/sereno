@@ -705,3 +705,16 @@ public extension DesignTokens.Metrics {
     /// `capability.pasteW` — the one-line paste sheet's width, 420 pt (D-130).
     static let customCapabilityPasteWidth: CGFloat = 420
 }
+
+// ca-usage
+// MARK: - Custom capabilities: a row's device table (D-135)
+
+public extension DesignTokens.Metrics {
+    /// The nested device table under an open Custom capabilities row: Device 200 pt, Room 140 pt, Value takes the rest
+    /// (at least 120 pt), after one chevron gutter (`SectionGridLook.disclosureWidth`) (D-135).
+    enum CustomCapabilityDeviceColumns {
+        public static let device: CGFloat = 200
+        public static let room: CGFloat = 140
+        public static let valueMin: CGFloat = 120
+    }
+}
