@@ -17,6 +17,10 @@ public enum RuntimeEvent: Sendable, Hashable {
     /// legacy capability rewrite, run again when a device cached as `unknown` arrived with its type. A view holding
     /// one of them reloads it from the store (the open editor takes the rewritten slugs, keeping its own edits).
     case flowsChangedInStore([FlowID])
+    /// The custom capability alias table changed (saved, removed, imported or restored; ADR 0037 §7) and the hub
+    /// already holds the new one: views showing device capabilities or the Settings pane reload. Carries nothing:
+    /// alias names are the owner's text and never reach an event line.
+    case capabilityAliasesChanged
 
     /// One console line (no prefix): status, slugs and the error code; never a payload (ADR 0022 §7).
     public var consoleLine: String {
@@ -41,6 +45,8 @@ public enum RuntimeEvent: Sendable, Hashable {
             return "store write failed op=\(operation): \(message)"
         case let .flowsChangedInStore(ids):
             return "flows changed in store count=\(ids.count)"
+        case .capabilityAliasesChanged:
+            return "capability aliases changed"
         }
     }
 }

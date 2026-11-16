@@ -8,9 +8,10 @@ import FlowStore
 import Foundation
 
 public extension AppRuntime {
-    /// Every Flow (symbolic device refs), every dashboard (each a `sereno.dashboard` document, by slug; D-127), the
+    /// Every Flow (symbolic device refs), every dashboard (each a `sereno.dashboard` document, by slug; D-127), every
+    /// custom capability alias (`capability_aliases`, by characteristic, `"writable": false`; ADR 0037 §6), the
     /// non-secret settings (no `location.*`), credential names and kinds, and every `user_*` table with its rows —
-    /// redacted.
+    /// redacted. The diagnostics report carries no alias.
     /// - Throws: ``AppRuntimeError/notRunning`` while stopped; a store or export error otherwise, a dashboard row
     ///   whose definition does not decode included (``DashboardRuntimeError/corruptDefinition(slug:detail:)``), so
     ///   a backup never silently drops one.
@@ -21,11 +22,13 @@ public extension AppRuntime {
         let credentials = try await credentialEntries(system)
         let exportedAt = await clock.now
         let dashboards = try await backupDashboards(appVersion: appVersion, exportedAt: exportedAt)
+        let capabilityAliases = try await Self.documentAliases(system)
         let document = try await BackupDocument(
             exportedAt: exportedAt,
             appVersion: appVersion,
             flows: flows.map(exporter.document(from:)),
             dashboards: dashboards,
+            capabilityAliases: capabilityAliases,
             settings: Self.storedSettings(system.database),
             credentials: credentials,
             tables: Self.tableEntries(UserTables(database: system.database))

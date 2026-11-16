@@ -362,7 +362,7 @@ public final class AppModel {
         switch event {
         case let .runStarted(run, _), let .runFinished(run, _):
             runSummaries[run.flowID] = FlowRunSummary(run: run)
-        case .executionStarted, .executionFinished, .storeWriteFailed, .flowsChangedInStore:
+        case .executionStarted, .executionFinished, .storeWriteFailed, .flowsChangedInStore, .capabilityAliasesChanged:
             break
         }
     }

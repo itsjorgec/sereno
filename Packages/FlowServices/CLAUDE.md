@@ -29,7 +29,13 @@ HomeKit backend; FlowUI observes `AppRuntime` through `RuntimeObserver`. See the
 Test doubles live in the same folders: `ScriptedTransport`, `RecordingNotificationChannel`. `CredentialResolver` and
 `SymbolicFlowExport` sit in `Secrets/` and `Diagnostics/`. `AppRuntime` is split by extension: `+Triggers`, `+UI`,
 `+UIData`, `+Export`, `+Import`, `+Dashboards` (list, load, save, delete, the Home dashboard,
-`dashboardRefreshSignals()`), `+TriggerSamples`, `+DeviceReadSample` (the live sample of a Get state step for Test:
+`dashboardRefreshSignals()`), `+CapabilityAliases` (ADR 0037 §7: `capabilityAliases()` lists each stored alias with
+the hub's devices carrying its characteristic and their last values, `saveCapabilityAlias(_:)`,
+`removeCapabilityAlias(characteristic:)`, `importCapabilityAliases(_:keepingMine:)`, `capabilityAliasesDocument(
+characteristics:)`; `restoreCapabilityAliases(from:)` is in `+Import`; every change installs the whole table in the
+hub and posts `RuntimeEvent.capabilityAliasesChanged`; `start()` loads it before devices are handed out; the record /
+DeviceKit / document conversions and the list display order live only in `CapabilityAliasMapping.swift`),
+`+TriggerSamples`, `+DeviceReadSample` (the live sample of a Get state step for Test:
 values the hub already holds, never a read; a value never reported is `no_value` in the list form and the declared
 shape in the single form). The device-log accessors for the UI are in `+UIData`: `deviceLogRecording()`,
 `isDeviceLogEnabled()`, `isCapabilityExcluded(_:)`, `setCapabilityExcluded(_:excluded:)` (global: one setting for
@@ -73,6 +79,13 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
   `device_log.enabled` false it still keeps `devices_cache`. Diagnostics carry `device_log` as numbers only.
   `reloadSettings()` reads through `DeviceLogSettingsSource` (the database in the app, a fake in tests); calls may
   overlap and the newest call's settings win however the reads finish (a failed newest read leaves an older good one).
+- Custom capability aliases (ADR 0037): Writable is never read from a document. An alias that enters from a pasted
+  `sereno.capability_aliases` file or a backup is stored with Writable off (`CapabilityAliasMapping.alias(from:)` of
+  a document entry sets it false); only `saveCapabilityAlias(_:)`, the sheet's save, stores it on. Alias names,
+  units and labels never reach a log line or a `RuntimeEvent` (counts and error types only); the diagnostics report
+  carries no alias; the v3 backup carries them in `capability_aliases`, and a v1 / v2 backup's restore leaves the
+  table alone. `devices_cache` keeps a device's raw capability list: `DeviceCacheRow(_:)` drops the standard
+  capabilities a treated alias added (`Device.aliasedCapabilities`), so the cache never depends on the alias table.
 - `start()` never waits for backends to connect (HomeKit takes about 8 s); a trigger that cannot register becomes a
   `TriggerIssue` in `RuntimeStatus`, never a throw.
 
