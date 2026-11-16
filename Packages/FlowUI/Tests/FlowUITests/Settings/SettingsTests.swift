@@ -202,20 +202,28 @@ struct SettingsPaneTests {
         #expect(SettingsPane(deepLink: "nope") == nil)
     }
 
+    @Test func customCapabilitiesDeepLinks() {
+        #expect(SettingsPane(deepLink: "custom-capabilities") == .customCapabilities)
+        #expect(SettingsPane(deepLink: "custom_capabilities") == .customCapabilities)
+        #expect(SettingsPane(deepLink: "Custom-Capabilities") == .customCapabilities)
+    }
+
     @Test func resolveIgnoresUnknownAndNil() {
         #expect(SettingsPane.resolve(link: "homekit", current: .general) == .homekit)
         #expect(SettingsPane.resolve(link: "nope", current: .advanced) == .advanced)
         #expect(SettingsPane.resolve(link: nil, current: .webhook) == .webhook)
     }
 
-    @Test func fivePanesInOrder() {
+    @Test func sixPanesInOrder() {
         #expect(SettingsPane.allCases.map(\.title) == [
             "General",
             "HomeKit",
+            "Custom capabilities",
             "Notifications",
             "Webhook server",
             "Advanced",
         ])
+        #expect(SettingsPane.allCases == [.general, .homekit, .customCapabilities, .notifications, .webhook, .advanced])
     }
 }
 
