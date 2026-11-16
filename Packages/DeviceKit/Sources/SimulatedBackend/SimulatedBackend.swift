@@ -67,12 +67,19 @@ public actor SimulatedBackend: DeviceBackend {
     /// remembers its brightness while off, matching HomeKit's own semantics). A number on a capability the
     /// fixture gives a range (`capability_ranges`) is snapped and clamped as HomeKit would
     /// (`CapabilityRange.snapped`, ADR 0034 §6); otherwise the value as written is `value` itself. The returned
-    /// value is what was stored and announced.
+    /// value is what was stored and announced. A `custom(…)` capability is written as its raw value unless the
+    /// fixture marks it read-only (`read_only_capabilities`, HomeKit's flag): the hub is the gate that lets one
+    /// through only under a Writable alias that accepts the value (ADR 0037 §3), and this backend's own devices
+    /// carry no alias.
     @discardableResult
     public func write(_ device: Device.ID, _ cap: Capability, _ value: JSONValue) async throws -> JSONValue {
         var found = try findDevice(device, supporting: cap)
-        guard found.canWrite(cap) else { throw DeviceError.notWritable(cap) }
-        guard cap.validateWrite(value, on: found.type) else { throw DeviceError.invalidValue(cap, value) }
+        if cap.isVendor {
+            guard !found.readOnlyCapabilities.contains(cap) else { throw DeviceError.notWritable(cap) }
+        } else {
+            guard found.canWrite(cap) else { throw DeviceError.notWritable(cap) }
+            guard cap.validateWrite(value, on: found.type) else { throw DeviceError.invalidValue(cap, value) }
+        }
 
         var value = value
         if let range = found.range(of: cap), let number = value.doubleValue, number.isFinite {

@@ -68,8 +68,9 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
   `DeviceHub.read` / `write` / `lastKnownValue` translate a treated slug to its custom; `DeviceHub.write` refuses a
   custom unless `canWrite` (Writable alias, HomeKit not read-only) and `CapabilityAlias.validate` accept it, so no
   caller can open a vendor characteristic on its own. `HomeKitMapping` gives a custom binding its characteristic as
-  write target only when HomeKit marks it writable and writes the raw value. `SimulatedBackend` still refuses custom
-  writes (its own devices carry no alias).
+  write target only when HomeKit marks it writable and writes the raw value. `SimulatedBackend` writes a custom's
+  raw value (stored and announced like any write) unless the fixture lists it in `read_only_capabilities`; its own
+  devices carry no alias, so it trusts the hub's gate.
 - Alias names, units and labels are the owner's text: never logged, never rendered through templates, never in
   an error message (`CapabilityAlias.Problem.message` names fields only).
 - Moved characteristics: `Capability+Legacy.swift` holds `Capability.legacyCustom` (characteristic UUID →
