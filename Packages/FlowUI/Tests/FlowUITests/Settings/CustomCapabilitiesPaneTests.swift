@@ -289,6 +289,16 @@ struct CustomCapabilitiesPaneTests {
         await runtime.stop()
     }
 
+    @Test("⌘V: clipboard text over the file cap is refused with a toast, before any parse")
+    func pasteTooLarge() async {
+        let log = Fixture.AnnouncementLog()
+        let fake = Fixture.FakeService(listings: [Fixture.listing(Fixture.consumptionAlias)])
+        let model = await Fixture.model(fake, announced: log)
+        #expect(!model.paste(String(repeating: " ", count: ImportPlan.maxFileBytes + 1)))
+        #expect(model.sheet == nil)
+        #expect(log.lines.last?.hasPrefix("Could not paste the custom capabilities:") == true)
+    }
+
     @Test("⌘V: a whole aliases document opens the paste sheet; another format or text does nothing")
     func paste() async throws {
         let log = Fixture.AnnouncementLog()

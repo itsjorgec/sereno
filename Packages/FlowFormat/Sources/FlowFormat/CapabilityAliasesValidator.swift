@@ -123,6 +123,12 @@ public enum CapabilityAliasesValidator {
     public static let maxNameLength = 64
     /// The longest unit, in characters (ADR 0037 §1).
     public static let maxUnitLength = 8
+    /// The longest list label (an empty one is allowed), the longest raw list key, the most rows in a list and the
+    /// most aliases in a document; DeviceKit's `CapabilityAlias.problems` enforces the same numbers.
+    public static let maxLabelLength = 64
+    public static let maxRawLength = 64
+    public static let maxListValues = 256
+    public static let maxAliases = 1000
 
     /// The 49 standard capability slugs a `treat_as` may name.
     public static var standardSlugs: [String] {
@@ -162,6 +168,13 @@ public enum CapabilityAliasesValidator {
         var issues: [CapabilityAliasesIssue] = []
         var seenIDs: Set<String> = []
         var seenNames: [String: Int] = [:]
+        if document.aliases.count > maxAliases {
+            issues.append(.init(
+                severity: .error, path: "aliases", message: "A document holds at most \(maxAliases) aliases."
+            ))
+        }
+        // Name comparisons differ on purpose: Unicode case-insensitive in DeviceKit, `lowercased()` here, ASCII
+        // `COLLATE NOCASE` in SQLite.
         for (index, alias) in document.aliases.enumerated() {
             let path = "aliases[\(index)]"
             func error(_ field: String, _ message: String) {
@@ -191,7 +204,7 @@ public enum CapabilityAliasesValidator {
                     )
                 }
             }
-            if let unit = alias.unit, unit.count > maxUnitLength {
+            if let unit = alias.unit?.trimmingCharacters(in: .whitespacesAndNewlines), unit.count > maxUnitLength {
                 error("unit", "A unit is at most \(maxUnitLength) characters.")
             }
             issues += kindIssues(alias.kind, path: "\(path).kind")
@@ -219,11 +232,19 @@ public enum CapabilityAliasesValidator {
             if map.isEmpty {
                 return error("A list needs at least one value.")
             }
-            let bad = map.values.contains {
-                let trimmed = $0.trimmingCharacters(in: .whitespacesAndNewlines)
-                return trimmed.isEmpty || trimmed.count > maxNameLength
+            var found: [CapabilityAliasesIssue] = []
+            if map.count > maxListValues {
+                found += error("A list holds at most \(maxListValues) values.")
             }
-            return bad ? error("List labels are 1 to \(maxNameLength) characters.") : []
+            if map.keys.contains(where: { $0.trimmingCharacters(in: .whitespacesAndNewlines).count > maxRawLength }) {
+                found += error("List raw values are at most \(maxRawLength) characters.")
+            }
+            if map.values.contains(where: {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).count > maxLabelLength
+            }) {
+                found += error("List labels are at most \(maxLabelLength) characters (empty is allowed).")
+            }
+            return found
         }
     }
 

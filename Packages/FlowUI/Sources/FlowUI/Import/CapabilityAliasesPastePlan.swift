@@ -47,14 +47,23 @@ struct CapabilityAliasesPastePlan: Equatable, Sendable {
 
     /// Whether `data` is a whole aliases document: a JSON object whose `format` is `sereno.capability_aliases`.
     /// Anything else (another format, plain text, an empty clipboard) makes ⌘V do nothing (D-122).
+    /// The toast text for clipboard text over ``ImportPlan/maxFileBytes``; refused before any parse.
+    static let tooLargeMessage = "That is too large to be a custom capabilities document."
+
     static func isDocument(_ data: Data) -> Bool {
-        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        guard data.count <= ImportPlan.maxFileBytes,
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
         return root["format"] as? String == CapabilityAliasesDocument.formatIdentifier
     }
 
     /// - Throws: ``CapabilityAliasesPasteError`` with the validator's first error when the document will not decode or
     ///   breaks a rule (ADR 0037 §6).
     init(data: Data, existing: [CapabilityAlias]) throws {
+        guard data.count <= ImportPlan.maxFileBytes else {
+            throw CapabilityAliasesPasteError(issues: [
+                .init(severity: .error, path: "document", message: Self.tooLargeMessage),
+            ])
+        }
         let validation = CapabilityAliasesValidator.validate(data: data)
         guard let document = validation.document, validation.isValid else {
             throw CapabilityAliasesPasteError(issues: validation.errors)

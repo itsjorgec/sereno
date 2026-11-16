@@ -174,12 +174,39 @@ struct CapabilityAliasTests {
         #expect(Self.alias(Self.modes).problems.isEmpty)
     }
 
+    @Test("an empty label is fine; a label over 64 characters is not; a default list alias saves")
+    func listLabels() {
+        let defaultList = CapabilityAlias.defaultKind(for: HAPMetadata(validValues: [0, 1], format: "uint8"))
+        #expect(Self.alias(defaultList).problems.isEmpty)
+        #expect(Self.alias(.list([.init(raw: "1", label: "")])).problems.isEmpty)
+        #expect(Self.alias(.list([.init(raw: "1", label: String(repeating: "a", count: 64))])).problems.isEmpty)
+        #expect(
+            Self.alias(.list([.init(raw: "1", label: " " + String(repeating: "a", count: 64) + " ")]))
+                .problems.isEmpty,
+            "trimmed first"
+        )
+        #expect(Self.alias(.list([.init(raw: "1", label: String(repeating: "a", count: 65))])).problems
+            == [.listLabelTooLong])
+    }
+
+    @Test("a list holds at most 256 rows with raw keys of at most 64 characters")
+    func listCaps() {
+        let rows = (0 ..< 256).map { CapabilityAlias.ListValue(raw: String($0), label: "") }
+        #expect(Self.alias(.list(rows)).problems.isEmpty)
+        #expect(Self.alias(.list(rows + [.init(raw: "256", label: "")])).problems == [.listTooManyValues])
+        #expect(Self.alias(.list([.init(raw: String(repeating: "1", count: 64), label: "")])).problems.isEmpty)
+        #expect(Self.alias(.list([.init(raw: String(repeating: "1", count: 65), label: "")])).problems
+            == [.listRawTooLong])
+        #expect(CapabilityAlias.maxAliases == 1000)
+    }
+
     @Test("every problem has a message that never repeats the owner's text")
     func messages() {
         let problems: [CapabilityAlias.Problem] = [
             .characteristicNotUUID, .nameEmpty, .nameTooLong, .nameIsStandard(.temperature), .nameTaken,
             .unitTooLong, .numberNotFinite, .numberRangeInverted, .numberStepNotPositive, .listEmpty, .listRawEmpty,
-            .listRawDuplicate, .treatAsNotStandard, .treatAsMismatch(.humidity),
+            .listRawDuplicate, .listRawTooLong, .listLabelTooLong, .listTooManyValues, .treatAsNotStandard,
+            .treatAsMismatch(.humidity),
         ]
         #expect(problems.allSatisfy { !$0.message.isEmpty })
     }

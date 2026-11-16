@@ -32,6 +32,12 @@ once it has a first release.
 - Turning on a Flow that writes a custom (vendor) characteristic on a lock, alarm or garage door, or on "any device",
   now asks for Touch ID like the other sensitive writes, and the import sheet flags it.
 
+### Fixed — 2026-11-16 (custom capabilities)
+
+- A List custom capability copied with ⌘C now pastes back and restores from a backup: an empty label is allowed
+  everywhere, a label is at most 64 characters, and lists, raw values, documents and pasted text have size limits
+  (256 values, 64 characters, 1,000 aliases, 10 MB).
+
 ### Changed — 2026-11-16 (Devices table)
 
 - Characteristics you have not named no longer appear in the Devices table's Readings cell, even when HomeKit gives
