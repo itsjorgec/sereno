@@ -121,6 +121,10 @@ xcodebuild "${args[@]}" build
 app="$derived_data/Build/Products/${configuration}-maccatalyst/Sereno.app"
 [ -d "$app" ] || die "build reported success but ${app} is missing"
 
+# xcodebuild rewrites files inside the bundle but not the folder's own date, and macOS caches an app's icon by path and
+# folder date, so a rebuilt app keeps showing the generic icon in the Dock and AltTab; touching the folder busts it.
+touch "$app"
+
 printf '\n==> Built %s\n' "$app"
 if [ "$sign" -eq 1 ]; then
   # A signature that does not verify (app or the embedded AppKit bundle) fails the build.

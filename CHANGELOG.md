@@ -8,6 +8,11 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-11-16 (app icon after a rebuild)
+
+- The rebuilt app showed the generic icon in the Dock, AltTab and notifications until the bundle folder's date
+  changed; the build script now refreshes it.
+
 ### Fixed — 2026-11-16 (error messages carry no values)
 
 - A refused Device Action write no longer puts the refused value in the run step's error ("The value is not valid for

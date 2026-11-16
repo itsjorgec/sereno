@@ -219,6 +219,8 @@ script launches the app through `open` (required for the HomeKit permission) and
   `sudo xcode-select --switch /Applications/Xcode.app`.
 - **`Command CodeSign failed` on `macOSBridge.bundle`.** The AppKit bundle is deliberately built unsigned and
   signed on copy with the app's identity. If you changed its signing settings in `App/project.yml`, put them back.
+- **A rebuilt app shows the generic icon in the Dock or AltTab.** macOS caches the icon by the bundle folder's date;
+  `scripts/build-app.sh` touches the folder after every build. If you built another way, run `touch` on `Sereno.app`.
 
 ## How to look at the mockups
 
