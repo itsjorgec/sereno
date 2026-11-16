@@ -226,9 +226,14 @@ public enum HomeKitMapping {
                 capabilityNames: names(of: merged, in: accessory),
                 hardware: accessory.hardware,
                 readOnlyCapabilities: Set(
-                    merged.filter { $0.capability.isWritable && $0.writeCharacteristics.isEmpty }.map(\.capability)
+                    merged
+                        .filter {
+                            ($0.capability.isWritable || $0.capability.isVendor) && $0.writeCharacteristics.isEmpty
+                        }
+                        .map(\.capability)
                 ),
-                capabilityRanges: ranges(of: merged, in: accessory)
+                capabilityRanges: ranges(of: merged, in: accessory),
+                characteristicMetadata: customMetadata(of: merged, in: accessory)
             )
             return HomeKitMappedDevice(device: device, bindings: merged)
         }
@@ -268,6 +273,22 @@ public enum HomeKitMapping {
             }
         }
         return ranges
+    }
+
+    /// HomeKit's metadata of each `custom(…)` capability among `bindings`, from the characteristic it reads
+    /// (`Device.characteristicMetadata`, ADR 0037 §1); a characteristic without metadata has no entry.
+    public static func customMetadata(
+        of bindings: [HAPBinding],
+        in accessory: HAPAccessorySnapshot
+    ) -> [Capability: HAPMetadata] {
+        var metadata: [Capability: HAPMetadata] = [:]
+        for binding in bindings where binding.capability.isVendor {
+            guard let type = binding.readCharacteristics.first,
+                  let found = accessory.service(binding.serviceUUID)?.characteristic(type)?.metadata
+            else { continue }
+            metadata[binding.capability] = found
+        }
+        return metadata
     }
 
     /// The bindings of one service, unordered: mapped capabilities plus `custom` for the rest.
@@ -322,8 +343,22 @@ public enum HomeKitMapping {
     }
 
     /// The HAP writes that set `value` on a binding (D-31). A `color_hsb` object without a brightness
-    /// component leaves Brightness untouched.
+    /// component leaves Brightness untouched. A `custom(…)` binding whose characteristic HomeKit marks writable
+    /// writes the raw value as it is (ADR 0037 §3); the hub lets one through only under a Writable alias whose kind
+    /// accepts the value.
     public static func writes(
+        _ value: JSONValue,
+        for binding: HAPBinding,
+        in accessory: HAPAccessorySnapshot
+    ) throws(HomeKitMappingError) -> [HAPWrite] {
+        if binding.capability.isVendor {
+            guard let type = binding.writeCharacteristics.first else { throw .notWritable(binding.capability) }
+            return [HAPWrite(serviceUUID: binding.serviceUUID, characteristicType: type, value: value)]
+        }
+        return try standardWrites(value, for: binding, in: accessory)
+    }
+
+    private static func standardWrites(
         _ value: JSONValue,
         for binding: HAPBinding,
         in accessory: HAPAccessorySnapshot
@@ -384,12 +419,14 @@ public enum HomeKitMapping {
 }
 
 private extension HomeKitMapping {
+    /// A `custom(…)` binding: read through its own characteristic, and written through it only when HomeKit marks
+    /// it writable (ADR 0037 §3; whether a write may happen at all is the alias's Writable, checked by the hub).
     static func custom(_ type: String, in service: HAPServiceSnapshot) -> HAPBinding {
         HAPBinding(
             capability: .custom(type),
             serviceUUID: service.uuid,
             readCharacteristics: [type],
-            writeCharacteristics: []
+            writeCharacteristics: service.characteristic(type)?.isWritable == true ? [type] : []
         )
     }
 

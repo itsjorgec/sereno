@@ -68,7 +68,8 @@
                 maxValue: metadata.maximumValue?.doubleValue,
                 stepValue: metadata.stepValue?.doubleValue,
                 units: metadata.units,
-                validValues: metadata.validValues?.map(\.intValue)
+                validValues: metadata.validValues?.map(\.intValue),
+                format: metadata.format
             )
         }
 

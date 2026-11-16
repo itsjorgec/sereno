@@ -24,6 +24,7 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
 | Path (`Sources/`) | Responsibility | Key types |
 |---|---|---|
 | `DeviceKit/` models | Normalized device model, events | `Device`, `DeviceID`, `Capability`, `DeviceEvent` |
+| `DeviceKit/CapabilityAlias.swift` | The owner's names for vendor characteristics (ADR 0037) | `CapabilityAlias`, `CapabilityAliasTable` |
 | `DeviceBackend.swift`, `DeviceHub.swift` | Backend protocol; registry and fan-out | `DeviceBackend`, `DeviceHub` |
 | `DeviceKit/HomeKit/` | Pure HomeKit logic over snapshots | `HomeKitMapping`, `HomeKitSession`, `HomeKitStateTracker` |
 | `DeviceKit/HAPTypes.swift` | HAP UUIDs, service to `DeviceType` | `HAPService`, `HAPCharacteristic` |
@@ -51,8 +52,26 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
   reads it, it keeps no copy.
 - Per device, HomeKit's own write flag wins: `Device.readOnlyCapabilities` (filled from
   `HomeKitMappedDevice.readOnlyCapabilities`; in `Device`'s `Codable` as `read_only_capabilities`, omitted when
-  empty) holds writable capabilities whose characteristics are all read-only there, and `Device.canWrite(_:)` is
-  `isWritable && supported && !readOnly` (D-113).
+  empty) holds writable capabilities whose characteristics are all read-only there, plus every `custom(…)` whose
+  characteristic HomeKit marks read-only, and `Device.canWrite(_:)` is `isWritable && supported && !readOnly`
+  (D-113); for a custom, `isWritable` is the alias's Writable (below).
+- Custom capability aliases (ADR 0037): `CapabilityAlias` (key = characteristic type UUID upper-cased; name, unit,
+  kind `toggle` / `number(min,max,step)` / `text` / `list([raw → label])`, `treatAs`, `writable`, `hidden`) and
+  `CapabilityAliasTable`. Slugs never change: `state`, events and the log keep `custom(<UUID>)`. The hub holds one
+  table (`DeviceHub.setCapabilityAliases(_:)`) and applies it to every device it hands out (`devices()`,
+  `device(_:)`, `deviceAdded`) through `CapabilityAliasTable.apply(to:)`, which fills `Device.capabilityAliases`
+  (custom → alias) and, for a treated alias whose kind and unit agree (`CapabilityAlias.treatAsOptions`), adds the
+  standard capability to `capabilities` with `Device.aliasedCapabilities` (standard → custom); a capability the
+  device reports itself wins. None of the three alias fields, nor `Device.characteristicMetadata` (HomeKit's
+  metadata of customs, `HAPMetadata.format` included), is in `Codable`. `displayName(of:)` prefers the alias,
+  `value(of:)` and `range(of:)` resolve a treated slug through its custom, `isHidden(_:)` is display only.
+  `DeviceHub.read` / `write` / `lastKnownValue` translate a treated slug to its custom; `DeviceHub.write` refuses a
+  custom unless `canWrite` (Writable alias, HomeKit not read-only) and `CapabilityAlias.validate` accept it, so no
+  caller can open a vendor characteristic on its own. `HomeKitMapping` gives a custom binding its characteristic as
+  write target only when HomeKit marks it writable and writes the raw value. `SimulatedBackend` still refuses custom
+  writes (its own devices carry no alias).
+- Alias names, units and labels are the owner's text: never logged, never rendered through templates, never in
+  an error message (`CapabilityAlias.Problem.message` names fields only).
 - Moved characteristics: `Capability+Legacy.swift` holds `Capability.legacyCustom` (characteristic UUID →
   `LegacyCustomAlias`: the capability it became, and the device types it applies to, `nil` = all), plus
   `Capability.resolvingLegacy(_:on:)` and `Device.resolvedCapability(_:)`. A `custom(<UUID>)` the device no longer
@@ -73,7 +92,9 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
   `DeviceTriggerRegistration.fires`, `DeviceEventSource`). `HomeKitValues.pressLabels` (single, double, long) is
   internal; FlowUI keeps its own copy.
 - Device Action checks, in this order (`DeviceActionExecutor.check`): device found; resolve a legacy `custom`
-  (`resolvedCapability`); `isWritable`; `validate`; `validateWrite(_:on: device.type)` (report-only word or a
+  (`resolvedCapability`), then the alias table (`Device.alias(for:)`); `isWritable` (for a custom: the alias's
+  Writable); `validate` (for a custom: `CapabilityAlias.validate`; a treated slug passes both);
+  `validateWrite(_:on: device.type)` (standard only; report-only word or a
   heater-cooler's `off` is `invalid_value`, message names the capability, never the value); device supports it;
   `canWrite` (`capability_not_writable`, "read only on this device"); reachable. A write to a `passthrough` number
   snaps to `metadata.stepValue` (counted from the minimum) and then clamps (`HomeKitValues.snap`, ADR 0034 §6).
@@ -84,6 +105,12 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
   with an `error`; `previous_value` falls back to the cached state; `observed_at` is when that read finished.
 - A Device Event trigger on a legacy `custom(<UUID>)` also watches the capability it became
   (`DeviceTriggerRegistration.legacyAlias`; `DeviceEventSource` seeds and reconciles both slugs).
+- A Device Event trigger on a treated standard slug also fires from its custom's changes: `DeviceEventSource`
+  looks the alias up when a custom's change arrives (`Device.treatedCapability(for:)`,
+  `DeviceTriggerRegistration.watches(_:_:treatedAs:)`), so an alias change needs no re-registration, and seeds and
+  reconciles the pair under the custom's key. The fired event keeps the custom slug; for a custom with an alias,
+  `capability_name` is the alias name and `value_text` / `previous_value_text` are `CapabilityAlias.text` (label,
+  unit); `value` stays raw.
 - Temperatures are stored and compared in °C and displayed in the Mac's unit: `CapabilityValueFormatter.
   displayTemperatureUnit` is a global set once at launch (`setDisplayTemperatureUnit`, `App/Sereno/SerenoApp.swift`).
   It is Celsius until set, so tests never depend on the machine's locale: a test that needs Fahrenheit passes

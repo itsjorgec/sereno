@@ -133,7 +133,9 @@ public struct DeviceActionExecutor: ActionExecutor {
         }
         var confirmed: Confirmation?
         if let events {
-            confirmed = try await confirmation(events, id, capability, written: written, start: start)
+            // A treated capability is confirmed by its custom: that is the slug the backend notifies (ADR 0037 §7).
+            let notified = device.backendCapability(for: capability)
+            confirmed = try await confirmation(events, id, notified, written: written, start: start)
         }
         let end = await clock.now
         return [
@@ -156,17 +158,23 @@ public struct DeviceActionExecutor: ActionExecutor {
             throw ActionError(code: Code.deviceNotFound, message: "Device not found: \(id)")
         }
         let capability = device.resolvedCapability(configured) ?? configured
-        guard capability.isWritable else {
+        // A custom is written only through an alias with Writable on, and its value is checked against the alias's
+        // kind (`CapabilityAlias.validate`); a treated standard capability passes both tables (ADR 0037 §3, §7).
+        let alias = device.alias(for: capability)
+        let isCustom = capability.isVendor
+        guard isCustom ? alias?.writable == true : capability.isWritable else {
             throw ActionError(
                 code: Code.capabilityNotWritable,
                 message: "Capability \(capability.stringValue) is not writable"
             )
         }
-        guard capability.validate(value) else {
+        let valid = isCustom ? alias?.validate(value) == true
+            : capability.validate(value) && (alias?.validate(value) ?? true)
+        guard valid else {
             // The message names the capability, never the value (ADR 0022 §7).
             throw ActionError(code: Code.invalidValue, message: "The value is not valid for \(capability.stringValue)")
         }
-        guard capability.validateWrite(value, on: device.type) else {
+        guard isCustom || capability.validateWrite(value, on: device.type) else {
             throw ActionError(code: Code.invalidValue, message: Self.notSettableMessage(capability, on: device.type))
         }
         guard device.capabilities.contains(capability) else {

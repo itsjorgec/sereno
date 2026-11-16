@@ -12,19 +12,24 @@ public struct HAPMetadata: Sendable, Hashable {
     /// `HMCharacteristicMetadata.units` raw value (e.g. `"celsius"`, `"percentage"`).
     public var units: String?
     public var validValues: [Int]?
+    /// HomeKit's value format (`HMCharacteristicMetadata.format`: `bool`, `int`, `float`, `string`, `uint8`, …),
+    /// as HomeKit spells it; `nil` when unknown. The alias sheet's default kind reads it (ADR 0037 §1).
+    public var format: String?
 
     public init(
         minValue: Double? = nil,
         maxValue: Double? = nil,
         stepValue: Double? = nil,
         units: String? = nil,
-        validValues: [Int]? = nil
+        validValues: [Int]? = nil,
+        format: String? = nil
     ) {
         self.minValue = minValue
         self.maxValue = maxValue
         self.stepValue = stepValue
         self.units = units
         self.validValues = validValues
+        self.format = format
     }
 }
 

@@ -17,6 +17,7 @@ public actor DeviceHub {
     private var lastKnownValues: [DeviceID: [Capability: JSONValue]] = [:]
     private var subscribers: [UUID: AsyncStream<DeviceEvent>.Continuation] = [:]
     private var pumps: [String: Task<Void, Never>] = [:]
+    private var aliases = CapabilityAliasTable.empty
 
     public init() {}
 
@@ -78,43 +79,75 @@ public actor DeviceHub {
         backendErrors[id]
     }
 
-    /// The cached device list: populated by `connectAll()` and kept current by consuming every
-    /// registered backend's `events` in a child `Task` this hub owns (cancelled in `shutdown()`).
-    public func devices() async -> [Device] {
-        Array(deviceCache.values)
+    /// Installs the owner's capability aliases (ADR 0037 §7). From now on every device the hub hands out
+    /// (`devices()`, `device(_:)`, a `deviceAdded` event) has the table laid over it, and `read` / `write` translate a
+    /// treated standard slug to its custom. Nothing stored changes; the backends never see an alias.
+    public func setCapabilityAliases(_ table: CapabilityAliasTable) {
+        aliases = table
     }
 
-    /// A single cached device by id.
+    /// The table `setCapabilityAliases(_:)` installed last; empty until then.
+    public var capabilityAliases: CapabilityAliasTable {
+        aliases
+    }
+
+    /// The cached device list: populated by `connectAll()` and kept current by consuming every
+    /// registered backend's `events` in a child `Task` this hub owns (cancelled in `shutdown()`).
+    /// Each device has the alias table applied (`CapabilityAliasTable.apply(to:)`).
+    public func devices() async -> [Device] {
+        deviceCache.values.map(aliases.apply)
+    }
+
+    /// A single cached device by id, with the alias table applied.
     public func device(_ id: DeviceID) -> Device? {
-        deviceCache[id]
+        deviceCache[id].map(aliases.apply)
     }
 
     /// Reads a capability from `device`'s backend, routed by `DeviceID.backend`. Throws
-    /// `DeviceError.backendNotFound` when no such backend is registered.
+    /// `DeviceError.backendNotFound` when no such backend is registered. A treated standard capability is read as
+    /// its custom (ADR 0037 §7).
     public func read(_ device: DeviceID, _ capability: Capability) async throws -> JSONValue {
         guard let backend = backends[device.backend] else {
             throw DeviceError.backendNotFound(device.backend)
         }
-        let value = try await backend.read(device, capability)
-        setLastKnownValue(value, for: device, capability: capability)
+        let target = backendCapability(for: capability, on: device)
+        let value = try await backend.read(device, target)
+        setLastKnownValue(value, for: device, capability: target)
         return value
     }
 
     /// Writes a capability through `device`'s backend, routed by `DeviceID.backend`. Throws
     /// `DeviceError.backendNotFound` when no such backend is registered. Returns the backend's value as written
-    /// (after its snapping and clamping, `DeviceBackend.write`).
+    /// (after its snapping and clamping, `DeviceBackend.write`). A treated standard capability is written as its
+    /// custom; a `custom(…)` write reaches the backend only when the device can write it (a Writable alias, and
+    /// HomeKit does not mark it read-only: `notWritable` otherwise) and the alias accepts the value (`invalidValue`
+    /// otherwise), so no caller can write a vendor characteristic the owner did not open (ADR 0037 §3).
     @discardableResult
     public func write(_ device: DeviceID, _ capability: Capability, _ value: JSONValue) async throws -> JSONValue {
         guard let backend = backends[device.backend] else {
             throw DeviceError.backendNotFound(device.backend)
         }
-        return try await backend.write(device, capability, value)
+        let known = self.device(device)
+        let target = known?.backendCapability(for: capability) ?? capability
+        if target.isVendor {
+            guard let known, known.canWrite(target) else { throw DeviceError.notWritable(target) }
+            guard known.alias(for: target)?.validate(value) == true else {
+                throw DeviceError.invalidValue(target, value)
+            }
+        }
+        return try await backend.write(device, target, value)
     }
 
     /// The most recent value observed for `capability` on `device`, updated from `stateChanged`
-    /// events and from successful `read`s (PRD §7.1 T1 "previous value"; §7.2 A2 write-then-verify).
+    /// events and from successful `read`s (PRD §7.1 T1 "previous value"; §7.2 A2 write-then-verify). A treated
+    /// standard capability answers with its custom's value.
     public func lastKnownValue(_ device: DeviceID, _ capability: Capability) -> JSONValue? {
-        lastKnownValues[device]?[capability]
+        lastKnownValues[device]?[backendCapability(for: capability, on: device)]
+    }
+
+    private func backendCapability(for capability: Capability, on device: DeviceID) -> Capability {
+        guard !aliases.isEmpty, !capability.isVendor else { return capability }
+        return self.device(device)?.backendCapability(for: capability) ?? capability
     }
 
     /// A fresh, independent event stream: every subscriber receives every event merged from every
@@ -166,6 +199,8 @@ public actor DeviceHub {
             deviceCache[device]?.reachable = reachable
         case let .deviceAdded(device):
             deviceCache[device.id] = device
+            emit(.deviceAdded(aliases.apply(to: device)))
+            return
         case let .deviceRemoved(device):
             deviceCache.removeValue(forKey: device)
         case let .backendStateChanged(backend, state):
