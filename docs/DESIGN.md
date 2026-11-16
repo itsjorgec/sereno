@@ -919,7 +919,7 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   confirm with neither Touch ID nor an account password the switch is hidden and one line of secondary text stands
   in its place: "This Mac cannot confirm with Touch ID or a password. Sensitive actions ask the usual confirmation
   only." Five gestures ask, each once, through the system dialog: turning on (or saving) a Flow that writes to a lock,
-  alarm or garage door; opening the webhook server to the network; Export everything and Export diagnostics;
+  alarm or garage door (a custom characteristic on such a device counts too); opening the webhook server to the network; Export everything and Export diagnostics;
   Delete credential; turning the switch off. Cancel does nothing: the switch stays off, the setting stays as it was,
   no file is written, the credential stays, and there is no toast or error line, since the dialog closing is the
   feedback. Everything else (Run now, Test, device writes, disabling or deleting a Flow, exporting one Flow) never asks.

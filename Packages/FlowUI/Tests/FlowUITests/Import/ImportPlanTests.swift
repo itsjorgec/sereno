@@ -323,6 +323,12 @@ struct ImportPlanTests {
         #expect(ImportSummary.isSensitive(capability: "target_position", deviceType: "any"))
         #expect(!ImportSummary.isSensitive(capability: "target_position", deviceType: "window_covering"))
         #expect(!ImportSummary.isSensitive(capability: "on_off", deviceType: "lock"))
+        let custom = "custom(E863F10A-079E-48FF-8F27-9C2605A29F52)"
+        #expect(ImportSummary.isSensitive(capability: custom, deviceType: "lock"))
+        #expect(ImportSummary.isSensitive(capability: custom, deviceType: "garage_door"))
+        #expect(ImportSummary.isSensitive(capability: custom, deviceType: "any"))
+        #expect(!ImportSummary.isSensitive(capability: custom, deviceType: "light"))
+        #expect(!ImportSummary.isSensitive(capability: custom, deviceType: nil))
     }
 
     @Test("hosts: a literal host, a templated host, userinfo dropped, a fragment at most")
