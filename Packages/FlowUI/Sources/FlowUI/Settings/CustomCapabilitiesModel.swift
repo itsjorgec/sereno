@@ -748,6 +748,10 @@ final class CustomCapabilitiesModel {
     @discardableResult
     func paste(_ text: String?) -> Bool {
         guard let text else { return false }
+        guard text.utf8.count <= ImportPlan.maxFileBytes else {
+            announce("Could not paste the custom capabilities: \(CapabilityAliasesPastePlan.tooLargeMessage)")
+            return false
+        }
         let data = Data(text.utf8)
         guard CapabilityAliasesPastePlan.isDocument(data) else { return false }
         do {

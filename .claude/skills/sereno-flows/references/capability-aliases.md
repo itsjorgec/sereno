@@ -58,8 +58,9 @@ Kinds (exactly one key):
 - `{ "number": { "min": 0, "max": 100, "step": 0.5 } }`: each of `min`, `max`, `step` optional (`{}` is fine);
   `min` not above `max`; `step` above 0.
 - `{ "text": {} }`: free text.
-- `{ "list": { "0": "Auto", "1": "Always on" } }`: raw value to label; at least one entry; labels 1 to 64
-  characters. The device log and Flow events keep the raw value; only what people read shows the label. JSON objects
+- `{ "list": { "0": "Auto", "1": "Always on" } }`: raw value to label; 1 to 256 entries; a label may be empty
+  (the raw value shows then) and is at most 64 characters; a raw value is at most 64 characters; a document holds at
+  most 1,000 aliases. The device log and Flow events keep the raw value; only what people read shows the label. JSON objects
   have no order, so the app lists them numerically when every raw value is a number, else as text.
 
 Treat-as rules: a **number** alias may be treated as a standard number capability whose unit is exactly the alias's

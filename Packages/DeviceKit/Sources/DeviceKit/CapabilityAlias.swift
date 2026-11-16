@@ -38,6 +38,14 @@ public struct CapabilityAlias: Sendable, Hashable {
 
     public static let nameMaxLength = 64
     public static let unitMaxLength = 8
+    /// The longest list label, in characters, after trimming; an empty label is allowed (the raw value shows then).
+    public static let listLabelMaxLength = 64
+    /// The longest raw list key, in characters, after trimming.
+    public static let listRawMaxLength = 64
+    /// The most rows a List alias holds.
+    public static let listValuesMax = 256
+    /// The most aliases one document holds (the validator enforces it).
+    public static let maxAliases = 1000
 
     /// The characteristic type UUID, upper-cased: the string inside `custom(…)`.
     public var characteristic: String
@@ -239,6 +247,9 @@ public extension CapabilityAlias {
         case listEmpty
         case listRawEmpty
         case listRawDuplicate
+        case listRawTooLong
+        case listLabelTooLong
+        case listTooManyValues
         case treatAsNotStandard
         case treatAsMismatch(Capability)
 
@@ -257,6 +268,9 @@ public extension CapabilityAlias {
             case .listEmpty: "A list needs at least one value."
             case .listRawEmpty: "Every list value needs a raw value."
             case .listRawDuplicate: "Two list rows have the same raw value."
+            case .listRawTooLong: "A raw value is longer than \(CapabilityAlias.listRawMaxLength) characters."
+            case .listLabelTooLong: "A label is longer than \(CapabilityAlias.listLabelMaxLength) characters."
+            case .listTooManyValues: "A list holds at most \(CapabilityAlias.listValuesMax) values."
             case .treatAsNotStandard: "Treat as must be a standard capability."
             case let .treatAsMismatch(capability):
                 "This kind and unit cannot be treated as \(capability.displayName)."
@@ -338,6 +352,17 @@ public extension CapabilityAlias {
             }
             if Set(raws).count != raws.count {
                 problems.append(.listRawDuplicate)
+            }
+            if raws.contains(where: { $0.count > Self.listRawMaxLength }) {
+                problems.append(.listRawTooLong)
+            }
+            if values.contains(where: {
+                $0.label.trimmingCharacters(in: .whitespacesAndNewlines).count > Self.listLabelMaxLength
+            }) {
+                problems.append(.listLabelTooLong)
+            }
+            if values.count > Self.listValuesMax {
+                problems.append(.listTooManyValues)
             }
             return problems
         }

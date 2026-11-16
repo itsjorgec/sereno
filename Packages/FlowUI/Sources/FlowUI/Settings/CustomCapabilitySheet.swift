@@ -239,7 +239,8 @@ struct CustomCapabilityDraft: Equatable {
         case .unitTooLong: .unit
         case .numberNotFinite, .numberRangeInverted: .range
         case .numberStepNotPositive: .step
-        case .listEmpty, .listRawEmpty, .listRawDuplicate: .values
+        case .listEmpty, .listRawEmpty, .listRawDuplicate, .listRawTooLong, .listLabelTooLong,
+             .listTooManyValues: .values
         case .treatAsNotStandard, .treatAsMismatch: .treatAs
         }
     }

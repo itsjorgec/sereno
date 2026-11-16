@@ -74,8 +74,47 @@ struct CapabilityAliasesValidatorTests {
         #expect(paths(.number(min: nil, max: nil, step: 0)) == ["aliases[0].kind"])
         #expect(paths(.number(min: 0, max: 5, step: 0.5)).isEmpty)
         #expect(paths(.list([:])) == ["aliases[0].kind"])
-        #expect(paths(.list(["1": " "])) == ["aliases[0].kind"])
+        #expect(paths(.list(["1": " "])).isEmpty, "an empty label is allowed")
         #expect(paths(.list(["1": "Light"])).isEmpty)
+    }
+
+    @Test func listLabelRawAndRowCaps() {
+        func paths(_ kind: CapabilityAliasesDocument.Kind) -> [String] {
+            Self.paths([Alias(characteristic: Self.id1, name: "A", kind: kind)])
+        }
+        #expect(paths(.list(["1": String(repeating: "a", count: 64)])).isEmpty)
+        #expect(paths(.list(["1": " " + String(repeating: "a", count: 64) + " "])).isEmpty, "trimmed first")
+        #expect(paths(.list(["1": String(repeating: "a", count: 65)])) == ["aliases[0].kind"])
+        #expect(paths(.list([String(repeating: "1", count: 64): ""])).isEmpty)
+        #expect(paths(.list([String(repeating: "1", count: 65): ""])) == ["aliases[0].kind"])
+        let rows = Dictionary(uniqueKeysWithValues: (0 ..< 256).map { (String($0), "") })
+        #expect(paths(.list(rows)).isEmpty)
+        #expect(paths(.list(rows.merging(["256": ""]) { first, _ in first })) == ["aliases[0].kind"])
+    }
+
+    @Test func aDefaultListAliasDocumentValidatesClean() throws {
+        let labels = Dictionary(uniqueKeysWithValues: (0 ... 2).map { (String($0), "") })
+        let document = CapabilityAliasesDocument(aliases: [
+            Alias(characteristic: Self.id1, name: "Mode", kind: .list(labels)),
+        ])
+        let validation = try CapabilityAliasesValidator.validate(data: CapabilityAliasesDocument.encode(document))
+        #expect(validation.isValid, "\(validation.issues)")
+    }
+
+    @Test func aDocumentHoldsAtMostAThousandAliases() {
+        func aliases(_ count: Int) -> [Alias] {
+            (0 ..< count).map {
+                Alias(
+                    characteristic: String(format: "A0000001-0000-4000-8000-%012X", $0), name: "N\($0)", kind: .text
+                )
+            }
+        }
+        #expect(Self.issues(aliases(1000)).isEmpty)
+        #expect(Self.paths(aliases(1001)) == ["aliases"])
+    }
+
+    @Test func aPaddedUnitIsTrimmedBeforeItsLengthIsChecked() {
+        #expect(Self.issues([Alias(characteristic: Self.id1, name: "A", unit: " 12345678 ", kind: .text)]).isEmpty)
     }
 
     @Test func treatAsMustAgreeWithTheKind() {

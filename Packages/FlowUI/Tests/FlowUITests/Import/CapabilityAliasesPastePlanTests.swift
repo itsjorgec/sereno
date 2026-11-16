@@ -81,6 +81,35 @@ struct CapabilityAliasesPastePlanTests {
         }
     }
 
+    @Test("data over the file cap is refused before any parse")
+    func tooLarge() {
+        let big = Data(repeating: UInt8(ascii: " "), count: ImportPlan.maxFileBytes + 1)
+        #expect(!CapabilityAliasesPastePlan.isDocument(big + Data(#"{"format":"sereno.capability_aliases"}"#.utf8)))
+        do {
+            _ = try CapabilityAliasesPastePlan(data: big, existing: [])
+            Issue.record("oversized data must not plan")
+        } catch {
+            #expect(String(describing: error) == CapabilityAliasesPastePlan.tooLargeMessage)
+        }
+    }
+
+    @Test("a pasted document over 1,000 aliases or a 257-row list is refused")
+    func caps() throws {
+        let many = CapabilityAliasesDocument(aliases: (0 ..< 1001).map {
+            .init(characteristic: String(format: "A0000001-0000-4000-8000-%012X", $0), name: "N\($0)", kind: .text)
+        })
+        #expect(throws: CapabilityAliasesPasteError.self) {
+            try CapabilityAliasesPastePlan(data: Self.data(many), existing: [])
+        }
+        let rows = Dictionary(uniqueKeysWithValues: (0 ..< 257).map { (String($0), "") })
+        let long = CapabilityAliasesDocument(aliases: [
+            .init(characteristic: Fixture.counterID, name: "Counter", kind: .list(rows)),
+        ])
+        #expect(throws: CapabilityAliasesPasteError.self) {
+            try CapabilityAliasesPastePlan(data: Self.data(long), existing: [])
+        }
+    }
+
     @Test("a pasted writable: true is dropped, and the plan says Writable arrives off")
     func writableOff() throws {
         let text = """
