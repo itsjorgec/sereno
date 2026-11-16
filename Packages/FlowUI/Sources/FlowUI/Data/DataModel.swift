@@ -213,8 +213,12 @@ final class DataModel {
         if let runtime, eventTask == nil {
             let stream = runtime.events()
             eventTask = Task { [weak self] in
-                for await event in stream where Self.isStoreWrite(event) {
-                    self?.scheduleRefresh()
+                for await event in stream {
+                    if Self.isStoreWrite(event) {
+                        self?.scheduleRefresh()
+                    } else if Self.isAliasChange(event) {
+                        await self?.reloadCapabilityAliases()
+                    }
                 }
             }
         }
@@ -238,6 +242,15 @@ final class DataModel {
     nonisolated static func isStoreWrite(_ event: RuntimeEvent) -> Bool {
         if case let .executionFinished(execution, _) = event {
             return execution.actionType == .store && execution.status == .succeeded
+        }
+        return false
+    }
+
+    /// The owner saved, removed or imported an alias (ADR 0037 §7): the Device events grid re-reads the alias table
+    /// at once, without waiting for the next page.
+    nonisolated static func isAliasChange(_ event: RuntimeEvent) -> Bool {
+        if case .capabilityAliasesChanged = event {
+            return true
         }
         return false
     }

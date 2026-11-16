@@ -91,6 +91,13 @@ struct BuiltInDeviceEventAliasTests {
         #expect(DataModel.aliasTable(from: []).isEmpty)
     }
 
+    @Test("an alias change re-reads the table; it is not a Store write, and other events are not alias changes")
+    func aliasChangeEvent() {
+        #expect(DataModel.isAliasChange(.capabilityAliasesChanged))
+        #expect(!DataModel.isStoreWrite(.capabilityAliasesChanged))
+        #expect(!DataModel.isAliasChange(.storeWriteFailed(operation: "x", message: "y")))
+    }
+
     @Test("filters and value lists still match the stored slug and the raw value")
     func sqlKeepsTheSlug() throws {
         let query = RowQuery(filters: [
