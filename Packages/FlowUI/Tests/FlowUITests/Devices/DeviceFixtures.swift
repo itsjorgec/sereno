@@ -41,6 +41,48 @@ enum DeviceFixtures {
         state: ["custom(66)": 3, "custom(9715BF53)": "lumi.gateway.agl001"],
         capabilityNames: ["custom(66)": "Security System Current State"]
     )
+
+    // MARK: Custom capability aliases (ADR 0037, D-132)
+
+    /// The two Eve customs of `Fixtures/devices.json`'s TV Plug: consumption (no HomeKit name) and total consumption
+    /// (HomeKit names it "Total Consumption").
+    static let consumptionID = "E863F10D-079E-48FF-8F27-9C2605A29F52"
+    static let totalID = "E863F10C-079E-48FF-8F27-9C2605A29F52"
+    /// A vendor temperature reading that a treated alias makes `temperature`.
+    static let ambientID = "2D94F6A1-7E30-4B58-A2C9-81F0E5D3B746"
+
+    /// The TV Plug as `Fixtures/devices.json` has it, before any alias.
+    static let tvPlug = Device(
+        id: id(7), backend: "homekit", name: "TV Plug", room: "Living Room", type: .outlet,
+        capabilities: [.onOff, .powerState, .custom(consumptionID), .custom(totalID)], reachable: true,
+        lastSeen: nil,
+        state: ["on_off": true, "power_state": "on", "custom(\(consumptionID))": 42.6, "custom(\(totalID))": 12.84],
+        capabilityNames: ["custom(\(totalID))": "Total Consumption"]
+    )
+
+    /// A sensor with a battery and one vendor temperature characteristic HomeKit calls "Temp".
+    static let ambientSensor = Device(
+        id: id(8), backend: "homekit", name: "Garage Sensor", room: "Garage", type: .sensor,
+        capabilities: [.battery, .custom(ambientID)], reachable: true, lastSeen: nil,
+        state: ["battery": 86, "custom(\(ambientID))": 21.4], capabilityNames: ["custom(\(ambientID))": "Temp"]
+    )
+
+    static let consumption = CapabilityAlias(
+        characteristic: consumptionID, name: "Consumption", unit: "W", kind: .number(min: 0, max: 3680, step: 0.1)
+    )
+    static let ambient = CapabilityAlias(
+        characteristic: ambientID, name: "Ambient temp", unit: "°C", kind: .number(min: nil, max: nil, step: nil),
+        treatAs: .temperature
+    )
+    static let hiddenTotal = CapabilityAlias(
+        characteristic: totalID, name: "Total energy", unit: "kWh", kind: .number(min: nil, max: nil, step: nil),
+        hidden: true
+    )
+
+    /// `device` as the hub hands it out with `aliases` installed (CA.4 does this in the app).
+    static func aliased(_ device: Device, _ aliases: [CapabilityAlias]) -> Device {
+        CapabilityAliasTable(aliases).apply(to: device)
+    }
 }
 
 /// A backend that records writes and emits nothing, so only the read-back can confirm.

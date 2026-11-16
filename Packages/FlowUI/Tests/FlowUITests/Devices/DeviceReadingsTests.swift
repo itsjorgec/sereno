@@ -36,18 +36,38 @@ struct DeviceReadingsTests {
             == [.temperature, .humidity, .co2, .battery])
     }
 
-    @Test func namedOtherCharacteristicsReadNameValueAndTheRestAreCounted() {
-        let fan = device(
-            [.onOff, .custom("29"), .custom("1B1515F2-AAAA"), .battery],
-            state: ["on_off": false, "custom(29)": 66, "custom(1B1515F2-AAAA)": 0, "battery": 90],
-            names: ["custom(29)": "Rotation Speed", "custom(1B1515F2-AAAA)": "  "]
-        )
-        let cell = DeviceReadings.readings(of: fan)
-        #expect(cell.readings.map(\.label) == ["Battery 90%", "Rotation Speed 66"])
+    @Test("D-132: a named plain alias reads \"<Name> <value> <unit>\"; unnamed customs are absent, not counted")
+    func namedAliasReadsNameValueUnitAndUnnamedOnesAreAbsent() {
+        let plug = DeviceFixtures.aliased(DeviceFixtures.tvPlug, [DeviceFixtures.consumption])
+        let cell = DeviceReadings.readings(of: plug)
+        #expect(cell.readings.map(\.label) == ["Power state On", "Consumption 42.6 W"])
         #expect(cell.readings.last?.isOther == true)
-        #expect(cell.unnamedOthers == ["Characteristic 1B1515F2 0"])
-        #expect(cell.tooltip == "Battery 90%\nRotation Speed 66\nCharacteristic 1B1515F2 0")
-        #expect(!DeviceReadings.controls(of: fan).readings.contains { $0.isOther })
+        #expect(cell.unnamedOthers.isEmpty, "Total Consumption has HomeKit's name but no alias: not shown")
+        #expect(cell.tooltip == "Power state On\nConsumption 42.6 W")
+        #expect(!DeviceReadings.controls(of: plug).readings.contains { $0.isOther })
+
+        let bare = DeviceReadings.readings(of: DeviceFixtures.tvPlug)
+        #expect(bare.readings.map(\.capability) == [.powerState], "no alias: no custom in the cell")
+    }
+
+    @Test("D-132: a treated alias reads where the standard capability does; a hidden one is absent")
+    func treatedAndHiddenAliases() {
+        let sensor = DeviceFixtures.aliased(DeviceFixtures.ambientSensor, [DeviceFixtures.ambient])
+        let cell = DeviceReadings.readings(of: sensor)
+        #expect(cell.readings.map(\.capability) == [.temperature, .battery])
+        #expect(DeviceReadings.reading(.temperature, on: sensor).text == "21.4 °C", "the standard formatting")
+
+        let hidden = DeviceFixtures.aliased(
+            DeviceFixtures.tvPlug, [DeviceFixtures.consumption, DeviceFixtures.hiddenTotal]
+        )
+        #expect(DeviceReadings.readings(of: hidden).readings.map(\.capability)
+            == [.powerState, .custom(DeviceFixtures.consumptionID)])
+        let hiddenTreated = DeviceFixtures.aliased(DeviceFixtures.ambientSensor, [{
+            var alias = DeviceFixtures.ambient
+            alias.hidden = true
+            return alias
+        }()])
+        #expect(DeviceReadings.readings(of: hiddenTreated).readings.map(\.capability) == [.battery])
     }
 
     @Test func tooltipsNameTheReadingAndWhatAFlowCanDo() {
@@ -57,22 +77,22 @@ struct DeviceReadingsTests {
         #expect(brightness.label == "Brightness 60%")
         let motion = DeviceReadings.reading(.motion, on: DeviceFixtures.motion)
         #expect(motion.tooltip == "Motion · Clear · Read only")
-        var named = DeviceFixtures.climate
-        named.capabilityNames = ["custom(vendor.x)": "Air Pressure"]
-        #expect(DeviceReadings.reading(.custom("vendor.x"), on: named).tooltip
-            == "Air Pressure · — · Not a standard capability, shown as HomeKit sends it")
+        let plug = DeviceFixtures.aliased(DeviceFixtures.tvPlug, [DeviceFixtures.consumption])
+        #expect(DeviceReadings.reading(.custom(DeviceFixtures.consumptionID), on: plug).tooltip
+            == "Consumption · 42.6 W · Custom capability, named in Sereno")
     }
 
     @Test func emptyCells() {
         let hub = device([.custom("a")])
         #expect(DeviceReadings.controls(of: hub).isEmpty)
-        #expect(!DeviceReadings.readings(of: hub).isEmpty)
+        #expect(DeviceReadings.readings(of: hub).isEmpty, "an unnamed custom does not appear (D-132)")
         #expect(DeviceReadings.hasNoStandardCapability(hub))
         #expect(!DeviceReadings.hasNoStandardCapability(DeviceFixtures.lamp))
     }
 
     @Test func aLeadingCapabilityLeadsItsCell() {
-        let sensor = device([.temperature, .humidity, .battery, .custom("x")], names: ["custom(x)": "Volume"])
+        let volume = CapabilityAlias(characteristic: "x", name: "Volume", kind: .number(min: nil, max: nil, step: nil))
+        let sensor = DeviceFixtures.aliased(device([.temperature, .humidity, .battery, .custom("x")]), [volume])
         let lead = DeviceReadings.readings(of: sensor, lead: .battery)
         #expect(lead.readings.map(\.capability) == [.battery, .temperature, .humidity, .custom("x")])
         let other = DeviceReadings.readings(of: sensor, lead: .custom("x"))
@@ -125,12 +145,13 @@ struct DeviceReadingsTests {
 
 @Suite("ReadingFitPlan (D-81)")
 struct ReadingFitPlanTests {
-    private let air = Device(
+    /// Two standard readings, one named alias, two unnamed customs (absent since D-132).
+    private let air = DeviceFixtures.aliased(Device(
         id: DeviceFixtures.id(91), backend: "homekit", name: "Air", room: nil, type: .sensor,
         capabilities: [.temperature, .humidity, .custom("named"), .custom("a"), .custom("b")],
         reachable: true, lastSeen: nil, state: ["temperature": 22.8, "humidity": 41],
-        capabilityNames: ["custom(named)": "Volume"]
-    )
+        capabilityNames: ["custom(a)": "Volume"]
+    ), [CapabilityAlias(characteristic: "named", name: "Noise", kind: .number(min: nil, max: nil, step: nil))])
 
     private var cell: DeviceReadingCell {
         DeviceReadings.readings(of: air)
@@ -141,25 +162,25 @@ struct ReadingFitPlanTests {
         #expect(ReadingFitPlan.candidates(for: DeviceReadingCell(readings: [], unnamedOthers: [])) == [0])
     }
 
-    @Test func everythingShownLeavesOnlyTheUnnamedCount() {
+    @Test func everythingShownHasNoOverflow() {
         let plan = ReadingFitPlan.plan(cell, visible: 3)
         #expect(plan.shown.count == 3)
-        #expect(plan.overflow == .init(label: "+2 other", isOtherOnly: true))
+        #expect(plan.overflow == nil, "unnamed customs are not counted (D-132)")
     }
 
     @Test func foldingANamedOtherKeepsTheOtherWording() {
         let plan = ReadingFitPlan.plan(cell, visible: 2)
         #expect(plan.shown.map(\.capability) == [.temperature, .humidity])
-        #expect(plan.overflow == .init(label: "+3 other", isOtherOnly: true))
+        #expect(plan.overflow == .init(label: "+1 other", isOtherOnly: true))
     }
 
     @Test func foldingAStandardReadingCountsEverything() {
         let plan = ReadingFitPlan.plan(cell, visible: 1)
         #expect(plan.shown.map(\.capability) == [.temperature])
-        #expect(plan.overflow == .init(label: "+4", isOtherOnly: false))
+        #expect(plan.overflow == .init(label: "+2", isOtherOnly: false))
         let none = ReadingFitPlan.plan(cell, visible: 0)
         #expect(none.shown.isEmpty)
-        #expect(none.overflow?.label == "+5")
+        #expect(none.overflow?.label == "+3")
     }
 
     @Test func onlyOtherCharacteristicsReadAsACount() {

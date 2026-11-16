@@ -2,6 +2,7 @@
 // with history, and import. Every read and write goes through FlowStore's `UserTables`; FlowUI never sees SQL
 // beyond the user's own query text (ADR 0027 §3).
 
+import DeviceKit
 import FlowEngine
 import FlowServices
 import FlowStore
@@ -97,6 +98,10 @@ final class DataModel {
     private(set) var openTable: String?
     private(set) var columns: [ColumnInfo] = []
     private(set) var page: RowPage?
+    /// The owner's custom capability aliases, as the hub's devices carry them (ADR 0037, D-132): the Device events
+    /// grid shows a custom's alias name and value text. Read again with each Device events page
+    /// (``reloadCapabilityAliases()``), so a renamed alias shows after the next device-log flush or reload.
+    var capabilityAliases: CapabilityAliasTable = .empty
     var grid = GridState()
     /// Product words for filters another section set ("device is Dining Lights"), by filter id (``open(_:filters:)``).
     private(set) var filterCaptions: [UUID: DataFilterCaption] = [:]
@@ -208,8 +213,12 @@ final class DataModel {
         if let runtime, eventTask == nil {
             let stream = runtime.events()
             eventTask = Task { [weak self] in
-                for await event in stream where Self.isStoreWrite(event) {
-                    self?.scheduleRefresh()
+                for await event in stream {
+                    if Self.isStoreWrite(event) {
+                        self?.scheduleRefresh()
+                    } else if Self.isAliasChange(event) {
+                        await self?.reloadCapabilityAliases()
+                    }
                 }
             }
         }
@@ -233,6 +242,15 @@ final class DataModel {
     nonisolated static func isStoreWrite(_ event: RuntimeEvent) -> Bool {
         if case let .executionFinished(execution, _) = event {
             return execution.actionType == .store && execution.status == .succeeded
+        }
+        return false
+    }
+
+    /// The owner saved, removed or imported an alias (ADR 0037 §7): the Device events grid re-reads the alias table
+    /// at once, without waiting for the next page.
+    nonisolated static func isAliasChange(_ event: RuntimeEvent) -> Bool {
+        if case .capabilityAliasesChanged = event {
+            return true
         }
         return false
     }
@@ -355,6 +373,9 @@ final class DataModel {
         let generation = pageGeneration
         do {
             let request = PageRequest(offset: grid.offset, limit: grid.pageSize)
+            if openTable == BuiltInTable.deviceEvents {
+                await reloadCapabilityAliases()
+            }
             let page = if isBuiltIn {
                 try await builtInPage(of: openTable, tables: tables, query: grid.query, page: request)
             } else if let pageLoader {
@@ -380,6 +401,18 @@ final class DataModel {
             guard generation == pageGeneration else { return }
             errorMessage = String(describing: error)
         }
+    }
+
+    /// Reads the alias table from the hub's devices (the hub applies it to every device it hands out, ADR 0037 §7);
+    /// written only when it changed. Without a runtime or a hub (previews, tests) the table is kept as it is.
+    func reloadCapabilityAliases() async {
+        guard let hub = await runtime?.deviceHub else { return }
+        await update(\.capabilityAliases, Self.aliasTable(from: hub.devices()))
+    }
+
+    /// Every alias the devices carry, one per characteristic.
+    nonisolated static func aliasTable(from devices: [Device]) -> CapabilityAliasTable {
+        CapabilityAliasTable(devices.flatMap { Array($0.capabilityAliases.values) })
     }
 
     /// Writes `value` only when it differs: an `@Observable` write invalidates every reader even when the value is

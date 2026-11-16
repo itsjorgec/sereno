@@ -19,6 +19,9 @@ struct DevicePageActions {
     var openFlow: (FlowID) -> Void = { _ in }
     /// "View history in Data": Data › Device events filtered to this device and capability.
     var viewHistory: (Capability) -> Void = { _ in }
+    /// "Edit custom capability…" and "Name this…" (D-132): the custom capability sheet (D-131) for that capability's
+    /// characteristic.
+    var editCustom: (Capability) -> Void = { _ in }
 }
 
 struct DevicePageView: View {
@@ -258,7 +261,8 @@ struct DevicePageView: View {
             usedText: DeviceUsage.usedText(DeviceUsage.flowCount(using: capability, in: uses)),
             isTarget: devices.pageFocus?.capability == capability,
             offReason: offReason,
-            onMenu: { perform($0, on: capability) }
+            onMenu: { perform($0, on: capability) },
+            onNameThis: { actions.editCustom(capability) }
         )
     }
 
@@ -280,6 +284,9 @@ struct DevicePageView: View {
             actions.viewHistory(capability)
         case .leaveOutOfLog:
             devices.toggleLogExclusion(capability)
+        case .editCustom:
+            // A treated standard capability edits the custom behind it.
+            actions.editCustom(device.backendCapability(for: capability))
         }
     }
 

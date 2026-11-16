@@ -160,4 +160,30 @@ struct DeviceTableListingTests {
         )
         #expect(result.map(\.name) == ["Living Room Lamp", "Hall Motion", "Front Door", "Bedroom Climate"])
     }
+
+    @Test("D-132: the Readings cell holds \"<Name> <value> <unit>\"; unnamed and hidden customs are absent")
+    func readingsCellWithAliases() {
+        let plug = DeviceFixtures.aliased(DeviceFixtures.tvPlug, [DeviceFixtures.consumption])
+        #expect(DeviceTableListing.filterValue(of: plug, column: "readings")
+            == .list(texts: ["Power state On", "Consumption 42.6 W"], keys: ["Power state", "Consumption"]))
+        #expect(
+            DeviceTableListing.filterValue(of: DeviceFixtures.tvPlug, column: "readings")
+                == .list(texts: ["Power state On"], keys: ["Power state"]),
+            "no alias: no custom, no count"
+        )
+        let hidden = DeviceFixtures.aliased(DeviceFixtures.tvPlug, [{
+            var alias = DeviceFixtures.consumption
+            alias.hidden = true
+            return alias
+        }()])
+        #expect(DeviceTableListing.filterValue(of: hidden, column: "readings")
+            == .list(texts: ["Power state On"], keys: ["Power state"]))
+        let sensor = DeviceFixtures.aliased(DeviceFixtures.ambientSensor, [DeviceFixtures.ambient])
+        #expect(
+            DeviceTableListing.filterValue(of: sensor, column: "readings")
+                == .list(texts: ["Temperature 21.4 °C", "Battery 86%"], keys: ["Temperature", "Battery"]),
+            "a treated alias reads where Temperature would"
+        )
+        #expect(!DeviceTableListing.isOtherAccessory(sensor))
+    }
 }

@@ -11,7 +11,8 @@ is the one place in the app that writes to a real device on the user's command. 
 - DESIGN §10 (Devices), §11.9; mockup `mockups/05-device-capabilities.html` ("Chosen design").
 - D-36 Add device, D-78 header, D-79 chips, D-80 to D-86 table and page, D-96 live sliders, D-97 global
   exclusion, D-98 View history in Data, D-99 previous / next, D-102 / D-104 table and Filter, D-109 to D-115
-  capability set v2 (ADR 0034): read-only per device (D-113), rounded write (D-114), device ranges (D-115).
+  capability set v2 (ADR 0034): read-only per device (D-113), rounded write (D-114), device ranges (D-115); D-132
+  where a custom capability's alias shows (ADR 0037).
 - A write happens only from an explicit user action on the device page. Writable words and subsets come from
   DeviceKit (`Capability.writableValues(on:)`, `Device.canWrite(_:)`); the model refuses a read-only control or a
   report-only word, not only the view (D-113).
@@ -49,6 +50,14 @@ is the one place in the app that writes to a real device on the user's command. 
   different number read back is `VerifyState.rounded` (D-114, tertiary text, not the warning colour) unless it
   equals the value before the write (`previousValues`, `VerifyTracker.finish(_:readBack:previous:)`), which stays
   `notVerified`.
+- Custom capability aliases (ADR 0037, D-132) arrive on each `Device` from the hub (`capabilityAliases`,
+  `aliasedCapabilities`); this folder never loads them. `DeviceLabels.isShown` leaves out a hidden alias and a custom
+  its treated alias shows under the standard capability; `DeviceLabels.isCustom` gives the "Custom" `BadgePill`;
+  `DeviceValueFormatter.format(_:for:on:)` writes a named custom's value with its unit or List label. The page keeps
+  named and unnamed customs in Other (an unnamed row: `DevicePageLayout.unnamedLine` under its name, the raw value in
+  `textSecondary` monospace and "Name this…"); the table's Readings cell lists only named, shown customs, never a
+  count of the rest. "Edit custom capability…" and "Name this…" call `DevicePageActions.editCustom`, which opens
+  Settings › Custom capabilities until the D-131 sheet exists.
 - Device-log exclusion is global (ADR 0030 §4, D-97): the page's menu item asks first (`DeviceLogExclusionWording`)
   and the setting is shared with Settings › Advanced, which saves only the exclusions changed in its own pane.
 

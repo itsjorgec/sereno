@@ -1,6 +1,7 @@
 // CanvasSubtitleTests — node subtitles per type (DESIGN §3; `mockups/shared/sample-flow.js` `summary`) and
 // the footer line (D-06, DESIGN §9).
 
+import CoreGraphics
 import DeviceKit
 import FlowEngine
 @testable import FlowUI
@@ -310,4 +311,73 @@ enum DeviceTexts {
     ]
 
     static let names = CanvasDeviceNames(devices: all)
+}
+
+@Suite("Canvas subtitles: custom capability aliases (ADR 0037, D-132)")
+struct CanvasSubtitleAliasTests {
+    private static let consumptionID = "E9A1C40D-27B3-4F18-9C61-3D7B0A55F21C"
+    private static let eveID = DeviceID(backend: "homekit", accessory: "EVE", service: "S")
+    private static let eve = Device(
+        id: eveID, backend: "homekit", name: "Eve Energy", room: "Living Room", type: .outlet,
+        capabilities: [.onOff, .custom(consumptionID)], reachable: true, lastSeen: nil, state: [:]
+    )
+    private static let aliases = CapabilityAliasTable([CapabilityAlias(
+        characteristic: consumptionID, name: "Consumption", unit: "W", kind: .number(min: 0, max: 3680, step: 0.1)
+    )])
+    /// Wide enough that nothing is shortened.
+    private static var wide: CanvasTextMeasure {
+        CanvasTextMeasure(availableWidth: 10000) { CGFloat($0.count) }
+    }
+
+    private func line(_ type: ActionType, _ config: [String: JSONValue], aliases: CapabilityAliasTable) -> String {
+        CanvasSubtitles.subtitle(
+            for: Action(slug: "a", type: type, name: "A", config: config),
+            devices: CanvasDeviceNames(devices: [Self.eve]), aliases: aliases, measure: Self.wide
+        ).text
+    }
+
+    private var trigger: [String: JSONValue] {
+        [
+            "device_id": .string(Self.eveID.rawValue), "capability": .string("custom(\(Self.consumptionID))"),
+            "condition": "greater_than", "value": 120,
+        ]
+    }
+
+    @Test("a named custom reads the alias name and the value with its unit")
+    func named() {
+        #expect(line(.deviceEvent, trigger, aliases: Self.aliases) == "Eve Energy · Consumption is above 120 W")
+        let set: [String: JSONValue] = [
+            "device_id": .string(Self.eveID.rawValue), "capability": .string("custom(\(Self.consumptionID))"),
+            "value": 5,
+        ]
+        #expect(line(.deviceAction, set, aliases: Self.aliases) == "Eve Energy · Consumption → 5 W")
+        var get = set
+        get["mode"] = "get"
+        get["value"] = nil
+        #expect(line(.deviceAction, get, aliases: Self.aliases) == "Get · Consumption · Eve Energy")
+    }
+
+    @Test("the alias table comes with the devices: the canvas names a custom without being handed one")
+    func aliasesFromTheDevices() {
+        let aliased = CapabilityAliasTable(Self.aliases.aliases).apply(to: Self.eve)
+        let names = CanvasDeviceNames(devices: [aliased])
+        #expect(names.aliases == Self.aliases)
+        #expect(names != CanvasDeviceNames(devices: [Self.eve]), "a renamed alias redraws the nodes")
+        let text = CanvasSubtitles.subtitle(
+            for: Action(slug: "a", type: .deviceEvent, name: "A", config: trigger), devices: names, measure: Self.wide
+        ).text
+        #expect(text == "Eve Energy · Consumption is above 120 W")
+    }
+
+    @Test("an unnamed custom reads the D-89 fallback and the raw value")
+    func unnamed() {
+        #expect(line(.deviceEvent, trigger, aliases: .empty) == "Eve Energy · Characteristic E9A1C40D is above 120")
+    }
+
+    @Test("a template value stays as written beside an alias")
+    func template() {
+        var config = trigger
+        config["value"] = "{{ limit }}"
+        #expect(line(.deviceEvent, config, aliases: Self.aliases) == "Eve Energy · Consumption is above {{ limit }}")
+    }
 }

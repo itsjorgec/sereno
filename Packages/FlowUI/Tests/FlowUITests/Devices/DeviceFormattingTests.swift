@@ -174,4 +174,51 @@ struct DeviceFormattingTests {
         let percent = SliderScale(for: .fanSpeed, unit: "%", temperatureUnit: .fahrenheit)
         #expect(percent.unit == "%" && percent.stored(33) == 33 && percent.range == 0 ... 100)
     }
+
+    // MARK: Custom capability aliases (ADR 0037, D-132)
+
+    @Test("a named custom reads the alias name and its value with the unit, a List value its label")
+    func aliasNameUnitAndLabel() {
+        let consumption = Capability.custom(DeviceFixtures.consumptionID)
+        let plug = DeviceFixtures.aliased(DeviceFixtures.tvPlug, [DeviceFixtures.consumption])
+        #expect(DeviceLabels.name(of: consumption, on: plug) == "Consumption")
+        #expect(DeviceValueFormatter.format(42.6, for: consumption, on: plug) == "42.6 W")
+        #expect(DeviceValueFormatter.format(.null, for: consumption, on: plug) == "—")
+        #expect(DeviceLabels.isCustom(consumption, on: plug))
+
+        let level = CapabilityAlias(
+            characteristic: DeviceFixtures.consumptionID, name: "Vibration level",
+            kind: .list([.init(raw: "0", label: "Still"), .init(raw: "1", label: "Light")])
+        )
+        let listed = DeviceFixtures.aliased(DeviceFixtures.tvPlug, [level])
+        #expect(DeviceValueFormatter.format(1, for: consumption, on: listed) == "Light")
+        #expect(DeviceValueFormatter.format(7, for: consumption, on: listed) == "7", "an unlisted value reads raw")
+    }
+
+    @Test("an unnamed custom falls back to HomeKit's name, else \"Characteristic\" and its first 8 characters")
+    func unnamedFallback() {
+        let plug = DeviceFixtures.tvPlug
+        let consumption = Capability.custom(DeviceFixtures.consumptionID)
+        let total = Capability.custom(DeviceFixtures.totalID)
+        #expect(DeviceLabels.name(of: consumption, on: plug) == "Characteristic E863F10D")
+        #expect(DeviceLabels.name(of: total, on: plug) == "Total Consumption")
+        #expect(DeviceValueFormatter.format(42.6, for: consumption, on: plug) == "42.6", "raw: no unit")
+        #expect(!DeviceLabels.isCustom(consumption, on: plug))
+        #expect(DevicePageLayout.unnamedLine(of: consumption, on: plug)
+            == .identifier(DeviceFixtures.consumptionID))
+        #expect(DevicePageLayout.unnamedLine(of: total, on: plug) == .homeKitName)
+        #expect(DevicePageUnnamedLine.homeKitName.text == "HomeKit\u{2019}s name · not named in Sereno")
+        let named = DeviceFixtures.aliased(plug, [DeviceFixtures.consumption])
+        #expect(DevicePageLayout.unnamedLine(of: consumption, on: named) == nil)
+    }
+
+    @Test("a treated alias keeps the standard name and formatting and carries the Custom pill")
+    func treatedAliasKeepsTheStandardName() {
+        let sensor = DeviceFixtures.aliased(DeviceFixtures.ambientSensor, [DeviceFixtures.ambient])
+        #expect(DeviceLabels.name(of: .temperature, on: sensor) == "Temperature")
+        #expect(DeviceLabels.isCustom(.temperature, on: sensor))
+        #expect(!DeviceLabels.isCustom(.battery, on: sensor))
+        #expect(!DeviceLabels.isShown(.custom(DeviceFixtures.ambientID), on: sensor), "shown as Temperature")
+        #expect(DeviceLabels.isShown(.temperature, on: sensor))
+    }
 }

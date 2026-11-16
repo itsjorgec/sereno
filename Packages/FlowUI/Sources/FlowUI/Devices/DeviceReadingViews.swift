@@ -55,7 +55,8 @@ struct ReadingCellView: View {
     }
 }
 
-/// One reading: glyph (or swatch) and value; an other characteristic reads "Name value" in neutral text (D-83).
+/// One reading: glyph (or swatch) and value; a named custom capability reads "Name value unit" in neutral text (D-83,
+/// D-132).
 struct ReadingView: View {
     let reading: DeviceReading
     var dimmed = false
@@ -174,14 +175,24 @@ private struct OverflowView: View {
         reachable: true, lastSeen: nil,
         state: ["on_off": true, "brightness": 75, "color_temperature": 2700, "color_hsb": ["h": 30, "s": 20, "b": 100]]
     )
-    let air = Device(
+    let consumption = CapabilityAlias(
+        characteristic: "1", name: "Consumption", unit: "W", kind: .number(min: nil, max: nil, step: nil)
+    )
+    let air = CapabilityAliasTable([consumption]).apply(to: Device(
         id: DeviceID(backend: "homekit", accessory: "B", service: "S"), backend: "homekit", name: "Office Air",
         room: "Office", type: .sensor,
         capabilities: [.temperature, .humidity, .airQuality, .co2, .battery, .custom("1"), .custom("2")],
         reachable: true, lastSeen: nil,
-        state: ["temperature": 22.8, "humidity": 41, "air_quality": "good", "co2": 612, "battery": 58],
-        capabilityNames: ["custom(1)": "Rotation Speed"]
-    )
+        state: [
+            "temperature": 22.8,
+            "humidity": 41,
+            "air_quality": "good",
+            "co2": 612,
+            "battery": 58,
+            "custom(1)": 42.6,
+        ],
+        capabilityNames: ["custom(2)": "Rotation Speed"]
+    ))
     ControlPreviewPair {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
             ForEach([480, 300, 160], id: \.self) { width in

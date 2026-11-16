@@ -18,6 +18,22 @@ public enum DeviceLabels {
         device.displayName(of: capability)
     }
 
+    /// The pill beside a capability the owner named in Sereno (D-132): a custom with an alias, or the standard
+    /// capability a treated alias gives, so it is never mistaken for HomeKit's own.
+    public static let customPill = "Custom"
+
+    /// Whether `capability` carries the "Custom" pill on `device` (D-132): an alias stands behind it (ADR 0037).
+    public static func isCustom(_ capability: Capability, on device: Device) -> Bool {
+        device.alias(for: capability) != nil
+    }
+
+    /// Whether `capability` is shown on `device`'s page, its table cells and the pickers (D-132): not hidden by its
+    /// alias, and not a custom whose treated alias already shows it under the standard capability (ADR 0037 §2, §3).
+    public static func isShown(_ capability: Capability, on device: Device) -> Bool {
+        guard !device.isHidden(capability) else { return false }
+        return !capability.isVendor || device.treatedCapability(for: capability) == nil
+    }
+
     /// "garage_door" becomes "Garage door"; a heater-cooler keeps its hyphen (ADR 0034 §4).
     public static func typeName(_ type: DeviceType) -> String {
         if type == .heaterCooler {
@@ -92,6 +108,21 @@ public enum DeviceValueFormatter {
         temperatureUnit: TemperatureUnit = CapabilityValueFormatter.displayTemperatureUnit
     ) -> String {
         CapabilityValueFormatter.text(value, for: capability, temperatureUnit: temperatureUnit)
+    }
+
+    /// One value on `device`: a custom capability the owner named reads as its alias writes it, the List label or the
+    /// number with its unit ("42.6 W", "Light"; ADR 0037 §1, `CapabilityAlias.text`); anything else as
+    /// ``format(_:for:temperatureUnit:)`` (a treated standard capability keeps the standard formatting).
+    public static func format(
+        _ value: JSONValue,
+        for capability: Capability,
+        on device: Device,
+        temperatureUnit: TemperatureUnit = CapabilityValueFormatter.displayTemperatureUnit
+    ) -> String {
+        if capability.isVendor, let alias = device.capabilityAliases[capability] {
+            return alias.text(value)
+        }
+        return format(value, for: capability, temperatureUnit: temperatureUnit)
     }
 
     /// "5 min ago"; `nil` is "—".

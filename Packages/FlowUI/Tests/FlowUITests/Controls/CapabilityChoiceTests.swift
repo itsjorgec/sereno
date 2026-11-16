@@ -238,3 +238,69 @@ struct CapabilityChoiceTests {
         #expect(edits["capability"] == .some("on_off"), "fan_direction comes first but is read only: \(edits)")
     }
 }
+
+@Suite("Capability list: custom capability aliases (D-89, D-132)")
+struct CapabilityListAliasTests {
+    private let consumption = Capability.custom(DeviceFixtures.consumptionID)
+    private let total = Capability.custom(DeviceFixtures.totalID)
+
+    private func rows(_ listing: CapabilityListing, _ kind: CapabilityListSection.Kind) -> [CapabilityListRow] {
+        listing.sections.first { $0.kind == kind }?.rows ?? []
+    }
+
+    @Test("a named alias is \"name · unit · Custom\" under Other; an unnamed one says \"not named\"")
+    func namedAndUnnamedUnderOther() {
+        let plug = DeviceFixtures.aliased(DeviceFixtures.tvPlug, [DeviceFixtures.consumption])
+        let listing = CapabilityListing.make(scope: .device(plug), mode: .trigger)
+        let other = rows(listing, .other)
+        #expect(other.map(\.capability) == [consumption, total])
+        #expect(other[0].name == "Consumption" && other[0].unit == "W" && other[0].isCustom && !other[0].isUnnamed)
+        #expect(other[0].valueText == "42.6 W")
+        #expect(other[0].spoken == "Consumption, Custom, 42.6 W.")
+        #expect(other[1].name == "Total Consumption" && other[1].isUnnamed && !other[1].isCustom)
+        #expect(other[1].unit == nil && other[1].valueText == "12.8", "raw, at most one decimal")
+        #expect(other[1].spoken == "Total Consumption, not named, 12.8.")
+        #expect(rows(listing, .controls).allSatisfy { !$0.isCustom && !$0.isUnnamed })
+    }
+
+    @Test("a treated alias sits in its standard group with the pill, and its custom leaves Other")
+    func treatedInTheStandardGroup() {
+        let sensor = DeviceFixtures.aliased(DeviceFixtures.ambientSensor, [DeviceFixtures.ambient])
+        let listing = CapabilityListing.make(scope: .device(sensor), mode: .trigger)
+        let readings = rows(listing, .readings)
+        #expect(readings.map(\.capability) == [.temperature, .battery])
+        #expect(readings[0].isCustom && readings[0].unit == nil && readings[0].name == "Temperature")
+        #expect(!readings[1].isCustom)
+        #expect(rows(listing, .other).isEmpty)
+    }
+
+    @Test("a hidden alias is not listed, on one device, several or Any device")
+    func hiddenIsNotListed() {
+        let plug = DeviceFixtures.aliased(
+            DeviceFixtures.tvPlug, [DeviceFixtures.consumption, DeviceFixtures.hiddenTotal]
+        )
+        let one = CapabilityListing.make(scope: .device(plug), mode: .trigger)
+        #expect(!one.rows.contains { $0.capability == total })
+        let any = CapabilityListing.make(scope: .any([plug, DeviceFixtures.lamp]), mode: .trigger)
+        #expect(!any.rows.contains { $0.capability == total })
+        #expect(any.rows.first { $0.capability == consumption }.map { $0.name == "Consumption" && $0.isCustom }
+            == true)
+        let several = CapabilityListing.make(scope: .several([plug, DeviceFixtures.lamp]), mode: .trigger)
+        #expect(!several.rows.contains { $0.capability == total })
+        #expect(several.rows.first { $0.capability == consumption }?.isCustom == true)
+    }
+
+    @Test("the list ends with Name custom capabilities… except for a given list without devices")
+    func lastRow() {
+        let plug = DeviceFixtures.aliased(DeviceFixtures.tvPlug, [DeviceFixtures.consumption])
+        #expect(CapabilityListing.make(scope: .device(plug), mode: .trigger).showsNameCustom)
+        #expect(CapabilityListing.make(scope: .none, mode: .action).showsNameCustom)
+        #expect(CapabilityListing.make(scope: .any([plug]), mode: .trigger).showsNameCustom)
+        #expect(!CapabilityListing.make(scope: .offered([.onOff]), mode: .trigger).showsNameCustom)
+        #expect(CapabilityListText.nameCustom == "Name custom capabilities\u{2026}")
+        let listing = CapabilityListing.make(scope: .device(plug), mode: .trigger)
+        #expect(!listing.targets.contains(CapabilityListText.nameCustom), "not a keyboard target")
+        #expect(CapabilityPickerPopover.listHeight(listing, nameCustomRow: true)
+            <= CapabilityPickerPopover.listHeight(listing))
+    }
+}

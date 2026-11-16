@@ -44,6 +44,8 @@ struct CapabilityRow: View {
     /// Why the control is off (unreachable device, HomeKit not connected); `nil` while it can be used.
     var offReason: String?
     var onMenu: (DeviceCapabilityMenuItem) -> Void = { _ in }
+    /// "Name this…" on an unnamed custom capability (D-132): opens the custom capability sheet.
+    var onNameThis: () -> Void = {}
     @Environment(\.colorScheme) private var colorScheme
 
     private typealias Tokens = DesignTokens.Metrics.DevicePage
@@ -115,22 +117,35 @@ struct CapabilityRow: View {
         }
     }
 
-    /// The capability's name; a named other characteristic adds the start of its id in monospace (D-83).
+    /// The capability's name (D-132): a row an alias stands behind adds the "Custom" pill; an unnamed custom reads
+    /// HomeKit's name over "HomeKit's name · not named in Sereno", or the D-89 fallback over its full UUID in
+    /// monospace.
     private var label: some View {
-        HStack(spacing: DesignTokens.Spacing.sp1) {
-            Text(name)
-                .font(DesignTokens.Typography.body)
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if let id = DevicePageLayout.shortID(of: capability, on: device) {
-                Text(id)
-                    .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM).monospaced())
+        let unnamed = DevicePageLayout.unnamedLine(of: capability, on: device)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: DesignTokens.Spacing.sp1) {
+                Text(name)
+                    .font(DesignTokens.Typography.body)
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                if DeviceLabels.isCustom(capability, on: device) {
+                    BadgePill(DeviceLabels.customPill)
+                        .accessibilityLabel("Custom capability")
+                }
+            }
+            if let unnamed {
+                Text(unnamed.text)
+                    .font(unnamed.isMonospaced
+                        ? DesignTokens.Typography.ui(DesignTokens.Typography.fsXS).monospaced()
+                        : DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
                     .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
             }
         }
-        .help(name)
+        .help(unnamed.map { "\(name)\n\($0.text)" } ?? name)
     }
 
     /// Whether this row gets a control: a writable capability the device's HomeKit implementation does not mark
@@ -181,7 +196,7 @@ struct CapabilityRow: View {
 
     private var menu: some View {
         Menu {
-            ForEach(DeviceCapabilityMenuItem.shown(in: logMenu), id: \.self) { item in
+            ForEach(DeviceCapabilityMenuItem.shown(in: logMenu, for: capability, on: device), id: \.self) { item in
                 if item.startsGroup {
                     Divider()
                 }
@@ -199,14 +214,32 @@ struct CapabilityRow: View {
         .accessibilityLabel("More for \(name)")
     }
 
-    /// Other characteristics read as HomeKit sends them, in monospace (mockup 05).
+    /// A custom capability's value (D-132): a named one as its alias writes it ("42.6 W", "Light"); an unnamed one
+    /// as HomeKit sends it, in `textSecondary` monospace, followed by "Name this…".
+    @ViewBuilder
     private var otherValue: some View {
-        Text(current.map { DeviceValueFormatter.format($0, for: capability) } ?? DeviceValueFormatter.placeholder)
-            .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM).monospaced())
-            .foregroundStyle(valueColor)
-            .lineLimit(1)
-            .truncationMode(.middle)
-            .textSelection(.enabled)
+        let text = current.map { DeviceValueFormatter.format($0, for: capability, on: device) }
+            ?? DeviceValueFormatter.placeholder
+        if device.capabilityAliases[capability] != nil {
+            Text(text)
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(valueColor)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .textSelection(.enabled)
+        } else {
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                Text(text)
+                    .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM).monospaced())
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+                TextButton(DevicePageUnnamedLine.nameThis, action: onNameThis)
+                    .fixedSize()
+                    .accessibilityLabel("Name \(name)")
+            }
+        }
     }
 
     /// An unreachable device's last known values step down to secondary text (D-82).

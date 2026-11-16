@@ -142,7 +142,10 @@ public struct DevicesView: View {
                     },
                     copyQuietly: { CopyJSON.copyToPasteboard($0) },
                     openFlow: { model.open($0) },
-                    viewHistory: { model.showHistory(of: $0, on: device) }
+                    viewHistory: { model.showHistory(of: $0, on: device) },
+                    // D-132: until the D-131 sheet lands this opens Settings › Custom capabilities; the deep link
+                    // cannot name a row yet (`SettingsPane.init(deepLink:)` takes a pane name only).
+                    editCustom: { _ in model.showSettings(pane: DevicePageLayout.customCapabilitiesLink) }
                 )
             )
             .id(device.id)

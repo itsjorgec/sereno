@@ -20,21 +20,30 @@ import Foundation
 public enum CanvasSubtitles {
     /// The node's second line as drawn, its full form and its warning (D-93). `measure` decides how much of a
     /// device name fits the line; the default measures the subtitle font at the node's subtitle width.
+    /// `aliases` (by default the ones `devices` carry) names custom capabilities as the owner did (ADR 0037, D-132):
+    /// "Eve Energy · Consumption is above 120 W"; without one a custom reads HomeKit's name or
+    /// "Characteristic E9A1C40D".
     public static func subtitle(
         for action: Action,
         devices: CanvasDeviceNames = .notLoaded,
+        aliases: CapabilityAliasTable? = nil,
         measure: CanvasTextMeasure = .subtitle
     ) -> CanvasSubtitle {
-        switch action.type {
-        case .deviceEvent: line(deviceEvent(action.config, devices), label: action.type.label, measure: measure)
-        case .deviceAction: line(deviceAction(action.config, devices), label: action.type.label, measure: measure)
+        let aliases = aliases ?? devices.aliases
+        return switch action.type {
+        case .deviceEvent:
+            line(deviceEvent(action.config, devices, aliases: aliases), label: action.type.label, measure: measure)
+        case .deviceAction:
+            line(deviceAction(action.config, devices, aliases: aliases), label: action.type.label, measure: measure)
         default: plain(summaryText(for: action), measure: measure)
         }
     }
 
-    /// The line as drawn (`subtitle(for:devices:measure:).text`).
-    public static func summary(for action: Action, devices: CanvasDeviceNames = .notLoaded) -> String {
-        subtitle(for: action, devices: devices).text
+    /// The line as drawn (`subtitle(for:devices:aliases:measure:).text`).
+    public static func summary(
+        for action: Action, devices: CanvasDeviceNames = .notLoaded, aliases: CapabilityAliasTable? = nil
+    ) -> String {
+        subtitle(for: action, devices: devices, aliases: aliases).text
     }
 
     private static func summaryText(for action: Action) -> String {
@@ -94,15 +103,17 @@ public enum CanvasSubtitles {
 
     /// `<device> · <Capability>[ <condition words> <value>]` (D-93): `changed` is the capability alone ("Any
     /// device · Leak"), the others read as in the trigger form's choices ("Humidity rises above 60%").
-    static func deviceEvent(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> DeviceLine {
+    static func deviceEvent(
+        _ config: [String: JSONValue], _ devices: CanvasDeviceNames, aliases: CapabilityAliasTable = .empty
+    ) -> DeviceLine {
         let device = devicePart(config, devices)
         let capability = string(config["capability"])
         let condition = string(config["condition"]) ?? DeviceEventConfig.Condition.changed.rawValue
-        let name = capability.map { capabilityName($0, device.entry) }
+        let name = capability.map { capabilityName($0, device.entry, aliases: aliases) }
         var tail = name ?? ""
         if condition != DeviceEventConfig.Condition.changed.rawValue {
             let value = config["value"].flatMap { $0.isNull ? nil : $0 }
-            let words = conditionWords(condition, value: value, capability: capability, name: name)
+            let words = conditionWords(condition, value: value, capability: capability, name: name, aliases: aliases)
             tail = [name, words].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " ")
         }
         return DeviceLine(device: device, tail: tail)
@@ -135,17 +146,19 @@ public enum CanvasSubtitles {
     /// `<device> · <Capability> → <value>` (D-93): "Dining Lights · Brightness → 40%". In Get state (ADR 0033
     /// §5): `Get · <Capability> · <device>`, "Get · Humidity · Den Sensor", "Get · Humidity · 3 devices",
     /// "Get · Humidity · Any device".
-    static func deviceAction(_ config: [String: JSONValue], _ devices: CanvasDeviceNames) -> DeviceLine {
+    static func deviceAction(
+        _ config: [String: JSONValue], _ devices: CanvasDeviceNames, aliases: CapabilityAliasTable = .empty
+    ) -> DeviceLine {
         let device = devicePart(config, devices)
         let capability = string(config["capability"])
         if string(config["mode"]) == DeviceActionConfig.Mode.get.rawValue {
-            let name = capability.map { capabilityName($0, device.entry) }
+            let name = capability.map { capabilityName($0, device.entry, aliases: aliases) }
             return DeviceLine(device: device, tail: join(getWord, name), deviceLast: true)
         }
-        var tail = capability.map { capabilityName($0, device.entry) } ?? ""
+        var tail = capability.map { capabilityName($0, device.entry, aliases: aliases) } ?? ""
         var cuttable = 0
         if let value = config["value"], !value.isNull {
-            let text = valueText(value, capability: capability)
+            let text = valueText(value, capability: capability, aliases: aliases)
             tail += (tail.isEmpty ? "" : " ") + "→ " + text
             // A template is the one part the layer may cut at the end (D-93), so it does not shorten the name.
             cuttable = value.stringValue.map(isTemplate) == true ? text.count : 0
@@ -320,27 +333,44 @@ public enum CanvasSubtitles {
         return trimmed.isEmpty ? label : trimmed
     }
 
-    /// The capability's name on the device when known (HomeKit's own name for an Other one, D-71), else its
-    /// standard name, else the stored text.
-    static func capabilityName(_ stored: String, _ entry: CanvasDeviceNames.Entry?) -> String {
+    /// The capability's name: the owner's alias for a custom one (ADR 0037, D-132), else the name on the device when
+    /// known (HomeKit's own name for an Other one, D-71), else its standard name ("Characteristic E9A1C40D" for an
+    /// unnamed custom, D-89), else the stored text.
+    static func capabilityName(
+        _ stored: String, _ entry: CanvasDeviceNames.Entry?, aliases: CapabilityAliasTable = .empty
+    ) -> String {
         guard let capability = Capability(string: stored) else { return stored }
+        if let alias = aliases.alias(for: capability) {
+            return alias.name
+        }
         return capability.displayName(in: entry?.capabilityNames ?? [:])
     }
 
-    /// A value as the Devices section writes it (`DeviceValueFormatter`, D-44); a template as written.
-    static func valueText(_ value: JSONValue, capability: String?) -> String {
+    /// A value as the Devices section writes it (`DeviceValueFormatter`, D-44), a named custom's as its alias writes
+    /// it ("120 W", a List label; D-132); a template as written.
+    static func valueText(_ value: JSONValue, capability: String?, aliases: CapabilityAliasTable = .empty) -> String {
         if let text = value.stringValue, isTemplate(text) {
             return text
         }
         guard let capability = capability.flatMap(Capability.init(string:)) else { return format(value) }
+        if let alias = aliases.alias(for: capability) {
+            return alias.text(value)
+        }
         return DeviceValueFormatter.format(value, for: capability)
     }
 
     /// The trigger's condition in words (the mockup's "Fires when" choices, from `DeviceConditionWording`, the one
     /// source the inspector shares). An `equals` whose value reads as the capability's own name ("Motion" on
     /// Motion) is just the name.
-    static func conditionWords(_ condition: String, value: JSONValue?, capability: String?, name: String?) -> String? {
-        let text = value.map { valueText($0, capability: capability) }
+    static func conditionWords(
+        _ condition: String,
+        value: JSONValue?,
+        capability: String?,
+        name: String?,
+        aliases: CapabilityAliasTable = .empty
+    ) -> String? {
+        let valueText = { (value: JSONValue) in Self.valueText(value, capability: capability, aliases: aliases) }
+        let text = value.map(valueText)
         let words: String
         switch DeviceEventConfig.Condition(rawValue: condition) {
         case .changed: return nil
@@ -351,9 +381,7 @@ public enum CanvasSubtitles {
             words = DeviceConditionWording.phrase(.equals)
         case .between:
             if let pair = value?.arrayValue, pair.count == 2 {
-                return DeviceConditionWording.between(
-                    valueText(pair[0], capability: capability), valueText(pair[1], capability: capability)
-                )
+                return DeviceConditionWording.between(valueText(pair[0]), valueText(pair[1]))
             }
             words = DeviceConditionWording.phrase(.between)
         case let known?: words = DeviceConditionWording.phrase(known)

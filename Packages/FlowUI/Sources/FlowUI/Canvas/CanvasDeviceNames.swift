@@ -28,8 +28,12 @@ public struct CanvasDeviceNames: Sendable, Hashable {
     /// but an empty Home, or one whose access was refused, has answered with no devices.
     public let isLoaded: Bool
 
+    /// The owner's custom capability aliases the devices carry (ADR 0037, D-132), one per characteristic: node text
+    /// names a custom capability by its alias. Part of `Hashable`, so a renamed alias redraws the nodes.
+    public let aliases: CapabilityAliasTable
+
     /// Before the Home has answered: nodes show the capability part only (D-93).
-    public static let notLoaded = CanvasDeviceNames(entries: [:], isLoaded: false)
+    public static let notLoaded = CanvasDeviceNames(entries: [:], isLoaded: false, aliases: .empty)
 
     /// The lookup over `devices`; `isLoaded` says whether the Home has answered (a list in hand usually has).
     public init(devices: [Device], isLoaded: Bool = true) {
@@ -48,12 +52,14 @@ public struct CanvasDeviceNames: Sendable, Hashable {
                 capabilityNames: device.capabilityNames
             )
         }
-        self.init(entries: entries, isLoaded: isLoaded)
+        let aliases = CapabilityAliasTable(devices.flatMap { Array($0.capabilityAliases.values) })
+        self.init(entries: entries, isLoaded: isLoaded, aliases: aliases)
     }
 
-    private init(entries: [String: Entry], isLoaded: Bool) {
+    private init(entries: [String: Entry], isLoaded: Bool, aliases: CapabilityAliasTable) {
         self.entries = entries
         self.isLoaded = isLoaded
+        self.aliases = aliases
     }
 
     public func entry(_ id: String) -> Entry? {
