@@ -908,7 +908,7 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   "Menu-bar mode", "Show in Dock", enabled only while menu-bar mode is on (D-40); Power: "Keep awake", off by
   default (D-42); default theme system/light/dark; location), HomeKit (connection state, home name, last event time, subscription count,
   reachable/unreachable counts, "Re-subscribe all", "Open System Settings › Privacy & Security › HomeKit"),
-  Notifications (permission state, test notification), Webhook server (enabled, bind 127.0.0.1 or 0.0.0.0 with an
+  Custom capabilities (below, D-130), Notifications (permission state, test notification), Webhook server (enabled, bind 127.0.0.1 or 0.0.0.0 with an
   inline warning for LAN, port default 8642, base URL with copy), Advanced (retention days, size cap, prune now; "Export diagnostics…" saves a redacted
   `sereno.diagnostics` file, "Export everything…" saves a `sereno.backup` file without credential values; since
   D-127 it also holds every dashboard, `format_version` 2).
@@ -923,6 +923,25 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   Delete credential; turning the switch off. Cancel does nothing: the switch stays off, the setting stays as it was,
   no file is written, the credential stays, and there is no toast or error line, since the dialog closing is the
   feedback. Everything else (Run now, Test, device writes, disabling or deleting a Flow, exporting one Flow) never asks.
+- **Custom capabilities (D-130 to D-132, ADR 0037; Proposed, built, awaiting the owner's hands-on).** The D-130 to
+  D-132 rows stay the full spec; this is the short form. *The pane* (Settings, between HomeKit and Notifications) is
+  a `SectionGrid` in the D-102 look with the D-106 header menus, the D-103 Filter and search: one row per
+  characteristic type UUID that a device reports or an alias names, unnamed rows first. Columns Name (edited in
+  place), Characteristic (a click copies the UUID with the D-129 confirmation), Devices, Last value, Kind, Treat as,
+  Writable (read-only here; a click opens the sheet). The ⋯ menu copies and pastes `sereno.capability_aliases`
+  documents (⌘C / ⌘V, a keyboard copy toasts as D-129 says; ⌘C with an unnamed row selected copies nothing and
+  says so; a paste defaults to Keep mine per row and arrives with Writable off). *The sheet* (440 pt,
+  `.presentationSizing(.fitted)`) edits Name, Unit, Kind (Toggle, Number, Text, List), Treat as, Writable (under
+  "Writes reach the real accessory.",
+  disabled when HomeKit marks the characteristic read only) and Hidden; Treat as lists only matching standard
+  capabilities and offers a control only once Writable is on; its help shows one line. A changed Treat as or Kind,
+  or Remove name, that Flows rely on first lists those Flows in a D-105 confirm. *Where the name shows (D-132):*
+  the device page's Other section with a "Custom" pill, "Name this…" on an unnamed row and "Edit custom
+  capability…" on a named one (both open the Settings pane, without selecting the row); the Devices table's
+  Readings cell shows a named alias as "<Name> <value> <unit>" and a treated one where the standard capability
+  would sit, while unnamed and hidden customs, and the "+N other" count for them, no longer appear there; the
+  pickers (last row "Name custom capabilities…"), the canvas subtitle, and the Device events table (slug in the
+  tooltip). Nothing stored changes: slugs stay `custom(<UUID>)`.
 - **Status item (menu-bar mode, D-41):** the app symbol (warning while reconnecting, danger when not authorized or
   failed) with a menu of a summary line, Open Sereno, Run Flow ▸ (enabled Flows), Settings… and Quit Sereno.
 - **First launch (PRD §3 C4, C5):** HomeKit permission sheet with a denied state that shows the recovery path;
@@ -973,10 +992,10 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 24 | `TestActionSheet` ★ | which input, run, result | 21 |
 | 25 | `HelpOverlay` ★ | keyboard map (§7) | SwiftUI |
 | 26 | `Theme` / `DesignTokens` ★ | Asset Catalog colors + `DesignTokens` enum mirroring §2 | — |
-| 27 | `DevicesTable` ★ | readings table, search, room/type/capability filters, sort, live values (§10) | DeviceKit |
-| 28 | `DevicePageView` | the device page: capability card, write + verify state, row menus, Used in Flows, Details, create-Flow sheet (§10) | 15, DeviceKit |
+| 27 | `DevicesTable` ★ | readings table, search, room/type/capability filters, sort, live values; alias names in the Readings cell, unnamed customs left out (§10, D-132) | DeviceKit |
+| 28 | `DevicePageView` | the device page: capability card, write + verify state, row menus, Used in Flows, Details, create-Flow sheet, custom capabilities with "Name this…" (§10, D-132) | 15, DeviceKit |
 | 29 | `DataTab` ★ | tables list, grid, paging, export, delete | FlowStore |
-| 30 | `SettingsView` ★ | five panes (§10), shown in the main area | SwiftUI |
+| 30 | `SettingsView` ★ | six panes (§10), shown in the main area; sheets listed here: the custom capability sheet and the alias paste sheet (D-131) | SwiftUI |
 | 31 | `HomeKitHealth` | health pill + HomeKit settings pane data | DeviceKit |
 | 32 | `CredentialsView` | top-level section: Keychain-backed table, new/edit sheet, usage, delete guard | FlowStore, Keychain |
 | 33 | `FirstLaunch` ★ | permission sheet with recovery, sleep warning banner | — |
@@ -992,6 +1011,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 39 | `DataRetentionSheet` | per-table retention sheet (§10, D-68) | 29 |
 | 44 | `DateTimeField`, `CalendarPopover`, `CalendarMonth` | the app's own date-and-time field (`Controls/Fields/`, D-121): the `RoundedTextField` look with the value in the Mac's medium date and short time joined by a comma ("Nov 6, 2026, 11:27 PM") and a calendar `IconButton` inside its trailing edge; typed text the Mac's date formats read becomes the value as it is typed (a date alone keeps the time), ↩ or leaving the field rewrites it, unreadable text puts the last good value back with a `danger` border for `t.errorBeat`, an optional range clamps. The popover under it (`surfaceRaised`, `r.panel`, `border` hairline, `shadow.popover`): month and year (`fs.md` medium) with ‹ › and Today; two-letter weekdays in the locale's order (`fs.sm` `textTertiary`); six weeks of `calendar.cell` cells (`r.control`; other months `textTertiary`, today an `accent` ring, selected `accent` with `textOnAccent`, hover `surfaceHover`, outside the range `textTertiary` and not clickable); a time row of two-digit monospaced hour and minute fields (the app's own `r.control` look with a `border` hairline and `surface` fill, each sized from the font: two digits plus `sp.2` either side, never under `calendar.timeFieldW`, so the digits never truncate), AM/PM only in a 12-hour locale, the zone's abbreviation in `textTertiary`. A day click keeps the time and closes nothing; ↩ or a click outside applies and closes; ⎋ closes without change; ← → day, ↑ ↓ week, ⌥← ⌥→ month, Home / End first / last day; ↑ ↓ in a time field step it (minutes by 1, ⇧ by 5). The grid is one VoiceOver element containing labelled days ("Friday, November 6, 2026"). `CalendarMonth` is the pure month arithmetic (calendar, locale and zone injected) | 15, 26 |
 | 45 | `AppMenu` (`appMenuSurface`, `appMenuHost`), `PanelMenu` | the app's own popover menu shell (`Controls/Menu/`), shared by the column header menus (§10 "Header menus", D-106) and the panel card's "…" menu (§14.5, D-123): `surfaceRaised`, `r.panel`, `border` hairline, popover shadow, `TableMenuRow` rows and `TableMenuSeparator` dividers, drawn by a host outside the scroll view and placed by `TableHeaderMenuPlacement` (trailing edge on the button's, flipped only when there is no room), closed by a click outside, ⎋, a resize or a scroll; the panel menu adds one-letter keys shown at each row's trailing edge, live only while it is open | 36, 43 |
+| 47 | `CustomCapabilitiesPane`, custom capability sheet, alias paste sheet | Settings › Custom capabilities: the `SectionGrid` of characteristics, the row editor, ⌘C / ⌘V of `sereno.capability_aliases` (§10, D-130, D-131) | 30, 43 |
 | 46 | `CopyButton`, `CopyConfirmation` | a copy control that confirms itself: `success` check and "Copied" for 2 s, no toast (`Controls/Buttons.swift`, §2.5, D-129) | 26 |
 
 **Primary Add button (D-73).** Every section's primary action is one `PrimaryAddButton(noun:)`

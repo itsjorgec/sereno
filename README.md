@@ -101,6 +101,10 @@ With a free Personal Team add `--without-homekit` (see Steps above); `App/Derive
 - **Runs drawer.** ⌘3 or the toolbar button opens it.
   Pick a run to see its steps and events, and to highlight the path it took on the
   canvas. "Re-run with this event" replays it, and "Copy run JSON" copies every step.
+- **Custom capabilities.** Settings › Custom capabilities names the vendor characteristics HomeKit leaves
+  unnamed (Eve's consumption, a status light), with a unit and a kind; the name shows on the device page, the Devices
+  table, the pickers and the canvas, and a number or toggle can be treated as a standard capability. Names copy and
+  paste as a `sereno.capability_aliases` file.
 - **Import.** File › Import Flow… (⌘⇧I), or drop a `.flow.json` on the Flows list or the canvas. The mapping sheet
   matches the devices in the file to yours, shows which credentials are missing, and offers Replace or Import as
   copy when a Flow with the same slug exists. Imported Flows start disabled. Files over 10 MB are refused.
