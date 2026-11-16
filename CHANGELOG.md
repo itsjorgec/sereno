@@ -8,6 +8,26 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-16 (custom capabilities)
+
+- You can now give a name to the vendor characteristics Sereno shows as "Characteristic E9A1C40D" (Eve's consumption,
+  a status light, a display mode). Settings › Custom capabilities lists every one your devices report; name it
+  once, with a unit and what kind of value it is (on/off, number, text or a list of labelled values), and the name
+  shows on every device that has it: the device page, the Devices table, the pickers, the canvas and the Device
+  events table. If the vendor's number is really a temperature, or its switch is really an on/off, you can have it
+  treated as that standard capability, so a Flow uses it by the standard name. Nothing is written to a device until
+  you turn Writable on for that characteristic, and a characteristic HomeKit marks read only never is. Your names
+  travel in "Export everything" (backup `format_version` 3, older backups still restore, with Writable off), and as
+  a small file you can copy with ⌘C and paste on another Mac with ⌘V; the assistant skill reads and checks that file
+  too. Slugs in Flows, the device log and dashboard queries stay `custom(<UUID>)`. Awaiting your hands-on pass
+  (ADR 0037 and D-130 to D-132 are still Proposed).
+
+### Changed — 2026-11-16 (Devices table)
+
+- Characteristics you have not named no longer appear in the Devices table's Readings cell, even when HomeKit gives
+  them a name, and the "+N other" count for them is gone; named ones read "Consumption 42.6 W". Say if you want
+  unnamed ones back.
+
 ### Added — 2026-11-15 (Touch ID)
 
 - Sereno can now ask for Touch ID (or your Mac password, if there is no Touch ID) before the actions that matter

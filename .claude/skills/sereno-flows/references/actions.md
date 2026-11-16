@@ -212,6 +212,13 @@ Calls nest at most 8 deep; a Flow cannot `wait` on itself; cycles are a save-tim
 A Flow that names any slug from `fan_speed` onwards (the 29 added in capability set v2) sets
 `requires.app_min_version` to `"0.2.0"`; otherwise `"0.1.0"`.
 
+**Custom capabilities.** Beyond the table, a device may report `custom(<UUID>)` capabilities (a vendor
+characteristic). Use one as `capability` only when the user pasted a device listing or alias file that shows that
+UUID; never invent one. A characteristic the user has **treated as** a standard capability is used by the standard
+slug from the table; a plain alias is used by its `custom(<UUID>)` slug. A `set` on a custom works only when the
+user turned Writable on for it in Settings › Custom capabilities and HomeKit does not mark it read only; otherwise
+the step fails. See `capability-aliases.md`.
+
 Device `type` strings for `device_refs`: `light`, `sensor`, `outlet`, `lock`, `garage_door`, `humidifier`,
 `thermostat`, `switch`, `fan`, `door`, `window`, `window_covering`, `doorbell`, `button`, `air_purifier`,
 `heater_cooler`, `valve`, `security_system`. The type and capabilities only rank the user's devices in the mapping

@@ -271,3 +271,29 @@ ADR 0005 (fixed actions; aliases are config and display, not a node type), 0016 
 secret here, the redactor runs anyway), 0025 §1 (mapping), 0028 (host seam, not used here), 0029 (backup, redaction),
 0034 §7 and §9 (legacy aliases, deferred capabilities), 0036 (the skill contract). D-71, D-89, D-102, D-103, D-106,
 D-109, D-113, D-122, D-127, D-128, D-129; D-130 to D-132 (this ADR's UI). Mockup `mockups/08-capability-mapper.html`.
+
+## Notes (2026-11-16, as built)
+
+Status stays Proposed; CA.1 to CA.5 are built and await the owner's hands-on. What the code does that this text did not
+say, or said differently:
+
+- (a) **Writes need backend support after all.** "No backend changes" (§7) was wrong for writes. HomeKit custom
+  bindings write when HomeKit marks the characteristic writable, the simulator stores custom writes, and the hub is
+  the single gate: Writable on the alias, HomeKit's own write flag, and the value check (`CapabilityAlias.validate`).
+- (b) **List display order is `orderedList`.** A JSON object loses order, so a List alias shows its raw values
+  numerically when every raw value parses as a number, else as text.
+- (c) **Read-only customs are reported.** Customs HomeKit marks read-only appear in `read_only_capabilities`.
+- (d) **"Treat as a control while Writable is off" is valid.** The device shows the control; it just cannot write it.
+- (e) **A treated number alias's unit must equal the standard capability's unit** (the validator and the sheet both
+  check it).
+- (f) **`devices_cache` keeps raw capabilities.** The diagnostics device summaries and the `SymbolicFlowExport`
+  device refs still list a treated standard slug on an aliased device. Left as is, noted for the owner.
+- (g) **CA.1 to CA.3 were built in parallel.** The validator's standard-capability table (`StandardCapabilityTable`)
+  is a copy of DeviceKit's, kept in step by `CapabilityTableAgreementTests` in FlowServices.
+- (h) **"Edit custom capability…" and "Name this…" open the plain Settings pane**, not the row: the deep link
+  carries only a pane name. A `custom-capabilities/<UUID>` form is a follow-up (PLAN row CA.7).
+- (i) **Unnamed customs left the Devices table's Readings cell**, including ones HomeKit names, and the "+N other"
+  count went with them. This is a literal reading of D-132 and replaces D-83's table clause. **Owner to confirm.**
+- (j) **Pane behaviour as built (CA.5a).** ⌘C with an unnamed row selected copies nothing (a toast says so); a paste
+  defaults to Keep mine per row; "Treat as a control" needs Writable on first; the Treat-as help shows one line, not
+  both.

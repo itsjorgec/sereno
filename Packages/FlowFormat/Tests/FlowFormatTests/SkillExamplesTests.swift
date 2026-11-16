@@ -152,6 +152,24 @@ struct SkillExamplesTests {
         #expect(try DashboardDocument.encode(unredacted) == automationHealth)
     }
 
+    // MARK: - Capability aliases (ADR 0037 §9)
+
+    /// The skill's alias example is the shipped fixture, byte for byte, and validates clean.
+    @Test func capabilityAliasesExampleIsTheFixture() throws {
+        let name = "eve-energy.capability_aliases.json"
+        let data = try Self.data(name)
+        let report = DocumentReport(validating: data)
+        #expect(report.lines.isEmpty, "\(name): \(report.text)")
+        #expect(report.status == DocumentReport.cleanStatus)
+        let document = try CapabilityAliasesDocument.decode(data)
+        #expect(!document.aliases.isEmpty)
+        #expect(CapabilityAliasesValidator.issues(in: document).isEmpty)
+        let fixture = Self.examplesDirectory.deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/samples/\(name)")
+        #expect(try Data(contentsOf: fixture) == data)
+    }
+
     /// Every string leaf under `value`.
     private static func strings(in value: JSONValue) -> [(String, String)] {
         switch value {
