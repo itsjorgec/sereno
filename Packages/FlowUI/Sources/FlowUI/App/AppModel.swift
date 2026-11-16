@@ -139,6 +139,9 @@ public final class AppModel {
     var navigation = NavigationHistory(start: .flow(nil))
     /// The pane Settings shows while it is on screen (Settings reports it); `nil` otherwise.
     var settingsShownPane: SettingsPane?
+    /// Settings › Custom capabilities rows open to their devices (D-135), for the window's life: the pane's model is
+    /// rebuilt on each visit (Back from a device page included) and starts from this (`CustomCapabilitiesModel.live`).
+    @ObservationIgnored var customCapabilitiesExpanded: Set<String> = []
     /// The dialogs views present from their own state (`.blocksNavigation(while:)`); any one up turns Back and
     /// Forward off (D-101).
     let navigationBlocker = NavigationBlocker()

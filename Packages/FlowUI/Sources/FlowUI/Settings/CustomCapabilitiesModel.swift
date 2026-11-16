@@ -426,9 +426,14 @@ final class CustomCapabilitiesModel {
     var columnWidths: [String: CGFloat] = [:]
     /// The ⋯ menu's "Show unnamed only".
     var unnamedOnly = false
-    /// The rows open to their device table (D-135), by characteristic id: closed on first show, kept across sort,
-    /// search, filters and reloads.
-    var expandedIDs: Set<String> = []
+    /// The rows open to their device table (D-135), by characteristic id: the working copy of the window's set
+    /// (`AppModel.customCapabilitiesExpanded`, read by `live(app:)`, written back on every change through
+    /// `expandedChanged`), so they survive sort, search, filters, reloads and Back from a device page.
+    var expandedIDs: Set<String> = [] {
+        didSet { expandedChanged(expandedIDs) }
+    }
+
+    @ObservationIgnored var expandedChanged: @MainActor (Set<String>) -> Void = { _ in }
     /// The row whose Name cell is an inline field, and that field's text.
     private(set) var editingID: String?
     var nameDraft = ""
@@ -462,18 +467,6 @@ final class CustomCapabilitiesModel {
         self.announce = announce
         self.now = now
         self.showDevice = showDevice
-    }
-
-    /// The model the Settings window uses: the runtime's aliases and devices, the app's Flows and clipboard, its toast.
-    static func live(app: AppModel) -> CustomCapabilitiesModel {
-        CustomCapabilitiesModel(
-            service: .live(app.runtime),
-            flowSource: { [weak app] in app?.currentFlows ?? [] },
-            clipboard: { [weak app] in app?.clipboard ?? FlowClipboards.system() },
-            announce: { [weak app] in app?.message = $0 },
-            now: { [weak app] in app?.now() ?? Date() },
-            showDevice: { [weak app] id, name in app?.showDevicePage(id, name: name) }
-        )
     }
 
     // MARK: Lifecycle

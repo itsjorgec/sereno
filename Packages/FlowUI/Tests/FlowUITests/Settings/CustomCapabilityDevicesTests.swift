@@ -138,6 +138,22 @@ struct CustomCapabilityDevicesTests {
         #expect(model.visibleRows.map(\.id) == [Self.meterID])
     }
 
+    @Test("open rows live for the window: a new pane model from the same AppModel starts with the rows left open")
+    func keptForTheWindow() throws {
+        let app = try AppModel(runtime: UITest.runtime(), defaults: UITest.defaults())
+        let first = CustomCapabilitiesModel.live(app: app)
+        #expect(first.expandedIDs.isEmpty, "closed on first show")
+        first.expandedIDs.insert(Self.meterID)
+        first.expandedIDs.insert(Self.quietID)
+        first.expandedIDs.remove(Self.quietID)
+        #expect(app.customCapabilitiesExpanded == [Self.meterID], "every toggle is written to the window")
+        // Back from a device page builds the pane, and its model, again.
+        let second = CustomCapabilitiesModel.live(app: app)
+        #expect(second.expandedIDs == [Self.meterID])
+        let other = try AppModel(runtime: UITest.runtime(), defaults: UITest.defaults())
+        #expect(CustomCapabilitiesModel.live(app: other).expandedIDs.isEmpty, "another window starts closed")
+    }
+
     @Test("↩ on a nested row opens that device's page with its name and keeps the row selected")
     func opensDevice() async {
         let opened = Opened()
