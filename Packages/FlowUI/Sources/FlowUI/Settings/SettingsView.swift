@@ -56,6 +56,7 @@ struct SettingsView: View {
         switch pane {
         case .general: GeneralPane(model: model, settings: settings)
         case .homekit: HomeKitPane(model: model)
+        case .customCapabilities: CustomCapabilitiesPane()
         case .notifications: NotificationsPane(settings: settings)
         case .webhook: WebhookPane(model: model, settings: settings)
         case .advanced: AdvancedPane(model: model, settings: settings)

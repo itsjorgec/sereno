@@ -6,6 +6,7 @@ import Foundation
 enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
     case general
     case homekit
+    case customCapabilities
     case notifications
     case webhook
     case advanced
@@ -18,6 +19,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
         switch self {
         case .general: "General"
         case .homekit: "HomeKit"
+        case .customCapabilities: "Custom capabilities"
         case .notifications: "Notifications"
         case .webhook: "Webhook server"
         case .advanced: "Advanced"
@@ -28,6 +30,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
         switch self {
         case .general: "gearshape"
         case .homekit: "house"
+        case .customCapabilities: "tag"
         case .notifications: "bell"
         case .webhook: "network"
         case .advanced: "slider.horizontal.3"
@@ -39,6 +42,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
         let key = deepLink.lowercased()
         switch key {
         case "webhook-server", "webhooks": self = .webhook
+        case "custom-capabilities", "custom_capabilities": self = .customCapabilities
         default:
             guard let pane = Self(rawValue: key) else { return nil }
             self = pane
