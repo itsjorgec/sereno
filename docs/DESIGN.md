@@ -941,7 +941,11 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   Readings cell shows a named alias as "<Name> <value> <unit>" and a treated one where the standard capability
   would sit, while unnamed and hidden customs, and the "+N other" count for them, no longer appear there; the
   pickers (last row "Name custom capabilities…"), the canvas subtitle, and the Device events table (slug in the
-  tooltip). Nothing stored changes: slugs stay `custom(<UUID>)`.
+  tooltip). Nothing stored changes: slugs stay `custom(<UUID>)`. *Rows open to their devices (D-135):* a chevron
+  before each Name (or → / ←) opens a nested table under the row, indented one chevron gutter: Device · Room · Value
+  (the alias's rendering, else the raw value in monospace, "—" never seen), by device name; its rows are keyboard
+  stops, ↩ or a double click opens the device page; with no device, one line "No device reports this
+  characteristic now." The sheet's footer puts the Used-by line, one line truncated, above Cancel · Save.
 - **Status item (menu-bar mode, D-41):** the app symbol (warning while reconnecting, danger when not authorized or
   failed) with a menu of a summary line, Open Sereno, Run Flow ▸ (enabled Flows), Settings… and Quit Sereno.
 - **First launch (PRD §3 C4, C5):** HomeKit permission sheet with a denied state that shows the recovery path;
@@ -1013,6 +1017,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 45 | `AppMenu` (`appMenuSurface`, `appMenuHost`), `PanelMenu` | the app's own popover menu shell (`Controls/Menu/`), shared by the column header menus (§10 "Header menus", D-106) and the panel card's "…" menu (§14.5, D-123): `surfaceRaised`, `r.panel`, `border` hairline, popover shadow, `TableMenuRow` rows and `TableMenuSeparator` dividers, drawn by a host outside the scroll view and placed by `TableHeaderMenuPlacement` (trailing edge on the button's, flipped only when there is no room), closed by a click outside, ⎋, a resize or a scroll; the panel menu adds one-letter keys shown at each row's trailing edge, live only while it is open | 36, 43 |
 | 47 | `CustomCapabilitiesPane`, custom capability sheet, alias paste sheet | Settings › Custom capabilities: the `SectionGrid` of characteristics, the row editor, ⌘C / ⌘V of `sereno.capability_aliases` (§10, D-130, D-131) | 30, 43 |
 | 46 | `CopyButton`, `CopyConfirmation` | a copy control that confirms itself: `success` check and "Copied" for 2 s, no toast (`Controls/Buttons.swift`, §2.5, D-129) | 26 |
+| 48 | `SectionGridExpansion`, `SectionGridDetail` | per-row expansion of a `SectionGrid`: a chevron before the first cell, a nested plain-text table under an open row whose rows are keyboard stops (`Controls/SectionGrid/`); first user, Custom capabilities rows → their devices (§10, D-135) | 47 |
 
 **Primary Add button (D-73).** Every section's primary action is one `PrimaryAddButton(noun:)`
 (`Controls/Buttons.swift`): the accent `PrimaryButton` titled "Add <noun>" (sentence case, no ellipsis, even when it
