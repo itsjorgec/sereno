@@ -30,14 +30,16 @@ network calls, or write files itself (the app writes through save panels). Repo-
 | `DashboardDocument.swift` | One dashboard as `sereno.dashboard` (ADR 0031 §2); the stored time range (D-119) | `DashboardDocument`, `DashboardTimeRange` |
 | `DashboardValidator.swift` | Structural checks of a dashboard document (strict keys, panels, grid), plus one error per panel whose SQL names a table outside the allowlist | `DashboardValidator` |
 | `DashboardSQL.swift` | The tables a panel's SQL names, read from the text (never run), and how the query guard treats each (D-127) | `DashboardSQL` |
-| `BackupDocument.swift` | "Export everything" document; version 2 adds `dashboards` (D-127), version 1 still reads | `BackupDocument` |
+| `BackupDocument.swift` | "Export everything" document; version 3 adds `capability_aliases` (ADR 0037), version 2 `dashboards` (D-127); older versions still read | `BackupDocument` |
+| `CapabilityAliasesDocument.swift` | `sereno.capability_aliases` v1 (ADR 0037 §6): strict keys, `writable` always written false and dropped on read | `CapabilityAliasesDocument` |
+| `CapabilityAliasesValidator.swift` | UUID shape, name and unit rules, Kind and Treat-as agreement; a hand-copied table of the 49 standard slugs (mirror of DeviceKit `Capability`) | `CapabilityAliasesValidator` |
 | `SecretRedactor.swift` | Masks token-shaped strings | `SecretRedactor` |
 | `DocumentReport.swift` | One validation pass as `severity: path: message` lines plus an exit status (ADR 0036) | `DocumentReport` |
 | `Schema/flow.v1.schema.json` | The published JSON Schema (a bundled resource) | n/a |
 
 `Sources/sereno-validate/main.swift` is the `executableTarget` behind `swift run --package-path Packages/FlowFormat
 sereno-validate <file | ->`: it reads the bytes and prints `DocumentReport.text`, nothing more (ADR 0036). Flows and
-dashboards both go through it; the input's `format` picks the validator.
+dashboards and capability alias documents all go through it; the input's `format` picks the validator.
 
 ## Invariants
 

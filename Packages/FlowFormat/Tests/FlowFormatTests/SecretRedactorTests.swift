@@ -194,6 +194,22 @@ struct SecretRedactorTests {
         #expect(SecretRedactor().redact(backup).dashboards[0].dashboard.name == "password: \(mask)")
     }
 
+    /// ADR 0037 §6: alias names, units and list labels pass through the redactor, alone and in a backup.
+    @Test func aliasTextIsRedactedAndStructureKept() {
+        let token = "aB3dE6gH9jK2mN5pQ8sT1vXz"
+        let alias = CapabilityAliasesDocument.Alias(
+            characteristic: "A0000001-0000-4000-8000-00000000AA01", name: "Label \(token)", unit: "W",
+            kind: .list(["1": "Mode \(token)"]), treatAs: nil, hidden: true
+        )
+        let redacted = SecretRedactor().redact(CapabilityAliasesDocument(aliases: [alias]))
+        #expect(redacted.aliases[0].name == "Label \(mask)")
+        #expect(redacted.aliases[0].kind == .list(["1": "Mode \(mask)"]))
+        #expect(redacted.aliases[0].characteristic == alias.characteristic)
+        #expect(redacted.aliases[0].hidden)
+        let backup = BackupDocument(exportedAt: .distantPast, appVersion: "1", capabilityAliases: [alias])
+        #expect(SecretRedactor().redact(backup).capabilityAliases[0].name == "Label \(mask)")
+    }
+
     // MARK: - Review fixes (2026-11-15)
 
     @Test(arguments: [

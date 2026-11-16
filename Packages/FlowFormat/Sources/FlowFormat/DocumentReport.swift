@@ -57,13 +57,24 @@ public struct DocumentReport: Sendable, Hashable {
             status = Self.unreadableStatus
             return
         }
-        isDashboard = object["format"] as? String == DashboardDocument.formatIdentifier
-        lines = isDashboard ? Self.dashboardLines(data) : Self.flowLines(data)
+        let format = object["format"] as? String
+        isDashboard = format == DashboardDocument.formatIdentifier
+        isAliases = format == CapabilityAliasesDocument.formatIdentifier
+        lines = if isAliases {
+            Self.aliasesLines(data)
+        } else if isDashboard {
+            Self.dashboardLines(data)
+        } else {
+            Self.flowLines(data)
+        }
         status = lines.contains { $0.severity == .error } ? Self.errorStatus : Self.cleanStatus
     }
 
     /// Whether the input named the dashboard format (the summary line says "the dashboard", not "the Flow").
     public private(set) var isDashboard = false
+
+    /// Whether the input named the capability aliases format (the summary line says "the aliases").
+    public private(set) var isAliases = false
 
     /// The report's text: one line per finding, then a summary line.
     public var text: String {
@@ -72,7 +83,7 @@ public struct DocumentReport: Sendable, Hashable {
         case Self.unreadableStatus:
             out.append("Could not read the document.")
         case Self.errorStatus:
-            let subject = isDashboard ? "the dashboard" : "the Flow"
+            let subject = isAliases ? "the aliases" : (isDashboard ? "the dashboard" : "the Flow")
             out.append(Self.summary(errors: errors.count, warnings: warnings.count) + "; \(subject) will not import.")
         default:
             out.append(lines.isEmpty ? "Valid." : Self.summary(errors: 0, warnings: warnings.count) + "; valid.")
@@ -132,6 +143,18 @@ public struct DocumentReport: Sendable, Hashable {
         guard let action = issue.action else { return "flow" }
         guard let field = issue.field, !field.isEmpty else { return "actions.\(action.rawValue)" }
         return "actions.\(action.rawValue).\(field)"
+    }
+
+    // MARK: - Capability aliases
+
+    private static func aliasesLines(_ data: Data) -> [Line] {
+        CapabilityAliasesValidator.validate(data: data).issues.map { issue in
+            Line(
+                severity: issue.severity == .error ? .error : .warning,
+                path: issue.path,
+                message: issue.message
+            )
+        }
     }
 
     // MARK: - Dashboards

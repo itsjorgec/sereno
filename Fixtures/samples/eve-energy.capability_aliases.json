@@ -1,0 +1,71 @@
+{
+  "aliases" : [
+    {
+      "characteristic" : "A0000001-0000-4000-8000-00000000AA01",
+      "hidden" : false,
+      "kind" : {
+        "number" : {
+          "min" : 0,
+          "step" : 0.1
+        }
+      },
+      "name" : "Consumption",
+      "treat_as" : null,
+      "unit" : "W",
+      "writable" : false
+    },
+    {
+      "characteristic" : "A0000001-0000-4000-8000-00000000AA02",
+      "hidden" : false,
+      "kind" : {
+        "toggle" : {
+
+        }
+      },
+      "name" : "Status light",
+      "treat_as" : null,
+      "writable" : false
+    },
+    {
+      "characteristic" : "A0000001-0000-4000-8000-00000000AA03",
+      "hidden" : false,
+      "kind" : {
+        "list" : {
+          "0" : "Auto",
+          "1" : "Always on",
+          "2" : "Off"
+        }
+      },
+      "name" : "Display mode",
+      "treat_as" : null,
+      "writable" : false
+    },
+    {
+      "characteristic" : "A0000001-0000-4000-8000-00000000AA04",
+      "hidden" : false,
+      "kind" : {
+        "number" : {
+
+        }
+      },
+      "name" : "Probe",
+      "treat_as" : "temperature",
+      "unit" : "°C",
+      "writable" : false
+    },
+    {
+      "characteristic" : "A0000001-0000-4000-8000-00000000AA05",
+      "hidden" : true,
+      "kind" : {
+        "text" : {
+
+        }
+      },
+      "name" : "Firmware counter",
+      "treat_as" : null,
+      "writable" : false
+    }
+  ],
+  "format" : "sereno.capability_aliases",
+  "format_version" : 1
+}

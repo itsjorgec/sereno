@@ -53,7 +53,12 @@ starts disabled (`FlowImporter` sets `enabled: false`; it is importer behaviour,
   the same `user_humidity` table, so averages weight time rather than changes. A sensor that does not answer stores a
   row whose `value` is NULL, which `avg`, `min` and `max` skip; there is no `stale` column.
 
-To use either: File › Import… (or drop the file on the window), review, then enable the Flow. Both serve the three
+- **`eve-energy.capability_aliases.json`** — a `sereno.capability_aliases` document ([ADR 0037 §6](../docs/adr/0037-custom-capability-aliases.md)):
+  five invented characteristic UUIDs and names (a number with a unit, a toggle, a list, a number treated as
+  Temperature, a hidden text). It is not a Flow and is not imported from the Flows list; it is the byte-for-byte export
+  `CapabilityAliasesDocumentTests.fixtureIsTheAppsOwnExport` checks, and it validates clean with `sereno-validate`.
+
+To use either Flow: File › Import… (or drop the file on the window), review, then enable the Flow. Both serve the three
 dashboard queries in [ADR 0032 §4](../docs/adr/0032-sensor-history-rollups.md) (whole-home average, average per
 room, hourly average per room over `user_humidity`).
 `BundledSamplesTests` loads every file here through the importer and validator; `HumiditySamplerTests`

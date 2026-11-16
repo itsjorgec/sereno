@@ -36,15 +36,42 @@ struct BackupDocumentTests {
     @Test func encodesSnakeCaseEnvelopeAndISODate() throws {
         let text = try #require(String(data: BackupDocument.encode(Self.sample()), encoding: .utf8))
         #expect(text.contains("\"format\" : \"sereno.backup\""))
-        #expect(text.contains("\"format_version\" : 2"))
+        #expect(text.contains("\"format_version\" : 3"))
         #expect(text.contains("\"exported_at\" : \"2026-09-30T12:00:00Z\""))
         #expect(text.contains("\"app_version\" : \"0.1.0 (42)\""))
         #expect(text.hasSuffix("\n"))
         let object = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).objectValue ?? [:]
         #expect(Set(object.keys) == [
-            "format", "format_version", "exported_at", "app_version", "flows", "dashboards", "settings",
-            "credentials", "tables",
+            "format", "format_version", "exported_at", "app_version", "flows", "dashboards", "capability_aliases",
+            "settings", "credentials", "tables",
         ])
+    }
+
+    /// ADR 0037 §6: version 3 carries the aliases; versions 1 and 2 (no `capability_aliases` key) still read.
+    @Test(arguments: [1, 2])
+    func olderBackupsStillRead(version: Int) throws {
+        var document = Self.sample()
+        document.formatVersion = version
+        var object = try JSONDecoder().decode(JSONValue.self, from: BackupDocument.encode(document)).objectValue ?? [:]
+        object["capability_aliases"] = nil
+        if version == 1 {
+            object["dashboards"] = nil
+        }
+        let decoded = try BackupDocument.decode(JSONCoding.encoder.encode(JSONValue.object(object)))
+        #expect(decoded.formatVersion == version)
+        #expect(decoded.capabilityAliases.isEmpty)
+        #expect(decoded.flows == document.flows)
+    }
+
+    @Test func versionThreeCarriesAliasesAndDropsWritable() throws {
+        var document = Self.sample()
+        document.capabilityAliases = CapabilityAliasesDocumentTests.sample().aliases
+        let data = try BackupDocument.encode(document)
+        #expect(try BackupDocument.decode(data) == document)
+        let text = try #require(String(data: data, encoding: .utf8))
+        #expect(!text.contains("\"writable\" : true"))
+        let tampered = text.replacingOccurrences(of: "\"writable\" : false", with: "\"writable\" : true")
+        #expect(try BackupDocument.decode(Data(tampered.utf8)) == document)
     }
 
     /// D-127: each dashboard keeps its own `sereno.dashboard` envelope inside the backup.
@@ -101,9 +128,9 @@ struct BackupDocumentTests {
 
     @Test func rejectsUnknownVersion() throws {
         var document = Self.sample()
-        document.formatVersion = 3
+        document.formatVersion = 4
         let data = try BackupDocument.encode(document)
-        #expect(throws: BackupDocumentError.unsupportedVersion(found: 3)) {
+        #expect(throws: BackupDocumentError.unsupportedVersion(found: 4)) {
             try BackupDocument.decode(data)
         }
     }

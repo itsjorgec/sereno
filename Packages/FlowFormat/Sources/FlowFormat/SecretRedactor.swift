@@ -328,11 +328,32 @@ public extension SecretRedactor {
         }
     }
 
+    /// `document` with every alias name, unit and list label passed through ``redact(_:)-(String)`` (ADR 0037 §6).
+    /// An alias holds the owner's labels and UUIDs only, so for one the app wrote this changes nothing; it runs so
+    /// every exported document takes the same pass. Characteristic ids, kinds and numbers are structural and kept.
+    func redact(_ document: CapabilityAliasesDocument) -> CapabilityAliasesDocument {
+        var result = document
+        result.aliases = document.aliases.map(redact)
+        return result
+    }
+
+    /// `alias` with its name, unit and list labels redacted.
+    func redact(_ alias: CapabilityAliasesDocument.Alias) -> CapabilityAliasesDocument.Alias {
+        var copy = alias
+        copy.name = redact(alias.name)
+        copy.unit = alias.unit.map(redact)
+        if case let .list(map) = alias.kind {
+            copy.kind = .list(map.mapValues(redact))
+        }
+        return copy
+    }
+
     /// `backup` with its Flows, dashboards, settings values, credential notes and table rows redacted.
     func redact(_ backup: BackupDocument) -> BackupDocument {
         var result = backup
         result.flows = backup.flows.map(redact)
         result.dashboards = backup.dashboards.map(redact)
+        result.capabilityAliases = backup.capabilityAliases.map(redact)
         result.settings = redact(.object(backup.settings)).objectValue ?? [:]
         result.credentials = backup.credentials.map { entry in
             var copy = entry
