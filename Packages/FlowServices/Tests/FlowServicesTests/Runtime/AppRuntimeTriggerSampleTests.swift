@@ -46,6 +46,30 @@ struct AppRuntimeTriggerSampleTests {
         await harness.runtime.stop()
     }
 
+    @Test("a held trigger's sample carries held_since (as changed_at) and held_for_seconds; without it, neither")
+    func heldForSample() async throws {
+        let harness = try await started()
+        await harness.setTemperature(21.5, from: 20)
+        try await harness.waitUntil("hub caches the value") {
+            await harness.runtime.deviceHub?.device(Harness.climateID)?.value(of: .temperature) == .number(21.5)
+        }
+        let held = deviceFlow([
+            "device_id": .string(Harness.climateID.rawValue), "capability": "temperature",
+            "condition": "greater_than", "value": 20, "held_for": "10m",
+        ])
+        let sample = try await test(harness, held, "start").inputUsed
+        #expect(sample["held_for_seconds"] == 600)
+        #expect(sample["held_since"] != nil)
+        #expect(sample["held_since"] == sample["changed_at"])
+
+        let plain = try await test(
+            harness, Harness.flow("plain", trigger: .deviceEvent, Harness.deviceTrigger()), "start"
+        ).inputUsed
+        #expect(plain["held_since"] == nil)
+        #expect(plain["held_for_seconds"] == nil)
+        await harness.runtime.stop()
+    }
+
     @Test("a downstream action gets the same live sample as its trigger input")
     func downstreamGetsSample() async throws {
         let harness = try await started()

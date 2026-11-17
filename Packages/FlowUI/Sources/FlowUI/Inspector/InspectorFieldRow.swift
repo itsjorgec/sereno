@@ -101,9 +101,9 @@ struct InspectorFieldRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             if isStacked {
-                StackedRow(field.label, message: message) { control }
+                StackedRow(field.label, message: message) { control.disabled(field.isDisabled) }
             } else {
-                LabeledRow(field.label, message: message) { control }
+                LabeledRow(field.label, message: message) { control.disabled(field.isDisabled) }
             }
             summary
             if let deviceLine {

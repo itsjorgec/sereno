@@ -94,6 +94,7 @@ public enum ActionSchemas {
             placeholder: "30"
         ),
         deviceEventDebounce,
+        deviceEventHeldFor,
         onlyIfChanged(applies: true),
     ]
 
@@ -441,6 +442,34 @@ extension ActionSchemas {
         help: "Waits this long for the value to settle before firing; 0 fires at once.",
         default: 0, placeholder: "0", range: .atLeast(0)
     )
+    /// "Held for" (D-136; ADR 0025 §3, notes 2026-11-16): a duration in Delay's spelling.
+    static let deviceEventHeldFor = FieldSchema(
+        "held_for", "Held for", .duration,
+        help: "Fires once the condition has held this long. Leave empty to fire at once.",
+        placeholder: "10m"
+    )
+    /// Why "Held for" is disabled under Changed or a crossing (D-136).
+    static let heldForDisabledHelp = "Needs a condition that describes a state (is, above, below or between): "
+        + "Changed and crossings fire on the change itself."
+
+    /// The "Held for" row for `config`: disabled with the reason while the stored condition is not one `held_for`
+    /// accepts, or on a button, and nothing is stored in it (a stored value stays editable so it can be cleared; the
+    /// engine or the trigger source reports it).
+    static func heldForRow(_ config: [String: JSONValue], isButton: Bool = false) -> FieldSchema {
+        var row = deviceEventHeldFor
+        let stored = config["condition"]?.stringValue.flatMap(DeviceEventConfig.Condition.init(rawValue:))
+        let condition = stored ?? .changed
+        let isEmpty = config["held_for"].map(\.isNull) ?? true
+        guard isEmpty else { return row }
+        if isButton {
+            row.isDisabled = true
+            row.help = "Does not apply to a button: a press has no state to hold."
+        } else if !DeviceEventConfig.holdableConditions.contains(condition) {
+            row.isDisabled = true
+            row.help = heldForDisabledHelp
+        }
+        return row
+    }
 
     /// "Only if changed" stays under every kind (mockup `condMap`); a button explains that it does not apply,
     /// because every press starts the Flow (DeviceKit `DeviceTriggerRegistration.fires`).
@@ -483,6 +512,7 @@ extension ActionSchemas {
             rows.append(value)
         }
         rows.append(deviceEventDebounce)
+        rows.append(heldForRow(config, isButton: form.kind == .button))
         rows.append(onlyIfChanged(applies: form.onlyIfChangedApplies))
         return rows
     }

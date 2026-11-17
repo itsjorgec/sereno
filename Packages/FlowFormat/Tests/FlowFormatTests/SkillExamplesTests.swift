@@ -23,10 +23,11 @@ struct SkillExamplesTests {
         try Data(contentsOf: examplesDirectory.appendingPathComponent(name))
     }
 
-    @Test func theFiveExamplesAreThere() {
+    @Test func theSixExamplesAreThere() {
         #expect(Self.examples == [
             "daily-humidity-summary.flow.json",
             "door-opened-while-away.flow.json",
+            "fan-off-after-light.flow.json",
             "light-on-at-sunset.flow.json",
             "log-humidity-every-10-min.flow.json",
             "webhook-movie-scene.flow.json",

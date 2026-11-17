@@ -61,6 +61,27 @@ struct CanvasSubtitleTests {
         ], names) == "Back Door (Door) · Contact")
     }
 
+    @Test("Device Event with held_for: the condition gains \"for 10 min\" (D-136)")
+    func deviceEventHeldFor() {
+        #expect(summary(.deviceEvent, [
+            "device_id": "any", "capability": "on_off", "condition": "equals", "value": false, "held_for": "10m",
+        ]) == "Any device · On / off becomes Off for 10 min")
+        #expect(summary(.deviceEvent, [
+            "device_id": "any", "capability": "humidity", "condition": "greater_than", "value": 70,
+            "held_for": 5400,
+        ]) == "Any device · Humidity is above 70% for 1 h 30 min")
+        #expect(summary(.deviceEvent, [
+            "device_id": "any", "capability": "humidity", "condition": "greater_than", "value": 70, "held_for": "soon",
+        ]) == "Any device · Humidity is above 70%")
+        #expect(summary(.deviceEvent, [
+            "device_id": "any", "capability": "humidity", "held_for": "5m",
+        ]) == "Any device · Humidity")
+        #expect(CanvasSubtitles.heldForWords("45s") == "for 45 s")
+        #expect(CanvasSubtitles.heldForWords(3600) == "for 1 h")
+        #expect(CanvasSubtitles.heldForWords(.null) == nil)
+        #expect(CanvasSubtitles.heldForWords(nil) == nil)
+    }
+
     @Test("Device Event on \"any\": Any device · the capability by name (ADR 0032 §2)")
     func deviceEventAnyDevice() {
         #expect(summary(.deviceEvent, ["device_id": "any", "capability": "humidity"]) == "Any device · Humidity")

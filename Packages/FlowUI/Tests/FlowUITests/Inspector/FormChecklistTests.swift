@@ -129,6 +129,7 @@ struct FormChecklistTests {
             "condition",
             "value",
             "debounce_ms",
+            "held_for",
             "only_if_changed",
         ])
         #expect(keys(.deviceAction) == ["mode", "device_id", "capability", "value", "transition_ms", "verify"])

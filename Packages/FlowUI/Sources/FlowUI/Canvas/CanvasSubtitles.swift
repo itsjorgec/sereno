@@ -101,8 +101,9 @@ public enum CanvasSubtitles {
 
     // MARK: Per type (sample-flow.js `ACTION_TYPES[*].summary`)
 
-    /// `<device> · <Capability>[ <condition words> <value>]` (D-93): `changed` is the capability alone ("Any
-    /// device · Leak"), the others read as in the trigger form's choices ("Humidity rises above 60%").
+    /// `<device> · <Capability>[ <condition words> <value>][ for <held_for>]` (D-93, D-136): `changed` is the
+    /// capability alone ("Any device · Leak"), the others read as in the trigger form's choices ("Humidity rises
+    /// above 60%"), with "for 10 min" when the trigger has a `held_for`.
     static func deviceEvent(
         _ config: [String: JSONValue], _ devices: CanvasDeviceNames, aliases: CapabilityAliasTable = .empty
     ) -> DeviceLine {
@@ -114,9 +115,21 @@ public enum CanvasSubtitles {
         if condition != DeviceEventConfig.Condition.changed.rawValue {
             let value = config["value"].flatMap { $0.isNull ? nil : $0 }
             let words = conditionWords(condition, value: value, capability: capability, name: name, aliases: aliases)
-            tail = [name, words].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " ")
+            tail = [name, words, heldForWords(config["held_for"])].compactMap(\.self).filter { !$0.isEmpty }
+                .joined(separator: " ")
         }
         return DeviceLine(device: device, tail: tail)
+    }
+
+    /// `for 10 min` for a valid `held_for` (D-136): whole hours, minutes and seconds, largest first ("for 1 h 30 min",
+    /// "for 45 s"); `nil` when absent or not a duration (the inspector's banner explains that).
+    static func heldForWords(_ value: JSONValue?) -> String? {
+        guard let value, !value.isNull, let held = try? DurationLiteral(value) else { return nil }
+        let total = Int(held.seconds.rounded())
+        let parts = [(total / 3600, "h"), (total % 3600 / 60, "min"), (total % 60, "s")]
+            .filter { $0.0 > 0 }
+            .map { "\($0.0) \($0.1)" }
+        return parts.isEmpty ? nil : "for " + parts.joined(separator: " ")
     }
 
     /// Solar modes: `sunset -15m`; otherwise `<mode> · <expression>`.

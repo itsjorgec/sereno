@@ -212,10 +212,10 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
   user-editable.
 - **Device node text (D-93, PRD §11.2).** A node that names a device reads as a sentence of names and formatted
   values, never an identifier: "Dining Lights · Brightness → 40%", "Bathroom Climate · Humidity rises above 60%",
-  "3 devices · On / off → Off", "Any device · Leak". The condition words are the inspector's "Fires when" words
-  (§8). The device is named as the inspector names it, and follows a rename; when two devices in one room share a
-  name the type is added in brackets ("Back Door (Lock)"). The canvas shows what the Flow will do, not what the Home
-  is doing, so a changing value never changes node text.
+  "3 devices · On / off → Off", "Any device · Leak"; a trigger with Held for adds "for 10 min" (D-136). The
+  condition words are the inspector's "Fires when" words (§8). The device is named as the inspector names it, and
+  follows a rename; when two devices in one room share a name the type is added in brackets ("Back Door (Lock)").
+  The canvas shows what the Flow will do, not what the Home is doing, so a changing value never changes node text.
   - Fit is measured, not estimated: the line is measured at its real 11 pt width in the 218 pt between the icon tile
     and the right padding. When it does not fit, the device name shortens in the middle ("Back…Lock)") so the
     capability and the value stay whole, down to a minimum of 3 characters including the ellipsis. Beside a run's
@@ -499,6 +499,10 @@ Validated in `mockups/02-inspector-autocomplete.html`.
     value row is a text field or number field(s) is decided when the row appears and when the step, the capability or
     the condition changes, never on a keystroke, so a field is not swapped under the cursor (a Flow from before may hold
     text there, and it stays text).
+  - **Held for (Device Event, D-136).** A duration row after Debounce ("10m", "1h30m" or seconds; help "Fires once
+    the condition has held this long. Leave empty to fire at once."); disabled, with the reason as its help line,
+    under Changed, a crossing or a button unless a value is already stored (so it can be cleared). On the canvas the
+    trigger's sentence ends "for 10 min" ("Toilet Light · On / off becomes Off for 10 min").
   - **Condition that does not fit.** A saved condition that does not fit the capability is listed marked "(does not
     fit)" and explained under the row ("… does not fit Humidity, which is a number. The Flow still uses it as saved;
     choosing another condition replaces it."). It is never rewritten silently, and no summary sentence is shown for

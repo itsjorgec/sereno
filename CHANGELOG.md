@@ -8,6 +8,14 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-16 (held for)
+
+- A Device Event trigger can now wait for a state to last: "Held for" (for example 10 minutes) fires the Flow once
+  the condition has held that long, and not again until it stops and starts again. "Toilet light off for 10 minutes
+  → read the fan → if it is on, turn it off" is now one run per real ten-minute-off instead of a run per light-off
+  plus a Delay. Turning the light back on before then cancels the wait. The Flow sees when the wait started
+  (`held_since`) and how long it was (`held_for_seconds`); the canvas reads "… becomes Off for 10 min".
+
 ### Fixed — 2026-11-16 (fast on/off)
 
 - A light switched on and off within a second could stay "on" in Sereno and never fire its off trigger. Sereno now

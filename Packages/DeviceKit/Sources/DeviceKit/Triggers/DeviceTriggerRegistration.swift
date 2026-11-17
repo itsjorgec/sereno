@@ -23,6 +23,9 @@ struct DeviceTriggerRegistration: Sendable {
     let target: JSONValue?
     let debounceMs: Int
     let onlyIfChanged: Bool
+    /// `held_for` in seconds: the trigger fires once the condition has held this long (ADR 0025 §3, notes
+    /// 2026-11-16); `nil` fires on the change itself.
+    let heldForSeconds: Double?
 
     /// Decodes and validates `config`, collecting every problem as a `ConfigIssue` (the `DeviceEventConfig`
     /// issues, then a malformed device id, an unknown capability, a capability the device lacks, and a value
@@ -62,6 +65,11 @@ struct DeviceTriggerRegistration: Sendable {
         } catch {
             issues.append(ConfigIssue(field: "value", message: "cannot be rendered: a trigger has no run context."))
         }
+        if decoded.heldFor != nil, capability?.valueKind == .event {
+            issues.append(ConfigIssue(
+                field: "held_for", message: "does not apply to a button: a press has no state to hold."
+            ))
+        }
         guard issues.isEmpty, let capability, isAny || deviceID != nil else {
             throw DeviceTriggerError(issues: issues)
         }
@@ -74,7 +82,8 @@ struct DeviceTriggerRegistration: Sendable {
             condition: decoded.condition,
             target: target,
             debounceMs: decoded.debounceMs,
-            onlyIfChanged: decoded.onlyIfChanged
+            onlyIfChanged: decoded.onlyIfChanged,
+            heldForSeconds: decoded.heldFor?.seconds
         )
     }
 
@@ -107,6 +116,12 @@ struct DeviceTriggerRegistration: Sendable {
     /// looked up when the change arrives, not at registration, so a later alias change needs no re-registration.
     func watches(_ device: DeviceID, _ capability: Capability, treatedAs treated: Capability?) -> Bool {
         watches(device, capability) || treated.map { watches(device, $0) } == true
+    }
+
+    /// Whether `value` satisfies the condition on its own, for a held trigger (`held_for`): only the state
+    /// conditions are allowed there, and they ignore the previous value.
+    func holds(_ value: JSONValue) -> Bool {
+        DeviceTriggerCondition.holds(condition, target: target, previous: nil, value: value)
     }
 
     /// Whether a change from `previous` (`nil` when unknown) to `value` fires this trigger (ADR 0025 §3):

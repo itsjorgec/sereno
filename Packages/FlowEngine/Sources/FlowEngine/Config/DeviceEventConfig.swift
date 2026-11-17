@@ -3,7 +3,8 @@
 // `device_id` is a DAL device id or the sentinel `"any"` (ADR 0032 §2): one trigger for every device that reports
 // `capability`, current and future, a config value rather than a new node type (ADR 0005). `capability` stays
 // required. `any` with a chatty capability (`on_off`, `motion`) runs the Flow on every device reporting it, which
-// is why the canvas subtitle reads "Any device · <capability>".
+// is why the canvas subtitle reads "Any device · <capability>". `held_for` (ADR 0025 §3, notes 2026-11-16) fires
+// once a state condition has held that long; its duration grammar is `DurationLiteral`, shared with Delay.
 
 /// T1 Device Event: starts a Run when a device capability changes or meets a condition (PRD §7.1 T1;
 /// field kinds from `mockups/shared/sample-flow.js` `ACTION_TYPES.device_event`).
@@ -45,6 +46,15 @@ public struct DeviceEventConfig: ActionConfig {
     public var debounceMs: Int
     /// Whether an unchanged value reported again is ignored; true when absent (PRD §7.1 T1).
     public var onlyIfChanged: Bool
+    /// How long the condition must hold before the trigger fires once (ADR 0025 §3, notes 2026-11-16); `nil` when
+    /// absent or `null`: the trigger fires on the change itself.
+    public var heldFor: DurationLiteral?
+
+    /// The shortest `held_for` accepted, in seconds.
+    public static let minimumHeldForSeconds: Double = 1
+
+    /// The conditions `held_for` accepts: those that describe a state rather than a change.
+    public static let holdableConditions: Set<Condition> = [.equals, .greaterThan, .lessThan, .between]
 
     /// Whether the trigger watches every device reporting `capability` (`device_id` is ``anyDevice``).
     public var matchesAnyDevice: Bool {
@@ -71,6 +81,16 @@ public struct DeviceEventConfig: ActionConfig {
         "changed_at": ShapeLeaf.string,
     ]
 
+    /// With `held_for`, the event also carries `held_since` and `held_for_seconds` (ADR 0025 §3, notes 2026-11-16).
+    public static func declaredOutputShape(for config: [String: JSONValue]) -> JSONValue {
+        guard let held = config["held_for"], !held.isNull, case var .object(members) = declaredOutputShape else {
+            return declaredOutputShape
+        }
+        members["held_since"] = ShapeLeaf.string
+        members["held_for_seconds"] = ShapeLeaf.number
+        return .object(members)
+    }
+
     private init(reading reader: inout ConfigReader) {
         deviceID = reader.string("device_id", required: true) ?? ""
         capability = reader.string("capability", required: true) ?? ""
@@ -78,6 +98,36 @@ public struct DeviceEventConfig: ActionConfig {
         debounceMs = reader.integer("debounce_ms", minimum: 0) ?? 0
         onlyIfChanged = reader.bool("only_if_changed", default: true)
         value = Self.readValue(for: condition, &reader)
+        heldFor = Self.readHeldFor(condition: condition, debounceMs: debounceMs, &reader)
+    }
+
+    /// `held_for`: a duration in Delay's spelling, at least ``minimumHeldForSeconds``, only with a state condition
+    /// and without a debounce (ADR 0025 §3, notes 2026-11-16). No template: a trigger has no run context.
+    private static func readHeldFor(
+        condition: Condition, debounceMs: Int, _ reader: inout ConfigReader
+    ) -> DurationLiteral? {
+        guard let raw = reader.value("held_for") else { return nil }
+        let held: DurationLiteral
+        do {
+            held = try DurationLiteral(raw)
+        } catch {
+            reader.report("held_for", error.message)
+            return nil
+        }
+        guard held.seconds >= minimumHeldForSeconds else {
+            reader.report("held_for", "must be at least 1 second.")
+            return nil
+        }
+        if !holdableConditions.contains(condition) {
+            reader.report(
+                "held_for",
+                "held_for needs a condition that describes a state: equals, greater_than, less_than or between."
+            )
+        }
+        if debounceMs > 0 {
+            reader.report("held_for", "held_for and debounce_ms cannot be combined.")
+        }
+        return held
     }
 
     private static func readValue(for condition: Condition, _ reader: inout ConfigReader) -> JSONValue? {

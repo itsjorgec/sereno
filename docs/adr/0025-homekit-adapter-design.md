@@ -85,6 +85,32 @@ still carries the last press, and a debounce window still closes on its last pre
 Reconcile never fires a press: a cached press that differs from the last one seen is only recorded, since it was
 missed, not made now.
 
+*Notes (2026-11-16): held_for.* At the owner's request ("toilet light off for 10 minutes → read fan → fan on? →
+fan off": one run per real ten-minute-off, not one per light-off plus a Delay), the trigger gains an optional config
+field, not a new action type (ADR 0005 stands):
+
+- `held_for`: a duration in Delay's spelling (`"30s"`, `"5m"`, `"1h30m"`, or a number of seconds), parsed by
+  `DurationLiteral`, at least 1 s; no template. Omitted or `null` keeps the behaviour above.
+- It needs a condition that describes a state: `equals`, `greater_than`, `less_than` or `between`. With `changed`,
+  `crosses_above` or `crosses_below` it is a `ConfigIssue` ("held_for needs a condition that describes a state:
+  equals, greater_than, less_than or between."), and so is `held_for` with `debounce_ms` > 0 ("held_for and
+  debounce_ms cannot be combined."). A button (event-like capability) has no state to hold; registration refuses
+  `held_for` on it.
+- Per trigger and device (an `any` trigger holds per device): a change that makes the condition true while it was
+  not already true starts a hold; a change that makes it false cancels it; a change that keeps it true (26 → 27 for
+  `greater_than 25`) neither restarts nor cancels it. When the hold reaches `held_for` on the injected clock, the
+  trigger fires once; nothing fires again until the condition has been false and true again. `only_if_changed` has
+  no effect on a held trigger (a repeated value keeps the condition as it is). Unregistering the trigger cancels its
+  holds; stopping the source cancels pending holds (a hold that already fired stays fired, so a wake does not
+  fire it twice), and `start()` re-arms a hold for every value that still satisfies the condition.
+- Registration (app start, Flow enabled, `start()` after a stop, and a device the hub adds later): when the value
+  already known satisfies the condition, a hold starts at once. Its start is the time this source last saw that
+  value change, when it saw it (a Flow enabled while the light has been off for an hour fires at once); otherwise
+  the registration time. The hub keeps no per-capability change time, so at app start it is the registration time.
+- The fired event is the usual payload with `value` the current value, `previous_value` the value before the hold
+  started (`null` when unknown), `changed_at` when the hold started, plus `held_since` (ISO-8601, the same instant as
+  `changed_at`) and `held_for_seconds` (the configured duration in seconds, a number).
+
 ### 4. Device Action (`DeviceActionExecutor`, PRD §7.2 A2)
 
 Decodes `DeviceActionConfig`; for each target device: the capability must be in `Capability.isWritable`

@@ -45,9 +45,19 @@ Fires when a device capability changes or meets a condition.
 | `value` | any JSON | with every condition but `changed` | | `equals`: any JSON (`true`, `"open"`, `21`); ordering and crosses: a number; `between`: `[low, high]` numbers. A template here is rendered once at registration with no context: constants only |
 | `debounce_ms` | int ≥ 0 | no | `0` | Quiet period before firing |
 | `only_if_changed` | bool | no | `true` | Ignore an unchanged value reported again |
+| `held_for` | duration | no | none | Fire once the condition has held this long: `"30s"`, `"10m"`, `"1h30m"` or a number of seconds, at least 1 s, no template. Only with `equals`, `greater_than`, `less_than` or `between`; not with `debounce_ms` > 0; not on `button` |
 
 Emits `{ "device": { "id", "name", "room", "type" }, "capability", "capability_name", "value", "value_text",
 "previous_value", "previous_value_text", "changed_at" }` (`changed_at` ISO-8601). Downstream, `trigger` is this event.
+
+With `held_for`, the trigger fires once per stretch: a change that makes the condition true starts a hold (per device
+for `"any"`), a change that makes it false cancels it, a change that keeps it true (26 → 27 above 25) does not restart
+it, and nothing fires again until the condition has been false and true again. The event is the one above with
+`value` the value now, `previous_value` the value before the hold started (`null` when unknown) and `changed_at` when
+the hold started, plus `"held_since"` (ISO-8601, the same instant as `changed_at`) and `"held_for_seconds"` (a
+number). If the value already matches when the Flow is enabled or the app starts, the hold starts then. Use it
+instead of a trigger followed by a `delay` and a re-read: "light off for 10 minutes" is one run per real
+ten-minute-off.
 
 ### `schedule` — Schedule
 

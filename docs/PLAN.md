@@ -30,6 +30,7 @@
 > aliases"; mockup 08); code (CA.1 to CA.6) starts on the owner's go.
 > **2026-11-15: ADR 0038 Touch ID confirmation Proposed with D-133** (this file, "Touch ID confirmation"); the owner
 > asked for it, so TI.1 starts at once.
+> **2026-11-16: `held_for` on the Device Event trigger built (TO.1, D-136 Proposed; this file, "Trigger options").**
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
@@ -1116,6 +1117,19 @@ Open for the owner (ADR 0038): whether a cancelled save of an enabled Flow shoul
 (the ADR reverts to the last saved version, one ⌘Z away); whether Exporting one Flow should prompt too (the ADR says
 no: names and device refs only); whether the Delete Flow confirmation should join the list (the ADR leaves it to
 D-105). Hands-on after TI.1: Touch ID, the password fallback, an Apple Watch, cancel on each gesture, the switch off.
+
+**Trigger options (owner, 2026-11-16).**
+
+The owner wants Device Event triggers that say more without a new node type (the eleven actions stay, ADR 0005):
+first a state that must last ("toilet light off for 10 minutes → read fan → fan on? → fan off": one run per real
+ten-minute-off, not a run per light-off plus a Delay). Semantics in ADR 0025 §3, notes 2026-11-16; UI rule D-136.
+This block takes the `TO.` prefix.
+
+| id | task | files (exclusive) | owner model | status |
+|---|---|---|---|---|
+| TO.1 | `held_for` on the Device Event trigger: `DeviceEventConfig.heldFor` (`DurationLiteral`, at least 1 s, state conditions only, not with `debounce_ms`; shape gains `held_since`, `held_for_seconds`), holds in `DeviceEventSource` (start on true, cancel on false, no restart while true, fire once, re-arm after false → true, per device for `any`, cancelled on unregister and stop, armed at registration from the time the source saw the value change, else registration time; one stretch never fires twice), refused on a button; inspector "Held for" row and canvas "for 10 min" (D-136, `FieldSchema.isDisabled`); skill reference and the `fan-off-after-light` example; ADR 0025 note, DESIGN §3 and §8, CHANGELOG | `Packages/FlowEngine/Sources/FlowEngine/Config/DeviceEventConfig.swift`, `Packages/DeviceKit/Sources/DeviceKit/Triggers/`, `Packages/FlowUI/Sources/FlowUI/Inspector/{ActionSchemas,FieldSchema,InspectorFieldRow}.swift`, `Packages/FlowUI/Sources/FlowUI/Canvas/CanvasSubtitles.swift`, tests in FlowEngine, DeviceKit, FlowServices, FlowUI and `SkillExamplesTests`, `.claude/skills/sereno-flows/`, docs | Opus | ☑ on `p1/held-for` |
+| TO.2 | Device Event on several devices: `device_ids` like Device Action (one subscription per device, each device holds and debounces on its own; the inspector's multi-device field), skill reference | DeviceKit `Triggers/`, FlowEngine `DeviceEventConfig`, FlowUI `ActionSchemas`, skill | Opus, ~half a day | ☐ |
+| TO.3 | Device Action `history` read mode: a capability and a window ("30m"); the readings from the device log returned as a list so templates can count, average or filter them; keeps "no SQL in a Flow". Needs an ADR first | ADR, FlowEngine `DeviceActionConfig`, DeviceKit or FlowServices executor over the device log, FlowUI, skill | Opus, ~a day (the owner likes the idea) | ☐ |
 
 **UI pass follow-ups (2026-11-05).**
 

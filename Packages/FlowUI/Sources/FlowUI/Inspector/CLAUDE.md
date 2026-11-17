@@ -13,7 +13,7 @@ capability controls the form uses live in `Controls/Fields/` (`Controls/CLAUDE.m
 - D-11 footer fields, D-12 slug rename, D-13 sample event, D-15 / D-48 stacked labels for multi-line and template
   fields, D-16 / D-17 rules, D-20 Test, D-45 live sample, D-46 / D-94 unmapped device, D-47 the form checklist
   (sentence-case labels, help line, example placeholders; `FormChecklistTests` enforces it), D-50, D-54 no growth
-  past the pane, D-87 to D-95 device fields and the Get state mode (ADR 0033), D-111 temperatures, D-128 a Flow's slug follows its name (`FlowListing.renamed`; `FlowSettingsView` shows `document.slugNote`), D-129 the test result's Copy JSON is a `CopyButton` (no toast).
+  past the pane, D-87 to D-95 device fields and the Get state mode (ADR 0033), D-111 temperatures, D-128 a Flow's slug follows its name (`FlowListing.renamed`; `FlowSettingsView` shows `document.slugNote`), D-129 the test result's Copy JSON is a `CopyButton` (no toast), D-136 the trigger's "Held for" row (`FieldSchema.isDisabled` with the reason as its help under Changed, a crossing or a button).
 - Every edit is one undoable edit through `EditorDocument+Inspector` (`update(_:_:)`, typing coalesces).
 
 ## Where things live
