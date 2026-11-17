@@ -1,4 +1,5 @@
-// SettingsModel — the state and actions behind the five panes. Everything the runtime stores goes through the
+// SettingsModel — the state and actions behind the Location, Notifications, Webhook, Claude and Advanced panes.
+// Everything the runtime stores goes through the
 // `AppRuntime` calls 6.6 added; nothing here persists on its own.
 
 import DeviceKit
@@ -21,7 +22,8 @@ final class SettingsModel {
     /// Tells the recorder the device-log keys changed; the runtime's by default, a spy in tests.
     @ObservationIgnored private let deviceLogChanged: @MainActor () async -> Void
     /// Asks for Touch ID before the webhook server leaves loopback (`AppModel.sensitiveConfirmer`, ADR 0038 §2
-    /// rule 2); `nil` proceeds as before (previews, tests that do not test it).
+    /// rule 2) and before the four Claude gestures (ADR 0038 note 2026-11-17); `nil` proceeds as before (previews,
+    /// tests that do not test it).
     @ObservationIgnored private let confirmSensitive: (@MainActor (String) async -> Bool)?
 
     // General › Location
@@ -41,6 +43,22 @@ final class SettingsModel {
     private(set) var webhookNote: String?
     private(set) var webhookBusy = false
 
+    /// Claude (D-139, ADR 0039 §6)
+    var mcp = MCPForm()
+    /// The configuration last loaded or applied; the first-run text and Copy connect line read it.
+    private(set) var mcpBase = MCPServerConfiguration()
+    private(set) var mcpNote: String?
+    private(set) var mcpBusy = false
+    /// The token after Reveal or Rotate. It lives only here: never stored, logged, exported or put in a tooltip, and
+    /// cleared when the pane disappears (``mcpPaneDisappeared()``).
+    private(set) var mcpRevealedToken: String?
+    /// The D-105 red confirm before Rotate is up.
+    var mcpRotatePending = false
+    /// The "Copied" confirmation of Copy connect line, shown only after Touch ID allowed the copy (D-129).
+    @ObservationIgnored let mcpCopyConfirmation = CopyConfirmation()
+    /// Writes the pasteboard (the general pasteboard; a recorder in tests).
+    @ObservationIgnored private let pasteboard: @MainActor (String) -> Void
+
     // Advanced
     var retention = RetentionForm()
     var deviceLog = DeviceLogForm()
@@ -58,10 +76,12 @@ final class SettingsModel {
         database: AppDatabase? = nil,
         deviceLogChanged: (@MainActor () async -> Void)? = nil,
         confirmSensitive: (@MainActor (String) async -> Bool)? = nil,
+        pasteboard: (@MainActor (String) -> Void)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.runtime = runtime
         self.confirmSensitive = confirmSensitive
+        self.pasteboard = pasteboard ?? { CopyJSON.copyToPasteboard($0) }
         databaseOverride = database
         self.deviceLogChanged = deviceLogChanged ?? { await runtime.deviceLogSettingsChanged() }
         #if canImport(CoreLocation)
@@ -334,6 +354,119 @@ final class SettingsModel {
 
     private static func count(_ value: Int, _ noun: String) -> String {
         value == 1 ? "1 \(noun)" : "\(value) \(noun)s"
+    }
+}
+
+// MARK: - Claude (D-139, ADR 0039 §6)
+
+extension SettingsModel {
+    func loadMCP() async {
+        let configuration = await runtime.loadMCPConfiguration()
+        mcpBase = configuration
+        mcp = MCPForm(configuration)
+    }
+
+    /// Applies the form. Turning access on over the applied configuration asks for Touch ID first (`mcpEnable`); a
+    /// refusal applies nothing and puts the switch back off. Turning it off never asks and stops the listener at
+    /// once, with the last applied port while the typed one is invalid.
+    func applyMCP() async {
+        guard !mcpBusy else { return }
+        var configuration = mcpBase
+        if let valid = mcp.configuration(over: mcpBase) {
+            configuration = valid
+        } else if mcp.enabled {
+            mcp.enabled = mcpBase.enabled
+            mcpNote = "Fix the port first."
+            return
+        } else {
+            configuration.enabled = false
+        }
+        mcpBusy = true
+        mcpNote = nil
+        defer { mcpBusy = false }
+        if configuration.enabled, !mcpBase.enabled, await !confirmMCP(SensitiveReason.mcpEnable) {
+            mcp.enabled = mcpBase.enabled
+            return
+        }
+        do {
+            try await runtime.reconfigureMCP(configuration)
+            mcpBase = configuration
+            mcpNote = "Applied."
+        } catch {
+            mcp.enabled = mcpBase.enabled
+            mcpNote = "Could not apply these settings."
+        }
+    }
+
+    /// Reveal: Touch ID (`mcpReveal`), then the token, shown until the pane disappears.
+    func revealMCPToken() async {
+        guard !mcpBusy, mcpRevealedToken == nil else { return }
+        mcpBusy = true
+        defer { mcpBusy = false }
+        guard await confirmMCP(SensitiveReason.mcpReveal) else { return }
+        do {
+            mcpRevealedToken = try await runtime.mcpToken()
+        } catch {
+            mcpNote = "Could not read the access token."
+        }
+    }
+
+    /// Hide: masks the token again; never asks.
+    func hideMCPToken() {
+        mcpRevealedToken = nil
+    }
+
+    /// Copy connect line: Touch ID (`mcpCopy`), then the `claude mcp add …` line for the applied port on the
+    /// pasteboard. A refusal leaves the pasteboard untouched.
+    func copyMCPConnectLine() async {
+        guard !mcpBusy else { return }
+        mcpBusy = true
+        defer { mcpBusy = false }
+        guard await confirmMCP(SensitiveReason.mcpCopy) else { return }
+        do {
+            let token = try await runtime.mcpToken()
+            pasteboard(AppRuntime.mcpConnectLine(port: mcpBase.port, token: token))
+            mcpCopyConfirmation.confirm()
+        } catch {
+            mcpNote = "Could not read the access token."
+        }
+    }
+
+    /// Rotate: opens the D-105 red confirm; nothing changes until its red button.
+    func requestMCPRotate() {
+        guard !mcpBusy else { return }
+        mcpRotatePending = true
+    }
+
+    func cancelMCPRotate() {
+        mcpRotatePending = false
+    }
+
+    /// The red confirm's button: Touch ID (`mcpRotate`), then a new token, shown revealed. The old token is refused
+    /// from the moment this succeeds (ADR 0039 §3). Without the confirm open it does nothing.
+    func rotateMCPToken() async {
+        guard mcpRotatePending, !mcpBusy else { return }
+        mcpRotatePending = false
+        mcpBusy = true
+        defer { mcpBusy = false }
+        guard await confirmMCP(SensitiveReason.mcpRotate) else { return }
+        do {
+            mcpRevealedToken = try await runtime.rotateMCPToken()
+            mcpNote = "Rotated. Copy the connect line again for Claude Code."
+        } catch {
+            mcpNote = "Could not rotate the access token."
+        }
+    }
+
+    /// The pane is gone: the revealed token is forgotten and an open confirm closes.
+    func mcpPaneDisappeared() {
+        mcpRevealedToken = nil
+        mcpRotatePending = false
+    }
+
+    private func confirmMCP(_ reason: String) async -> Bool {
+        guard let confirmSensitive else { return true }
+        return await confirmSensitive(reason)
     }
 }
 

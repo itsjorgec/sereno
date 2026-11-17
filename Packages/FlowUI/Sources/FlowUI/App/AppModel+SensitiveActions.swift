@@ -1,6 +1,8 @@
-// AppModel+SensitiveActions — the one place the five sensitive gestures ask for Touch ID (ADR 0038 §2, §4; D-133):
+// AppModel+SensitiveActions — the one place the sensitive gestures ask for Touch ID (ADR 0038 §2, §4; D-133):
 // enabling a Flow with a lock / security-system / garage-door write, saving an enabled Flow that gained one, binding
-// the webhook server to the network, the two exports, deleting a credential and turning the setting off. It returns
+// the webhook server to the network, the two exports, deleting a credential, turning the setting off, and the four
+// Settings › Claude gestures (turning access on, Reveal, Copy connect line, Rotate; ADR 0038 note 2026-11-17). It
+// returns
 // `true` at once unless the host's setting is `on`; otherwise it asks the host once. While a prompt is up a second
 // gesture is refused without asking, and Back / Forward stand down (the prompt holds a token in
 // `navigationBlocker`, which `isNavigationBlocked` reads). The runtime never comes here: scheduled and triggered
@@ -31,8 +33,8 @@ extension AppModel {
         return await hostServices.confirmSensitiveAction(reason: reason)
     }
 
-    /// `confirmSensitive(_:)` as a closure for the models that do not know the app model (Settings › Webhook,
-    /// Credentials). A model that is gone refuses.
+    /// `confirmSensitive(_:)` as a closure for the models that do not know the app model (Settings › Webhook and
+    /// Claude, Credentials). A model that is gone refuses.
     var sensitiveConfirmer: @MainActor (String) async -> Bool {
         { [weak self] reason in await self?.confirmSensitive(reason) ?? false }
     }
