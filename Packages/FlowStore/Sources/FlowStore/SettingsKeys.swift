@@ -30,6 +30,11 @@ public enum SettingsKey {
     /// `true` once the "Automation health" dashboard has been seeded into this database (D-124), so a user who
     /// deletes or renames it never gets it back. Absent until the first seed.
     public static let automationHealthSeeded = "dashboards.seeded.automation_health"
+    /// Whether Settings › Claude lets the MCP server listen (ADR 0039 §6). Default ``SettingsDefault/mcpEnabled``.
+    /// Never exported: a restored backup leaves Claude access off.
+    public static let mcpEnabled = "mcp.enabled"
+    /// The MCP server's loopback port (ADR 0039 §1). Default ``SettingsDefault/mcpPort``. Never exported.
+    public static let mcpPort = "mcp.port"
 }
 
 /// Values used when a key is absent or unusable (PRD §9.1, ADR 0023 §4).
@@ -48,6 +53,10 @@ public enum SettingsDefault {
     public static let deviceLogMaxBytes = 512 * 1024 * 1024
     /// ADR 0030 §4: no capability is excluded.
     public static let deviceLogExcludedCapabilities: [String] = []
+    /// ADR 0039 §6: Claude access is off until the owner turns it on.
+    public static let mcpEnabled = false
+    /// ADR 0039 §1, PRD §5.4: port 8643.
+    public static let mcpPort = 8643
 }
 
 public extension AppDatabase {
