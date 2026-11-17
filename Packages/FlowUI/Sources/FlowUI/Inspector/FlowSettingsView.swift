@@ -33,8 +33,8 @@ struct FlowSettingsView: View {
                             .foregroundStyle(DesignTokens.Colors.textSecondary)
                     }
                 }
-                FlowIssuesBanner(issues: document.issues.filter { $0.action == nil })
-                SectionHeader("Settings")
+                FlowIssuesLine(issues: document.issues.filter { $0.action == nil })
+                InspectorHairline()
                 LabeledRow("Name") {
                     TextFieldControl(
                         "Flow name",
@@ -91,59 +91,25 @@ struct FlowSettingsView: View {
 }
 
 /// Findings that name no action (no trigger, cycles, a bad return marker), as a banner.
-struct FlowIssuesBanner: View {
+/// The Flow's own problems as the thin top line (D-137); they have no field.
+struct FlowIssuesLine: View {
     let issues: [FlowIssue]
 
     var body: some View {
         if !issues.isEmpty {
-            let hasError = issues.contains { $0.severity == .error }
-            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-                ForEach(Array(issues.enumerated()), id: \.offset) { _, issue in
-                    BannerLine(
-                        text: issue.message,
-                        style: issue.severity == .error ? .error : .warning
-                    )
-                }
+            let problems = issues.enumerated().map { index, issue in
+                InspectorProblem(
+                    issue.message, issue.severity == .error ? .error : .warning, id: "flow:\(index):\(issue.code)"
+                )
             }
-            .padding(DesignTokens.Spacing.sp2)
+            let severity = problems.map(\.severity).min() ?? .warning
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                ForEach(problems) { InspectorProblemText(problem: $0, showsSymbol: true) }
+            }
+            .padding(.horizontal, DesignTokens.Spacing.sp2)
+            .padding(.vertical, DesignTokens.Spacing.sp1)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                hasError ? DesignTokens.Colors.dangerSoft : DesignTokens.Colors.warningSoft,
-                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel)
-            )
-        }
-    }
-}
-
-/// One banner line with its glyph (DESIGN §8: errors `danger`, warnings `warning`, muted off-path).
-struct BannerLine: View {
-    let text: String
-    let style: InspectorBanner.Line.Style
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sp1) {
-            Image(systemName: symbol)
-            Text(text)
-                .fixedSize(horizontal: false, vertical: true)
-                .multilineTextAlignment(.leading)
-        }
-        .font(DesignTokens.Typography.subtitle)
-        .foregroundStyle(color)
-    }
-
-    private var symbol: String {
-        switch style {
-        case .error: "xmark.octagon.fill"
-        case .warning: "exclamationmark.triangle.fill"
-        case .muted: "arrow.triangle.branch"
-        }
-    }
-
-    private var color: Color {
-        switch style {
-        case .error: DesignTokens.Colors.danger
-        case .warning: DesignTokens.Colors.warning
-        case .muted: DesignTokens.Colors.textSecondary
+            .background(severity.soft, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
         }
     }
 }

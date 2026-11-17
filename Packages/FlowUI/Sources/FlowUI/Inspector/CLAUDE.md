@@ -1,7 +1,8 @@
 # Inspector
 
-The right column: the selected action's generated configuration form, its header, slug row, validation banner and
-footer (Test this action, `on_error`, `timeout_seconds`), bulk edits for several actions, the selected edge, and
+The right column: the selected action's generated configuration form, its header (name, then "<Type> · <slug>
+auto"), its problems (each once, D-137) and footer (Test this action, `on_error`, `timeout_seconds`; for HTTP
+Request these two are in its Settings tab, D-138), bulk edits for several actions, the selected edge, and
 the Flow's settings when nothing is selected. Package rules: see `Packages/FlowUI/CLAUDE.md`; the device and
 capability controls the form uses live in `Controls/Fields/` (`Controls/CLAUDE.md`).
 
@@ -13,7 +14,7 @@ capability controls the form uses live in `Controls/Fields/` (`Controls/CLAUDE.m
 - D-11 footer fields, D-12 slug rename, D-13 sample event, D-15 / D-48 stacked labels for multi-line and template
   fields, D-16 / D-17 rules, D-20 Test, D-45 live sample, D-46 / D-94 unmapped device, D-47 the form checklist
   (sentence-case labels, help line, example placeholders; `FormChecklistTests` enforces it), D-50, D-54 no growth
-  past the pane, D-87 to D-95 device fields and the Get state mode (ADR 0033), D-111 temperatures, D-128 a Flow's slug follows its name (`FlowListing.renamed`; `FlowSettingsView` shows `document.slugNote`), D-129 the test result's Copy JSON is a `CopyButton` (no toast), D-136 the trigger's "Held for" row (`FieldSchema.isDisabled` with the reason as its help under Changed, a crossing or a button).
+  past the pane, D-87 to D-95 device fields and the Get state mode (ADR 0033), D-111 temperatures, D-128 a Flow's slug follows its name (`FlowListing.renamed`; `FlowSettingsView` shows `document.slugNote`), D-129 the test result's Copy JSON is a `CopyButton` (no toast), D-136 the trigger's "Held for" row (`FieldSchema.isDisabled` with the reason as its help under Changed, a crossing or a button), D-137 the cleaned-up form (problems once, hairlines, key/value sections, labels stay leading per D-60), D-138 the HTTP Request body (request bar, tabs, grid, Auth, pill).
 - Every edit is one undoable edit through `EditorDocument+Inspector` (`update(_:_:)`, typing coalesces).
 
 ## Where things live
@@ -21,7 +22,11 @@ capability controls the form uses live in `Controls/Fields/` (`Controls/CLAUDE.m
 | Path | What |
 |---|---|
 | `InspectorView` | Chooses action, multi-select, edge or Flow settings; reloads `InspectorData` on `reloadKey` |
-| `ActionInspector`, `ActionIconTile`, `InspectorBanner`, `SlugEditing` | One action: header, slug row, banner |
+| `ActionInspector`, `ActionIconTile`, `SlugEditing` | One action: header with the slug line, top line, form, sample |
+| `InspectorProblems`, `InspectorProblemViews` | Every problem of one action and where it is drawn: under its field, by its control (open device), the thin top line, or the HTTP pill; `InspectorProblemProbe` (DEBUG) counts what is on screen |
+| `KeyValueEditor`, `KeyValueRows` | A JSON object field as rows: `.compact` section (D-137) or `.grid` with tick boxes (D-138); nested values keep `JSONEditor` |
+| `HTTPRequestBody`, `HTTPRequestLayout`, `HTTPAuth` | HTTP Request: request bar, tab strip and tabs from `FieldSchema.httpPlacement`; the Auth helper over Headers / Params |
+| `InspectorViewState` | Per open Flow, never saved: the HTTP tab per node, key/value rows (unticked ones) and Raw mode |
 | `ActionSchemas`, `FieldSchema` | The form of each of the 11 types, mirroring FlowEngine `Config/` (`ActionSchemas.table`) |
 | `InspectorFieldRow`, `InspectorFieldCoding` | A schema row to its control; raw config read / write |
 | `InspectorData` | The Home as the form sees it: devices, live `feed` while a picker is open, `knownNames`, `isHomeLoaded`, last-run samples, credential names |
@@ -31,6 +36,13 @@ capability controls the form uses live in `Controls/Fields/` (`Controls/CLAUDE.m
 
 ## Invariants
 
+- Every problem is drawn once (D-137): `InspectorProblems` is built from `EditorDocument.issues` only, and each
+  problem has one placement (`inline`, `byControl`, `fieldless`). A new place that shows a problem must take it from
+  there and draw it with `InspectorProblemText`; `InspectorProblemsHostedTests` fails on a repeat.
+- An unticked key/value row lives only in `InspectorViewState`; `KeyValueRows.object` (ticked rows with a key) is
+  all that reaches `config`. Write through `InspectorViewState.edit(_:field:in:_:)`. `JSONValue` is
+  `ExpressibleByNilLiteral`: to remove a key write `JSONValue?.none`, never a bare `nil` in a ternary (it becomes
+  `.null`).
 - Legacy `custom(<UUID>)` capabilities (ADR 0034 §7): `InspectorFieldCoding.resolvedLegacyCapability` /
   `resolvingLegacyCapability` / `storingResolvedCapability` show the capability the characteristic became and store
   the user's edit back; `InspectorFieldRow` keeps `storedConfig` (saved) apart from the resolved `config` (shown).
@@ -53,6 +65,9 @@ capability controls the form uses live in `Controls/Fields/` (`Controls/CLAUDE.m
 (`.claude/skills/sereno-flows/references/actions.md`, ADR 0036). A type missing from the table fails
 `ActionSchemasTests`.
 
+**Add an HTTP Request field.** Give its `FieldSchema` an `http:` placement (the bar or a tab); `HTTPTabMapTests`
+fails on a field with none.
+
 **Add a field kind.** A case in `FieldKind` (`Controls/FieldKind.swift`), its control under `Controls/Fields/`, its
 mapping in `InspectorFieldRow`, and the stored-value coding in `InspectorFieldCoding` if it is not plain. Follow D-47.
 
@@ -61,6 +76,7 @@ mapping in `InspectorFieldRow`, and the stored-value coding in `InspectorFieldCo
 ```sh
 cd Packages/FlowUI && swift test --filter "Inspector|ActionSchemas|FormChecklist|SetTo|DeviceCondition"
 cd Packages/FlowUI && swift test --filter "LegacyCapability|Rules|Schedule"
+cd Packages/FlowUI && swift test --filter "HTTPTabMap|KeyValueRows|HTTPAuth|InspectorProblems|inspectorProblemsShowOnce"
 ```
 
 `SchemaFixtures` builds the Flows the schema tests read; `InspectorIntegrationTests` drives the document through an

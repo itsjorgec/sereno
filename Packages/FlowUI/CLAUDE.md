@@ -26,7 +26,7 @@ All under `Sources/FlowUI/`.
 |---|---|---|
 | `App/` | Root state, editor document, undo, clipboard, Back / Forward | `AppModel`, `AppModel+Navigation`, `AppModel+SensitiveActions` (Touch ID gate), `SensitiveWrites`, `NavigationHistory`, `EditorDocument`, `UndoStack`, `HostServices` |
 | `Shell/` | Window layout, toolbar, sidebar, panes | `AppShellView`, `SidebarView`, `ResizeHandle` |
-| `Inspector/` | Generated config forms, footer, test (own guide) | `ActionSchemas`, `FieldSchema`, `InspectorFieldRow`, `InspectorData` |
+| `Inspector/` | Generated config forms (cleaned-up form D-137; HTTP Request request bar and tabs D-138), problems shown once, footer, test (own guide) | `ActionSchemas`, `FieldSchema`, `InspectorFieldRow`, `InspectorProblems`, `KeyValueEditor`, `HTTPRequestBody`, `InspectorData` |
 | `Controls/` | Shared controls, device and capability fields, date-time picker, `SectionGrid/`, `TableFilter/` (own guide) | `FieldKind`, `Buttons`, `Chips`, `Toast`, `SectionGrid`, `DateTimeField` |
 | `Template/` | `{{ }}` editor, pills, autocomplete | `TemplateEditor`, `AutocompleteModel`, `PillSegmenter` |
 | `Palette/` | Command palette, menu model, keymap | `MenuCommand`, `ShellMenuBindings`, `KeyboardMap` |
@@ -138,7 +138,8 @@ the rules are in `Sources/FlowUI/Controls/CLAUDE.md`. A new local-day or calenda
 - `NavigationSplitView` is not used: D-19/D-28 need the hand-made 6 pt `ResizeHandle` (ADR 0027 §1).
 - Resize cursors on Catalyst need the bridge; UIKit resets them on pointer move, so the handle re-sends on hover.
 - ⌘F needs an open Flow and yields to the sidebar search when focused (D-05); ⌘K and ⌘⇧F work without one.
-- Template fields always use the stacked label (D-48); JSON and rules rows too (D-15).
+- Template fields always use the stacked label (D-48); rules rows too (D-15). A JSON object field is a key/value
+  section that draws its own label line (D-137).
 - HomeKit connects ~8 s after launch, so any view that snapshots `hub.devices()` must key its reload on the
   device count (`status.deviceCount`), as `InspectorView.reloadKey` does; otherwise a restored Flow shows every
   device as a raw id "not in this Home" (7c.7).

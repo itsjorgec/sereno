@@ -148,44 +148,56 @@ struct SlugEditingTests {
     }
 }
 
-@Suite("Inspector — validation banner")
-struct InspectorBannerTests {
-    @Test("a clean action has no banner")
-    func clean() {
-        let flow = UITest.chain()
-        #expect(InspectorBanner(issues: flow.validate(), action: "notify").isEmpty)
+@Suite("Inspector — problems (D-137)")
+struct InspectorProblemsLogicTests {
+    static func problems(_ flow: Flow, _ slug: Slug) -> InspectorProblems {
+        let action = flow.actions.first { $0.slug == slug }
+        return InspectorProblems(
+            issues: flow.validate(), action: slug, type: action?.type ?? .notify, config: action?.config ?? [:]
+        )
     }
 
-    @Test("an unresolved reference is a warning line that jumps to its field")
-    func unresolved() {
+    @Test("a clean action has no problem")
+    func clean() {
+        #expect(Self.problems(UITest.chain(), "notify").isEmpty)
+    }
+
+    @Test("an unresolved reference is one warning on its field")
+    func unresolved() throws {
         var flow = UITest.chain()
         flow.actions[2].config["title"] = "{{ nope.value }}"
-        let banner = InspectorBanner(issues: flow.validate(), action: "notify")
-        #expect(banner.lines.contains(.init(text: "1 unresolved reference", style: .warning)))
-        #expect(banner.style == .warning)
-        #expect(banner.jumpKey == "title")
+        let problems = Self.problems(flow, "notify")
+        let problem = try #require(problems.problems.first)
+        #expect(problem.text == "1 unresolved reference")
+        #expect(problem.severity == .warning)
+        #expect(problem.fieldKey == "title")
+        #expect(problems.messages(forKeys: ["title"]) == [problem])
+        #expect(problems.fieldless.isEmpty)
+        #expect(problems.firstFieldKey == "title")
     }
 
-    @Test("one config error reads as its field; several are counted; errors win")
-    func configErrors() {
+    @Test("a config error reads as its field's sentence; several stay on their own fields")
+    func configErrors() throws {
         let one = Flow(slug: "f", name: "F", actions: [Action(slug: "web", type: .httpRequest, name: "Web")])
-        let banner = InspectorBanner(issues: one.validate(), action: "web")
-        #expect(banner.lines.first == .init(text: "url: is required.", style: .error))
-        #expect(banner.style == .error)
-        #expect(banner.jumpKey == "url")
+        let problems = Self.problems(one, "web")
+        let first = try #require(problems.problems.first)
+        #expect(first.text == "Request URL is required.")
+        #expect(first.severity == .error)
+        #expect(first.fieldKey == "url")
+        #expect(problems.firstFieldKey == "url")
         let two = Flow(slug: "f", name: "F", actions: [Action(slug: "row", type: .store, name: "Row")])
-        #expect(InspectorBanner(issues: two.validate(), action: "row").lines.first?.text == "2 configuration errors")
+        let store = Self.problems(two, "row")
+        #expect(store.count == 2)
+        #expect(store.problems.allSatisfy { $0.fieldKey != nil })
     }
 
-    @Test("an off-path reference is a muted line")
+    @Test("an off-path reference is a note")
     func offPath() {
         var flow = UITest.chain()
         flow.actions.append(Action(slug: "side", type: .transform, name: "Side", config: ["template": ["a": 1]]))
         flow.edges.append(Edge(from: "start", to: "side"))
         flow.actions[2].config["title"] = "{{ side.a }}"
-        let banner = InspectorBanner(issues: flow.validate(), action: "notify")
-        #expect(banner.lines.last?.style == .muted)
-        #expect(banner.style == .muted)
+        #expect(Self.problems(flow, "notify").problems.last?.severity == .note)
     }
 }
 

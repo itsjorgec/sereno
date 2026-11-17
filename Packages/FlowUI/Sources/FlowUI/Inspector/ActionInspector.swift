@@ -10,8 +10,10 @@ struct ActionInspector: View {
     let model: AppModel?
     let action: Action
     let data: InspectorData
+    var viewState = InspectorViewState()
 
     @State private var controllers = TemplateControllers()
+    @State private var visibleRows: Set<String> = []
     @State private var slugDraft = ""
     /// The Device Event value row's control, kept while it is edited (``DeviceEventValueStyle``).
     @State private var valueStyle: DeviceEventValueStyle?
@@ -38,15 +40,19 @@ struct ActionInspector: View {
             VStack(spacing: 0) {
                 ScrollViewReader { scroller in
                     ScrollView {
+                        let environment = environment(context)
                         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp3) {
-                            header
-                            slugRow
-                            Text(action.type.summaryDescription)
-                                .font(DesignTokens.Typography.subtitle)
-                                .foregroundStyle(DesignTokens.Colors.textSecondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                            banner(scroller)
-                            configuration(context)
+                            header(environment.problems, scroller)
+                            if !isHTTP {
+                                InspectorTopLine(
+                                    problems: environment.problems, showsJump: showsJump(environment.problems),
+                                    onJump: { jump(to: environment.problems.firstFieldKey, scroller) },
+                                    onShowOnCanvas: showOnCanvas
+                                )
+                            }
+                            InspectorHairline()
+                            configuration(environment, scroller)
+                            InspectorHairline()
                             sample(context)
                         }
                         .padding(DesignTokens.Spacing.sp4)
@@ -95,71 +101,78 @@ struct ActionInspector: View {
 
     // MARK: - Header
 
-    private var header: some View {
-        HStack(alignment: .center, spacing: DesignTokens.Spacing.sp2) {
-            ActionIconTile(type: action.type)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(action.type.label)
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-                TextField(
-                    "Action name",
-                    text: Binding(get: { action.name }, set: { document.setName(action.id, to: $0) })
-                )
-                .textFieldStyle(.plain)
-                .font(DesignTokens.Typography.panelTitle)
-                .foregroundStyle(DesignTokens.Colors.textPrimary)
-                .focused($focus, equals: .name)
-                .onSubmit { focus = nil }
-                .accessibilityLabel("Action name")
-            }
-            Spacer(minLength: 0)
-            AccentSwitch(
-                "Action enabled",
-                isOn: Binding(get: { action.enabled }, set: { document.setActionEnabled(action.id, $0) })
-            )
-            .help(action.enabled ? "Disable this action" : "Enable this action")
-        }
+    private var isHTTP: Bool {
+        action.type == .httpRequest
     }
 
-    // MARK: - Slug (D-12)
-
-    private var slugCheck: SlugCheck {
-        SlugEditing.check(slugDraft, for: action, in: document.flow)
-    }
-
-    private var slugRow: some View {
+    /// D-137: icon tile, the name, under it "<Type> · <slug> auto|edited" (the slug editable in place), the switch;
+    /// for HTTP Request the problems pill sits before the switch (D-138).
+    private func header(_ problems: InspectorProblems, _ scroller: ScrollViewProxy) -> some View {
         let note = SlugEditing.note(for: slugCheck, text: slugDraft, in: document.flow, renaming: action.slug)
         return VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            HStack(spacing: DesignTokens.Spacing.sp2) {
-                Text("Slug")
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textSecondary)
-                TextField("slug", text: $slugDraft)
+            HStack(alignment: .center, spacing: DesignTokens.Spacing.sp2) {
+                ActionIconTile(type: action.type)
+                VStack(alignment: .leading, spacing: 0) {
+                    TextField(
+                        "Action name",
+                        text: Binding(get: { action.name }, set: { document.setName(action.id, to: $0) })
+                    )
                     .textFieldStyle(.plain)
-                    .font(DesignTokens.Typography.template)
-                    .foregroundStyle(note?.isError == true ? DesignTokens.Colors.warning : DesignTokens.Colors
-                        .textPrimary)
-                    .focused($focus, equals: .slug)
+                    .font(DesignTokens.Typography.panelTitle)
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    .focused($focus, equals: .name)
                     .onSubmit { focus = nil }
-                    .accessibilityLabel("Action slug")
-                if SlugEditing.followsName(action) {
-                    Text("auto")
-                        .font(DesignTokens.Typography.subtitle)
-                        .foregroundStyle(DesignTokens.Colors.textTertiary)
-                        .help("Follows the name until you edit the slug")
+                    .accessibilityLabel("Action name")
+                    secondaryLine(isError: note?.isError == true)
                 }
+                Spacer(minLength: 0)
+                if isHTTP {
+                    ProblemsPill(
+                        problems: problems, onJump: { jump(to: $0, scroller) }, onShowOnCanvas: showOnCanvas
+                    )
+                }
+                AccentSwitch(
+                    "Action enabled",
+                    isOn: Binding(get: { action.enabled }, set: { document.setActionEnabled(action.id, $0) })
+                )
+                .help(action.enabled ? "Disable this action" : "Enable this action")
             }
             if let note {
                 Text(note.text)
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(note.isError ? DesignTokens.Colors.warning : DesignTokens.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    /// Commits the slug draft (focus left the field or ↩): a valid new slug renames everywhere (D-12); anything
-    /// else reverts.
+    private var slugCheck: SlugCheck {
+        SlugEditing.check(slugDraft, for: action, in: document.flow)
+    }
+
+    private func secondaryLine(isError: Bool) -> some View {
+        HStack(spacing: DesignTokens.Spacing.sp1) {
+            Text("\(action.type.label) \u{00B7}")
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+                .fixedSize()
+            TextField("slug", text: $slugDraft)
+                .textFieldStyle(.plain)
+                .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                .foregroundStyle(isError ? DesignTokens.Colors.warning : DesignTokens.Colors.textSecondary)
+                .fixedSize()
+                .focused($focus, equals: .slug)
+                .onSubmit { focus = nil }
+                .accessibilityLabel("Action slug")
+            Text(SlugEditing.followsName(action) ? "auto" : "edited")
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .help(SlugEditing.followsName(action) ? "Follows the name until you edit the slug"
+                    : "Edited by hand; it no longer follows the name")
+            Spacer(minLength: 0)
+        }
+    }
+
     private func commitSlug() {
         let check = slugCheck
         guard let target = check.renameTarget else {
@@ -177,67 +190,44 @@ struct ActionInspector: View {
 
     // MARK: - Banner
 
-    @ViewBuilder
-    private func banner(_ scroller: ScrollViewProxy) -> some View {
-        let banner = InspectorBanner(
-            issues: document.issues,
-            action: action.slug,
-            type: action.type,
-            config: action.config
-        )
-        if !banner.isEmpty {
-            Button {
-                jump(to: banner.jumpKey, scroller)
-            } label: {
-                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-                    ForEach(Array(banner.lines.enumerated()), id: \.offset) { _, line in
-                        BannerLine(text: line.text, style: line.style)
-                    }
-                    if banner.jumpKey != nil {
-                        Text("Jump to first ›")
-                            .font(DesignTokens.Typography.subtitle)
-                            .foregroundStyle(DesignTokens.Colors.textSecondary)
-                    }
-                }
-                .padding(DesignTokens.Spacing.sp2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(fill(for: banner.style), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
-            }
-            .buttonStyle(.plain)
-            .disabled(banner.jumpKey == nil)
-            .accessibilityLabel(banner.lines.map(\.text).joined(separator: " "))
-            .accessibilityHint("Jumps to the first field with a problem")
-        }
+    private func showsJump(_ problems: InspectorProblems) -> Bool {
+        guard let key = problems.firstFieldKey, let field = ActionSchemas.field(key, of: action) else { return false }
+        return !visibleRows.contains(field.id)
     }
 
-    private func fill(for style: InspectorBanner.Line.Style) -> Color {
-        switch style {
-        case .error: DesignTokens.Colors.dangerSoft
-        case .warning: DesignTokens.Colors.warningSoft
-        case .muted: DesignTokens.Colors.surfaceSunken
-        }
+    private func showOnCanvas() {
+        document.select(andCenter: action.slug)
     }
 
-    /// Scrolls the field into view and focuses it when it is a template field (DESIGN §8 "click jumps").
+    /// Scrolls to the row writing `key` (switching the HTTP tab first) and focuses its template editor.
     private func jump(to key: String?, _ scroller: ScrollViewProxy) {
-        guard let key, let field = ActionSchemas.field(key, of: action) else { return }
-        withAnimation(.easeOut(duration: DesignTokens.Motion.base)) {
-            scroller.scrollTo(field.id, anchor: .center)
+        guard let key else { return }
+        if isHTTP, case let .tab(tab)? = HTTPRequestLayout.placement(ofKey: key) {
+            viewState.setTab(tab, for: action.id)
         }
-        controllers.first(forKey: key)?.focus()
+        let target = ActionSchemas.field(key, of: action)?.id
+        Task { @MainActor in
+            await Task.yield()
+            if let target {
+                withAnimation(.easeOut(duration: DesignTokens.Motion.base)) {
+                    scroller.scrollTo(target, anchor: .center)
+                }
+            }
+            controllers.first(forKey: key)?.focus()
+        }
     }
 
-    // MARK: - Configuration
-
-    private func configuration(_ context: TemplateContext) -> some View {
+    private func environment(_ context: TemplateContext) -> InspectorFormEnvironment {
         let style = DeviceEventValueStyle.current(remembered: valueStyle, action: action.id, config: action.config)
-        let environment = InspectorFormEnvironment(
+        return InspectorFormEnvironment(
             context: context,
             devices: data.devices,
             credentialNames: data.credentialNames,
             flows: (model?.currentFlows ?? []).filter { $0.id != document.flow.id }
                 .map { FlowChoice(id: $0.id.description, name: $0.name, slug: $0.slug.rawValue) },
-            configIssues: ActionConfigs.issues(for: action),
+            problems: InspectorProblems(
+                issues: document.issues, action: action.slug, type: action.type, config: action.config
+            ),
             controllers: controllers,
             onNewCredential: { model?.selectedSection = .credentials },
             copyText: { CopyJSON.copyToPasteboard($0) },
@@ -245,28 +235,49 @@ struct ActionInspector: View {
             nowFeed: data.nowFeed,
             lastKnownDeviceNames: data.knownNames,
             homeLoaded: data.isHomeLoaded,
-            deviceValueAsText: style.asText
+            deviceValueAsText: style.asText,
+            viewState: viewState,
+            keyValueStyle: isHTTP ? .grid : .compact
         )
-        return VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
-            SectionHeader("Configuration")
-            ForEach(ActionSchemas.visibleFields(for: action, valueAsText: style.asText)) { field in
-                InspectorFieldRow(field: field, actionID: action.id, document: document, environment: environment)
-                    .id(field.id)
-            }
-            if let note = ActionSchemas.formNote(for: action) {
-                // ADR 0033 §2: what a device that does not answer does to a Get state step, as a help line.
-                Text(note)
-                    .font(DesignTokens.Typography.subtitle)
-                    .foregroundStyle(DesignTokens.Colors.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, InspectorMetrics.controlInset)
-                    .accessibilityLabel(note)
+    }
+
+    @ViewBuilder
+    private func configuration(_ environment: InspectorFormEnvironment, _ scroller: ScrollViewProxy) -> some View {
+        let style = DeviceEventValueStyle.current(remembered: valueStyle, action: action.id, config: action.config)
+        Group {
+            if isHTTP {
+                HTTPRequestBody(
+                    action: action, document: document, environment: environment,
+                    tab: Binding(get: { viewState.tab(for: action.id) }, set: { viewState.setTab($0, for: action.id) })
+                )
+            } else {
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+                    ForEach(ActionSchemas.visibleFields(for: action, valueAsText: style.asText)) { field in
+                        InspectorFieldRow(
+                            field: field, actionID: action.id, document: document, environment: environment
+                        )
+                        .id(field.id)
+                        .onScrollVisibilityChange(threshold: 0.5) { visible in
+                            if visible {
+                                visibleRows.insert(field.id)
+                            } else {
+                                visibleRows.remove(field.id)
+                            }
+                        }
+                    }
+                    if let note = ActionSchemas.formNote(for: action) {
+                        Text(note)
+                            .font(DesignTokens.Typography.subtitle)
+                            .foregroundStyle(DesignTokens.Colors.textTertiary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, InspectorMetrics.controlInset)
+                            .accessibilityLabel(note)
+                    }
+                }
             }
         }
         .onChange(of: style, initial: true) { _, new in valueStyle = new }
     }
-
-    // MARK: - Sample event (D-13)
 
     private func sample(_ context: TemplateContext) -> some View {
         SampleEventTree(
@@ -278,5 +289,13 @@ struct ActionInspector: View {
             copyHandler: { CopyJSON.copyToPasteboard($0) },
             onToast: { model?.message = $0 }
         )
+    }
+}
+
+/// The hairline between the inspector's groups, in place of the capital section headings (D-137).
+struct InspectorHairline: View {
+    var body: some View {
+        DesignTokens.Colors.border.frame(height: DesignTokens.Metrics.hairline)
+            .accessibilityHidden(true)
     }
 }

@@ -7,8 +7,9 @@ struct InspectorFieldRowTests {
         #expect(InspectorFieldRow.Layout.for(kind: .template) == .stacked)
     }
 
-    @Test func jsonStacksAndTextStaysInline() {
-        #expect(InspectorFieldRow.Layout.for(kind: .json) == .stacked)
+    @Test("a key/value section draws its own label line (D-137); text stays inline")
+    func jsonIsASectionAndTextStaysInline() {
+        #expect(InspectorFieldRow.Layout.for(kind: .json) == .section)
         #expect(InspectorFieldRow.Layout.for(kind: .text) == .inline)
         #expect(InspectorFieldRow.Layout.for(kind: .boolean) == .inline)
     }

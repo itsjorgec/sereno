@@ -86,6 +86,10 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
     public var optionEdits: [String: [String: JSONValue?]]
     /// The row shows but cannot be edited; its help line says why ("Held for" under Changed or a crossing, D-136).
     public var isDisabled = false
+    /// HTTP Request only: the request bar or the tab that shows this field (D-138); `nil` for every other type.
+    public var httpPlacement: HTTPPlacement?
+    /// A select drawn as segments rather than a popup (the HTTP body type, D-138).
+    public var prefersSegments: Bool
 
     public var id: String {
         variant.isEmpty ? key : key + ":" + variant
@@ -112,7 +116,9 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         variant: String = "",
         range: NumberRange? = nil,
         summary: Summary? = nil,
-        optionEdits: [String: [String: JSONValue?]] = [:]
+        optionEdits: [String: [String: JSONValue?]] = [:],
+        http httpPlacement: HTTPPlacement? = nil,
+        segments prefersSegments: Bool = false
     ) {
         self.key = key
         self.label = label
@@ -135,10 +141,41 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
         self.range = range
         self.summary = summary
         self.optionEdits = optionEdits
+        self.httpPlacement = httpPlacement
+        self.prefersSegments = prefersSegments
     }
 
     /// Every key this row writes.
     public var writtenKeys: [String] {
         [key] + relatedKeys
+    }
+}
+
+/// Where an HTTP Request field sits in its inspector (D-138): the request bar or one of the tabs.
+public enum HTTPPlacement: Sendable, Hashable {
+    case requestBar
+    case tab(HTTPTab)
+}
+
+/// The HTTP Request inspector's tabs, in order (D-138). Auth has no field of its own: it writes Headers or Params.
+public enum HTTPTab: String, Sendable, Hashable, CaseIterable, Identifiable {
+    case params
+    case headers
+    case body
+    case auth
+    case settings
+
+    public var id: String {
+        rawValue
+    }
+
+    public var title: String {
+        switch self {
+        case .params: "Params"
+        case .headers: "Headers"
+        case .body: "Body"
+        case .auth: "Auth"
+        case .settings: "Settings"
+        }
     }
 }

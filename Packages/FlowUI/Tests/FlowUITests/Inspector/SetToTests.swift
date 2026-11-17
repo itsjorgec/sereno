@@ -417,7 +417,7 @@ struct FiresWhenWiringTests {
             let action = Action(slug: "t", type: .deviceEvent, name: "T", config: config)
             let flow = try Flow(slug: #require(Slug(rawValue: "probe")), name: "Probe", actions: [action])
             let issue = try #require(flow.validate().first { $0.field == "value" })
-            return InspectorBanner.fieldMessage(issue, type: .deviceEvent, config: config)
+            return InspectorProblems.fieldMessage(issue, type: .deviceEvent, config: config)
         }
         let base: [String: JSONValue] = ["device_id": "homekit:C:1", "capability": "humidity"]
         var threshold = base
@@ -431,6 +431,6 @@ struct FiresWhenWiringTests {
         let action = Action(slug: "t", type: .deviceAction, name: "T", config: ["device_id": "homekit:C:1"])
         let flow = try Flow(slug: #require(Slug(rawValue: "probe")), name: "Probe", actions: [action])
         let missing = try #require(flow.validate().first { $0.field == "value" })
-        #expect(InspectorBanner.fieldMessage(missing, type: .deviceAction) == "Set to is required.")
+        #expect(InspectorProblems.fieldMessage(missing, type: .deviceAction) == "Set to is required.")
     }
 }

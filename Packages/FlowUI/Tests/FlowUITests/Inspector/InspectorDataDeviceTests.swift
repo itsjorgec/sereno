@@ -160,18 +160,22 @@ struct InspectorDataDeviceTests {
     }
 }
 
-@Suite("Inspector banner: an import's open device (D-94)")
-struct InspectorBannerDeviceTests {
-    @Test("The field's sentence heads the warnings and the banner jumps to the Device field")
+@Suite("Inspector problems: an import's open device (D-94, D-137)")
+struct InspectorProblemsDeviceTests {
+    @Test("The field's sentence is one problem on the Device field, drawn by its control, never twice")
     func openDevice() {
-        let banner = InspectorBanner(
+        let problems = InspectorProblems(
             issues: [], action: "lamp", type: .deviceAction,
             config: ["device_id": "$device.porch_lamp", "capability": "on_off"]
         )
-        #expect(banner.lines == [.init(text: DeviceFieldText.importLine(ref: "porch_lamp"), style: .warning)])
-        #expect(banner.jumpKey == "device_id")
-        #expect(!banner.lines.contains { $0.text.contains("Unmapped") })
-        #expect(InspectorBanner(issues: [], action: "lamp", config: ["device_id": "homekit:A:S"]).isEmpty)
-        #expect(InspectorBanner(issues: [], action: "lamp").isEmpty)
+        #expect(problems.problems.map(\.text) == [DeviceFieldText.importLine(ref: "porch_lamp")])
+        #expect(problems.problems.first?.placement == .byControl)
+        #expect(problems.firstFieldKey == "device_id")
+        #expect(problems.messages(forKeys: ["device_id"]).isEmpty, "the device field's own line shows it")
+        #expect(problems.fieldless.isEmpty)
+        #expect(!problems.problems.contains { $0.text.contains("Unmapped") })
+        #expect(InspectorProblems(
+            issues: [], action: "lamp", type: .deviceAction, config: ["device_id": "homekit:A:S"]
+        ).isEmpty)
     }
 }

@@ -173,27 +173,31 @@ public enum ActionSchemas {
 
     // MARK: - Actions (PRD §7.2)
 
+    /// Each row names its place in the HTTP inspector (D-138): the request bar or a tab.
     static let httpRequest: [FieldSchema] = [
         FieldSchema(
             "url",
             "Request URL",
             .template,
             required: true,
-            placeholder: "https://api.example.com/v1/\u{2026}"
+            placeholder: "https://api.example.com/v1/\u{2026}",
+            http: .requestBar
         ),
         FieldSchema(
             "method",
             "Method",
             .select(HTTPMethod.allCases.map { FieldKind.Option($0.rawValue) }),
-            default: "GET"
+            default: "GET",
+            http: .requestBar
         ),
         FieldSchema(
-            "query", "Query parameters", .json, help: "Added to the URL as ?name=value.", default: [:], template: true
+            "query", "Query parameters", .json, help: "Added to the URL as ?name=value.", default: [:], template: true,
+            http: .tab(.params)
         ),
         FieldSchema(
             "headers", "Headers", .json,
             help: "Reference a saved credential as {{ credentials.name }}, e.g. Bearer {{ credentials.api_token }}.",
-            default: [:], template: true
+            default: [:], template: true, http: .tab(.headers)
         ),
         FieldSchema(
             "content_type", "Body type", options(HTTPRequestConfig.ContentType.self) { type in
@@ -203,27 +207,29 @@ public enum ActionSchemas {
                 case .raw: "Raw text"
                 }
             },
-            default: .string(HTTPRequestConfig.ContentType.json.rawValue)
+            default: .string(HTTPRequestConfig.ContentType.json.rawValue),
+            http: .tab(.body),
+            segments: true
         ),
         FieldSchema(
             "body", "Body", .json, help: "Any string may contain {{ }}.", template: true,
-            visible: .when(key: "content_type", isOneOf: ["json", "form"]), variant: "json"
+            visible: .when(key: "content_type", isOneOf: ["json", "form"]), variant: "json", http: .tab(.body)
         ),
         FieldSchema(
             "body", "Body", .template, multiline: true,
             visible: .when(key: "content_type", isOneOf: ["raw"]), placeholder: "temperature={{ trigger.value }}",
-            variant: "raw"
+            variant: "raw", http: .tab(.body)
         ),
-        FieldSchema("follow_redirects", "Follow redirects", .boolean, default: true),
+        FieldSchema("follow_redirects", "Follow redirects", .boolean, default: true, http: .tab(.settings)),
         FieldSchema(
             "fail_on_status", "Fail on status", .text,
             help: "Status classes or codes that count as a failure, such as 4xx,5xx or 404. Empty never fails.",
-            placeholder: "4xx,5xx"
+            placeholder: "4xx,5xx", http: .tab(.settings)
         ),
         FieldSchema(
             "insecure_tls", "Allow insecure TLS", .boolean,
             help: "Accepts invalid and self-signed certificates. Only for devices on your own network.",
-            default: false, warnsWhenOn: true
+            default: false, warnsWhenOn: true, http: .tab(.settings)
         ),
     ]
 

@@ -10,6 +10,7 @@ public struct InspectorView: View {
     let document: EditorDocument
     let model: AppModel?
     @State private var data = InspectorData()
+    @State private var viewState = InspectorViewState()
 
     public init(document: EditorDocument, model: AppModel?) {
         self.document = document
@@ -33,7 +34,7 @@ public struct InspectorView: View {
                 // A selected edge shows nothing extra (D-38): click selects, ⌫ deletes, the Flow settings stay.
                 FlowSettingsView(document: document, model: model)
             case 1:
-                ActionInspector(document: document, model: model, action: selected[0], data: data)
+                ActionInspector(document: document, model: model, action: selected[0], data: data, viewState: viewState)
                     .id(selected[0].id)
             default:
                 MultiSelectionView(document: document, actions: selected)
@@ -48,6 +49,8 @@ public struct InspectorView: View {
                 document.endCoalescing()
             }
         })
+        // Unticked rows and the HTTP tabs are kept while this Flow is open, never saved (D-138).
+        .onChange(of: document.flow.id) { viewState = InspectorViewState() }
         .task(id: reloadKey) { await data.load(runtime: model?.runtime, flow: document.flow) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Inspector")
