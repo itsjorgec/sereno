@@ -26,6 +26,37 @@ struct TemplateEditorControllerTests {
         second.didChangeFocus(false)
         #expect(TemplateEditorController.focused == nil)
     }
+
+    @Test("a lone ↩ in a single-line editor with the list closed is the only key onReturn takes (D-138)")
+    func loneReturnOnly() {
+        #expect(TemplateEditorController.takesReturn(
+            text: "\n", isMultiline: false, isAutocompleteOpen: false, hasModifier: false
+        ))
+        #expect(!TemplateEditorController.takesReturn(
+            text: "\n", isMultiline: false, isAutocompleteOpen: false, hasModifier: true
+        ), "⇧↩ keeps its meaning")
+        #expect(!TemplateEditorController.takesReturn(
+            text: "\n", isMultiline: false, isAutocompleteOpen: true, hasModifier: false
+        ), "↩ accepts the open list's row")
+        #expect(!TemplateEditorController.takesReturn(
+            text: "\n", isMultiline: true, isAutocompleteOpen: false, hasModifier: false
+        ), "a multi-line editor inserts a newline")
+        #expect(!TemplateEditorController.takesReturn(
+            text: "a\nb", isMultiline: false, isAutocompleteOpen: false, hasModifier: false
+        ), "a paste is not a key")
+    }
+
+    @Test("onReturn runs only when set and only for the lone ↩")
+    func handleReturnRunsTheHandler() {
+        let controller = TemplateEditorController()
+        #expect(!controller.handleReturn(text: "\n", isMultiline: false, isAutocompleteOpen: false, hasModifier: false))
+        var count = 0
+        controller.onReturn = { count += 1 }
+        #expect(controller.handleReturn(text: "\n", isMultiline: false, isAutocompleteOpen: false, hasModifier: false))
+        #expect(!controller.handleReturn(text: "\n", isMultiline: false, isAutocompleteOpen: true, hasModifier: false))
+        #expect(!controller.handleReturn(text: "\n", isMultiline: false, isAutocompleteOpen: false, hasModifier: true))
+        #expect(count == 1)
+    }
 }
 
 @Suite("Template region")

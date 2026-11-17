@@ -87,6 +87,11 @@
             controller.insertHandler = { [weak view] path in view?.insert(path: path) }
             controller.focusHandler = { [weak view] in view?.focus() }
             view.onFocusChange = { [weak controller] focused in controller?.didChangeFocus(focused) }
+            view.onReturn = { [weak controller] text, multiline, open, modifier in
+                controller?.handleReturn(
+                    text: text, isMultiline: multiline, isAutocompleteOpen: open, hasModifier: modifier
+                ) ?? false
+            }
         }
     }
 
@@ -102,6 +107,12 @@
         }
 
         var onFocusChange: ((Bool) -> Void)?
+
+        /// The lone-↩ hook of the text view (D-138; `TemplateEditorController.onReturn`).
+        var onReturn: ((String, Bool, Bool, Bool) -> Bool)? {
+            get { textView.onReturn }
+            set { textView.onReturn = newValue }
+        }
 
         var label: String? {
             get { textView.accessibilityLabel }

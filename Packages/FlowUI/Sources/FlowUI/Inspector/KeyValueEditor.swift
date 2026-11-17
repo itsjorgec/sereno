@@ -201,7 +201,7 @@ struct KeyValueEditor: View {
         if case .string = row.value, field.isTemplateCapable {
             InspectorTemplateField(
                 label: "\(field.label) \(row.key) value", text: text, context: context,
-                controller: controllers.controller(for: "\(field.key)[\(row.id)]")
+                controller: returnAware(controllers.controller(for: "\(field.key)[\(row.id)]"), row: row.id)
             )
         } else {
             GridTextField(
@@ -264,6 +264,12 @@ struct KeyValueEditor: View {
         var added = 0
         state.edit(actionID, field: field.key, in: document) { added = $0.add(key: key) }
         focus = .key(added)
+    }
+
+    /// The value's template controller, taking a lone ↩ in the grid (D-138); `nil` elsewhere so ↩ stays refused.
+    private func returnAware(_ controller: TemplateEditorController, row id: Int) -> TemplateEditorController {
+        controller.onReturn = style == .grid ? { returnInValue(of: id) } : nil
+        return controller
     }
 
     /// ↩ in the last row's value starts a row and focuses its key (D-138); elsewhere nothing happens.
