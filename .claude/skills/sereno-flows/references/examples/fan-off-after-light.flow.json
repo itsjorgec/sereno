@@ -1,0 +1,135 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "toilet_fan_off_after_light",
+    "name": "Toilet fan off after the light",
+    "description": "Ten minutes after the toilet light goes off and stays off, turns the toilet fan off if it is still on. One run per real ten-minute-off.",
+    "tags": [
+      "fans",
+      "lights"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "light_off_10_min",
+      "type": "device_event",
+      "name": "Light off for 10 min",
+      "config": {
+        "device_id": "$device.toilet_light",
+        "capability": "on_off",
+        "condition": "equals",
+        "value": false,
+        "held_for": "10m",
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": "Fires once the light has stayed off for ten minutes; turning it back on before then cancels the wait."
+    },
+    {
+      "slug": "read_fan",
+      "type": "device_action",
+      "name": "Read the fan",
+      "config": {
+        "mode": "get",
+        "device_id": "$device.toilet_fan",
+        "capability": "on_off",
+        "on_error": "stop",
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 550,
+        "y": 200
+      },
+      "notes": ""
+    },
+    {
+      "slug": "fan_is_on",
+      "type": "condition",
+      "name": "Fan on?",
+      "config": {
+        "match": "all",
+        "rules": [
+          {
+            "left": "{{ read_fan.value }}",
+            "operator": "==",
+            "right": "true"
+          }
+        ],
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 550,
+        "y": 340
+      },
+      "notes": ""
+    },
+    {
+      "slug": "fan_off",
+      "type": "device_action",
+      "name": "Fan off",
+      "config": {
+        "mode": "set",
+        "device_id": "$device.toilet_fan",
+        "capability": "on_off",
+        "value": false,
+        "verify": true,
+        "on_error": "retry",
+        "retry": {
+          "count": 2,
+          "backoff": "fixed"
+        },
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 380,
+        "y": 480
+      },
+      "notes": ""
+    }
+  ],
+  "edges": [
+    {
+      "from": "light_off_10_min",
+      "port": "default",
+      "to": "read_fan"
+    },
+    {
+      "from": "read_fan",
+      "port": "default",
+      "to": "fan_is_on"
+    },
+    {
+      "from": "fan_is_on",
+      "port": "true",
+      "to": "fan_off"
+    }
+  ],
+  "device_refs": {
+    "toilet_light": {
+      "type": "light",
+      "capabilities": [
+        "on_off"
+      ],
+      "hint": "Toilet Light"
+    },
+    "toilet_fan": {
+      "type": "fan",
+      "capabilities": [
+        "on_off"
+      ],
+      "hint": "Toilet Fan"
+    }
+  },
+  "requires": {
+    "app_min_version": "0.2.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

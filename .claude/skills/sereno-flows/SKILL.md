@@ -63,7 +63,7 @@ with no trigger, an action no trigger reaches, a cycle, a `{{ }}` reference to a
 
 | `type` | Does | Must have | Emits |
 |---|---|---|---|
-| `device_event` | Trigger on a capability change | `device_id`, `capability`; `value` unless `condition` is `changed` | device, capability, value, previous_value, changed_at |
+| `device_event` | Trigger on a capability change, or on a value held for a time (`held_for`) | `device_id`, `capability`; `value` unless `condition` is `changed` | device, capability, value, previous_value, changed_at |
 | `schedule` | Trigger on cron / interval / daily time / sunrise / sunset | `mode`; `expression` for cron, interval, daily_at | scheduled_for, fired_at, mode |
 | `webhook` | Trigger on an HTTP call to `/hooks/<path>` | `path` | method, path, headers, query, body, received_at |
 | `http_request` | Call a URL | `url` | status, headers, body, duration_ms |
@@ -164,6 +164,7 @@ it can only hold constants.
 | `log-humidity-every-10-min.flow.json` | `schedule` interval `10m` → `device_action` get `humidity` on `"any"` → `store` with `each` over `readings` (the bundled Humidity sampler at 10 minutes) |
 | `webhook-movie-scene.flow.json` | `webhook` with a credential secret → two `device_action` sets fanning out (a scene) |
 | `daily-humidity-summary.flow.json` | `schedule` daily_at 21:00 with catch_up → get `humidity` on `"any"` → `transform` build (avg/min/max with `filter: "value != null"`) → `store` upsert on `date` and `notify` |
+| `fan-off-after-light.flow.json` | `device_event` `on_off` equals `false` with `held_for` `"10m"` on `$device.toilet_light` → `device_action` **get** `on_off` on `$device.toilet_fan` → `condition` `== true` → `device_action` set `on_off` `false` (verify, retry 2 fixed) |
 
 Fixing a user's Flow: run the validator on their JSON (or apply §1 by hand), quote each `error:` line, change the
 smallest thing that fixes it, keep their slugs, names and positions, and return the whole corrected document.
