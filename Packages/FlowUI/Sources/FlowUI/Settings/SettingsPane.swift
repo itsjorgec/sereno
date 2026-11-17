@@ -1,4 +1,4 @@
-// SettingsPane — the five Settings tabs (DESIGN §10) and the deep-link strings other views pass through
+// SettingsPane — the seven Settings tabs (DESIGN §10) and the deep-link strings other views pass through
 // `AppModel.showSettings(pane:)` (the health pill sends "homekit").
 
 import Foundation
@@ -9,6 +9,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
     case customCapabilities
     case notifications
     case webhook
+    case claude
     case advanced
 
     var id: String {
@@ -22,6 +23,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
         case .customCapabilities: "Custom capabilities"
         case .notifications: "Notifications"
         case .webhook: "Webhook server"
+        case .claude: "Claude"
         case .advanced: "Advanced"
         }
     }
@@ -33,6 +35,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
         case .customCapabilities: "tag"
         case .notifications: "bell"
         case .webhook: "network"
+        case .claude: "sparkles"
         case .advanced: "slider.horizontal.3"
         }
     }
@@ -43,6 +46,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
         switch key {
         case "webhook-server", "webhooks": self = .webhook
         case "custom-capabilities", "custom_capabilities": self = .customCapabilities
+        case "claude-access", "mcp": self = .claude
         default:
             guard let pane = Self(rawValue: key) else { return nil }
             self = pane
