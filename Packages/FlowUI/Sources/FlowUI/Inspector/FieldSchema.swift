@@ -84,6 +84,8 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
     /// The config edits each select option makes, by option value, when choosing it writes more than this row's
     /// key (the "Fires when" choice also sets or clears `value`); empty for plain selects.
     public var optionEdits: [String: [String: JSONValue?]]
+    /// The row shows but cannot be edited; its help line says why ("Held for" under Changed or a crossing, D-136).
+    public var isDisabled = false
 
     public var id: String {
         variant.isEmpty ? key : key + ":" + variant

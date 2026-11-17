@@ -7,7 +7,9 @@ import FlowEngine
 enum SchemaFixtures {
     /// The keys each typed config in FlowEngine/Config reads (PRD §7), excluding the common footer keys (D-11).
     static let configKeys: [ActionType: Set<String>] = [
-        .deviceEvent: ["device_id", "capability", "condition", "value", "debounce_ms", "only_if_changed"],
+        .deviceEvent: [
+            "device_id", "capability", "condition", "value", "debounce_ms", "held_for", "only_if_changed",
+        ],
         .schedule: ["mode", "expression", "offset_minutes", "timezone", "days_of_week", "catch_up"],
         .webhook: ["path", "secret", "methods", "respond_with"],
         .httpRequest: [
@@ -49,11 +51,14 @@ enum SchemaFixtures {
         return modeField.kind.options.map { config(type, base: [modeKey: .string($0.value)]) }
     }
 
-    /// A config with a sample for every row visible under `base`.
+    /// A config with a sample for every row visible and enabled under `base` (a disabled row, "Held for" under
+    /// Changed, D-136, is one the user cannot fill).
     static func config(_ type: ActionType, base: [String: JSONValue]) -> [String: JSONValue] {
         var config = base
         let skipped = alternatives[type] ?? []
-        for field in ActionSchemas.visibleFields(for: type, config: base) where config[field.key] == nil {
+        for field in ActionSchemas.visibleFields(for: type, config: base)
+            where config[field.key] == nil && !field.isDisabled
+        {
             guard !skipped.contains(field.key) else { continue }
             config[field.key] = sample(field, type: type, config: config)
         }
