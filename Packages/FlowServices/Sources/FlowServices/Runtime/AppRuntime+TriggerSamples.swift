@@ -31,7 +31,9 @@ extension AppRuntime {
         return .object(members)
     }
 
-    /// The keys `DeviceEventSource` emits, from the device's current value; `previous_value` is `null`. For
+    /// The keys `DeviceEventSource` emits, from the device's current value; `previous_value` is `null`; with
+    /// `held_for`,
+    /// also `held_since` (as `changed_at`) and `held_for_seconds`. For
     /// `device_id: "any"` the device is the first (by name) that reports the capability (ADR 0032 §2).
     private func deviceEventSample(_ config: [String: JSONValue], hub: DeviceHub, now: Date) async -> JSONValue? {
         let rawID = config["device_id"]?.stringValue ?? config["device_ids"]?.arrayValue?.first?.stringValue
@@ -49,7 +51,8 @@ extension AppRuntime {
         guard let device else { return nil }
         let id = device.id
         let value = device.value(of: capability) ?? .null
-        return [
+        let changedAt = JSONValue.string(now.formatted(Date.ISO8601FormatStyle()))
+        var sample: [String: JSONValue] = [
             "device": [
                 "id": .string(id.rawValue),
                 "name": .string(device.name),
@@ -62,8 +65,14 @@ extension AppRuntime {
             "value_text": .string(CapabilityValueFormatter.text(value, for: capability)),
             "previous_value": .null,
             "previous_value_text": .string(CapabilityValueFormatter.placeholder),
-            "changed_at": .string(now.formatted(Date.ISO8601FormatStyle())),
+            "changed_at": changedAt,
         ]
+        // A held trigger also carries the hold (ADR 0025 §3, notes 2026-11-16); an invalid `held_for` adds nothing.
+        if let held = config["held_for"].flatMap({ try? DurationLiteral($0) }) {
+            sample["held_since"] = changedAt
+            sample["held_for_seconds"] = .number(held.seconds)
+        }
+        return .object(sample)
     }
 
     /// The keys the Scheduler emits (`scheduled_for`, `fired_at`, `mode`), with the next occurrence computed by a
