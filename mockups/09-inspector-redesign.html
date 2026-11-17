@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sereno — Inspector redesign (A Postman-like, B cleaned-up form)</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<script src="shared/theme.js"></script>
+<script>
+  /* Query-string override, as mockup 02: ?theme=dark forces the page's appearance before theme.js's first pass. */
+  (function () {
+    var t = new URLSearchParams(location.search).get('theme');
+    if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+/* Mockup 09: two ways to clean up the action inspector, drawn for the same HTTP Request node and, smaller, for a
+   Device Action node so the idea is seen to generalise. A design board, not an app: frames are pictures of one
+   state; the only live thing is the tab strip in A (click a tab) and the appearance toggle. Colours, type, radii,
+   spacing and motion come from shared/tokens.css (DESIGN §2). Names, URLs and devices are invented. */
+
+/* PROPOSED TOKENS — mockup-only layout values. None of these is in tokens.css; the app would add them to
+   DesignTokens.Metrics if an alternative is picked. */
+:root {
+  --insp-demo-w: 560px;     /* the inspector at its widest allowed size (DESIGN §2.2 pane limits 300–560) */
+  --insp-demo-w-sm: 420px;  /* the smaller Device Action example */
+  --method-w: 84px;         /* A: the method popup inside the request bar */
+  --tab-h: 28px;            /* A: tab strip height (same as a row) */
+  --kv-check-w: 22px;       /* A: the enable checkbox column of the key/value grid */
+  --kv-key-w: 150px;        /* A: the key column */
+  --kv-row-h: 26px;         /* A: one grid row (dense; the inspector row is 28) */
+  --label-w: 112px;         /* B: the right-aligned label column (today 96, leading-aligned, D-60) */
+  --field-h: 24px;          /* both: a text field or popup in a form (Metrics.popupFieldHeight) */
+}
+
+button { appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 0; background: transparent;
+  font: inherit; color: inherit; cursor: default; text-align: inherit; }
+[hidden] { display: none !important; }
+svg { display: block; }
+
+/* ---------------------------------------------------------------- page (as mockups 05 / 06) */
+html, body { height: auto; min-height: 100%; }
+body { background: var(--surface-sunken); overflow: auto; }
+.page { padding: var(--sp-8) var(--sp-8) var(--sp-10); max-width: 1500px; }
+.page-head { display: flex; align-items: flex-start; gap: var(--sp-4); margin-bottom: var(--sp-6); flex-wrap: wrap; }
+.page-head h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.page-head p { margin: var(--sp-1) 0 0; color: var(--text-secondary); max-width: 880px; }
+.page-head .spacer { flex: 1; }
+.page-nav { display: flex; gap: var(--sp-1); align-items: center; flex-wrap: wrap; }
+.page-nav a { font-size: var(--fs-sm); color: var(--accent); text-decoration: none; padding: 4px 8px; white-space: nowrap;
+  border-radius: var(--r-control); }
+.page-nav a:hover { background: var(--surface-hover); }
+.toolbar-btn { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--r-control);
+  color: var(--text-secondary); }
+.toolbar-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.doc, .page-head, .opt-head, .sub-head, .note, .fig-cap, .fig-note, .rec, .today { -webkit-user-select: text; user-select: text; }
+.block { margin-bottom: var(--sp-10); }
+.opt-head { margin-bottom: var(--sp-4); max-width: 1000px; }
+.eyebrow { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); text-transform: uppercase;
+  letter-spacing: 0.04em; display: flex; align-items: center; gap: var(--sp-2); }
+.badge { font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 1px 6px; border-radius: var(--r-pill);
+  background: var(--accent-soft); color: var(--accent); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.badge.is-plain { background: var(--surface-active); color: var(--text-secondary); }
+.opt-head h2 { margin: 2px 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.opt-head p { margin: 0 0 var(--sp-1); color: var(--text-secondary); }
+.opt-head ul, .today ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); color: var(--text-secondary); }
+.opt-head li, .today li { margin-bottom: 2px; }
+.sub-head { margin: var(--sp-6) 0 var(--sp-3); max-width: 1000px; }
+.sub-head h3 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.sub-head p { margin: 2px 0 0; color: var(--text-secondary); }
+.stage { display: flex; flex-wrap: wrap; gap: var(--sp-6); align-items: flex-start; }
+.fig { display: flex; flex-direction: column; gap: var(--sp-2); flex: none; max-width: 100%; }
+.fig-cap { font-size: var(--fs-sm); color: var(--text-secondary); display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.fig-cap b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.fig-note { font-size: var(--fs-sm); color: var(--text-secondary); margin: 0; max-width: var(--insp-demo-w); }
+.today { max-width: 1000px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel);
+  padding: var(--sp-3) var(--sp-4); color: var(--text-secondary); }
+.today b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.rec { margin-top: var(--sp-4); max-width: 1000px; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-panel);
+  background: var(--accent-soft); }
+.rec b { font-weight: var(--fw-semibold); }
+.cmp { border-collapse: collapse; width: 100%; max-width: 1000px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-panel); font-size: var(--fs-md); }
+.cmp th, .cmp td { text-align: left; vertical-align: top; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
+.cmp th { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); text-transform: uppercase;
+  letter-spacing: 0.04em; }
+.cmp td:first-child { font-weight: var(--fw-medium); white-space: nowrap; width: 1%; }
+.cmp tr:last-child td { border-bottom: 0; }
+.cmp .win { color: var(--success); font-weight: var(--fw-semibold); font-size: var(--fs-sm); margin-left: 4px; }
+
+/* Forced appearance for the light-and-dark pair (the same values as tokens.css, scoped to one frame; as mockup 06). */
+.t-light { color-scheme: light; --surface: #FFFFFF; --surface-raised: #FFFFFF; --surface-sunken: #F2F2F7;
+  --surface-hover: rgba(0,0,0,0.04); --surface-active: rgba(0,0,0,0.08); --border: rgba(0,0,0,0.10);
+  --border-strong: rgba(0,0,0,0.22); --text-primary: #1D1D1F; --text-secondary: rgba(60,60,67,0.60);
+  --text-tertiary: rgba(60,60,67,0.30); --accent: #007AFF; --accent-soft: rgba(0,122,255,0.12); --danger: #FF3B30;
+  --danger-soft: rgba(255,59,48,0.12); --warning: #FF9500; --warning-soft: rgba(255,149,0,0.14); --success: #34C759;
+  --cat-device: #34C759; --cat-io: #32ADE6; --code-bg: rgba(0,0,0,0.04);
+  --shadow-node: 0 1px 2px rgba(0,0,0,0.06), 0 2px 8px rgba(0,0,0,0.06);
+  --shadow-popover: 0 8px 24px rgba(0,0,0,0.14), 0 0 0 1px rgba(0,0,0,0.06); color: var(--text-primary); }
+.t-dark { color-scheme: dark; --surface: #1E1E20; --surface-raised: #2A2A2D; --surface-sunken: #161618;
+  --surface-hover: rgba(255,255,255,0.06); --surface-active: rgba(255,255,255,0.10); --border: rgba(255,255,255,0.10);
+  --border-strong: rgba(255,255,255,0.24); --text-primary: #F5F5F7; --text-secondary: rgba(235,235,245,0.60);
+  --text-tertiary: rgba(235,235,245,0.30); --accent: #0A84FF; --accent-soft: rgba(10,132,255,0.20); --danger: #FF453A;
+  --danger-soft: rgba(255,69,58,0.20); --warning: #FF9F0A; --warning-soft: rgba(255,159,10,0.22); --success: #30D158;
+  --cat-device: #30D158; --cat-io: #64D2FF; --code-bg: rgba(255,255,255,0.05);
+  --shadow-node: 0 1px 2px rgba(0,0,0,0.40), 0 2px 8px rgba(0,0,0,0.30);
+  --shadow-popover: 0 8px 24px rgba(0,0,0,0.50), 0 0 0 1px rgba(255,255,255,0.08); color: var(--text-primary); }
+.t-pad { padding: var(--sp-4); border-radius: var(--r-node); background: var(--surface-sunken); display: flex;
+  gap: var(--sp-4); align-items: flex-start; flex-wrap: wrap; }
+
+/* ---------------------------------------------------------------- the inspector frame */
+.insp { width: var(--insp-demo-w); flex: none; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-node); box-shadow: var(--shadow-node); overflow: hidden; display: flex; flex-direction: column;
+  position: relative; }
+.insp.is-sm { width: var(--insp-demo-w-sm); }
+.insp-body { padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.insp-foot { border-top: 1px solid var(--border); padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column;
+  gap: var(--sp-2); }
+.hair { height: 1px; background: var(--border); margin: var(--sp-1) 0; }
+
+/* header, shared by A and B */
+.ih { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; }
+.ih-icon { flex: none; width: 26px; height: 26px; border-radius: var(--r-control); display: grid; place-items: center;
+  color: var(--cat); background: color-mix(in srgb, var(--cat) 16%, transparent); }
+.ih-icon[data-cat="device"] { --cat: var(--cat-device); }
+.ih-icon[data-cat="io"] { --cat: var(--cat-io); }
+.ih-icon svg { width: 15px; height: 15px; }
+.ih-main { flex: 1; min-width: 0; }
+.ih-type { font-size: var(--fs-sm); color: var(--text-secondary); line-height: var(--lh-tight); display: flex; gap: 6px;
+  align-items: baseline; white-space: nowrap; overflow: hidden; }
+.ih-type .mono { font-size: 11px; color: var(--text-secondary); }
+.ih-type .dot { color: var(--text-tertiary); }
+.ih-type .auto { color: var(--text-tertiary); }
+.ih-name { font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-tight); white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.ih-right { display: flex; align-items: center; gap: var(--sp-2); flex: none; }
+.desc { font-size: var(--fs-sm); color: var(--text-secondary); }
+.prob { display: inline-flex; align-items: center; gap: 4px; height: 18px; padding: 0 7px 0 5px; border-radius: var(--r-full);
+  background: var(--danger-soft); color: var(--danger); font-size: var(--fs-sm); font-weight: var(--fw-medium); white-space: nowrap; }
+.prob svg { width: 11px; height: 11px; }
+.prob:hover { filter: brightness(1.05); }
+.switch { position: relative; width: 34px; height: 20px; border-radius: var(--r-full); background: var(--border-strong); flex: none;
+  display: inline-block; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--text-on-accent); box-shadow: var(--shadow-node); }
+.switch.is-on { background: var(--accent); }
+.switch.is-on::after { transform: translateX(14px); }
+.switch.is-sm { width: 26px; height: 16px; }
+.switch.is-sm::after { width: 12px; height: 12px; }
+.switch.is-sm.is-on::after { transform: translateX(10px); }
+
+/* controls, shared */
+.fld { display: flex; align-items: center; gap: 6px; height: var(--field-h); padding: 0 var(--sp-2); width: 100%; min-width: 0;
+  background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-control); font-size: var(--fs-md);
+  color: var(--text-primary); }
+.fld.is-mono { font-family: var(--font-mono); font-size: 12px; }
+.fld .ph { color: var(--text-tertiary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.fld .v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.fld.is-bad { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
+.fld.is-focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.fld .unit { flex: none; font-size: var(--fs-sm); color: var(--text-secondary); }
+.fld.is-num { width: 64px; flex: none; justify-content: flex-end; }
+.fld.is-num .v { text-align: right; }
+.fld.is-auto { width: auto; }
+.pb { display: flex; align-items: center; gap: 6px; height: var(--field-h); padding: 0 6px 0 var(--sp-2); width: 100%; min-width: 0;
+  background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-control); font-size: var(--fs-md);
+  color: var(--text-primary); }
+.pb:hover { background: var(--surface-hover); }
+.pb .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb .s { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; flex: none; }
+.pb .g { flex: none; color: var(--text-secondary); display: grid; place-items: center; }
+.pb .g svg { width: 13px; height: 13px; }
+.pb .cv { flex: none; width: 11px; height: 11px; color: var(--text-secondary); }
+.pb.is-auto { width: auto; }
+.pb.is-ph .t { color: var(--text-tertiary); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden;
+  background: var(--surface-raised); flex: none; height: var(--field-h); }
+.seg span { padding: 0 10px; display: flex; align-items: center; font-size: var(--fs-md); border-right: 1px solid var(--border);
+  white-space: nowrap; }
+.seg span:last-child { border-right: 0; }
+.seg .is-active { background: var(--accent-soft); color: var(--accent); font-weight: var(--fw-medium); }
+.seg.is-mini { height: 20px; }
+.seg.is-mini span { padding: 0 7px; font-size: var(--fs-sm); }
+.pill { border-radius: var(--r-pill); padding: 1px 3px; color: var(--accent); background: var(--accent-soft); white-space: nowrap; }
+.pill.is-warn { color: var(--warning); background: var(--warning-soft); }
+.tplbtn { flex: none; height: var(--field-h); padding: 0 6px; border-radius: var(--r-control); border: 1px solid var(--border);
+  background: var(--surface-raised); font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary);
+  display: flex; align-items: center; white-space: nowrap; }
+.tplbtn.is-on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.text-btn { color: var(--accent); font-size: var(--fs-sm); padding: 2px 6px; border-radius: var(--r-control); white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 4px; }
+.text-btn:hover { background: var(--surface-hover); }
+.text-btn svg { width: 10px; height: 10px; }
+.icon-btn { width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-control); color: var(--text-secondary); flex: none; }
+.icon-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.icon-btn svg { width: 13px; height: 13px; }
+.btn { height: 28px; padding: 0 var(--sp-3); border-radius: var(--r-control); border: 1px solid var(--border);
+  background: var(--surface-raised); font-size: var(--fs-md); color: var(--text-primary); display: inline-flex; align-items: center;
+  justify-content: center; gap: 6px; white-space: nowrap; flex: none; }
+.btn.btn-block { width: 100%; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.sl { position: relative; flex: 1; min-width: 40px; height: var(--field-h); margin: 0 8px; }
+.sl-track { position: absolute; left: -8px; right: -8px; top: 10px; height: 4px; border-radius: 2px; background: var(--surface-active); }
+.sl-fill { position: absolute; left: -8px; top: 10px; height: 4px; border-radius: 2px; background: var(--accent); }
+.sl-knob { position: absolute; top: 4px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; background: var(--text-on-accent);
+  border: 1px solid var(--border-strong); box-shadow: var(--shadow-node); }
+.sl-now { position: absolute; top: 3px; width: 2px; height: 18px; margin-left: -1px; border-radius: 1px; background: var(--text-secondary); }
+.sl-now::after { content: ""; position: absolute; left: -2px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: var(--text-secondary); }
+.err { display: flex; gap: 5px; align-items: flex-start; font-size: var(--fs-sm); color: var(--danger); line-height: 1.35; }
+.err svg, .warnline svg { width: 12px; height: 12px; flex: none; margin-top: 1px; }
+.help { font-size: var(--fs-sm); color: var(--text-tertiary); line-height: 1.35; }
+.help.is-2 { color: var(--text-secondary); }
+.help b { color: var(--text-primary); font-weight: var(--fw-medium); }
+.help .mono { font-size: 11px; }
+.help .warn { color: var(--warning); }
+.sec-h { display: flex; align-items: center; gap: 6px; min-height: var(--row-h); font-size: var(--fs-sm); font-weight: var(--fw-semibold);
+  letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); }
+.sec-h svg { width: 9px; height: 9px; }
+.sec-h .n { font-weight: var(--fw-regular); letter-spacing: 0; text-transform: none; color: var(--text-tertiary); }
+.sec-h .spacer { flex: 1; }
+kbd { font-size: var(--fs-xs); line-height: 16px; min-width: 16px; padding: 0 4px; }
+
+/* ---------------------------------------------------------------- A · Postman-like */
+.reqbar { display: flex; align-items: stretch; height: var(--row-h); min-width: 0; }
+.reqbar .pb { width: var(--method-w); flex: none; height: 100%; border-radius: var(--r-control) 0 0 var(--r-control);
+  font-family: var(--font-mono); font-size: 12px; font-weight: var(--fw-semibold); }
+.reqbar .fld { height: 100%; border-radius: 0 var(--r-control) var(--r-control) 0; margin-left: -1px; }
+.reqbar .fld.is-bad { position: relative; z-index: 1; }
+.reqbar .pb.is-dev { width: auto; flex: 1 1 0; font-family: var(--font-ui); font-size: var(--fs-md); font-weight: var(--fw-regular);
+  border-radius: 0; margin-left: -1px; }
+.reqbar .pb.is-mode { width: 66px; }
+.reqbar .pb.is-cap { width: auto; flex: 0 1 118px; border-radius: 0 var(--r-control) var(--r-control) 0; margin-left: -1px;
+  font-family: var(--font-ui); font-size: var(--fs-md); font-weight: var(--fw-regular); }
+.tabs { display: flex; align-items: flex-end; gap: 0; height: var(--tab-h); border-bottom: 1px solid var(--border); margin: 0 calc(var(--sp-4) * -1);
+  padding: 0 var(--sp-4); }
+.tab { height: var(--tab-h); padding: 0 var(--sp-2); display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-md);
+  color: var(--text-secondary); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.tab:hover { color: var(--text-primary); }
+.tab.is-active { color: var(--text-primary); border-bottom-color: var(--accent); font-weight: var(--fw-medium); }
+.tab .n { font-size: var(--fs-sm); color: var(--text-tertiary); font-weight: var(--fw-regular); }
+.tab.is-active .n { color: var(--text-secondary); }
+.tab .bad { width: 6px; height: 6px; border-radius: 50%; background: var(--danger); }
+.tab .warn { width: 6px; height: 6px; border-radius: 50%; background: var(--warning); }
+.pane { display: flex; flex-direction: column; gap: var(--sp-2); min-height: 160px; }
+.grid-h { display: flex; align-items: center; gap: var(--sp-2); min-height: 22px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.grid-h .spacer { flex: 1; }
+.kv { border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; background: var(--surface-raised); }
+.kv-r { display: grid; grid-template-columns: var(--kv-check-w) var(--kv-key-w) minmax(0, 1fr) 22px; align-items: center;
+  min-height: var(--kv-row-h); border-top: 1px solid var(--border); }
+.kv-r:first-child { border-top: 0; }
+.kv-r.is-head { background: var(--surface); min-height: 22px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.kv-r.is-head > div { padding: 0 var(--sp-2); }
+.kv-r > div { min-width: 0; padding: 0 var(--sp-2); border-left: 1px solid var(--border); height: 100%; display: flex; align-items: center;
+  font-family: var(--font-mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kv-r > div:first-child { border-left: 0; justify-content: center; padding: 0; }
+.kv-r > div:last-child { padding: 0; justify-content: center; }
+.kv-r > div > span { overflow: hidden; text-overflow: ellipsis; }
+.kv-r.is-focus > .is-cell-focus { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.kv-r.is-ghost > div { color: var(--text-tertiary); font-family: var(--font-ui); font-size: var(--fs-sm); }
+.kv-r.is-ghost:hover > div { color: var(--text-secondary); }
+.kv-r.is-off > div:not(:first-child) { color: var(--text-tertiary); }
+.kv-r .x { width: 20px; height: 20px; display: grid; place-items: center; border-radius: var(--r-pill); color: var(--text-tertiary); }
+.kv-r:hover .x { color: var(--text-secondary); }
+.kv-r .x svg { width: 9px; height: 9px; }
+.cb { width: 13px; height: 13px; border-radius: 3px; border: 1px solid var(--border-strong); background: var(--surface-raised); display: grid;
+  place-items: center; }
+.cb.is-on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.cb svg { width: 9px; height: 9px; stroke-width: 3; }
+.raw { font-family: var(--font-mono); font-size: 12px; line-height: 17px; padding: 6px var(--sp-2); background: var(--surface-raised);
+  border: 1px solid var(--border); border-radius: var(--r-control); white-space: pre; overflow: hidden; color: var(--text-primary); }
+.raw .k { color: var(--json-key); } .raw .s { color: var(--json-string); }
+.srow { display: grid; grid-template-columns: var(--label-w) minmax(0, 1fr); column-gap: var(--sp-3); align-items: center; min-height: var(--row-h); }
+.srow > .lbl { font-size: var(--fs-md); color: var(--text-primary); }
+.srow > .ctl { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.srow > .sub { grid-column: 2; margin-top: -3px; }
+.pop { width: 320px; background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-panel);
+  box-shadow: var(--shadow-popover); overflow: hidden; }
+.pop-r { display: flex; align-items: flex-start; gap: 6px; padding: 7px var(--sp-3); font-size: var(--fs-sm); border-top: 1px solid var(--border);
+  line-height: 1.35; }
+.pop-r:first-child { border-top: 0; }
+.pop-r:hover { background: var(--surface-hover); }
+.pop-r svg { width: 12px; height: 12px; flex: none; margin-top: 1px; }
+.pop-r .t { flex: 1; min-width: 0; }
+.pop-r .t b { font-weight: var(--fw-medium); }
+.pop-r .t small { display: block; color: var(--text-secondary); font-size: var(--fs-sm); }
+.pop-r .go { color: var(--accent); white-space: nowrap; flex: none; }
+.pop-r.is-bad svg { color: var(--danger); }
+.pop-r.is-warn svg { color: var(--warning); }
+.disc { display: flex; align-items: center; gap: 6px; min-height: var(--row-h); font-size: var(--fs-md); color: var(--text-primary); }
+.disc svg { width: 9px; height: 9px; color: var(--text-secondary); }
+.disc .s { font-size: var(--fs-sm); color: var(--text-secondary); }
+.disc .spacer { flex: 1; }
+
+/* ---------------------------------------------------------------- B · cleaned-up form */
+.topline { display: flex; align-items: center; gap: 6px; min-height: 22px; padding: 0 var(--sp-2); margin: 0 calc(var(--sp-2) * -1);
+  border-radius: var(--r-control); background: var(--warning-soft); color: var(--warning); font-size: var(--fs-sm); }
+.topline svg { width: 12px; height: 12px; flex: none; }
+.topline .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topline .go { color: var(--text-secondary); white-space: nowrap; flex: none; }
+.topline .go:hover { color: var(--text-primary); }
+.form { display: flex; flex-direction: column; gap: var(--sp-2); }
+.frow { display: grid; grid-template-columns: var(--label-w) minmax(0, 1fr); column-gap: var(--sp-3); row-gap: 3px; align-items: center; min-width: 0; }
+.frow > .lbl { font-size: var(--fs-md); color: var(--text-primary); text-align: right; line-height: var(--lh-tight); min-height: var(--field-h);
+  display: flex; align-items: center; justify-content: flex-end; }
+.frow > .lbl.is-top { align-self: start; }
+.frow > .ctl { min-width: 0; min-height: var(--field-h); display: flex; align-items: center; gap: var(--sp-2); }
+.frow > .sub { grid-column: 2; min-width: 0; }
+.frow.is-col > .lbl { justify-content: flex-end; }
+.kvb { display: flex; flex-direction: column; gap: 2px; min-width: 0; width: 100%; }
+.kvb-r { display: grid; grid-template-columns: minmax(80px, 2fr) minmax(0, 3fr) 20px; column-gap: var(--sp-2); align-items: center;
+  min-height: 22px; font-family: var(--font-mono); font-size: 12px; min-width: 0; }
+.kvb-r > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.kvb-r .k { color: var(--text-secondary); }
+.kvb-r .x { width: 20px; height: 20px; display: grid; place-items: center; color: var(--text-tertiary); border-radius: var(--r-pill); }
+.kvb-r:hover .x { color: var(--text-secondary); }
+.kvb-r .x svg { width: 9px; height: 9px; }
+.kvb-add { margin-left: -6px; }
+.none { display: flex; align-items: center; gap: 6px; min-height: var(--field-h); font-size: var(--fs-md); min-width: 0; }
+.none .dim { color: var(--text-tertiary); }
+.none .spacer { flex: 1; }
+.frow .ellip { margin-left: auto; }
+.frow .ctl.is-sw { gap: var(--sp-2); }
+.frow .ctl.is-sw .help { margin: 0; }
+.flabel { font-size: var(--fs-sm); color: var(--text-secondary); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Inspector redesign: two alternatives</h1>
+      <p>Mockup 09. Today's inspector shows the same error twice, floats its "Raw JSON · Copy JSON" links over empty
+        tables, and gives an empty section a full-size button. Below are two ways to clean it up, each drawn for the
+        same HTTP Request node at the inspector's widest size (560 pt), then smaller for a Device Action so the idea
+        is seen to carry over. A is "Postman-like"; B keeps today's form and fixes what is off. Frames are pictures
+        of one state; in A the tabs can be clicked. The comparison and the recommendation are at the end.</p>
+    </div>
+    <div class="spacer"></div>
+    <nav class="page-nav" aria-label="On this page">
+      <a href="#today">Today</a><a href="#a">A · Postman-like</a><a href="#b">B · Cleaned-up form</a>
+      <a href="#both">Both appearances</a><a href="#compare">Compare</a>
+      <button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button>
+    </nav>
+  </header>
+
+  <!-- ============================================================ Today -->
+  <section class="block" id="today">
+    <div class="opt-head">
+      <div class="eyebrow">Today <span class="badge is-plain">from the screenshot</span></div>
+      <h2>What is off</h2>
+    </div>
+    <div class="today">
+      <ul>
+        <li><b>The same problem twice.</b> "Request URL is required." sits in the red banner and again under the field.</li>
+        <li><b>Four rows of chrome before the first field.</b> Header, slug row, description, banner, then the CONFIGURATION cap.</li>
+        <li><b>Actions float.</b> "Raw JSON" and "Copy JSON" hang in the air to the right of an empty table.</li>
+        <li><b>An empty section is the tallest thing.</b> "+ Add key" is a full button for a table with nothing in it, twice.</li>
+        <li><b>Two rhythms.</b> Labels sit left of some fields and above others, with different gaps between them.</li>
+        <li><b>The HTTP node does not read like a request.</b> Method and URL are two rows apart; a Postman or node-graph automation user looks for one line.</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ============================================================ A -->
+  <section class="block" id="a">
+    <div class="opt-head">
+      <div class="eyebrow">Alternative A <span class="badge">Postman-like</span></div>
+      <h2>A request bar and tabs</h2>
+      <p>Method and URL on one line, then Params · Headers · Body · Auth · Settings, each a dense key/value grid. The
+        problems live in one small red pill in the header; each one shows only once, under its field. The slug moves
+        into the header's secondary line. No banner. The common fields (on error, retry, timeout) move into Settings.</p>
+    </div>
+    <div class="stage">
+      <!-- A · HTTP Request -->
+      <figure class="fig" style="margin:0">
+        <div class="fig-cap"><b>A · HTTP Request</b> empty URL, two problems, Params tab open <span class="badge is-plain">click the tabs</span></div>
+        <div class="insp" id="a-http">
+          <div class="insp-body">
+            <div class="ih">
+              <div class="ih-icon" data-cat="io"><i data-i="http"></i></div>
+              <div class="ih-main">
+                <div class="ih-type"><span>HTTP Request</span><span class="dot">·</span><span class="mono">fetch_forecast</span><span class="auto">auto</span></div>
+                <div class="ih-name">Fetch forecast</div>
+              </div>
+              <div class="ih-right">
+                <button class="prob" title="2 problems. Click to list them."><i data-i="err"></i>2 problems</button>
+                <span class="switch is-on" role="switch" aria-checked="true" aria-label="Enabled"></span>
+              </div>
+            </div>
+            <div class="reqbar">
+              <button class="pb"><span class="t">GET</span><i class="cv" data-i="updown"></i></button>
+              <div class="fld is-mono is-bad is-focus-none"><span class="ph">https://api.example.com/v1/…</span></div>
+            </div>
+            <div class="err"><i data-i="err"></i>Request URL is required.</div>
+            <div class="tabs" role="tablist">
+              <button class="tab is-active" role="tab" data-pane="params">Params <span class="n">(2)</span></button>
+              <button class="tab" role="tab" data-pane="headers">Headers <span class="n">(2)</span></button>
+              <button class="tab" role="tab" data-pane="body">Body</button>
+              <button class="tab" role="tab" data-pane="auth">Auth</button>
+              <button class="tab" role="tab" data-pane="settings">Settings</button>
+            </div>
+
+            <div class="pane" data-pane="params">
+              <div class="grid-h"><span>Added to the URL as <span class="mono">?name=value</span>.</span><span class="spacer"></span>
+                <span class="seg is-mini" title="Edit as a table or as raw JSON"><span class="is-active">Table</span><span>Raw</span></span>
+                <button class="icon-btn" aria-label="More" title="Copy JSON, Paste JSON, Clear"><i data-i="more"></i></button></div>
+              <div class="kv">
+                <div class="kv-r is-head"><div></div><div>Key</div><div>Value</div><div></div></div>
+                <div class="kv-r"><div><span class="cb is-on"><i data-i="check"></i></span></div><div><span>units</span></div><div><span>metric</span></div><div><span class="x"><i data-i="x"></i></span></div></div>
+                <div class="kv-r is-focus"><div><span class="cb is-on"><i data-i="check"></i></span></div><div><span>q</span></div><div class="is-cell-focus"><span><span class="pill">{{ trigger.payload.city }}</span></span></div><div><span class="x"><i data-i="x"></i></span></div></div>
+                <div class="kv-r is-off"><div><span class="cb"></span></div><div><span>lang</span></div><div><span>en</span></div><div><span class="x"><i data-i="x"></i></span></div></div>
+                <div class="kv-r is-ghost"><div></div><div><span>Add a parameter…</span></div><div></div><div></div></div>
+              </div>
+              <div class="help">An unticked row is kept but not sent. <kbd>⇥</kbd> moves key → value → next row; <kbd>↩</kbd> on the last row adds one.</div>
+            </div>
+
+            <div class="pane" data-pane="headers" hidden>
+              <div class="grid-h"><span>Reference a saved credential as <span class="mono">{{ credentials.name }}</span>.</span><span class="spacer"></span>
+                <span class="seg is-mini"><span class="is-active">Table</span><span>Raw</span></span>
+                <button class="icon-btn" aria-label="More"><i data-i="more"></i></button></div>
+              <div class="kv">
+                <div class="kv-r is-head"><div></div><div>Key</div><div>Value</div><div></div></div>
+                <div class="kv-r"><div><span class="cb is-on"><i data-i="check"></i></span></div><div><span>Accept</span></div><div><span>application/json</span></div><div><span class="x"><i data-i="x"></i></span></div></div>
+                <div class="kv-r"><div><span class="cb is-on"><i data-i="check"></i></span></div><div><span>Authorization</span></div><div><span>Bearer <span class="pill">{{ credentials.forecast_api }}</span></span></div><div><span class="x"><i data-i="x"></i></span></div></div>
+                <div class="kv-r is-ghost"><div></div><div><span>Add a header…</span></div><div></div><div></div></div>
+              </div>
+            </div>
+
+            <div class="pane" data-pane="body" hidden>
+              <div class="srow"><div class="lbl">Body type</div><div class="ctl"><span class="seg"><span class="is-active">JSON</span><span>Form</span><span>Raw text</span></span></div></div>
+              <div class="grid-h"><span>Any string may contain <span class="mono">{{ }}</span>.</span><span class="spacer"></span>
+                <span class="seg is-mini"><span>Table</span><span class="is-active">Raw</span></span>
+                <button class="icon-btn" aria-label="More"><i data-i="more"></i></button></div>
+              <div class="raw">{
+  <span class="k">"location"</span>: <span class="s">"{{ trigger.payload.city }}"</span>,
+  <span class="k">"hours"</span>: 6
+}</div>
+              <div class="help">A GET request sends no body. Change the method to POST to send this one.</div>
+            </div>
+
+            <div class="pane" data-pane="auth" hidden>
+              <div class="srow"><div class="lbl">Credential</div><div class="ctl"><button class="pb"><span class="t">forecast_api</span><span class="s">Bearer</span><i class="cv" data-i="updown"></i></button></div>
+                <div class="sub help">Sent as an <span class="mono">Authorization</span> header. The value never leaves the Keychain until the request is made; it is never shown here.</div></div>
+              <div class="srow"><div class="lbl">Send as</div><div class="ctl"><span class="seg"><span class="is-active">Bearer</span><span>Basic</span><span>Header</span><span>Query</span></span></div></div>
+              <div class="help">Today a credential is typed into Headers by hand; this tab writes that header for you and shows it greyed in Headers.</div>
+            </div>
+
+            <div class="pane" data-pane="settings" hidden>
+              <div class="srow"><div class="lbl">On error</div><div class="ctl"><button class="pb is-auto"><span class="t">Retry</span><i class="cv" data-i="updown"></i></button>
+                <span class="flabel">up to</span><span class="fld is-num"><span class="v">3</span><span class="unit">×</span></span><span class="flabel">backoff</span><button class="pb is-auto"><span class="t">Exponential</span><i class="cv" data-i="updown"></i></button></div></div>
+              <div class="srow"><div class="lbl">Timeout</div><div class="ctl"><span class="fld is-num"><span class="v">30</span><span class="unit">s</span></span></div></div>
+              <div class="hair"></div>
+              <div class="srow"><div class="lbl">Follow redirects</div><div class="ctl"><span class="switch is-sm is-on"></span></div></div>
+              <div class="srow"><div class="lbl">Fail on status</div><div class="ctl"><span class="fld is-mono"><span class="v">4xx,5xx</span></span></div>
+                <div class="sub help">Status classes or codes that count as a failure. Empty never fails.</div></div>
+              <div class="srow"><div class="lbl">Insecure TLS</div><div class="ctl"><span class="switch is-sm"></span><span class="help">Accepts self-signed certificates. Only for devices on your own network.</span></div></div>
+            </div>
+
+            <div class="hair"></div>
+            <div class="disc"><i data-i="chev"></i><span>Sample event</span><span class="s">from run 12 min ago</span><span class="spacer"></span><button class="text-btn">Copy JSON</button></div>
+          </div>
+          <div class="insp-foot">
+            <button class="btn btn-primary btn-block">Test this action</button>
+          </div>
+        </div>
+        <p class="fig-note">The red pill is the only place the count lives. Clicking it opens the list below; the tab holding a
+          problem gets a red dot so it can be found without the list.</p>
+      </figure>
+
+      <div class="fig" style="gap: var(--sp-6)">
+        <figure class="fig" style="margin:0">
+          <div class="fig-cap"><b>A · the problems pill, opened</b></div>
+          <div class="pop">
+            <div class="pop-r is-bad"><i data-i="err"></i><div class="t"><b>Request URL is required.</b><small>Request URL</small></div><span class="go">Jump ›</span></div>
+            <div class="pop-r is-warn"><i data-i="warn"></i><div class="t"><b>Not reachable from any trigger.</b><small>Connect an output to this action, or it never runs.</small></div><span class="go">Show on canvas ›</span></div>
+          </div>
+          <p class="fig-note" style="max-width:320px">A problem with a field jumps to the field. A problem without one (the unreachable node) says what to do and points at the canvas instead of repeating itself under a field it does not have.</p>
+        </figure>
+
+        <!-- A · Device Action -->
+        <figure class="fig" style="margin:0">
+          <div class="fig-cap"><b>A · Device Action</b> the same shape: a bar, then tabs</div>
+          <div class="insp is-sm">
+            <div class="insp-body">
+              <div class="ih">
+                <div class="ih-icon" data-cat="device"><i data-i="bulb"></i></div>
+                <div class="ih-main">
+                  <div class="ih-type"><span>Device Action</span><span class="dot">·</span><span class="mono">hall_lights_on</span><span class="auto">auto</span></div>
+                  <div class="ih-name">Hall lights on</div>
+                </div>
+                <div class="ih-right"><span class="switch is-on" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+              </div>
+              <div class="reqbar">
+                <button class="pb is-mode"><span class="t">Set</span><i class="cv" data-i="updown"></i></button>
+                <button class="pb is-dev"><span class="g"><i data-i="bulb"></i></span><span class="t">Hall Lights</span><span class="s">Hallway</span><i class="cv" data-i="updown"></i></button>
+                <button class="pb is-cap"><span class="t">Brightness</span><i class="cv" data-i="updown"></i></button>
+              </div>
+              <div class="help is-2">Now <b>0 %</b> · changed 2 h ago</div>
+              <div class="tabs" role="tablist">
+                <button class="tab is-active" role="tab">Value</button>
+                <button class="tab" role="tab">Transition</button>
+                <button class="tab" role="tab">Verify</button>
+                <button class="tab" role="tab">Settings</button>
+              </div>
+              <div class="pane" style="min-height:0">
+                <div class="srow"><div class="lbl">Set to</div><div class="ctl">
+                  <div class="sl"><div class="sl-track"></div><div class="sl-fill" style="width:80%"></div><div class="sl-now" style="left:0"></div><div class="sl-knob" style="left:80%"></div></div>
+                  <span class="fld is-num"><span class="v">80</span><span class="unit">%</span></span>
+                  <button class="tplbtn">{{ }}</button></div></div>
+                <div class="help">Edits the Flow, not the device. The mark on the track is where the device is now.</div>
+              </div>
+              <div class="hair"></div>
+              <div class="disc"><i data-i="chev"></i><span>Sample event</span><span class="s">declared shape</span><span class="spacer"></span><button class="text-btn">Copy JSON</button></div>
+            </div>
+            <div class="insp-foot"><button class="btn btn-primary btn-block">Test this action</button></div>
+          </div>
+          <p class="fig-note" style="max-width:var(--insp-demo-w-sm)">The bar is Mode · Device · Capability. The tabs hold one thing each, which is thin for a node with four fields: three of the four tabs would show a single row.</p>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ B -->
+  <section class="block" id="b">
+    <div class="opt-head">
+      <div class="eyebrow">Alternative B <span class="badge">Cleaned-up form</span></div>
+      <h2>Today's form, tidied</h2>
+      <p>One column, one rhythm. Labels right-aligned in one column like System Settings, every control 24 pt in a 28 pt
+        row, 8 pt between rows, hairlines instead of capital headings. A problem shows once: under its field if it has
+        one, else as one thin line at the top. An empty key/value section is one line; a filled one is compact rows
+        with a text "+ Add key". Raw JSON and Copy JSON live in the section's ⋯. The slug is the header's second line.</p>
+    </div>
+    <div class="stage">
+      <!-- B · HTTP Request -->
+      <figure class="fig" style="margin:0">
+        <div class="fig-cap"><b>B · HTTP Request</b> empty URL, two problems, headers filled, query empty</div>
+        <div class="insp" id="b-http">
+          <div class="insp-body">
+            <div class="ih">
+              <div class="ih-icon" data-cat="io"><i data-i="http"></i></div>
+              <div class="ih-main">
+                <div class="ih-name">Fetch forecast</div>
+                <div class="ih-type"><span>HTTP Request</span><span class="dot">·</span><span class="mono">fetch_forecast</span><span class="auto">auto</span></div>
+              </div>
+              <div class="ih-right"><span class="switch is-on" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+            </div>
+            <div class="topline"><i data-i="warn"></i><span class="t">Not reachable from any trigger.</span><button class="go">Show on canvas ›</button></div>
+            <div class="hair"></div>
+
+            <div class="form">
+              <div class="frow"><div class="lbl">Request URL</div><div class="ctl"><span class="fld is-mono is-bad"><span class="ph">https://api.example.com/v1/…</span></span></div>
+                <div class="sub err"><i data-i="err"></i>Request URL is required.</div></div>
+              <div class="frow"><div class="lbl">Method</div><div class="ctl"><button class="pb is-auto" style="width:120px"><span class="t">GET</span><i class="cv" data-i="updown"></i></button></div></div>
+              <div class="frow"><div class="lbl">Query parameters</div><div class="ctl"><div class="none"><span class="dim">none</span><span class="dim">·</span><button class="text-btn" style="margin-left:-4px">Add</button><span class="spacer"></span>
+                <button class="icon-btn" aria-label="More" title="Raw JSON, Copy JSON, Paste JSON"><i data-i="more"></i></button></div></div></div>
+              <div class="frow"><div class="lbl is-top" style="min-height:22px">Headers</div><div class="ctl" style="align-items:flex-start">
+                <div class="kvb">
+                  <div class="kvb-r"><span class="k">Accept</span><span>application/json</span><span class="x"><i data-i="x"></i></span></div>
+                  <div class="kvb-r"><span class="k">Authorization</span><span>Bearer <span class="pill">{{ credentials.forecast_api }}</span></span><span class="x"><i data-i="x"></i></span></div>
+                  <div style="display:flex;align-items:center"><button class="text-btn kvb-add"><i data-i="plus"></i>Add key</button><span class="spacer" style="flex:1"></span><button class="icon-btn" aria-label="More"><i data-i="more"></i></button></div>
+                </div></div>
+                <div class="sub help">Reference a saved credential as <span class="mono">{{ credentials.name }}</span>.</div></div>
+              <div class="frow"><div class="lbl">Body type</div><div class="ctl"><button class="pb is-auto" style="width:160px"><span class="t">JSON</span><i class="cv" data-i="updown"></i></button></div></div>
+              <div class="frow"><div class="lbl">Body</div><div class="ctl"><div class="none"><span class="dim">none</span><span class="dim">·</span><button class="text-btn" style="margin-left:-4px">Add</button><span class="spacer"></span>
+                <button class="icon-btn" aria-label="More"><i data-i="more"></i></button></div></div></div>
+
+              <div class="hair"></div>
+              <div class="frow"><div class="lbl">Follow redirects</div><div class="ctl is-sw"><span class="switch is-sm is-on"></span></div></div>
+              <div class="frow"><div class="lbl">Fail on status</div><div class="ctl"><span class="fld is-mono" style="width:160px"><span class="ph">4xx,5xx</span></span></div>
+                <div class="sub help">Status classes or codes that count as a failure. Empty never fails.</div></div>
+              <div class="frow"><div class="lbl">Insecure TLS</div><div class="ctl is-sw"><span class="switch is-sm"></span><span class="help">Accepts self-signed certificates. Only for devices on your own network.</span></div></div>
+
+              <div class="hair"></div>
+              <div class="disc"><i data-i="chev"></i><span>Sample event</span><span class="s">from run 12 min ago</span><span class="spacer"></span><button class="text-btn">Copy JSON</button></div>
+            </div>
+          </div>
+          <div class="insp-foot">
+            <button class="btn btn-primary btn-block">Test this action</button>
+            <div class="frow"><div class="lbl">On error</div><div class="ctl"><button class="pb is-auto"><span class="t">Retry</span><i class="cv" data-i="updown"></i></button>
+              <span class="flabel">up to</span><span class="fld is-num"><span class="v">3</span><span class="unit">×</span></span><button class="pb is-auto"><span class="t">Exponential</span><i class="cv" data-i="updown"></i></button></div></div>
+            <div class="frow"><div class="lbl">Timeout</div><div class="ctl"><span class="fld is-num"><span class="v">30</span><span class="unit">s</span></span></div></div>
+          </div>
+        </div>
+        <p class="fig-note">The thin top line only ever holds problems that have no field. "Request URL is required." appears once,
+          under the field, and the field is outlined. Nothing is repeated. The description line ("Calls an HTTP
+          endpoint…") is dropped: the type name says it.</p>
+      </figure>
+
+      <div class="fig" style="gap: var(--sp-6)">
+        <!-- B · Device Action -->
+        <figure class="fig" style="margin:0">
+          <div class="fig-cap"><b>B · Device Action</b> the same rows, the same rhythm</div>
+          <div class="insp is-sm">
+            <div class="insp-body">
+              <div class="ih">
+                <div class="ih-icon" data-cat="device"><i data-i="bulb"></i></div>
+                <div class="ih-main">
+                  <div class="ih-name">Hall lights on</div>
+                  <div class="ih-type"><span>Device Action</span><span class="dot">·</span><span class="mono">hall_lights_on</span><span class="auto">auto</span></div>
+                </div>
+                <div class="ih-right"><span class="switch is-on" role="switch" aria-checked="true" aria-label="Enabled"></span></div>
+              </div>
+              <div class="hair"></div>
+              <div class="form">
+                <div class="frow"><div class="lbl">Mode</div><div class="ctl"><span class="seg"><span class="is-active">Set state</span><span>Get state</span></span></div></div>
+                <div class="frow"><div class="lbl">Device</div><div class="ctl"><button class="pb"><span class="g"><i data-i="bulb"></i></span><span class="t">Hall Lights</span><span class="s">Hallway</span><i class="cv" data-i="updown"></i></button></div></div>
+                <div class="frow"><div class="lbl">Capability</div><div class="ctl"><button class="pb"><span class="t">Brightness</span><i class="cv" data-i="updown"></i></button></div>
+                  <div class="sub help is-2">Now <b>0 %</b> · changed 2 h ago</div></div>
+                <div class="frow"><div class="lbl">Set to</div><div class="ctl">
+                  <div class="sl"><div class="sl-track"></div><div class="sl-fill" style="width:80%"></div><div class="sl-now" style="left:0"></div><div class="sl-knob" style="left:80%"></div></div>
+                  <span class="fld is-num"><span class="v">80</span><span class="unit">%</span></span>
+                  <button class="tplbtn">{{ }}</button></div></div>
+                <div class="frow"><div class="lbl">Transition</div><div class="ctl"><span class="fld is-num"><span class="v">0.5</span><span class="unit">s</span></span></div></div>
+                <div class="frow"><div class="lbl">Verify</div><div class="ctl is-sw"><span class="switch is-sm is-on"></span><span class="help">Reads the value back and fails if it did not take.</span></div></div>
+                <div class="hair"></div>
+                <div class="disc"><i data-i="chev"></i><span>Sample event</span><span class="s">declared shape</span><span class="spacer"></span><button class="text-btn">Copy JSON</button></div>
+              </div>
+            </div>
+            <div class="insp-foot">
+              <button class="btn btn-primary btn-block">Test this action</button>
+              <div class="frow"><div class="lbl">On error</div><div class="ctl"><button class="pb is-auto"><span class="t">Stop</span><i class="cv" data-i="updown"></i></button></div></div>
+              <div class="frow"><div class="lbl">Timeout</div><div class="ctl"><span class="fld is-num"><span class="v">10</span><span class="unit">s</span></span></div></div>
+            </div>
+          </div>
+          <p class="fig-note" style="max-width:var(--insp-demo-w-sm)">Nothing new to learn here: mockup 06's device rows, on the same grid as every other node. Right-aligned labels keep the controls on one left edge whatever the label's length.</p>
+        </figure>
+
+        <figure class="fig" style="margin:0">
+          <div class="fig-cap"><b>B · the same HTTP node, filled in</b> the top line and the field error gone</div>
+          <div class="insp is-sm">
+            <div class="insp-body">
+              <div class="ih">
+                <div class="ih-icon" data-cat="io"><i data-i="http"></i></div>
+                <div class="ih-main">
+                  <div class="ih-name">Fetch forecast</div>
+                  <div class="ih-type"><span>HTTP Request</span><span class="dot">·</span><span class="mono">fetch_forecast</span><span class="auto">auto</span></div>
+                </div>
+                <div class="ih-right"><span class="switch is-on"></span></div>
+              </div>
+              <div class="hair"></div>
+              <div class="form">
+                <div class="frow"><div class="lbl">Request URL</div><div class="ctl"><span class="fld is-mono"><span class="v">https://api.example.com/v1/forecast</span></span></div></div>
+                <div class="frow"><div class="lbl">Method</div><div class="ctl"><button class="pb is-auto" style="width:120px"><span class="t">GET</span><i class="cv" data-i="updown"></i></button></div></div>
+                <div class="frow"><div class="lbl is-top" style="min-height:22px">Query parameters</div><div class="ctl" style="align-items:flex-start">
+                  <div class="kvb">
+                    <div class="kvb-r"><span class="k">units</span><span>metric</span><span class="x"><i data-i="x"></i></span></div>
+                    <div class="kvb-r"><span class="k">q</span><span><span class="pill">{{ trigger.payload.city }}</span></span><span class="x"><i data-i="x"></i></span></div>
+                    <div style="display:flex;align-items:center"><button class="text-btn kvb-add"><i data-i="plus"></i>Add key</button><span style="flex:1"></span><button class="icon-btn" aria-label="More"><i data-i="more"></i></button></div>
+                  </div></div></div>
+                <div class="frow"><div class="lbl is-top" style="min-height:22px">Headers</div><div class="ctl" style="align-items:flex-start">
+                  <div class="kvb">
+                    <div class="kvb-r"><span class="k">Accept</span><span>application/json</span><span class="x"><i data-i="x"></i></span></div>
+                    <div style="display:flex;align-items:center"><button class="text-btn kvb-add"><i data-i="plus"></i>Add key</button><span style="flex:1"></span><button class="icon-btn" aria-label="More"><i data-i="more"></i></button></div>
+                  </div></div></div>
+              </div>
+            </div>
+          </div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================================================ Both appearances -->
+  <section class="block" id="both">
+    <div class="opt-head">
+      <div class="eyebrow">Both appearances</div>
+      <h2>Light and dark, side by side</h2>
+      <p>The two HTTP frames above, cloned into a forced light and a forced dark pad, so both can be checked without
+        toggling. The header's appearance button flips the rest of the page.</p>
+    </div>
+    <div class="sub-head"><h3>A · Postman-like</h3></div>
+    <div class="t-pad t-light" data-clone="a-http"></div>
+    <div class="t-pad t-dark" data-clone="a-http" style="margin-top: var(--sp-4)"></div>
+    <div class="sub-head"><h3>B · Cleaned-up form</h3></div>
+    <div class="t-pad t-light" data-clone="b-http"></div>
+    <div class="t-pad t-dark" data-clone="b-http" style="margin-top: var(--sp-4)"></div>
+  </section>
+
+  <!-- ============================================================ Compare -->
+  <section class="block" id="compare">
+    <div class="opt-head">
+      <div class="eyebrow">Compare</div>
+      <h2>What each does better</h2>
+    </div>
+    <table class="cmp">
+      <thead><tr><th></th><th>A · Postman-like</th><th>B · Cleaned-up form</th></tr></thead>
+      <tbody>
+        <tr><td>Density</td>
+          <td>Highest for the HTTP node: a request bar, then one grid at a time. Three query parameters and two headers fit in the height today's two empty tables take. <span class="win">wins for HTTP</span></td>
+          <td>Everything on one scroll. Empty sections are one line, so a fresh node is short; a full node is longer than A because all the grids are open at once.</td></tr>
+        <tr><td>Learnability for a node-graph automation / Postman user</td>
+          <td>Instant: the bar and the tabs are what they already know, down to the tick box per row. <span class="win">wins</span></td>
+          <td>Reads like a Mac settings pane. Nothing to learn, but nothing that says "this is a request" either.</td></tr>
+        <tr><td>Keyboard flow</td>
+          <td>Inside a grid it is good (<kbd>⇥</kbd> key → value → next row, <kbd>↩</kbd> adds). Across tabs it is worse: a field on another tab is a tab switch away, and a problem on a hidden tab needs the dot or the pill to be found.</td>
+          <td>One <kbd>⇥</kbd> order, top to bottom, every field reachable without a mode change. "Jump to first" lands on a visible field every time. <span class="win">wins</span></td></tr>
+        <tr><td>How it ages with many fields</td>
+          <td>Well for HTTP (a new option gets a home in Settings or a tab). Poorly for the other ten actions: Condition, Transform, Store and Delay have nothing to tab, so A becomes "B with a bar on top" for them, and the Device Action tabs above already show three single-row tabs.</td>
+          <td>Well everywhere: a new field is one more row; a group that grows gets a hairline, and a section that is often empty collapses to its one line. <span class="win">wins</span></td></tr>
+        <tr><td>Cost to build on today's <span class="mono">Inspector/</span> code</td>
+          <td>New pieces: a tab container with a per-type tab map, a dense grid control replacing the key/value editor (tick box, ghost row, cell focus), the problems pill and its list, the common fields moved into a tab. The schema needs a "which tab" attribute per field. About a week, and it changes how every node looks.</td>
+          <td>Mostly moving things that exist: one banner rule (inline wins), right-aligned labels in <span class="mono">InspectorFieldRow</span>, the collapsed one-line state and the ⋯ for JSON fields, the slug line into the header, hairlines for section caps. Two to three days, no new control. <span class="win">wins</span></td></tr>
+        <tr><td>One inspector for all eleven actions</td>
+          <td>No: the HTTP node would look different from the rest, or every node gets tabs it does not need.</td>
+          <td>Yes. <span class="win">wins</span></td></tr>
+      </tbody>
+    </table>
+    <div class="rec"><b>Recommendation.</b> Build B as the inspector for every node, and give the HTTP Request node two pieces of A
+      inside it: the method + URL request bar as its first row, and the dense grid with the ghost "add a row" line and
+      the tick box for its Params, Headers and Body sections (Settings stays in the footer, as B shows). That gives the
+      Postman feel where it is looked for, keeps one inspector for all eleven actions, and costs about half of A.</div>
+    <p class="note" style="max-width:1000px">Two things for the owner to decide if B goes ahead: right-aligned labels reverse D-60 (labels are
+      leading-aligned app-wide today) and would apply to Settings, Dashboards and Credentials too; and the one-line
+      type description under the header is dropped in both alternatives (the type name carries it; the help text stays
+      under each field).</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var I = {
+    http: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>',
+    bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>',
+    err: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="var(--surface)" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 22.5 20.5h-21z"/><path d="M12 9v5M12 16.5v.5" stroke="var(--surface)" stroke-width="2.2" stroke-linecap="round"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    more: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+    updown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9.5 12 4.5l5 5M7 14.5l5 5 5-5"/></svg>',
+    chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4l8 8-8 8"/></svg>'
+  };
+  function icons(root) {
+    root.querySelectorAll('i[data-i]').forEach(function (el) {
+      var svg = I[el.dataset.i]; if (!svg) return;
+      var span = document.createElement('span');
+      span.className = el.className; span.style.cssText = el.style.cssText;
+      span.setAttribute('data-icon', el.dataset.i); span.innerHTML = svg;
+      span.style.display = 'inline-grid'; span.style.placeItems = 'center';
+      el.replaceWith(span);
+    });
+  }
+  function wireTabs(root) {
+    root.querySelectorAll('.tabs').forEach(function (strip) {
+      var scope = strip.parentElement;
+      strip.querySelectorAll('.tab[data-pane]').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          strip.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('is-active', t === tab); });
+          scope.querySelectorAll('.pane[data-pane]').forEach(function (p) { p.hidden = p.dataset.pane !== tab.dataset.pane; });
+        });
+      });
+    });
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-clone]').forEach(function (pad) {
+      var src = document.getElementById(pad.dataset.clone); if (!src) return;
+      var copy = src.cloneNode(true); copy.removeAttribute('id'); pad.appendChild(copy);
+    });
+    icons(document);
+    wireTabs(document);
+  });
+})();
+</script>
+</body>
+</html>

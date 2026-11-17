@@ -16,6 +16,12 @@ once it has a first release.
   plus a Delay. Turning the light back on before then cancels the wait. The Flow sees when the wait started
   (`held_since`) and how long it was (`held_for_seconds`); the canvas reads "… becomes Off for 10 min".
 
+### Fixed — 2026-11-16 (fast on/off)
+
+- A light switched on and off within a second could stay "on" in Sereno and never fire its off trigger. Sereno now
+  re-reads an accessory shortly after each change (about 1.5 s), so the off is logged and fires its trigger, late
+  by that much at most.
+
 ### Fixed — 2026-11-16 (app icon after a rebuild)
 
 - The rebuilt app showed the generic icon in the Dock, AltTab and notifications until the bundle folder's date

@@ -31,6 +31,8 @@ public struct HomeKitStateTracker: Sendable {
     private var mapped: [DeviceID: HomeKitMappedDevice] = [:]
     private var lastKnown: [DeviceID: [Capability: JSONValue]] = [:]
     private var seen: [DeviceID: Date] = [:]
+    /// Notifications handled per characteristic, so a read that started before the latest one is known stale.
+    private var notifications: [HAPCharacteristicRef: Int] = [:]
 
     public init(backend: String = DeviceKit.homeKitBackendID) {
         self.backend = backend
@@ -80,6 +82,7 @@ public struct HomeKitStateTracker: Sendable {
         mapped = devices
         lastKnown = lastKnown.filter { devices[$0.key] != nil }
         seen = seen.filter { devices[$0.key] != nil }
+        notifications = notifications.filter { accessories[$0.key.accessory] != nil }
         let added = devices.keys.filter { lastKnown[$0] == nil }.sorted { $0.rawValue < $1.rawValue }
         seed(added)
         return added
@@ -157,10 +160,40 @@ public struct HomeKitStateTracker: Sendable {
         accessories[uuid]?.isReachable = reachable
     }
 
+    /// How many notifications for `ref` were handled so far. Take it before a read starts and hand it to
+    /// ``recordRead(_:for:startedAt:at:)``.
+    public func notificationCount(_ ref: HAPCharacteristicRef) -> Int {
+        notifications[ref] ?? 0
+    }
+
+    /// Stores a read result like ``record(_:for:at:)`` unless a notification for `ref` arrived after the read
+    /// started (`startedAt` is ``notificationCount(_:)`` taken then): that notification is newer than the read, so
+    /// the result is dropped and an empty list returned. Otherwise returns the devices whose bindings read it.
+    @discardableResult
+    public mutating func recordRead(
+        _ value: JSONValue,
+        for ref: HAPCharacteristicRef,
+        startedAt count: Int,
+        at: Date
+    ) -> [DeviceID] {
+        guard notificationCount(ref) == count else { return [] }
+        return record(value, for: ref, at: at)
+    }
+
+    /// Whether a notification for `ref` gets a settle read (ADR 0025, 2026-11-16 note): it backs a state
+    /// capability of a reachable accessory (never an event-like one such as `button`) and can be read.
+    public func settles(_ ref: HAPCharacteristicRef) -> Bool {
+        guard accessories[ref.accessory]?.isReachable == true, isReadable(ref) else { return false }
+        return devices(reading: ref).contains { device in
+            device.bindings.contains { reads($0, ref) && $0.capability.valueKind != .event }
+        }
+    }
+
     /// A notification: stores the value and publishes `stateChanged` for the capabilities it backs.
     public mutating func characteristicUpdated(_ value: JSONValue, for ref: HAPCharacteristicRef, at: Date)
         -> [DeviceEvent]
     {
+        notifications[ref, default: 0] += 1
         record(value, for: ref, at: at)
         var events: [DeviceEvent] = []
         for device in devices(reading: ref) {
