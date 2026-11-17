@@ -1,4 +1,4 @@
-// WebhookForm, MCPForm and RetentionForm — validation and unit conversion for the Webhook server, Claude and Advanced
+// WebhookForm, MCPForm and RetentionForm — validation and unit conversion for the Webhook server, MCP and Advanced
 // panes.
 
 import FlowServices
@@ -52,7 +52,7 @@ struct WebhookForm: Sendable, Hashable {
     }
 }
 
-/// Settings › Claude › Access (D-139, ADR 0039 §6): the switch and the port; the rest of the configuration is kept.
+/// Settings › MCP › Access (D-139, ADR 0039 §6): the switch and the port; the rest of the configuration is kept.
 struct MCPForm: Sendable, Hashable {
     var enabled = false
     var portText = String(MCPServerConfiguration.defaultPort)

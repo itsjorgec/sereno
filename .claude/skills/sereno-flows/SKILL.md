@@ -272,7 +272,7 @@ Examples are in `references/queries.md`.
 ## 11. With the Sereno MCP server connected
 
 This section applies only when the tools `list_devices`, `validate_flow`, `create_or_update_flow` and
-`list_credentials` are available to you (the user turned on Settings › Claude in Sereno and ran the connect line;
+`list_credentials` are available to you (the user turned on Settings › MCP in Sereno and gave it the URL and token from that pane;
 ADR 0039). Without them, everything above stands, including the command-line validator of §7.
 
 1. **Look instead of asking.** Call `list_devices` (filter by `room`, `type` or `capability`) instead of asking

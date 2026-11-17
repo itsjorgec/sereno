@@ -9,7 +9,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
     case customCapabilities
     case notifications
     case webhook
-    case claude
+    case mcp
     case advanced
 
     var id: String {
@@ -23,7 +23,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
         case .customCapabilities: "Custom capabilities"
         case .notifications: "Notifications"
         case .webhook: "Webhook server"
-        case .claude: "Claude"
+        case .mcp: "MCP"
         case .advanced: "Advanced"
         }
     }
@@ -35,7 +35,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
         case .customCapabilities: "tag"
         case .notifications: "bell"
         case .webhook: "network"
-        case .claude: "sparkles"
+        case .mcp: "sparkles"
         case .advanced: "slider.horizontal.3"
         }
     }
@@ -46,7 +46,7 @@ enum SettingsPane: String, CaseIterable, Sendable, Hashable, Identifiable {
         switch key {
         case "webhook-server", "webhooks": self = .webhook
         case "custom-capabilities", "custom_capabilities": self = .customCapabilities
-        case "claude-access", "mcp": self = .claude
+        case "mcp-server", "claude", "claude-access": self = .mcp
         default:
             guard let pane = Self(rawValue: key) else { return nil }
             self = pane

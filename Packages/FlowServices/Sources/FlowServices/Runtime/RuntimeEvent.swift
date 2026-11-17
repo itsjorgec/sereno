@@ -21,7 +21,7 @@ public enum RuntimeEvent: Sendable, Hashable {
     /// already holds the new one: views showing device capabilities or the Settings pane reload. Carries nothing:
     /// alias names are the owner's text and never reach an event line.
     case capabilityAliasesChanged
-    /// The MCP server's state or call counters changed (ADR 0039 §5): Settings › Claude reads `status.mcp` again.
+    /// The MCP server's state or call counters changed (ADR 0039 §5): Settings › MCP reads `status.mcp` again.
     /// Carries nothing: never a tool argument, a result or the token.
     case mcpChanged
 

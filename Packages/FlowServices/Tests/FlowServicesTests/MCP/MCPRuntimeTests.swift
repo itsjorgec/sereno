@@ -148,6 +148,29 @@ struct MCPRuntimeTests {
     func connectLine() {
         #expect(AppRuntime.mcpConnectLine(port: 8643, token: "abc") ==
             "claude mcp add --transport http sereno http://127.0.0.1:8643/mcp --header \"Authorization: Bearer abc\"")
+        #expect(AppRuntime.mcpURL(port: 9100) == "http://127.0.0.1:9100/mcp")
+    }
+
+    @Test("the JSON for other clients: mcpServers › sereno › url, headers; two spaces; parses back to the same values")
+    func connectJSON() throws {
+        let json = AppRuntime.mcpConnectJSON(port: 8643, token: "abc")
+        #expect(json == """
+        {
+          "mcpServers": {
+            "sereno": {
+              "url": "http://127.0.0.1:8643/mcp",
+              "headers": { "Authorization": "Bearer abc" }
+            }
+          }
+        }
+        """)
+        let tricky = AppRuntime.mcpConnectJSON(port: 1, token: "a\"b\\c\n")
+        let object = try #require(
+            JSONSerialization.jsonObject(with: Data(tricky.utf8)) as? [String: [String: [String: Any]]]
+        )
+        let sereno = try #require(object["mcpServers"]?["sereno"])
+        #expect(sereno["url"] as? String == "http://127.0.0.1:1/mcp")
+        #expect((sereno["headers"] as? [String: String])?["Authorization"] == "Bearer a\"b\\c\n")
     }
 
     @Test("status: console lines off / listening / failed, the report mirror and call counters; no token anywhere")

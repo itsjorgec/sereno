@@ -1,5 +1,6 @@
-// ClaudePaneTests — Settings › Claude (D-139, ADR 0039 §6): the Access form, the status and activity lines, the four
-// Touch ID gates (ADR 0038 note 2026-11-17) and the pane's place in Settings. The runtime runs on an in-memory
+// MCPPaneTests — Settings › MCP (D-139, ADR 0039 §6): the Access form, the status and activity lines, the four
+// Touch ID gates (ADR 0038 note 2026-11-17), the URL and JSON copies, and the pane's place in Settings. The runtime
+// runs on an in-memory
 // database and an in-memory token store, so nothing reaches the Keychain.
 
 import FlowEngine
@@ -70,28 +71,40 @@ struct MCPFormTests {
     }
 }
 
-struct ClaudePaneLinkTests {
+struct MCPPaneLinkTests {
     @Test func deepLinks() {
-        #expect(SettingsPane(deepLink: "claude") == .claude)
-        #expect(SettingsPane(deepLink: "Claude") == .claude)
-        #expect(SettingsPane(deepLink: "claude-access") == .claude)
-        #expect(SettingsPane(deepLink: "mcp") == .claude)
-        #expect(SettingsPane(deepLink: "MCP") == .claude)
-        #expect(SettingsPane.resolve(link: "mcp", current: .general) == .claude)
+        #expect(SettingsPane(deepLink: "mcp") == .mcp)
+        #expect(SettingsPane(deepLink: "MCP") == .mcp)
+        #expect(SettingsPane(deepLink: "mcp-server") == .mcp)
+        #expect(SettingsPane(deepLink: "claude") == .mcp, "kept as an alias")
+        #expect(SettingsPane(deepLink: "Claude") == .mcp)
+        #expect(SettingsPane(deepLink: "claude-access") == .mcp)
+        #expect(SettingsPane.resolve(link: "mcp", current: .general) == .mcp)
     }
 
     @Test func comesRightAfterWebhook() throws {
         let all = SettingsPane.allCases
         let webhook = try #require(all.firstIndex(of: .webhook))
-        #expect(all[webhook + 1] == .claude)
-        #expect(SettingsPane.claude.title == "Claude")
-        #expect(SettingsPane.claude.symbol == "sparkles")
+        #expect(all[webhook + 1] == .mcp)
+        #expect(SettingsPane.mcp.title == "MCP")
+        #expect(SettingsPane.mcp.symbol == "sparkles")
+    }
+
+    @Test("no sentence of the pane names a client as the thing being allowed")
+    func clientGenericWords() {
+        #expect(MCPPane.firstRunText == "Once you allow it, an assistant on this Mac (Claude Code, Cursor, or any MCP "
+            + "client) can read your devices, Flows, runs and data and add Flows that start disabled; what it does "
+            + "with what it reads is your choice.")
+        #expect(MCPPane.connectNote
+            == "Your MCP client stores this token in its own config file. Rotate it to revoke access.")
+        #expect(MCPPane.rotateText
+            == "Your MCP client stops connecting until you give it the new token. This cannot be undone.")
     }
 }
 
-@Suite("Settings › Claude gates")
+@Suite("Settings › MCP gates")
 @MainActor
-struct ClaudePaneGateTests {
+struct MCPPaneGateTests {
     /// Records what the model writes to the pasteboard.
     final class Pasteboard {
         var strings: [String] = []
@@ -199,7 +212,7 @@ struct ClaudePaneGateTests {
         await made.runtime.stop()
     }
 
-    @Test("Copy connect line asks with mcpCopy; a refusal leaves the pasteboard alone; the line is mcpConnectLine")
+    @Test("Copy for Claude Code asks with mcpCopy; a refusal leaves the pasteboard alone; the line is mcpConnectLine")
     func copyAsks() async throws {
         let made = await make()
         made.host.answer = false
@@ -216,6 +229,40 @@ struct ClaudePaneGateTests {
         #expect(expected.hasPrefix("claude mcp add --transport http sereno http://127.0.0.1:"))
         #expect(made.settings.mcpCopyConfirmation.isCopied)
         #expect(made.settings.mcpRevealedToken == nil, "copying does not reveal")
+        #expect(!made.settings.mcpJSONCopyConfirmation.isCopied)
+        await made.runtime.stop()
+    }
+
+    @Test("Copy JSON for other clients asks with mcpCopy; a refusal copies nothing; the text is mcpConnectJSON")
+    func copyJSONAsks() async throws {
+        let made = await make()
+        made.host.answer = false
+        await made.settings.copyMCPConnectJSON()
+        #expect(made.host.reasons == [SensitiveReason.mcpCopy])
+        #expect(made.pasteboard.strings.isEmpty)
+        #expect(!made.settings.mcpJSONCopyConfirmation.isCopied)
+
+        made.host.answer = true
+        await made.settings.copyMCPConnectJSON()
+        let token = try await made.runtime.mcpToken()
+        let expected = AppRuntime.mcpConnectJSON(port: made.settings.mcpBase.port, token: token)
+        #expect(made.pasteboard.strings == [expected])
+        #expect(expected.contains("\"mcpServers\""))
+        #expect(made.settings.mcpJSONCopyConfirmation.isCopied)
+        #expect(!made.settings.mcpCopyConfirmation.isCopied, "each button confirms itself")
+        #expect(made.settings.mcpRevealedToken == nil, "copying does not reveal")
+        await made.runtime.stop()
+    }
+
+    @Test("Copy beside the URL never asks and copies the applied port's endpoint, no token")
+    func copyURLNeverAsks() async {
+        let made = await make()
+        made.host.answer = false
+        made.settings.copyMCPURL()
+        #expect(made.host.reasons.isEmpty)
+        let expected = "http://127.0.0.1:\(made.settings.mcpBase.port)/mcp"
+        #expect(made.settings.mcpURL == expected)
+        #expect(made.pasteboard.strings == [expected])
         await made.runtime.stop()
     }
 
@@ -253,10 +300,9 @@ struct ClaudePaneGateTests {
     }
 
     @Test func reasonsAreTheADRWords() {
-        #expect(SensitiveReason.mcpEnable
-            == "allow Claude on this Mac to read your devices, Flows and data and to add disabled Flows")
-        #expect(SensitiveReason.mcpReveal == "show the Claude access token")
-        #expect(SensitiveReason.mcpCopy == "copy the Claude connect line, which contains the access token")
-        #expect(SensitiveReason.mcpRotate == "replace the Claude access token")
+        #expect(SensitiveReason.mcpEnable == "allow MCP clients on this Mac")
+        #expect(SensitiveReason.mcpReveal == "show the MCP token")
+        #expect(SensitiveReason.mcpCopy == "copy the MCP token into a connect line")
+        #expect(SensitiveReason.mcpRotate == "rotate the MCP token")
     }
 }

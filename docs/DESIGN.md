@@ -987,10 +987,11 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   (the alias's rendering, else the raw value in monospace, "—" never seen), by device name; its rows are keyboard
   stops, ↩ or a double click opens the device page; with no device, one line "No device reports this
   characteristic now." The sheet's footer puts the Used-by line, one line truncated, above Cancel · Save.
-- **Claude (D-139, ADR 0039; Proposed, built, awaiting the owner's hands-on).** Settings › Claude, after Webhook server
-  and laid out like it, holds the groups Access ("Allow Claude on this Mac", Port, Status), Token (masked, Reveal,
-  Copy connect line, Rotate behind a D-105 red confirm) and Activity, and asks for Touch ID on turning access on,
-  Reveal, Copy connect line and Rotate, never on turning it off.
+- **MCP (D-139, ADR 0039; Proposed, built, awaiting the owner's hands-on).** Settings › MCP, after Webhook server
+  and laid out like it, names no client as the thing being allowed and holds the groups Access ("Allow MCP clients
+  on this Mac", Port, Status), Connect (the URL with a plain Copy, "Copy for Claude Code", "Copy JSON for other
+  clients"), Token (masked, Reveal, Rotate behind a D-105 red confirm) and Activity, and asks for Touch ID on
+  turning access on, Reveal, both connect copies and Rotate, never on turning it off or copying the URL.
 - **Status item (menu-bar mode, D-41):** the app symbol (warning while reconnecting, danger when not authorized or
   failed) with a menu of a summary line, Open Sereno, Run Flow ▸ (enabled Flows), Settings… and Quit Sereno.
 - **First launch (PRD §3 C4, C5):** HomeKit permission sheet with a denied state that shows the recovery path;
