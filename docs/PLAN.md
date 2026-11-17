@@ -31,6 +31,7 @@
 > **2026-11-15: ADR 0038 Touch ID confirmation Proposed with D-133** (this file, "Touch ID confirmation"); the owner
 > asked for it, so TI.1 starts at once.
 > **2026-11-16: `held_for` on the Device Event trigger built (TO.1, D-136 Proposed; this file, "Trigger options").**
+> **2026-11-16: inspector redesign built (I.1, I.2; D-137, D-138 Proposed; this file, "Inspector redesign").**
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
@@ -1130,6 +1131,18 @@ This block takes the `TO.` prefix.
 | TO.1 | `held_for` on the Device Event trigger: `DeviceEventConfig.heldFor` (`DurationLiteral`, at least 1 s, state conditions only, not with `debounce_ms`; shape gains `held_since`, `held_for_seconds`), holds in `DeviceEventSource` (start on true, cancel on false, no restart while true, fire once, re-arm after false → true, per device for `any`, cancelled on unregister and stop, armed at registration from the time the source saw the value change, else registration time; one stretch never fires twice), refused on a button; inspector "Held for" row and canvas "for 10 min" (D-136, `FieldSchema.isDisabled`); skill reference and the `fan-off-after-light` example; ADR 0025 note, DESIGN §3 and §8, CHANGELOG | `Packages/FlowEngine/Sources/FlowEngine/Config/DeviceEventConfig.swift`, `Packages/DeviceKit/Sources/DeviceKit/Triggers/`, `Packages/FlowUI/Sources/FlowUI/Inspector/{ActionSchemas,FieldSchema,InspectorFieldRow}.swift`, `Packages/FlowUI/Sources/FlowUI/Canvas/CanvasSubtitles.swift`, tests in FlowEngine, DeviceKit, FlowServices, FlowUI and `SkillExamplesTests`, `.claude/skills/sereno-flows/`, docs | Opus | ☑ on `p1/held-for` |
 | TO.2 | Device Event on several devices: `device_ids` like Device Action (one subscription per device, each device holds and debounces on its own; the inspector's multi-device field), skill reference | DeviceKit `Triggers/`, FlowEngine `DeviceEventConfig`, FlowUI `ActionSchemas`, skill | Opus, ~half a day | ☐ |
 | TO.3 | Device Action `history` read mode: a capability and a window ("30m"); the readings from the device log returned as a list so templates can count, average or filter them; keeps "no SQL in a Flow". Needs an ADR first | ADR, FlowEngine `DeviceActionConfig`, DeviceKit or FlowServices executor over the device log, FlowUI, skill | Opus, ~a day (the owner likes the idea) | ☐ |
+
+**Inspector redesign (owner, 2026-11-16, mockup 09).**
+
+The owner: "for http requests, I like the postman like, option A. but only for http requests, I don't like this
+option for device events. I still like 'alt b' for device actions just cleaned up." B for every node and Flow
+settings (D-137), A for HTTP Request (D-138); one inspector shell, two bodies. This block takes the `I.` prefix.
+
+| id | task | files (exclusive) | owner model | status |
+|---|---|---|---|---|
+| I.1 | The cleaned-up form (B): header with "<Type> · <slug> auto/edited" and no description; `InspectorProblems` replaces `InspectorBanner` (each problem once: under its field with the control outlined, or the thin top line with "Show on canvas ›", "Jump to first ›" only while the field is scrolled away; the open-device line only by the Device field); hairlines instead of CONFIGURATION / SETTINGS; key/value sections (`KeyValueEditor` `.compact`, `KeyValueRows`) with the one-line empty state and the ⋯ menu; labels stay leading (D-60 note) | `Packages/FlowUI/Sources/FlowUI/Inspector/**`, `Theme/DesignTokens.swift` (append), `Tests/FlowUITests/Inspector/**`, docs | Opus | ☑ on `p1/inspector` |
+| I.2 | HTTP Request (A): `FieldSchema.httpPlacement` / `HTTPRequestLayout`, request bar, tab strip with counts and problem dots, ⌘⌥← / ⌘⌥→, the grid (`KeyValueEditor` `.grid`: tick box, ghost row, Table / Raw; unticked rows only in `InspectorViewState`), Auth (`HTTPAuth`, no config field, "Custom"), Settings with On error / Retry / Timeout (footer keeps Test), the problems pill | same | Opus | ☑ on `p1/inspector` |
+| I.3 | Left out: the ⌘⌥← / ⌘⌥→ row in the help overlay (`Palette/KeyboardMap.swift`, outside the file list; DESIGN §7 has it); ↩ on the grid's last row adding a row and ⇥ from the last value into the ghost row (⇥ follows the system order); the mockup's "A GET request sends no body" note in the Body tab; the problem list's "Jump ›" focuses only template fields (others are scrolled to); the Sample event and Test result keep their capitalised headings (outside the form); a hands-on pass on the app (built `--no-sign`, not launched) | `Palette/KeyboardMap.swift` (ask), Inspector | — | ☐ |
 
 **UI pass follow-ups (2026-11-05).**
 
