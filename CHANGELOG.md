@@ -18,6 +18,10 @@ once it has a first release.
 - The `sereno-flows` skill learned to use the server when it is connected (devices from the app, validation before
   saving).
 
+### Fixed — 2026-11-17 (late connect)
+
+- A Flow triggered by a device whose backend connected late could miss the first change.
+
 ### Fixed — 2026-11-17 (redactor)
 
 - Exporting a backup or diagnostics with a very long text value could hang the app for seconds; the secret
