@@ -77,6 +77,12 @@ public actor DeviceEventSource {
 
     private var registrations: [ActionID: DeviceTriggerRegistration] = [:]
     private var lastSeen: [Key: JSONValue] = [:]
+    /// Keys whose `lastSeen` came from a hub snapshot (`register`, `start`, `reconcile`) and no event has been
+    /// handled since. The hub updates its cache before the source's loop handles the event, so a snapshot can be
+    /// ahead of the stream: when the first event on such a key carries the seeded value, the snapshot already held
+    /// it, and the event's own `previous` is the value before the change (without this, a trigger registered before
+    /// the hub knew the device misses the change that arrives as the backend connects).
+    private var seededFromSnapshot: Set<Key> = []
     private var windows: [WindowKey: Window] = [:]
     /// When each watched value last changed, as this source saw it, or when a hold first assumed it.
     private var stamps: [Key: Stamp] = [:]
@@ -116,7 +122,7 @@ public actor DeviceEventSource {
         closeWindow(actionID)
         cancelHolds(actionID)
         registrations[actionID] = registration
-        seed(registration, from: byID)
+        seed(registration, from: byID, snapshot: true)
         await armHolds(actionID, registration, from: byID)
     }
 
@@ -144,7 +150,7 @@ public actor DeviceEventSource {
         let devices = await hub.devices()
         let byID = Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
         for registration in registrations.values {
-            seed(registration, from: byID)
+            seed(registration, from: byID, snapshot: true)
         }
         for (id, registration) in registrations.sorted(by: { $0.key.uuid.uuidString < $1.key.uuid.uuidString }) {
             await armHolds(id, registration, from: byID)
@@ -189,6 +195,9 @@ public actor DeviceEventSource {
             // A press (event-like capability) has no state to reconcile: a cached press that differs from the
             // last one seen was missed, not happening now, so it is recorded as last seen and never fired.
             guard let last = lastSeen[key], key.capability.valueKind != .event else {
+                if lastSeen[key] == nil {
+                    seededFromSnapshot.insert(key)
+                }
                 lastSeen[key] = current
                 continue
             }
@@ -212,7 +221,7 @@ public actor DeviceEventSource {
         case let .deviceAdded(device):
             let byID = [device.id: device]
             for registration in registrations.values {
-                seed(registration, from: byID)
+                seed(registration, from: byID, snapshot: false)
             }
             for (id, registration) in registrations.sorted(by: { $0.key.uuid.uuidString < $1.key.uuid.uuidString }) {
                 await armHolds(id, registration, from: byID)
@@ -225,7 +234,11 @@ public actor DeviceEventSource {
     /// Records `change` as last seen and offers it to every trigger on its device and capability, and on `treated`,
     /// the standard capability a treated alias gives that custom on the device.
     private func process(_ change: Change, eventPrevious: JSONValue?, treated: Capability? = nil) async {
-        let previous = lastSeen[change.key] ?? eventPrevious
+        // A snapshot seed that already holds this event's value was taken after the change: the event's own
+        // `previous` is the value before it. Otherwise the last-seen value wins over the event's.
+        let seed = seededFromSnapshot.remove(change.key) != nil ? lastSeen[change.key] : nil
+        let aheadOfStream = seed.map { LooseValue.equal($0, change.value) } ?? false
+        let previous = (aheadOfStream ? eventPrevious : nil) ?? lastSeen[change.key] ?? eventPrevious
         lastSeen[change.key] = change.value
         if previous.map({ !LooseValue.equal($0, change.value) }) ?? true {
             stamps[change.key] = Stamp(at: change.at, previous: previous)
@@ -433,14 +446,14 @@ public actor DeviceEventSource {
             .map { backend($0.id, registration.capability) }
     }
 
-    private func seed(_ registration: DeviceTriggerRegistration, from devices: [DeviceID: Device]) {
+    /// Seeds unseen keys; `snapshot` when `devices` came from `hub.devices()` rather than from an event in order.
+    private func seed(_ registration: DeviceTriggerRegistration, from devices: [DeviceID: Device], snapshot: Bool) {
         for key in keys(for: registration, in: devices) {
-            seed(key, from: devices)
+            guard lastSeen[key] == nil, let value = devices[key.device]?.value(of: key.capability) else { continue }
+            lastSeen[key] = value
+            if snapshot {
+                seededFromSnapshot.insert(key)
+            }
         }
-    }
-
-    private func seed(_ key: Key, from devices: [DeviceID: Device]) {
-        guard lastSeen[key] == nil, let value = devices[key.device]?.value(of: key.capability) else { return }
-        lastSeen[key] = value
     }
 }

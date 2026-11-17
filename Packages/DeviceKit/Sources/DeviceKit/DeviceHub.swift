@@ -11,6 +11,8 @@ import Foundation
 /// runner, the Devices view, …) each see every event.
 public actor DeviceHub {
     private var backends: [String: any DeviceBackend] = [:]
+    /// Backend ids in registration order, so pumps start and connects begin in a stable order.
+    private var backendOrder: [String] = []
     private var backendStates: [String: BackendState] = [:]
     private var backendErrors: [String: DeviceError] = [:]
     private var deviceCache: [DeviceID: Device] = [:]
@@ -26,40 +28,57 @@ public actor DeviceHub {
     /// Registers a backend (or replaces the one previously registered under the same `id`). Does
     /// not connect it; call `connectAll()` afterward.
     public func register(_ backend: any DeviceBackend) {
+        if backends[backend.id] == nil {
+            backendOrder.append(backend.id)
+        }
         backends[backend.id] = backend
         if backendStates[backend.id] == nil {
             backendStates[backend.id] = .disconnected
         }
     }
 
-    /// Connects every registered backend and refreshes the device cache from it. A backend that
-    /// fails to connect does not throw out of this method: its state is recorded as `.disconnected`
+    /// Connects every registered backend at once and refreshes the device cache from each as it connects. A
+    /// backend that fails to connect does not throw out of this method: its state is recorded as `.disconnected`
     /// (`.notAuthorized` when access was refused, see `state(afterFailedConnect:reported:)`), its error
-    /// is stored (`backendError(_:)`), and a `.backendStateChanged` event is emitted — one bad backend
-    /// never blocks the others (PRD §12 reliability requirements).
+    /// is stored (`backendError(_:)`), and a `.backendStateChanged` event is emitted — one bad or slow backend
+    /// never blocks the others (PRD §12 reliability requirements): each connects in its own child task, so a
+    /// backend registered after HomeKit's ~8 s first connect is connected, listed and pumping events meanwhile.
+    /// Returns once every backend has finished connecting.
     public func connectAll() async {
-        for (backendID, backend) in backends {
-            // Subscribe before connecting so a `.connected` event the backend emits synchronously
-            // from within `connect()` is never missed (DeviceBackend.events fan-out contract).
+        let ordered = backendOrder.compactMap { backends[$0] }
+        // Subscribe before connecting so a `.connected` event the backend emits synchronously
+        // from within `connect()` is never missed (DeviceBackend.events fan-out contract).
+        for backend in ordered {
             startPump(for: backend)
-            do {
-                try await backend.connect()
-                let fetched = try await backend.devices()
-                for device in fetched {
-                    deviceCache[device.id] = device
-                }
-                backendStates[backendID] = .connected
-                backendErrors[backendID] = nil
-            } catch {
-                let deviceError = (error as? DeviceError) ?? .backendUnavailable(
-                    backend: backendID,
-                    reason: String(describing: error)
-                )
-                let state = Self.state(afterFailedConnect: deviceError, reported: backendStates[backendID])
-                backendStates[backendID] = state
-                backendErrors[backendID] = deviceError
-                emit(.backendStateChanged(backend: backendID, state: state))
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for backend in ordered {
+                group.addTask { await self.connect(backend) }
             }
+        }
+    }
+
+    /// Connects one backend and caches its devices; runs concurrently with the others (the actor is free while
+    /// `connect()` and `devices()` are suspended).
+    private func connect(_ backend: any DeviceBackend) async {
+        let backendID = backend.id
+        do {
+            try await backend.connect()
+            let fetched = try await backend.devices()
+            for device in fetched {
+                deviceCache[device.id] = device
+            }
+            backendStates[backendID] = .connected
+            backendErrors[backendID] = nil
+        } catch {
+            let deviceError = (error as? DeviceError) ?? .backendUnavailable(
+                backend: backendID,
+                reason: String(describing: error)
+            )
+            let state = Self.state(afterFailedConnect: deviceError, reported: backendStates[backendID])
+            backendStates[backendID] = state
+            backendErrors[backendID] = deviceError
+            emit(.backendStateChanged(backend: backendID, state: state))
         }
     }
 

@@ -158,3 +158,25 @@ func firstEvent(
         return result.flatMap(\.self)
     }
 }
+
+/// A latch: `wait()` suspends until `release()`, and returns at once after it. Tests release it on every path, so
+/// nothing stays suspended once the test returns.
+actor Latch {
+    private var released = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private(set) var arrivals = 0
+
+    func wait() async {
+        arrivals += 1
+        guard !released else { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        released = true
+        for waiter in waiters {
+            waiter.resume()
+        }
+        waiters = []
+    }
+}
