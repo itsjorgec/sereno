@@ -71,9 +71,11 @@ All under `Sources/FlowUI/`.
   `on`, allows one prompt at a time (the prompt holds a token in `navigationBlocker`, so Back / Forward stand
   down) and the reason is product words (`SensitiveWrites`, `SensitiveReason`). The gates: `setEnabled(true, for:)`,
   `EditorDocument.performSave()` through `EditorCommandHandling.confirmSave(of:replacing:)` (a refusal reverts to
-  `lastSaved` as one undo entry), `SettingsModel.applyWebhook()` and `CredentialsModel.delete(name:)` through their
-  `confirmSensitive` closure (`AppModel.sensitiveConfirmer`), `ExportModel.run`, and the setting's own off
-  (`StartupModel`). Cancel changes nothing and shows nothing. A new sensitive gesture needs an ADR change first.
+  `lastSaved` as one undo entry), `SettingsModel.applyWebhook()`, the four Settings › Claude gestures
+  (`applyMCP()` turning access on, `revealMCPToken()`, `copyMCPConnectLine()`, `rotateMCPToken()`) and
+  `CredentialsModel.delete(name:)` through their `confirmSensitive` closure (`AppModel.sensitiveConfirmer`),
+  `ExportModel.run`, and the setting's own off (`StartupModel`). Cancel changes nothing and shows nothing. A new
+  sensitive gesture needs an ADR change first.
 - UI rules live in `docs/DECISIONS.md` as `D-NN` rows (spec in `docs/DESIGN.md`). Check the table before changing
   layout, labels or shortcuts; tests such as `FormChecklistTests` enforce some of them.
 
