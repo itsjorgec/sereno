@@ -57,6 +57,18 @@ diff, and re-subscribes; missed transitions are reconciled by comparing each cha
 with the hub's last-known value and emitting `stateChanged` for differences (PRD §7.1 T1). A Mac wake is
 handled the same way (the app forwards `NSWorkspace.didWakeNotification` to `resubscribeAll()`).
 
+*Note 2026-11-16 (fast on/off):* a light switched on and off within a second produced only the on: HomeKit never
+delivered a callback that read `false`, and nothing re-read the light, so Sereno kept it "on" until the next wake or
+reload. Two rules now hold. **Settle read:** every notification for a characteristic that backs a state capability
+(never an event-like one such as `button`) of a reachable, readable accessory schedules one read of that
+characteristic `HomeKitAdapter.settleDelay` (1.5 s) after it; a later notification for the same characteristic
+reschedules it, so a burst costs one read per characteristic. The result goes through
+`HomeKitStateTracker.recordRead` and `reconcile`, so a missed change is an ordinary `stateChanged` (log row,
+trigger, last-known value). **Stale-read guard:** a read result is recorded only if no notification for its
+characteristic arrived while it was out (`HomeKitStateTracker.notificationCount`, `recordRead`), and
+`DeviceHub.read` updates `lastKnownValue` only if no `stateChanged` for that device and capability was handled
+meanwhile; the caller still receives what it read.
+
 ### 3. Device Event trigger (`DeviceEventSource`, PRD §7.1 T1)
 
 One source per `DeviceHub`, consuming its event stream; per registered trigger (`DeviceEventConfig`): match
