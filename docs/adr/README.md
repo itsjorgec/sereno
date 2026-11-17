@@ -39,7 +39,7 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0005 | Fixed set of 11 action types for MVP | Accepted | 2026-09-19 |
 | 0006 | Send to Flow: wait and fire-and-forget, with a call-depth limit | Accepted | 2026-09-19 |
 | 0007 | HomeKit-only device backend, with a Device Abstraction Layer designed for more | Accepted | 2026-09-19 |
-| 0008 | MCP server deferred to phase 2, local stdio only | Accepted | 2026-09-19 |
+| 0008 | MCP server deferred to phase 2, local stdio only | Superseded by 0039 | 2026-09-19 |
 | 0009 | Versioned Flow export format ships in MVP; community sharing deferred to phase 2 | Accepted | 2026-09-19 |
 | 0010 | macOS-only local notifications in MVP, channel-based for future push | Accepted | 2026-09-19 |
 | 0011 | Apache-2.0 license; no Mac App Store for MVP; dev-signed builds | Accepted | 2026-09-19 |
@@ -70,3 +70,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0036 | Flows written by an assistant: a Claude skill, a validator command, paste to import | Proposed | 2026-11-14 |
 | 0037 | Custom capability aliases: name a vendor characteristic once, see the name everywhere | Proposed | 2026-11-15 |
 | 0038 | Touch ID confirmation for sensitive actions | Proposed | 2026-11-15 |
+| 0039 | The Sereno MCP server: loopback HTTP inside the app, read and author only | Proposed | 2026-11-17 |

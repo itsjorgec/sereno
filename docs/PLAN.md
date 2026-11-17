@@ -32,6 +32,7 @@
 > asked for it, so TI.1 starts at once.
 > **2026-11-16: `held_for` on the Device Event trigger built (TO.1, D-136 Proposed; this file, "Trigger options").**
 > **2026-11-16: inspector redesign built (I.1, I.2; D-137, D-138 Proposed; this file, "Inspector redesign").**
+> **2026-11-17: MCP server designed (ADR 0039 Proposed, D-139; this file, "MCP server").**
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
@@ -1145,6 +1146,35 @@ settings (D-137), A for HTTP Request (D-138); one inspector shell, two bodies. T
 | I.4 | Follow-ups: the ⌘⌥← / ⌘⌥→ "Switch inspector tab (HTTP Request)" row in the help overlay (`KeyboardMap`, `MenuTests`); ↩ in the last grid row's value starts a row and focuses its key (`KeyValueRows.returnInValue(of:)`; ↩ elsewhere unchanged), plain-value cells here, template cells in I.5; Auth's Basic help line "The credential holds the base64 of user:password; Sereno sends it as-is." | Inspector, `Palette/KeyboardMap.swift`, `Tests/FlowUITests/Palette/MenuTests.swift` | Opus | ☑ on `p1/inspector` |
 | I.5 | ↩ in a template-valued grid cell: `TemplateEditorController.onReturn` takes a lone ↩ (single-line, autocomplete closed, no modifier; `takesReturn`), wired through `TemplateEditor` / `TemplateTextView`; ⇧↩ and ↩ in the open list keep their meaning | `Template/TemplateEditorController.swift`, `TemplateEditor.swift`, `TemplateTextView.swift`, Inspector, `TemplateEditorControllerTests` | Opus | ☑ on `p1/inspector` |
 | I.3 | Left out: ⇥ from the last value into the ghost row (⇥ follows the system order); the mockup's "A GET request sends no body" note in the Body tab; the problem list's "Jump ›" focuses only template fields (others are scrolled to); the Sample event and Test result keep their capitalised headings (outside the form); a hands-on pass on the app (built `--no-sign`, not launched) | Inspector | — | ☐ |
+
+**MCP server (owner, 2026-11-17, ADR 0039).**
+
+The owner, 2026-11-17: "It would help continue developing this platform by giving you the ability to actually check
+or create stuff", then on the design: "HTTP is great. Read and author only. Go ahead." ADR 0039 (Proposed) puts a
+Streamable HTTP MCP server inside the app on `127.0.0.1:8643` (the port ADR 0020 reserved), bearer token in the
+Keychain behind its own `MCPTokenStore` (not a credential), ten read-and-author tools (`list_devices`, `list_flows`,
+`get_flow`, `validate_flow`, `create_or_update_flow`, `list_runs`, `get_run`, `query_table`, `runtime_status`,
+`list_credentials`), no run, enable, delete or device write; every Flow it writes lands disabled. It supersedes ADR
+0008 (stdio) and moves the server up from phase 2 to the end of phase 1. D-139 (Proposed) is the Settings › Claude
+pane; ADR 0038 gains the four Touch ID gestures. v1 speaks the handshake revisions `2025-11-25`, `2025-06-18` and
+`2025-03-26`; the `2026-07-28` era is a follow-up (ADR 0039 "Negative / risks"). This block takes the `M.` prefix.
+
+| id | task | files (exclusive) | owner model | status |
+|---|---|---|---|---|
+| M.0 | Docs: ADR 0039, index row, ADR 0008 superseded, ADR 0036 and 0038 dated notes, D-139, `docs/CLAUDE.md` D counter, this block | `docs/adr/0039-mcp-server-loopback-http.md`, `docs/adr/README.md`, `docs/adr/0008-*.md`, `docs/adr/0036-*.md`, `docs/adr/0038-*.md`, `docs/DECISIONS.md`, `docs/CLAUDE.md`, `docs/PLAN.md` (this block) | Fable | ☑ on `p1/mcp-adr`; ⏸ owner's acceptance of ADR 0039 and D-139, and the three PRD sentences below |
+| M.1 | Protocol, token store, tools, tests (ADR 0039 §1 to §5): `MCPServer` actor copying `WebhookServer`'s lifecycle over the shared `HTTPRequestParser` / `HTTPResponseWriter` / `NetworkIO`; `MCPProtocol` (the six checks in order, `initialize` / `notifications/initialized` / `ping` / `tools/list` / `tools/call`, the empty `400` for an unsupported `MCP-Protocol-Version`); `MCPTokenStore` with Keychain and in-memory stores; the ten tools as pure functions over runtime seams, `isError` rules, redaction and caps on `get_run`, candidate ranking on `create_or_update_flow`, refusal to replace an enabled Flow; `AppRuntimeConfiguration.mcp`, `AppRuntime+MCP.swift` (`start()` / `stop()` wiring, `reconfigureMCP`, `mcpToken`, `rotateMCPToken`), `RuntimeStatus.mcp` + `consoleLines` + `RuntimeStatusReport` mirror, `RuntimeEvent.mcpChanged`; FlowStore `SettingsKey.mcpEnabled` / `mcpPort` and the bound-parameter accessors over `builtin_flows` / `builtin_flow_runs`; tests per the ADR's test plan | `Packages/FlowServices/Sources/FlowServices/MCP/**` (new), `Runtime/AppRuntime+MCP.swift` (new), `Runtime/AppRuntime.swift` (configuration, start/stop, status), `Runtime/RuntimeStatus.swift`, `Runtime/RuntimeEvent.swift`, `Diagnostics/RuntimeStatusReport.swift`, `Packages/FlowStore/Sources/FlowStore/SettingsKeys.swift`, one new FlowStore view accessor file, `Packages/FlowServices/Tests/FlowServicesTests/MCP/**` (new), FlowStore tests for the accessors | Opus | ☐ |
+| M.2 | Settings › Claude pane (D-139), `SensitiveReason` cases and the four gates (ADR 0038 note 2026-11-17), `SettingsPane.claude` with its deep links, `SettingsModel` apply / rotate / reveal / copy, DESIGN §10 one sentence, D-139 status note; tests over `StubHostServices` | `Packages/FlowUI/Sources/FlowUI/Settings/**`, `Packages/FlowUI/Sources/FlowUI/App/SensitiveWrites.swift`, `Packages/FlowUI/Sources/FlowUI/App/AppModel+SensitiveActions.swift`, `Packages/FlowUI/Tests/FlowUITests/Settings/**`, `docs/DESIGN.md` (§10 one sentence), `docs/DECISIONS.md` (D-139 status only) | Opus | ☐ |
+| M.3 | Skill §9 "With the Sereno MCP server connected" (ADR 0036 note), `Packages/FlowServices/CLAUDE.md` (the `MCP/` row, invariants: token never logged, run payloads redacted on this surface), `README.md` "Claude access" under "Writing Flows with Claude" (the connect line, Rotate), `CHANGELOG.md` | `.claude/skills/sereno-flows/SKILL.md`, `Packages/FlowServices/CLAUDE.md`, `README.md`, `CHANGELOG.md` | Sonnet | ☐ |
+
+Open for the owner (ADR 0039): the three PRD sentences the ADR needs (`docs/PRD.md` is edited only with his approval):
+line 32, D8 "MCP server: phase 2, local stdio only." → "MCP server: end of phase 1, local only, Streamable HTTP on
+loopback (ADR 0039); read and author tools, never run, enable or write."; line 129, §5.4 "8643 reserved for a future
+MCP socket transport (ADR 0008 keeps MCP on stdio)" → "8643 for the MCP server (ADR 0039; loopback only, no LAN
+option)"; line 481, the §16 Phase 2 MCP bullet → the ADR §4 tool list with "saves disabled; `run_flow` and every
+device or enable write stay out". Also his call: whether `create_or_update_flow` may replace an enabled Flow (the
+ADR refuses and asks the user to disable it first); whether a replace should keep the stored name when the document
+renames it (the ADR takes the document's); when to add the `2026-07-28` era (the ADR defers it until Claude Code
+stops falling back to `initialize`).
 
 **UI pass follow-ups (2026-11-05).**
 

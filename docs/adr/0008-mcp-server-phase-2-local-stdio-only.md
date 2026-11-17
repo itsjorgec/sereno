@@ -1,6 +1,6 @@
 # 0008. MCP server deferred to phase 2, local stdio only
 
-- Status: Accepted
+- Status: Superseded by 0039
 - Date: 2026-09-19
 - Deciders: Jorge (author)
 - PRD: §1 D8, §16, §17
@@ -29,7 +29,12 @@ No MCP server ships in MVP. When built in phase 2, it is local stdio only — no
 - **Remote MCP endpoint now** — rejected; remote access requires authentication and exposure surface (tunnel/relay) not designed yet, explicitly deferred to the optional paid cloud services model (§17).
 - **No MCP at all** — rejected; it's a stated post-MVP goal, not a cut feature.
 
+*Note (2026-11-17):* superseded by ADR 0039. The app cannot be a stdio child process and may not spawn one (ADR
+0018), so the server is Streamable HTTP on `127.0.0.1:8643` inside the app, and the owner moved it up to the end of
+phase 1 with read and author tools only; the "no remote endpoint" part stands (PRD §17).
+
 ## Related
 
 - 0009 (the export format `create_or_update_flow` will consume)
+- 0039 (the server as built: loopback HTTP, read and author only)
 - §10, §17

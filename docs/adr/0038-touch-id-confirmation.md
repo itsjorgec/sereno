@@ -172,8 +172,19 @@ door, or when the target is "any device" (the rule `target_position` already fol
 example, "a custom characteristic on Front Door (lock)". The import sheet's "What it does" marks the same writes
 as sensitive. Custom writes on any other device type (a light, an energy meter) still do not ask.
 
+## Note, 2026-11-17: the Claude access gestures (ADR 0039 §3, D-139)
+
+Four gestures of Settings › Claude join the §2 list, each once at the moment it would take effect: turning "Allow
+Claude on this Mac" on (reason "allow Claude on this Mac to read your devices, Flows and data and to add disabled
+Flows"), "Reveal" on the access token ("show the Claude access token"), "Copy connect line" ("copy the Claude connect
+line, which contains the access token") and "Rotate" after its D-105 red confirm ("replace the Claude access token").
+Turning the switch off does not prompt. Cancel leaves the switch off, the token masked, the pasteboard untouched and
+the token as it was. The token is not a credential (ADR 0039 §3) and §5 is unchanged: its Keychain item has no access
+control, because the server answers unattended.
+
 ## Related
 
 ADR 0016 (layering; the new import rule), 0019 (Keychain items unchanged), 0020 (loopback default), 0028 (the
-seam this extends), 0029 (the two exports), 0036 §6 (the sensitive list), 0037 §2 (treated slugs). D-105
-(destructive confirms stay), D-133 (the setting and the prompt's place in the UI).
+seam this extends), 0029 (the two exports), 0036 §6 (the sensitive list), 0037 §2 (treated slugs), 0039 §3 (the
+four Claude access gestures). D-105 (destructive confirms stay), D-133 (the setting and the prompt's place in the
+UI), D-139 (Settings › Claude).
