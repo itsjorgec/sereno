@@ -172,7 +172,7 @@ struct MCPDataToolsTests {
         #expect(result.byteCount <= MCPTools.runResultLimitBytes)
         #expect(result["truncated"] == true)
         let entries = try #require(result["executions"]?.arrayValue)
-        // Kept, then redacted: a 60 000-character run is masked whole.
+        // Kept, then redacted: a 60,000-character hex stretch is masked whole.
         #expect(entries.first?["input"] == ["text": .string(SecretRedactor.mask)])
         #expect(entries.last?["output"]?["truncated"] == true)
         #expect(entries.last?["input"]?["truncated"] == true)
@@ -194,14 +194,6 @@ struct MCPDataToolsTests {
         #expect(entries.first?["input"] == payload)
         #expect(entries.last?["input"]?["truncated"] == true)
         #expect(entries[entries.count - 2]["input"] == payload)
-    }
-
-    @Test("long identifier runs are masked before redaction; short text is left to the redactor")
-    func longRunsMasked() {
-        #expect(MCPTools.maskingLongRuns("short words stay") == "short words stay")
-        let blob = String(repeating: "x", count: 49)
-        #expect(MCPTools.maskingLongRuns("a \(blob) b") == "a \(SecretRedactor.mask) b")
-        #expect(MCPTools.maskingLongRuns(String(repeating: "y", count: 48)) == String(repeating: "y", count: 48))
     }
 
     // MARK: query_table

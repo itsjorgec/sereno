@@ -8,6 +8,11 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-11-17 (redactor)
+
+- Exporting a backup or diagnostics with a very long text value could hang the app for seconds; the secret
+  redactor now takes time in step with the text's length (1 MB in well under a second).
+
 ### Changed — 2026-11-16 (inspector)
 
 - The owner's words: "for http requests, I like the postman like, option A. but only for http requests, I don't

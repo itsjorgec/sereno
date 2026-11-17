@@ -112,7 +112,7 @@ extension MCPTools {
 
     /// The `get_run` result: every payload over ``payloadLimitBytes`` becomes a marker, payloads are dropped from the
     /// last execution backwards until the whole fits `limit`, and what is left is redacted (then the fit is checked
-    /// again). A payload is never redacted before it is known to be kept: `SecretRedactor` is slow on long text.
+    /// again). A payload is never redacted before it is known to be kept, so no work is spent on dropped ones.
     static func runResult(
         _ run: Run,
         executions: [ActionExecution],
@@ -129,7 +129,7 @@ extension MCPTools {
             guard case var .object(members) = entry else { return entry }
             for key in payloadKeys {
                 if let payload = members[key], payload != .null, payload["truncated"] != .bool(true) {
-                    members[key] = capped(redact(payload, with: redactor))
+                    members[key] = capped(redactor.redact(payload))
                 }
             }
             return .object(members)
@@ -161,32 +161,6 @@ extension MCPTools {
             index -= 1
         }
         return dropped
-    }
-
-    /// `payload` through `redactor`, after every unbroken run of more than ``longRunLength`` identifier characters
-    /// (`A-Z a-z 0-9 _ . -`) is replaced by the mask: such a run is a key, a hash or a blob, and the redactor's
-    /// patterns take time quadratic in a run's length.
-    static func redact(_ payload: JSONValue, with redactor: SecretRedactor) -> JSONValue {
-        redactor.redact(payload.mappingStrings(maskingLongRuns))
-    }
-
-    /// The longest identifier-character run kept as it is before redaction.
-    static let longRunLength = 48
-
-    static func maskingLongRuns(_ text: String) -> String {
-        guard text.utf8.count > longRunLength else { return text }
-        var result = ""
-        var run = ""
-        for character in text {
-            if character.isASCII, character.isLetter || character.isNumber || "_.-".contains(character) {
-                run.append(character)
-                continue
-            }
-            result += run.count > longRunLength ? SecretRedactor.mask : run
-            run = ""
-            result.append(character)
-        }
-        return result + (run.count > longRunLength ? SecretRedactor.mask : run)
     }
 
     private static func runJSON(_ run: Run) -> JSONValue {
