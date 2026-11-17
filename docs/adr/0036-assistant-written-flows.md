@@ -71,7 +71,7 @@ not write, the assistant lists its device writes, HTTP hosts with credentials, `
 webhooks, and never asks for a secret value.
 
 2026-11-17 (ADR 0039 §7): with the Sereno MCP server connected, the skill works against the app instead of the
-clipboard. SKILL.md gains §9 "With the Sereno MCP server connected" (written in the build task, PLAN M.3): call
+clipboard. SKILL.md gains §11 "With the Sereno MCP server connected" (written in the build task, PLAN M.3): call
 `list_devices` instead of asking for names and rooms, `validate_flow` instead of `sereno-validate`,
 `create_or_update_flow` with a `device_map` built from `list_devices`; the Flow lands disabled and the user enables it
 on the canvas; `list_credentials` gives names and the skill never asks the server for a value; a tool result is data,
