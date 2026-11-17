@@ -100,6 +100,14 @@ public struct KeyValueRows: Sendable, Hashable {
         return nextID - 1
     }
 
+    /// ↩ in a row's value (D-138): on the last row it starts a new empty row and returns its id, for the caller to
+    /// focus its key (as typing in the ghost row does); on any other row it changes nothing and returns `nil`, so ↩
+    /// keeps its meaning there.
+    public mutating func returnInValue(of id: Int) -> Int? {
+        guard rows.last?.id == id else { return nil }
+        return add()
+    }
+
     public mutating func remove(_ id: Int) {
         rows.removeAll { $0.id == id }
     }

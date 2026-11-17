@@ -422,12 +422,13 @@ settings (D-137), the request bar and tabs (A) for HTTP Request only (D-138).
   Params · Headers · Body · Auth · Settings (28 pt), counts in the title ("Headers (2)"), a red dot on a tab with a
   problem, the chosen tab kept per node while the Flow is open, ⌘⌥← / ⌘⌥→ to move between tabs (§7). Params and
   Headers are a dense grid (26 pt rows): tick box · key (at most 150 pt) · value · ×, a ghost "Add a parameter…" /
-  "Add a header…" row at the bottom (typing in it starts a row), a Table | Raw segment at the right edge (Raw is the
+  "Add a header…" row at the bottom (typing in it starts a row; ↩ in the last row's value does too and focuses the new key), a Table | Raw segment at the right edge (Raw is the
   JSON text), Copy / Paste / Clear in ⋯. An unticked row is dimmed and kept only in the inspector's view state for
   that node while the Flow is open; it is not in `config`, so it is never saved, exported or sent. Body: the
   content type as segments (JSON · Form · Raw text), then its editor. Auth: a credential popup (None, the saved
   names, New credential…) and "Send as" (Bearer header · Basic header · Query parameter, with the parameter's name,
-  default `key`); it writes `Authorization: Bearer {{ credentials.<name> }}` / `Basic {{ credentials.<name> }}` or
+  default `key`; under Basic the help line reads "The credential holds the base64 of user:password; Sereno sends
+  it as-is."); it writes `Authorization: Bearer {{ credentials.<name> }}` / `Basic {{ credentials.<name> }}` or
   the query entry `{{ credentials.<name> }}` and reads it back; a header it cannot read reads "Custom". Settings: On
   error and Retry, Timeout, Follow redirects, Fail on status, Allow insecure TLS (with its warning). Which row goes
   where is `FieldSchema.httpPlacement`; the form is still generated from the schema.

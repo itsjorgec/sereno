@@ -101,6 +101,13 @@ struct MenuModelTests {
         #expect(KeyboardMap.entries.contains { $0.keys == "⌫ / ⇧⌫" })
     }
 
+    @Test("the help overlay lists the HTTP Request inspector's tab keys (D-138)")
+    func inspectorTabKeys() {
+        let entry = KeyboardMap.entries.first { $0.keys == "⌘⌥← / ⌘⌥→" }
+        #expect(entry?.action == "Switch inspector tab (HTTP Request)")
+        #expect(entry?.command == nil, "a view key, not a menu item")
+    }
+
     @Test("shortcut glyphs follow DESIGN §7: ⌘ first, then ⌃ ⇧ ⌥")
     func glyphs() {
         #expect(KeyShortcut("a", [.command, .shift, .option, .control]).display == "⌘⌃⇧⌥A")

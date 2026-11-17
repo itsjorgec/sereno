@@ -204,8 +204,11 @@ struct KeyValueEditor: View {
                 controller: controllers.controller(for: "\(field.key)[\(row.id)]")
             )
         } else {
-            GridTextField(prompt: "value", text: text, accessibilityName: "\(field.label) \(row.key) value")
-                .focused($focus, equals: .value(row.id))
+            GridTextField(
+                prompt: "value", text: text, accessibilityName: "\(field.label) \(row.key) value",
+                onSubmit: style == .grid ? { returnInValue(of: row.id) } : nil
+            )
+            .focused($focus, equals: .value(row.id))
         }
     }
 
@@ -263,6 +266,15 @@ struct KeyValueEditor: View {
         focus = .key(added)
     }
 
+    /// ↩ in the last row's value starts a row and focuses its key (D-138); elsewhere nothing happens.
+    private func returnInValue(of id: Int) {
+        var added: Int?
+        state.edit(actionID, field: field.key, in: document) { added = $0.returnInValue(of: id) }
+        if let added {
+            focus = .key(added)
+        }
+    }
+
     private func change(_ mutate: (inout KeyValueRows) -> Void) {
         state.edit(actionID, field: field.key, in: document, mutate)
     }
@@ -290,10 +302,13 @@ struct GridTextField: View {
     @Binding var text: String
     let accessibilityName: String
     var isGhost = false
+    /// ↩ in the field; `nil` leaves ↩ to the system.
+    var onSubmit: (() -> Void)?
 
     var body: some View {
         TextField(prompt, text: $text)
             .textFieldStyle(.plain)
+            .onSubmit { onSubmit?() }
             .font(DesignTokens.Typography.template)
             .foregroundStyle(DesignTokens.Colors.textPrimary)
             .lineLimit(1)

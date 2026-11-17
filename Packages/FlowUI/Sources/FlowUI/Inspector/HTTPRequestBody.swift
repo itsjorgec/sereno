@@ -190,6 +190,8 @@ struct HTTPAuthPanel: View {
     }
 
     static let noneValue = ""
+    /// The helper writes `Basic {{ credentials.<name> }}` verbatim, so the user must store the encoded pair (D-138).
+    static let basicNote = "The credential holds the base64 of user:password; Sereno sends it as-is."
 
     var body: some View {
         let state = HTTPAuth.state(in: config)
@@ -243,7 +245,7 @@ struct HTTPAuthPanel: View {
                     }
                 }
             }
-            Text(note(for: state))
+            Text(Self.note(for: state))
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -259,7 +261,7 @@ struct HTTPAuthPanel: View {
         return [PopupItem(Self.noneValue, title: "None")] + names.map { PopupItem($0, title: $0) }
     }
 
-    private func note(for state: HTTPAuth.State) -> String {
+    static func note(for state: HTTPAuth.State) -> String {
         switch state {
         case .none:
             "Choose a saved credential; Sereno writes the header or query parameter for you. Its value stays in the "
@@ -267,9 +269,14 @@ struct HTTPAuthPanel: View {
         case .custom:
             "The Authorization header was written by hand (see Headers). Choosing a credential replaces it."
         case let .credential(_, style, _):
-            style == .query
-                ? "Sent as a query parameter (see Params). The value stays in the Keychain and is never shown."
-                : "Sent as the Authorization header (see Headers). The value stays in the Keychain and is never shown."
+            switch style {
+            case .query:
+                "Sent as a query parameter (see Params). The value stays in the Keychain and is never shown."
+            case .basic:
+                Self.basicNote
+            case .bearer:
+                "Sent as the Authorization header (see Headers). The value stays in the Keychain and is never shown."
+            }
         }
     }
 

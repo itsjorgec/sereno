@@ -128,6 +128,21 @@ struct KeyValueRowsTests {
         #expect(rows.object == ["n": "seven", "s": "7"])
     }
 
+    @Test("↩ in the last row's value starts a row (its key is focused next); ↩ in another row changes nothing")
+    func returnInLastValue() throws {
+        var rows = KeyValueRows(["a": "1", "b": "2"])
+        let first = rows.rows[0].id
+        let last = rows.rows[1].id
+        #expect(rows.returnInValue(of: first) == nil)
+        #expect(rows.rows.count == 2)
+        let returned = rows.returnInValue(of: last)
+        let added = try #require(returned)
+        #expect(rows.rows.map(\.key) == ["a", "b", ""])
+        #expect(rows.rows.last?.id == added)
+        #expect(rows.object == ["a": "1", "b": "2"], "the new row has no key yet, so nothing is written")
+        #expect(rows.returnInValue(of: last) == nil, "b is no longer the last row")
+    }
+
     @Test("the ghost row's placeholder names what it adds")
     func ghostTitles() {
         #expect(HTTPRequestLayout.ghostTitle(forKey: "query") == "Add a parameter\u{2026}")
@@ -166,6 +181,15 @@ struct HTTPAuthTests {
         InspectorFieldCoding.apply(HTTPAuth.edits(setting: .none, in: config), to: &config)
         #expect(config.isEmpty)
         #expect(HTTPAuth.state(in: config) == .none)
+    }
+
+    @Test("Basic says what the credential must hold; Bearer and query do not")
+    @MainActor
+    func basicNote() {
+        let note = "The credential holds the base64 of user:password; Sereno sends it as-is."
+        #expect(HTTPAuthPanel.note(for: .credential(name: "a", style: .basic, queryKey: nil)) == note)
+        #expect(HTTPAuthPanel.note(for: .credential(name: "a", style: .bearer, queryKey: nil)) != note)
+        #expect(HTTPAuthPanel.note(for: .credential(name: "a", style: .query, queryKey: "key")) != note)
     }
 
     @Test("a header it cannot parse reads Custom; any case of the header name is read")
