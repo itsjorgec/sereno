@@ -122,6 +122,11 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
   `DeviceActionExecutor.Code`.
 - Privacy: adapter logs go through `os.Logger` (subsystem `sereno.devicekit`, category `homekit`) with accessory
   names and values marked `.private`. Keep it that way; do not log values publicly.
+- HomeKit can deliver a quick on-then-off as only the on, so each notification of a state characteristic
+  (never `button`) schedules one settle read of it 1.5 s later, debounced per characteristic
+  (`HomeKitAdapter.scheduleSettle`), and the result is reconciled into an ordinary `stateChanged`. A read that started
+  before the latest notification is never recorded (`HomeKitStateTracker.recordRead`, `notificationCount`), nor is a
+  hub read that a newer `stateChanged` overtook (`DeviceHub.read`); ADR 0025's 2026-11-16 note.
 - Reconnect backoff is 1, 2, 4 ... capped at `HomeKitSession.maxRetryDelay` (60 s), per accessory, reset on success.
 - Time-dependent logic (debounce, verify timeout) uses the injected `SchedulerClock` from FlowEngine.
 
