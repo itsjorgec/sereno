@@ -172,12 +172,13 @@ door, or when the target is "any device" (the rule `target_position` already fol
 example, "a custom characteristic on Front Door (lock)". The import sheet's "What it does" marks the same writes
 as sensitive. Custom writes on any other device type (a light, an energy meter) still do not ask.
 
-## Note, 2026-11-17: the Claude access gestures (ADR 0039 §3, D-139)
+## Note, 2026-11-17: the MCP access gestures (ADR 0039 §3, D-139)
 
-Four gestures of Settings › Claude join the §2 list, each once at the moment it would take effect: turning "Allow
-Claude on this Mac" on (reason "allow Claude on this Mac to read your devices, Flows and data and to add disabled
-Flows"), "Reveal" on the access token ("show the Claude access token"), "Copy connect line" ("copy the Claude connect
-line, which contains the access token") and "Rotate" after its D-105 red confirm ("replace the Claude access token").
+Four gestures of Settings › MCP join the §2 list, each once at the moment it would take effect: turning "Allow MCP
+clients on this Mac" on (reason "allow MCP clients on this Mac"), "Reveal" on the token ("show the MCP token"),
+"Copy for Claude Code" and "Copy JSON for other clients", one gesture with one reason ("copy the MCP token into a
+connect line"; copying the URL beside them never asks), and "Rotate" after its D-105 red confirm ("rotate the MCP
+token").
 Turning the switch off does not prompt. Cancel leaves the switch off, the token masked, the pasteboard untouched and
 the token as it was. The token is not a credential (ADR 0039 §3) and §5 is unchanged: its Keychain item has no access
 control, because the server answers unattended.

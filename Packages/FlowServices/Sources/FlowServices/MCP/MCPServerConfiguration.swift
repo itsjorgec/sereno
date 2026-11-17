@@ -2,12 +2,12 @@
 
 import Foundation
 
-/// Settings › Claude (ADR 0039 §6) plus the listener limits ADR 0039 §1 reuses from the webhook (ADR 0026 §3).
+/// Settings › MCP (ADR 0039 §6) plus the listener limits ADR 0039 §1 reuses from the webhook (ADR 0026 §3).
 public struct MCPServerConfiguration: Sendable, Hashable, Codable {
     /// The default port, reserved by PRD §5.4 and ADR 0020 for the MCP server (ADR 0039 §1).
     public static let defaultPort: UInt16 = 8643
 
-    /// Whether the listener runs ("Allow Claude on this Mac"); off by default.
+    /// Whether the listener runs ("Allow MCP clients on this Mac"); off by default.
     public var enabled: Bool
     /// The TCP port on `127.0.0.1`; `0` asks the system for an ephemeral one (tests).
     public var port: UInt16
@@ -41,7 +41,7 @@ public struct MCPServerConfiguration: Sendable, Hashable, Codable {
     }
 }
 
-/// What the MCP server is doing, for Settings › Claude, the console and diagnostics (ADR 0039 §5).
+/// What the MCP server is doing, for Settings › MCP, the console and diagnostics (ADR 0039 §5).
 public struct MCPStatus: Sendable, Equatable, Hashable {
     public enum State: Sendable, Equatable, Hashable {
         case off
