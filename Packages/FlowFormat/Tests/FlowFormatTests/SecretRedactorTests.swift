@@ -1,9 +1,10 @@
 // SecretRedactorTests — what the backup/diagnostics redactor masks and what it must leave alone (ADR 0029 §3).
 import FlowEngine
 import FlowFormat
+import Foundation
 import Testing
 
-@Suite("SecretRedactor")
+@Suite("SecretRedactor", .timeLimit(.minutes(1)))
 struct SecretRedactorTests {
     static let hexToken = "fake-token-0123456789abcdef0123456789abcdef"
     static let base64Key = "FAKEkey0123456789abcdefGHIJKLmnopqrstUVWX"
@@ -245,5 +246,64 @@ struct SecretRedactorTests {
         for sample in samples {
             #expect(SecretRedactor.redact(sample) == sample)
         }
+    }
+
+    // MARK: - Pattern edges (the hand-written scanners keep the old patterns' matches)
+
+    @Test func keyValueEdges() {
+        #expect(SecretRedactor.redact("my.api-key_v2 = \"abc\"") == "my.api-key_v2 = \"\(mask)\"")
+        #expect(SecretRedactor.redact("a=1&ACCESS_KEY=xyz&b=2") == "a=1&ACCESS_KEY=\(mask)&b=2")
+        #expect(SecretRedactor.redact("token: \"\"") == "token: \"\"")
+        #expect(SecretRedactor.redact("token=$device.lamp") == "token=$device.lamp")
+        #expect(SecretRedactor.redact("tokens are nice") == "tokens are nice")
+    }
+
+    @Test func userinfoAndSchemeEdges() {
+        #expect(SecretRedactor.redact("see 1x+y://u:p@host") == "see 1x+y://\(mask)@host")
+        #expect(SecretRedactor.redact("a://b c://d@e") == "a://b c://\(mask)@e")
+        #expect(SecretRedactor.redact("mailto:me@example.com") == "mailto:me@example.com")
+        #expect(SecretRedactor.redact("xBearer abc") == "xBearer abc")
+        #expect(SecretRedactor.redact("(Bearer abc)") == "(Bearer \(mask)")
+        #expect(SecretRedactor.redact("Token abcdefghijkl") == "Token \(mask)")
+    }
+
+    @Test func nonASCIITextUsesTheSameRules() {
+        #expect(SecretRedactor.redact("café password=hunter2 · Bearer abc") == "café password=\(mask) · Bearer \(mask)")
+        #expect(SecretRedactor.redact("naïve Token abcdefghijkl") == "naïve Token \(mask)")
+        #expect(SecretRedactor.redact("ñBearer abc") == "ñBearer abc")
+        #expect(SecretRedactor.redact("über https://u:p@h") == "über https://\(mask)@h")
+    }
+
+    // MARK: - Time (linear on long runs; the regex version took 36 s for 8,000 characters)
+
+    @Test func longUnbrokenRunIsFast() {
+        let run = String(repeating: "z", count: 200_000)
+        let start = ContinuousClock.now
+        let result = SecretRedactor.redact(run)
+        #expect(ContinuousClock.now - start < .seconds(1))
+        #expect(result == run)
+        let mixed = String(repeating: "token", count: 40000) + "=" + String(repeating: "x", count: 1000)
+        let started = ContinuousClock.now
+        #expect(SecretRedactor.redact(mixed).hasSuffix("=\(mask)"))
+        #expect(ContinuousClock.now - started < .seconds(1))
+    }
+
+    @Test func oneMegabyteValueIsFast() {
+        let long = String(repeating: "z", count: 50000)
+        let spaced = String(repeating: "word token=x Bearer y ", count: 2000)
+        var members: [String: JSONValue] = [:]
+        for index in 0 ..< 10 {
+            members["blob_\(index)"] = .string(long)
+            members["text_\(index)"] = .string(spaced)
+            members["list_\(index)"] = .array([.string(long), .string("https://u:p@h/\(long)")])
+        }
+        let value = JSONValue.object(members)
+        #expect(value.description.utf8.count > 1_000_000)
+        let start = ContinuousClock.now
+        let redacted = SecretRedactor.redact(value)
+        #expect(ContinuousClock.now - start < .seconds(1))
+        #expect(redacted["blob_0"] == .string(long))
+        #expect(redacted["text_0"]?.stringValue?.contains("Bearer \(mask)") == true)
+        #expect(redacted["list_0"]?[1]?.stringValue?.hasPrefix("https://\(mask)@h/") == true)
     }
 }

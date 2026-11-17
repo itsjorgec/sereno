@@ -7,15 +7,36 @@ import FlowStore
 import Foundation
 import os
 
-/// Where the runtime keeps its data and how the Webhook listener is set up (ADR 0026 §6).
+/// Where the runtime keeps its data and how the Webhook and MCP listeners are set up (ADR 0026 §6, ADR 0039 §1).
 public struct AppRuntimeConfiguration: Sendable {
     /// The SQLite file; `nil` opens an in-memory database (tests, previews).
     public var databaseURL: URL?
     public var webhook: WebhookServerConfiguration
+    /// The MCP server's defaults (off, port 8643); the stored `mcp.*` settings override `enabled` and `port`.
+    public var mcp: MCPServerConfiguration
+    /// Builds the MCP token store over the opened database (`KeychainMCPTokenStore` by default; tests pass
+    /// `InMemoryMCPTokenStore`). The token is not a credential and never touches the database (ADR 0039 §3).
+    public var mcpTokens: @Sendable (AppDatabase) -> any MCPTokenStore
 
-    public init(databaseURL: URL? = nil, webhook: WebhookServerConfiguration = .init()) {
+    public init(
+        databaseURL: URL? = nil,
+        webhook: WebhookServerConfiguration = .init(),
+        mcp: MCPServerConfiguration = .init(),
+        mcpTokens: @escaping @Sendable (AppDatabase) -> any MCPTokenStore = AppRuntimeConfiguration.keychainMCPTokens
+    ) {
         self.databaseURL = databaseURL
         self.webhook = webhook
+        self.mcp = mcp
+        self.mcpTokens = mcpTokens
+    }
+
+    /// The app's token store: the data-protection Keychain, service `<bundle id>.mcp` (ADR 0039 §3).
+    public static let keychainMCPTokens: @Sendable (AppDatabase) -> any MCPTokenStore = { _ in
+        #if canImport(Security)
+            KeychainMCPTokenStore()
+        #else
+            InMemoryMCPTokenStore()
+        #endif
     }
 }
 
@@ -41,6 +62,8 @@ struct RuntimeSystem: Sendable {
     let webhook: WebhookServer
     let deviceLog: DeviceLogRepository
     let recorder: DeviceEventRecorder
+    let mcp: MCPServer
+    let mcpTokens: any MCPTokenStore
 }
 
 /// The running system (PRD §5.2, ADR 0026 §6). The App constructs it with the HomeKit adapter as a backend
@@ -143,6 +166,7 @@ public actor AppRuntime {
             await reloadFlows()
             await system.scheduler.start()
             await system.deviceSource.start()
+            await startMCPIfEnabled(system)
             state = .running
             let flowCount = known.count
             Self.logger.notice("runtime running flows=\(flowCount, privacy: .public)")
@@ -161,6 +185,7 @@ public actor AppRuntime {
         self.system = nil
         connectTask?.cancel()
         connectTask = nil
+        await system.mcp.stop()
         await system.webhook.stop()
         await system.scheduler.stop()
         await system.deviceSource.stop()
@@ -261,6 +286,7 @@ public actor AppRuntime {
             status.lastRun = await system.store.lastRun
             status.storeWriteFailures = await system.store.writeFailures
             status.webhook = await system.webhook.state
+            status.mcp = await system.mcp.status
             return status
         }
     }
@@ -380,7 +406,9 @@ public actor AppRuntime {
             recorder: DeviceEventRecorder(
                 hub: hub, repository: deviceLog, clock: clock, flushBus: deviceLogBus,
                 onFlowsRewritten: { [weak self] ids in await self?.flowsRewritten(ids) }
-            )
+            ),
+            mcp: makeMCPServer(configuration: Self.mcpConfiguration(from: database, defaults: configuration.mcp)),
+            mcpTokens: configuration.mcpTokens(database)
         )
     }
 
