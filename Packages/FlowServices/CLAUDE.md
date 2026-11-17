@@ -25,6 +25,7 @@ HomeKit backend; FlowUI observes `AppRuntime` through `RuntimeObserver`. See the
 | `Secrets/` | Credential values | `SecretStore`, `KeychainSecretStore`, `InMemorySecretStore` |
 | `Diagnostics/` | `sereno.diagnostics` v1 | `DiagnosticsReport`, `RuntimeStatusReport`, `LogCollector` |
 | `DeviceLog/` | Device event log and `devices_cache` writer (ADR 0030); `DeviceLogLastChange.swift` is what the UI reads back: recording state, exclusions, last change per capability; `DeviceLogCatchUp.swift` writes one log-only `state` row per device and run, compared only against first values read in this run, when it differs from the newest logged one (ADR 0030 notes) | `DeviceEventRecorder`, `DeviceLogSink`, `DeviceLogRecording`, `DeviceLastChanges` |
+| `MCP/` | The Sereno MCP server (ADR 0039): Streamable HTTP on `127.0.0.1:8643`, `POST /mcp`, JSON in and out, no SSE or session. Ten tools: `list_devices`, `list_flows`, `get_flow`, `validate_flow`, `create_or_update_flow`, `list_runs`, `get_run`, `query_table`, `runtime_status`, `list_credentials`. Protocol and tools are pure functions over `Sendable` values; `AppRuntime+MCP.swift` starts it when `mcp.enabled` | `MCPServer`, `MCPProtocol`, `MCPTools`, `MCPTokenStore`, `KeychainMCPTokenStore` |
 
 Test doubles live in the same folders: `ScriptedTransport`, `RecordingNotificationChannel`. `CredentialResolver` and
 `SymbolicFlowExport` sit in `Secrets/` and `Diagnostics/`. `AppRuntime` is split by extension: `+Triggers`, `+UI`,
@@ -88,6 +89,13 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
   carries no alias; the v3 backup carries them in `capability_aliases`, and a v1 / v2 backup's restore leaves the
   table alone. `devices_cache` keeps a device's raw capability list: `DeviceCacheRow(_:)` drops the standard
   capabilities a treated alias added (`Device.aliasedCapabilities`), so the cache never depends on the alias table.
+- MCP (ADR 0039): loopback only, no LAN option, ever. Request checks run in the ADR's order (Host, any Origin is
+  `403`, bearer token in constant time before routing, then method, path, type, version, body). The token is not a
+  credential: its own `MCPTokenStore`, never in `KeychainSecretStore`, `credentials` rows, exports, backups,
+  diagnostics, logs (not even hashed) or a `RuntimeEvent`. Log lines carry tool name, outcome and milliseconds, never
+  an argument or result. Run payloads (`get_run`) and `get_flow` pass through `SecretRedactor` on this surface. The
+  server never enables, disables, runs or deletes a Flow, never replaces an enabled one, never writes to a device;
+  `create_or_update_flow` saves disabled through `importFlow(_:replacing:)`. `query_table` keeps the Data tab guard.
 - `start()` never waits for backends to connect (HomeKit takes about 8 s); a trigger that cannot register becomes a
   `TriggerIssue` in `RuntimeStatus`, never a throw.
 

@@ -252,7 +252,7 @@ it on by restoring another Mac's file. DESIGN §10 gets one sentence referencing
 
 ### 7. The skill
 
-`SKILL.md` gains §9 "With the Sereno MCP server connected" (ADR 0036, dated note; the edit is in the build task):
+`SKILL.md` gains §11 "With the Sereno MCP server connected" (ADR 0036, dated note; the edit is in the build task):
 call `list_devices` instead of asking for names and rooms; `validate_flow` instead of the command line;
 `create_or_update_flow` with a `device_map` built from `list_devices`; say that the Flow lands disabled and the user
 reads it on the canvas and enables it there; never ask the server for a credential value (`list_credentials` gives
