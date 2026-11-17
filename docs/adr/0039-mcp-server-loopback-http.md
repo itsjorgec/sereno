@@ -233,7 +233,7 @@ Request checks that fail write `mcp: refused <status>` with the HTTP status only
 polling. The `os.Logger` category is `mcp`, subsystem `sereno.services`; `.public` only for tool names, status
 codes and counts.
 
-### 6. Settings › Claude (D-139, Proposed)
+### 6. Settings › MCP (D-139, Proposed)
 
 A new pane `SettingsPane.claude`, title "Claude", deep links `claude`, `claude-access` and `mcp`, placed after
 Webhook server and laid out like `WebhookPane`:
@@ -249,6 +249,15 @@ Webhook server and laid out like `WebhookPane`:
 Settings keys in FlowStore's `SettingsKey`: `mcp.enabled` (bool, default false) and `mcp.port` (integer, default
 8643). Neither joins `AppRuntime.exportedSettingKeys`: a restored backup leaves Claude access off, so no Mac turns
 it on by restoring another Mac's file. DESIGN §10 gets one sentence referencing D-139 in the build task.
+
+Notes (2026-11-17): owner: the pane is named MCP and no string names a client; the pane offers the URL, the Claude
+Code command and a JSON snippet for other clients (`mcpConnectJSON`). The case is `SettingsPane.mcp`, deep links
+`mcp`, `mcp-server`, with `claude` and `claude-access` kept as aliases; the switch reads "Allow MCP clients on this
+Mac"; a group **Connect** between Access and Token holds the URL (Copy, no Touch ID: it is not secret), "Copy for
+Claude Code" and "Copy JSON for other clients" (both Touch ID, the same `mcpCopy` gate) and the note "Your MCP client
+stores this token in its own config file. Rotate it to revoke access."; Token keeps Reveal / Hide / Rotate. The
+Touch ID reasons become "allow MCP clients on this Mac", "show the MCP token", "copy the MCP token into a connect
+line" and "rotate the MCP token" (the ADR 0038 note still quotes the earlier words).
 
 ### 7. The skill
 

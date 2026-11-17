@@ -154,22 +154,37 @@ Two things to know when building:
   `scripts/homekit-probe.sh` do this (`open -n`) because macOS attributes a directly exec'd Catalyst app to the
   terminal for privacy permissions, and the app aborts on its first HomeKit access.
 
-### Claude access (MCP)
+### MCP access
 
-With Claude access on, Claude Code on this Mac can read your devices, Flows, run history and data tables, and save
-new Flows into Sereno. Every Flow it saves lands **disabled**: you read it on the canvas and turn it on yourself.
-It cannot run a Flow, enable, disable or delete one, or touch a device, and secret values never go through it.
+Sereno runs an MCP server on this Mac. With it on, an assistant that speaks MCP can read your devices, Flows, run
+history and data tables, and save new Flows into Sereno. Every Flow it saves lands **disabled**: you read it on the
+canvas and turn it on yourself. It cannot run a Flow, enable, disable or delete one, or touch a device, and secret
+values never go through it. Any MCP client that supports HTTP servers with a header works, for example Claude Code
+or Cursor.
 
-- **Turn it on.** Settings › Claude, switch "Allow Claude on this Mac" (Touch ID). It is off until you do this.
-- **Connect Claude Code.** In the same pane press "Copy connect line" (Touch ID) and paste it in a terminal. It has
-  this shape, with your own token in place of `<token>`:
-  `claude mcp add --transport http sereno http://127.0.0.1:8643/mcp --header "Authorization: Bearer <token>"`
-- **Where the token lives.** Sereno keeps it in the Keychain. Claude Code keeps its copy in its own configuration
-  file, in plain text, which Sereno does not control. "Rotate" makes a new token and the old one stops working at
-  once; do it if you think the line was shared.
+- **Turn it on.** Settings › MCP, switch "Allow MCP clients on this Mac" (Touch ID). It is off until you do this.
+- **Connect your client.** The Connect group shows the URL, `http://127.0.0.1:8643/mcp`, with a Copy button. The
+  client also needs the token, so the two other buttons copy it inside a ready-made setup (Touch ID):
+  - "Copy for Claude Code" copies a command to paste in a terminal:
+    `claude mcp add --transport http sereno http://127.0.0.1:8643/mcp --header "Authorization: Bearer <token>"`
+  - "Copy JSON for other clients" copies a snippet for clients configured with an `mcpServers` file:
+
+    ```json
+    {
+      "mcpServers": {
+        "sereno": {
+          "url": "http://127.0.0.1:8643/mcp",
+          "headers": { "Authorization": "Bearer <token>" }
+        }
+      }
+    }
+    ```
+- **Where the token lives.** Sereno keeps it in the Keychain. Your MCP client keeps its copy in its own
+  configuration file, in plain text, which Sereno does not control. "Rotate" makes a new token and the old one stops
+  working at once; do it if you think the token was shared.
 - **Local only.** The server listens on this Mac's loopback address and nowhere else; nothing on your network can
-  reach it. What Claude then does with what it reads (it goes to the model Claude Code uses) is your choice when
-  you turn the switch on.
+  reach it. What the assistant then does with what it reads (it goes to whatever model your client uses) is your
+  choice when you turn the switch on.
 
 ### First launch and HomeKit permission
 
