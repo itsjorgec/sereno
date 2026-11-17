@@ -180,7 +180,7 @@ private struct LiteralScanner {
     enum Class {
         static let key: UInt16 = 1 << 0 // A-Z a-z 0-9 _ . -
         static let scheme: UInt16 = 1 << 1 // A-Z a-z 0-9 + . -
-        static let word: UInt16 = 1 << 2 // a letter or digit (any script), _
+        static let word: UInt16 = 1 << 2 // an ASCII letter or digit, _ (non-ASCII is never a word unit)
         static let space: UInt16 = 1 << 3 // whitespace (any script)
         static let letter: UInt16 = 1 << 4 // A-Z a-z
         static let authStart: UInt16 = 1 << 5 // B b T
@@ -267,14 +267,9 @@ private struct LiteralScanner {
         if let ascii = character.asciiValue {
             return asciiClasses[Int(ascii)]
         }
-        var bits: UInt16 = 0
-        if character.isLetter || character.isNumber {
-            bits |= Class.word
-        }
-        if character.isWhitespace {
-            bits |= Class.space
-        }
-        return bits
+        // A non-ASCII character never suppresses an auth scheme: the regex `\b` broke before `Bearer` after an
+        // ideograph, a kana, Thai, Hangul or `²`, and masking after `ñ` too is the safe side (ADR 0029 §3).
+        return character.isWhitespace ? Class.space : 0
     }
 
     static let asciiClasses: [UInt16] = (0 ..< 128).map { code in
@@ -402,13 +397,21 @@ private struct LiteralScanner {
                 continue
             }
             let keyEnd = runEnd(from: index, with: Class.key)
-            // The separator is checked first: it is one unit away, the fragment search reads the whole key.
-            guard let value = valueRange(after: keyEnd),
+            // The separator is checked first (it is one unit away), then the fragment, and only a sensitive key's
+            // value is scanned: scanning the value after every `x=` is quadratic on `a=a=a=…` (no whitespace or
+            // stop between), 4.7 s for 64 KB.
+            guard let valueStart = valueStart(after: keyEnd),
                   Self.keyFragments.contains(where: slice(index ..< keyEnd).lowercased().contains)
             else {
                 index = keyEnd
                 continue
             }
+            let valueEnd = runEnd(from: valueStart, stoppingAt: Class.valueStop)
+            guard valueEnd > valueStart else {
+                index = keyEnd
+                continue
+            }
+            let value = valueStart ..< valueEnd
             if !hasPrefix(Self.deviceReference, at: value.lowerBound), slice(value) != SecretRedactor.mask {
                 result += slice(copied ..< value.lowerBound) + SecretRedactor.mask
                 copied = value.upperBound
@@ -418,8 +421,8 @@ private struct LiteralScanner {
         return copied == 0 ? nil : result + slice(copied ..< codes.count)
     }
 
-    /// After a key ending at `keyEnd`: `"?\s*[:=]\s*"?` then one or more value units; the value's range.
-    private func valueRange(after keyEnd: Int) -> Range<Int>? {
+    /// After a key ending at `keyEnd`: `"?\s*[:=]\s*"?`; the index where the value would start.
+    private func valueStart(after keyEnd: Int) -> Int? {
         let quote = UInt8(ascii: "\"")
         var index = keyEnd
         if index < codes.count, codes[index] == quote {
@@ -433,8 +436,7 @@ private struct LiteralScanner {
         if index < codes.count, codes[index] == quote {
             index += 1
         }
-        let end = runEnd(from: index, stoppingAt: Class.valueStop)
-        return end > index ? index ..< end : nil
+        return index
     }
 
     /// Characters in `range`: units, except that a `•` read as bytes is three units and one character.

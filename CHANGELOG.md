@@ -21,7 +21,8 @@ once it has a first release.
 ### Fixed — 2026-11-17 (redactor)
 
 - Exporting a backup or diagnostics with a very long text value could hang the app for seconds; the secret
-  redactor now takes time in step with the text's length (1 MB in well under a second).
+  redactor now takes time in step with the text's length (1 MB in well under a second), dense `key=value` text
+  stays fast, and an auth token right after a non-Latin character (`漢Bearer …`) is masked again.
 
 ### Changed — 2026-11-16 (inspector)
 
