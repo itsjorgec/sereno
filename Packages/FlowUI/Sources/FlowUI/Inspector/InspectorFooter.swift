@@ -66,7 +66,8 @@ struct InspectorFooter: View {
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else {
+            } else if action.type != .httpRequest {
+                // HTTP Request keeps these in its Settings tab (D-138).
                 OnErrorRow(document: document, actionID: action.id)
                 TimeoutRow(document: document, actionID: action.id)
             }

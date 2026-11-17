@@ -36,6 +36,7 @@ public enum KeyboardMap {
             plain("⎋", "Deselect / close palette or menu / leave field"),
             plain("⇥ / ⇧⇥", "Next / previous node in graph order"),
             plain("⌘↑ / ⌘↓", "Jump upstream / downstream"),
+            plain("⌘⌥← / ⌘⌥→", "Switch inspector tab (HTTP Request)"),
             plain("⌘A", "Select all"),
             entry(.duplicate, "Duplicate"),
             plain("⌘C / ⌘X / ⌘V", "Copy / cut / paste as JSON"),

@@ -14,6 +14,9 @@ public final class TemplateEditorController {
 
     @ObservationIgnored var insertHandler: ((String) -> Void)?
     @ObservationIgnored var focusHandler: (() -> Void)?
+    /// Called on a lone ↩ in a single-line editor while the autocomplete list is closed (the key/value grid starts a
+    /// row, D-138). `nil` keeps ↩ refused as before.
+    @ObservationIgnored public var onReturn: (() -> Void)?
 
     public init() {}
 
@@ -29,6 +32,23 @@ public final class TemplateEditorController {
     /// Makes the attached editor first responder.
     public func focus() {
         focusHandler?()
+    }
+
+    /// Whether typing `text` is the lone ↩ that ``onReturn`` takes: a single-line editor, the autocomplete list
+    /// closed, no modifier held. ⇧↩, ↩ in a multi-line editor and ↩ while the list is open keep their meaning.
+    public nonisolated static func takesReturn(
+        text: String, isMultiline: Bool, isAutocompleteOpen: Bool, hasModifier: Bool
+    ) -> Bool {
+        text == "\n" && !isMultiline && !isAutocompleteOpen && !hasModifier
+    }
+
+    /// Runs ``onReturn`` for a key that inserts `text`, when ``takesReturn`` says so; `true` when it ran.
+    func handleReturn(text: String, isMultiline: Bool, isAutocompleteOpen: Bool, hasModifier: Bool) -> Bool {
+        guard let onReturn, Self.takesReturn(
+            text: text, isMultiline: isMultiline, isAutocompleteOpen: isAutocompleteOpen, hasModifier: hasModifier
+        ) else { return false }
+        onReturn()
+        return true
     }
 
     // MARK: - Focus tracking

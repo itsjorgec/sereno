@@ -23,6 +23,8 @@
         var onChromeChange: (() -> Void)?
         /// Called when the content height may have changed.
         var onContentChange: (() -> Void)?
+        /// Asked on a lone ↩ (single-line, autocomplete closed, no modifier); `true` when it took the key (D-138).
+        var onReturn: ((_ text: String, _ isMultiline: Bool, _ isAutocompleteOpen: Bool, _ hasModifier: Bool) -> Bool)?
 
         private var isRendering = false
         /// The width pills were last drawn for; long pills truncate to the line width.
@@ -272,6 +274,9 @@
         }
 
         func textView(_: UITextView, shouldChangeTextIn _: NSRange, replacementText text: String) -> Bool {
+            if onReturn?(text, isMultiline, autocomplete.isOpen, ModifierKeys.isAnyModifierDown()) == true {
+                return false
+            }
             if !isMultiline, text.contains(where: \.isNewline) {
                 if text.count > 1 {
                     insertText(text.map { $0.isNewline ? " " : String($0) }.joined())

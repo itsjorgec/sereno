@@ -718,3 +718,27 @@ public extension DesignTokens.Metrics {
         public static let valueMin: CGFloat = 120
     }
 }
+
+// inspector
+// MARK: - The inspector redesign: cleaned-up form and the HTTP Request body (D-137, D-138, mockup 09)
+
+public extension DesignTokens.Metrics {
+    /// `insp.methodW` — the Method popup inside the HTTP request bar, 84 pt (D-138).
+    static let inspectorMethodWidth: CGFloat = 84
+    /// `insp.tabH` — the HTTP tab strip's height, the same as a row, 28 pt (D-138).
+    static let inspectorTabHeight: CGFloat = 28
+    /// `insp.tabDot` — the red dot on a tab that holds a problem, 6 pt (D-138).
+    static let inspectorTabDot: CGFloat = 6
+    /// `insp.kvCheckW` — the tick box column of the key/value grid, 22 pt (D-138).
+    static let inspectorKeyValueCheckWidth: CGFloat = 22
+    /// `insp.kvKeyW` — the key column of the key/value grid and the compact rows at most, 150 pt (D-137, D-138).
+    static let inspectorKeyValueKeyWidth: CGFloat = 150
+    /// `insp.kvRowH` — one row of the key/value grid, dense, 26 pt (the inspector row is 28) (D-138).
+    static let inspectorKeyValueRowHeight: CGFloat = 26
+    /// `insp.rawMinH` — the least height of a section's Raw JSON editor, 120 pt (D-137).
+    static let inspectorRawJSONMinHeight: CGFloat = 120
+    /// `insp.problemsW` — the problems pill's list, 300 pt (D-138).
+    static let inspectorProblemsWidth: CGFloat = 300
+    /// The opacity of a grid row kept unticked (not sent), 0.5 (D-138).
+    static let inspectorUntickedOpacity: Double = 0.5
+}

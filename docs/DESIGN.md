@@ -370,7 +370,8 @@ Devices and the device pickers (D-85, D-88, D-89):
 up, as is the page's ⎋, so one ⎋ cancels the confirmation and does not also leave the page. The capability list
 takes ↑ ↓ ↩ ⎋ and has no Space tick. Not built: ← / → on the inspector's "Set to" slider.
 
-Inside the inspector: ⇥ moves between fields; `{{` opens autocomplete (↑↓ → ← ↩ ⇥ ⎋ as in §8); ⎋ returns focus to
+Inside the inspector: ⇥ moves between fields; on an HTTP Request node ⌘⌥← / ⌘⌥→ move to the previous / next tab
+(D-138; wraps; ⌃⇥ is left to the text system); `{{` opens autocomplete (↑↓ → ← ↩ ⇥ ⎋ as in §8); ⎋ returns focus to
 the canvas. While a ⌘K palette is up, ⎋ closes the palette and the shell's bare ⎋/↩ commands (Deselect, Focus
 Inspector) are absent (`ShellKeyCommands.isPalettePresented`); a second ⎋ then deselects. One ⎋ is enough with
 the search field focused because it is an `EscapeAwareTextField` whose own ⎋ key command beats the text system
@@ -391,19 +392,54 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   name while it is still auto-derived and nothing holds it; when something does, one `textSecondary` line under the
   slug says so: "Slug kept: referenced by <Flow name>" (first referrer) or "Slug kept: a webhook secret is named
   after it". The line is absent when the slug matches the name.
-- **Layout, top to bottom:** header (26 pt category-tinted icon tile; type label 11 pt secondary over the name at
-  15 pt semibold; enabled switch at the right), slug row, one-line type description, validation banner (only when
-  needed), CONFIGURATION, SAMPLE EVENT (expanded by default; collapse state remembered), footer.
-- **Rows:** label left (11 pt secondary, leading-aligned in a 96 pt column, app-wide: D-60) and control right,
-  28 pt tall, for single-line controls. JSON, rules and every template field (single-line or not) use a stacked label: the label
+Redesigned 2026-11-16 from `mockups/09-inspector-redesign.html`: the cleaned-up form (B) for every action and Flow
+settings (D-137), the request bar and tabs (A) for HTTP Request only (D-138).
+
+- **Layout, top to bottom (D-137):** header (26 pt category-tinted icon tile; the name at 15 pt semibold, editable;
+  under it one 11 pt secondary line "<Type> · <slug> auto", "edited" once the slug was changed by hand, the slug
+  editable in place; enabled switch at the right), the thin top line (only when needed), a hairline, the form, a
+  hairline, SAMPLE EVENT (expanded by default; collapse state remembered), footer. The one-line type description
+  is gone (the type name says it; help stays under each field). No capitalised section headings in the form
+  ("CONFIGURATION", Flow settings' "SETTINGS"): groups are separated by hairlines.
+- **Rows:** label left (11 pt secondary, leading-aligned in a 96 pt column, app-wide: D-60; mockup 09's
+  right-aligned labels were not adopted) and control right, 24 pt controls in 28 pt rows, 8 pt between rows, for
+  single-line controls. Rules and every template field (single-line or not) use a stacked label: the label
   above, the control full width, so Notify's Title and Body share one left edge (D-48).
+- **Key/value sections (D-137):** Query parameters, Headers, Body, Row, Template, Payload. Empty, the section is one
+  line "<Label>  none · Add  ⋯"; filled, compact rows key · value · × in monospace (values are template editors),
+  a "+ Add key" text button under them; the ⋯ menu holds Raw JSON / Copy JSON / Paste / Clear. A value that is not a
+  flat object of plain values (nested objects or lists) keeps the structured JSON editor under the same label line.
+- **Problems (D-137):** a field's problem shows once, inline under its field (`danger` for an error, `warning` for a
+  warning, `textSecondary` for an off-path note), and the control is outlined; template findings read per field
+  ("1 unresolved reference"). There is no banner. The only top line is a thin `warning` / `danger` line for
+  problems that have no field ("Not reachable from any trigger." with "Show on canvas ›", which selects and centres
+  the node) and "Jump to first ›" only while a field problem exists and its field is scrolled out of view. An
+  import's open device is said once, by the Device field's own line.
+- **HTTP Request (D-138, mockup 09 A):** the same header and footer; the problem count is a small pill in the
+  header ("2 problems", red with an error) whose list gives "Jump ›" per field problem (switches tab, scrolls and
+  focuses) and "Show on canvas ›" for the field-less one; no top line. The body: first the request bar, a Method
+  popup (84 pt) joined to the URL template field on one line, the URL's problem once under the bar; then a tab strip
+  Params · Headers · Body · Auth · Settings (28 pt), counts in the title ("Headers (2)"), a red dot on a tab with a
+  problem, the chosen tab kept per node while the Flow is open, ⌘⌥← / ⌘⌥→ to move between tabs (§7). Params and
+  Headers are a dense grid (26 pt rows): tick box · key (at most 150 pt) · value · ×, a ghost "Add a parameter…" /
+  "Add a header…" row at the bottom (typing in it starts a row; ↩ in the last row's value does too and focuses the new key), a Table | Raw segment at the right edge (Raw is the
+  JSON text), Copy / Paste / Clear in ⋯. An unticked row is dimmed and kept only in the inspector's view state for
+  that node while the Flow is open; it is not in `config`, so it is never saved, exported or sent. Body: the
+  content type as segments (JSON · Form · Raw text), then its editor. Auth: a credential popup (None, the saved
+  names, New credential…) and "Send as" (Bearer header · Basic header · Query parameter, with the parameter's name,
+  default `key`; under Basic the help line reads "The credential holds the base64 of user:password; Sereno sends
+  it as-is."); it writes `Authorization: Bearer {{ credentials.<name> }}` / `Basic {{ credentials.<name> }}` or
+  the query entry `{{ credentials.<name> }}` and reads it back; a header it cannot read reads "Custom". Settings: On
+  error and Retry, Timeout, Follow redirects, Fail on status, Allow insecure TLS (with its warning). Which row goes
+  where is `FieldSchema.httpPlacement`; the form is still generated from the schema.
 - **Slug:** `[a-z][a-z0-9_]*`, unique within the Flow. Auto-derived from the name until edited by hand. Renaming
   shows "N references will be updated" and, on commit, rewrites references in every action config, edges, and the
   Flow-return marker. ⎋ reverts.
 - **Footer:** a single primary "Test this action" button (tooltip: uses the last input event from the most
   recent run), then the common fields `on_error` (stop / continue / retry with count + backoff) and
   `timeout_seconds`. These never appear in the generated form. Their rows use `CommonFieldRow`: the label is
-  leading-aligned in the shared 96 pt column, like every inline label (D-60).
+  leading-aligned in the shared 96 pt column, like every inline label (D-60). For HTTP Request they move into its
+  Settings tab and the footer keeps only Test this action (D-138).
 - **Test result:** a "TEST RESULT" section above the common fields: status row (✓/✕, "Succeeded · 212 ms" or
   "Failed · <code>", Copy JSON, close) and the output or error as a JSON tree. While a result shows, the whole
   footer (Test button, result, common fields) is resizable by its top edge, above the Test button (240 pt to 60% of
@@ -415,8 +451,9 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   null with `error` null, and an unreachable device in the list form carries `error.code` `device_unreachable`. The
   SAMPLE EVENT tree itself still comes from recorded runs and declared shapes.
 - **Field kinds → controls:** text → text field; template → template editor; number → numeric field with unit suffix;
-  boolean → switch; select → popup button; json → structured key/value editor with a "Raw JSON" escape hatch, string
-  values are template editors; device → searchable picker grouped by room with live readings, shows reachability;
+  boolean → switch; select → popup button (segments for the HTTP body type); json → the key/value section
+  (D-137; the grid in HTTP Request, D-138), the structured editor for nested values, string values are template
+  editors; device → searchable picker grouped by room with live readings, shows reachability;
   capability → list of Controls / Readings / Other for the chosen device; flow → picker over Flows; credential → popup
   over credential names plus "New credential…"; list → chips; rules → rule rows (left / operator / right, add, remove,
   reorder) with `match` all/any and a live "Against the sample event" line; duration → text field accepting `30s`,
@@ -513,8 +550,8 @@ Validated in `mockups/02-inspector-autocomplete.html`.
     Brightness) is removed in the same edit, so "Set to is required." shows; a template is kept. A capability pick and
     a device pick follow this one rule, and either is one undo step.
   - **States.** Loading ("Loading devices…", no capability line); no longer in this Home (the last known name when
-    there is one); choose a device (an import's open device: the banner
-    leads with the import sentence and jumps to the Device field).
+    there is one); choose a device (an import's open device: the Device field's line gives the import sentence once
+    and "Jump to first ›" goes to it, D-137).
 - **Live sliders (D-96).** A control that writes a continuous value to a device (brightness, colour temperature,
   position, hue and saturation on the device page) shows the dragged value at once; while dragging it sends writes
   latest-wins, one in flight and at least 100 ms apart per device and capability, also across separate drags (a newer
@@ -530,8 +567,8 @@ Validated in `mockups/02-inspector-autocomplete.html`.
   `warningSoft`. Hovering a pill shows the resolved sample value and its JSON type. Phase 1 pills are atomic:
   one caret position per pill, ⌫ removes the whole pill, and pills wrap as a unit. (The mockup renders pills
   through a textarea overlay, which can break a long pill across lines; that is a mockup limitation.)
-- **Validation banner:** "N unresolved references" in `warning`, click jumps to the first; a second muted line
-  counts off-path references. Rules: `is_null` / `is_not_null` hide the right-hand side.
+- **Validation (D-137, replaces the banner):** see "Problems" above. Rules: `is_null` / `is_not_null` hide the
+  right-hand side.
 - **Autocomplete (§11.7):** opens when `{{` is typed, anchored at the caret. Roots in order: `trigger`, upstream
   slugs nearest first, `flow`, `now`, `env`, `credentials`. Each row shows path, sample value (truncated), and a
   type badge. Keys: ↑↓ move · → or `.` drill in · ← back · ↩ or ⇥ accept (inserts `{{ path }}`, adding the closing
@@ -987,11 +1024,11 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 11 | `ActionTray` ★ | left rail of 11 types, drag to canvas | 1 |
 | 12 | `Toolbar` ★ | Back / Forward (D-101), Flows popover (if sidebar hidden, D-77), name, enabled, Run/Test/Share, zoom, theme | SwiftUI |
 | 13 | `Sidebar` ★ | source list: Flows (search, tags, status), Devices, Data, Credentials, Runs, Settings row, health pill | SwiftUI |
-| 14 | `Inspector` | header, slug validation, schema-generated form, footer (§8) | 15–18 |
+| 14 | `Inspector` | header with the slug line, problems once per field and the thin top line, schema-generated form, footer (§8, D-137); HTTP Request: request bar, tabs, problems pill (D-138) | 15–18 |
 | 15 | `FieldControls` ★ | text, number+unit, switch, popup, chips, duration, device/capability/flow/credential pickers | SwiftUI |
 | 16 | `TemplateEditor` | monospace field with atomic pills, states, hover popover | FlowEngine template parser |
 | 17 | `ReferenceAutocomplete` | caret-anchored popover, tree navigation, filter list, declared-shape fallback | 16, sample events |
-| 18 | `JSONEditor` ★ | key/value editor with template string values, Raw JSON toggle | 15, 16 |
+| 18 | `JSONEditor` ★ | key/value editor with template string values, Raw JSON toggle; in the inspector, flat objects use `KeyValueEditor` (compact section D-137, grid D-138) and only nested values keep it | 15, 16 |
 | 19 | `RulesEditor` ★ | Condition rules rows, match all/any, live evaluation | 16 |
 | 20 | `SampleEventTree` ★ | JSON tree, search, copy-path / insert | 16 |
 | 21 | `RunsDrawer` | three panes, resize, filters, auto-select (§9) | SwiftUI |

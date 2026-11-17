@@ -8,6 +8,21 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-11-16 (inspector)
+
+- The owner's words: "for http requests, I like the postman like, option A. but only for http requests, I don't
+  like this option for device events. I still like 'alt b' for device actions just cleaned up." So every node's
+  inspector is the cleaned-up form: the name, then "Device Action · hall_lights_on auto" on one line, no type
+  description, no CONFIGURATION heading, hairlines between groups. A problem shows once, under its field, with the
+  field outlined; the red banner that repeated it is gone, and a problem with no field (a node no trigger reaches)
+  is one thin line with "Show on canvas ›". An empty Headers or Query section is one line "none · Add ⋯"; a filled
+  one is compact key · value rows with "+ Add key", and Raw JSON / Copy JSON / Paste / Clear live in its ⋯ menu.
+- The HTTP Request node reads like a request: Method and URL on one line, then tabs Params · Headers · Body · Auth ·
+  Settings (⌘⌥← / ⌘⌥→ switch them). Params and Headers are a grid with a tick box per row: an unticked row stays in
+  the editor while the Flow is open but is not sent or saved. Auth picks a saved credential and writes the
+  Authorization header (Bearer or Basic) or a query parameter for you. On error, Retry and Timeout move into
+  Settings. A small "2 problems" pill in the header lists what is wrong and jumps to it.
+
 ### Added — 2026-11-16 (held for)
 
 - A Device Event trigger can now wait for a state to last: "Held for" (for example 10 minutes) fires the Flow once

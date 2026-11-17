@@ -11,7 +11,7 @@ struct InspectorFormEnvironment {
     var devices: [Device]
     var credentialNames: [String]
     var flows: [FlowChoice]
-    var configIssues: [ConfigIssue]
+    var problems: InspectorProblems
     var controllers: TemplateControllers
     var onNewCredential: () -> Void
     var copyText: @MainActor (String) -> Void
@@ -27,6 +27,9 @@ struct InspectorFormEnvironment {
     var homeLoaded = false
     /// The Device Event value row is a text field, as decided when it appeared (``DeviceEventValueStyle``).
     var deviceValueAsText = false
+    var viewState: InspectorViewState
+    /// `.grid` in the HTTP Request tabs (D-138), `.compact` everywhere else (D-137).
+    var keyValueStyle: KeyValueEditor.Style = .compact
 }
 
 struct InspectorFieldRow: View {
@@ -52,11 +55,13 @@ struct InspectorFieldRow: View {
     /// (one-line or multi-line) and the Device Action's "Set to", which can become a template and always has its
     /// own line (D-91); in the 96 pt column for the plain single-line controls.
     enum Layout: Equatable {
-        case inline, stacked
+        /// `section`: a key/value section draws its own label line (D-137).
+        case inline, stacked, section
 
         static func `for`(kind: FieldKind) -> Layout {
             switch kind {
-            case .json, .rules, .template, .capabilityValue: .stacked
+            case .json: .section
+            case .rules, .template, .capabilityValue: .stacked
             default: .inline
             }
         }
@@ -85,8 +90,12 @@ struct InspectorFieldRow: View {
     }
 
     /// Stacked for the kinds of ``Layout``, and for a Threshold or Value while it is a template field (D-48).
+    private var layout: Layout {
+        showsValueTemplate ? .stacked : Layout.for(kind: field.kind)
+    }
+
     private var isStacked: Bool {
-        Layout.for(kind: field.kind) == .stacked || showsValueTemplate
+        layout != .inline
     }
 
     /// The Threshold or Value shows its template field: the `{{ }}` button is on, or the stored value is one only
@@ -100,11 +109,16 @@ struct InspectorFieldRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            if isStacked {
-                StackedRow(field.label, message: message) { control.disabled(field.isDisabled) }
-            } else {
-                LabeledRow(field.label, message: message) { control.disabled(field.isDisabled) }
+            switch layout {
+            case .section:
+                control.disabled(field.isDisabled)
+            case .stacked:
+                StackedRow(field.label) { control.disabled(field.isDisabled) }
+            case .inline:
+                LabeledRow(field.label) { outlined(control.disabled(field.isDisabled)) }
             }
+            InspectorFieldProblems(problems: messages)
+                .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
             summary
             if let deviceLine {
                 // D-87: the Device field's state line takes the help line's place, only when there is something to say.
@@ -158,14 +172,14 @@ struct InspectorFieldRow: View {
                 label: field.label, unit: conditionForm.kind.unit, range: conditionForm.kind.range, value: valueBinding
             )
         case .text:
-            TextFieldControl(
-                field.label, text: textBinding, placeholder: field.placeholder ?? "",
-                monospaced: Self.monospacedKeys.contains(field.key)
+            FieldTextInput(
+                text: textBinding, prompt: field.placeholder ?? "", accessibilityName: field.label,
+                monospaced: Self.monospacedKeys.contains(field.key), severity: severity
             )
         case .template:
             InspectorTemplateField(
                 label: field.label, text: textBinding, context: fieldContext, isMultiline: field.isMultiline,
-                placeholder: field.placeholder, isInvalid: message != nil,
+                placeholder: field.placeholder, isInvalid: isInvalid,
                 controller: environment.controllers.controller(for: field.id)
             )
         case .number where Self.wiring(of: field, in: config) == .numberOrTemplate:
@@ -175,7 +189,7 @@ struct InspectorFieldRow: View {
             ) {
                 InspectorTemplateField(
                     label: field.label, text: textBinding, context: environment.context,
-                    placeholder: field.placeholder, isInvalid: message != nil,
+                    placeholder: field.placeholder, isInvalid: isInvalid,
                     controller: environment.controllers.controller(for: field.id)
                 )
             }
@@ -199,20 +213,25 @@ struct InspectorFieldRow: View {
                 field.kind.title(forValue: value) ?? value
             }
             .accessibilityValue(field.kind.title(forValue: textBinding.wrappedValue) ?? "")
+        case let .select(options) where field.prefersSegments:
+            SegmentedControl(
+                selection: Binding(
+                    get: { InspectorFieldCoding.text(field, in: config) }, set: { textBinding.wrappedValue = $0 }
+                ),
+                options: options.map(\.value), accessibilityLabel: field.label, density: .dense
+            ) { value in
+                field.kind.title(forValue: value) ?? value
+            }
+            .fixedSize()
         case .select where Self.wiring(of: field, in: config) == .conditionChoice:
             DeviceConditionChoiceControl(label: field.label, form: conditionForm, selection: textBinding)
         case let .select(options):
             SelectControl(field.label, options: options, selection: textBinding)
         case .json:
-            JSONEditor(
-                value: jsonBinding,
-                valueEditor: { text in
-                    AnyView(InspectorTemplateField(
-                        label: field.label, text: text, context: fieldContext,
-                        controller: TemplateEditorController()
-                    ))
-                },
-                copyHandler: environment.copyText
+            KeyValueEditor(
+                field: field, style: environment.keyValueStyle, actionID: actionID, document: document,
+                state: environment.viewState, context: fieldContext, controllers: environment.controllers,
+                copyText: environment.copyText
             )
         case .device:
             DevicePickerControl(
@@ -253,7 +272,7 @@ struct InspectorFieldRow: View {
                 ) {
                     InspectorTemplateField(
                         label: field.label, text: textBinding, context: environment.context,
-                        placeholder: field.placeholder, isInvalid: message != nil,
+                        placeholder: field.placeholder, isInvalid: isInvalid,
                         controller: environment.controllers.controller(for: field.id)
                     )
                 }
@@ -275,15 +294,6 @@ struct InspectorFieldRow: View {
     // MARK: - Messages
 
     /// The engine's first `invalid_config` finding on this row's keys (ADR 0027 §5: one validator), as a sentence.
-    private var message: FieldMessage? {
-        let keys = Set(field.writtenKeys)
-        guard let issue = environment.configIssues.first(where: {
-            keys.contains(InspectorFieldCoding.topLevelKey(of: $0.field))
-        }) else { return nil }
-        return .error(InspectorFieldMessages.text(path: issue.field, message: issue.message, field: field))
-    }
-
-    /// The Device field's state line (D-87): unreachable, no longer in this Home, needs a device.
     private var deviceLine: DeviceFieldDisplay.StateLine? {
         guard field.kind == .device else { return nil }
         return DeviceFieldDisplay.make(
@@ -477,13 +487,6 @@ struct InspectorFieldRow: View {
         )
     }
 
-    private var jsonBinding: Binding<JSONValue> {
-        Binding(
-            get: { InspectorFieldCoding.effective(field, in: config) ?? [:] },
-            set: { write([field.key: $0]) }
-        )
-    }
-
     private var listBinding: Binding<[String]> {
         Binding(
             get: { FieldValueCoding.strings(from: InspectorFieldCoding.effective(field, in: config)) },
@@ -522,6 +525,50 @@ struct InspectorFieldRow: View {
 /// remembered under another capability is brought back (60 % never comes back as 60 °C). Between the threshold
 /// conditions and "becomes exactly" the capability, and so the unit, is the same, so the state is kept. View state
 /// only: what a capability change does to the stored value stays ``CapabilityChoice``'s.
+/// The row's problems (D-137): its lines and the outline of its control.
+extension InspectorFieldRow {
+    /// The problems drawn under this row, each once (D-137).
+    private var messages: [InspectorProblem] {
+        environment.problems.messages(forKeys: field.writtenKeys)
+    }
+
+    private var severity: FieldMessage.Severity? {
+        switch messages.map(\.severity).min() {
+        case .error?: .error
+        case .warning?: .warning
+        default: nil
+        }
+    }
+
+    private var isInvalid: Bool {
+        severity != nil
+    }
+
+    /// The field outline for a problem (D-137); text fields and template editors draw their own.
+    @ViewBuilder
+    private func outlined(_ content: some View) -> some View {
+        switch field.kind {
+        case .number, .duration, .select, .device, .capability, .flow, .credential:
+            if let severity {
+                content.overlay {
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                        .strokeBorder(
+                            severity == .error ? DesignTokens.Colors.danger : DesignTokens.Colors.warning,
+                            lineWidth: DesignTokens.Metrics.hairline
+                        )
+                        .allowsHitTesting(false)
+                }
+            } else {
+                content
+            }
+        default:
+            content
+        }
+    }
+
+    // The Device field's state line (D-87): unreachable, no longer in this Home, needs a device.
+}
+
 struct ThresholdTemplateMemory: Equatable {
     /// The capability as stored, and whether the condition has the `{{ }}` button.
     struct Key: Equatable {
