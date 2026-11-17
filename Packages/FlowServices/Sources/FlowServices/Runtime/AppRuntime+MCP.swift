@@ -1,13 +1,14 @@
-// AppRuntime+MCP — the MCP server's lifecycle and Settings › Claude's calls (ADR 0039 §1, §3, §6): the stored
-// `mcp.*` settings, the token (created on first use, rotated on demand, kept when access is turned off) and the
-// connect line. The server starts in `start()` only when `mcp.enabled` is true and stops in `stop()`.
+// AppRuntime+MCP — the MCP server's lifecycle and Settings › MCP's calls (ADR 0039 §1, §3, §6): the stored
+// `mcp.*` settings, the token (created on first use, rotated on demand, kept when access is turned off), the URL,
+// the Claude Code connect line and the JSON snippet for other clients. The server starts in `start()` only when
+// `mcp.enabled` is true and stops in `stop()`.
 
 import FlowFormat
 import FlowStore
 import Foundation
 
 public extension AppRuntime {
-    /// The stored Settings › Claude values (`mcp.enabled`, `mcp.port`) over the runtime's defaults.
+    /// The stored Settings › MCP values (`mcp.enabled`, `mcp.port`) over the runtime's defaults.
     func loadMCPConfiguration() async -> MCPServerConfiguration {
         guard let database = system?.database else { return configuration.mcp }
         return await Self.mcpConfiguration(from: database, defaults: configuration.mcp)
@@ -35,7 +36,7 @@ public extension AppRuntime {
         await system.mcp.reconfigure(configuration)
     }
 
-    /// The token, creating and storing one when none exists. Settings › Claude shows it only after Touch ID.
+    /// The token, creating and storing one when none exists. Settings › MCP shows it only after Touch ID.
     /// - Throws: ``AppRuntimeError/notRunning``; a token store error.
     func mcpToken() async throws -> String {
         guard let system else { throw AppRuntimeError.notRunning }
@@ -56,11 +57,51 @@ public extension AppRuntime {
         return token
     }
 
+    /// `http://127.0.0.1:<port>/mcp`, the server's one endpoint (ADR 0039 §1). Not a secret.
+    static func mcpURL(port: UInt16) -> String {
+        "http://127.0.0.1:\(port)/mcp"
+    }
+
     /// `claude mcp add --transport http sereno http://127.0.0.1:<port>/mcp --header "Authorization: Bearer <token>"`
-    /// (ADR 0039 §1).
+    /// (ADR 0039 §1), the Claude Code form.
     static func mcpConnectLine(port: UInt16, token: String) -> String {
-        "claude mcp add --transport http sereno http://127.0.0.1:\(port)/mcp "
+        "claude mcp add --transport http sereno \(mcpURL(port: port)) "
             + "--header \"Authorization: Bearer \(token)\""
+    }
+
+    /// The `mcpServers` JSON most other MCP clients read (ADR 0039 §6 note 2026-11-17), two-space indented, keys in a
+    /// fixed order, the headers object on one line:
+    /// `{ "mcpServers": { "sereno": { "url": "…", "headers": { "Authorization": "Bearer <token>" } } } }`.
+    static func mcpConnectJSON(port: UInt16, token: String) -> String {
+        let url = jsonString(mcpURL(port: port))
+        let authorization = jsonString("Bearer \(token)")
+        return """
+        {
+          "mcpServers": {
+            "sereno": {
+              "url": \(url),
+              "headers": { "Authorization": \(authorization) }
+            }
+          }
+        }
+        """
+    }
+
+    /// `value` as a quoted JSON string (quotes, backslashes and control characters escaped).
+    private static func jsonString(_ value: String) -> String {
+        var out = "\""
+        for scalar in value.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            case _ where scalar.value < 0x20: out += String(format: "\\u%04x", scalar.value)
+            default: out.unicodeScalars.append(scalar)
+            }
+        }
+        return out + "\""
     }
 }
 

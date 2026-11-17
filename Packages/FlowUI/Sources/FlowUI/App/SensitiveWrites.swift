@@ -184,11 +184,11 @@ enum SensitiveReason {
     static let exportEverything = "export everything Sereno stores to a file"
     static let exportDiagnostics = "export diagnostics to a file"
     static let turnOff = "stop asking for Touch ID before sensitive actions"
-    // Settings › Claude (ADR 0038 note 2026-11-17, ADR 0039 §3, D-139).
-    static let mcpEnable = "allow Claude on this Mac to read your devices, Flows and data and to add disabled Flows"
-    static let mcpReveal = "show the Claude access token"
-    static let mcpCopy = "copy the Claude connect line, which contains the access token"
-    static let mcpRotate = "replace the Claude access token"
+    // Settings › MCP (ADR 0038 note 2026-11-17, ADR 0039 §3, D-139; client-generic words, owner 2026-11-17).
+    static let mcpEnable = "allow MCP clients on this Mac"
+    static let mcpReveal = "show the MCP token"
+    static let mcpCopy = "copy the MCP token into a connect line"
+    static let mcpRotate = "rotate the MCP token"
 
     static func deleteCredential(_ name: String) -> String {
         "delete the credential “\(name)”"

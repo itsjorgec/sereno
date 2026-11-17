@@ -221,11 +221,11 @@ struct SettingsPaneTests {
             "Custom capabilities",
             "Notifications",
             "Webhook server",
-            "Claude",
+            "MCP",
             "Advanced",
         ])
         #expect(SettingsPane.allCases == [
-            .general, .homekit, .customCapabilities, .notifications, .webhook, .claude, .advanced,
+            .general, .homekit, .customCapabilities, .notifications, .webhook, .mcp, .advanced,
         ])
     }
 }

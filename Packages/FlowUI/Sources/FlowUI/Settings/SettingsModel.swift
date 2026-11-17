@@ -1,4 +1,4 @@
-// SettingsModel — the state and actions behind the Location, Notifications, Webhook, Claude and Advanced panes.
+// SettingsModel — the state and actions behind the Location, Notifications, Webhook, MCP and Advanced panes.
 // Everything the runtime stores goes through the
 // `AppRuntime` calls 6.6 added; nothing here persists on its own.
 
@@ -22,7 +22,7 @@ final class SettingsModel {
     /// Tells the recorder the device-log keys changed; the runtime's by default, a spy in tests.
     @ObservationIgnored private let deviceLogChanged: @MainActor () async -> Void
     /// Asks for Touch ID before the webhook server leaves loopback (`AppModel.sensitiveConfirmer`, ADR 0038 §2
-    /// rule 2) and before the four Claude gestures (ADR 0038 note 2026-11-17); `nil` proceeds as before (previews,
+    /// rule 2) and before the four MCP gestures (ADR 0038 note 2026-11-17); `nil` proceeds as before (previews,
     /// tests that do not test it).
     @ObservationIgnored private let confirmSensitive: (@MainActor (String) async -> Bool)?
 
@@ -43,9 +43,9 @@ final class SettingsModel {
     private(set) var webhookNote: String?
     private(set) var webhookBusy = false
 
-    /// Claude (D-139, ADR 0039 §6)
+    /// MCP (D-139, ADR 0039 §6)
     var mcp = MCPForm()
-    /// The configuration last loaded or applied; the first-run text and Copy connect line read it.
+    /// The configuration last loaded or applied; the first-run text, the URL and both connect copies read it.
     private(set) var mcpBase = MCPServerConfiguration()
     private(set) var mcpNote: String?
     private(set) var mcpBusy = false
@@ -54,8 +54,10 @@ final class SettingsModel {
     private(set) var mcpRevealedToken: String?
     /// The D-105 red confirm before Rotate is up.
     var mcpRotatePending = false
-    /// The "Copied" confirmation of Copy connect line, shown only after Touch ID allowed the copy (D-129).
+    /// The "Copied" confirmation of Copy for Claude Code, shown only after Touch ID allowed the copy (D-129).
     @ObservationIgnored let mcpCopyConfirmation = CopyConfirmation()
+    /// The same for Copy JSON for other clients.
+    @ObservationIgnored let mcpJSONCopyConfirmation = CopyConfirmation()
     /// Writes the pasteboard (the general pasteboard; a recorder in tests).
     @ObservationIgnored private let pasteboard: @MainActor (String) -> Void
 
@@ -357,7 +359,7 @@ final class SettingsModel {
     }
 }
 
-// MARK: - Claude (D-139, ADR 0039 §6)
+// MARK: - MCP (D-139, ADR 0039 §6)
 
 extension SettingsModel {
     func loadMCP() async {
@@ -416,17 +418,40 @@ extension SettingsModel {
         mcpRevealedToken = nil
     }
 
-    /// Copy connect line: Touch ID (`mcpCopy`), then the `claude mcp add …` line for the applied port on the
+    /// The applied port's endpoint, `http://127.0.0.1:<port>/mcp`.
+    var mcpURL: String {
+        AppRuntime.mcpURL(port: mcpBase.port)
+    }
+
+    /// Copy beside the URL: the URL is not secret, so it never asks.
+    func copyMCPURL() {
+        pasteboard(mcpURL)
+    }
+
+    /// Copy for Claude Code: Touch ID (`mcpCopy`), then the `claude mcp add …` line for the applied port on the
     /// pasteboard. A refusal leaves the pasteboard untouched.
     func copyMCPConnectLine() async {
+        await copyMCPConnect(confirmation: mcpCopyConfirmation) { AppRuntime.mcpConnectLine(port: $0, token: $1) }
+    }
+
+    /// Copy JSON for other clients: the same gate (`mcpCopy`), then the `mcpServers` snippet
+    /// (`AppRuntime.mcpConnectJSON`) on the pasteboard.
+    func copyMCPConnectJSON() async {
+        await copyMCPConnect(confirmation: mcpJSONCopyConfirmation) { AppRuntime.mcpConnectJSON(port: $0, token: $1) }
+    }
+
+    private func copyMCPConnect(
+        confirmation: CopyConfirmation,
+        text: (_ port: UInt16, _ token: String) -> String
+    ) async {
         guard !mcpBusy else { return }
         mcpBusy = true
         defer { mcpBusy = false }
         guard await confirmMCP(SensitiveReason.mcpCopy) else { return }
         do {
             let token = try await runtime.mcpToken()
-            pasteboard(AppRuntime.mcpConnectLine(port: mcpBase.port, token: token))
-            mcpCopyConfirmation.confirm()
+            pasteboard(text(mcpBase.port, token))
+            confirmation.confirm()
         } catch {
             mcpNote = "Could not read the access token."
         }
@@ -452,7 +477,7 @@ extension SettingsModel {
         guard await confirmMCP(SensitiveReason.mcpRotate) else { return }
         do {
             mcpRevealedToken = try await runtime.rotateMCPToken()
-            mcpNote = "Rotated. Copy the connect line again for Claude Code."
+            mcpNote = "Rotated. Copy the new token into your MCP client."
         } catch {
             mcpNote = "Could not rotate the access token."
         }
