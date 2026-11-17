@@ -29,7 +29,7 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
 | `DeviceKit/HomeKit/` | Pure HomeKit logic over snapshots | `HomeKitMapping`, `HomeKitSession`, `HomeKitStateTracker` |
 | `DeviceKit/HAPTypes.swift` | HAP UUIDs, service to `DeviceType` | `HAPService`, `HAPCharacteristic` |
 | `DeviceKit/Executors/` | Device Action (set: write, verify, emit; get, ADR 0033: live reads, `DeviceActionExecutor+Get.swift`) | `DeviceActionExecutor` |
-| `DeviceKit/Triggers/` | Device Event trigger matching, debounce | `DeviceEventSource` |
+| `DeviceKit/Triggers/` | Device Event trigger matching, debounce, `held_for` holds (ADR 0025 §3 notes 2026-11-16) | `DeviceEventSource` |
 | `HomeKitAdapter/` | `HMHomeManager` owner, value coding, probe | `HomeKitAdapter`, `HomeKitBridge`, `HomeKitProbe` |
 | `SimulatedBackend/` | In-memory backend driven by `Fixtures/devices.json` | `SimulatedBackend` |
 

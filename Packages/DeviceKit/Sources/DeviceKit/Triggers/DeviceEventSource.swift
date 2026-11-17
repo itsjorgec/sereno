@@ -19,6 +19,11 @@ import Foundation
 /// starts. **Debounce** (`debounce_ms` > 0): the first matching change opens a window of that length on the
 /// clock; later changes in the window replace its value; when it closes, the condition is checked once from
 /// the value before the window to the last value in it, and at most one fire is emitted.
+/// **Held for** (`held_for`, ADR 0025 §3 notes 2026-11-16): a change that makes a state condition true starts a hold
+/// per trigger and device; a change that keeps it true leaves the hold alone, one that makes it false cancels it;
+/// when the hold reaches `held_for` on the clock the trigger fires once, with `held_since` and `held_for_seconds`,
+/// and not again until the condition has been false. A value that already satisfies the condition when a trigger
+/// registers (or the source starts, or a device is added) starts a hold from when the source saw it change, else now.
 /// **Reconcile** (ADR 0025 §2): after a reconnect or wake the app calls ``reconcile()``, which compares the
 /// hub's current state with the last-seen map and processes a synthetic change for every difference. An event-like
 /// capability (`button`) is only recorded, never fired: a press missed while stopped is not a press now.
@@ -48,6 +53,24 @@ public actor DeviceEventSource {
         let task: Task<Void, Never>
     }
 
+    /// When the source saw a value become what it is now, and the value before it (`held_for`'s start).
+    private struct Stamp {
+        let at: Date
+        let previous: JSONValue?
+    }
+
+    /// One `held_for` hold of one trigger on one device (keyed like a debounce window): pending until it fires,
+    /// then kept, fired, until the condition stops holding.
+    private struct Hold {
+        let token: UUID
+        /// The key the device's value arrives under (a treated alias's custom, ADR 0037 §7).
+        let valueKey: Key
+        let since: Date
+        let previous: JSONValue?
+        var task: Task<Void, Never>?
+        var fired: Bool
+    }
+
     private let hub: DeviceHub
     private let clock: any SchedulerClock
     private let handler: @Sendable (DeviceTriggerFire) async -> Void
@@ -55,6 +78,12 @@ public actor DeviceEventSource {
     private var registrations: [ActionID: DeviceTriggerRegistration] = [:]
     private var lastSeen: [Key: JSONValue] = [:]
     private var windows: [WindowKey: Window] = [:]
+    /// When each watched value last changed, as this source saw it, or when a hold first assumed it.
+    private var stamps: [Key: Stamp] = [:]
+    private var holds: [WindowKey: Hold] = [:]
+    /// The start of the stretch each trigger and device last fired for: a hold re-armed for the same stretch (after
+    /// a stop, or when the Flow is saved again) is already fired, so one stretch never fires twice.
+    private var firedStretches: [WindowKey: Date] = [:]
     private var loopTask: Task<Void, Never>?
     private var starting = false
 
@@ -85,13 +114,17 @@ public actor DeviceEventSource {
         let byID = Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
         let registration = try DeviceTriggerRegistration.parse(flowID: flowID, slug: slug, config: config) { byID[$0] }
         closeWindow(actionID)
+        cancelHolds(actionID)
         registrations[actionID] = registration
         seed(registration, from: byID)
+        await armHolds(actionID, registration, from: byID)
     }
 
-    /// Removes the trigger `actionID` and drops any open debounce window; nothing further fires for it.
+    /// Removes the trigger `actionID` and drops any open debounce window and `held_for` hold; nothing further fires
+    /// for it.
     public func unregister(actionID: ActionID) {
         closeWindow(actionID)
+        cancelHolds(actionID)
         registrations[actionID] = nil
     }
 
@@ -113,6 +146,9 @@ public actor DeviceEventSource {
         for registration in registrations.values {
             seed(registration, from: byID)
         }
+        for (id, registration) in registrations.sorted(by: { $0.key.uuid.uuidString < $1.key.uuid.uuidString }) {
+            await armHolds(id, registration, from: byID)
+        }
         starting = false
         loopTask = Task { [weak self] in
             for await event in stream {
@@ -122,13 +158,17 @@ public actor DeviceEventSource {
         }
     }
 
-    /// Cancels the event loop and every open debounce window; registrations and the last-seen map are kept for
-    /// a later `start()` and ``reconcile()``.
+    /// Cancels the event loop, every open debounce window and every `held_for` hold; registrations and the last-seen
+    /// map are kept for a later `start()` (which re-arms the holds whose value still satisfies the condition) and
+    /// ``reconcile()``.
     public func stop() {
         loopTask?.cancel()
         loopTask = nil
         for key in Array(windows.keys) {
             windows.removeValue(forKey: key)?.task.cancel()
+        }
+        for key in Array(holds.keys) {
+            holds.removeValue(forKey: key)?.task?.cancel()
         }
     }
 
@@ -174,6 +214,9 @@ public actor DeviceEventSource {
             for registration in registrations.values {
                 seed(registration, from: byID)
             }
+            for (id, registration) in registrations.sorted(by: { $0.key.uuid.uuidString < $1.key.uuid.uuidString }) {
+                await armHolds(id, registration, from: byID)
+            }
         case .reachabilityChanged, .deviceRemoved, .backendStateChanged:
             break
         }
@@ -184,11 +227,16 @@ public actor DeviceEventSource {
     private func process(_ change: Change, eventPrevious: JSONValue?, treated: Capability? = nil) async {
         let previous = lastSeen[change.key] ?? eventPrevious
         lastSeen[change.key] = change.value
+        if previous.map({ !LooseValue.equal($0, change.value) }) ?? true {
+            stamps[change.key] = Stamp(at: change.at, previous: previous)
+        }
         let matching = registrations
             .filter { $0.value.watches(change.key.device, change.key.capability, treatedAs: treated) }
             .sorted { $0.key.uuid.uuidString < $1.key.uuid.uuidString }
         for (id, registration) in matching {
-            if registration.debounceMs > 0 {
+            if registration.heldForSeconds != nil {
+                await hold(change, previous: previous, id: id, registration)
+            } else if registration.debounceMs > 0 {
                 await collect(change, previous: previous, into: id, debounceMs: registration.debounceMs)
             } else if registration.fires(previous: previous, value: change.value) {
                 await fire(id, registration, previous: previous, change: change)
@@ -241,13 +289,104 @@ public actor DeviceEventSource {
         }
     }
 
+    // MARK: - Held for (ADR 0025 §3, notes 2026-11-16)
+
+    /// A change offered to a held trigger: one that makes the condition true starts a hold when none is open for
+    /// the device; one that keeps it true changes nothing; one that makes it false cancels the hold (fired or not).
+    private func hold(
+        _ change: Change, previous: JSONValue?, id: ActionID, _ registration: DeviceTriggerRegistration
+    ) async {
+        let key = WindowKey(action: id, device: change.key.device)
+        guard registration.holds(change.value) else {
+            holds.removeValue(forKey: key)?.task?.cancel()
+            firedStretches[key] = nil
+            return
+        }
+        guard holds[key] == nil else { return }
+        startHold(key, valueKey: change.key, since: change.at, previous: previous, registration)
+    }
+
+    /// Starts a hold for every device `registration` watches among `devices` whose value already satisfies the
+    /// condition (registration, `start()`, a device added). The hold runs from when this source saw that value
+    /// arrive, else from now (the stamp is then assumed, so a later re-arm finds the same stretch). A value the
+    /// source has not caught up with yet (the hub's differs from the last seen) is left to its pending change.
+    private func armHolds(
+        _ id: ActionID, _ registration: DeviceTriggerRegistration, from devices: [DeviceID: Device]
+    ) async {
+        guard registration.heldForSeconds != nil else { return }
+        let now = await clock.now
+        guard registrations[id] != nil else { return }
+        for valueKey in keys(for: registration, in: devices) {
+            let key = WindowKey(action: id, device: valueKey.device)
+            guard holds[key] == nil, let value = lastSeen[valueKey],
+                  let current = devices[valueKey.device]?.value(of: valueKey.capability),
+                  LooseValue.equal(value, current), registration.holds(value)
+            else { continue }
+            let stamp = stamps[valueKey] ?? Stamp(at: now, previous: nil)
+            stamps[valueKey] = stamp
+            startHold(key, valueKey: valueKey, since: stamp.at, previous: stamp.previous, registration)
+        }
+    }
+
+    /// Opens the hold `key`, closing `held_for` after `since` on the clock; a stretch that already fired stays
+    /// fired.
+    private func startHold(
+        _ key: WindowKey, valueKey: Key, since: Date, previous: JSONValue?, _ registration: DeviceTriggerRegistration
+    ) {
+        guard let seconds = registration.heldForSeconds else { return }
+        let token = UUID()
+        if firedStretches[key] == since {
+            holds[key] = Hold(token: token, valueKey: valueKey, since: since, previous: previous, fired: true)
+            return
+        }
+        firedStretches[key] = nil
+        let deadline = since.addingTimeInterval(seconds)
+        let clock = clock
+        let task = Task { [weak self] in
+            do {
+                try await clock.sleep(until: deadline)
+            } catch {
+                return
+            }
+            await self?.holdElapsed(key, token: token)
+        }
+        holds[key] = Hold(token: token, valueKey: valueKey, since: since, previous: previous, task: task, fired: false)
+    }
+
+    private func holdElapsed(_ key: WindowKey, token: UUID) async {
+        guard var held = holds[key], held.token == token, !held.fired,
+              let registration = registrations[key.action], let seconds = registration.heldForSeconds,
+              let value = lastSeen[held.valueKey], registration.holds(value)
+        else { return }
+        held.fired = true
+        held.task = nil
+        holds[key] = held
+        firedStretches[key] = held.since
+        await fire(
+            key.action, registration, previous: held.previous,
+            change: Change(key: held.valueKey, value: value, at: held.since),
+            extra: [
+                "held_since": .string(DeviceJSON.iso(held.since)),
+                "held_for_seconds": .number(seconds),
+            ]
+        )
+    }
+
+    /// Cancels every hold of `id` (one per device for an `any` trigger); the fired stretches are kept.
+    private func cancelHolds(_ id: ActionID) {
+        for key in holds.keys where key.action == id {
+            holds.removeValue(forKey: key)?.task?.cancel()
+        }
+    }
+
     // MARK: - Firing
 
     private func fire(
         _ id: ActionID,
         _ registration: DeviceTriggerRegistration,
         previous: JSONValue?,
-        change: Change
+        change: Change,
+        extra: [String: JSONValue] = [:]
     ) async {
         let device = await hub.device(change.key.device)
         let capability = change.key.capability
@@ -258,7 +397,7 @@ public actor DeviceEventSource {
         let text = { (value: JSONValue) in
             alias?.text(value) ?? CapabilityValueFormatter.text(value, for: capability)
         }
-        let event: JSONValue = [
+        var event: [String: JSONValue] = [
             "device": DeviceJSON.summary(change.key.device, device),
             "capability": .string(capability.stringValue),
             "capability_name": .string(alias?.name ?? capability.displayName),
@@ -268,11 +407,12 @@ public actor DeviceEventSource {
             "previous_value_text": .string(text(previous)),
             "changed_at": .string(DeviceJSON.iso(change.at)),
         ]
+        event.merge(extra) { _, new in new }
         await handler(DeviceTriggerFire(
             flowID: registration.flowID,
             actionID: id,
             slug: registration.slug,
-            event: event
+            event: .object(event)
         ))
     }
 
