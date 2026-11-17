@@ -154,6 +154,23 @@ Two things to know when building:
   `scripts/homekit-probe.sh` do this (`open -n`) because macOS attributes a directly exec'd Catalyst app to the
   terminal for privacy permissions, and the app aborts on its first HomeKit access.
 
+### Claude access (MCP)
+
+With Claude access on, Claude Code on this Mac can read your devices, Flows, run history and data tables, and save
+new Flows into Sereno. Every Flow it saves lands **disabled**: you read it on the canvas and turn it on yourself.
+It cannot run a Flow, enable, disable or delete one, or touch a device, and secret values never go through it.
+
+- **Turn it on.** Settings › Claude, switch "Allow Claude on this Mac" (Touch ID). It is off until you do this.
+- **Connect Claude Code.** In the same pane press "Copy connect line" (Touch ID) and paste it in a terminal. It has
+  this shape, with your own token in place of `<token>`:
+  `claude mcp add --transport http sereno http://127.0.0.1:8643/mcp --header "Authorization: Bearer <token>"`
+- **Where the token lives.** Sereno keeps it in the Keychain. Claude Code keeps its copy in its own configuration
+  file, in plain text, which Sereno does not control. "Rotate" makes a new token and the old one stops working at
+  once; do it if you think the line was shared.
+- **Local only.** The server listens on this Mac's loopback address and nowhere else; nothing on your network can
+  reach it. What Claude then does with what it reads (it goes to the model Claude Code uses) is your choice when
+  you turn the switch on.
+
 ### First launch and HomeKit permission
 
 The first launch triggers a one-time macOS prompt for Home access (PRD §3 C5). If you deny it, Sereno cannot ask again: re-enable

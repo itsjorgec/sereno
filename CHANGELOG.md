@@ -8,6 +8,16 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-17 (mcp)
+
+- A "Claude access" switch in Settings: Claude Code on this Mac can now connect to Sereno, read the devices,
+  Flows, runs and tables, and write new Flows. A Flow it writes always lands disabled; Claude never runs a Flow,
+  enables one, deletes one or writes to a device.
+- The connection is loopback only (this Mac, nothing on the network) behind a token kept in the Keychain; Touch ID
+  guards turning it on, showing and copying the token, and Rotate. ADR 0039, D-139.
+- The `sereno-flows` skill learned to use the server when it is connected (devices from the app, validation before
+  saving).
+
 ### Changed — 2026-11-16 (inspector)
 
 - The owner's words: "for http requests, I like the postman like, option A. but only for http requests, I don't
