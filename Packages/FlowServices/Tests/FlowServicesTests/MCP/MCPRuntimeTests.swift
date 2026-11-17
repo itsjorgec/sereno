@@ -192,6 +192,39 @@ struct MCPRuntimeTests {
         await harness.runtime.stop()
     }
 
+    @Test("RuntimeEvent.mcpChanged is published on reconfigure on and off and on each tools/call")
+    func mcpChangedEvents() async throws {
+        let harness = try MCPRuntimeHarness()
+        try await harness.start()
+        let seen = LineLog()
+        let stream = harness.runtime.events()
+        let listener = Task {
+            for await event in stream where event == .mcpChanged {
+                seen.append(event.consoleLine)
+            }
+        }
+        defer { listener.cancel() }
+        func waitFor(_ count: Int, _ what: String) async throws {
+            let deadline = ContinuousClock.now + testWaitLimit
+            while seen.all.count < count, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            #expect(seen.all.count >= count, "\(what)")
+        }
+        try await harness.runtime.reconfigureMCP(MCPServerConfiguration(enabled: true, port: 0))
+        guard let port = await listeningPort(harness.runtime) else { return }
+        try await waitFor(1, "turning access on")
+        let afterOn = seen.all.count
+        let token = try await harness.runtime.mcpToken()
+        _ = try await MCPClient.post(port: port, MCPTest.callBody("list_credentials"), token: token)
+        try await waitFor(afterOn + 1, "a tools/call")
+        let afterCall = seen.all.count
+        try await harness.runtime.reconfigureMCP(MCPServerConfiguration(enabled: false, port: 0))
+        try await waitFor(afterCall + 1, "turning access off")
+        #expect(seen.all.allSatisfy { $0 == "mcp changed" })
+        await harness.runtime.stop()
+    }
+
     // MARK: Token store
 
     @Test("InMemoryMCPTokenStore: create, replace, delete")

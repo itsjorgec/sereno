@@ -84,10 +84,12 @@ extension AppRuntime {
     func makeMCPServer(configuration: MCPServerConfiguration) -> MCPServer {
         let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
             ?? FlowFormat.currentAppVersion
+        let bus = bus
         return MCPServer(
             configuration: configuration,
             clock: clock,
-            protocol: MCPProtocol(tools: MCPTools.all(runtime: self), serverVersion: version)
+            protocol: MCPProtocol(tools: MCPTools.all(runtime: self), serverVersion: version),
+            onChange: { bus.publish(.mcpChanged) }
         )
     }
 
