@@ -25,6 +25,9 @@ public struct RuntimeStatusReport: Sendable, Hashable, Codable {
     public var webhook: String
     public var homeKit: HomeKitReport?
     public var triggerIssues: [TriggerIssueReport]
+    /// The MCP server's state and call counters (ADR 0039 §5); never the token. Optional so a report written before
+    /// it existed still decodes.
+    public var mcp: MCPReport?
 
     public init(_ status: RuntimeStatus) {
         switch status.state {
@@ -47,10 +50,11 @@ public struct RuntimeStatusReport: Sendable, Hashable, Codable {
         webhook = status.webhook.label
         homeKit = status.homeKitHealth.map(HomeKitReport.init)
         triggerIssues = status.triggerIssues.map(TriggerIssueReport.init)
+        mcp = MCPReport(status.mcp)
     }
 
     enum CodingKeys: String, CodingKey {
-        case state, webhook
+        case state, webhook, mcp
         case stateMessage = "state_message"
         case backendStates = "backend_states"
         case deviceCount = "device_count"
@@ -135,6 +139,28 @@ public extension RuntimeStatusReport {
             case message
             case flowSlug = "flow_slug"
             case actionSlug = "action_slug"
+        }
+    }
+
+    /// `RuntimeStatus.mcp` as JSON (ADR 0039 §5).
+    struct MCPReport: Sendable, Hashable, Codable {
+        /// `off`, `listening on 127.0.0.1:<port>` or `failed: <reason>`.
+        public var state: String
+        public var calls: Int
+        public var lastTool: String?
+        public var lastCallAt: Date?
+
+        init(_ status: MCPStatus) {
+            state = status.state.label
+            calls = status.calls
+            lastTool = status.lastTool
+            lastCallAt = status.lastCallAt
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case state, calls
+            case lastTool = "last_tool"
+            case lastCallAt = "last_call_at"
         }
     }
 }

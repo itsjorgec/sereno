@@ -72,6 +72,8 @@ public struct RuntimeStatus: Sendable, Hashable {
     public var storeWriteFailures = 0
     public var webhook: WebhookServerState = .stopped
     public var triggerIssues: [TriggerIssue] = []
+    /// The MCP server (ADR 0039 §5): off, listening or failed, and its call counters.
+    public var mcp = MCPStatus()
 
     public init() {}
 }
@@ -130,6 +132,7 @@ public extension RuntimeStatus {
         lines
             .append("flows enabled=\(enabledFlowCount) total=\(flowCount) triggers[\(triggers.joined(separator: ","))]")
         lines.append("webhook \(webhook.label); store_write_failures=\(storeWriteFailures)")
+        lines.append(mcp.state.consoleLine)
         for issue in triggerIssues {
             lines.append("trigger issue \(issue.flowSlug).\(issue.actionSlug): \(issue.message)")
         }
