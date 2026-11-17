@@ -15,6 +15,8 @@ public actor DeviceHub {
     private var backendErrors: [String: DeviceError] = [:]
     private var deviceCache: [DeviceID: Device] = [:]
     private var lastKnownValues: [DeviceID: [Capability: JSONValue]] = [:]
+    /// `stateChanged` events handled per device and capability, so `read` never overwrites a newer one.
+    private var changeCounts: [DeviceID: [Capability: Int]] = [:]
     private var subscribers: [UUID: AsyncStream<DeviceEvent>.Continuation] = [:]
     private var pumps: [String: Task<Void, Never>] = [:]
     private var aliases = CapabilityAliasTable.empty
@@ -111,8 +113,12 @@ public actor DeviceHub {
             throw DeviceError.backendNotFound(device.backend)
         }
         let target = backendCapability(for: capability, on: device)
+        let started = changeCounts[device]?[target] ?? 0
         let value = try await backend.read(device, target)
-        setLastKnownValue(value, for: device, capability: target)
+        // A `stateChanged` handled while the read was out is newer than it: keep that value (ADR 0025, 2026-11-16).
+        if (changeCounts[device]?[target] ?? 0) == started {
+            setLastKnownValue(value, for: device, capability: target)
+        }
         return value
     }
 
@@ -193,6 +199,7 @@ public actor DeviceHub {
     private func handle(_ event: DeviceEvent) {
         switch event {
         case let .stateChanged(device, capability, value, _, _):
+            changeCounts[device, default: [:]][capability, default: 0] += 1
             setLastKnownValue(value, for: device, capability: capability)
             deviceCache[device]?.state[capability.stringValue] = value
         case let .reachabilityChanged(device, reachable, _):

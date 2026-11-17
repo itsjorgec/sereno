@@ -32,6 +32,10 @@
         private var waiters: [CheckedContinuation<Void, any Error>] = []
         private var subscriptionCounts: [String: Int] = [:]
         private var retries: [String: Task<Void, Never>] = [:]
+        private var settles: [HAPCharacteristicRef: Task<Void, Never>] = [:]
+
+        /// How long after a characteristic's last notification its settle read runs (ADR 0025, 2026-11-16 note).
+        static let settleDelay: Duration = .milliseconds(1500)
 
         public init() {}
 
@@ -68,11 +72,12 @@
         public func read(_ device: Device.ID, _ cap: Capability) async throws -> JSONValue {
             try requireReachable(device, cap)
             let refs = tracker.readTargets(device, cap)
+            let started = refs.map(tracker.notificationCount)
             let results = await bridge.read(refs)
-            for ref in refs {
+            for (ref, count) in zip(refs, started) {
                 switch results[ref] ?? .failure(.missing) {
                 case let .success(value):
-                    tracker.record(value, for: ref, at: Date())
+                    tracker.recordRead(value, for: ref, startedAt: count, at: Date())
                 case let .failure(failure):
                     Self.logger.error("read failed code=\(failure.code, privacy: .public)")
                     throw deviceError(failure, device: device)
@@ -162,6 +167,7 @@
                 // (sensors do this); it already stamps the device's Last seen in the tracker.
                 await feed(.eventReceived(at: at))
                 publish(events)
+                scheduleSettle(ref)
             case let .reachability(accessory, reachable, at):
                 Self.logger.notice("reachability=\(reachable, privacy: .public) for \(accessory, privacy: .private)")
                 tracker.setReachable(reachable, accessory: accessory)
@@ -255,6 +261,30 @@
 
         /// Reads the devices' bound characteristics and publishes every value that differs from the last one
         /// published (PRD §7.1 T1 missed transitions).
+        /// A notification can hide a change HomeKit never notified (on then off within a second): one read of the
+        /// characteristic `settleDelay` after its last notification, debounced, publishes what it missed.
+        func scheduleSettle(_ ref: HAPCharacteristicRef) {
+            guard tracker.settles(ref) else { return }
+            settles[ref]?.cancel()
+            settles[ref] = Task { [weak self] in
+                try? await Task.sleep(for: Self.settleDelay)
+                await self?.settle(ref)
+            }
+        }
+
+        func settle(_ ref: HAPCharacteristicRef) async {
+            guard !Task.isCancelled else { return }
+            settles[ref] = nil
+            guard tracker.settles(ref) else { return }
+            let started = tracker.notificationCount(ref)
+            guard case let .success(value) = await bridge.read([ref])[ref] ?? .failure(.missing) else {
+                Self.logger.debug("settle read failed")
+                return
+            }
+            let ids = tracker.recordRead(value, for: ref, startedAt: started, at: Date())
+            publish(tracker.reconcile(ids, at: Date()))
+        }
+
         func reconcile(_ ids: [DeviceID]) async {
             let failed = await readIntoTracker(ids)
             let read = Set(ids.filter { tracker.accessory($0.accessory)?.isReachable == true }.map(\.accessory))
@@ -271,12 +301,13 @@
             let refs = ids.filter { tracker.accessory($0.accessory)?.isReachable == true }
                 .flatMap { tracker.readTargets($0) }
             guard !refs.isEmpty else { return [] }
+            let started = refs.map(tracker.notificationCount)
             let results = await bridge.read(refs)
             var failed: Set<String> = []
-            for ref in refs {
+            for (ref, count) in zip(refs, started) {
                 switch results[ref] ?? .failure(.missing) {
                 case let .success(value):
-                    tracker.record(value, for: ref, at: Date())
+                    tracker.recordRead(value, for: ref, startedAt: count, at: Date())
                 case let .failure(failure):
                     Self.logger.error("read failed code=\(failure.code, privacy: .public)")
                     failed.insert(ref.accessory)
