@@ -270,7 +270,7 @@ struct SecretRedactorTests {
     @Test func nonASCIITextUsesTheSameRules() {
         #expect(SecretRedactor.redact("café password=hunter2 · Bearer abc") == "café password=\(mask) · Bearer \(mask)")
         #expect(SecretRedactor.redact("naïve Token abcdefghijkl") == "naïve Token \(mask)")
-        #expect(SecretRedactor.redact("ñBearer abc") == "ñBearer abc")
+        #expect(SecretRedactor.redact("ñBearer abc") == "ñBearer \(mask)")
         #expect(SecretRedactor.redact("über https://u:p@h") == "über https://\(mask)@h")
     }
 
