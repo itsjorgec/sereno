@@ -8,6 +8,10 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-11-18 (settings)
+
+- Settings › Advanced › Device event log › Excluded capabilities now shows the name you gave a characteristic in Custom capabilities, in the picker and on the chips (D-140). A Hidden one is still listed there, marked Hidden, so you can stop it being logged.
+
 ### Added — 2026-11-17 (mcp)
 
 - An MCP switch in Settings: an assistant on this Mac (Claude Code, Cursor or any MCP client) can connect to

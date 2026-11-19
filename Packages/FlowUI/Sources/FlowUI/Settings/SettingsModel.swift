@@ -266,7 +266,8 @@ final class SettingsModel {
         let excluded = await (try? database.deviceLogExcludedCapabilities()) ?? []
         var form = DeviceLogForm(enabled: enabled, days: days, maxBytes: bytes, excluded: excluded)
         // Other (non-standard) capabilities on current devices (per device, D-71) and in the log's state rows (D-62),
-        // named by HomeKit where the accessory names them: live devices first, then the cache (removed devices).
+        // named by the owner's alias first (ADR 0037, D-140), else HomeKit where the accessory names them: live
+        // devices first, then the cache (removed devices).
         let live = await runtime.deviceHub?.devices() ?? []
         let devices = live.map { device in
             ExclusionDevice(
@@ -277,10 +278,13 @@ final class SettingsModel {
         let repository = DeviceLogRepository(database: database)
         let logged = await (try? repository.distinctCapabilities()) ?? []
         let cachedNames = await (try? repository.capabilityNames()) ?? [:]
-        let names = live.reduce(into: cachedNames) { names, device in
-            names.merge(device.capabilityNames) { _, live in live }
-        }
-        form.setObserved(logged: logged, devices: devices, names: names)
+        let names = DeviceLogForm.names(cached: cachedNames, devices: live)
+        form.setObserved(
+            logged: logged,
+            devices: devices,
+            names: names,
+            hidden: DeviceLogForm.hiddenSlugs(devices: live)
+        )
         deviceLog = form
         loadedExcluded = form.excluded
     }
@@ -569,8 +573,11 @@ struct DeviceLogForm: Sendable, Hashable {
     private(set) var observedDevices: [ExclusionDevice] = []
     /// Names of the current devices carrying each observed slug, for the chip tooltip.
     private(set) var observedDeviceNames: [String: [String]] = [:]
-    /// HomeKit's own characteristic names by slug (`Device.capabilityNames`, live devices over the cache, D-71).
+    /// Characteristic names by slug: the owner's alias, else HomeKit's own name (`Device.displayName(of:)`, live
+    /// devices over the cache, ADR 0037, D-71, D-140).
     private(set) var capabilityNames: [String: String] = [:]
+    /// Slugs whose alias is Hidden: still offered here, marked Hidden, because the log keeps writing them (D-140).
+    private(set) var hiddenSlugs: Set<String> = []
 
     init(
         enabled: Bool = SettingsDefault.deviceLogEnabled,
@@ -639,8 +646,12 @@ struct DeviceLogForm: Sendable, Hashable {
     }
 
     /// Sets what the picker offers: `logged` slugs from the log's state rows, `devices` from the hub, and
-    /// `names`, HomeKit's own names for custom characteristics by slug (D-71).
-    mutating func setObserved(logged: [String], devices: [ExclusionDevice], names: [String: String] = [:]) {
+    /// `names`, the owner's alias or HomeKit's own name for custom characteristics by slug (D-71, D-140), and the
+    /// `hidden` slugs.
+    mutating func setObserved(
+        logged: [String], devices: [ExclusionDevice], names: [String: String] = [:], hidden: Set<String> = []
+    ) {
+        hiddenSlugs = hidden
         capabilityNames = names.compactMapValues { name in
             let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
@@ -666,7 +677,27 @@ struct DeviceLogForm: Sendable, Hashable {
         observed.filter { !excluded.contains($0) }
     }
 
-    /// A capability's label: HomeKit's own name for a non-standard characteristic when `names` has one (D-71),
+    /// The names for the picker: `cached` (removed devices) under each live device's `displayName(of:)` for its
+    /// custom capabilities (alias, else HomeKit's name; keyed by characteristic UUID, so one flat map is right).
+    static func names(cached: [String: String], devices: [Device]) -> [String: String] {
+        devices.reduce(into: cached) { names, device in
+            names.merge(device.capabilityNames) { _, live in live }
+            for capability in device.capabilities where capability.isVendor {
+                guard device.capabilityAliases[capability] != nil else { continue }
+                names[capability.stringValue] = device.displayName(of: capability)
+            }
+        }
+    }
+
+    /// The slugs a live device's Hidden alias covers.
+    static func hiddenSlugs(devices: [Device]) -> Set<String> {
+        Set(devices.flatMap { device in
+            device.capabilityAliases.values.filter(\.hidden).map(\.capability.stringValue)
+        })
+    }
+
+    /// A capability's label: the owner's alias, else HomeKit's own name for a non-standard characteristic when `names`
+    /// has one (D-71),
     /// else ``typeLabel(_:)``. Names are never invented.
     static func label(_ slug: String, names: [String: String] = [:]) -> String {
         homeKitName(slug, names: names) ?? typeLabel(slug)
@@ -677,12 +708,15 @@ struct DeviceLogForm: Sendable, Hashable {
         Self.label(slug, names: capabilityNames)
     }
 
-    /// The short type shown beside a HomeKit name ("Characteristic 0000000D"); `nil` when the label already is it.
+    /// The short type shown beside a name ("Characteristic 0000000D"), then "Hidden" for a Hidden alias (D-140);
+    /// `nil` when the label already is the type and nothing is hidden.
     func detail(_ slug: String) -> String? {
-        Self.homeKitName(slug, names: capabilityNames) == nil ? nil : Self.typeLabel(slug)
+        let type = Self.homeKitName(slug, names: capabilityNames) == nil ? nil : Self.typeLabel(slug)
+        let parts = [type, hiddenSlugs.contains(slug) ? "Hidden" : nil].compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    /// HomeKit's name for a non-standard slug, `nil` for a standard one or when none is known.
+    /// The owner's alias or HomeKit's name for a non-standard slug, `nil` for a standard one or when none is known.
     private static func homeKitName(_ slug: String, names: [String: String]) -> String? {
         guard let capability = Capability(string: slug), capability.isVendor else { return nil }
         let label = capability.displayName(in: names)
