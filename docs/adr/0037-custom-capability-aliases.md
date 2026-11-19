@@ -297,3 +297,7 @@ say, or said differently:
 - (j) **Pane behaviour as built (CA.5a).** ⌘C with an unnamed row selected copies nothing (a toast says so); a paste
   defaults to Keep mine per row; "Treat as a control" needs Writable on first; the Treat-as help shows one line, not
   both.
+
+### Note (2026-11-18): the exclusion picker
+
+- Settings › Advanced › Device event log › Excluded capabilities (and its chips) now follow §7: an Other characteristic reads the owner's alias, else HomeKit's name, else the short type (D-140). Hidden is deliberately not applied there: the device log still writes a hidden capability (§3), and this picker is the only way to stop that, so a Hidden alias stays listed, marked "Hidden".

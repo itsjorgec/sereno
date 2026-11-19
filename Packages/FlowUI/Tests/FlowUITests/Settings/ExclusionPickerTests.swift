@@ -258,4 +258,121 @@ struct ExclusionPickerLoadTests {
         #expect(row.label == "Elevation")
         #expect(row.detail == "Characteristic 0000000D")
     }
+
+    // MARK: - The owner's alias (ADR 0037, D-140)
+
+    private static let aliasID = "E9A1C40D-27B3-4F18-9C61-3D7B0A55F21C"
+    private static let aliasSlug = "custom(\(aliasID))"
+
+    private static func device(named name: String, capabilityNames: [String: String] = [:]) -> Device {
+        Device(
+            id: DeviceID(backend: "homekit", accessory: "CAFE0000-0000-4000-8000-0000000000A1", service: "1"),
+            backend: "homekit", name: name, room: "Den", type: .outlet,
+            capabilities: [.onOff, .custom(aliasID)], reachable: true, lastSeen: nil,
+            state: [:], capabilityNames: capabilityNames
+        )
+    }
+
+    private static func form(
+        devices: [Device], cached: [String: String] = [:], logged: [String] = []
+    ) -> DeviceLogForm {
+        var form = DeviceLogForm(excluded: [aliasSlug])
+        let exclusion = devices.map {
+            ExclusionDevice(id: $0.id.rawValue, name: $0.name, room: $0.room, slugs: $0.capabilities.map(\.stringValue))
+        }
+        form.setObserved(
+            logged: logged, devices: exclusion,
+            names: DeviceLogForm.names(cached: cached, devices: devices),
+            hidden: DeviceLogForm.hiddenSlugs(devices: devices)
+        )
+        return form
+    }
+
+    @Test("an alias names the picker row and the chip, over HomeKit's name")
+    func aliasLabelsRowAndChip() throws {
+        let alias = CapabilityAlias(
+            characteristic: Self.aliasID,
+            name: "Consumption",
+            kind: .number(min: nil, max: nil, step: nil)
+        )
+        let device = CapabilityAliasTable([alias]).apply(to: Self.device(
+            named: "Test Plug", capabilityNames: [Self.aliasSlug: "Eve Total"]
+        ))
+        let form = Self.form(devices: [device])
+        let row = try #require(ExclusionPickerModel.sections(for: form).dropFirst().first?.rows.first)
+        #expect(row.label == "Consumption")
+        #expect(row.detail == "Characteristic E9A1C40D")
+        let chip = try #require(form.excludedChips.first)
+        #expect(chip.label == "Consumption")
+        #expect(chip.help == "Characteristic E9A1C40D · Test Plug")
+    }
+
+    @Test("without an alias the HomeKit name still labels the row")
+    func homeKitNameUnchanged() throws {
+        let form = Self.form(devices: [Self.device(named: "Test Plug", capabilityNames: [Self.aliasSlug: "Eve Total"])])
+        let row = try #require(ExclusionPickerModel.sections(for: form).dropFirst().first?.rows.first)
+        #expect(row.label == "Eve Total")
+        #expect(row.detail == "Characteristic E9A1C40D")
+    }
+
+    @Test("a Hidden alias is still offered, marked Hidden, on the row and the chip")
+    func hiddenStillOffered() throws {
+        let alias = CapabilityAlias(
+            characteristic: Self.aliasID,
+            name: "Consumption",
+            kind: .number(min: nil, max: nil, step: nil),
+            hidden: true
+        )
+        let device = CapabilityAliasTable([alias]).apply(to: Self.device(named: "Test Plug"))
+        let form = Self.form(devices: [device])
+        let row = try #require(ExclusionPickerModel.sections(for: form).dropFirst().first?.rows.first)
+        #expect(row.slug == Self.aliasSlug)
+        #expect(row.label == "Consumption")
+        #expect(row.detail == "Characteristic E9A1C40D · Hidden")
+        let help = try #require(form.excludedChips.first?.help)
+        #expect(help.contains("Hidden"))
+    }
+
+    @Test("a removed device's cached name is used when no live device names the slug")
+    func cachedNameForRemovedDevice() throws {
+        let form = Self.form(devices: [], cached: [Self.aliasSlug: "Cached Name"], logged: [Self.aliasSlug])
+        let row = try #require(ExclusionPickerModel.sections(for: form).last?.rows.first)
+        #expect(row.label == "Cached Name")
+        #expect(row.detail == "Characteristic E9A1C40D")
+    }
+
+    @Test("an alias overrides the cached name of the same characteristic")
+    func aliasOverCache() {
+        let alias = CapabilityAlias(
+            characteristic: Self.aliasID,
+            name: "Consumption",
+            kind: .number(min: nil, max: nil, step: nil)
+        )
+        let device = CapabilityAliasTable([alias]).apply(to: Self.device(named: "Test Plug"))
+        let names = DeviceLogForm.names(cached: [Self.aliasSlug: "Cached Name"], devices: [device])
+        #expect(names[Self.aliasSlug] == "Consumption")
+    }
+
+    @Test("loadDeviceLog (real runtime): a name given in Custom capabilities reaches the picker and the chip")
+    func loadReadsAlias() async throws {
+        let runtime = try await ImportFixtures.runtime(devices: CapabilityFixtures.devices)
+        let names = CustomCapabilitiesModel(
+            service: .live(runtime),
+            clipboard: { MemoryClipboard() },
+            now: { UITest.t0 }
+        )
+        await names.refresh()
+        names.beginNameEdit(CapabilityFixtures.consumptionID)
+        names.nameDraft = "Consumption"
+        await names.commitNameEdit()
+        let model = SettingsModel(runtime: runtime)
+        await model.loadDeviceLog()
+        let slug = CapabilityFixtures.consumption.stringValue
+        let rows = ExclusionPickerModel.sections(for: model.deviceLog).flatMap(\.rows).filter { $0.slug == slug }
+        #expect(!rows.isEmpty)
+        #expect(rows.allSatisfy { $0.label == "Consumption" })
+        model.deviceLog.setExcluded(slug: slug, true)
+        #expect(model.deviceLog.excludedChips.first?.label == "Consumption")
+        await runtime.stop()
+    }
 }
