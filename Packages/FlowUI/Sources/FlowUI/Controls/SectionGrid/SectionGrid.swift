@@ -9,7 +9,8 @@
 // minimums, sideways scrolling below that), resizable from a header's trailing edge (double-click resets); 28 pt rows
 // with inset separators and the accent selection with rounded ends (`dataGridCellChrome`); single selection, opening
 // by a click or a double click and ↩; ↑ ↓ Home End ⌥↑ ⌥↓ → ← Space while focused; a context menu that selects its
-// row first; the closing group (D-84) as its own stop; lazy rows in a top-leading scroll view. Optionally per-row
+// row first (per cell, so it can lead with D-141's quick filter for that column); the closing group (D-84) as its own
+// stop; lazy rows in a top-leading scroll view. Optionally per-row
 // expansion (D-135, `SectionGridExpansion`): a chevron before each row's first cell opens a nested table under it whose
 // rows are keyboard stops too.
 //
@@ -23,7 +24,24 @@
 // A disabled grid (`.disabled(true)`, the environment's `isEnabled`) takes no keyboard focus and no key: the Devices
 // table stays in the hierarchy, hidden and disabled, while a device page is open, and must not move or open anything.
 
+import FlowStore
 import SwiftUI
+
+/// A section table's quick filter (D-141): its D-103 filter columns, one row's value for a column (the function its
+/// header menus and Filter use) and its filters. A cell whose column is among `columns` offers "Filter for …" and
+/// "Exclude …" (`QuickFilter`) above the row menu; choosing one writes `filters`.
+struct SectionGridQuickFilter<Row> {
+    let columns: [TableFilterColumn]
+    let value: (Row, String) -> TableFilterValue
+    let filters: Binding<[RowFilter]>
+
+    /// The lines for the cell of `row` in column `column`; none for a column that does not filter.
+    @MainActor
+    func items(_ row: Row, column: String) -> [QuickFilterItem] {
+        guard let filterColumn = columns.first(where: { $0.id == column }) else { return [] }
+        return QuickFilter.items(column: filterColumn, value: value(row, column), filters: filters.wrappedValue)
+    }
+}
 
 struct SectionGrid<Row: Identifiable & Equatable>: View {
     let label: String
@@ -42,6 +60,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
     var rowMenu: (@MainActor (Row) -> AnyView)?
     var emptyState: AnyView?
     var expansion: SectionGridExpansion<Row>?
+    var quickFilter: SectionGridQuickFilter<Row>?
 
     @State private var actions = SectionGridActions<Row>()
     /// The nested row selected (D-135), as its row's id and its own; the selection binding keeps the row's id, and
@@ -68,6 +87,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
     ///   - rowMenu: the row's context menu.
     ///   - emptyState: shown under the header while there are no rows (nor a group).
     ///   - expansion: lets every row open to a nested table (D-135); `nil` draws no chevron.
+    ///   - quickFilter: "Filter for …" / "Exclude …" at the top of a cell's context menu (D-141); `nil` adds none.
     init(
         _ label: String,
         rows: [Row],
@@ -84,6 +104,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
         rowMenu: (@MainActor (Row) -> AnyView)? = nil,
         emptyState: AnyView? = nil,
         expansion: SectionGridExpansion<Row>? = nil,
+        quickFilter: SectionGridQuickFilter<Row>? = nil,
         hover: SectionGridHeaderHover? = nil
     ) {
         self.label = label
@@ -101,6 +122,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
         self.rowMenu = rowMenu
         self.emptyState = emptyState
         self.expansion = expansion
+        self.quickFilter = quickFilter
         _hover = State(initialValue: hover ?? SectionGridHeaderHover())
     }
 
@@ -255,6 +277,7 @@ struct SectionGrid<Row: Identifiable & Equatable>: View {
     private func refreshActions() -> Bool {
         actions.cells = Dictionary(columns.map { ($0.id, $0.cell) }, uniquingKeysWith: { first, _ in first })
         actions.menu = rowMenu
+        actions.quickFilter = quickFilter
         actions.groupHeaderCell = group?.headerCell
         actions.click = { stop in click(stop) }
         actions.secondaryClick = { id in select(.row(id)) }

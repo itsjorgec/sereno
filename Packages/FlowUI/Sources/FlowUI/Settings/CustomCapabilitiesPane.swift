@@ -214,6 +214,11 @@ struct CustomCapabilitiesTable: View {
             rowMenu: { AnyView(menu($0)) },
             emptyState: model.emptyState.map { AnyView(CustomCapabilitiesEmpty(state: $0, model: model)) },
             expansion: expansion,
+            // D-141: "Filter for …" / "Exclude …" on a right-clicked cell.
+            quickFilter: SectionGridQuickFilter(
+                columns: CustomCapabilitiesListing.filterColumns,
+                value: CustomCapabilitiesListing.filterValue(of:column:), filters: $model.filters
+            ),
             hover: hover
         )
     }

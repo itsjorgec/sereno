@@ -2,7 +2,8 @@
 // row's cells, the column layout, whether it is selected, which of its JSON cells are open, the density) plus
 // references compared by identity, so when the grid's body runs again (a selection, a reload, a live row arriving)
 // SwiftUI skips every row whose inputs did not change. A row never reads `DataModel` in its body: anything it reads
-// there would tie every row to that property. The model is used in actions and in the row menu, which is its own view.
+// there would tie every row to that property. The model is used in actions and in the row menu, which is its own view,
+// attached per cell so it can lead with D-141's quick filter for that cell.
 //
 // Rows are identified by their table `id` (`DataGridRowKey`), not their position, so a live row arriving at the top of
 // a Device events page builds that one row; the rows below keep their views.
@@ -162,27 +163,42 @@ struct DataGridRow: View, Equatable {
                     }
                 )
                 .frame(width: layout.width, alignment: .topLeading)
+                // Per cell, so the menu knows its column and value (D-141); the menu is its own view.
+                let menuCell = DataGridMenuCell(column: layout.column, value: stored, label: display?.text)
                 if layout.isFrozen {
                     DataGridFrozenSlot(
                         scroll: scroll, isFirst: layout.isFirst, isLast: layout.isLast, isSelected: isSelected,
                         content: cell
                     )
+                    .contextMenu { menu(menuCell) }
                     .zIndex(1)
                 } else {
                     cell.dataGridCellChrome(isFirst: layout.isFirst, isLast: layout.isLast, isSelected: isSelected)
                         .modifier(DataGridCellHelp(text: display?.tooltip))
+                        .contextMenu { menu(menuCell) }
                 }
             }
         }
         .contentShape(Rectangle())
         .onHover { [hover, key] inside in hover.pointer(inside, over: key) }
         .modifier(DataRowGestures(rowID: rowID, model: model))
-        .contextMenu {
-            DataGridRowMenu(rowID: rowID, values: values, columns: columns.map(\.column), model: model)
-        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
     }
+}
+
+extension DataGridRow {
+    private func menu(_ cell: DataGridMenuCell) -> DataGridRowMenu {
+        DataGridRowMenu(rowID: rowID, values: values, columns: columns.map(\.column), model: model, cell: cell)
+    }
+}
+
+/// The cell a row menu was opened on (D-141): its column, its stored value (what the filters compare) and, under a
+/// custom capability's alias (D-132), the text it shows.
+struct DataGridMenuCell {
+    let column: GridColumn
+    let value: JSONValue
+    let label: String?
 }
 
 /// A cell's hover text when it has one (D-132: the stored slug under an alias name); none otherwise.
@@ -223,9 +239,18 @@ struct DataGridRowMenu: View {
     let values: [JSONValue]
     let columns: [GridColumn]
     let model: DataModel
+    /// The cell right-clicked: its "Filter for …" / "Exclude …" lead the menu (D-141); none in query mode.
+    var cell: DataGridMenuCell?
 
     var body: some View {
         let object = DataFormat.rowObject(columns: columns, values: values)
+        let quick = quickItems
+        if let cell, !quick.isEmpty {
+            QuickFilterMenu(items: quick) { [model, name = cell.column.name] filters in
+                Task { await model.replaceFilters(on: name, with: filters.filter { $0.column == name }) }
+            }
+            Divider()
+        }
         if let rowID {
             Button("Open Row") { model.sheet = .rowDetail(rowID) }
         }
@@ -259,6 +284,16 @@ struct DataGridRowMenu: View {
                 }
             }
         }
+    }
+
+    /// D-141's lines for `cell`, over the open table's filters; none for a query result or a value no filter names.
+    private var quickItems: [QuickFilterItem] {
+        guard let cell, !model.isQueryMode,
+              let value = QuickFilter.value(of: cell.value, type: cell.column.type)
+        else { return [] }
+        return QuickFilter.items(
+            column: TableFilterColumn(cell.column), value: value, filters: model.grid.filters, label: cell.label
+        )
     }
 
     private func promote(_ key: String) {

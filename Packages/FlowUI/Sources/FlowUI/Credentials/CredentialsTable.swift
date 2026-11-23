@@ -44,6 +44,11 @@ struct CredentialsTable: View {
             headerAccessory: headerMenu,
             rowMenu: { AnyView(menu($0)) },
             emptyState: model.isLoaded && items.isEmpty ? AnyView(emptyState) : nil,
+            // D-141: "Filter for …" / "Exclude …" on a right-clicked cell; no column holds a secret (ADR 0019).
+            quickFilter: SectionGridQuickFilter(
+                columns: CredentialTableListing.filterColumns, value: CredentialTableListing.filterValue(of:column:),
+                filters: $model.filters
+            ),
             hover: hover
         )
     }

@@ -106,7 +106,12 @@ struct DataOverviewView: View {
             columnWidths: $model.overviewColumnWidths,
             headerAccessory: headerMenu,
             rowMenu: { AnyView(menu($0.id)) },
-            emptyState: rows.isEmpty ? AnyView(emptyState) : nil
+            emptyState: rows.isEmpty ? AnyView(emptyState) : nil,
+            // D-141: "Filter for …" / "Exclude …" on a right-clicked cell.
+            quickFilter: SectionGridQuickFilter(
+                columns: DataOverviewListing.filterColumns, value: DataOverviewListing.filterValue(of:column:),
+                filters: $model.overviewFilters
+            )
         )
     }
 
