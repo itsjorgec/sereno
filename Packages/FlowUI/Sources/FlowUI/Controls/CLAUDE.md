@@ -25,7 +25,7 @@ fields, sheets): see `Packages/FlowUI/CLAUDE.md`. Pure parts are UIKit-free and 
 | `Fields/` date and time (D-121) | `DateTimeField` (+ pure `DateTimeFieldText`), `CalendarPopover` (+ `CalendarDayCell`, `CalendarTimeField`, DEBUG `CalendarProbe`), pure `CalendarMonth` / `CalendarTime` |
 | `SectionGrid/` | `SectionGrid`, `SectionGridColumn`, `SectionGridRow`, `SectionGridExpansion` (+ `SectionGridDetail`), `SectionGridHeader`, `SectionGridWidths`, `SectionGridKeys`, `SectionGridFocus`, `SectionGridProbe` (DEBUG), `SectionTableHeaderMenu` |
 | `Menu/` | `AppMenu` (D-106, D-123): `appMenuSurface()` (the header and panel menus' surface) and `appMenuHost()` (a self-owned `TableHeaderMenuCenter` host for a menu that is not a column's) |
-| `TableFilter/` | `TableFilterBar`, `TableFilterEditor`, `TableFilterColumn`, `TableFilterMatcher`; header menu `TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeaderMenuState` (pure staging), `TableHeaderMenuPlacement`, `TableValueList`, `TableValueSelection`, `TableDayInput` |
+| `TableFilter/` | `TableFilterBar`, `TableFilterEditor`, `TableFilterColumn`, `TableFilterMatcher`; header menu `TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeaderMenuState` (pure staging), `TableHeaderMenuPlacement`, `TableValueList`, `TableValueSelection`, `TableDayInput`; `QuickFilter` (D-141) |
 
 ## SectionGrid (D-102, D-106)
 
@@ -52,6 +52,10 @@ clock); `columnWidths` kept in the model; an optional `SectionGridGroup`; `rowMe
 
 - A new table declares its `TableFilterColumn`s and a value function (`TableFilterValue` per row and column), keeps
   `[RowFilter]` in its model, passes them to its listing, and puts `SectionTableFilters` in the header's filter slot.
+- Quick filter (D-141): pass `quickFilter: SectionGridQuickFilter(columns:value:filters:)` (the same columns, value
+  function and `[RowFilter]` binding) and every filterable cell's context menu leads with "Filter for …" / "Exclude …"
+  above a divider. The rules are pure in `TableFilter/QuickFilter.swift` (`QuickFilterTests`). The menu is attached per
+  cell and drawn by `SectionGridCellMenu`, its own view, which reads the filters; a row never does.
 - The header menu is hosted outside the scroll view (`.tableHeaderMenuHost(_:)`), so opening it redraws no row;
   keyboard focus lives in `SectionGridFocus`, which takes focus back when a menu closes
   (`.tableHeaderMenuReturnsFocus`). Each presentation (`TableHeaderMenuCenter.Presentation`) has its own `.id`, so a

@@ -729,6 +729,18 @@ use one implementation (`TableHeaderMenuButton`, `TableHeaderMenu`, `TableHeader
   its Edit sheet on a double click (one click selects). ↩ opens the selected row in all four. (D-107, proposed; see
   PLAN "Awaiting the owner".)
 
+**Quick filter (D-141, proposed).** Right-clicking a cell of a filterable column (every table above, Settings ›
+Custom capabilities and an open Data table; not a query result) puts two lines at the top of the row's context menu,
+above a divider: "Filter for “Hallway”" adds *Room is Hallway* as the Filter button would (an ordinary chip), and
+"Exclude “Hallway”" adds *Room is not Hallway*. Numbers use = / ≠, booleans is true / is false (Exclude the
+opposite), a date its local day ("on"; no Exclude), an empty cell is empty / is not empty ("Filter for empty cells";
+the checklist's "(Empty)" on a column without "is empty"). A cell that lists several values (Controls, Readings)
+offers one "Filter for" submenu, a line per value by its checklist key, and no Exclude. A column with a checklist
+filter (is any of / is none of) has that list edited instead: Filter for narrows it to the value, Exclude unticks the
+value. A line that would change nothing is left out. The quoted value reads as the checklist shows it,
+middle-truncated to 40 characters (`QuickFilter.titleLimit`). The rest of the row menu stays as it was, below the
+divider; a column that cannot filter shows no lines and no divider (`Controls/TableFilter/QuickFilter.swift`).
+
 - **Sidebar (240 pt, source list):** navigation rows at the top — Dashboards, Flows, Devices, Data, Credentials
   (`AppSection` order) and Runs — then the Flows list, which is always present because Flows are the primary
   object. Dashboards / Flows / Devices / Data / Credentials switch the main area; Runs is not a section: it switches
