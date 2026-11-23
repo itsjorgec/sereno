@@ -8,6 +8,13 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-23 (tables)
+
+- Right-click a cell in any table that filters (Devices, Credentials, Data, Dashboards, Custom capabilities, an open
+  Data table) for "Filter for “…”" or "Exclude “…”" at the top of the menu: the table narrows to that value, or
+  leaves it out, with an ordinary filter chip (D-141). A cell with several values, such as a device's controls,
+  offers one "Filter for" line per value.
+
 ### Fixed — 2026-11-18 (settings)
 
 - Settings › Advanced › Device event log › Excluded capabilities now shows the name you gave a characteristic in Custom capabilities, in the picker and on the chips (D-140). A Hidden one is still listed there, marked Hidden, so you can stop it being logged.

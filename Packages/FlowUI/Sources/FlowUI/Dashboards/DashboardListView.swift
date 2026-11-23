@@ -118,7 +118,13 @@ struct DashboardListView: View {
             columnWidths: $model.columnWidths,
             headerAccessory: headerMenu,
             rowMenu: { AnyView(menu($0.summary)) },
-            emptyState: rows.isEmpty ? AnyView(placeholder) : nil
+            emptyState: rows.isEmpty ? AnyView(placeholder) : nil,
+            // D-141: "Filter for …" / "Exclude …" on a right-clicked cell.
+            quickFilter: SectionGridQuickFilter(
+                columns: DashboardListModel.filterColumns,
+                value: { DashboardListModel.filterValue(of: $0.summary, column: $1) },
+                filters: $model.filters
+            )
         )
     }
 

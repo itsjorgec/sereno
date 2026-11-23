@@ -5,6 +5,7 @@
 // body: the cell builders and callbacks come through `SectionGridActions`, which the grid refreshes on each evaluation
 // without invalidating anything, so a skipped row never calls a stale closure.
 
+import FlowStore
 import SwiftUI
 
 #if canImport(UIKit)
@@ -17,6 +18,8 @@ import SwiftUI
 final class SectionGridActions<Row: Identifiable & Equatable> {
     var cells: [String: @MainActor (Row) -> AnyView] = [:]
     var menu: (@MainActor (Row) -> AnyView)?
+    /// D-141's "Filter for …" / "Exclude …", read when a cell's menu is drawn.
+    var quickFilter: SectionGridQuickFilter<Row>?
     var groupHeaderCell: (@MainActor (String) -> AnyView)?
     var click: @MainActor (SectionGridStop<Row.ID>) -> Void = { _ in }
     var secondaryClick: @MainActor (Row.ID) -> Void = { _ in }
@@ -75,17 +78,17 @@ struct SectionGridRow<Row: Identifiable & Equatable>: View, @MainActor Equatable
                 )
                 .clipped()
                 .dataGridCellChrome(isFirst: column.isFirst, isLast: column.isLast, isSelected: isSelected)
+                // Per cell, so the menu knows its column (D-141); the menu is its own view, so what it reads (the
+                // table's filters) ties only the menu to them, never the row.
+                .contextMenu {
+                    SectionGridCellMenu(row: row, column: column.id, actions: actions)
+                }
             }
         }
         .environment(\.sectionGridRowIsSelected, isSelected)
         .contentShape(Rectangle())
         .onTapGesture { [actions, id = row.id] in actions.click(.row(id)) }
         .modifier(SectionGridSecondaryClick { [actions, id = row.id] in actions.secondaryClick(id) })
-        .contextMenu {
-            if let menu = actions.menu {
-                menu(row)
-            }
-        }
         .accessibilityElement(children: .combine)
         .modifier(SectionGridRowSpeech(disclosure: disclosure, spoken: spoken) { [actions, id = row.id] in
             actions.toggleRow(id)
@@ -100,6 +103,49 @@ struct SectionGridRow<Row: Identifiable & Equatable>: View, @MainActor Equatable
         let state = disclosure == .expanded ? "expanded" : "collapsed"
         let count = actions.spokenCount?(row)
         return [name, state, count].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+/// A cell's context menu: D-141's quick filter lines for its column, a divider, then the row's menu as it always was.
+struct SectionGridCellMenu<Row: Identifiable & Equatable>: View {
+    let row: Row
+    let column: String
+    let actions: SectionGridActions<Row>
+
+    var body: some View {
+        let quick = actions.quickFilter
+        let items = quick?.items(row, column: column) ?? []
+        if let quick, !items.isEmpty {
+            QuickFilterMenu(items: items) { quick.filters.wrappedValue = $0 }
+            if actions.menu != nil {
+                Divider()
+            }
+        }
+        if let menu = actions.menu {
+            menu(row)
+        }
+    }
+}
+
+/// D-141's lines in a context menu: "Filter for …" and "Exclude …", or for a cell that lists several values one
+/// "Filter for" submenu with a line per value. `apply` receives the table's filters once a line is chosen.
+struct QuickFilterMenu: View {
+    let items: [QuickFilterItem]
+    let apply: @MainActor ([RowFilter]) -> Void
+
+    var body: some View {
+        let lines = Array(items.enumerated())
+        let nested = lines.filter { $0.element.submenuTitle != nil }
+        ForEach(lines.filter { $0.element.submenuTitle == nil }, id: \.offset) { _, item in
+            Button(item.title) { apply(item.filters) }
+        }
+        if !nested.isEmpty {
+            Menu(QuickFilter.submenuTitle) {
+                ForEach(nested, id: \.offset) { _, item in
+                    Button(item.submenuTitle ?? item.title) { apply(item.filters) }
+                }
+            }
+        }
     }
 }
 

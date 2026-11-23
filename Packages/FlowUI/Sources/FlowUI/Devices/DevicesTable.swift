@@ -73,6 +73,12 @@ struct DevicesTable: View {
             headerAccessory: headerMenu,
             onWidthChange: { devices.tableWidth = $0 },
             emptyState: isEmpty ? AnyView(emptyState) : nil,
+            // D-141: "Filter for …" / "Exclude …" on a right-clicked cell, through the Filter chips (D-103).
+            quickFilter: SectionGridQuickFilter(
+                columns: DeviceTableListing.filterColumns,
+                value: { DeviceTableListing.filterValue(of: $0.device, column: $1) },
+                filters: $devices.tableFilters
+            ),
             hover: hover
         )
     }

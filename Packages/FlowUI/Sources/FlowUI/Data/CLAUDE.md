@@ -47,6 +47,9 @@ tests): see `Packages/FlowUI/CLAUDE.md`. SQL itself lives in FlowStore (`UserTab
   `Equatable` `DataGridRow`s keyed by table `id` that never read `DataModel` in their body (the row menu is its own
   view); the horizontal scroll and the hover live in `DataGridLiveState` (frozen cells and the two hovered rows read
   them); `reloadPage()` writes a property only when its value changed.
+- The row menu is attached per cell (D-141): `DataGridRowMenu` gets the cell (`DataGridMenuCell`: column, stored
+  value, alias text) and leads with "Filter for …" / "Exclude …" (`QuickFilter.value(of:type:)` reads the stored value
+  as the SQL reads its column), applied with `replaceFilters(on:with:)`; none in query mode.
 - The grid is not `SectionGrid` (frozen column, type tags, ⇧-click sort, expandable cells), but shares its look:
   `DataGridCellChrome` (`DataGridLook.swift`) and `Metrics.TableLook`. The dashboard's table panel and the panel
   editor's Rows grid draw `DataGridCell` too, so a change here shows in Dashboards.
