@@ -21,7 +21,7 @@ How to read this file (maintainers):
 
 Open points for the owner's hands-on pass (not shown to users): whether Funnel's `--set-path=/approvals` keeps the
 `/approvals` prefix on the request it forwards (ADR 0040 §5 assumes it does; the Funnel guide's last step is the
-fallback if it does not), the exact Cloudflare path syntax, and the Teams Developer Portal steps (Teams ships later).
+fallback if it does not), the exact Cloudflare path syntax, and the Teams Developer Portal steps.
 
 ## Set up Tailscale Funnel
 
@@ -185,13 +185,13 @@ running when you do the last step, because Discord checks the address right away
 
 ## Set up Teams approvals
 
-Slug `teams-approvals` · As of 2026-11 · Opens from: a Teams channel's editor. Hidden until Teams channels ship
-(ADR 0040 §4(d)); the text is kept here so the build needs no new design.
+Slug `teams-approvals` · As of 2026-11 · Opens from: a Teams channel's editor.
 
 Teams sends a button click to an address only through an Azure Bot, which you create in your own Microsoft Azure
 account. The bot's free tier is enough; Azure still asks for a subscription. Everything below happens in the
 Azure portal, the Teams Developer Portal and Teams. Sereno sends nothing to Microsoft until a Flow asks a question.
-You need a Public URL first.
+You need a Public URL first, and for Teams it must come from Tailscale Funnel, not Cloudflare Tunnel: Teams does
+not sign the request itself, so the encrypted connection has to end on this Mac. The Tenant ID in step 2 is required.
 
 1. In the Azure portal, click **Create a resource**, search for **Azure Bot** and click **Create**. **Bot
    handle**: `sereno-approvals`. **Pricing tier**: **Free (F0)**. **Type of App**: **Single Tenant**. **Creation

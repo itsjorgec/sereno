@@ -1,7 +1,7 @@
 # Sereno — guidance for coding agents
 
 Sereno is a native Mac app (Mac Catalyst, SwiftUI) that runs node-graph automation Flows over HomeKit: a Flow is
-a graph of up to eleven fixed action types, events are JSON, templates use `{{ }}`, everything lives in one local
+a graph of up to twelve fixed action types, events are JSON, templates use `{{ }}`, everything lives in one local
 SQLite database, and nothing leaves the Mac unless a Flow says so. This file is the map. Every package, the app
 directory and the busiest folders inside them have their own `CLAUDE.md` with the detail for that part; read the one
 for the directory you are in (the full list is in `docs/CLAUDE.md`).
@@ -10,7 +10,7 @@ for the directory you are in (the full list is in `docs/CLAUDE.md`).
 
 | Question | Read |
 |---|---|
-| What the product is and must never do | `docs/PRD.md` (§5 constraints, §7 the eleven actions) |
+| What the product is and must never do | `docs/PRD.md` (§5 constraints, §7 the twelve actions) |
 | Why an architectural choice was made | `docs/adr/` (index in `docs/adr/README.md`) |
 | The ADRs to read first | `0016` layering, `0017` concurrency, `0022` templates, `0023` runner, `0027` shell, `0028` host |
 | How the UI must look and behave | `docs/DESIGN.md` (tokens §2, canvas §3–§5, inspector §8, keyboard map) |
@@ -57,8 +57,9 @@ hops away: this map, then that list.
 - Swift 6 strict concurrency: actors for state, `@MainActor` for UI, no `@unchecked Sendable`.
 - Secrets live in the Keychain and are referenced by name; they are never rendered, logged, exported or shown
   (ADR 0019). `FlowFormat.SecretRedactor` runs over every exported document.
-- The webhook trigger binds to loopback unless the user opts out (ADR 0020).
-- The eleven action types are fixed (ADR 0005). Extend behaviour through config fields and template filters,
+- The webhook trigger binds to loopback unless the user opts out (ADR 0020). The approvals listener is
+  `127.0.0.1:8645`, loopback only with no opt-out (ADR 0040); chat buttons reach it through the user's own tunnel.
+- The twelve action types are fixed (ADR 0005 as amended by ADR 0040, which added Approval). Extend behaviour through config fields and template filters,
   not new node types.
 - UI uses `DesignTokens` only: no literal colours, sizes or durations. New UI rules get a `D-NN` row first.
 - Tests use Swift Testing. The template parser and cron files stay at 100 % line coverage

@@ -4,6 +4,8 @@
 **Author**: Claude (Fable 5.1), from Jorge's brain dump of 2026-11-28
 **Status**: Draft — written against the recommended defaults in "Questions for Jorge"; answers may change it
 
+> Renumbered 2026-11-30: its proposed D-rows start at D-149, because ADR 0040 took D-142 to D-148.
+
 ## Problem Statement
 
 Sereno does a lot, and almost none of it is discoverable. A new user opens the app to a sidebar, an empty canvas
@@ -443,17 +445,17 @@ The engine is a value type with `start(tour)`, `resume(from: saved)`, `next()`, 
 
 Added to `docs/DECISIONS.md` when the work starts (status Proposed), with the rule written in DESIGN §15:
 
-- D-142 Tutorials exist: tours over the real UI and guides for external services; Help › Tutorials, palette
+- D-149 Tutorials exist: tours over the real UI and guides for external services; Help › Tutorials, palette
   commands, the empty-state link, "Show me how" in panes; progress per Mac, never forced after completion.
-- D-143 Welcome tour auto-starts once on a fresh database after the HomeKit sheet; ⎋ ends it; never again.
-- D-144 Tour overlay anatomy: scrim with cut-out, ring, callout placement, docking in small windows, pointer
+- D-150 Welcome tour auto-starts once on a fresh database after the HomeKit sheet; ⎋ ends it; never again.
+- D-151 Tour overlay anatomy: scrim with cut-out, ring, callout placement, docking in small windows, pointer
   pass-through, Reduce Transparency and VoiceOver rules.
-- D-145 Tour keys: ↩ / → Next, ← Back, ⎋ end; interplay with `?` and ⌘K.
-- D-146 Tour steps advance only on Next (except section steps); completion is detected and shown, never acted on.
-- D-147 Tutorial Flows are real Flows tagged `tutorial`, Schedule and Notify only, Keep / Delete at the end.
-- D-148 Guide anatomy: numbered steps, exact page names, Open and Copy buttons, the secret paste field that saves
+- D-152 Tour keys: ↩ / → Next, ← Back, ⎋ end; interplay with `?` and ⌘K.
+- D-153 Tour steps advance only on Next (except section steps); completion is detected and shown, never acted on.
+- D-154 Tutorial Flows are real Flows tagged `tutorial`, Schedule and Notify only, Keep / Delete at the end.
+- D-155 Guide anatomy: numbered steps, exact page names, Open and Copy buttons, the secret paste field that saves
   a Credential, required steps, the "as of" footnote, "Test connection" wording.
-- D-149 Help › Tutorials list: checkmarks, Replay, the dot for never-opened tours; no Settings pane.
+- D-156 Help › Tutorials list: checkmarks, Replay, the dot for never-opened tours; no Settings pane.
 
 ### Trade-offs accepted
 
@@ -567,7 +569,7 @@ change the engine's vocabulary and the overlay's drawing).
 | G. Entry points: Help menu, palette, empty state, "Show me how" | 2 | pending | A |
 | H. Slack approvals guide content | 2 | pending | C (channel fields ⏸ approval ADR) |
 | I. State bridge and shell integration | 3 | pending | E, F, G |
-| J. Docs close: D-142 to D-149, DESIGN §15, PLAN, CHANGELOG, folder guide | 3 | pending | E, F, G, H |
+| J. Docs close: D-149 to D-156, DESIGN §15, PLAN, CHANGELOG, folder guide | 3 | pending | E, F, G, H |
 | K. Hands-on and accessibility pass | 4 | pending | I, J |
 
 ### Wave 1 — Foundation
@@ -736,7 +738,7 @@ Begins after E, F and G (I) and after E, F, G and H (J).
   `scripts/check-imports.sh`.
 
 #### Chunk J: Docs close
-- **What**: D-142 to D-149 rows (Proposed), DESIGN §15 "Tutorials" written from the mockup and the built overlay,
+- **What**: D-149 to D-156 rows (Proposed), DESIGN §15 "Tutorials" written from the mockup and the built overlay,
   PLAN rows for this slice and the working rule about anchored controls, CHANGELOG entry, the Tutorials folder
   `CLAUDE.md` (content rules: plain words, no device writes, how to add a tour or guide) listed in docs/CLAUDE.md
   "Agent guides" and FlowUI's Sub-maps, and this PRD's status moved to In Progress with a changelog line.

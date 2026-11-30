@@ -12,7 +12,8 @@ Each question has one owner file; other files link to it instead of restating it
 - `adr/` records architecture decisions the PRD does not make. `DECISIONS.md` records product and UI rules.
 - `DESIGN.md` is the UI spec; it wins over the Phase 0 mockups in `mockups/`.
 - `PLAN.md` says what is built, in which slice, by whom, and what is still open.
-- `guides/` are step-by-step how-tos for a person using the app (`google-oauth.md`): what to do, in plain words.
+- `guides/` are step-by-step how-tos for a person using the app (`google-oauth.md`, `approvals-setup.md`): what to do,
+  in plain words.
   The why stays in the ADR they cite and the look in `DESIGN.md`. Screenshots live in `guides/images/<guide>/` and
   follow that folder's README.
 - The root `CHANGELOG.md` says what shipped. `README.md` and `CONTRIBUTING.md` serve people, not agents.
@@ -26,7 +27,7 @@ Each question has one owner file; other files link to it instead of restating it
 | `DECISIONS.md` | Which UI rule is `D-NN`, and is it accepted? | One row per rule |
 | `PLAN.md` | Current slice, working rules, task tables, open items | Start here for status |
 | `TEMPLATE.md` | How does the `{{ }}` language behave? | User-facing reference |
-| `guides/` | How do I set something up end to end (a Google sign-in for Gmail)? | User-facing how-tos, one per topic |
+| `guides/` | How do I set something up end to end (a Google sign-in, approval channels)? | User-facing how-tos, one per topic |
 | `adr/` | Why this graph, concurrency, secrets, webhook, runtime, host services? | Index: `adr/README.md` |
 | `research/` | What was measured or verified (HomeKit on Catalyst, canvas perf)? | Dated records |
 | `brand/` | Logo and icon sources (SVG, HTML renders) | No decisions live here |
