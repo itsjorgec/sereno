@@ -24,7 +24,8 @@ public struct SlackInboundHandler: ApprovalInboundHandler {
         _ request: ApprovalInboundRequest,
         context: ApprovalInboundContext
     ) async -> ApprovalInboundResponse {
-        guard let channelID = await Self.verifiedChannel(request, context: context) else { return .unauthorized }
+        let verified = await Self.verifiedChannels(request, context: context)
+        guard !verified.isEmpty else { return .unauthorized }
         switch Self.parse(request.body) {
         case let .challenge(challenge):
             return ApprovalInboundResponse(status: 200, json: ["challenge": .string(challenge)])
@@ -33,34 +34,60 @@ public struct SlackInboundHandler: ApprovalInboundHandler {
         case .malformed:
             return .badRequest
         case let .click(click):
-            let answer = ApprovalAnswer(
-                token: click.token,
-                decision: click.decision,
-                responder: ApprovalDecision.Responder(channel: "slack", id: click.userID, name: click.userName),
-                channelID: channelID,
-                replyRef: click.responseURL.map(JSONValue.string)
-            )
+            // One Slack app (one signing secret) may serve several channels: the channel the click came from is asked
+            // first, then the others; a channel that does not own the token answers `.closed(nil)` and changes nothing.
+            let ordered = verified.filter { Self.channelID($0) == click.channelID } +
+                verified.filter { Self.channelID($0) != click.channelID }
+            let replyRef = click.responseURL.map(JSONValue.string)
             return ApprovalInboundResponse(status: 200) {
-                let result = await context.answer(answer)
+                let result = await Self.answer(click, channels: ordered, replyRef: replyRef, context: context)
                 let reply: ApprovalEphemeralReply? = switch result {
                 case .accepted: nil
                 case let .closed(row): context.wording.alreadyAnswered(row)
                 case let .refused(allowed): ApprovalWording.notAResponder(allowed: allowed)
                 }
-                if let reply, let replyRef = answer.replyRef {
+                if let reply, let replyRef {
                     await context.reply(reply, replyRef)
                 }
             }
         }
     }
 
+    /// Hands the click to the coordinator for each channel in turn until one owns the token.
+    static func answer(
+        _ click: Click, channels: [ApprovalChannelRecord], replyRef: JSONValue?, context: ApprovalInboundContext
+    ) async -> ApprovalAnswerResult {
+        var result = ApprovalAnswerResult.closed(nil)
+        for channel in channels {
+            result = await context.answer(ApprovalAnswer(
+                token: click.token,
+                decision: click.decision,
+                responder: ApprovalDecision.Responder(channel: "slack", id: click.userID, name: click.userName),
+                channelID: channel.id,
+                replyRef: replyRef
+            ))
+            if case .closed(nil) = result {
+                continue
+            }
+            break
+        }
+        return result
+    }
+
+    static func channelID(_ channel: ApprovalChannelRecord) -> String? {
+        channel.config["channel_id"]?.stringValue?.trimmingCharacters(in: .whitespaces)
+    }
+
     // MARK: - Signature
 
-    /// The id of the first enabled Slack channel whose signing secret verifies the request, or `nil` (`401`).
-    static func verifiedChannel(_ request: ApprovalInboundRequest, context: ApprovalInboundContext) async -> UUID? {
+    /// The enabled Slack channels whose signing secret verifies the request, in order; empty means `401`.
+    static func verifiedChannels(
+        _ request: ApprovalInboundRequest, context: ApprovalInboundContext
+    ) async -> [ApprovalChannelRecord] {
         let signature = request.header("X-Slack-Signature")
         let timestamp = request.header("X-Slack-Request-Timestamp")
-        guard signature != nil, timestamp != nil else { return nil }
+        guard signature != nil, timestamp != nil else { return [] }
+        var verified: [ApprovalChannelRecord] = []
         for channel in context.channels where channel.kind == .slack && channel.enabled {
             let name = channel.config["signing_secret"]?.stringValue
                 ?? SlackApprovalChannel.defaultSigningSecretCredential
@@ -68,15 +95,15 @@ public struct SlackInboundHandler: ApprovalInboundHandler {
             switch SlackSignature.verify(
                 signature: signature, timestamp: timestamp, body: request.body, secret: secret, now: context.now
             ) {
-            case .success: return channel.id
+            case .success: verified.append(channel)
             case .failure(.missingHeader), .failure(.malformedTimestamp), .failure(.stale),
                  .failure(.malformedSignature):
                 // Independent of the secret: no other channel can verify it either.
-                return nil
+                return []
             case .failure(.mismatch): continue
             }
         }
-        return nil
+        return verified
     }
 
     // MARK: - Payload
@@ -88,6 +115,8 @@ public struct SlackInboundHandler: ApprovalInboundHandler {
         var userID: String
         var userName: String?
         var responseURL: String?
+        /// The Slack channel the message is in (`channel.id`, else `container.channel_id`).
+        var channelID: String?
     }
 
     enum Parsed: Sendable, Hashable {
@@ -127,7 +156,8 @@ public struct SlackInboundHandler: ApprovalInboundHandler {
             .compactMap(\.self).first { !$0.isEmpty }
         return .click(Click(
             token: token, decision: decision, userID: userID, userName: name,
-            responseURL: json["response_url"]?.stringValue
+            responseURL: json["response_url"]?.stringValue,
+            channelID: json["channel"]?["id"]?.stringValue ?? json["container"]?["channel_id"]?.stringValue
         ))
     }
 }
