@@ -74,7 +74,9 @@ struct RunStepsPane: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(steps) { step in
-                        RunStepRow(step: step, isSelected: step.id == runs.selectedStepID) {
+                        RunStepRow(
+                            step: step, isSelected: step.id == runs.selectedStepID, timeLeft: runs.timeLeft(for: step)
+                        ) {
                             runs.selectStep(step.id)
                         }
                         .contextMenu {
@@ -91,6 +93,8 @@ struct RunStepsPane: View {
 struct RunStepRow: View {
     let step: RunStep
     let isSelected: Bool
+    /// A waiting Approval step's "8 min left" (D-145), in the duration column.
+    var timeLeft: String?
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
@@ -124,7 +128,7 @@ struct RunStepRow: View {
     }
 
     private var duration: String {
-        step.execution.durationMilliseconds.map(CanvasRunStyle.durationText) ?? "—"
+        timeLeft ?? step.execution.durationMilliseconds.map(CanvasRunStyle.durationText) ?? "—"
     }
 
     private var background: Color {
@@ -136,7 +140,7 @@ struct RunStepRow: View {
 }
 
 /// The step status dot (mockup 03 `.step-status`): ok `success`, error `danger`, running pulsing `accent`,
-/// cancelled `warning`.
+/// cancelled `warning`, waiting a hollow `accent` ring (D-145).
 struct RunStepDot: View {
     let status: ExecutionStatus
 
@@ -144,7 +148,12 @@ struct RunStepDot: View {
         switch status {
         case .succeeded: StatusDot(.ok)
         case .failed: StatusDot(.error)
-        case .running, .waiting: StatusDot(.running)
+        case .running: StatusDot(.running)
+        case .waiting:
+            Circle()
+                .strokeBorder(DesignTokens.Colors.accent, lineWidth: RunsMetrics.waitingRing)
+                .frame(width: DesignTokens.Spacing.sp2, height: DesignTokens.Spacing.sp2)
+                .accessibilityLabel("Waiting")
         case .cancelled:
             Circle()
                 .fill(DesignTokens.Colors.warning)

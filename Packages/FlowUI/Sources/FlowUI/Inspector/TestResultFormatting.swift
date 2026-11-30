@@ -15,9 +15,14 @@ public struct TestResultPresentation: Sendable, Hashable {
     public var payload: JSONValue
     /// Which input the test used, so a synthetic "Run now" event is never mistaken for a real one.
     public var inputNote: String?
+    /// An Approval's question as the channel would show it (D-143 "Preview · not sent"); nothing was sent.
+    public var approvalPreview: ApprovalPreview?
 
-    public init(_ result: ActionTestResult) {
-        self.init(output: result.output, error: result.error, durationMilliseconds: result.durationMilliseconds)
+    /// `type` is the tested action's: an Approval's result is a preview (D-143).
+    public init(_ result: ActionTestResult, type: ActionType? = nil) {
+        self.init(
+            output: result.output, error: result.error, durationMilliseconds: result.durationMilliseconds, type: type
+        )
         inputNote = switch result.inputSource {
         case .provided: "Input: provided"
         case .lastRun: "Input: last real run"
@@ -28,8 +33,19 @@ public struct TestResultPresentation: Sendable, Hashable {
     }
 
     /// From the parts of an ``ActionTestResult`` (its memberwise init is internal to FlowServices).
-    public init(output: JSONValue?, error: RunError?, durationMilliseconds: Double) {
-        if let output, error == nil {
+    public init(output: JSONValue?, error: RunError?, durationMilliseconds: Double, type: ActionType? = nil) {
+        if type == .approval, error == nil, let output, let preview = ApprovalPreview(output) {
+            succeeded = true
+            headline = ApprovalForm.previewHeadline + (preview.channel.map { " \u{00B7} " + $0 } ?? "")
+            approvalPreview = preview
+            // The emitted shape the run would carry downstream, without the preview's own fields.
+            if case var .object(members) = output {
+                members["preview"] = nil
+                payload = .object(members)
+            } else {
+                payload = output
+            }
+        } else if let output, error == nil {
             succeeded = true
             headline = "Succeeded · " + Self.duration(durationMilliseconds)
             payload = output
@@ -50,6 +66,29 @@ public struct TestResultPresentation: Sendable, Hashable {
             return String(format: "%.1f s", milliseconds / 1000)
         }
         return "\(Int(milliseconds.rounded())) ms"
+    }
+}
+
+/// The question an Approval's test rendered (`preview` in the result, FlowServices `ApprovalPreviewExecutor`).
+public struct ApprovalPreview: Sendable, Hashable {
+    public var title: String?
+    public var body: String?
+    public var approve: String
+    public var deny: String
+    /// The channel's name ("This Mac", "Home alerts").
+    public var channel: String?
+    /// "Sereno · Porch light guard · answer within 10 minutes".
+    public var footer: String
+
+    public init?(_ output: JSONValue) {
+        guard let preview = output["preview"], preview.objectValue != nil else { return nil }
+        title = preview["title"]?.stringValue
+        body = preview["body"]?.stringValue
+        approve = preview["labels"]?["approve"]?.stringValue ?? "Approve"
+        deny = preview["labels"]?["deny"]?.stringValue ?? "Deny"
+        channel = preview["channel"]?.stringValue
+        footer = preview["footer"]?.stringValue
+            ?? "Sereno \u{00B7} " + (preview["flow_name"]?.stringValue ?? "")
     }
 }
 

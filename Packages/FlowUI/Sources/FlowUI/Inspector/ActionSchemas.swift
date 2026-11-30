@@ -96,6 +96,7 @@ public enum ActionSchemas {
         deviceEventDebounce,
         deviceEventHeldFor,
         onlyIfChanged(applies: true),
+        deviceEventIgnoreFlowWrites,
     ]
 
     static let schedule: [FieldSchema] = [
@@ -443,6 +444,21 @@ extension ActionSchemas {
         "device_id", "Device", .device, required: true, allowsAnyDevice: true
     )
     static let deviceEventCapability = FieldSchema("capability", "Capability", .capability, required: true)
+    /// "Ignore changes made by Flows" (D-144, ADR 0040 §7): the form's last row, a switch with its text after it,
+    /// the label column empty, two help lines.
+    static let deviceEventIgnoreFlowWrites: FieldSchema = {
+        var row = FieldSchema(
+            "ignore_flow_writes", "Ignore changes made by Flows", .boolean,
+            help: "A change this Mac\u{2019}s Flows wrote does not start this Flow. A person flipping the same switch "
+                + "still does.",
+            default: false
+        )
+        row.switchLabelAfter = true
+        row.secondaryHelp = "One miss: if a person sets the same value within 5 seconds of a Flow\u{2019}s write, "
+            + "Sereno can\u{2019}t tell the two apart and ignores that change too. The device log still records it."
+        return row
+    }()
+
     static let deviceEventDebounce = FieldSchema(
         "debounce_ms", "Debounce", .number(unit: "ms"),
         help: "Waits this long for the value to settle before firing; 0 fires at once.",
@@ -520,6 +536,7 @@ extension ActionSchemas {
         rows.append(deviceEventDebounce)
         rows.append(heldForRow(config, isButton: form.kind == .button))
         rows.append(onlyIfChanged(applies: form.onlyIfChangedApplies))
+        rows.append(deviceEventIgnoreFlowWrites)
         return rows
     }
 
@@ -582,41 +599,44 @@ extension ActionSchemas {
     }
 }
 
-// MARK: - Approval (ADR 0040 §2)
+// MARK: - Approval (ADR 0040 §2, D-143)
 
 extension ActionSchemas {
-    /// Provisional plain form (ADR 0040 §2); a later approvals UI wave refines it.
+    /// The Approval form (D-143). Channel, Who can answer and Buttons are drawn by `ApprovalInspectorForm` (the
+    /// channel popup, the This Mac line, two button fields on one line); the rows here give their labels, keys and
+    /// help so problems find their field.
     static let approval: [FieldSchema] = [
         FieldSchema(
             "channel", "Channel", .text,
-            help: "The slug of an approval channel from Settings. Empty asks on this Mac.", default: "mac",
-            placeholder: "mac"
+            help: "Where the question is asked: this Mac\u{2019}s notifications or a channel from Settings.",
+            default: .string(ApprovalConfig.macChannel), placeholder: "mac"
+        ),
+        FieldSchema("title", "Title", .template, placeholder: "Was that you?"),
+        FieldSchema(
+            "body", "Body", .template,
+            help: "Sent as written to the people who answer. Name a device with {{ trigger.device.name }}.",
+            multiline: true, placeholder: "The {{ trigger.device.name }} just came on."
         ),
         FieldSchema(
-            "title", "Title", .template, help: "The question\u{2019}s first line. Title or body is required.",
-            placeholder: "Open the garage for {{ trigger.name }}?"
-        ),
-        FieldSchema("body", "Body", .template, multiline: true, placeholder: "Requested at {{ trigger.changed_at }}"),
-        FieldSchema(
-            "timeout", "Timeout", .duration, help: "30s to 7d, or a {{ template }}. Nobody answering ends the wait.",
+            "timeout", "Wait for", .duration, help: "30 seconds to 7 days.",
             default: "10m", template: true, placeholder: "10m"
         ),
         FieldSchema(
-            "on_timeout", "If nobody answers", options(ApprovalConfig.OnTimeout.self) { outcome in
+            "on_timeout", "If no answer", options(ApprovalConfig.OnTimeout.self) { outcome in
                 switch outcome {
                 case .denied: "Deny"
                 case .approved: "Approve"
                 }
             },
-            help: "Which way the Run goes when the timeout passes.", default: "denied"
+            help: ApprovalForm.denyHelp, default: "denied", segments: true
         ),
         FieldSchema(
-            "responders", "Responders", .list,
-            help: "Vendor user ids who may answer; empty uses the channel\u{2019}s list. Ignored on this Mac.",
-            placeholder: "U012ABCDEF"
+            "responders", "Who can answer", .list,
+            help: "Only these people. The channel\u{2019}s list is not used.",
+            placeholder: "Slack member ID, like U0123ABCD"
         ),
         FieldSchema(
-            "labels", "Button labels", .json, help: "approve and deny, up to 24 characters each; {{ }} allowed.",
+            "labels", "Buttons", .json, help: "Keep each button to 24 characters.",
             default: ["approve": "Approve", "deny": "Deny"], template: true
         ),
     ]

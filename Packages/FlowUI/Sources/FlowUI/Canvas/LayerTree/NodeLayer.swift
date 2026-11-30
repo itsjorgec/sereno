@@ -234,11 +234,12 @@
             if old?.footer != new.footer, let footer = new.footer {
                 footerText?.string = footer
             }
-            footerText?.foregroundColor = new.errorMessage == nil ? style.textSecondary : style.danger
+            footerText?.foregroundColor = style.footer(new)
             if old?.badge != new.badge {
                 let colors = style.badge(new.badge)
                 badge.backgroundColor = colors.fill
                 badge.borderColor = colors.ring
+                badge.borderWidth = new.badge == .waiting ? NodeMetrics.waitingRing : NodeMetrics.badgeRing
             }
             if old?.enabled != new.enabled {
                 applyEnabled(style: style)
@@ -302,12 +303,13 @@
             icon.contents = NodeIconTiles.tile(for: node.type, style: style)
             nameText.foregroundColor = style.textPrimary
             applySubtitle(style: style)
-            footerText?.foregroundColor = node.errorMessage == nil ? style.textSecondary : style.danger
+            footerText?.foregroundColor = style.footer(node)
             footerDivider?.backgroundColor = style.border
             durationLabel?.foregroundColor = style.textSecondary
             let badgeColors = style.badge(node.badge)
             badge.backgroundColor = badgeColors.fill
             badge.borderColor = badgeColors.ring
+            badge.borderWidth = node.badge == .waiting ? NodeMetrics.waitingRing : NodeMetrics.badgeRing
             pulse?.backgroundColor = style.accentSoft
             for port in ports + [ghostErrorPort].compactMap(\.self) {
                 port.apply(style: style)

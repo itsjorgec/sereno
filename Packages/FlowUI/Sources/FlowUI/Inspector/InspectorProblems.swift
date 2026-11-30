@@ -198,6 +198,9 @@ public struct InspectorProblems: Sendable, Hashable {
             return issue.message
         }
         let rest = String(issue.message[range.upperBound...])
+        if type == .approval, let text = ApprovalForm.engineMessage(path: field, message: rest) {
+            return text
+        }
         let topKey = String(field.prefix { $0 != "." && $0 != "[" })
         if let type, let schema = schema(topKey, type: type, config: config) {
             return InspectorFieldMessages.text(path: field, message: rest, field: schema)

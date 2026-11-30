@@ -56,6 +56,10 @@ public final class RunsModel {
     public private(set) var selectedExecutions: [ActionExecution] = []
     public private(set) var selectedStepID: ExecutionID?
     public var eventTab: RunEventTab = .output
+    /// What each run's Approval asked, by run (D-145): waiting rows, the Cancel confirm, the decided step's line.
+    public internal(set) var approvals: [RunID: ApprovalSummary] = [:]
+    /// The waiting run whose "Cancel run…" confirm is up (D-145).
+    public internal(set) var pendingCancel: RunID?
     /// The clock the durations read; advanced every second while a run is live.
     public private(set) var now: Date
 
@@ -72,6 +76,7 @@ public final class RunsModel {
     @ObservationIgnored private var eventTask: Task<Void, Never>?
     @ObservationIgnored private var tickTask: Task<Void, Never>?
     @ObservationIgnored private var executionsTask: Task<Void, Never>?
+    @ObservationIgnored var approvalsTask: Task<Void, Never>?
 
     public init(
         app: AppModel,
@@ -127,6 +132,7 @@ public final class RunsModel {
     public func settle() async {
         await loadTask?.value
         await executionsTask?.value
+        await approvalsTask?.value
     }
 
     // MARK: - Scope and loading
@@ -233,6 +239,7 @@ public final class RunsModel {
         for row in page {
             knownActionTypes.formUnion(row.actionTypes)
         }
+        loadApprovals(for: page.map(\.run))
         self.hasMore = hasMore
         isLoading = false
         if let pending = pendingSelection, rows.contains(where: { $0.id == pending }) {
@@ -378,9 +385,12 @@ public final class RunsModel {
             app.runOverlay = nil
             return
         }
-        app.runOverlay = RunPathHighlighter.overlay(
-            run: row.run, executions: selectedExecutions, flow: document.flow
+        var overlay = RunPathHighlighter.overlay(run: row.run, executions: selectedExecutions, flow: document.flow)
+        RunApprovals.annotate(
+            &overlay, executions: selectedExecutions, flow: document.flow, summary: approvals[row.id],
+            at: (now, calendar)
         )
+        app.runOverlay = overlay
     }
 
     // MARK: - Commands
@@ -438,7 +448,8 @@ public final class RunsModel {
         case let .executionFinished(execution, _): executionChanged(execution)
         case let .runFinished(run, _): runFinished(run)
         case let .executionStarted(execution, _): executionChanged(execution)
-        case .storeWriteFailed, .flowsChangedInStore, .capabilityAliasesChanged, .mcpChanged, .approvalsChanged: break
+        case .approvalsChanged: approvalsChanged()
+        case .storeWriteFailed, .flowsChangedInStore, .capabilityAliasesChanged, .mcpChanged: break
         }
     }
 
@@ -480,6 +491,7 @@ public final class RunsModel {
         guard let index = rows.firstIndex(where: { $0.id == run.id }) else { return }
         rows[index].run = run
         now = clock()
+        loadApprovals(for: [run])
         if selectedRunID == run.id {
             updateOverlay()
             refreshExecutions()
@@ -489,13 +501,25 @@ public final class RunsModel {
     /// The one-second tick: running durations advance; the selected live run re-reads its executions (the
     /// runtime reports finished executions only, so a step that just started shows up here).
     func tick() {
-        guard rows.contains(where: { $0.run.status == .running }) else { return }
+        let running = rows.contains { $0.run.status == .running }
+        // Time left on a waiting row is in minutes, so a waiting run only advances the clock once a minute (D-145).
+        if !running, rows.contains(where: { $0.run.status == .waiting }) {
+            let current = clock()
+            if Int(current.timeIntervalSince1970 / 60) != Int(now.timeIntervalSince1970 / 60) {
+                now = current
+                updateOverlay()
+            }
+            return
+        }
+        guard running else { return }
         now = clock()
         if selectedRow?.run.status == .running {
             refreshExecutions()
         }
     }
+}
 
+extension RunsModel {
     // MARK: - Previews
 
     /// Fixed rows, optionally with one selected (previews; nothing loads or listens).

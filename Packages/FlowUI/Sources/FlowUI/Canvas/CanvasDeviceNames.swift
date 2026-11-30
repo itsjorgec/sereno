@@ -32,6 +32,17 @@ public struct CanvasDeviceNames: Sendable, Hashable {
     /// names a custom capability by its alias. Part of `Hashable`, so a renamed alias redraws the nodes.
     public let aliases: CapabilityAliasTable
 
+    /// The approval channels on this Mac by slug, for the Approval node's line (D-142). Not a device fact, but node
+    /// text reads it the same way and redraws when it changes, so it travels with the device lookup.
+    public var approvalChannels = ApprovalChannelNames.notLoaded
+
+    /// This lookup with `channels` for the Approval node's line.
+    public func with(approvalChannels channels: ApprovalChannelNames) -> CanvasDeviceNames {
+        var copy = self
+        copy.approvalChannels = channels
+        return copy
+    }
+
     /// Before the Home has answered: nodes show the capability part only (D-93).
     public static let notLoaded = CanvasDeviceNames(entries: [:], isLoaded: false, aliases: .empty)
 

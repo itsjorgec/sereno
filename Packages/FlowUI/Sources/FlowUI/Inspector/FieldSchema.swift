@@ -90,6 +90,10 @@ public struct FieldSchema: Sendable, Hashable, Identifiable {
     public var httpPlacement: HTTPPlacement?
     /// A select drawn as segments rather than a popup (the HTTP body type, D-138).
     public var prefersSegments: Bool
+    /// A switch whose text follows it on the same line, the label column left empty (D-144).
+    public var switchLabelAfter = false
+    /// A second help line under the first, in `textSecondary` (D-144's "One miss" line).
+    public var secondaryHelp: String?
 
     public var id: String {
         variant.isEmpty ? key : key + ":" + variant

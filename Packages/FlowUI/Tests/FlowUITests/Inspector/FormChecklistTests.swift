@@ -8,7 +8,8 @@ import Testing
 @Suite("Inspector — form checklist (D-47)")
 struct FormChecklistTests {
     /// Words that keep their capitals inside a sentence-case label.
-    static let acronyms: Set<String> = ["URL", "TLS", "JSON", "HTTP"]
+    /// Acronyms, and "Flows", the product's own noun (D-144 "Ignore changes made by Flows").
+    static let acronyms: Set<String> = ["URL", "TLS", "JSON", "HTTP", "Flows"]
 
     static func field(_ type: ActionType, _ key: String, variant: String = "") throws -> FieldSchema {
         try #require(ActionSchemas.fields(for: type).first { $0.key == key && $0.variant == variant })
@@ -131,6 +132,7 @@ struct FormChecklistTests {
             "debounce_ms",
             "held_for",
             "only_if_changed",
+            "ignore_flow_writes",
         ])
         #expect(keys(.deviceAction) == ["mode", "device_id", "capability", "value", "transition_ms", "verify"])
         #expect(keys(.store) == ["table", "each", "row", "mode", "key_fields"])

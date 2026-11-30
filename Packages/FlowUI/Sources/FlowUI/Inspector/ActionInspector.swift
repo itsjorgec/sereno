@@ -245,7 +245,17 @@ struct ActionInspector: View {
     private func configuration(_ environment: InspectorFormEnvironment, _ scroller: ScrollViewProxy) -> some View {
         let style = DeviceEventValueStyle.current(remembered: valueStyle, action: action.id, config: action.config)
         Group {
-            if isHTTP {
+            if action.type == .approval {
+                ApprovalInspectorForm(
+                    action: action, document: document, model: model, environment: environment
+                ) { id, visible in
+                    if visible {
+                        visibleRows.insert(id)
+                    } else {
+                        visibleRows.remove(id)
+                    }
+                }
+            } else if isHTTP {
                 HTTPRequestBody(
                     action: action, document: document, environment: environment,
                     tab: Binding(get: { viewState.tab(for: action.id) }, set: { viewState.setTab($0, for: action.id) })

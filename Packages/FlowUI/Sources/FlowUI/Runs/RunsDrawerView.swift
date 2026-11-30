@@ -23,6 +23,8 @@ enum RunsMetrics {
     /// Mockup 03 `.pane-head` letter spacing (0.04 em of 11 pt).
     static let headTracking: CGFloat = 0.44
     static let hairline: CGFloat = 1
+    /// D-142 / D-145: a waiting step's hollow ring, 2 pt.
+    static let waitingRing: CGFloat = 2
 
     enum Key {
         static let runsWidth = "ui.drawer.runsWidth"
@@ -72,6 +74,18 @@ public struct RunsDrawerView: View {
             }
         }
         .background(DesignTokens.Colors.surface)
+        .sheet(isPresented: Binding(get: { runs.pendingCancel != nil }, set: {
+            if !$0 {
+                runs.dismissCancel()
+            }
+        })) {
+            DangerConfirmSheet(
+                title: ApprovalRunText.cancelTitle, message: runs.cancelMessage,
+                cancelTitle: ApprovalRunText.keepWaiting, confirmTitle: ApprovalRunText.cancelRun,
+                onCancel: { runs.dismissCancel() }, onConfirm: { runs.confirmCancel() }
+            )
+        }
+        .blocksNavigation(while: runs.pendingCancel != nil)
         .onAppear { runs.start() }
         .onDisappear { runs.stop() }
         .onChange(of: model.drawerScope) { runs.syncScope() }

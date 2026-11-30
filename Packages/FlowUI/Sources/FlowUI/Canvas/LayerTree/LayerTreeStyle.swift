@@ -71,6 +71,15 @@
             categoryTiles[category] ?? border
         }
 
+        /// The footer's text colour: the run's error in `danger`, a waiting Approval's words in `accent` (D-142),
+        /// else `textSecondary`.
+        func footer(_ node: CanvasNode) -> CGColor {
+            if node.errorMessage != nil {
+                return danger
+            }
+            return node.badge == .waiting ? accent : textSecondary
+        }
+
         /// The badge fill and ring for a last-run state (DESIGN §3): `never` is a hollow `borderStrong` ring.
         func badge(_ badge: CanvasBadge) -> (fill: CGColor?, ring: CGColor) {
             switch badge {
@@ -78,6 +87,7 @@
             case .ok: (success, success)
             case .error: (danger, danger)
             case .running: (accent, accent)
+            case .waiting: (nil, accent)
             }
         }
     }
@@ -99,6 +109,8 @@
         static let subtitleGap: CGFloat = 2
         static let badgeSize: CGFloat = 8
         static let badgeRing: CGFloat = 1.5
+        /// The waiting badge's hollow ring (D-142: 2 pt `accent`, no pulse).
+        static let waitingRing: CGFloat = 2
         static let portRing: CGFloat = 2
         /// `port-label` sits 12 pt below the port's top edge (node.css).
         static let portLabelTop: CGFloat = 7

@@ -61,6 +61,7 @@ public struct AppShellView: View {
             model.showSettings(pane: DevicePageLayout.customCapabilitiesLink)
         }
         .importSlot(model: model)
+        .modifier(DisableWaitingFlowSheet(model: model))
         .sheet(isPresented: $model.showsHomeKitPermission) {
             FirstLaunchView { model.homeKitSheetDismissed = true }
                 .presentationSizing(.fitted)

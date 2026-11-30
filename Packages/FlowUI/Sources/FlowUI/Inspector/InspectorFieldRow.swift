@@ -114,6 +114,19 @@ struct InspectorFieldRow: View {
                 control.disabled(field.isDisabled)
             case .stacked:
                 StackedRow(field.label) { control.disabled(field.isDisabled) }
+            case .inline where field.switchLabelAfter:
+                // D-144: the label column empty, the switch, then its text on the same line.
+                LabeledRow("") {
+                    HStack(spacing: DesignTokens.Spacing.sp2) {
+                        control.disabled(field.isDisabled)
+                            .accessibilityHint(field.help ?? "")
+                        Text(field.label)
+                            .font(DesignTokens.Typography.body)
+                            .foregroundStyle(DesignTokens.Colors.textPrimary)
+                            .accessibilityHidden(true)
+                        Spacer(minLength: 0)
+                    }
+                }
             case .inline:
                 LabeledRow(field.label) { outlined(control.disabled(field.isDisabled)) }
             }
@@ -138,6 +151,13 @@ struct InspectorFieldRow: View {
                 Text(help)
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
+            }
+            if let secondary = field.secondaryHelp {
+                Text(secondary)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, isStacked ? 0 : InspectorMetrics.controlInset)
             }

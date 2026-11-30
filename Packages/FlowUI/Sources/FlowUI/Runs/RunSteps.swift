@@ -103,7 +103,7 @@ public enum RunSteps {
         if let failed = ordered.last(where: { $0.status == .failed }) {
             return (failed.id, .error)
         }
-        for status in [ExecutionStatus.cancelled, .running] {
+        for status in [ExecutionStatus.cancelled, .waiting, .running] {
             if let match = ordered.last(where: { $0.status == status }) {
                 return (match.id, .output)
             }
