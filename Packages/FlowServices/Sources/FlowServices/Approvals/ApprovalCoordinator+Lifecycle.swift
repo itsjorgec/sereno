@@ -84,10 +84,16 @@ extension ApprovalCoordinator {
         let rows = await (try? approvals.cancel(flowID: flowID, at: now)) ?? []
         await withdraw(rows, reason: reason)
         let waiting = await (try? runRepository.waitingRuns(flowID: flowID)) ?? []
+        // A run whose question was still being posted is not `waiting` in the store yet; its withdrawn row names it.
+        // `cancelWaiting` waits for it to pause, then ends it, so it never waits on a question nobody can answer.
+        var ids = waiting.map(\.id)
+        for row in rows where !ids.contains(row.runID) {
+            ids.append(row.runID)
+        }
         var cancelled = 0
-        for run in waiting {
+        for id in ids {
             do {
-                try await runs?.cancelWaiting(run.id, reason: reason)
+                try await runs?.cancelWaiting(id, reason: reason)
                 cancelled += 1
             } catch {
                 log("approvals: cancel found no waiting run")

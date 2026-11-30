@@ -1,7 +1,7 @@
 // MacApprovalChannel — the `mac` approval channel over UserNotifications (ADR 0040 §4(a), D-148): a local notification
 // in the `sereno.approval` category with Approve and Deny actions that need an unlocked Mac. At launch and on wake a
-// pending question whose notification is still delivered keeps it and its token; only a dismissed one is re-posted. The
-// App registers the
+// pending question whose notification is still delivered (with its category registered) keeps it and its token; a
+// dismissed one, or one whose custom-label category the launch dropped, is re-posted. The App registers the default
 // categories at launch (`MacApprovalChannel.categories()`), and its notification delegate forwards a response to
 // `AppRuntime.answerApproval(fromNotification:)` after `MacApprovalNotification.answer(…)` read it.
 //
@@ -166,11 +166,18 @@ public struct MacApprovalAnswer: Sendable, Hashable {
             return ["notification_id": .string(identifier)]
         }
 
-        /// Still in Notification Center: a launch or wake keeps it (and its token) instead of re-posting.
+        /// Still in Notification Center with its buttons: a launch or wake keeps it (and its token) instead of
+        /// re-posting. A question with its own labels has a category of its own, which the App's launch-time
+        /// `setNotificationCategories` replaced; such a notification would show no Approve / Deny, so it counts as
+        /// not showing and is re-posted (which registers its category again).
         public func isShowing(approvalID: UUID) async -> Bool {
             let identifier = MacApprovalNotification.requestIdentifier(for: approvalID)
-            return await UNUserNotificationCenter.current().deliveredNotifications()
-                .contains { $0.request.identifier == identifier }
+            let center = UNUserNotificationCenter.current()
+            guard let delivered = await center.deliveredNotifications()
+                .first(where: { $0.request.identifier == identifier })
+            else { return false }
+            let category = delivered.request.content.categoryIdentifier
+            return await center.notificationCategories().contains { $0.identifier == category }
         }
 
         public func update(_ message: ApprovalMessage, outcome _: ApprovalMessageOutcome) async throws {

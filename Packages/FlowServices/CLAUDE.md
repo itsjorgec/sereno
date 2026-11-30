@@ -108,8 +108,12 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
   `flow_deleted`). The listener is loopback only and runs only while an enabled remote channel exists
   (`refreshApprovalListener`). Log lines (`approvals:` category) carry kinds, decisions, paths, statuses and
   milliseconds: never a token, an id, a responder, a nonce or question text. Backups carry `approval_channels`
-  (format 4); `pending_approvals` and `approvals.*` settings never leave the Mac. A pending Mac question is re-posted at
-  launch and wake with a fresh token (`ApprovalRepository.replaceTokenHash`).
+  (format 4); `pending_approvals` and `approvals.*` settings never leave the Mac.
+  At launch and wake a pending Mac question is re-posted, with a fresh token (`ApprovalRepository.replaceTokenHash`),
+  only when its notification is no longer delivered (`ApprovalChannel.isShowing`); one still on screen keeps its
+  token. Approve / Deny clicked before the runtime started (a click that launched Sereno) is queued in
+  `MacAnswerInbox` and applied by `openMacAnswers` before `reconcile(repost:)`, so it is answered with the token it
+  carried, once.
 - `start()` never waits for backends to connect (HomeKit takes about 8 s); a trigger that cannot register becomes a
   `TriggerIssue` in `RuntimeStatus`, never a throw.
 
