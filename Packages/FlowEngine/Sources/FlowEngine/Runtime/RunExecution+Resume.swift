@@ -40,10 +40,18 @@ extension RunExecution {
     /// them.
     mutating func resumeTree(_ point: ResumePoint) async {
         guard var levels = levels(of: point) else {
-            failure = RunError(
+            let error = RunError(
                 code: ActionError.RunnerCode.resumeFailed,
                 message: "The paused run no longer matches its Flow and cannot resume."
             )
+            failure = error
+            // The paused execution ends with the run, so no `waiting` row outlives a finished run.
+            if var waiting = point.executions.first(where: { $0.id == point.waitingID }) {
+                waiting.status = .failed
+                waiting.finishedAt = await services.clock.now
+                waiting.error = RunError(code: error.code, message: error.message, action: waiting.actionSlug)
+                try? await services.store.recordExecutionFinished(waiting)
+            }
             return
         }
         for execution in point.executions where execution.status == .succeeded {

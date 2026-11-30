@@ -54,8 +54,10 @@ public actor RunCoordinator {
     private var waitingRuns: [RunID: Lineage] = [:]
     /// Waiting runs being resumed or cancelled right now, so two answers cannot both act.
     private var claimed: Set<RunID> = []
-    /// Parent run → the `wait`ed child that paused at an Approval (ADR 0040 §3, `flow_failed` at the timeout).
-    private var pausedChildOf: [RunID: RunID] = [:]
+    /// Parent run → the child its current Send to Flow `wait` is for (ADR 0040 §3: `flow_failed` at the timeout
+    /// when that child is paused). Replaced by the parent's next `wait`, so an earlier paused child never explains
+    /// a later wait's timeout.
+    private var awaitedChildOf: [RunID: RunID] = [:]
     /// Resumes and cancels that arrived while their run was still executing (an answer faster than the pause).
     private var settleWaiters: [RunID: [CheckedContinuation<Void, Never>]] = [:]
 
@@ -132,7 +134,11 @@ public actor RunCoordinator {
             depth: depth,
             awaitedByParent: mode == .wait
         )
-        return await enqueue(job)
+        let child = await enqueue(job)
+        if mode == .wait {
+            awaitedChildOf[parent.id] = child
+        }
+        return child
     }
 
     /// Waits for a Send to Flow `wait` child (ADR 0023 §4): releases the caller's limiter slot while it
@@ -155,7 +161,8 @@ public actor RunCoordinator {
 
     /// The `wait`ed child of `parent` that paused at an Approval, if any.
     func pausedChild(of parent: RunID) -> RunID? {
-        pausedChildOf[parent]
+        guard let child = awaitedChildOf[parent], waitingRuns[child] != nil else { return nil }
+        return child
     }
 
     // MARK: - Observing and cancelling
@@ -328,17 +335,13 @@ public actor RunCoordinator {
         defer { settled(id) }
         guard let link = lineage.removeValue(forKey: id) else { return }
         waitingRuns[id] = link
-        if link.awaitedByParent, let parent = link.parentRunID {
-            pausedChildOf[parent] = id
-        }
         releaseAbandonedWaiters(of: id)
     }
 
     private func conclude(_ outcome: RunOutcome) {
         let id = outcome.run.id
         waitingRuns[id] = nil
-        pausedChildOf[id] = nil
-        pausedChildOf = pausedChildOf.filter { $0.value != id }
+        awaitedChildOf[id] = nil
         outcomes[id] = outcome
         completedOrder.append(id)
         if completedOrder.count > Self.maxRetainedOutcomes {
