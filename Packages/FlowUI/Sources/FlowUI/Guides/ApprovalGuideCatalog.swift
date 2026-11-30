@@ -368,7 +368,9 @@ extension ApprovalGuides {
         Teams sends a button click to an address only through an Azure Bot, which you create in your own \
         Microsoft Azure account. The bot's free tier is enough; Azure still asks for a subscription. Everything \
         below happens in the Azure portal, the Teams Developer Portal and Teams. Sereno sends nothing to \
-        Microsoft until a Flow asks a question. You need a Public URL first.
+        Microsoft until a Flow asks a question. You need a Public URL first, and for Teams it must come from \
+        Tailscale Funnel, not Cloudflare Tunnel: Teams does not sign the request itself, so the encrypted connection \
+        has to end on this Mac. The Tenant ID in step 2 is required.
         """,
         steps: [
             GuideStep(

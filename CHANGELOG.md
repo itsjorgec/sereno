@@ -8,6 +8,24 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-30 (approvals, Flow format 0.3.0)
+
+- A twelfth action, Approval: a Flow can stop and ask you a question, and carry on down its Approved or Denied
+  branch when you answer. The run waits (shown as Waiting in the Runs drawer, with a Cancel button) and holds no
+  runtime slot; it survives quitting and relaunching Sereno. A timeout answers for you (Denied unless you chose
+  Approved, which shows a warning). Only a person can answer: never another Flow, a template, the HTTP Request
+  action or an assistant over MCP (ADR 0040; D-142 to D-145, Proposed).
+- Settings › Approval channels: where the question appears. This Mac's notifications (Approve and Deny buttons that
+  need an unlocked Mac), a Slack channel, a Discord channel or a Microsoft Teams channel. Slack, Discord and Teams
+  buttons reach this Mac through a public address you provide with your own tunnel (Tailscale Funnel, or Cloudflare
+  Tunnel for Slack and Discord); Sereno never opens a public port, never runs the tunnel, checks every request's
+  signature, and sends nothing until a Flow asks a question. Teams needs Tailscale Funnel and your Microsoft tenant
+  id. Each channel has a "Show me how" setup guide and a "Check reachability" button (D-146, D-147, D-148).
+- Device Event trigger: a new "Ignore changes made by Flows" switch, so a Flow that turns a light on does not start
+  the Flow that watches that light (D-144).
+- Backups carry approval channels (backup format version 4); open questions are never exported. The sereno-flows
+  skill and `sereno-validate` know the Approval action.
+
 ### Added — 2026-11-23 (tables)
 
 - Right-click a cell in any table that filters (Devices, Credentials, Data, Dashboards, Custom capabilities, an open

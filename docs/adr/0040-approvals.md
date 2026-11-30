@@ -1,6 +1,6 @@
 # 0040. Approvals: an `approval` action, waiting runs, chat buttons over the user's tunnel, the flow-write guard
 
-- Status: Proposed
+- Status: Accepted (2026-11-29, owner's go to build; see docs/plans/2026-11-30-approvals-build-log.md)
 - Date: 2026-11-28
 - Deciders: Jorge Castro (owner), Claude Fable 5.1
 - PRD: §3 C4, §5 (§5.4 listeners, §5.5 secrets), §6 (Run), §7 (the eleven actions, §7.1 T1, §7.2 A5, A7), §9.1,
@@ -486,7 +486,10 @@ Each entry: who, what they could try, what stops it.
 - **The tunnel provider** — read or alter the request. Funnel: TLS terminates on the Mac; the relay forwards
   ciphertext. Cloudflare: TLS terminates at Cloudflare's edge, which sees the plaintext (the signed vendor payload
   and the token); the signature check still rejects alteration, and the only secret in flight is the one-time
-  token, useless after one use. The guide states both.
+  token, useless after one use. The guide states both. **Teams is the exception (build finding, 2026-11-30):** its
+  JWT authenticates the caller but does not sign the request body, so an edge that can read the plaintext could
+  alter a click. Teams therefore needs Tailscale Funnel, where TLS ends on the Mac, and Cloudflare is not
+  recommended for it; the guide and the pane say so, and `tenant_id` is required on a Teams channel.
 - **The LAN or a web page** — reach 8645. Never bound to anything but `127.0.0.1`; no LAN option exists. `GET` on
   a channel path is `404`; `Origin` is irrelevant because nothing is cookie- or ambient-authenticated and the
   answer bodies are empty or fixed.
@@ -616,8 +619,8 @@ Sizes are lines including tests (S under 500, M under 1,500, L above).
 8. **FlowUI and App, L (~2,500)** — D-rows first; palette and inspector, the two-port node, drawer rows and
    Cancel, the Device Event switch, Settings › Approval channels, the `sereno.approval` category and `didReceive`.
 9. **Docs, S** — PRD sentences (§11), CHANGELOG, the `CLAUDE.md` counts, one DESIGN §10 line, PLAN rows.
-10. **Teams, L (~1,500), later** — token service, JWT verifier over Security, Adaptive Card, install capture, the
-    pane's fields (FlowServices and FlowUI).
+10. **Teams, L (~1,500), built 2026-11-30 (untried against a live tenant)** — token service, JWT verifier over
+    Security, Adaptive Card, install capture, the pane's fields (FlowServices and FlowUI).
 
 ### Test plan (beyond the per-section tests above)
 

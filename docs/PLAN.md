@@ -33,6 +33,7 @@
 > **2026-11-16: `held_for` on the Device Event trigger built (TO.1, D-136 Proposed; this file, "Trigger options").**
 > **2026-11-16: inspector redesign built (I.1, I.2; D-137, D-138 Proposed; this file, "Inspector redesign").**
 > **2026-11-17: MCP server designed (ADR 0039 Proposed, D-139; this file, "MCP server").**
+> **2026-11-30: approvals (ADR 0040 Accepted 2026-11-29, D-142 to D-148 Proposed) built except the Flow-side UI; this file, "Approvals (ADR 0040)"; owner review list in `docs/plans/2026-11-30-approvals-build-log.md`.**
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
@@ -1462,6 +1463,29 @@ read-only on DeviceKit; its read-latency research note stays open, because it ne
 - ~~Signing~~ Resolved 2026-09-30: Jorge enrolled in the paid program (the existing team was upgraded in place; the id read earlier as a second team was a certificate id) and enabled HomeKit on the app's App ID in the portal (automatic signing did not add it to the pre-existing App ID). `scripts/build-app.sh --open` now produces a dev-signed app carrying `com.apple.developer.homekit`; verified launched and quit. `--without-homekit` remains for contributors on free teams.
 - PRD §3 C2 and ADR 0011 say a free account works with 7-day re-signing; on Xcode 26.4 a free Personal Team is refused the HomeKit entitlement for the Catalyst target. README states the observed behaviour; PRD/ADR 0011 need a one-line correction if Jorge confirms.
 - No GitHub remote: CI, label sync and component issues are verified locally only. Need the repo (org/name, visibility) to go green for real.
+
+## Approvals (ADR 0040)
+
+Owner's go 2026-11-29: build it all, log decisions, revisit at the end
+(`docs/plans/2026-11-30-approvals-build-log.md`, which also lists what the owner reviews). Work items are ADR 0040's
+"Work breakdown". Each wave had a QA pass.
+
+| # | Item | Status |
+|---|---|---|
+| 1 | FlowEngine: `approval` type, ports, waiting runs, `resume`, `ignore_flow_writes` | ☑ |
+| 2 | FlowStore: migration v012, approval repositories, run-tree load | ☑ |
+| 3 | DeviceKit: flow-write guard (`WriteOrigin`, `attributedToFlow`) | ☑ |
+| 4 | FlowFormat and the skill: schema, validator, format 0.3.0, example | ☑ |
+| 5 | FlowServices: coordinator, executor, `ApprovalServer` on 8645, Mac channel, signatures, reachability | ☑ |
+| 6 | Slack channel | ☑ |
+| 7 | Discord channel | ☑ |
+| 8 | FlowUI and App: D-142 to D-148, Settings › Approval channels, guides, notifications | ◐ Settings, guides and App done; Flow-side surfaces (palette, node, inspector, drawer, trigger row) in progress |
+| 9 | Docs: ADR status, CLAUDE.md, CHANGELOG, DESIGN lines, PLAN, build log | ☑ (this change; PRD sentences ⏸ owner) |
+| 10 | Teams channel (token service, JWT verifier, Adaptive Card, install capture) | ☑ built, not tried on a live tenant |
+| 11 | Final QA, then the owner's hands-on pass | ⏸ |
+
+Open for the owner: the nine PRD sentences (ADR 0040 §11), accepting D-142 to D-148, the unconfirmed vendor details
+and the hands-on test plan (all in the build log).
 
 ## Checkpoint (a) review log
 

@@ -196,6 +196,8 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
 
 ## 3. Node anatomy (PRD §11.2)
 
+The twelfth action, Approval, has two output ports (Approved, Denied) and its own node look: D-142.
+
 ```
 ┌─┬──────────────────────────────────────────────┐
 │▌│ [icon]  Name (13 semibold)              ● badge│   ▌ = 4px category stripe
@@ -384,6 +386,8 @@ All shortcuts also appear in the menu bar via `UIMenuBuilder`. Browser-swallowed
 ## 8. Inspector and reference autocomplete (PRD §11.6–11.7)
 
 Validated in `mockups/02-inspector-autocomplete.html`.
+
+The Approval action's form is D-143, the Device Event trigger's "Ignore changes made by Flows" row is D-144 (ADR 0040).
 
 - **Where it lives:** the right column of the main window (PRD §11.1), 380 pt by default, resizable, hidden/shown
   with ⌘2. It always shows the current selection: a node (config), several nodes (bulk actions), or nothing
@@ -961,7 +965,7 @@ divider; a column that cannot filter shows no lines and no divider (`Controls/Ta
   "Menu-bar mode", "Show in Dock", enabled only while menu-bar mode is on (D-40); Power: "Keep awake", off by
   default (D-42); default theme system/light/dark; location), HomeKit (connection state, home name, last event time, subscription count,
   reachable/unreachable counts, "Re-subscribe all", "Open System Settings › Privacy & Security › HomeKit"),
-  Custom capabilities (below, D-130), Notifications (permission state, test notification), Webhook server (enabled, bind 127.0.0.1 or 0.0.0.0 with an
+  Custom capabilities (below, D-130), Approval channels (D-146 to D-148; its setup guides are `docs/guides/approvals-setup.md`), Notifications (permission state, test notification), Webhook server (enabled, bind 127.0.0.1 or 0.0.0.0 with an
   inline warning for LAN, port default 8642, base URL with copy), Advanced (retention days, size cap, prune now; "Export diagnostics…" saves a redacted
   `sereno.diagnostics` file, "Export everything…" saves a `sereno.backup` file without credential values; since
   D-127 it also holds every dashboard, `format_version` 2).

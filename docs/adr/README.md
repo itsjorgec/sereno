@@ -71,4 +71,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0037 | Custom capability aliases: name a vendor characteristic once, see the name everywhere | Proposed | 2026-11-15 |
 | 0038 | Touch ID confirmation for sensitive actions | Proposed | 2026-11-15 |
 | 0039 | The Sereno MCP server: loopback HTTP inside the app, read and author only | Proposed | 2026-11-17 |
-| 0040 | Approvals: an `approval` action, waiting runs, Slack / Discord / Teams buttons over the user's tunnel, the flow-write guard | Proposed | 2026-11-28 |
+| 0040 | Approvals: an `approval` action, waiting runs, Slack / Discord / Teams buttons over the user's tunnel, the flow-write guard | Accepted (2026-11-29) | 2026-11-28 |
