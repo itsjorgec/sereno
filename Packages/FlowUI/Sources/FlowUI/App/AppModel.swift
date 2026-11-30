@@ -3,6 +3,7 @@
 
 import FlowEngine
 import FlowServices
+import FlowStore
 import Foundation
 import Observation
 import os
@@ -145,6 +146,11 @@ public final class AppModel {
     /// The dialogs views present from their own state (`.blocksNavigation(while:)`); any one up turns Back and
     /// Forward off (D-101).
     let navigationBlocker = NavigationBlocker()
+    /// Settings › Approval channels, as last read (ADR 0040 §4): the Approval node's line and inspector read it.
+    /// `nil` until the first read; reread on `RuntimeEvent.approvalsChanged` (`AppModel+Approvals`).
+    public internal(set) var approvalChannels: [ApprovalChannelRecord]?
+    /// Turning off a Flow whose runs wait at an Approval asks first (D-145); the shell shows the sheet.
+    public internal(set) var pendingDisable: PendingWaitingRunsConfirm?
 
     public var sort: FlowSort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
@@ -311,6 +317,7 @@ public final class AppModel {
         guard !Task.isCancelled else { return }
         subscribeToEvents()
         await reload()
+        await reloadApprovalChannels()
         loadState = .loaded
         if openFlowID == nil {
             // Restoring the remembered Flow must not steal the section: a window opened from the status item's
@@ -355,6 +362,9 @@ public final class AppModel {
                 self?.handle(event)
                 if case let .flowsChangedInStore(ids) = event {
                     await self?.reloadChanged(ids)
+                }
+                if case .approvalsChanged = event {
+                    await self?.reloadApprovalChannels()
                 }
             }
         }

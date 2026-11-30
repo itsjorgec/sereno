@@ -81,11 +81,18 @@ struct RunListPane: View {
                                 showsFlowName: runs.scope == .allFlows,
                                 now: runs.now,
                                 calendar: runs.calendar,
-                                isSelected: row.id == runs.selectedRunID
+                                isSelected: row.id == runs.selectedRunID,
+                                approvalLine: runs.approvalLine(for: row)
                             ) {
                                 runs.select(row.id)
                             }
                             .id(row.id)
+                            .contextMenu {
+                                // D-145: "Cancel run…" leads a waiting run's menu; no other run offers it.
+                                if row.run.status == .waiting {
+                                    Button(ApprovalRunText.cancelMenuTitle) { runs.requestCancel(row.id) }
+                                }
+                            }
                         }
                         if runs.hasMore {
                             TextButton(runs.isLoading ? "Loading…" : "Load more") { runs.loadMore() }
@@ -115,6 +122,8 @@ struct RunRowView: View {
     let now: Date
     let calendar: Calendar
     let isSelected: Bool
+    /// A waiting or cancelled Approval run's secondary line (D-145), in place of "<trigger> · <duration>".
+    var approvalLine: String?
     let action: () -> Void
     @State private var hovering = false
     @Environment(\.colorScheme) private var colorScheme
@@ -155,7 +164,7 @@ struct RunRowView: View {
     }
 
     private var secondary: String {
-        let text = RunRowText.secondary(row, flow: flow, now: now)
+        let text = approvalLine ?? RunRowText.secondary(row, flow: flow, now: now)
         guard showsFlowName else { return text }
         return (flow?.name ?? "Deleted Flow") + " · " + text
     }
@@ -168,7 +177,8 @@ struct RunRowView: View {
     }
 }
 
-/// D-21 glyphs: ✓ `success`, ✕ `danger`, spinner `accent`, ⚠ `warning`.
+/// D-21 glyphs: ✓ `success`, ✕ `danger`, spinner `accent`, ⚠ `warning`; a waiting run `hand.raised` in `accent`
+/// (D-145).
 struct RunStatusGlyph: View {
     let status: RunStatus
 
@@ -186,8 +196,7 @@ struct RunStatusGlyph: View {
                     .controlSize(.mini)
                     .tint(DesignTokens.Colors.accent)
             case .waiting:
-                // Provisional until the approvals UI D-row (ADR 0040 work item 8).
-                Image(systemName: "hourglass").foregroundStyle(DesignTokens.Colors.accent)
+                Image(systemName: "hand.raised").foregroundStyle(DesignTokens.Colors.accent)
             }
         }
         .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM, weight: DesignTokens.Typography.weightBold))

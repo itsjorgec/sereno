@@ -50,14 +50,14 @@ struct InspectorFooter: View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
             HStack(spacing: DesignTokens.Spacing.sp2) {
                 PrimaryButton(testing ? "Testing…" : "Test this action", density: .regular) { testTapped() }
-                    .help(Self.testTooltip)
+                    .help(action.type == .approval ? ApprovalForm.testTooltip : Self.testTooltip)
                     .disabled(testing || model == nil)
                 if testing {
                     ProgressView().controlSize(.small)
                 }
             }
             if let result, showsResult {
-                TestResultSection(result: result.result, copyText: copy) {
+                TestResultSection(result: result.result, type: action.type, copyText: copy) {
                     model?.lastTestResult = nil
                 }
             }
@@ -70,6 +70,14 @@ struct InspectorFooter: View {
                 // HTTP Request keeps these in its Settings tab (D-138).
                 OnErrorRow(document: document, actionID: action.id)
                 TimeoutRow(document: document, actionID: action.id)
+                if action.type == .approval {
+                    // D-143: the footer's Timeout bounds posting the question, not the wait.
+                    Text(ApprovalForm.timeoutHelp)
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, InspectorMetrics.controlInset)
+                }
             }
         }
         .padding(DesignTokens.Spacing.sp4)
@@ -128,11 +136,12 @@ struct InspectorFooter: View {
 /// close, then the output or error as a JSON tree; fills the space the resizable footer gives it (D-50).
 struct TestResultSection: View {
     let result: ActionTestResult
+    var type: ActionType?
     /// Writes the pasteboard for the viewer's copies; its "Copy JSON" button confirms itself (D-129).
     let copyText: @MainActor (String) -> Void
     let onClose: () -> Void
     var body: some View {
-        let presentation = TestResultPresentation(result)
+        let presentation = TestResultPresentation(result, type: type)
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             SectionHeader("Test result")
             HStack(spacing: DesignTokens.Spacing.sp2) {
@@ -153,6 +162,9 @@ struct TestResultSection: View {
                 presentation.succeeded ? DesignTokens.Colors.successSoft : DesignTokens.Colors.dangerSoft,
                 in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
             )
+            if let preview = presentation.approvalPreview {
+                ApprovalPreviewCard(preview: preview)
+            }
             if let note = presentation.inputNote {
                 Text(note)
                     .font(DesignTokens.Typography.subtitle)
@@ -166,6 +178,46 @@ struct TestResultSection: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Test result")
+    }
+}
+
+/// The question as the channel would show it (D-143): title, body, the two buttons, the "Sereno · <Flow>" line.
+struct ApprovalPreviewCard: View {
+    let preview: ApprovalPreview
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+            if let title = preview.title, !title.isEmpty {
+                Text(title)
+                    .font(DesignTokens.Typography.ui(
+                        DesignTokens.Typography.fsMD, weight: DesignTokens.Typography.weightSemibold
+                    ))
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+            }
+            if let body = preview.body, !body.isEmpty {
+                Text(body)
+                    .font(DesignTokens.Typography.body)
+                    .foregroundStyle(DesignTokens.Colors.textPrimary)
+            }
+            HStack(spacing: DesignTokens.Spacing.sp2) {
+                Chip(preview.approve, style: .accent)
+                Chip(preview.deny, style: .neutral)
+            }
+            Text(preview.footer)
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textSecondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, DesignTokens.Spacing.sp3)
+        .padding(.vertical, DesignTokens.Spacing.sp2)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(DesignTokens.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.panel))
+        .overlay(
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.panel)
+                .strokeBorder(DesignTokens.Colors.border, lineWidth: DesignTokens.Metrics.hairline)
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Question preview, not sent")
     }
 }
 

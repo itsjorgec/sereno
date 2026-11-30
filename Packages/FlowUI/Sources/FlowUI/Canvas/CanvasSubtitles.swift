@@ -35,6 +35,8 @@ public enum CanvasSubtitles {
             line(deviceEvent(action.config, devices, aliases: aliases), label: action.type.label, measure: measure)
         case .deviceAction:
             line(deviceAction(action.config, devices, aliases: aliases), label: action.type.label, measure: measure)
+        case .approval:
+            approval(action.config, channels: devices.approvalChannels, measure: measure)
         default: plain(summaryText(for: action), measure: measure)
         }
     }
@@ -49,7 +51,7 @@ public enum CanvasSubtitles {
     private static func summaryText(for action: Action) -> String {
         let config = action.config
         let text = switch action.type {
-        // `approval` is provisional until the approvals UI (ADR 0040 work item 8).
+        // Drawn by `subtitle(for:devices:aliases:measure:)` with names (D-93) and channels (D-142).
         case .deviceEvent, .deviceAction, .approval: ""
         case .schedule: schedule(config)
         case .webhook: webhook(config)
@@ -66,10 +68,16 @@ public enum CanvasSubtitles {
 
     /// The footer line (DESIGN §3, §9; D-06): the run's error message first, then the note, then
     /// "Flow return", joined with " · " as the mockup does. `nil` when there is nothing to show.
-    public static func footer(notes: String, isReturn: Bool, errorMessage: String? = nil) -> String? {
+    /// `runNote` is an Approval step's run words (D-142), after the error and before the note.
+    public static func footer(
+        notes: String, isReturn: Bool, errorMessage: String? = nil, runNote: String? = nil
+    ) -> String? {
         var parts: [String] = []
         if let errorMessage, !errorMessage.isEmpty {
             parts.append(errorMessage)
+        }
+        if let runNote, !runNote.isEmpty {
+            parts.append(runNote)
         }
         let note = notes.trimmingCharacters(in: .whitespacesAndNewlines)
         if !note.isEmpty {
@@ -460,12 +468,15 @@ public struct CanvasSubtitle: Sendable, Hashable {
         case needsDevice
         /// The device has left the Home: "Missing device".
         case missingDevice
+        /// An Approval names a channel slug no channel on this Mac has: "Unknown channel" (D-142).
+        case unknownChannel
 
         /// The words on the node, always at the start of the line.
         public var text: String {
             switch self {
             case .needsDevice: CanvasSubtitles.chooseDevice
             case .missingDevice: CanvasSubtitles.missingDevice
+            case .unknownChannel: CanvasSubtitles.unknownChannel
             }
         }
 
@@ -474,6 +485,7 @@ public struct CanvasSubtitle: Sendable, Hashable {
             switch self {
             case .needsDevice: "Needs a device"
             case .missingDevice: "Device is no longer in this Home"
+            case .unknownChannel: "Approval channel not on this Mac"
             }
         }
     }
@@ -485,12 +497,19 @@ public struct CanvasSubtitle: Sendable, Hashable {
     public var warning: Warning?
     /// The drawn line differs from the whole line or does not fit: hovering shows ``fullText``.
     public var isShortened: Bool
+    /// What VoiceOver reads instead of the line, when the line's short words do not read well aloud (the Approval
+    /// node, D-142: "asks This Mac, waits 10 minutes, then denied").
+    public var spoken: String?
 
-    public init(text: String, fullText: String? = nil, warning: Warning? = nil, isShortened: Bool = false) {
+    public init(
+        text: String, fullText: String? = nil, warning: Warning? = nil, isShortened: Bool = false,
+        spoken: String? = nil
+    ) {
         self.text = text
         self.fullText = fullText ?? text
         self.warning = warning
         self.isShortened = isShortened
+        self.spoken = spoken
     }
 
     /// The hover text: the whole line, only when the node shows less of it.
@@ -506,6 +525,9 @@ public struct CanvasSubtitle: Sendable, Hashable {
 
     /// The whole line for VoiceOver, with the warning in words instead of the node's two-word form.
     public var spokenText: String {
+        if let spoken {
+            return spoken
+        }
         guard let warning, fullText.hasPrefix(warning.text) else { return fullText }
         return warning.spoken + fullText.dropFirst(warning.text.count)
     }

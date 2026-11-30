@@ -17,6 +17,8 @@ public struct CanvasNodeRunStyle: Sendable, Hashable {
     public var errorMessage: String?
     /// The badge tooltip, `code: message` (DESIGN §9).
     public var tooltip: String?
+    /// An Approval step's footer words (D-142): drawn first in the footer, in `accent` while the step waits.
+    public var note: String?
 
     /// The style with no overlay: nothing dimmed, badge `never`.
     public static let normal = CanvasNodeRunStyle(
@@ -59,7 +61,8 @@ public enum CanvasRunStyle {
             )
         }
         let badge: CanvasBadge = switch run.status {
-        case .running, .waiting: .running
+        case .running: .running
+        case .waiting: .waiting
         case .succeeded: .ok
         case .failed: .error
         case .cancelled: .never
@@ -70,7 +73,8 @@ public enum CanvasRunStyle {
             badge: badge,
             durationText: run.durationMilliseconds.map(durationText),
             errorMessage: run.error?.message,
-            tooltip: run.error.map { "\($0.code): \($0.message)" }
+            tooltip: run.error.map { "\($0.code): \($0.message)" },
+            note: run.note
         )
     }
 

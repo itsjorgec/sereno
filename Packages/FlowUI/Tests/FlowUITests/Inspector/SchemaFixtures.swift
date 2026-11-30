@@ -9,6 +9,7 @@ enum SchemaFixtures {
     static let configKeys: [ActionType: Set<String>] = [
         .deviceEvent: [
             "device_id", "capability", "condition", "value", "debounce_ms", "held_for", "only_if_changed",
+            "ignore_flow_writes",
         ],
         .schedule: ["mode", "expression", "offset_minutes", "timezone", "days_of_week", "catch_up"],
         .webhook: ["path", "secret", "methods", "respond_with"],

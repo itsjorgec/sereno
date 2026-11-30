@@ -12,7 +12,8 @@ import Foundation
 /// Last-run badge on a node (DESIGN §3). The perf fixture has no runs, so every node is `.never`; renderers
 /// still draw the badge so the per-node cost is realistic.
 public enum CanvasBadge: String, Sendable, Hashable, CaseIterable {
-    case never, ok, error, running
+    /// `waiting`: a hollow `accent` ring with no pulse, an Approval waiting for its answer (D-142).
+    case never, ok, error, running, waiting
 }
 
 /// One node as laid out on the canvas.
@@ -176,7 +177,9 @@ public struct CanvasScene: Sendable, Hashable {
         let nodes = flow.actions.map { action -> CanvasNode in
             let isReturn = flow.returnAction == action.slug
             let run = CanvasRunStyle.node(action.slug, in: overlay)
-            let footer = CanvasSubtitles.footer(notes: action.notes, isReturn: isReturn, errorMessage: run.errorMessage)
+            let footer = CanvasSubtitles.footer(
+                notes: action.notes, isReturn: isReturn, errorMessage: run.errorMessage, runNote: run.note
+            )
             let frame = CanvasGeometry.nodeFrame(at: action.position, hasFooter: footer != nil)
             var ports = action.type.outputPorts
             if action.type.hasErrorPort, errorPortUsers.contains(action.slug) {

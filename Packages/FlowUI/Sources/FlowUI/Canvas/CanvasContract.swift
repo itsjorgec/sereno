@@ -43,11 +43,17 @@ public struct CanvasRunOverlay: Sendable, Hashable {
         public var status: ExecutionStatus
         public var durationMilliseconds: Double?
         public var error: RunError?
+        /// An Approval step's footer words (D-142 "Run view"): "Waiting for This Mac · 8 min left" in `accent`
+        /// while it waits, "Approved by Ana · 3:42 PM" once decided; `nil` for every other step.
+        public var note: String?
 
-        public init(status: ExecutionStatus, durationMilliseconds: Double? = nil, error: RunError? = nil) {
+        public init(
+            status: ExecutionStatus, durationMilliseconds: Double? = nil, error: RunError? = nil, note: String? = nil
+        ) {
             self.status = status
             self.durationMilliseconds = durationMilliseconds
             self.error = error
+            self.note = note
         }
     }
 

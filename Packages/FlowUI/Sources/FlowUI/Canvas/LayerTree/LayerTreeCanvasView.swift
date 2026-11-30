@@ -105,6 +105,7 @@
             case .ok: "succeeded"
             case .error: "failed"
             case .running: "running"
+            case .waiting: "waiting for an answer"
             }
             return "\(node.name), \(node.type.label), \(node.enabled ? status : "disabled, \(status)")"
         }

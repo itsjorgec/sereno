@@ -50,6 +50,12 @@ struct RunEventPane: View {
                     .textSelection(.enabled)
             }
             Spacer(minLength: DesignTokens.Spacing.sp2)
+            if step.execution.status == .waiting, runs.canCancel(step.execution.runID) {
+                // D-145: the waiting step's header holds a secondary "Cancel run…".
+                SecondaryButton(ApprovalRunText.cancelMenuTitle, density: .dense) {
+                    runs.requestCancel(step.execution.runID)
+                }
+            }
             if canTest(step) {
                 SecondaryButton("Test this action", systemImage: "play", density: .dense) {
                     runs.testSelectedStep()
@@ -69,6 +75,9 @@ struct RunEventPane: View {
     @ViewBuilder
     private func content(_ step: RunStep) -> some View {
         let tab = runs.eventTab
+        if tab == .output, let line = runs.approvalOutputLine(for: step) {
+            approvalSummary(line, comment: ApprovalRunText.commentLine(step.execution))
+        }
         if let value = RunSteps.value(of: step.execution, tab: tab) {
             JSONViewer(
                 value: value,
@@ -78,9 +87,33 @@ struct RunEventPane: View {
             .id("\(step.id)-\(tab.rawValue)")
             .padding(DesignTokens.Spacing.sp2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        } else if tab == .output, step.execution.status == .waiting, runs.approvalOutputLine(for: step) != nil {
+            // The asked line says it all (D-145).
+            Spacer(minLength: 0)
         } else {
             RunsEmptyText(RunSteps.emptyText(of: step.execution, tab: tab))
             Spacer(minLength: 0)
         }
+    }
+
+    /// The Approval's line above the JSON (D-145): what it asked while waiting, else the decision; the comment in
+    /// quotes under it when there is one.
+    private func approvalSummary(_ line: String, comment: String?) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+            Text(line)
+                .font(DesignTokens.Typography.body)
+                .foregroundStyle(DesignTokens.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let comment {
+                Text(comment)
+                    .font(DesignTokens.Typography.body)
+                    .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, DesignTokens.Spacing.sp3)
+        .padding(.top, DesignTokens.Spacing.sp2)
+        .accessibilityElement(children: .combine)
     }
 }

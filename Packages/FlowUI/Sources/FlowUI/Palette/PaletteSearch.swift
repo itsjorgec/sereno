@@ -155,12 +155,18 @@ public enum PaletteSearch {
 
     // MARK: Groups
 
+    /// Other words that find an action type (D-142: Approval is also found by approve, deny, ask, confirm and
+    /// permission).
+    static let keywords: [ActionType: [String]] = [
+        .approval: ["approve", "deny", "ask", "confirm", "permission"],
+    ]
+
     static func actions(_ query: String) -> [PaletteItem] {
         let scored = ActionType.allCases.compactMap { type -> (PaletteItem, Double)? in
             guard let score = bestScore(
                 query,
                 primary: [type.label, type.rawValue],
-                secondary: [type.summaryDescription]
+                secondary: [type.summaryDescription] + (keywords[type] ?? [])
             )
             else { return nil }
             let item = PaletteItem(

@@ -1,6 +1,6 @@
 // AppModel+Flows — new / duplicate / delete / rename / enable / export for the sidebar and toolbar (DESIGN §6
-// "Sidebar Flow", §10). Creation and deletion save through FlowRepository and AppRuntime.apply/forget until task
-// 6.6 adds createFlow/deleteFlow/duplicateFlow to the runtime.
+// "Sidebar Flow", §10). Creation saves through FlowRepository and AppRuntime.apply; deletion goes through
+// AppRuntime.deleteFlow, which withdraws the Flow's open approval questions first (ADR 0040 §3).
 
 import DeviceKit
 import FlowEngine
@@ -53,8 +53,8 @@ public extension AppModel {
         return saved
     }
 
-    /// "Delete": removes the Flow (its versions and runs cascade) and unregisters its triggers; opens the next
-    /// Flow in the list.
+    /// "Delete": removes the Flow (its versions and runs cascade) and unregisters its triggers, withdrawing its open
+    /// approval questions first (`AppRuntime.deleteFlow`); opens the next Flow in the list.
     func deleteFlow(_ id: FlowID) async {
         let visible = visibleFlows
         if openFlowID == id, let document {
@@ -63,9 +63,9 @@ public extension AppModel {
             open(nil)
         }
         do {
-            guard let repository = await runtime.flowRepository else { throw AppRuntimeError.notRunning }
-            try await repository.delete(id: id)
-            await runtime.forget(flowID: id)
+            // The runtime withdraws the Flow's open questions and ends its waiting runs `flow_deleted` first
+            // (ADR 0040 §3), then deletes it and unregisters its triggers.
+            try await runtime.deleteFlow(id: id)
         } catch {
             report(error, doing: "delete the Flow")
             return
@@ -134,7 +134,17 @@ public extension AppModel {
     /// The enabled switch and "Enable/Disable": `AppRuntime.setEnabled` saves and re-registers; pending edits of
     /// the open Flow are saved first so the toggle does not overwrite them. Turning on a Flow with a lock,
     /// security-system or garage-door write asks for Touch ID first (ADR 0038 §2 1(a)); a refusal leaves it off.
-    func setEnabled(_ enabled: Bool, for id: FlowID) async {
+    /// Turning off a Flow whose runs wait at an Approval first shows the D-145 confirm (``pendingDisable``) unless
+    /// `confirmedWaiting`; its red "Turn off" calls back here with it set.
+    func setEnabled(_ enabled: Bool, for id: FlowID, confirmedWaiting: Bool = false) async {
+        if !enabled, !confirmedWaiting {
+            let waiting = await waitingRunCount(for: id)
+            if waiting > 0 {
+                let name = flow(id)?.name ?? "this Flow"
+                pendingDisable = PendingWaitingRunsConfirm(flowID: id, flowName: name, waitingRuns: waiting)
+                return
+            }
+        }
         if enabled {
             // A Flow the list does not hold yet is read from the store, so the check is never skipped.
             let known = flow(id)

@@ -11,6 +11,8 @@ struct SidebarView: View {
     /// (one ⎋ must reach them on Catalyst) and mirror first-responder status through a `Binding<Bool>`.
     @State private var focus: Focus?
     @State private var pendingDelete: Flow?
+    /// The pending Flow's waiting runs: the confirm gains "Its 2 open questions are withdrawn." (D-145).
+    @State private var pendingDeleteWaiting = 0
 
     enum Focus: Hashable {
         case search
@@ -51,11 +53,23 @@ struct SidebarView: View {
                 pendingDelete = nil
             }
         } message: {
-            Text("Its versions and run history are deleted too. This cannot be undone.")
+            Text(Self.deleteMessage(waiting: pendingDeleteWaiting))
+        }
+        .task(id: pendingDelete?.id) {
+            pendingDeleteWaiting = 0
+            if let id = pendingDelete?.id {
+                pendingDeleteWaiting = await model.waitingRunCount(for: id)
+            }
         }
         .blocksNavigation(while: pendingDelete != nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sidebar")
+    }
+
+    /// The Delete Flow confirm's message, with the D-145 line when runs of the Flow wait at an Approval.
+    static func deleteMessage(waiting: Int) -> String {
+        let base = "Its versions and run history are deleted too. This cannot be undone."
+        return WaitingRunsText.deleteLine(waiting).map { base + " " + $0 } ?? base
     }
 
     // MARK: Navigation (D-30, D-35)
