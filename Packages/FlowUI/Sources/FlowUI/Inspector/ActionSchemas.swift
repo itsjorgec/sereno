@@ -19,7 +19,7 @@ public enum ActionSchemas {
     static let table: [ActionType: [FieldSchema]] = [
         .deviceEvent: deviceEvent, .schedule: schedule, .webhook: webhook, .httpRequest: httpRequest,
         .deviceAction: deviceAction, .condition: condition, .transform: transform, .delay: delay, .store: store,
-        .notify: notify, .sendToFlow: sendToFlow,
+        .notify: notify, .sendToFlow: sendToFlow, .approval: approval,
     ]
 
     /// The rows of `action`'s form that show for its current config (mode-dependent rows hidden). `valueAsText`
@@ -580,4 +580,44 @@ extension ActionSchemas {
             )
         }
     }
+}
+
+// MARK: - Approval (ADR 0040 §2)
+
+extension ActionSchemas {
+    /// Provisional plain form (ADR 0040 §2); a later approvals UI wave refines it.
+    static let approval: [FieldSchema] = [
+        FieldSchema(
+            "channel", "Channel", .text,
+            help: "The slug of an approval channel from Settings. Empty asks on this Mac.", default: "mac",
+            placeholder: "mac"
+        ),
+        FieldSchema(
+            "title", "Title", .template, help: "The question\u{2019}s first line. Title or body is required.",
+            placeholder: "Open the garage for {{ trigger.name }}?"
+        ),
+        FieldSchema("body", "Body", .template, multiline: true, placeholder: "Requested at {{ trigger.changed_at }}"),
+        FieldSchema(
+            "timeout", "Timeout", .duration, help: "30s to 7d, or a {{ template }}. Nobody answering ends the wait.",
+            default: "10m", template: true, placeholder: "10m"
+        ),
+        FieldSchema(
+            "on_timeout", "If nobody answers", options(ApprovalConfig.OnTimeout.self) { outcome in
+                switch outcome {
+                case .denied: "Deny"
+                case .approved: "Approve"
+                }
+            },
+            help: "Which way the Run goes when the timeout passes.", default: "denied"
+        ),
+        FieldSchema(
+            "responders", "Responders", .list,
+            help: "Vendor user ids who may answer; empty uses the channel\u{2019}s list. Ignored on this Mac.",
+            placeholder: "U012ABCDEF"
+        ),
+        FieldSchema(
+            "labels", "Button labels", .json, help: "approve and deny, up to 24 characters each; {{ }} allowed.",
+            default: ["approve": "Approve", "deny": "Deny"], template: true
+        ),
+    ]
 }

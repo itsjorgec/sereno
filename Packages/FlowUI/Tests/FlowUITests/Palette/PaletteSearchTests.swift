@@ -32,11 +32,11 @@ struct PaletteSearchTests {
         #expect(titles(sections, .actions).first == "Notify")
     }
 
-    @Test("an empty query lists the 11 types, the Flows and the commands, and no devices")
+    @Test("an empty query lists the 12 types, the Flows and the commands, and no devices")
     func emptyQuery() {
         let sections = PaletteSearch.sections(mode: .commands, query: "", context: context)
         #expect(sections.map(\.group) == [.actions, .flows, .commands])
-        #expect(titles(sections, .actions).count == 11)
+        #expect(titles(sections, .actions).count == 12)
         #expect(titles(sections, .flows) == ["Porch lights", "Garage door alert"])
     }
 
@@ -214,7 +214,7 @@ struct PaletteModelTests {
     func navigation() {
         let model = PaletteModel(mode: .add, context: Self.open)
         let count = model.items.count
-        #expect(count == 11)
+        #expect(count == 12)
         model.move(-1)
         #expect(model.highlighted == count - 1)
         model.move(1)

@@ -26,10 +26,11 @@ struct RunFiltersTests {
         #expect(filters.storeStatuses == nil)
         filters.toggle(.succeeded)
         filters.toggle(.running)
-        #expect(filters.statuses == [.failed, .aborted])
+        #expect(filters.statuses == [.failed, .waiting, .aborted])
         #expect(filters.matches(row(.failed, hoursAgo: 1), now: UITest.t0, calendar: Self.calendar))
         #expect(!filters.matches(row(.succeeded, hoursAgo: 1), now: UITest.t0, calendar: Self.calendar))
         filters.toggle(.aborted)
+        filters.toggle(.waiting)
         #expect(filters.storeStatuses == [.failed])
         filters.toggle(.failed)
         #expect(!filters.matches(row(.failed, hoursAgo: 1), now: UITest.t0, calendar: Self.calendar))
@@ -67,7 +68,7 @@ struct RunFiltersTests {
         var filters = RunFilters()
         #expect(filters.storeStatuses == nil)
         filters.toggle(.running)
-        #expect(filters.storeStatuses == [.succeeded, .failed, .aborted])
+        #expect(filters.storeStatuses == [.succeeded, .failed, .waiting, .aborted])
         filters.statuses = [.failed, .aborted]
         #expect(filters.storeStatuses == [.failed, .aborted])
     }
