@@ -183,7 +183,7 @@ struct ApprovalRunTests {
         let id = try await Self.startAndPause(harness, twice)
         try await harness.coordinator.resume(runID: id, decision: Self.decision(.approved, at: harness))
         #expect(await eventually { await harness.executions(id, "second").first?.status == .waiting })
-        #expect(await harness.store.run(id)?.status == .waiting)
+        #expect(await eventually { await harness.store.run(id)?.status == .waiting })
         try await harness.coordinator.resume(runID: id, decision: Self.decision(.denied, at: harness))
         let outcome = try #require(await harness.coordinator.completion(of: id))
         #expect(outcome.run.status == .succeeded)

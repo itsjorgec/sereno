@@ -84,8 +84,8 @@ extension RunExecution {
         waiting.status = .cancelled
         waiting.finishedAt = now
         waiting.error = RunError(
-            code: ActionError.RunnerCode.cancelled,
-            message: "The run was cancelled.",
+            code: job.cancelReason?.rawValue ?? ActionError.RunnerCode.cancelled,
+            message: job.cancelReason?.message ?? "The run was cancelled.",
             action: waiting.actionSlug
         )
         try? await services.store.recordExecutionFinished(waiting)

@@ -21,6 +21,8 @@ actor ScriptedBackend: DeviceBackend {
         /// Rounds a number to a multiple of `step` like a stepped HomeKit characteristic (ADR 0034 §6), stores it and
         /// returns it as written; emits a `stateChanged` with it when `notify`.
         case snapping(step: Double, notify: Bool)
+        /// Never returns until the writing task is cancelled (a HomeKit write whose callback never comes).
+        case hanging
     }
 
     nonisolated let id: String
@@ -28,6 +30,8 @@ actor ScriptedBackend: DeviceBackend {
     private let continuation: AsyncStream<DeviceEvent>.Continuation
     private var device: Device
     private let mode: Mode
+    /// `.hanging` writes that reached this backend (the hub has them in flight).
+    private(set) var hangingWrites = 0
 
     init(device: Device, mode: Mode) {
         id = device.id.backend
@@ -56,6 +60,9 @@ actor ScriptedBackend: DeviceBackend {
             continuation.yield(.stateChanged(device: target, capability: cap, value: echoed, previous: nil, at: Date()))
         case let .failing(error):
             throw error
+        case .hanging:
+            hangingWrites += 1
+            try await Task.sleep(for: .seconds(1_000_000))
         case let .snapping(step, notify):
             let snapped = JSONValue.number(((value.doubleValue ?? 0) / step).rounded() * step)
             device.state[cap.stringValue] = snapped

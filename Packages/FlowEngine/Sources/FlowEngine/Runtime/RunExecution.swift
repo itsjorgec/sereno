@@ -82,11 +82,15 @@ struct RunExecution {
     // MARK: - Run
 
     /// Takes a limiter slot, executes the run and gives the slot back. A run cancelled while waiting for a
-    /// slot ends `aborted` without executing anything.
-    mutating func perform() async -> RunOutcome {
+    /// slot ends `aborted` without executing anything, with `cancelReason()`'s code when it gives one.
+    mutating func perform(
+        cancelReason: @Sendable () async -> WaitingRunCancellation? = { nil }
+    ) async -> RunOutcome {
         do {
             try await services.limiter.acquire()
         } catch {
+            var job = job
+            job.cancelReason = await cancelReason()
             return await Self.abortBeforeStart(job, services: services)
         }
         let outcome = await execute()
@@ -146,7 +150,8 @@ struct RunExecution {
         run.finishedAt = await services.clock.now
         if cancelled {
             run.status = .aborted
-            run.error = RunError(code: ActionError.RunnerCode.cancelled, message: "The run was cancelled.")
+            run.error = job.cancelReason.map { RunError(code: $0.rawValue, message: $0.message) }
+                ?? RunError(code: ActionError.RunnerCode.cancelled, message: "The run was cancelled.")
         } else if let failure {
             run.status = .failed
             run.error = failure

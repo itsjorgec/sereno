@@ -28,6 +28,9 @@ struct RunJob: Sendable {
     /// Set when the job resumes a `waiting` run instead of starting one (ADR 0040 §3); `triggers` then holds
     /// only the triggers that had not run yet.
     var resume: ResumePoint?
+    /// Why a resumed job was dropped from the queue by ``RunCoordinator/cancelWaiting(_:reason:executionID:)``;
+    /// the run ends `aborted` with this code instead of `cancelled` (ADR 0040 §3).
+    var cancelReason: WaitingRunCancellation?
 }
 
 /// Runs one Flow's jobs one at a time, in arrival order (PRD §5.2, ADR 0023 §4).
@@ -43,6 +46,8 @@ actor FlowRunner {
     private var queue: [RunJob] = []
     private var current: (id: RunID, task: Task<RunOutcome, Never>)?
     private var draining = false
+    /// The reason a cancel gave for the running job, read if it is still waiting for a limiter slot.
+    private var currentCancelReason: WaitingRunCancellation?
 
     init(services: RunServices, onFinish: @escaping Finish) {
         self.services = services
@@ -58,13 +63,17 @@ actor FlowRunner {
     }
 
     /// Cancels the running job's task tree, or drops a queued job and records it `aborted` (ADR 0023 §4).
-    func cancel(_ id: RunID) async {
+    /// `reason` (a resumed job cancelled through `cancelWaiting`, ADR 0040 §3) is the run's code when the job
+    /// has not started executing: still queued, or waiting for a limiter slot.
+    func cancel(_ id: RunID, reason: WaitingRunCancellation? = nil) async {
         if let current, current.id == id {
+            currentCancelReason = reason
             current.task.cancel()
             return
         }
         guard let index = queue.firstIndex(where: { $0.runID == id }) else { return }
-        let job = queue.remove(at: index)
+        var job = queue.remove(at: index)
+        job.cancelReason = reason
         await onFinish(RunExecution.abortBeforeStart(job, services: services))
     }
 
@@ -74,11 +83,12 @@ actor FlowRunner {
             let services = services
             let task = Task {
                 var execution = RunExecution(job: job, services: services)
-                return await execution.perform()
+                return await execution.perform { await self.currentCancelReason }
             }
             current = (job.runID, task)
             let outcome = await task.value
             current = nil
+            currentCancelReason = nil
             await onFinish(outcome)
         }
         draining = false

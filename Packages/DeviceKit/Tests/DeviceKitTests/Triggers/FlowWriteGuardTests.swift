@@ -165,6 +165,27 @@ struct FlowWriteGuardTests {
         #expect(await rig.hub.attributedToFlow(afterUser) == false)
         #expect(await rig.hub.attributedToFlow(.deviceRemoved(rig.dimmer)) == false)
     }
+
+    @Test("a .flow write that never returns holds a guarded change at most the window, then the trigger fires")
+    func hangingWriteBoundedWait() async throws {
+        let rig = try await QuietRig.make(.hanging)
+        try await rig.register(ignore: true, slug: "guarded")
+        let hub = rig.hub
+        let dimmer = rig.dimmer
+        let write = Task { try await hub.write(dimmer, .brightness, 60, origin: .flow) }
+        defer { write.cancel() }
+        // The write is in flight once the hub holds it; the change it might explain is announced meanwhile.
+        let started = ContinuousClock.now
+        while await rig.backend.hangingWrites == 0, ContinuousClock.now - started < testWaitLimit {
+            await Task.yield()
+        }
+        #expect(await rig.backend.hangingWrites == 1)
+        await rig.notify(60, previous: 10)
+        await waitForSleeper(on: rig.clock, deadline: TriggerFixture.t0.addingTimeInterval(5))
+        #expect(await rig.recorder.fires.isEmpty)
+        await rig.clock.advance(by: 5)
+        #expect(await Self.slugs(rig.settle()) == ["guarded"])
+    }
 }
 
 /// A hub over one `ScriptedBackend` dimmer (brightness 10) on a `ManualClock`, a started source, and a barrier

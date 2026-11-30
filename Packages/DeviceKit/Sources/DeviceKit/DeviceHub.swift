@@ -33,8 +33,10 @@ public actor DeviceHub {
     /// Changes handled on a key while a `.flow` write to it was in flight (a backend may announce a write before it
     /// returns); the write matches its value against them when it returns.
     private var changesDuringFlowWrite: [WriteKey: [DeviceEvent]] = [:]
-    /// `attributedToFlow` callers waiting for a key's in-flight `.flow` writes to return.
-    private var attributionWaiters: [WriteKey: [CheckedContinuation<Void, Never>]] = [:]
+    /// `attributedToFlow` callers waiting for a key's in-flight `.flow` writes to return, by waiter id; resumed
+    /// `true` when the writes return, `false` when ``flowWriteWindow`` passes first.
+    private var attributionWaiters: [Int: (key: WriteKey, continuation: CheckedContinuation<Bool, Never>)] = [:]
+    private var nextAttributionWaiter = 0
     /// The latest changes attributed to a `.flow` write, oldest first, capped at ``attributedLimit``.
     private var attributed: [DeviceEvent] = []
     private static let attributedLimit = 256
@@ -214,14 +216,37 @@ public actor DeviceHub {
     /// capability, a value `LooseValue.equal` to the as-written one, within ``flowWriteWindow`` of the write. One
     /// write explains one change. Attribution is by value and time, not by who touched the device: a person setting
     /// the same value inside the window is attributed too (ADR 0040 §7, the known miss). While a `.flow` write to
-    /// the change's key is still awaiting its backend, this waits for it.
+    /// the change's key is still awaiting its backend, this waits for it, at most ``flowWriteWindow`` on the clock:
+    /// a write that has not returned by then did not produce this change in time, and the answer is `false`.
     public func attributedToFlow(_ change: DeviceEvent) async -> Bool {
         guard case let .stateChanged(device, capability, _, _, _) = change else { return false }
         let key = WriteKey(device: device, capability: capability)
+        guard !attributed.contains(change), (flowWritesInFlight[key] ?? 0) > 0 else {
+            return attributed.contains(change)
+        }
+        let deadline = await clock.now.addingTimeInterval(flowWriteWindow)
         while !attributed.contains(change), (flowWritesInFlight[key] ?? 0) > 0 {
-            await withCheckedContinuation { attributionWaiters[key, default: []].append($0) }
+            guard await waitForFlowWrites(on: key, until: deadline) else { return attributed.contains(change) }
         }
         return attributed.contains(change)
+    }
+
+    /// Suspends until `key`'s in-flight `.flow` writes return (`true`) or the clock reaches `deadline` (`false`).
+    private func waitForFlowWrites(on key: WriteKey, until deadline: Date) async -> Bool {
+        let id = nextAttributionWaiter
+        nextAttributionWaiter += 1
+        let clock = clock
+        let timer = Task { [weak self] in
+            try? await clock.sleep(until: deadline)
+            guard !Task.isCancelled else { return }
+            await self?.expireAttributionWaiter(id)
+        }
+        defer { timer.cancel() }
+        return await withCheckedContinuation { attributionWaiters[id] = (key, $0) }
+    }
+
+    private func expireAttributionWaiter(_ id: Int) {
+        attributionWaiters.removeValue(forKey: id)?.continuation.resume(returning: false)
     }
 
     private func flowWriteFinished(_ key: WriteKey) {
@@ -229,8 +254,9 @@ public actor DeviceHub {
         flowWritesInFlight[key] = remaining > 0 ? remaining : nil
         guard remaining <= 0 else { return }
         changesDuringFlowWrite[key] = nil
-        for waiter in attributionWaiters.removeValue(forKey: key) ?? [] {
-            waiter.resume()
+        for (id, waiter) in attributionWaiters where waiter.key == key {
+            attributionWaiters[id] = nil
+            waiter.continuation.resume(returning: true)
         }
     }
 

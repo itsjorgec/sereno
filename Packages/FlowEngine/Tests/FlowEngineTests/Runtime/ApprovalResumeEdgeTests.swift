@@ -30,7 +30,7 @@ struct ApprovalResumeEdgeTests {
         #expect(await harness.executions(id).map(\.actionSlug) == ["start", "ask", "no", "sibling"])
     }
 
-    @Test("Two answers racing: exactly one resumes, the branch runs once")
+    @Test("Two answers and a cancel racing: at most one resumes, the branch runs at most once")
     func racingAnswers() async throws {
         let harness = Approval.harness()
         let id = try await Approval.startAndPause(harness, Approval.branching())
@@ -45,8 +45,11 @@ struct ApprovalResumeEdgeTests {
         ))
             != nil
         async let third: Bool = await (try? harness.coordinator.cancelWaiting(id)) != nil
-        let wins = await [first, second, third].count { $0 }
-        #expect(wins == 1)
+        // One answer resumes; a cancel that lands after it cancels the resumed run instead of being refused.
+        let resumes = await [first, second].count { $0 }
+        let cancelled = await third
+        #expect(resumes + (cancelled ? 1 : 0) >= 1)
+        #expect(resumes <= 1)
         _ = await harness.coordinator.completion(of: id)
         let slugs = await harness.executions(id).map(\.actionSlug.rawValue)
         #expect(slugs.count { $0 == "yes" || $0 == "no" } <= 1)
@@ -172,5 +175,59 @@ struct ApprovalResumeEdgeTests {
         let ask = try #require(await harness.executions(id, "ask").first)
         #expect(ask.status != .waiting)
         #expect(ask.finishedAt != nil)
+    }
+
+    @Test(
+        "cancelWaiting on a resumed run still queued drops the job: aborted with the reason, the step cancelled",
+        arguments: WaitingRunCancellation.allCases
+    )
+    func cancelQueuedResume(_ reason: WaitingRunCancellation) async throws {
+        let gate = Gate()
+        let probe = Probe()
+        let harness = RunnerHarness(maxConcurrentRuns: 1) {
+            $0.register(SuspendingExecutor(), for: .approval)
+            $0.register(BlockingExecutor(gate: gate, probe: probe), for: .notify)
+        }
+        let id = try await Approval.startAndPause(harness, Approval.branching())
+        let blocker = Build.chain("blocker", [Build.action("hold", .notify)])
+        await harness.flows.add(blocker)
+        let blockerID = try await harness.start(blocker)
+        await probe.waitFor(count: 1)
+        try await harness.coordinator.resume(runID: id, decision: Approval.decision(.approved, at: harness))
+        #expect(await eventually { await harness.coordinator.waitingForSlotCount == 1 })
+        let outcome = try await harness.coordinator.cancelWaiting(id, reason: reason)
+        #expect(outcome.run.status == .aborted)
+        #expect(outcome.run.error?.code == reason.rawValue)
+        #expect(await harness.store.run(id)?.status == .aborted)
+        let ask = try #require(await harness.executions(id, "ask").first)
+        #expect(ask.status == .cancelled && ask.error?.code == reason.rawValue)
+        #expect(await harness.executions(id).map(\.actionSlug) == ["start", "ask"])
+        await gate.open("blocker")
+        #expect(await harness.coordinator.completion(of: blockerID)?.run.status == .succeeded)
+        #expect(await eventually { await harness.coordinator.runningCount == 0 })
+    }
+
+    @Test("cancelWaiting on a resumed run that has started cancels it like any running run")
+    func cancelStartedResume() async throws {
+        let gate = Gate()
+        let probe = Probe()
+        let harness = RunnerHarness {
+            $0.register(SuspendingExecutor(), for: .approval)
+            $0.register(BlockingExecutor(gate: gate, probe: probe), for: .notify)
+        }
+        let flow = Flow(
+            slug: "slowyes",
+            name: "Slow yes",
+            actions: [Build.trigger(), Approval.ask(), Build.action("hold", .notify)],
+            edges: [Edge(from: "start", to: "ask"), Edge(from: "ask", port: .approved, to: "hold")]
+        )
+        let id = try await Approval.startAndPause(harness, flow)
+        try await harness.coordinator.resume(runID: id, decision: Approval.decision(.approved, at: harness))
+        await probe.waitFor(count: 1)
+        let outcome = try await harness.coordinator.cancelWaiting(id, reason: .flowDisabled)
+        #expect(outcome.run.status == .aborted)
+        #expect(outcome.run.error?.code == "cancelled")
+        #expect(await harness.executions(id, "ask").first?.status == .succeeded)
+        #expect(await harness.executions(id, "hold").first?.status == .cancelled)
     }
 }
