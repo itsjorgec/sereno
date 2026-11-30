@@ -23,13 +23,17 @@ public struct ApprovalChannelDependencies: Sendable {
 /// handler replaces the built-in one of the same kind.
 enum ApprovalChannelRegistry {
     /// Slack (`SlackApprovalChannel`) and Discord (`DiscordApprovalChannel`) join here when they are built.
-    static func channels(_: ApprovalChannelDependencies) -> [any ApprovalChannel] {
-        []
+    static func channels(_ dependencies: ApprovalChannelDependencies) -> [any ApprovalChannel] {
+        [
+            DiscordApprovalChannel(dependencies),
+        ]
     }
 
     /// The inbound handlers for `/approvals/slack` and `/approvals/discord` join here when they are built.
     static func handlers(_: ApprovalChannelDependencies) -> [any ApprovalInboundHandler] {
-        []
+        [
+            DiscordInboundHandler(),
+        ]
     }
 
     /// The built-ins overlaid with `injected` by kind.
