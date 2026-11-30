@@ -120,6 +120,7 @@ public enum RunRowText {
         case .succeeded: "Succeeded"
         case .failed: "Failed"
         case .aborted: "Aborted"
+        case .waiting: "Waiting"
         }
     }
 }

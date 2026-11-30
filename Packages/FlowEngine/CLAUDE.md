@@ -50,6 +50,12 @@ Notify in FlowServices (ADR 0023 §5). Triggers are not executors; a trigger sou
   outside this package resolve them, and only the exact strings `CredentialPlaceholder.trusted(in:)` returns for
   their own context; a bare `$credential:<name>` from data is literal text (ADR 0023 §2, 2026-11-15 note). Never
   add a path that renders a real secret here.
+- Approvals (ADR 0040 §3): an executor returning `ExecutionResult.suspended` (only `approval` may) pauses the whole
+  run: the execution and the run are recorded `waiting`, the task ends and the limiter slot is free.
+  `RunCoordinator.resume(runID:decision:executionID:)` completes the stored tree (`RunExecution+Resume.swift`:
+  the paused path is replayed from `RunStore.loadRunTree`, then each level visits only the targets it had not
+  reached); `cancelWaiting(_:reason:executionID:)` ends it `aborted` (`cancelled`, `flow_disabled`,
+  `flow_deleted`). `cancel(_:)` and `cancelAll()` never touch a waiting run. Bounds live in `Approvals`.
 - Send to Flow depth is capped at 8 (`Run.maxDepth`); `RunCoordinator.maxRetainedOutcomes` is 512.
 - `GridLayout` functions are pure: they keep array order, change only frames and always return a floated-up layout.
 - Determinism: validation order, filter output (`keys` sorted) and occurrences are reproducible. Scheduling time
@@ -57,8 +63,8 @@ Notify in FlowServices (ADR 0023 §5). Triggers are not executors; a trigger sou
 
 ## How to extend
 
-Adding a twelfth action type is out of scope: ADR 0005 fixes the set at 11, enumerated in `ActionType`
-(`Model/ActionType.swift`) and PRD §7. Extend the existing eleven instead.
+Adding a thirteenth action type is out of scope: ADR 0005 (amended by ADR 0040 §1) fixes the set at 12,
+enumerated in `ActionType` (`Model/ActionType.swift`) and PRD §7. Extend the existing twelve instead.
 
 **Add a template filter** (ADR 0022 §4, `docs/TEMPLATE.md` §6):
 1. Add the implementation and a `FilterSpec` row to `Filters.table` in `Template/Filters.swift` (arity is exact).
@@ -113,6 +119,8 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
 - A filter argument is not an operator expression: `default: a + b` means `(x | default: a) + b`.
 - Cron combines day-of-month and day-of-week with OR when both are restricted; no seconds field, no `@` macros
   (ADR 0024). A `daily_at` in a skipped DST hour fires at the next valid instant.
+- A Send to Flow `wait` whose child pauses at an Approval fails with `flow_failed` at its `timeout_seconds`; the
+  child stays `waiting` and can still be answered (`TimeoutExplaining`).
 - Two unrelated runs that `wait` on each other's Flow block until `timeout_seconds` (ADR 0023 §4 limitation).
 - Delay is exempt from `timeout_seconds` and does not survive an app restart; on launch the host marks
   `running` runs `aborted` with `app_restart`.

@@ -49,7 +49,8 @@ public enum CanvasSubtitles {
     private static func summaryText(for action: Action) -> String {
         let config = action.config
         let text = switch action.type {
-        case .deviceEvent, .deviceAction: ""
+        // `approval` is provisional until the approvals UI (ADR 0040 work item 8).
+        case .deviceEvent, .deviceAction, .approval: ""
         case .schedule: schedule(config)
         case .webhook: webhook(config)
         case .httpRequest: httpRequest(config)

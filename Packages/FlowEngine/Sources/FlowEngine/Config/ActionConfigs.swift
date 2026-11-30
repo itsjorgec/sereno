@@ -37,6 +37,7 @@ public extension ActionType {
         case .store: StoreConfig.self
         case .notify: NotifyConfig.self
         case .sendToFlow: SendToFlowConfig.self
+        case .approval: ApprovalConfig.self
         }
     }
 }

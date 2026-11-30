@@ -55,7 +55,7 @@ public enum RunPathHighlighter {
         case .succeeded: .onPath
         case .failed: .error
         case .cancelled: .aborted
-        case .running: isLive ? .live : .onPath
+        case .running, .waiting: isLive ? .live : .onPath
         }
     }
 

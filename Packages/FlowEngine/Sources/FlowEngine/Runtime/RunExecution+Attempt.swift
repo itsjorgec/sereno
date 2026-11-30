@@ -56,14 +56,18 @@ extension RunExecution {
             event: delivery.event,
             context: context(path: delivery.path, now: started),
             run: run,
-            attempt: attempt
+            attempt: attempt,
+            executionID: execution.id
         )
         let result = await self.attempt(action, input, started: started)
         execution.finishedAt = await services.clock.now
         switch result {
-        case let .succeeded(result):
+        case let .succeeded(output, _):
             execution.status = .succeeded
-            execution.output = result.output
+            execution.output = output
+        case .suspended:
+            execution.status = .waiting
+            execution.finishedAt = nil
         case let .failed(error):
             execution.status = .failed
             execution.error = error
@@ -115,13 +119,30 @@ extension RunExecution {
         let deadline = action.type == .delay ? nil : started.addingTimeInterval(seconds)
         do {
             guard let result = try await Self.race(executor, input, deadline: deadline, clock: services.clock) else {
+                if let explaining = executor as? any TimeoutExplaining,
+                   let error = await explaining.timeoutError(for: input)
+                {
+                    return .failed(RunError(code: error.code, message: error.message, action: action.slug))
+                }
                 return .failed(RunError(
                     code: ActionError.RunnerCode.timeout,
                     message: "The action did not finish within \(RunTime.seconds(seconds)).",
                     action: action.slug
                 ))
             }
-            return .succeeded(result)
+            switch result {
+            case let .completed(output, port):
+                return .succeeded(output: output, port: port)
+            case let .suspended(handle):
+                guard action.type == .approval else {
+                    return .failed(RunError(
+                        code: ActionError.RunnerCode.executorFailed,
+                        message: "Only an Approval can pause a run; the \(action.type.label) executor tried to.",
+                        action: action.slug
+                    ))
+                }
+                return .suspended(handle)
+            }
         } catch {
             return Task.isCancelled ? .cancelled : .failed(Self.runError(error, action: action.slug))
         }
@@ -172,6 +193,13 @@ extension RunExecution {
             )
         }
     }
+}
+
+/// An executor that can say why its attempt timed out better than the generic `timeout` (ADR 0040 §3: a Send
+/// to Flow `wait` whose child paused at an Approval fails with `flow_failed`).
+protocol TimeoutExplaining: Sendable {
+    /// The error to report instead of `timeout`, or `nil` to keep `timeout`.
+    func timeoutError(for input: ExecutionInput) async -> ActionError?
 }
 
 /// Time formatting shared by the runner and the executors (PRD §6.1 `now`, ADR 0023 §2).

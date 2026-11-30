@@ -59,7 +59,7 @@ public enum CanvasRunStyle {
             )
         }
         let badge: CanvasBadge = switch run.status {
-        case .running: .running
+        case .running, .waiting: .running
         case .succeeded: .ok
         case .failed: .error
         case .cancelled: .never

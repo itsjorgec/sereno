@@ -18,7 +18,9 @@ struct Delivery: Sendable {
 
 /// How one attempt of one action ended (ADR 0023 §3).
 enum AttemptResult: Sendable {
-    case succeeded(ExecutionResult)
+    case succeeded(output: JSONValue, port: Port)
+    /// The executor posted an Approval: the run pauses `waiting` (ADR 0040 §3).
+    case suspended(ApprovalHandle)
     case failed(RunError)
     /// The run was cancelled while the attempt ran.
     case cancelled
@@ -38,14 +40,19 @@ enum AttemptResult: Sendable {
 ///   the run with `flow_cycle` without executing it again.
 /// - **Store failures** do not stop automation: a `RunStore` call that throws is ignored (the store owns its
 ///   own error reporting, ADR 0023 §6).
+/// - **Suspension** (ADR 0040 §3): an Approval that returns `.suspended` pauses the whole run; no further
+///   execution starts, the run is recorded `waiting` and its task ends, which gives the limiter slot back. A
+///   job with a ``ResumePoint`` completes the stored tree instead of starting fresh (`RunExecution+Resume`).
 struct RunExecution {
     let job: RunJob
     let services: RunServices
     let graph: FlowGraph
     private(set) var run: Run
     var credentials: JSONValue = [:]
-    private var failure: RunError?
-    private var cancelled = false
+    var failure: RunError?
+    var cancelled = false
+    /// Set when an Approval suspended the run (ADR 0040 §3).
+    var suspension: ApprovalHandle?
     private var lastCompleted: JSONValue?
     private var returned: JSONValue?
 
@@ -53,6 +60,10 @@ struct RunExecution {
         self.job = job
         self.services = services
         graph = job.flow.graph
+        if let point = job.resume {
+            run = point.run
+            return
+        }
         run = Run(
             id: job.runID,
             flowID: job.flow.id,
@@ -64,8 +75,8 @@ struct RunExecution {
         )
     }
 
-    private var halted: Bool {
-        failure != nil || cancelled
+    var halted: Bool {
+        failure != nil || cancelled || suspension != nil
     }
 
     // MARK: - Run
@@ -87,28 +98,51 @@ struct RunExecution {
     static func abortBeforeStart(_ job: RunJob, services: RunServices) async -> RunOutcome {
         var execution = RunExecution(job: job, services: services)
         let now = await services.clock.now
-        execution.run.startedAt = now
-        try? await services.store.recordRunStarted(execution.run)
+        if let point = job.resume {
+            await execution.cancelWaitingExecution(point, at: now)
+        } else {
+            execution.run.startedAt = now
+            try? await services.store.recordRunStarted(execution.run)
+        }
         execution.cancelled = true
         return await execution.finish()
     }
 
     private mutating func execute() async -> RunOutcome {
-        run.startedAt = await services.clock.now
-        try? await services.store.recordRunStarted(run)
+        if job.resume != nil {
+            run.status = .running
+            run.finishedAt = nil
+            run.error = nil
+            try? await services.store.recordRunResumed(run)
+        } else {
+            run.startedAt = await services.clock.now
+            try? await services.store.recordRunStarted(run)
+        }
         let names = await services.environment.credentialNames()
         let nonce = CredentialPlaceholder.makeNonce()
         credentials = .object(Dictionary(
             names.map { ($0, CredentialPlaceholder.placeholder(for: $0, nonce: nonce)) },
             uniquingKeysWith: { first, _ in first }
         ))
+        if let point = job.resume {
+            await resumeTree(point)
+        }
         for trigger in job.triggers where !halted {
             await runTrigger(trigger)
         }
         return await finish()
     }
 
-    private mutating func finish() async -> RunOutcome {
+    mutating func finish() async -> RunOutcome {
+        if suspension != nil {
+            // Suspension wins over a cancellation noticed afterwards: the question is posted and its pending
+            // row written, and stopping the app is exactly what a waiting run survives (ADR 0040 §3).
+            run.status = .waiting
+            run.finishedAt = nil
+            run.error = nil
+            try? await services.store.recordRunWaiting(run)
+            return RunOutcome(run: run, returnValue: nil)
+        }
         run.finishedAt = await services.clock.now
         if cancelled {
             run.status = .aborted
@@ -155,14 +189,14 @@ struct RunExecution {
     }
 
     /// Visits every target of `action`'s edges on `ports`, in declaration order, with `delivery`.
-    private mutating func deliver(from action: Action, ports: [Port], _ delivery: Delivery) async {
+    mutating func deliver(from action: Action, ports: [Port], _ delivery: Delivery) async {
         for edge in graph.outgoingEdges(from: action.slug) where ports.contains(edge.port) {
             guard let target = graph.action(edge.to) else { continue }
             await visit(target, delivery)
         }
     }
 
-    private mutating func visit(_ action: Action, _ delivery: Delivery) async {
+    mutating func visit(_ action: Action, _ delivery: Delivery) async {
         if Task.isCancelled {
             cancelled = true
         }
@@ -207,9 +241,11 @@ struct RunExecution {
             return Delivery(parent: executionID, port: port, event: event, path: path, ancestors: ancestors)
         }
         switch result {
-        case let .succeeded(result):
-            completed(action.slug, output: result.output)
-            await deliver(from: action, ports: [result.port], next(result.port, result.output))
+        case let .succeeded(output, port):
+            completed(action.slug, output: output)
+            await deliver(from: action, ports: [port], next(port, output))
+        case let .suspended(handle):
+            suspension = handle
         case let .failed(error):
             await deliver(from: action, ports: [.error], next(.error, error.event))
             if action.onError == .continue {
@@ -222,7 +258,7 @@ struct RunExecution {
         }
     }
 
-    private mutating func completed(_ slug: Slug, output: JSONValue) {
+    mutating func completed(_ slug: Slug, output: JSONValue) {
         lastCompleted = output
         if job.flow.returnAction == slug {
             returned = output

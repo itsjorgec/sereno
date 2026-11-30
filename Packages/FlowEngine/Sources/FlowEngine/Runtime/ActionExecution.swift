@@ -43,6 +43,9 @@ public enum ExecutionStatus: String, Sendable, Hashable, Codable, CaseIterable {
     case failed
     /// Cancelled with its run.
     case cancelled
+    /// An Approval that posted its question and pauses the run (ADR 0040 §3); `finishedAt` and `output` stay
+    /// `nil` until the run resumes and the execution becomes `succeeded`.
+    case waiting
 }
 
 /// One execution of one action within a run — one `action_executions` row (PRD §9.1) plus the tree links

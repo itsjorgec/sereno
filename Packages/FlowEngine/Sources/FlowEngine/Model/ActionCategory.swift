@@ -1,4 +1,4 @@
-// ActionCategory — the five colour/grouping families of the 11 action types (DESIGN §2.4).
+// ActionCategory — the five colour/grouping families of the 12 action types (DESIGN §2.4).
 
 /// The category an action type belongs to; drives the node stripe colour, the tray grouping and the
 /// palette sections (DESIGN §2.4 `cat.*` tokens, §3; `mockups/shared/sample-flow.js` `CATEGORIES`).
@@ -7,7 +7,7 @@ public enum ActionCategory: String, CaseIterable, Sendable, Codable {
     case trigger
     /// `device_action` (PRD §7.2 A2).
     case device
-    /// `condition`, `delay`, `send_to_flow` (PRD §7.2 A3, A5, A8).
+    /// `condition`, `delay`, `send_to_flow`, `approval` (PRD §7.2 A3, A5, A8; ADR 0040 §2).
     case logic
     /// `transform`, `store` (PRD §7.2 A4, A6).
     case data

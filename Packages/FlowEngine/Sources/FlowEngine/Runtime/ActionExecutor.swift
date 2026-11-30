@@ -15,26 +15,64 @@ public struct ExecutionInput: Sendable {
     public var run: Run
     /// 1 on the first attempt, then one more per `on_error: retry` attempt (ADR 0023 §3).
     public var attempt: Int
+    /// The `action_executions.id` of this attempt, which a pending approval records (ADR 0040 §3).
+    public var executionID: ExecutionID
 
-    public init(flow: Flow, action: Action, event: JSONValue, context: [String: JSONValue], run: Run, attempt: Int) {
+    public init(
+        flow: Flow,
+        action: Action,
+        event: JSONValue,
+        context: [String: JSONValue],
+        run: Run,
+        attempt: Int,
+        executionID: ExecutionID = ExecutionID()
+    ) {
         self.flow = flow
         self.action = action
         self.event = event
         self.context = context
         self.run = run
         self.attempt = attempt
+        self.executionID = executionID
     }
 }
 
-/// What an executor returns: the emitted event and the output port it leaves on (PRD §7; ADR 0023 §3).
-public struct ExecutionResult: Sendable, Hashable {
-    public var output: JSONValue
-    /// `.default` for every type but `condition`, which picks `.true` or `.false` (PRD §7.2 A3).
-    public var port: Port
+/// What an executor returns (PRD §7; ADR 0023 §3; ADR 0040 §3): the emitted event and the output port it
+/// leaves on, or a suspension — the run pauses `waiting` until ``RunCoordinator/resume(runID:decision:executionID:)``.
+public enum ExecutionResult: Sendable, Hashable {
+    /// The action finished: `port` is `.default` for every type but `condition` (`.true` / `.false`,
+    /// PRD §7.2 A3) and `approval` (`.approved` / `.denied`, ADR 0040 §2).
+    case completed(output: JSONValue, port: Port)
+    /// The action posted a question and the run pauses (ADR 0040 §3). Only the Approval executor returns it.
+    case suspended(ApprovalHandle)
 
+    /// A completed result — how every executor but Approval builds its return value.
     public init(output: JSONValue, port: Port = .default) {
-        self.output = output
-        self.port = port
+        self = .completed(output: output, port: port)
+    }
+
+    /// The emitted event; `null` for a suspension.
+    public var output: JSONValue {
+        switch self {
+        case let .completed(output, _): output
+        case .suspended: .null
+        }
+    }
+
+    /// The output port; `.default` for a suspension.
+    public var port: Port {
+        switch self {
+        case let .completed(_, port): port
+        case .suspended: .default
+        }
+    }
+
+    /// The handle of a suspension; `nil` for a completed result.
+    public var suspension: ApprovalHandle? {
+        if case let .suspended(handle) = self {
+            return handle
+        }
+        return nil
     }
 }
 
@@ -71,6 +109,12 @@ public struct ActionError: Error, Sendable, Hashable {
         public static let invalidRegex = "invalid_regex"
         /// An executor threw something other than `ActionError`, `TemplateError` or `CancellationError`.
         public static let executorFailed = "executor_failed"
+        /// A `waiting` run's stored tree does not match its Flow snapshot, so it cannot resume (ADR 0040 §3).
+        public static let resumeFailed = "resume_failed"
+        /// ``RunCoordinator/resume(runID:decision:executionID:)`` or
+        /// ``RunCoordinator/cancelWaiting(_:reason:executionID:)`` on a run
+        /// that is not `waiting` (unknown, finished, or already resuming).
+        public static let runNotWaiting = "run_not_waiting"
     }
 }
 

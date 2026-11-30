@@ -128,6 +128,7 @@ public enum RunSteps {
         case .output:
             switch execution.status {
             case .running: "Running…"
+            case .waiting: "Waiting for an answer…"
             case .failed: "No output: this step failed."
             case .cancelled: "No output: this step was cancelled."
             case .succeeded: "No output."

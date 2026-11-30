@@ -4,7 +4,8 @@ import Foundation
 
 /// How a run ended, and what it returns to a Send to Flow `wait` caller (PRD §7.2 A8; ADR 0023 §4).
 public struct RunOutcome: Sendable, Hashable {
-    /// The final run record (`succeeded`, `failed` or `aborted`).
+    /// The final run record (`succeeded`, `failed` or `aborted`), or `waiting` for the outcome a paused run
+    /// hands its runner (ADR 0040 §3); ``RunCoordinator/completion(of:)`` never returns a `waiting` one.
     public var run: Run
     /// The output of the Flow's `return_action` execution (the last completion when it ran more than once),
     /// or of the last completed execution when the Flow marks none; `nil` when there is no such output
@@ -45,7 +46,18 @@ public actor RunCoordinator {
     private var outcomes: [RunID: RunOutcome] = [:]
     /// Completed run ids, oldest first, for evicting ``outcomes`` beyond ``maxRetainedOutcomes``.
     private var completedOrder: [RunID] = []
-    private var waiters: [RunID: [CheckedContinuation<RunOutcome?, Never>]] = [:]
+    private var waiters: [RunID: [(token: Int, continuation: CheckedContinuation<RunOutcome?, Never>)]] = [:]
+    private var nextWaiterToken = 0
+    /// Send to Flow `wait`s that gave up (timeout or cancellation) on a child that paused (ADR 0040 §3).
+    private var abandonedWaits: Set<Int> = []
+    /// Runs this coordinator saw pause, with their lineage. After a relaunch the store is the only record.
+    private var waitingRuns: [RunID: Lineage] = [:]
+    /// Waiting runs being resumed or cancelled right now, so two answers cannot both act.
+    private var claimed: Set<RunID> = []
+    /// Parent run → the `wait`ed child that paused at an Approval (ADR 0040 §3, `flow_failed` at the timeout).
+    private var pausedChildOf: [RunID: RunID] = [:]
+    /// Resumes and cancels that arrived while their run was still executing (an answer faster than the pause).
+    private var settleWaiters: [RunID: [CheckedContinuation<Void, Never>]] = [:]
 
     public init(
         flows: any FlowProvider,
@@ -126,15 +138,24 @@ public actor RunCoordinator {
     /// Waits for a Send to Flow `wait` child (ADR 0023 §4): releases the caller's limiter slot while it
     /// waits, cancels the child when the waiting task is cancelled (timeout or run cancellation), and takes a
     /// slot back before returning.
+    ///
+    /// A child that pauses at an Approval keeps the caller waiting; when the caller gives up (its timeout),
+    /// the child is left `waiting` and the wait returns `nil` (ADR 0040 §3).
     func waitForChild(_ id: RunID) async -> RunOutcome? {
         await services.limiter.release()
+        let token = makeWaiterToken()
         let outcome = await withTaskCancellationHandler {
-            await completion(of: id)
+            await completion(of: id, token: token)
         } onCancel: {
-            Task { await self.cancel(id) }
+            Task { await self.abandonWait(on: id, token: token) }
         }
         await services.limiter.reacquire()
         return outcome
+    }
+
+    /// The `wait`ed child of `parent` that paused at an Approval, if any.
+    func pausedChild(of parent: RunID) -> RunID? {
+        pausedChildOf[parent]
     }
 
     // MARK: - Observing and cancelling
@@ -147,23 +168,64 @@ public actor RunCoordinator {
 
     /// Waits until the run ends and returns its outcome; `nil` at once for an id this coordinator never
     /// started or whose outcome was evicted (``maxRetainedOutcomes``).
+    ///
+    /// A run that pauses at an Approval has not ended: the wait continues until it resumes and ends, or is
+    /// cancelled (ADR 0040 §3), as long as this coordinator saw it pause.
     public func completion(of id: RunID) async -> RunOutcome? {
+        await completion(of: id, token: makeWaiterToken())
+    }
+
+    private func completion(of id: RunID, token: Int) async -> RunOutcome? {
         if let outcome = outcomes[id] {
+            abandonedWaits.remove(token)
             return outcome
         }
-        guard runnerOfRun[id] != nil else { return nil }
-        return await withCheckedContinuation { waiters[id, default: []].append($0) }
+        guard runnerOfRun[id] != nil || waitingRuns[id] != nil else { return nil }
+        if waitingRuns[id] != nil, abandonedWaits.remove(token) != nil {
+            return nil
+        }
+        return await withCheckedContinuation { waiters[id, default: []].append((token, $0)) }
+    }
+
+    private func makeWaiterToken() -> Int {
+        defer { nextWaiterToken += 1 }
+        return nextWaiterToken
+    }
+
+    /// A `wait` caller gave up: a running child is cancelled as before (ADR 0023 §4); a paused one keeps its
+    /// question open and only this caller stops waiting.
+    private func abandonWait(on id: RunID, token: Int) async {
+        abandonedWaits.insert(token)
+        if waitingRuns[id] != nil {
+            releaseAbandonedWaiters(of: id)
+        } else {
+            await cancel(id)
+        }
+    }
+
+    private func releaseAbandonedWaiters(of id: RunID) {
+        guard var list = waiters[id] else { return }
+        let released = list.filter { abandonedWaits.contains($0.token) }
+        list.removeAll { abandonedWaits.contains($0.token) }
+        waiters[id] = list.isEmpty ? nil : list
+        for waiter in released {
+            abandonedWaits.remove(waiter.token)
+            waiter.continuation.resume(returning: nil)
+        }
     }
 
     /// Cancels a queued or running run: its task tree is cancelled, its running execution is recorded
-    /// `cancelled`, and the run ends `aborted` with error `cancelled` (ADR 0023 §4). Unknown or finished runs
-    /// are ignored.
+    /// `cancelled`, and the run ends `aborted` with error `cancelled` (ADR 0023 §4). Unknown, finished and
+    /// `waiting` runs are ignored: a waiting run is cancelled through ``cancelWaiting(_:reason:executionID:)``, which
+    /// its
+    /// pending approval goes with (ADR 0040 §3).
     public func cancel(_ id: RunID) async {
         guard let flowID = runnerOfRun[id], let runner = runners[flowID] else { return }
         await runner.cancel(id)
     }
 
-    /// Cancels every queued and running run — the app's shutdown path (ADR 0023 §4).
+    /// Cancels every queued and running run — the app's shutdown path (ADR 0023 §4). `waiting` runs are left
+    /// alone: stopping the app is exactly what they survive (ADR 0040 §3).
     public func cancelAll() async {
         for id in Array(runnerOfRun.keys) {
             await cancel(id)
@@ -211,6 +273,72 @@ public actor RunCoordinator {
 
     private func didFinish(_ outcome: RunOutcome) {
         let id = outcome.run.id
+        if outcome.run.status == .waiting {
+            didPause(id)
+            return
+        }
+        conclude(outcome)
+    }
+
+    /// Claims a waiting run for one resume or cancel. A run still executing (an answer that arrived before the
+    /// pause was recorded, or a resumed run that has not paused or ended yet) is waited for first; throws
+    /// `run_not_waiting` when the run is already claimed.
+    func claim(_ id: RunID) async throws(ActionError) {
+        while runnerOfRun[id] != nil {
+            await withCheckedContinuation { settleWaiters[id, default: []].append($0) }
+        }
+        guard !claimed.contains(id) else {
+            throw ActionError(
+                code: ActionError.RunnerCode.runNotWaiting,
+                message: "The run is not waiting for an approval."
+            )
+        }
+        claimed.insert(id)
+    }
+
+    func release(_ id: RunID) {
+        claimed.remove(id)
+    }
+
+    /// The parent a paused run's lineage names when the parent `wait`s for it.
+    func pausedParent(of id: RunID) -> RunID? {
+        guard let link = waitingRuns[id], link.awaitedByParent else { return nil }
+        return link.parentRunID
+    }
+
+    /// Enqueues a resumed job; the run is no longer known as paused.
+    func enqueueResumed(_ job: RunJob) async {
+        waitingRuns[job.runID] = nil
+        _ = await enqueue(job)
+    }
+
+    /// Records the end of a waiting run that ended without resuming.
+    func finishWaiting(_ outcome: RunOutcome) {
+        conclude(outcome)
+    }
+
+    private func settled(_ id: RunID) {
+        for waiter in settleWaiters.removeValue(forKey: id) ?? [] {
+            waiter.resume()
+        }
+    }
+
+    private func didPause(_ id: RunID) {
+        runnerOfRun[id] = nil
+        defer { settled(id) }
+        guard let link = lineage.removeValue(forKey: id) else { return }
+        waitingRuns[id] = link
+        if link.awaitedByParent, let parent = link.parentRunID {
+            pausedChildOf[parent] = id
+        }
+        releaseAbandonedWaiters(of: id)
+    }
+
+    private func conclude(_ outcome: RunOutcome) {
+        let id = outcome.run.id
+        waitingRuns[id] = nil
+        pausedChildOf[id] = nil
+        pausedChildOf = pausedChildOf.filter { $0.value != id }
         outcomes[id] = outcome
         completedOrder.append(id)
         if completedOrder.count > Self.maxRetainedOutcomes {
@@ -218,8 +346,10 @@ public actor RunCoordinator {
         }
         runnerOfRun[id] = nil
         lineage[id] = nil
+        settled(id)
         for waiter in waiters.removeValue(forKey: id) ?? [] {
-            waiter.resume(returning: outcome)
+            abandonedWaits.remove(waiter.token)
+            waiter.continuation.resume(returning: outcome)
         }
     }
 
@@ -242,5 +372,138 @@ public actor RunCoordinator {
                 )
             }
         }
+    }
+}
+
+// MARK: - Waiting runs (ADR 0040 §3)
+
+public extension RunCoordinator {
+    /// Resumes a `waiting` run with an Approval's decision (ADR 0040 §3 "Resume") and returns its id at once.
+    ///
+    /// Rebuilds the run from the store and the Flow snapshot at `Run.flowVersion`, marks the waiting execution
+    /// `succeeded` with ``ApprovalDecision/event`` on the port the decision picks (`on_timeout` for a timeout),
+    /// then completes the tree under the ordinary runner: a limiter slot first, behind the Flow's other runs.
+    /// The context of each new execution is rebuilt from stored outputs; `now` is the resume instant and
+    /// `credentials` get a fresh nonce. When the snapshot is gone the run ends `aborted` with `flow_deleted`
+    /// (or `resume_failed` when the Flow exists but the paused action does not).
+    ///
+    /// With `executionID` (the pending approval's `execution_id`), the run must be paused at that execution,
+    /// so an answer to an earlier question never resumes a later one.
+    ///
+    /// Throws `ActionError` `run_not_waiting` for a run that is not `waiting` (at `executionID`, when given)
+    /// or is already being resumed or cancelled, and whatever the store's ``RunStore/loadRunTree(_:)`` throws.
+    @discardableResult
+    func resume(runID id: RunID, decision: ApprovalDecision, executionID: ExecutionID? = nil) async throws -> RunID {
+        try await claim(id)
+        defer { release(id) }
+        let (tree, waiting) = try await waitingTree(id, at: executionID)
+        let run = tree.run
+        guard let flow = try await flows.flow(id: run.flowID, version: run.flowVersion),
+              let action = flow.actions.first(where: { $0.id == waiting.actionID })
+        else {
+            let deleted = await (try? flows.flow(id: run.flowID)) == nil
+            let outcome = await abortWaiting(
+                tree,
+                waiting,
+                code: deleted ? WaitingRunCancellation.flowDeleted.rawValue : ActionError.RunnerCode.resumeFailed,
+                message: deleted ? WaitingRunCancellation.flowDeleted.message
+                    : "The paused action is not in the Flow version the run started with."
+            )
+            finishWaiting(outcome)
+            return id
+        }
+        let point = ResumePoint(
+            run: run,
+            executions: tree.executions,
+            waitingID: waiting.id,
+            output: decision.event,
+            port: decision.port(onTimeout: ApprovalConfig.onTimeout(in: action.config))
+        )
+        let root = Self.root(of: waiting, in: tree.executions)
+        var remaining: [Action] = []
+        if run.triggerActionID == nil {
+            let triggers = flow.actions.filter { $0.isTrigger && $0.enabled }
+            if let index = triggers.firstIndex(where: { $0.id == root?.actionID }) {
+                remaining = Array(triggers[(index + 1)...])
+            }
+        }
+        var job = RunJob(
+            flow: flow,
+            triggers: remaining,
+            event: root?.output ?? .null,
+            triggerActionID: run.triggerActionID,
+            parentRunID: run.parentRunID,
+            depth: run.depth,
+            awaitedByParent: pausedParent(of: id) != nil
+        )
+        job.runID = id
+        job.resume = point
+        await enqueueResumed(job)
+        return id
+    }
+
+    /// Cancels a `waiting` run (ADR 0040 §3): its waiting execution becomes `cancelled` and the run ends
+    /// `aborted` with `reason`'s code (`cancelled`, `flow_disabled`, `flow_deleted`). Works after a relaunch:
+    /// the store is the record. Throws `run_not_waiting` as ``resume(runID:decision:executionID:)`` does.
+    @discardableResult
+    func cancelWaiting(
+        _ id: RunID,
+        reason: WaitingRunCancellation = .cancelled,
+        executionID: ExecutionID? = nil
+    ) async throws -> RunOutcome {
+        try await claim(id)
+        defer { release(id) }
+        let (tree, waiting) = try await waitingTree(id, at: executionID)
+        let outcome = await abortWaiting(tree, waiting, code: reason.rawValue, message: reason.message)
+        finishWaiting(outcome)
+        return outcome
+    }
+}
+
+extension RunCoordinator {
+    /// The trigger execution `execution` descends from.
+    static func root(of execution: ActionExecution, in executions: [ActionExecution]) -> ActionExecution? {
+        let byID = Dictionary(executions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var cursor = execution
+        var steps = 0
+        while let parent = cursor.parentExecutionID {
+            guard let next = byID[parent], steps < executions.count else { return nil }
+            cursor = next
+            steps += 1
+        }
+        return cursor
+    }
+
+    private func waitingTree(_ id: RunID, at executionID: ExecutionID?) async throws -> (RunTree, ActionExecution) {
+        guard let tree = try await services.store.loadRunTree(id), tree.run.status == .waiting,
+              let waiting = tree.executions.last(where: { $0.status == .waiting }),
+              executionID == nil || executionID == waiting.id
+        else {
+            throw ActionError(
+                code: ActionError.RunnerCode.runNotWaiting,
+                message: "The run is not waiting for an approval."
+            )
+        }
+        return (tree, waiting)
+    }
+
+    private func abortWaiting(
+        _ tree: RunTree,
+        _ waiting: ActionExecution,
+        code: String,
+        message: String
+    ) async -> RunOutcome {
+        let now = await services.clock.now
+        var execution = waiting
+        execution.status = .cancelled
+        execution.finishedAt = now
+        execution.error = RunError(code: code, message: message, action: waiting.actionSlug)
+        try? await services.store.recordExecutionFinished(execution)
+        var run = tree.run
+        run.status = .aborted
+        run.finishedAt = now
+        run.error = RunError(code: code, message: message)
+        try? await services.store.recordRunFinished(run)
+        return RunOutcome(run: run, returnValue: nil)
     }
 }
