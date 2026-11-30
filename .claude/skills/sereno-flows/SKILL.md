@@ -134,7 +134,7 @@ it can only hold constants.
 5. **Disabled on import.** Every pasted Flow starts disabled (importer behaviour). Tell the user to read the Flow
    on the canvas before turning it on, and what it will do once enabled.
 6. **An Approval is not the user's confirmation.** Never use an `approval` to make a sensitive write acceptable:
-   rule 1 still applies in full. A Flow that unlocks, opens or disarms behind an Approval is still a write the
+   rules 0 and 1 still apply in full. A Flow that unlocks, opens or disarms behind an Approval is still a write the
    user must have confirmed in their own message in this conversation; an Approval on the Flow does not stand in
    for that, and must not be used to launder a lock, garage or alarm write the conversation did not confirm. Keep
    approval text free of device ids, credential names and table names; name the device with

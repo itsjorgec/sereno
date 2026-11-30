@@ -727,12 +727,27 @@ public extension SecretRedactor {
         return copy
     }
 
-    /// `backup` with its Flows, dashboards, settings values, credential notes and table rows redacted.
+    /// `channel` with its name and config redacted (ADR 0040 §6, §8). Credential names survive as reference names;
+    /// a `public_key` of 64 hex characters (Discord's Ed25519 application key, public by design, which a restore
+    /// needs) is kept as written, though the hex-run rule would mask it.
+    func redact(_ channel: BackupDocument.ApprovalChannelEntry) -> BackupDocument.ApprovalChannelEntry {
+        var copy = channel
+        copy.name = redact(channel.name)
+        copy.config = redact(.object(channel.config)).objectValue ?? [:]
+        if let key = channel.config["public_key"]?.stringValue, key.count == 64, key.allSatisfy(\.isHexDigit) {
+            copy.config["public_key"] = .string(key)
+        }
+        return copy
+    }
+
+    /// `backup` with its Flows, dashboards, approval channels, settings values, credential notes and table rows
+    /// redacted.
     func redact(_ backup: BackupDocument) -> BackupDocument {
         var result = backup
         result.flows = backup.flows.map(redact)
         result.dashboards = backup.dashboards.map(redact)
         result.capabilityAliases = backup.capabilityAliases.map(redact)
+        result.approvalChannels = backup.approvalChannels.map(redact)
         result.settings = redact(.object(backup.settings)).objectValue ?? [:]
         result.credentials = backup.credentials.map { entry in
             var copy = entry

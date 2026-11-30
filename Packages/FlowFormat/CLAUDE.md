@@ -53,7 +53,8 @@ dashboards and capability alias documents all go through it; the input's `format
 - Exports never contain secrets, run history or raw device ids. Devices become `$device.<ref>` strings resolved
   through `device_refs`; credentials appear as `{{ credentials.<name> }}` templates plus `credential_refs` names.
   Keychain values never reach this package (ADR 0019).
-- `SecretRedactor` masks to `•••` and runs on every string of the backup and diagnostics documents, and on every
+- `SecretRedactor` masks to `•••` and runs on every string of the backup (approval channels included: name and
+  config, keeping a 64-hex `public_key`, ADR 0040 §6) and diagnostics documents, and on every
   exported dashboard (name, description, titles, SQL, options; D-127). It must not touch `$device.` refs, `{{ }}`
   template regions, slugs or timestamps (ADR 0029 §3). It leaves the sample dashboards byte-identical
   (`SkillExamplesTests.dashboardExamplesAreTheAppsOwnExports`).
@@ -63,8 +64,9 @@ dashboards and capability alias documents all go through it; the input's `format
   guard: FlowStore still checks the compiled statement at query time.
 - Three app versions live in `FlowFormat.swift`: `exportedAppMinVersion` ("0.1.0", the floor of an export),
   `capabilitySetV2AppMinVersion` ("0.2.0") and `approvalsAppMinVersion` ("0.3.0", any `approval` action or a Device
-  Event with `ignore_flow_writes: true`, ADR 0040 §9, which wins); `FlowExporter` writes the latter into `requires.app_min_version` when a
-  Device Event or Device Action names one of the 29 ADR 0034 slugs. `currentAppVersion` ("0.3.0") is what the
+  Event with `ignore_flow_writes: true`, ADR 0040 §9, which wins); `FlowExporter` writes
+  `appMinVersion(for:)` into `requires.app_min_version` (0.2.0 when a Device Event or Device Action names one of the
+  29 ADR 0034 slugs and no approvals feature is used). `currentAppVersion` ("0.3.0") is what the
   running build compares against; raise it with the app's version.
 - `FlowImporter.checkAppVersion(_:appVersion:)` throws `FlowFormatError.requiresNewerApp(required:)` ("This Flow
   needs Sereno 0.3.0 or newer." for an approvals Flow) when `requires.app_min_version` is newer; `FlowImporter.flow(from:)` calls it
