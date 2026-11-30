@@ -36,6 +36,12 @@ public enum SettingsKey {
     public static let mcpEnabled = "mcp.enabled"
     /// The MCP server's loopback port (ADR 0039 §1). Default ``SettingsDefault/mcpPort``. Never exported.
     public static let mcpPort = "mcp.port"
+    /// The public origin of the user's tunnel to the approvals listener, `https://<host>[:port]` (ADR 0040 §6).
+    /// No default. Never exported: the tunnel is this Mac's.
+    public static let approvalsPublicURL = "approvals.public_url"
+    /// The approvals listener's loopback port (ADR 0040 §5). Default ``SettingsDefault/approvalsPort``. Never
+    /// exported.
+    public static let approvalsPort = "approvals.port"
 }
 
 /// Values used when a key is absent or unusable (PRD §9.1, ADR 0023 §4).
@@ -58,6 +64,8 @@ public enum SettingsDefault {
     public static let mcpEnabled = false
     /// ADR 0039 §1, PRD §5.4: port 8643.
     public static let mcpPort = 8643
+    /// ADR 0040 §5, PRD §5.4: port 8645.
+    public static let approvalsPort = 8645
 }
 
 public extension AppDatabase {
@@ -155,6 +163,51 @@ public extension AppDatabase {
             try Setting(key: SettingsKey.latitude, value: .number(latitude)).save(db)
             try Setting(key: SettingsKey.longitude, value: .number(longitude)).save(db)
         }
+    }
+
+    /// ``SettingsKey/approvalsPort``: a whole number 0…65535 (`0` lets the system pick, for tests), else the
+    /// default.
+    func approvalsPort() async throws -> Int {
+        guard let value = try await setting(SettingsKey.approvalsPort)?.intValue, (0 ... 65535).contains(value) else {
+            return SettingsDefault.approvalsPort
+        }
+        return value
+    }
+
+    /// ``SettingsKey/approvalsPublicURL``: the stored origin, normalised again on read, or `nil`.
+    func approvalsPublicURL() async throws -> String? {
+        try await setting(SettingsKey.approvalsPublicURL)?.stringValue.flatMap(Self.normalizedPublicURL)
+    }
+
+    /// Stores what the user typed as ``SettingsKey/approvalsPublicURL`` after ``normalizedPublicURL(_:)``; text
+    /// that normalises to nothing (empty, no host) removes the key. Returns what was stored.
+    @discardableResult
+    func setApprovalsPublicURL(_ text: String) async throws -> String? {
+        let normalized = Self.normalizedPublicURL(text)
+        try await write { db in
+            if let normalized {
+                try Setting(key: SettingsKey.approvalsPublicURL, value: .string(normalized)).save(db)
+            } else {
+                _ = try Setting.deleteOne(db, key: SettingsKey.approvalsPublicURL)
+            }
+        }
+        return normalized
+    }
+
+    /// `https://<host>[:port]` from what the user pasted (ADR 0040 §6): `https://` assumed when no scheme is
+    /// given, an `http://` scheme upgraded, any user info, path, query and fragment stripped, the host
+    /// lower-cased. `nil` when there is no host or the scheme is something else.
+    static func normalizedPublicURL(_ text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let withScheme = trimmed.contains("://") ? trimmed : "https://" + trimmed
+        guard let components = URLComponents(string: withScheme),
+              let scheme = components.scheme?.lowercased(), ["https", "http"].contains(scheme),
+              let host = components.host?.lowercased(), !host.isEmpty,
+              host.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" })
+        else { return nil }
+        let port = components.port.map { ":\($0)" } ?? ""
+        return "https://" + host + port
     }
 
     private func positiveInt(_ key: String) async throws -> Int? {

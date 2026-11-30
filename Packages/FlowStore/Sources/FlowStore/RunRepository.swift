@@ -39,6 +39,28 @@ public extension RunRepository {
         }
     }
 
+    /// Upserts the run row as `waiting` (ADR 0040 §3). Its executions and pending row are written separately.
+    func recordRunWaiting(_ run: Run) async throws {
+        try await uncancellableWrite { db in
+            try RunRecord(run).save(db)
+        }
+    }
+
+    /// Upserts the run row as `running` again; `started_at` is the run's own, unchanged (ADR 0040 §3).
+    func recordRunResumed(_ run: Run) async throws {
+        try await uncancellableWrite { db in
+            try RunRecord(run).save(db)
+        }
+    }
+
+    /// The run and its executions in start order, read in one transaction (ADR 0040 §3 "Resume").
+    func loadRunTree(_ id: RunID) async throws -> RunTree? {
+        try await database.read { db in
+            guard let run = try RunRecord.fetchOne(db, key: id.description)?.toRun() else { return nil }
+            return try RunTree(run: run, executions: Self.executions(of: id, db: db))
+        }
+    }
+
     func recordExecutionStarted(_ execution: ActionExecution) async throws {
         try await record(execution)
     }
@@ -166,11 +188,29 @@ public extension RunRepository {
     /// one's `parentExecutionID` and `port` give its edges (ADR 0023 §6, DESIGN §9).
     func executions(of runID: RunID) async throws -> [ActionExecution] {
         try await database.read { db in
-            try ActionExecutionRecord
-                .filter(Column("run_id") == runID.description)
-                .order(sql: "started_at, attempt, rowid")
-                .fetchAll(db)
-                .map { try $0.toExecution() }
+            try Self.executions(of: runID, db: db)
+        }
+    }
+
+    /// Runs paused at an Approval (ADR 0040 §3), oldest first; only `flowID`'s when given.
+    func waitingRuns(flowID: FlowID? = nil) async throws -> [Run] {
+        try await database.read { db in
+            var request = RunRecord.filter(Column("status") == RunStatus.waiting.rawValue)
+            if let flowID {
+                request = request.filter(Column("flow_id") == flowID.description)
+            }
+            return try request.order(Column("started_at"), Column("id")).fetchAll(db).map { try $0.toRun() }
+        }
+    }
+
+    /// How many runs are `waiting` (`RuntimeStatus.waitingRuns`, ADR 0040 §3); only `flowID`'s when given.
+    func waitingRunCount(flowID: FlowID? = nil) async throws -> Int {
+        try await database.read { db in
+            var request = RunRecord.filter(Column("status") == RunStatus.waiting.rawValue)
+            if let flowID {
+                request = request.filter(Column("flow_id") == flowID.description)
+            }
+            return try request.fetchCount(db)
         }
     }
 
@@ -188,6 +228,17 @@ public extension RunRepository {
     }
 }
 
+extension RunRepository {
+    /// A run's executions in start order (retries after their earlier attempts), inside a caller's transaction.
+    static func executions(of runID: RunID, db: Database) throws -> [ActionExecution] {
+        try ActionExecutionRecord
+            .filter(Column("run_id") == runID.description)
+            .order(sql: "started_at, attempt, rowid")
+            .fetchAll(db)
+            .map { try $0.toExecution() }
+    }
+}
+
 // MARK: - Launch recovery (ADR 0023 §4, PRD §7.2 A5)
 
 public extension RunRepository {
@@ -201,6 +252,9 @@ public extension RunRepository {
     /// `app_restart` and `finished_at = now`; every `running` execution becomes `cancelled` with
     /// `finished_at = now` (ADR 0023 §4, PRD §7.2 A5). Call once at launch, before any trigger is armed.
     ///
+    /// A `waiting` run, its `waiting` execution and the rest of its tree are left alone: waiting is what a run
+    /// paused at an Approval survives a relaunch in (ADR 0040 §3).
+    ///
     /// - Returns: the number of runs marked.
     @discardableResult
     func markInterruptedRuns(at now: Date) async throws -> Int {
@@ -208,8 +262,14 @@ public extension RunRepository {
         let error = Self.appRestartError.storedJSON
         return try await database.write { db in
             try db.execute(
-                sql: "UPDATE action_executions SET status = ?, finished_at = ? WHERE status = ?",
-                arguments: [ExecutionStatus.cancelled.rawValue, stamp, ExecutionStatus.running.rawValue]
+                sql: """
+                UPDATE action_executions SET status = ?, finished_at = ?
+                WHERE status = ? AND run_id NOT IN (SELECT id FROM runs WHERE status = ?)
+                """,
+                arguments: [
+                    ExecutionStatus.cancelled.rawValue, stamp, ExecutionStatus.running.rawValue,
+                    RunStatus.waiting.rawValue,
+                ]
             )
             try db.execute(
                 sql: "UPDATE runs SET status = ?, finished_at = ?, error = ? WHERE status = ?",

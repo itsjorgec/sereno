@@ -20,11 +20,13 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 | Path (`Sources/FlowStore/`) | Responsibility | Key types |
 |---|---|---|
 | `AppDatabase.swift`, `FlowStore.swift` | Open (WAL pool) or in-memory, migrate to head | `AppDatabase`, `FlowStore` |
-| `Migrations/` | Append-only schema steps `V0NN...` and the registry | `SchemaMigrator`, `V011CustomCapabilityAliases` (latest: the `capability_aliases` table, ADR 0037 §5), `V010FlowRunsViews` (the run views `builtin_flow_runs` / `builtin_flows`, ADR 0031 §3 note 2026-11-15), `V009CapabilityAliases` (data only: rewrites moved `custom(<UUID>)` references, ADR 0034 §7; v008 added an index on the device event log for "Changed … ago", v006 `dashboards`, v007 `capability_names`) |
+| `Migrations/` | Append-only schema steps `V0NN...` and the registry | `SchemaMigrator`, `V012Approvals` (latest: `approval_channels` with the seeded `mac` row, `pending_approvals`, ADR 0040 §3, §4), `V011CustomCapabilityAliases` (the `capability_aliases` table, ADR 0037 §5), `V010FlowRunsViews` (the run views `builtin_flow_runs` / `builtin_flows`, ADR 0031 §3 note 2026-11-15), `V009CapabilityAliases` (data only: rewrites moved `custom(<UUID>)` references, ADR 0034 §7; v008 added an index on the device event log for "Changed … ago", v006 `dashboards`, v007 `capability_names`) |
 | `Records/` | GRDB records for the fixed engine tables | `FlowRecord`, `RunRecord`, `CredentialRecord`, `DeviceLogEntry` |
 | `DeviceLogRepository*.swift` | Device event log, `devices_cache`, its retention (ADR 0030); `+LastChange` is the newest `state` row per capability for one or several devices in one read; `lastKnownName(of:)` is the name `devices_cache` last saw | `DeviceLogRepository`, `DeviceLogQuery` |
-| `FlowRepository.swift` | Save, load, version Flows (50 versions kept) | `FlowRepository` |
-| `RunRepository*.swift` | Run history, paging cursor, retention | `RunRepository`, `RunCursor`, `PruneResult` |
+| `FlowRepository.swift` | Save, load, version Flows (50 versions kept, plus any version a `waiting` run references, ADR 0040 §3); `flow(id:version:)` is what a resumed run loads | `FlowRepository` |
+| `RunRepository*.swift` | Run history, paging cursor, retention; `waiting` runs (ADR 0040 §3): `recordRunWaiting` / `recordRunResumed`, `loadRunTree` (one read), `waitingRuns` / `waitingRunCount` | `RunRepository`, `RunCursor`, `PruneResult` |
+| `ApprovalRepository.swift`, `Records/ApprovalRecords.swift` | `pending_approvals` (ADR 0040 §3): insert with the per-Flow / per-Mac bounds checked in the same transaction (`tooManyPending`); lookup by token hash (32-byte SHA-256, never the token; constant-time compare is FlowServices'); every resolution is one `UPDATE … WHERE state = 'pending'` (`answer` also requires `expires_at > at`), returning `ApprovalResolution` (`resolved` / `alreadyResolved` / `expired` / `unknown`); `expire` / `expireDue` stamp `decided_at = expires_at`; cancel by id, run, Flow; `refused_responders` counter; `counts(since:)` numbers only. Runtime state: never in an export, backup, diagnostics or query | `ApprovalRepository`, `PendingApproval`, `ApprovalResolution`, `ApprovalCounts` |
+| `ApprovalChannelRepository.swift` | `approval_channels` (ADR 0040 §4): CRUD by id, slugs `^[a-z0-9][a-z0-9_-]*$` unique, `config` a JSON object of ids and credential **names**; the built-in `mac` row (fixed id `ApprovalChannelRecord.macChannelID`) cannot be deleted, re-slugged or re-kinded, and there is no second `mac`; `replaceAll` is the backup restore path (keeps the `mac` row, never touches `pending_approvals`) | `ApprovalChannelRepository`, `ApprovalChannelRecord` |
 | `CredentialRepository.swift` | Credential names and metadata only | `CredentialRepository` |
 | `SettingsKeys.swift` | Settings keys, defaults, typed accessors | `SettingsKey`, `SettingsDefault` |
 | `CapabilityAliasRepository.swift` | Custom capability aliases, one row per characteristic UUID (upper-cased), plain-string `kind` / `treat_as` because FlowStore cannot import DeviceKit; `list_values` is JSON text kept in display order; Writable defaults to 0; names unique ignoring case (`nameTaken`); `replaceAll` is the restore path and stores `writable` as given, so the caller turns it off (ADR 0037 §3, §6) | `CapabilityAliasRepository`, `CapabilityAliasRecord` |
@@ -42,7 +44,7 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   only in the Keychain, handled in FlowServices (`KeychainSecretStore`). `StoreExecutor` refuses any row that
   contains a `$credential:` placeholder (`credential_in_row`).
 - Migrations are append-only and frozen once shipped; `eraseDatabaseOnSchemaChange` stays `false`. Identifiers look
-  like `v004_user_table_metadata`. The latest is `v011_custom_capability_aliases`; the setting
+  like `v004_user_table_metadata`. The latest is `v012_approvals`; the setting
   `device_log.excluded_capabilities` is one list for every device (`setCapabilityExcluded` in FlowServices writes it).
 - `v009_capability_aliases` changes no schema (`schema-v9.sql` equals `schema-v8.sql`); it runs
   `LegacyCapabilityRewrite.apply(db:)` in the migration's transaction. It rewrites `custom(<UUID>)` capabilities of
@@ -86,7 +88,9 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   preview and again in `importRows`.
 - Size caps: event payloads over 256 KB (`PayloadTruncation.limitBytes`) become a `{ "$truncated": true, "bytes": n }`
   marker. Retention defaults are 30 days and 500 MB (`SettingsDefault`); `RunRepository.prune(olderThan:maxBytes:)`
-  never deletes `running` runs.
+  never deletes `running` or `waiting` runs. `markInterruptedRuns` aborts `running` runs only; a `waiting` run and
+  its tree survive a relaunch (ADR 0040 §3). Settings `approvals.public_url` (stored normalised to
+  `https://host[:port]`) and `approvals.port` (8645) are this Mac's and never exported.
 - Header-menu filters (D-106). `RowFilter.Operator` has `isAnyOf` / `isNoneOf` (`RowFilter.values: [String?]`, `nil` =
   an empty cell, NULL or ''), `today`, `last30Days` and `onDays` (whole days, both ends included, either end open).
   "is none of" keeps empty rows unless `nil` is in `values`; a list over `RowListSQL.maxValues` is

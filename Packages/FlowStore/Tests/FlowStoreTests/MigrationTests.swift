@@ -3,7 +3,7 @@ import FlowEngine
 import GRDB
 import Testing
 
-@Suite("Migrations v001 through v011")
+@Suite("Migrations v001 through v012")
 struct MigrationTests {
     /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them and v003 to
     /// `credentials`; v005 to `devices_cache` and `device_state_log`. v006 adds `dashboards` (ADR 0031 §1);
@@ -38,9 +38,15 @@ struct MigrationTests {
             "characteristic", "name", "unit", "kind", "number_min", "number_max", "number_step", "list_values",
             "treat_as", "writable", "hidden", "created_at", "updated_at",
         ]),
+        ("approval_channels", ["id", "slug", "kind", "name", "enabled", "config", "created_at", "updated_at"]),
+        ("pending_approvals", [
+            "id", "run_id", "execution_id", "flow_id", "flow_version", "channel_id", "token_hash", "requested_at",
+            "expires_at", "on_timeout", "responders", "rendered_title", "rendered_body", "labels", "message_ref",
+            "state", "decision", "decided_by", "decided_at", "comment", "refused_responders",
+        ]),
     ]
 
-    @Test("creates all twelve engine tables with the PRD §9.1 columns in order", arguments: expectedTables)
+    @Test("creates all fourteen engine tables with the PRD §9.1 columns in order", arguments: expectedTables)
     func tableColumns(table: (name: String, columns: [String])) async throws {
         let database = try AppDatabase.inMemory()
         let columns = try await database.read { db -> [String] in
@@ -63,14 +69,14 @@ struct MigrationTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 11)
+        #expect(try await database.schemaVersion() == 12)
         #expect(try await CapabilityAliasRepository(database: database).list().isEmpty)
         #expect(try await DashboardRepository(database: database).list().map(\.slug) == ["home"])
         let flows = try await database.read { db in try String.fetchAll(db, sql: "SELECT slug FROM flows") }
         #expect(flows == ["morning"])
     }
 
-    @Test("creates exactly the twelve engine tables and the two user-table metadata tables, no more")
+    @Test("creates exactly the fourteen engine tables and the two user-table metadata tables, no more")
     func tableSet() async throws {
         let database = try AppDatabase.inMemory()
         let names = try await database.read { db in
@@ -108,6 +114,10 @@ struct MigrationTests {
             "idx_edges_flow_id",
             "idx_edges_from_action_id",
             "idx_edges_to_action_id",
+            "idx_pending_approvals_flow_id_state",
+            "idx_pending_approvals_requested_at",
+            "idx_pending_approvals_run_id",
+            "idx_pending_approvals_state_expires_at",
             "idx_runs_flow_id_started_at",
             "idx_runs_started_at",
             "idx_runs_status_started_at",
@@ -181,6 +191,7 @@ struct MigrationTests {
             "v009_capability_aliases",
             "v010_flow_runs_views",
             "v011_custom_capability_aliases",
+            "v012_approvals",
         ])
     }
 }
@@ -342,7 +353,7 @@ struct LegacyCapabilityMigrationTests {
     func migratesV8() throws {
         let queue = try Self.v8Database()
         try SchemaMigrator.migrator.migrate(queue)
-        #expect(try queue.read(SchemaMigrator.appliedVersion) == 11)
+        #expect(try queue.read(SchemaMigrator.appliedVersion) == 12)
         #expect(try Self.capabilities(queue) == [
             "speed_changed": "fan_speed",
             "set_speed": "fan_speed",

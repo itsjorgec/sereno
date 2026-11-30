@@ -22,13 +22,13 @@ struct SchemaFixtureTests {
         return queue
     }
 
-    @Test("a freshly migrated database matches the committed schema-v11.sql dump")
+    @Test("a freshly migrated database matches the committed schema-v12.sql dump")
     func schemaMatchesFixture() async throws {
         let database = try AppDatabase.inMemory()
         let dump = try await database.read { db in
             try SchemaMigrator.canonicalSchemaDump(db)
         }
-        #expect(try dump == (Self.fixture("schema-v11")), "Schema drifted from the fixture. If intended, update it.")
+        #expect(try dump == (Self.fixture("schema-v12")), "Schema drifted from the fixture. If intended, update it.")
     }
 
     @Test("a database migrated up to v001 still matches the frozen schema-v1.sql dump")
@@ -55,11 +55,11 @@ struct SchemaFixtureTests {
 
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 11)
+        #expect(try await database.schemaVersion() == 12)
         let dump = try await database.read { db in
             try SchemaMigrator.canonicalSchemaDump(db)
         }
-        #expect(try dump == (Self.fixture("schema-v11")))
+        #expect(try dump == (Self.fixture("schema-v12")))
 
         #expect(try await CredentialRepository(database: database).all().map(\.name) == ["legacy"])
         let execution = try await database.read { db -> [String?] in
@@ -90,8 +90,8 @@ struct SchemaFixtureTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 11)
-        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v11")))
+        #expect(try await database.schemaVersion() == 12)
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v12")))
         let record = try #require(await CredentialRepository(database: database).credential(named: "owm_key"))
         #expect(record.keychainRef == Data([1, 2]))
         #expect(record.kind == .custom)
@@ -160,7 +160,7 @@ struct SchemaFixtureTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 11)
+        #expect(try await database.schemaVersion() == 12)
         let tables = try await database.userTables.listTables()
         #expect(tables.map(\.name) == ["humidity"])
         #expect(tables.first?.rowCount == 1)
@@ -188,8 +188,8 @@ struct SchemaFixtureTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 11)
-        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v11")))
+        #expect(try await database.schemaVersion() == 12)
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v12")))
         let log = DeviceLogRepository(database: database)
         let lamp = try #require(try await log.devices(includingRemoved: true).first)
         #expect(lamp.name == "Desk lamp")
@@ -218,8 +218,8 @@ struct SchemaFixtureTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 11)
-        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v11")))
+        #expect(try await database.schemaVersion() == 12)
+        #expect(try Self.fixtureDump(of: queue) == (Self.fixture("schema-v12")))
         let log = DeviceLogRepository(database: database)
         #expect(try await log.stats().rows == 3)
         let changes = try await log.lastChanges(deviceID: "lamp")

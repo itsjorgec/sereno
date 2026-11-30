@@ -26,7 +26,8 @@ public extension RunRepository {
     /// - Size is the byte length of `input` + `output` + `error` over all executions — the payload text
     ///   that dominates the table. It is a proxy for, not a measure of, the file's size: SQLite reuses freed
     ///   pages but does not shrink the file without a `VACUUM`.
-    /// - Runs still `running` are never deleted, so a long Delay cannot lose its run row mid-flight.
+    /// - Runs still `running` are never deleted, so a long Delay cannot lose its run row mid-flight; nor are
+    ///   `waiting` runs, which a later answer resumes (ADR 0040 §3), with their pending approval rows.
     /// - Deleting a run deletes its executions by cascade; everything happens in one transaction.
     @discardableResult
     func prune(olderThan cutoff: Date, maxBytes: Int) async throws -> PruneResult {
@@ -34,8 +35,8 @@ public extension RunRepository {
         return try await database.write { db in
             let executionsBefore = try ActionExecutionRecord.fetchCount(db)
             try db.execute(
-                sql: "DELETE FROM runs WHERE started_at < ? AND status <> ?",
-                arguments: [stamp, RunStatus.running.rawValue]
+                sql: "DELETE FROM runs WHERE started_at < ? AND status NOT IN (?, ?)",
+                arguments: [stamp, RunStatus.running.rawValue, RunStatus.waiting.rawValue]
             )
             var runsDeleted = db.changesCount
             var remaining = try Self.payloadBytes(db)
@@ -85,18 +86,18 @@ extension RunRepository {
         try Int.fetchOne(db, sql: "SELECT COALESCE(SUM(\(executionBytesSQL)), 0) FROM action_executions") ?? 0
     }
 
-    /// The oldest non-running runs whose payloads add up to at least `bytesToFree`, oldest first.
+    /// The oldest runs neither running nor waiting whose payloads add up to at least `bytesToFree`, oldest first.
     static func oldestRuns(freeing bytesToFree: Int, db: Database) throws -> (ids: [String], bytes: Int) {
         let cursor = try Row.fetchCursor(
             db,
             sql: """
             SELECT runs.id AS id, COALESCE(SUM(\(executionBytesSQL)), 0) AS bytes
             FROM runs LEFT JOIN action_executions ON action_executions.run_id = runs.id
-            WHERE runs.status <> ?
+            WHERE runs.status NOT IN (?, ?)
             GROUP BY runs.id
             ORDER BY runs.started_at, runs.id
             """,
-            arguments: [RunStatus.running.rawValue]
+            arguments: [RunStatus.running.rawValue, RunStatus.waiting.rawValue]
         )
         var ids: [String] = []
         var freed = 0
