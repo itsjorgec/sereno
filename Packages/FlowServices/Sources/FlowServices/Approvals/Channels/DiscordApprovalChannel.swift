@@ -30,8 +30,8 @@ enum DiscordMessage {
     /// 2,000 characters the body (then the title) is cut with "…" so the last line always stays.
     static func content(title: String?, body: String?, footer: String) -> String {
         let last = "-# " + footer
-        var title = title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
-        var body = body.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
+        var title = title.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : unlinked($0) }
+        var body = body.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : unlinked($0) }
         func assembled() -> String {
             ([title.map { "**\($0)**" }, body, last].compactMap(\.self)).joined(separator: "\n")
         }
@@ -47,6 +47,19 @@ enum DiscordMessage {
             text = assembled()
         }
         return String(text.prefix(maxContent))
+    }
+
+    /// Rendered text with `\`, `[` and `]` escaped, so a `[text](url)` masked link shows as typed and can never hide
+    /// the address it opens (a bare URL still shows itself).
+    static func unlinked(_ text: String) -> String {
+        var result = ""
+        for character in text {
+            if character == "\\" || character == "[" || character == "]" {
+                result.append("\\")
+            }
+            result.append(character)
+        }
+        return result
     }
 
     /// No rendered text may ping anyone (`@everyone`, roles, users): the user's template output is data.

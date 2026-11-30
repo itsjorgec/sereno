@@ -13,7 +13,7 @@ import Testing
 struct TeamsFixture: Sendable {
     static let now = Date(timeIntervalSince1970: 1_795_000_000)
     static let appID = "00000000-aaaa-4bbb-8ccc-000000000001"
-    static let serviceURL = "https://smba.example.test/amer/"
+    static let serviceURL = "https://smba.trafficmanager.net/amer/"
     static let kid = "test-key-1"
     static let shared = TeamsFixture()
     static let other = TeamsFixture()
@@ -211,7 +211,8 @@ struct TeamsJWTTests {
         #expect(check(fixture.token(), serviceURL: "https://evil.example.test/") == .failure(.serviceURLMismatch))
         #expect(check(fixture.token(), serviceURL: nil) == .failure(.serviceURLMismatch))
         #expect(check(fixture.token(claims: TeamsFixture.claims(serviceURL: nil))) == .failure(.serviceURLMismatch))
-        #expect(check(fixture.token(), serviceURL: "HTTPS://SMBA.example.test/amer") == .success(TeamsFixture.appID))
+        #expect(check(fixture.token(), serviceURL: "HTTPS://SMBA.TRAFFICMANAGER.NET/amer") ==
+            .success(TeamsFixture.appID))
         let camel: JSONValue = [
             "iss": .string(TeamsJWT.issuer),
             "aud": .string(TeamsFixture.appID),
