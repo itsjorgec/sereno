@@ -1,20 +1,29 @@
 // ApprovalChannelRegistry — the channel kinds and inbound handlers this build ships (ADR 0040 §4, work items 6, 7, 10).
-// The Slack and Discord work items add one line each to `channels` and `handlers`; Teams later.
+// Each kind adds one line to `channels` and `handlers`.
 
 import FlowEngine
 import FlowStore
 import Foundation
 
-/// What a channel or handler may be built from: the runtime's HTTP transport, secret store and clock.
+/// What a channel or handler may be built from: the runtime's HTTP transport, secret store and clock, and a way to
+/// save a channel whose config a handler learned something for (Teams install capture, ADR 0040 §4(d)).
 public struct ApprovalChannelDependencies: Sendable {
     public var transport: any HTTPTransport
     public var secrets: any SecretStore
     public var clock: any SchedulerClock
+    /// Saves a changed channel through `AppRuntime.saveApprovalChannel(_:)`; `nil` where nothing may be saved.
+    public var saveChannel: (@Sendable (ApprovalChannelRecord) async -> Void)?
 
-    public init(transport: any HTTPTransport, secrets: any SecretStore, clock: any SchedulerClock) {
+    public init(
+        transport: any HTTPTransport,
+        secrets: any SecretStore,
+        clock: any SchedulerClock,
+        saveChannel: (@Sendable (ApprovalChannelRecord) async -> Void)? = nil
+    ) {
         self.transport = transport
         self.secrets = secrets
         self.clock = clock
+        self.saveChannel = saveChannel
     }
 }
 
@@ -22,19 +31,25 @@ public struct ApprovalChannelDependencies: Sendable {
 /// through `AppRuntime.init(approvalChannels:)`; tests inject `RecordingApprovalChannel`. An injected channel or
 /// handler replaces the built-in one of the same kind.
 enum ApprovalChannelRegistry {
-    /// Slack (`SlackApprovalChannel`) and Discord (`DiscordApprovalChannel`) join here when they are built.
+    /// Slack, Discord and Teams.
     static func channels(_ dependencies: ApprovalChannelDependencies) -> [any ApprovalChannel] {
         [
             SlackApprovalChannel(transport: dependencies.transport, secrets: dependencies.secrets),
             DiscordApprovalChannel(dependencies),
+            TeamsApprovalChannel(
+                transport: dependencies.transport, secrets: dependencies.secrets, clock: dependencies.clock
+            ),
         ]
     }
 
-    /// The inbound handlers for `/approvals/slack` and `/approvals/discord` join here when they are built.
-    static func handlers(_: ApprovalChannelDependencies) -> [any ApprovalInboundHandler] {
+    /// The inbound handlers for `/approvals/slack`, `/approvals/discord` and `/approvals/teams`.
+    static func handlers(_ dependencies: ApprovalChannelDependencies) -> [any ApprovalInboundHandler] {
         [
             SlackInboundHandler(),
             DiscordInboundHandler(),
+            TeamsInboundHandler(
+                transport: dependencies.transport, clock: dependencies.clock, recordInstall: dependencies.saveChannel
+            ),
         ]
     }
 

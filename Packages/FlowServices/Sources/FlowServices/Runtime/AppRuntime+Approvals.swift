@@ -274,7 +274,10 @@ extension AppRuntime {
     func makeApprovalServer(configuration server: ApprovalServerConfiguration, secrets: any SecretStore)
         -> ApprovalServer
     {
-        let dependencies = ApprovalChannelDependencies(transport: transport, secrets: secrets, clock: clock)
+        let dependencies = ApprovalChannelDependencies(
+            transport: transport, secrets: secrets, clock: clock,
+            saveChannel: { [weak self] record in _ = try? await self?.saveApprovalChannel(record) }
+        )
         let handlers = ApprovalChannelRegistry.merged(
             ApprovalChannelRegistry.handlers(dependencies), approvalHandlers, kind: { $0.kind }
         )
