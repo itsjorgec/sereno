@@ -222,6 +222,7 @@ extension MCPTools {
             }
             let flow = try FlowImporter.flow(from: document, mapping: DeviceMapping(devices: map))
             let saved = try await runtime.importFlow(flow, replacing: replacing?.id)
+            await runtime.announceFlowsChanged([saved.id])
             let warnings = check.issues.filter { $0.severity == "warning" }.map { JSONValue.string($0.message) }
             return [
                 "id": .string(saved.id.description), "slug": .string(saved.slug.rawValue),

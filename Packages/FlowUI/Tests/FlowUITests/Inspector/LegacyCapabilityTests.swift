@@ -188,4 +188,23 @@ struct LegacyCapabilityTests {
         await model.stop()
         await runtime.stop()
     }
+
+    @Test("AppModel reloadChanged adds a Flow the list does not have yet (an MCP save)")
+    func reloadChangedAddsUnknownFlow() async throws {
+        let runtime = UITest.runtime()
+        await runtime.start()
+        let model = try AppModel(
+            runtime: runtime, defaults: UITest.defaults(), clipboard: MemoryClipboard(), autosaveDelay: nil,
+            pollInterval: .milliseconds(5)
+        )
+        model.start()
+        await model.waitUntilLoaded()
+        #expect(model.flows.isEmpty)
+        let repository = try #require(await runtime.flowRepository)
+        let saved = try await repository.save(Self.flow(), at: UITest.t0)
+        await model.reloadChanged([saved.id])
+        #expect(model.flows.map(\.id) == [saved.id])
+        await model.stop()
+        await runtime.stop()
+    }
 }

@@ -249,6 +249,37 @@ struct MCPFlowToolsTests {
         #expect(await harness.runtime.status.enabledFlowCount == 0)
     }
 
+    @Test("create_or_update_flow: a save publishes flowsChangedInStore with the saved id, create and replace")
+    func saveAnnouncesChange() async throws {
+        let harness = try await started()
+        let events = harness.runtime.events()
+        let received = Task { () -> [[FlowID]] in
+            var seen: [[FlowID]] = []
+            for await event in events {
+                if case let .flowsChangedInStore(ids) = event {
+                    seen.append(ids)
+                    if seen.count == 2 {
+                        break
+                    }
+                }
+            }
+            return seen
+        }
+        let created = try await harness.call("create_or_update_flow", [
+            "document": lampDocument(), "device_map": ["lamp": .string(MCPRuntimeHarness.lampID)],
+        ])
+        #expect(!created.isError, "\(created.text)")
+        let replaced = try await harness.call("create_or_update_flow", [
+            "document": lampDocument(), "device_map": ["lamp": .string(MCPRuntimeHarness.lampID)],
+            "replace_slug": "evening_lamp",
+        ])
+        #expect(!replaced.isError, "\(replaced.text)")
+        let seen = await received.value
+        let flows = try #require(await harness.runtime.flowRepository)
+        let stored = try #require(try await flows.flow(slug: "evening_lamp"))
+        #expect(seen == [[stored.id], [stored.id]])
+    }
+
     @Test("create_or_update_flow: an unmapped ref is isError with up to five ranked candidates")
     func createUnmapped() async throws {
         let harness = try await started()

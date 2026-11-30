@@ -46,6 +46,15 @@ public extension AppRuntime {
         return saved
     }
 
+    /// Tells the UI that `ids` were written to the store from outside it (an MCP save): publishes
+    /// ``RuntimeEvent/flowsChangedInStore(_:)`` so the Flows list adds or reloads each one without a relaunch.
+    func announceFlowsChanged(_ ids: [FlowID]) {
+        guard !ids.isEmpty else { return }
+        let event = RuntimeEvent.flowsChangedInStore(ids)
+        bus.publish(event)
+        onEvent?(event)
+    }
+
     /// Restores the custom capability aliases of a backup (ADR 0037 §6): a version 3 backup replaces the whole
     /// table with its `capability_aliases`, every alias with **Writable off**, and installs it in the hub at once. A
     /// version 1 or 2 backup has no such section and leaves the table as it is; returns `nil` then, else how many
