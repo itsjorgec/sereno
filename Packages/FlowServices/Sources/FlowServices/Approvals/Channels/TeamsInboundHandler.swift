@@ -144,10 +144,14 @@ public struct TeamsInboundHandler: ApprovalInboundHandler {
 
     /// Records where the bot can post. The bot added to a team or chat (`conversationUpdate` with the bot among
     /// `membersAdded`, or `installationUpdate` `add`) connects the channel there: the channel already in this
-    /// conversation, else the one not installed yet, else the only one. Any other activity only refreshes a changed
-    /// `service_url` (or connects a channel that has no install yet).
+    /// conversation, else the one not installed yet, else the only one, and that move only when the person who added
+    /// the bot is on the channel's responder list (anyone else in the tenant could otherwise send the questions where
+    /// no responder sees them, and a timeout that approves would let them through). Any other activity only refreshes
+    /// a changed `service_url` (or connects a channel that has no install yet). An activity that names no tenant
+    /// connects nothing, so every install pins its tenant.
     private func capture(_ activity: TeamsActivity, channels: [ApprovalChannelRecord]) async {
         guard let recordInstall, let conversation = activity.baseConversationID,
+              let tenant = activity.tenantID, !tenant.allSatisfy(\.isWhitespace),
               let serviceURL = activity.serviceURL, URL(string: serviceURL)?.scheme?.lowercased() == "https"
         else { return }
         let install = TeamsInstall(
@@ -160,7 +164,7 @@ public struct TeamsInboundHandler: ApprovalInboundHandler {
             here
         } else if let notInstalled {
             notInstalled
-        } else if activity.addsBot, channels.count == 1 {
+        } else if activity.addsBot, channels.count == 1, channels[0].isTeamsResponder(activity.responder.id) {
             channels[0]
         } else {
             nil
@@ -265,6 +269,12 @@ extension ApprovalChannelRecord {
         guard kind == .teams, let id = config["app_id"]?.stringValue?.trimmingCharacters(in: .whitespaces),
               !id.isEmpty else { return nil }
         return id
+    }
+
+    /// Whether `id` is on the channel's own responder list (`config.responders`).
+    func isTeamsResponder(_ id: String?) -> Bool {
+        guard let id, !id.isEmpty else { return false }
+        return (config["responders"]?.arrayValue ?? []).contains { $0.stringValue == id }
     }
 
     /// Whether an activity from `tenant` may act on this channel: the single-tenant bot's `tenant_id` when set, else

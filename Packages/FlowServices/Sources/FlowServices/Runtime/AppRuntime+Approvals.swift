@@ -91,6 +91,21 @@ public extension AppRuntime {
         return saved
     }
 
+    /// Saves what an inbound handler learned for a channel (Teams install capture, ADR 0040 §4(d)). `record` is the
+    /// handler's copy from when the request arrived, which may be seconds old (the key fetch): only the install keys
+    /// are written, onto the channel as it is stored now, and nothing is written when the channel was deleted, turned
+    /// off or changed kind meanwhile (a whole-record save would bring it back or undo the user's edit).
+    func recordApprovalInstall(_ record: ApprovalChannelRecord) async {
+        guard let system, let install = TeamsInstall(config: record.config) else { return }
+        let repository = ApprovalChannelRepository(database: system.database)
+        guard var stored = try? await repository.channel(id: record.id), stored.enabled, stored.kind == record.kind
+        else { return }
+        let config = install.applied(to: stored.config)
+        guard config != stored.config else { return }
+        stored.config = config
+        _ = try? await saveApprovalChannel(stored)
+    }
+
     /// Deletes a channel; refused while it has open questions, and for the built-in `mac` channel.
     /// - Throws: ``AppRuntimeError/notRunning``; ``ApprovalRuntimeError/channelHasOpenQuestions(_:)``;
     ///   `ApprovalChannelRepositoryError.builtInChannel`.
@@ -276,7 +291,7 @@ extension AppRuntime {
     {
         let dependencies = ApprovalChannelDependencies(
             transport: transport, secrets: secrets, clock: clock,
-            saveChannel: { [weak self] record in _ = try? await self?.saveApprovalChannel(record) }
+            saveChannel: { [weak self] record in await self?.recordApprovalInstall(record) }
         )
         let handlers = ApprovalChannelRegistry.merged(
             ApprovalChannelRegistry.handlers(dependencies), approvalHandlers, kind: { $0.kind }
