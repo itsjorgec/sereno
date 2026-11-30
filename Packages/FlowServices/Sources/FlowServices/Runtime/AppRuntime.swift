@@ -185,6 +185,8 @@ public actor AppRuntime {
             await system.scheduler.start()
             await system.deviceSource.start()
             await startMCPIfEnabled(system)
+            // Questions whose run ended without pausing (`app_restart` before the `waiting` record) resume nothing.
+            await system.approvals.withdrawOrphans()
             // Answers clicked before the store was open, while their tokens are still the stored ones (ADR 0040 §4(a)).
             await openMacAnswers(system, generation: generation)
             // After `markInterruptedRuns` (in `build`) and the Flows: expired questions resolve, pending ones re-arm.

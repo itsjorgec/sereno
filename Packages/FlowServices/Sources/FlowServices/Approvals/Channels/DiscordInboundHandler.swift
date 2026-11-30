@@ -53,24 +53,31 @@ public struct DiscordInboundHandler: ApprovalInboundHandler {
               let userID = user["id"]?.stringValue, !userID.isEmpty
         else { return .badRequest }
         // Several channels may share one Discord application (one public key): the one whose channel the click came
-        // from answers; otherwise the first that verified (the coordinator refuses a token of another channel).
+        // from is asked first, then the others; a channel that does not own the token answers `.closed(nil)` and
+        // changes nothing, so the next is tried (as Slack and Teams do).
         let interactionChannel = payload["channel_id"]?.stringValue ?? payload["channel"]?["id"]?.stringValue
-        let channel = verified.first { $0.config["channel_id"]?.stringValue == interactionChannel } ?? verified[0]
+        let ordered = verified.filter { Self.channelID($0) == interactionChannel } +
+            verified.filter { Self.channelID($0) != interactionChannel }
         let name = [user["global_name"]?.stringValue, user["username"]?.stringValue]
             .compactMap(\.self).first { !$0.isEmpty }
-        let answer = ApprovalAnswer(
-            token: token,
-            decision: decision,
-            responder: ApprovalDecision.Responder(channel: kind.rawValue, id: userID, name: name),
-            channelID: channel.id,
-            updatesMessageInResponse: true
-        )
-        switch await context.answer(answer) {
+        let responder = ApprovalDecision.Responder(channel: kind.rawValue, id: userID, name: name)
+        var result = ApprovalAnswerResult.closed(nil)
+        for channel in ordered {
+            result = await context.answer(ApprovalAnswer(
+                token: token, decision: decision, responder: responder, channelID: channel.id,
+                updatesMessageInResponse: true
+            ))
+            if case .closed(nil) = result {
+                continue
+            }
+            break
+        }
+        switch result {
         case let .accepted(row):
             let at = row.decidedAt ?? context.now
-            let responder = row.decidedBy ?? answer.responder
+            let decider = row.decidedBy ?? responder
             let outcome: ApprovalMessageOutcome = (row.decision ?? decision) == .approved
-                ? .approved(by: responder, at: at) : .denied(by: responder, at: at)
+                ? .approved(by: decider, at: at) : .denied(by: decider, at: at)
             let data = DiscordMessage.closed(
                 title: row.renderedTitle, body: row.renderedBody, outcome: outcome,
                 timeout: row.expiresAt.timeIntervalSince(row.requestedAt), wording: context.wording
@@ -81,6 +88,11 @@ public struct DiscordInboundHandler: ApprovalInboundHandler {
         case let .refused(allowed):
             return Self.ephemeral(ApprovalWording.notAResponder(allowed: allowed))
         }
+    }
+
+    /// The channel's `channel_id`, trimmed.
+    static func channelID(_ channel: ApprovalChannelRecord) -> String? {
+        channel.config["channel_id"]?.stringValue?.trimmingCharacters(in: .whitespaces)
     }
 
     /// `approve:<token>` → (`approved`, token); `deny:<token>` → (`denied`, token); anything else `nil`.

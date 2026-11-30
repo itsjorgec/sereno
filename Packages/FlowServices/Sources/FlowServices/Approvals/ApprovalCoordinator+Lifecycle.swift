@@ -52,6 +52,35 @@ extension ApprovalCoordinator {
         }
     }
 
+    /// Launch only, after `markInterruptedRuns` and before queued Mac answers and ``reconcile(repost:)``: a pending row
+    /// whose run is not `waiting` (the app ended between the post and the `waiting` record, so the run ended
+    /// `app_restart`; or the run is gone) can resume nothing. It is cancelled and its message withdrawn ("Cancelled
+    /// in Sereno"), so it is never re-posted, never "answered" for nothing and not counted against the bounds. Not for
+    /// wake: then a run still posting its question is legitimately `running`.
+    func withdrawOrphans() async {
+        let now = await clock.now
+        let pending = await (try? approvals.pending()) ?? []
+        var withdrawn = 0
+        for row in pending {
+            // A store that cannot be read decides nothing: the row stays and the next launch looks again.
+            let run: Run?
+            do {
+                run = try await runRepository.run(id: row.runID)
+            } catch {
+                continue
+            }
+            guard run?.status != .waiting else { continue }
+            if case let .resolved(cancelled)? = try? await approvals.cancel(id: row.id, at: now) {
+                withdrawn += 1
+                await withdraw([cancelled], reason: .cancelled)
+            }
+        }
+        if withdrawn > 0 {
+            log("approvals: withdrew orphaned count=\(withdrawn)")
+            onChange()
+        }
+    }
+
     /// Cancels every timer (the runtime is stopping). Pending rows stay pending: waiting is what survives a stop.
     func stop() {
         for timer in timers.values {
