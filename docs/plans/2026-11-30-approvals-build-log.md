@@ -85,6 +85,25 @@ Proposed). Where a decision and ADR 0040 disagree, the ADR wins until the owner 
   first use). Markdown links in text rendered to Discord and Teams are escaped. Teams `service_url` must be on an
   allowlist (`*.botframework.com`, `*.trafficmanager.net`, `*.teams.microsoft.com`), checked on use and on restore.
   Key-set fetch failures back off.
+- D33. (Flow UI) Channel, credential and responder checks live in the inspector (the engine has none at edit time).
+  An unknown slug shows as "<slug> not on this Mac" in the popup. This Mac with notifications off reads "This Mac
+  can't ask: notifications are off for Sereno."
+- D34. (QA, wave 4b) Teams is single-tenant only (`tenant_id` required, token from that tenant); government-cloud
+  service hosts are refused. ADR 0040 §4(d) and D-146 carry dated notes (final QA).
+- D35. Mac: answers clicked while Sereno is closed are queued and applied before the launch re-post; a question
+  still on screen keeps its token (re-posted only when dismissed). A plain click opens the Flow with the waiting
+  run selected. Cold-launch delivery is unverified (hands-on).
+- D36. (final QA) At launch, before queued Mac answers and the re-post, a pending question whose run is not
+  `waiting` (the app ended between the post and the `waiting` record, so the run ended `app_restart`, or the run is
+  gone) is cancelled and its message withdrawn ("Cancelled in Sereno"): it is not re-posted, cannot be "answered"
+  for nothing and does not count against the 32 / 256 bounds. Launch only: at wake a run still posting is
+  legitimately `running`. A store read that fails leaves the row for the next launch. The run keeps its
+  `app_restart` record.
+- D37. (final QA) Discord: a click is tried on every channel whose public key verified it, the one whose
+  `channel_id` (trimmed) matches the click's first, until one owns the token, as Slack and Teams do. Also from the
+  final QA: turning off or deleting a Flow while its question is still being posted ends that run
+  (`flow_disabled` / `flow_deleted`) and withdraws the message that appears afterwards; a Mac question whose
+  custom-label category was dropped at launch is re-posted so its buttons return.
 
 ## Owner to review
 
