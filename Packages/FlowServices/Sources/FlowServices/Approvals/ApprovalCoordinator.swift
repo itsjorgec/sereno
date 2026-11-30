@@ -210,11 +210,13 @@ actor ApprovalCoordinator {
               row.channelID == answer.channelID
         else { return .closed(nil) }
         guard row.state == .pending else { return .closed(row) }
-        let channel = try? await channelRepository.channel(id: row.channelID)
-        let kind = channel?.kind ?? .mac
-        if kind != .mac, !row.responders.contains(answer.responder.id ?? "") {
+        // Only the built-in `mac` channel (its fixed id; there is no second one) skips the responder list. Deciding by
+        // the channel row would fail open when the row cannot be read or is gone (a restore removed it).
+        let isMac = row.channelID == ApprovalChannelRecord.macChannelID
+        let kind = isMac ? "mac" : await (try? channelRepository.channel(id: row.channelID))?.kind.rawValue ?? "unknown"
+        if !isMac, !row.responders.contains(answer.responder.id ?? "") {
             _ = try? await approvals.recordRefusedResponder(tokenHash: hash)
-            log("approvals: refused responder kind=\(kind.rawValue)")
+            log("approvals: refused responder kind=\(kind)")
             onChange()
             return .refused(allowed: row.responders)
         }
@@ -230,7 +232,7 @@ actor ApprovalCoordinator {
         }
         switch resolution {
         case let .resolved(resolved):
-            log("approvals: answered kind=\(kind.rawValue) decision=\(answer.decision.rawValue)")
+            log("approvals: answered kind=\(kind) decision=\(answer.decision.rawValue)")
             await finish(resolved, updateMessage: !answer.updatesMessageInResponse)
             return .accepted(resolved)
         case let .alreadyResolved(resolved):

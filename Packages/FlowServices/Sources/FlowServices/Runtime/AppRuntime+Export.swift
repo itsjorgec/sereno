@@ -38,10 +38,12 @@ public extension AppRuntime {
             tables: Self.tableEntries(UserTables(database: system.database))
         )
         // A channel's `bot_token` / `signing_secret` / `app_secret` hold credential names (ADR 0019), kept like the
-        // credential entries' names even when that credential is not on this Mac yet.
+        // credential entries' names even when that credential is not on this Mac yet. A value that is itself
+        // secret-shaped (a token pasted where the name belongs) is not a name: it stays masked, here and everywhere
+        // else in the document.
         let channelCredentialNames = approvalChannels.flatMap { entry in
             Self.approvalCredentialKeys.compactMap { entry.config[$0]?.stringValue }
-        }
+        }.filter { SecretRedactor.redact($0) == $0 }
         return SecretRedactor(referenceNames: Set(credentials.map(\.name) + channelCredentialNames)).redact(document)
     }
 
