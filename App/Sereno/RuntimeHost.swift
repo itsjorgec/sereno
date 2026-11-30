@@ -69,14 +69,33 @@ enum RuntimeConsole {
     }
 }
 
-/// Presents Flow notifications while Sereno is frontmost (PRD §7.2 A7); without a delegate macOS drops them.
+/// Presents Flow notifications while Sereno is frontmost (PRD §7.2 A7); without a delegate macOS drops them. Also
+/// routes Approve / Deny on an approval notification to the runtime (ADR 0040 §4(a), D-148); a plain click on any
+/// banner answers nothing and only brings Sereno forward, as before.
 @MainActor
 final class ForegroundNotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    /// Set once the runtime exists; answers arriving before that are dropped (the question is re-posted at launch).
+    weak var host: RuntimeHost?
+
     nonisolated func userNotificationCenter(
         _: UNUserNotificationCenter,
         willPresent _: UNNotification
     ) async -> UNNotificationPresentationOptions {
         [.banner, .sound]
+    }
+
+    nonisolated func userNotificationCenter(
+        _: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let content = response.notification.request.content
+        guard let answer = MacApprovalNotification.answer(
+            categoryIdentifier: content.categoryIdentifier,
+            actionIdentifier: response.actionIdentifier,
+            userInfo: content.userInfo
+        ) else { return }
+        guard let runtime = await MainActor.run(body: { self.host?.runtime }) else { return }
+        await runtime.answerApproval(fromNotification: answer)
     }
 }
 
@@ -126,6 +145,7 @@ final class RuntimeHost {
             backends: backends,
             notificationChannels: channels,
             secrets: makeSecrets,
+            approvalChannels: [MacApprovalChannel()],
             onEvent: onEvent
         )
         observer = RuntimeObserver(runtime: runtime)
@@ -143,7 +163,11 @@ final class RuntimeHost {
     }
 
     private func start() {
-        UNUserNotificationCenter.current().delegate = notificationPresenter
+        notificationPresenter.host = self
+        let center = UNUserNotificationCenter.current()
+        center.delegate = notificationPresenter
+        // Notify's `sereno.flow` and the default `sereno.approval` (Approve / Deny); the set replaces any earlier one.
+        center.setNotificationCategories(MacApprovalChannel.categories())
         observeWakeAndClock()
         observer.start()
         feedStatusItem()
@@ -299,6 +323,10 @@ struct StatusItemSummary: Equatable {
             let count = status.enabledFlowCount
             parts.append("\(count) \(count == 1 ? "Flow" : "Flows") enabled")
             parts.append(status.lastRun.map { "last run \(Self.ago($0.at, now: now))" } ?? "no runs yet")
+        }
+        if status.waitingRuns > 0 {
+            // D-145: "· 2 waiting" while any run waits at an Approval.
+            parts.append("\(status.waitingRuns) waiting")
         }
         text = parts.joined(separator: " · ")
         state = Self.state(of: status)
