@@ -78,7 +78,10 @@ public extension AppRuntime {
     func saveApprovalChannel(_ record: ApprovalChannelRecord) async throws -> ApprovalChannelRecord {
         guard let system else { throw AppRuntimeError.notRunning }
         let repository = ApprovalChannelRepository(database: system.database)
-        if !record.enabled, try await repository.channel(id: record.id)?.enabled == true {
+        if let stored = try await repository.channel(id: record.id),
+           stored.enabled && !record.enabled || stored.kind != record.kind
+        {
+            // Turning it off or changing its kind would strand its open questions (no handler could answer them).
             let open = try await system.approvals.openQuestionCount(channelID: record.id)
             guard open == 0 else { throw ApprovalRuntimeError.channelHasOpenQuestions(open) }
         }
@@ -323,7 +326,12 @@ extension AppRuntime {
             channels: enabled,
             now: clock.now,
             secrets: system.secrets,
-            answer: { answer in await coordinator.answer(answer) },
+            // A handler may answer only for a channel it was handed: the enabled channels of its own kind. A token
+            // carried under any other channel id (a Mac question, another kind's) is a closed question.
+            answer: { answer in
+                guard enabled.contains(where: { $0.id == answer.channelID }) else { return .closed(nil) }
+                return await coordinator.answer(answer)
+            },
             reply: { reply, replyRef in await coordinator.replyEphemerally(reply, replyRef: replyRef, kind: kind) }
         )
     }
