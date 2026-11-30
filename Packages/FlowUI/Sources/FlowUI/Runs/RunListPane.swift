@@ -198,7 +198,7 @@ struct RunStatusGlyph: View {
 
 extension RunStatus {
     /// The chips' order (mockup 03).
-    static let chipOrder: [RunStatus] = [.succeeded, .failed, .running, .aborted]
+    static let chipOrder: [RunStatus] = [.succeeded, .failed, .running, .waiting, .aborted]
 
     var chipTitle: String {
         switch self {

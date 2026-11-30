@@ -27,7 +27,7 @@ capability controls the form uses live in `Controls/Fields/` (`Controls/CLAUDE.m
 | `KeyValueEditor`, `KeyValueRows` | A JSON object field as rows: `.compact` section (D-137) or `.grid` with tick boxes (D-138); nested values keep `JSONEditor` |
 | `HTTPRequestBody`, `HTTPRequestLayout`, `HTTPAuth` | HTTP Request: request bar, tab strip and tabs from `FieldSchema.httpPlacement`; the Auth helper over Headers / Params |
 | `InspectorViewState` | Per open Flow, never saved: the HTTP tab per node, key/value rows (unticked ones) and Raw mode |
-| `ActionSchemas`, `FieldSchema` | The form of each of the 11 types, mirroring FlowEngine `Config/` (`ActionSchemas.table`) |
+| `ActionSchemas`, `FieldSchema` | The form of each of the 12 types, mirroring FlowEngine `Config/` (`ActionSchemas.table`) |
 | `InspectorFieldRow`, `InspectorFieldCoding` | A schema row to its control; raw config read / write |
 | `InspectorData` | The Home as the form sees it: devices, live `feed` while a picker is open, `knownNames`, `isHomeLoaded`, last-run samples, credential names |
 | `InspectorFooter`, `TestActionSheet`, `TestResultFormatting` | Test this action and its result; footer fields |
