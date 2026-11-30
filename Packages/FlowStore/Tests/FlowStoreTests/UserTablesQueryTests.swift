@@ -378,6 +378,9 @@ struct UserTablesQueryTests {
             ("SELECT * FROM pragma_data_version", "pragma_data_version"),
             ("SELECT r.id FROM user_readings r JOIN settings s ON 1", "settings"),
             ("WITH x AS (SELECT * FROM credentials) SELECT * FROM x", "credentials"),
+            // ADR 0040 §8: approval state never reaches a query, a panel or an MCP client.
+            ("SELECT token_hash FROM pending_approvals", "pending_approvals"),
+            ("SELECT config FROM approval_channels", "approval_channels"),
         ]
         for (sql, table) in refused {
             do {

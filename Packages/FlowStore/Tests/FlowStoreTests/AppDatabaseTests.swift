@@ -9,7 +9,7 @@ struct AppDatabaseTests {
     func inMemoryIsMigrated() async throws {
         let database = try AppDatabase.inMemory()
         #expect(try await database.schemaVersion() == FlowStore.schemaVersion)
-        #expect(FlowStore.schemaVersion == 11)
+        #expect(FlowStore.schemaVersion == 12)
     }
 
     @Test("a file database reports journal_mode = wal (PRD §9.4)")

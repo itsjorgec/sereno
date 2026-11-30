@@ -98,6 +98,13 @@ public extension FlowRepository {
         }
         return try record?.toFlow()
     }
+
+    /// ``FlowEngine/FlowProvider/flow(id:version:)``: the Flow as saved at `version`, what a resumed run continues
+    /// with (ADR 0040 §3); `nil` when that snapshot is gone. Snapshots a `waiting` run references are never pruned
+    /// (``snapshot(_:savedAt:db:)``).
+    func flow(id: FlowID, version: Int) async throws -> Flow? {
+        try await flow(id: id, atVersion: version)
+    }
 }
 
 // MARK: - Transaction-scoped primitives
@@ -135,7 +142,9 @@ extension FlowRepository {
         }
     }
 
-    /// Inserts the snapshot of `flow` and prunes this Flow's history to the newest ``keptVersions``.
+    /// Inserts the snapshot of `flow` and prunes this Flow's history to the newest ``keptVersions``, keeping
+    /// every older version a `waiting` run of this Flow references (ADR 0040 §3), so it resumes against the
+    /// Flow it started with.
     static func snapshot(_ flow: Flow, savedAt: Date, db: Database) throws {
         try FlowVersionRecord(
             flowID: flow.id.description,
@@ -147,9 +156,14 @@ extension FlowRepository {
             sql: """
             DELETE FROM flow_versions WHERE flow_id = ? AND id NOT IN (
                 SELECT id FROM flow_versions WHERE flow_id = ? ORDER BY version DESC LIMIT ?
+            ) AND version NOT IN (
+                SELECT flow_version FROM runs WHERE flow_id = ? AND status = ?
             )
             """,
-            arguments: [flow.id.description, flow.id.description, keptVersions]
+            arguments: [
+                flow.id.description, flow.id.description, keptVersions, flow.id.description,
+                RunStatus.waiting.rawValue,
+            ]
         )
     }
 
