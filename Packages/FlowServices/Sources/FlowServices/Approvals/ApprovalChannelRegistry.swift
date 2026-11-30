@@ -25,6 +25,7 @@ enum ApprovalChannelRegistry {
     /// Slack (`SlackApprovalChannel`) and Discord (`DiscordApprovalChannel`) join here when they are built.
     static func channels(_ dependencies: ApprovalChannelDependencies) -> [any ApprovalChannel] {
         [
+            SlackApprovalChannel(transport: dependencies.transport, secrets: dependencies.secrets),
             DiscordApprovalChannel(dependencies),
         ]
     }
@@ -32,6 +33,7 @@ enum ApprovalChannelRegistry {
     /// The inbound handlers for `/approvals/slack` and `/approvals/discord` join here when they are built.
     static func handlers(_: ApprovalChannelDependencies) -> [any ApprovalInboundHandler] {
         [
+            SlackInboundHandler(),
             DiscordInboundHandler(),
         ]
     }
