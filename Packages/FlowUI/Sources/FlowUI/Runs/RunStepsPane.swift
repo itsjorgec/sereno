@@ -144,7 +144,7 @@ struct RunStepDot: View {
         switch status {
         case .succeeded: StatusDot(.ok)
         case .failed: StatusDot(.error)
-        case .running: StatusDot(.running)
+        case .running, .waiting: StatusDot(.running)
         case .cancelled:
             Circle()
                 .fill(DesignTokens.Colors.warning)

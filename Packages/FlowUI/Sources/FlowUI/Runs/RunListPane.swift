@@ -185,6 +185,9 @@ struct RunStatusGlyph: View {
                 ProgressView()
                     .controlSize(.mini)
                     .tint(DesignTokens.Colors.accent)
+            case .waiting:
+                // Provisional until the approvals UI D-row (ADR 0040 work item 8).
+                Image(systemName: "hourglass").foregroundStyle(DesignTokens.Colors.accent)
             }
         }
         .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsSM, weight: DesignTokens.Typography.weightBold))
@@ -203,6 +206,7 @@ extension RunStatus {
         case .failed: "Error"
         case .running: "Running"
         case .aborted: "Aborted"
+        case .waiting: "Waiting"
         }
     }
 }

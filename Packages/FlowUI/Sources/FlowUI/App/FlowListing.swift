@@ -43,7 +43,7 @@ public struct FlowRunSummary: Sendable, Hashable {
     /// The summary of `run` (`finishedAt` once it ended, else `startedAt`).
     public init(run: Run) {
         switch run.status {
-        case .running: dot = .running
+        case .running, .waiting: dot = .running
         case .succeeded: dot = .succeeded
         case .failed: dot = .failed
         case .aborted: dot = .aborted

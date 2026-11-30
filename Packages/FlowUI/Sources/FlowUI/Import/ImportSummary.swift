@@ -75,7 +75,7 @@ public struct ImportSummary: Sendable, Hashable {
                     text: secret.isEmpty ? "/hooks/\(path) (no secret: Sereno generates one)" : "/hooks/\(path)",
                     warning: false
                 ))
-            case .schedule, .condition, .transform, .delay, .store, .notify, .sendToFlow:
+            case .schedule, .condition, .transform, .delay, .store, .notify, .sendToFlow, .approval:
                 break
             }
         }

@@ -59,6 +59,7 @@ public enum CanvasSubtitles {
         case .store: store(config)
         case .notify: notify(config)
         case .sendToFlow: sendToFlow(config)
+        case .approval: "" // Provisional until the approvals UI (ADR 0040 work item 8).
         }
         return trimmed(text, label: action.type.label)
     }
