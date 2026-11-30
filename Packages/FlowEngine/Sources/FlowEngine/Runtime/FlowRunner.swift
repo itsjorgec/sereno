@@ -12,7 +12,7 @@ struct RunServices: Sendable {
 
 /// One queued run: what ``RunCoordinator`` hands a ``FlowRunner`` (ADR 0023 §4).
 struct RunJob: Sendable {
-    let runID = RunID()
+    var runID = RunID()
     let flow: Flow
     /// The trigger actions that each get a synthetic, already-succeeded execution whose output is `event`:
     /// the firing trigger, or every enabled trigger of a Send to Flow target (ADR 0023 §4).
@@ -25,6 +25,9 @@ struct RunJob: Sendable {
     var awaitedByParent = false
     /// The coordinator's executors plus its built-in Send to Flow executor; set when enqueued.
     var executors = ActionExecutors()
+    /// Set when the job resumes a `waiting` run instead of starting one (ADR 0040 §3); `triggers` then holds
+    /// only the triggers that had not run yet.
+    var resume: ResumePoint?
 }
 
 /// Runs one Flow's jobs one at a time, in arrival order (PRD §5.2, ADR 0023 §4).

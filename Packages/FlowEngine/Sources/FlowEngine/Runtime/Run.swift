@@ -42,6 +42,9 @@ public enum RunStatus: String, Sendable, Hashable, Codable, CaseIterable {
     case failed
     /// Ended by the app: cancelled by the user, or found `running` at launch (`app_restart`, PRD §7.2 A5).
     case aborted
+    /// Paused at an Approval: holds no runner slot, survives a relaunch and resumes by completing its stored
+    /// tree (ADR 0040 §3). Not final; a relaunch leaves it alone.
+    case waiting
 }
 
 /// The error event body PRD §7 defines: `{ "error": { "code", "message", "action" } }`.

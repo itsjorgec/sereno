@@ -7,7 +7,10 @@
 /// (D-32); a timeout or a cancelled caller cancels the child.
 ///
 /// ``RunCoordinator`` attaches one of these to every run when its caller registers no `send_to_flow` executor.
-public struct SendToFlowExecutor: ActionExecutor {
+///
+/// A `wait`ed child that pauses at an Approval keeps the caller waiting until `timeout_seconds`, which then
+/// fails with `flow_failed` instead of `timeout`; the child stays `waiting` (ADR 0040 §3).
+public struct SendToFlowExecutor: ActionExecutor, TimeoutExplaining {
     private let coordinator: RunCoordinator
 
     public init(coordinator: RunCoordinator) {
@@ -36,5 +39,14 @@ public struct SendToFlowExecutor: ActionExecutor {
             )
         }
         return ExecutionResult(output: outcome.returnValue ?? .null)
+    }
+
+    func timeoutError(for input: ExecutionInput) async -> ActionError? {
+        guard await coordinator.pausedChild(of: input.run.id) != nil else { return nil }
+        let target = input.action.config["target_flow"]?.stringValue ?? "?"
+        return ActionError(
+            code: ActionError.RunnerCode.flowFailed,
+            message: "The Flow \(target) is waiting for an approval and did not return in time."
+        )
     }
 }

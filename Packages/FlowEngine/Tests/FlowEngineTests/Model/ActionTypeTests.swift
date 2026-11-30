@@ -3,12 +3,13 @@ import Testing
 
 @Suite("ActionType")
 struct ActionTypeTests {
-    @Test("Exactly the eleven types of PRD §7.3, in order")
-    func theEleven() {
-        #expect(ActionType.allCases.count == 11)
+    @Test("Exactly the twelve types of PRD §7.3 and ADR 0040 §1, in order")
+    func theTwelve() {
+        #expect(ActionType.allCases.count == 12)
         #expect(ActionType.allCases.map(\.rawValue) == [
             "device_event", "schedule", "webhook", "http_request", "device_action",
             "condition", "transform", "delay", "store", "notify", "send_to_flow",
+            "approval",
         ])
         #expect(ActionType.allCases.filter(\.isTrigger).count == 3)
     }
@@ -18,7 +19,7 @@ struct ActionTypeTests {
         let expected: [ActionType: ActionCategory] = [
             .deviceEvent: .trigger, .schedule: .trigger, .webhook: .trigger,
             .deviceAction: .device,
-            .condition: .logic, .delay: .logic, .sendToFlow: .logic,
+            .condition: .logic, .delay: .logic, .sendToFlow: .logic, .approval: .logic,
             .transform: .data, .store: .data,
             .httpRequest: .io, .notify: .io,
         ]
@@ -29,12 +30,19 @@ struct ActionTypeTests {
         #expect(ActionCategory.allCases.map(\.rawValue) == ["trigger", "device", "logic", "data", "io"])
     }
 
-    @Test("Condition has true/false ports, everything else default")
+    @Test("Condition has true/false ports, Approval approved/denied, everything else default")
     func ports() {
-        #expect(Port.allCases.map(\.rawValue) == ["default", "true", "false", "error"])
+        #expect(Port.allCases.map(\.rawValue) == ["default", "true", "false", "error", "approved", "denied"])
         for type in ActionType.allCases {
-            #expect(type.outputPorts == (type == .condition ? [.true, .false] : [.default]))
+            let expected: [Port] = switch type {
+            case .condition: [.true, .false]
+            case .approval: [.approved, .denied]
+            default: [.default]
+            }
+            #expect(type.outputPorts == expected)
         }
+        #expect(!ActionType.approval.accepts(outputPort: .default))
+        #expect(ActionType.approval.accepts(outputPort: .error))
     }
 
     @Test("Triggers have no input and no error port (D-02)")
@@ -57,7 +65,10 @@ struct ActionTypeTests {
         #expect(ActionType.allCases.map(\.label) == [
             "Device Event", "Schedule", "Webhook", "HTTP Request", "Device Action",
             "Condition", "Transform", "Delay", "Store", "Notify", "Send to Flow",
+            "Approval",
         ])
+        #expect(ActionType.approval.summaryDescription
+            == "Pauses the Run until a person approves or denies, or the wait runs out.")
         #expect(ActionType.deviceEvent.summaryDescription
             == "Starts a Run when a device capability changes or meets a condition.")
         #expect(ActionType.sendToFlow.summaryDescription

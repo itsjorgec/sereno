@@ -11,7 +11,7 @@ public struct Action: Identifiable, Sendable, Hashable, Codable {
     public var id: ActionID
     /// The identifier used by edges and by templates; unique within the Flow (DESIGN §8).
     public var slug: Slug
-    /// One of the eleven types (PRD §7.3).
+    /// One of the twelve types (PRD §7.3, ADR 0040 §1).
     public var type: ActionType
     /// The display name shown on the node (PRD §11.2).
     public var name: String
