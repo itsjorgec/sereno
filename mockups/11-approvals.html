@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sereno — Approvals (node, inspector, waiting run, Settings, guide)</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<link rel="stylesheet" href="shared/node.css">
+<script src="shared/theme.js"></script>
+<script>
+  (function () {
+    var t = new URLSearchParams(location.search).get('theme');
+    if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+/* Mockup 11: the approvals UI of ADR 0040, drawn from D-142 to D-148. A design board, not an app: each frame is a
+   picture of one state. Live bits: the If no answer segments, the channel rows, the copy buttons (D-129) and the
+   guide's ticks. Colours, type, radii, spacing and motion come from shared/tokens.css. Names, ids and hosts are
+   invented; devices are "Porch Light" and "Front Door". */
+
+/* PROPOSED TOKENS — mockup-only layout values, none new to DesignTokens (the app has them as Metrics already). */
+:root {
+  --insp-demo-w: 380px;    /* the inspector's default width */
+  --label-w: 96px;         /* D-60 label column */
+  --field-h: 24px;         /* Metrics.popupFieldHeight */
+  --pane-w: 640px;         /* a Settings pane's content width in the mockup */
+  --drawer-runs-w: 300px;  /* DESIGN §9 Runs pane */
+  --step-num: 24px;        /* guide step circle */
+}
+
+button { appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 0; background: transparent;
+  font: inherit; color: inherit; cursor: default; text-align: inherit; }
+[hidden] { display: none !important; }
+svg { display: block; }
+html, body { height: auto; min-height: 100%; }
+body { background: var(--surface-sunken); overflow: auto; }
+.page { padding: var(--sp-8) var(--sp-8) var(--sp-10); max-width: 1500px; }
+.page-head { display: flex; align-items: flex-start; gap: var(--sp-4); margin-bottom: var(--sp-6); flex-wrap: wrap; }
+.page-head h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.page-head p { margin: var(--sp-1) 0 0; color: var(--text-secondary); max-width: 880px; }
+.page-head .spacer { flex: 1; }
+.page-nav { display: flex; gap: var(--sp-1); align-items: center; flex-wrap: wrap; }
+.page-nav a { font-size: var(--fs-sm); color: var(--accent); text-decoration: none; padding: 4px 8px; border-radius: var(--r-control); }
+.page-nav a:hover { background: var(--surface-hover); }
+.toolbar-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-control); color: var(--text-secondary); }
+.toolbar-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.block { margin-bottom: var(--sp-10); }
+.eyebrow { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); text-transform: uppercase;
+  letter-spacing: 0.04em; display: flex; gap: var(--sp-2); align-items: center; }
+.badge { font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 1px 6px; border-radius: var(--r-pill);
+  background: var(--accent-soft); color: var(--accent); letter-spacing: 0; text-transform: none; }
+h2 { margin: 2px 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.lead { margin: 0 0 var(--sp-4); color: var(--text-secondary); max-width: 900px; }
+.stage { display: flex; flex-wrap: wrap; gap: var(--sp-6); align-items: flex-start; }
+.fig { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; max-width: 100%; }
+.fig-cap { font-size: var(--fs-sm); color: var(--text-secondary); }
+.fig-cap b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+
+/* canvas snippet */
+.canvas { position: relative; width: 760px; height: 470px; border: 1px solid var(--border); border-radius: var(--r-panel); overflow: hidden; }
+.canvas .node { position: absolute; }
+.port-ok { border-color: var(--border-strong); }
+.badge-waiting { width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--accent); background: transparent; flex: none; }
+.node-footer.is-wait { color: var(--accent); }
+
+/* controls (as mockup 09) */
+.insp { width: var(--insp-demo-w); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-node);
+  box-shadow: var(--shadow-node); overflow: hidden; display: flex; flex-direction: column; }
+.insp-body { padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.insp-foot { border-top: 1px solid var(--border); padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.hair { height: 1px; background: var(--border); margin: var(--sp-1) 0; }
+.ih { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; }
+.ih-icon { flex: none; width: 26px; height: 26px; border-radius: var(--r-control); display: grid; place-items: center;
+  color: var(--cat); background: color-mix(in srgb, var(--cat) 16%, transparent); }
+.ih-icon[data-cat="logic"] { --cat: var(--cat-logic); }
+.ih-icon[data-cat="trigger"] { --cat: var(--cat-trigger); }
+.ih-icon svg { width: 15px; height: 15px; }
+.ih-main { flex: 1; min-width: 0; }
+.ih-name { font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+.ih-type { font-size: var(--fs-sm); color: var(--text-secondary); display: flex; gap: 6px; }
+.ih-type .auto { color: var(--text-tertiary); }
+.switch { position: relative; width: 34px; height: 20px; border-radius: var(--r-full); background: var(--border-strong); flex: none; display: inline-block; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--text-on-accent); box-shadow: var(--shadow-node); transition: transform var(--t-fast) var(--ease); }
+.switch.is-on { background: var(--accent); }
+.switch.is-on::after { transform: translateX(14px); }
+.switch.is-sm { width: 26px; height: 16px; }
+.switch.is-sm::after { width: 12px; height: 12px; }
+.switch.is-sm.is-on::after { transform: translateX(10px); }
+.frow { display: grid; grid-template-columns: var(--label-w) minmax(0, 1fr); column-gap: var(--sp-3); row-gap: 3px; align-items: center; }
+.frow > .lbl { font-size: var(--fs-sm); color: var(--text-secondary); min-height: var(--field-h); display: flex; align-items: center; }
+.frow > .ctl { min-width: 0; min-height: var(--field-h); display: flex; align-items: center; gap: var(--sp-2); }
+.frow > .sub { grid-column: 2; min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 3px; }
+.stack > .lbl { font-size: var(--fs-sm); color: var(--text-secondary); }
+.fld { display: flex; align-items: center; gap: 6px; min-height: var(--field-h); padding: 0 var(--sp-2); width: 100%; min-width: 0;
+  background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-control); font-size: var(--fs-md); }
+.fld.is-area { min-height: 52px; align-items: flex-start; padding-top: 4px; }
+.fld.is-mono { font-family: var(--font-mono); font-size: 12px; }
+.fld .ph { color: var(--text-tertiary); }
+.fld .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fld.is-num { width: 72px; flex: none; }
+.fld.is-bad { border-color: var(--danger); box-shadow: 0 0 0 3px var(--danger-soft); }
+.pb { display: flex; align-items: center; gap: 6px; height: var(--field-h); padding: 0 6px 0 var(--sp-2); width: 100%;
+  background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-control); font-size: var(--fs-md); }
+.pb .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb .s { color: var(--text-secondary); font-size: var(--fs-sm); }
+.pb svg { width: 11px; height: 11px; color: var(--text-secondary); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; background: var(--surface-raised); height: var(--field-h); }
+.seg button { padding: 0 12px; display: flex; align-items: center; font-size: var(--fs-md); border-right: 1px solid var(--border); }
+.seg button:last-child { border-right: 0; }
+.seg .is-active { background: var(--accent-soft); color: var(--accent); font-weight: var(--fw-medium); }
+.pill { border-radius: var(--r-pill); padding: 1px 3px; color: var(--accent); background: var(--accent-soft); white-space: nowrap; }
+.chip { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-active); }
+.help { font-size: var(--fs-sm); color: var(--text-tertiary); line-height: 1.35; }
+.help.is-2 { color: var(--text-secondary); }
+.warnline { font-size: var(--fs-sm); color: var(--warning); display: flex; gap: 5px; line-height: 1.35; }
+.errline { font-size: var(--fs-sm); color: var(--danger); display: flex; gap: 5px; line-height: 1.35; }
+.warnline svg, .errline svg { width: 12px; height: 12px; flex: none; margin-top: 1px; }
+.topline { display: flex; gap: 6px; align-items: center; min-height: 22px; padding: 2px var(--sp-2); border-radius: var(--r-control);
+  background: var(--warning-soft); color: var(--warning); font-size: var(--fs-sm); }
+.topline .go { margin-left: auto; color: var(--text-secondary); white-space: nowrap; }
+.btn { height: 28px; padding: 0 var(--sp-3); border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface-raised);
+  font-size: var(--fs-md); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none; }
+.btn.is-sm { height: 22px; padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: var(--text-on-accent); }
+.btn-block { width: 100%; }
+.text-btn { color: var(--accent); font-size: var(--fs-sm); padding: 2px 6px; border-radius: var(--r-control); white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+.text-btn:hover { background: var(--surface-hover); }
+.copy { color: var(--accent); font-size: var(--fs-sm); padding: 2px 6px; border-radius: var(--r-control); display: inline-grid; white-space: nowrap; }
+.copy > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 4px; }
+.copy .done { visibility: hidden; color: var(--success); }
+.copy.is-done .idle { visibility: hidden; }
+.copy.is-done .done { visibility: visible; }
+.copy svg { width: 11px; height: 11px; }
+.copy:hover { background: var(--surface-hover); }
+
+/* preview (test result) */
+.preview { border: 1px solid var(--border); border-radius: var(--r-panel); padding: var(--sp-2) var(--sp-3); background: var(--surface-raised);
+  display: flex; flex-direction: column; gap: 4px; }
+.preview .q { font-weight: var(--fw-semibold); }
+.preview .row { display: flex; gap: var(--sp-2); margin-top: 2px; }
+.preview .meta { font-size: var(--fs-sm); color: var(--text-secondary); }
+.result-h { display: flex; gap: var(--sp-2); align-items: center; font-size: var(--fs-sm); color: var(--text-secondary); }
+.result-h b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+
+/* drawer */
+.drawer { display: flex; width: 960px; max-width: 100%; height: 250px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-panel); overflow: hidden; }
+.dpane { border-right: 1px solid var(--border); display: flex; flex-direction: column; min-width: 0; }
+.dpane:last-child { border-right: 0; flex: 1; }
+.dpane-h { height: 30px; display: flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3); border-bottom: 1px solid var(--border);
+  font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); }
+.dpane-h .spacer { flex: 1; }
+.chips { display: flex; gap: 4px; padding: 6px var(--sp-3); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.chips span { font-size: var(--fs-sm); padding: 1px 7px; border-radius: var(--r-full); border: 1px solid var(--border); }
+.chips .is-on { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.run { display: grid; grid-template-columns: 18px 1fr; gap: 2px var(--sp-2); padding: 6px var(--sp-3); align-items: center; }
+.run.is-sel { background: var(--accent-soft); }
+.run .g { grid-row: span 2; color: var(--accent); }
+.run .g svg { width: 13px; height: 13px; }
+.run .g.ok { color: var(--success); } .run .g.ab { color: var(--warning); }
+.run .p { font-size: var(--fs-md); }
+.run .s { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step { display: flex; align-items: center; gap: var(--sp-2); padding: 5px var(--sp-3); font-size: var(--fs-md); }
+.step .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: none; }
+.step .dot.is-wait { background: transparent; border: 2px solid var(--accent); }
+.step .d { margin-left: auto; font-size: var(--fs-sm); color: var(--text-secondary); }
+.step.is-sel { background: var(--accent-soft); }
+.evbody { padding: var(--sp-3); display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--fs-md); }
+.tabs { display: flex; gap: var(--sp-3); padding: 0 var(--sp-3); border-bottom: 1px solid var(--border); height: 28px; align-items: flex-end; }
+.tabs span { font-size: var(--fs-md); color: var(--text-secondary); padding-bottom: 5px; border-bottom: 2px solid transparent; }
+.tabs .is-on { color: var(--text-primary); border-bottom-color: var(--accent); }
+.summary { font-size: var(--fs-md); }
+.json { font-family: var(--font-mono); font-size: 12px; line-height: 17px; white-space: pre; color: var(--text-primary); }
+.json .k { color: var(--json-key); } .json .s { color: var(--json-string); } .json .n { color: var(--json-number); } .json .z { color: var(--json-null); }
+
+/* sheet */
+.sheet-wrap { position: relative; width: 520px; height: 230px; border-radius: var(--r-panel); background: var(--scrim);
+  display: grid; place-items: center; }
+.sheet { width: var(--sheet-w); max-width: 92%; background: var(--surface-raised); border-radius: var(--r-node); box-shadow: var(--shadow-popover);
+  padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.sheet h3 { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.sheet p { margin: 0; color: var(--text-secondary); }
+.sheet .btns { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-2); }
+
+/* settings */
+.settings { display: flex; width: calc(var(--settings-nav-w) + var(--pane-w)); max-width: 100%; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-panel); overflow: hidden; }
+.snav { width: var(--settings-nav-w); flex: none; background: var(--surface-sunken); padding: var(--sp-2); display: flex; flex-direction: column; gap: 1px; }
+.snav span { display: flex; align-items: center; gap: var(--sp-2); height: var(--row-h); padding: 0 var(--sp-2); border-radius: var(--r-control); font-size: var(--fs-md); }
+.snav span svg { width: 14px; height: 14px; color: var(--text-secondary); }
+.snav .is-on { background: var(--accent); color: var(--text-on-accent); }
+.snav .is-on svg { color: var(--text-on-accent); }
+.spane { flex: 1; min-width: 0; padding: var(--sp-4) var(--sp-6) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-4); }
+.spane-h { display: flex; align-items: center; gap: var(--sp-2); }
+.spane-h h3 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.spane-h .spacer { flex: 1; }
+.note { font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.4; }
+.group { display: flex; flex-direction: column; gap: var(--sp-2); }
+.group-h { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); }
+.box { border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface-raised); padding: var(--sp-2) var(--sp-3);
+  display: flex; flex-direction: column; gap: var(--sp-2); }
+.box.is-list { padding: 0; gap: 0; }
+.ch { display: flex; align-items: center; gap: var(--sp-2); height: var(--row-h); padding: 0 var(--sp-3); border-top: 1px solid var(--border); font-size: var(--fs-md); }
+.ch:first-child { border-top: 0; }
+.ch.is-sel { background: var(--accent-soft); }
+.ch .k { color: var(--text-secondary); font-size: var(--fs-sm); }
+.ch .w { color: var(--accent); font-size: var(--fs-sm); }
+.ch .st { margin-left: auto; display: flex; align-items: center; gap: 5px; font-size: var(--fs-sm); }
+.ch .st::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ch .st.ok { color: var(--success); } .ch .st.warn { color: var(--warning); } .ch .st.off { color: var(--text-tertiary); }
+.ch svg.kg { width: 14px; height: 14px; color: var(--text-secondary); }
+.srow { display: grid; grid-template-columns: 150px minmax(0, 1fr); column-gap: var(--sp-3); row-gap: 3px; align-items: center; }
+.srow > .lbl { font-size: var(--fs-md); }
+.srow > .ctl { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.srow > .sub { grid-column: 2; }
+.url { font-family: var(--font-mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ok-line { color: var(--success); font-size: var(--fs-sm); display: flex; gap: 5px; align-items: center; }
+.ok-line svg { width: 12px; height: 12px; }
+
+/* guide */
+.guide { width: var(--pane-w); max-width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel);
+  padding: var(--sp-4) var(--sp-6) var(--sp-6); display: flex; flex-direction: column; gap: var(--sp-3); }
+.gstep { display: grid; grid-template-columns: var(--step-num) minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-2) 0; border-top: 1px solid var(--border); }
+.gnum { width: var(--step-num); height: var(--step-num); border-radius: 50%; border: 1.5px solid var(--border-strong); display: grid; place-items: center;
+  font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); }
+.gnum svg, .btn svg, .text-btn svg { width: 11px; height: 11px; }
+.gstep.is-done .gnum { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.gstep.is-locked { opacity: 0.45; }
+.gtext { font-size: var(--fs-md); line-height: 1.45; }
+.gtext b { font-weight: var(--fw-semibold); }
+.gctl { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.secret { display: flex; gap: var(--sp-2); align-items: center; margin-top: 6px; }
+.code { font-family: var(--font-mono); font-size: 11px; background: var(--code-bg); border-radius: var(--r-pill); padding: 1px 4px; }
+
+/* notification */
+.notif { width: 360px; background: var(--surface-raised); border-radius: var(--r-node); box-shadow: var(--shadow-popover); padding: var(--sp-3);
+  display: grid; grid-template-columns: 32px 1fr; gap: 4px var(--sp-3); }
+.notif .app { width: 32px; height: 32px; border-radius: var(--r-panel); background: var(--accent); grid-row: span 3; }
+.notif .t { font-weight: var(--fw-semibold); font-size: var(--fs-md); }
+.notif .st { font-size: var(--fs-md); }
+.notif .b { font-size: var(--fs-md); color: var(--text-secondary); }
+.notif .acts { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); margin-top: var(--sp-2); }
+.notif .acts span { text-align: center; padding: 5px; border-radius: var(--r-control); background: var(--surface-active); font-size: var(--fs-md); }
+.notif .acts .d { color: var(--danger); }
+.vmsg { width: 380px; background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-panel); padding: var(--sp-3);
+  display: flex; flex-direction: column; gap: 4px; }
+.vmsg .who { font-weight: var(--fw-semibold); }
+.vmsg .acts { display: flex; gap: var(--sp-2); margin-top: 4px; }
+.vmsg .foot { font-size: var(--fs-sm); color: var(--text-secondary); }
+.vb { padding: 3px 10px; border-radius: var(--r-control); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-on-accent); background: var(--success); }
+.vb.is-d { background: var(--danger); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Approvals</h1>
+      <p>Mockup 11 (ADR 0040, D-142 to D-148). The Approval node on the canvas, its inspector, the Device Event
+        switch, a waiting run with Cancel, Settings › Approval channels, the Slack guide, and what the person who
+        answers sees. Frames are pictures of one state.</p>
+    </div>
+    <div class="spacer"></div>
+    <nav class="page-nav" aria-label="On this page">
+      <a href="#node">Node</a><a href="#inspector">Inspector</a><a href="#runs">Waiting run</a>
+      <a href="#settings">Settings</a><a href="#guide">Guide</a><a href="#answer">Notification</a>
+      <button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button>
+    </nav>
+  </header>
+
+  <!-- ============================================================ D-142 node -->
+  <section class="block" id="node">
+    <div class="eyebrow">D-142 <span class="badge">canvas</span></div>
+    <h2>The Approval node</h2>
+    <p class="lead">Two outputs, approved and denied, by Condition's rule. The subtitle says where it asks, how long it
+      waits and what silence means. The right copy shows the same Flow while its run waits.</p>
+    <div class="stage">
+      <figure class="fig">
+        <div class="fig-cap"><b>Editing</b> the owner's case: the Porch Light turns itself back off and asks</div>
+        <div class="canvas canvas-bg" id="canvas-edit"></div>
+      </figure>
+      <figure class="fig">
+        <div class="fig-cap"><b>Run selected</b> waiting at the Approval</div>
+        <div class="canvas canvas-bg" id="canvas-run"></div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================ D-143 / D-144 inspector -->
+  <section class="block" id="inspector">
+    <div class="eyebrow">D-143 · D-144 <span class="badge">inspector</span></div>
+    <h2>Approval form and the Device Event switch</h2>
+    <p class="lead">Channel, Title, Body, Wait for, If no answer, Who can answer, Buttons. Test shows the question and
+      never sends it. Click the If no answer segments.</p>
+    <div class="stage">
+      <figure class="fig">
+        <div class="fig-cap"><b>Approval</b> on a Slack channel, with a caller that waits</div>
+        <div class="insp">
+          <div class="insp-body">
+            <div class="ih">
+              <div class="ih-icon" data-cat="logic"><i data-i="hand"></i></div>
+              <div class="ih-main">
+                <div class="ih-name">Was that you?</div>
+                <div class="ih-type"><span>Approval</span><span>·</span><span class="mono">was_that_you</span><span class="auto">auto</span></div>
+              </div>
+              <span class="switch is-on" role="switch" aria-checked="true" aria-label="Enabled"></span>
+            </div>
+            <div class="topline"><span>“Bedtime” runs this Flow and waits 30 s for it. While this question is open, that wait fails.</span><span class="go">Open “Bedtime” ›</span></div>
+            <div class="hair"></div>
+            <div class="frow"><div class="lbl">Channel</div><div class="ctl"><button class="pb"><span class="t">Home alerts</span><span class="s">Slack</span><i data-i="updown"></i></button></div></div>
+            <div class="stack"><div class="lbl">Title</div><div class="fld"><span class="v">Was that you?</span></div></div>
+            <div class="stack"><div class="lbl">Body</div><div class="fld is-area"><span class="v" style="white-space:normal">The <span class="pill">{{ trigger.device.name }}</span> just came on. It is off again until you approve.</span></div>
+              <div class="help">Sent as written to the people who answer. Name a device with {{ trigger.device.name }}.</div></div>
+            <div class="hair"></div>
+            <div class="frow"><div class="lbl">Wait for</div><div class="ctl"><div class="fld is-num"><span class="v">10m</span></div></div>
+              <div class="sub help">30 seconds to 7 days.</div></div>
+            <div class="frow"><div class="lbl">If no answer</div><div class="ctl"><span class="seg" id="noanswer"><button class="is-active" data-v="deny">Deny</button><button data-v="approve">Approve</button></span></div>
+              <div class="sub" id="noanswer-help"><div class="help">Takes the denied path. The step records “timed out”.</div></div></div>
+            <div class="frow"><div class="lbl">Who can answer</div><div class="ctl"><div class="fld"><span class="chip">U0123ABCD</span><span class="ph">Slack member ID, like U0123ABCD</span></div></div>
+              <div class="sub help">Only these people. The channel's list is not used.</div></div>
+            <div class="frow"><div class="lbl">Buttons</div><div class="ctl"><div class="fld"><span class="v">Yes, it was me</span></div><div class="fld"><span class="ph">Deny</span></div></div></div>
+          </div>
+          <div class="insp-foot">
+            <button class="btn btn-primary btn-block">Test this action</button>
+            <div class="result-h"><b>Preview · not sent</b><span>· Home alerts</span></div>
+            <div class="preview">
+              <div class="q">Was that you?</div>
+              <div>The Porch Light just came on. It is off again until you approve.</div>
+              <div class="row"><span class="vb">Yes, it was me</span><span class="vb is-d">Deny</span></div>
+              <div class="meta">Sereno · Porch light guard · answer within 10 minutes</div>
+            </div>
+            <div class="frow"><div class="lbl">On error</div><div class="ctl"><button class="pb"><span class="t">Stop</span><i data-i="updown"></i></button></div></div>
+            <div class="frow"><div class="lbl">Timeout</div><div class="ctl"><div class="fld is-num"><span class="v">30</span></div><span class="help">s</span></div>
+              <div class="sub help">For posting the question. The wait is set above.</div></div>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="fig">
+        <div class="fig-cap"><b>Approval</b> new, on This Mac: the problems a new node shows</div>
+        <div class="insp">
+          <div class="insp-body">
+            <div class="ih">
+              <div class="ih-icon" data-cat="logic"><i data-i="hand"></i></div>
+              <div class="ih-main"><div class="ih-name">Approval</div>
+                <div class="ih-type"><span>Approval</span><span>·</span><span class="mono">approval</span><span class="auto">auto</span></div></div>
+              <span class="switch is-on" role="switch" aria-checked="true" aria-label="Enabled"></span>
+            </div>
+            <div class="hair"></div>
+            <div class="frow"><div class="lbl">Channel</div><div class="ctl"><button class="pb"><span class="t">This Mac</span><span class="s">Notifications</span><i data-i="updown"></i></button></div></div>
+            <div class="stack"><div class="lbl">Title</div><div class="fld is-bad"><span class="ph">Was that you?</span></div>
+              <div class="errline"><i data-i="err"></i>Write a title or a body.</div></div>
+            <div class="stack"><div class="lbl">Body</div><div class="fld is-area"><span class="ph">The {{ trigger.device.name }} just came on.</span></div></div>
+            <div class="hair"></div>
+            <div class="frow"><div class="lbl">Wait for</div><div class="ctl"><div class="fld is-num"><span class="v">10m</span></div></div></div>
+            <div class="frow"><div class="lbl">If no answer</div><div class="ctl"><span class="seg"><button class="is-active">Deny</button><button>Approve</button></span></div></div>
+            <div class="frow"><div class="lbl">Who can answer</div><div class="ctl help is-2">Anyone at this Mac while it is unlocked.</div></div>
+            <div class="frow"><div class="lbl">Buttons</div><div class="ctl"><div class="fld"><span class="ph">Approve</span></div><div class="fld"><span class="ph">Deny</span></div></div></div>
+          </div>
+        </div>
+        <div class="fig-cap" style="margin-top:var(--sp-4)"><b>Channel popup</b> open</div>
+        <div class="box is-list" style="width:260px;box-shadow:var(--shadow-popover)">
+          <div class="ch is-sel"><span>This Mac</span><span class="k">Notifications</span></div>
+          <div class="ch"><span>Home alerts</span><span class="k">Slack</span></div>
+          <div class="ch"><span>Family</span><span class="k">Discord</span></div>
+          <div class="ch" style="color:var(--text-tertiary)"><span>Old workspace</span><span class="k">Slack · off</span></div>
+          <div class="ch"><span style="color:var(--accent)">Set up channels…</span></div>
+        </div>
+      </figure>
+
+      <figure class="fig">
+        <div class="fig-cap"><b>Device Event</b> the last rows of the trigger form</div>
+        <div class="insp">
+          <div class="insp-body">
+            <div class="ih">
+              <div class="ih-icon" data-cat="trigger"><i data-i="bolt"></i></div>
+              <div class="ih-main"><div class="ih-name">Porch Light on</div>
+                <div class="ih-type"><span>Device Event</span><span>·</span><span class="mono">porch_light_on</span><span class="auto">auto</span></div></div>
+              <span class="switch is-on" role="switch" aria-checked="true" aria-label="Enabled"></span>
+            </div>
+            <div class="hair"></div>
+            <div class="frow"><div class="lbl">Device</div><div class="ctl"><button class="pb"><span class="t">Porch Light</span><span class="s">Porch</span><i data-i="updown"></i></button></div></div>
+            <div class="frow"><div class="lbl">Fires when</div><div class="ctl"><button class="pb"><span class="t">On / off becomes On</span><i data-i="updown"></i></button></div></div>
+            <div class="frow"><div class="lbl">Debounce</div><div class="ctl"><div class="fld is-num"><span class="ph">0 ms</span></div></div></div>
+            <div class="frow"><div class="lbl">Held for</div><div class="ctl"><div class="fld is-num"><span class="ph">10m</span></div></div></div>
+            <div class="frow"><div class="lbl"></div><div class="ctl"><span class="switch is-sm is-on" role="switch" aria-checked="true" aria-label="Ignore changes made by Flows"></span><span>Ignore changes made by Flows</span></div>
+              <div class="sub"><div class="help">A change this Mac's Flows wrote does not start this Flow. A person flipping the same switch still does.</div>
+                <div class="help is-2">One miss: if a person sets the same value within 5 seconds of a Flow's write, Sereno can't tell the two apart and ignores that change too. The device log still records it.</div></div></div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================ D-145 runs -->
+  <section class="block" id="runs">
+    <div class="eyebrow">D-145 <span class="badge">runs drawer</span></div>
+    <h2>A waiting run, its Cancel, and a decision</h2>
+    <p class="lead">The waiting row says who it waits for and how long is left. Cancel withdraws the question behind a
+      red confirm. A decided step leads its Output with who answered and when.</p>
+    <div class="stage">
+      <figure class="fig">
+        <div class="fig-cap"><b>Drawer</b> the waiting run selected</div>
+        <div class="drawer">
+          <div class="dpane" style="width:var(--drawer-runs-w)">
+            <div class="dpane-h">Runs</div>
+            <div class="chips"><span>Success</span><span>Error</span><span>Running</span><span class="is-on">Waiting</span><span>Aborted</span></div>
+            <div class="run is-sel"><span class="g"><i data-i="hand"></i></span><span class="p">3:34 PM</span><span class="s">Waiting for Home alerts · 8 min left</span></div>
+            <div class="run"><span class="g ok"><i data-i="check"></i></span><span class="p">Yesterday 9:12 PM</span><span class="s">Porch Light on · 48.2 s</span></div>
+            <div class="run"><span class="g ab"><i data-i="warn"></i></span><span class="p">Yesterday 6:05 PM</span><span class="s">Cancelled · waited 6 min</span></div>
+          </div>
+          <div class="dpane" style="width:240px">
+            <div class="dpane-h">Steps</div>
+            <div class="step"><span class="dot"></span>Porch Light on<span class="d">0 ms</span></div>
+            <div class="step"><span class="dot"></span>Turn it off<span class="d">310 ms</span></div>
+            <div class="step is-sel"><span class="dot is-wait"></span>Was that you?<span class="d">8 min left</span></div>
+          </div>
+          <div class="dpane">
+            <div class="dpane-h">Was that you?<span class="spacer"></span><button class="btn is-sm">Cancel run…</button></div>
+            <div class="tabs"><span>Input</span><span class="is-on">Output</span><span>Error</span></div>
+            <div class="evbody"><div class="help is-2">No answer yet. Asked on Home alerts at 3:34 PM; waits until 3:44 PM.</div></div>
+          </div>
+        </div>
+      </figure>
+      <figure class="fig">
+        <div class="fig-cap"><b>Cancel run…</b> the D-105 confirm</div>
+        <div class="sheet-wrap">
+          <div class="sheet" role="dialog" aria-label="Cancel this run?">
+            <h3>Cancel this run?</h3>
+            <p>The question in Home alerts is withdrawn and “Porch light guard” stops at “Was that you?”. Nothing after it runs.</p>
+            <div class="btns"><button class="btn">Keep waiting</button><button class="btn btn-danger">Cancel run</button></div>
+          </div>
+        </div>
+      </figure>
+      <figure class="fig">
+        <div class="fig-cap"><b>Decided</b> the step's Output tab</div>
+        <div class="drawer" style="width:520px;height:auto">
+          <div class="dpane">
+            <div class="tabs"><span>Input</span><span class="is-on">Output</span><span>Error</span></div>
+            <div class="evbody">
+              <div class="summary">Approved by Ana · Home alerts · Nov 30, 3:42 PM · waited 48 s</div>
+<div class="json">{ <span class="k">"decision"</span>: <span class="s">"approved"</span>,
+  <span class="k">"decided_by"</span>: { <span class="k">"channel"</span>: <span class="s">"slack"</span>, <span class="k">"id"</span>: <span class="s">"U0123ABCD"</span>, <span class="k">"name"</span>: <span class="s">"Ana"</span> },
+  <span class="k">"decided_at"</span>: <span class="s">"2026-11-30T21:42:07Z"</span>, <span class="k">"waited_ms"</span>: <span class="n">48210</span>,
+  <span class="k">"comment"</span>: <span class="z">null</span>, <span class="k">"channel"</span>: <span class="s">"home-alerts"</span> }</div>
+            </div>
+          </div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================ D-146 settings -->
+  <section class="block" id="settings">
+    <div class="eyebrow">D-146 <span class="badge">settings</span></div>
+    <h2>Settings › Approval channels</h2>
+    <p class="lead">Channels, the selected channel's editor, the public URL with the reachability check, and activity.
+      Click a channel row; the copy buttons confirm in place.</p>
+    <div class="settings">
+      <div class="snav">
+        <span><i data-i="gear"></i>General</span><span><i data-i="house"></i>HomeKit</span><span><i data-i="tag"></i>Custom capabilities</span>
+        <span><i data-i="bell"></i>Notifications</span><span><i data-i="net"></i>Webhook server</span>
+        <span class="is-on"><i data-i="hand"></i>Approval channels</span><span><i data-i="spark"></i>MCP</span><span><i data-i="sliders"></i>Advanced</span>
+      </div>
+      <div class="spane">
+        <div class="spane-h"><h3>Approval channels</h3><span class="spacer"></span><button class="text-btn">Show me how <i data-i="down"></i></button></div>
+        <div class="note">An Approval asks a person before a Flow goes on. This Mac's notifications work now. Slack, Discord and Teams need a public URL that reaches this Mac through a tunnel you run.</div>
+
+        <div class="group">
+          <div class="group-h">Channels</div>
+          <div class="box is-list" id="channels">
+            <div class="ch" data-ed="mac"><i class="kg" data-i="laptop"></i><span>This Mac</span><span class="k">Notifications</span><span class="st ok">Ready</span><span class="switch is-sm is-on" aria-label="On"></span></div>
+            <div class="ch is-sel" data-ed="slack"><i class="kg" data-i="chat"></i><span>Home alerts</span><span class="k">Slack</span><span class="w">1 waiting</span><span class="st ok">Ready</span><span class="switch is-sm is-on" aria-label="On"></span></div>
+            <div class="ch" data-ed="discord"><i class="kg" data-i="chat"></i><span>Family</span><span class="k">Discord</span><span class="st warn">Needs a public key</span><span class="switch is-sm" aria-label="Off"></span></div>
+          </div>
+          <div><button class="btn is-sm">Add channel <i data-i="updown"></i></button></div>
+        </div>
+
+        <div class="group" data-editor="slack">
+          <div class="group-h">Home alerts · Slack</div>
+          <div class="box">
+            <div class="srow"><div class="lbl">Name</div><div class="ctl"><div class="fld"><span class="v">Home alerts</span></div></div>
+              <div class="sub help">Flows name it <span class="mono">home-alerts</span></div></div>
+            <div class="srow"><div class="lbl">Bot token</div><div class="ctl"><button class="pb"><span class="t mono">slack_approvals</span><i data-i="updown"></i></button></div>
+              <div class="sub help">Starts with xoxb-.</div></div>
+            <div class="srow"><div class="lbl">Signing secret</div><div class="ctl"><button class="pb"><span class="t mono">slack_approvals_signing</span><i data-i="updown"></i></button></div>
+              <div class="sub help">Checks that each click really comes from Slack.</div></div>
+            <div class="srow"><div class="lbl">Channel ID</div><div class="ctl"><div class="fld is-mono"><span class="v">C0123ABCD</span></div></div></div>
+            <div class="srow"><div class="lbl">Who can answer</div><div class="ctl"><div class="fld"><span class="chip">U0123ABCD</span><span class="chip">U0456EFGH</span></div></div>
+              <div class="sub help">Every Approval in this channel uses this list unless it names its own.</div></div>
+            <div class="srow"><div class="lbl">Interactivity Request URL</div><div class="ctl"><span class="url">https://studio-mac.example-tailnet.ts.net/approvals/slack</span><button class="copy" data-copy><span class="idle"><i data-i="copy"></i>Copy</span><span class="done"><i data-i="check"></i>Copied</span></button></div></div>
+            <div><button class="text-btn">Show me how</button></div>
+          </div>
+        </div>
+        <div class="group" data-editor="mac" hidden>
+          <div class="group-h">This Mac · Notifications</div>
+          <div class="box"><div class="note">Questions appear as notifications with the Approve and Deny buttons. Answering needs this Mac unlocked.</div></div>
+        </div>
+        <div class="group" data-editor="discord" hidden>
+          <div class="group-h">Family · Discord</div>
+          <div class="box">
+            <div class="srow"><div class="lbl">Name</div><div class="ctl"><div class="fld"><span class="v">Family</span></div></div><div class="sub help">Flows name it <span class="mono">family</span></div></div>
+            <div class="srow"><div class="lbl">Bot token</div><div class="ctl"><button class="pb"><span class="t mono">discord_approvals</span><i data-i="updown"></i></button></div><div class="sub help">Sent to Discord as “Bot &lt;token&gt;”.</div></div>
+            <div class="srow"><div class="lbl">Public key</div><div class="ctl"><div class="fld is-mono is-bad"><span class="ph">64 characters from General Information</span></div></div>
+              <div class="sub help">From General Information. It is public, so it is kept here, not in Credentials.</div></div>
+            <div class="srow"><div class="lbl">Channel ID</div><div class="ctl"><div class="fld is-mono"><span class="v">80351110224678912</span></div></div></div>
+            <div class="srow"><div class="lbl">Interactions Endpoint URL</div><div class="ctl"><span class="url">https://studio-mac.example-tailnet.ts.net/approvals/discord</span><button class="copy" data-copy><span class="idle"><i data-i="copy"></i>Copy</span><span class="done"><i data-i="check"></i>Copied</span></button></div></div>
+            <div><button class="text-btn">Show me how</button></div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-h">Public URL</div>
+          <div class="box">
+            <div class="srow"><div class="lbl">Public URL</div><div class="ctl"><div class="fld is-mono"><span class="v">https://studio-mac.example-tailnet.ts.net</span></div></div>
+              <div class="sub help">The address your tunnel gives this Mac. Only paths under /approvals/ need to reach it.</div></div>
+            <div class="srow"><div class="lbl">Forward to</div><div class="ctl"><span class="url">http://127.0.0.1:8645</span><button class="copy" data-copy><span class="idle"><i data-i="copy"></i>Copy</span><span class="done"><i data-i="check"></i>Copied</span></button></div>
+              <div class="sub help">Point your tunnel's /approvals/ path here.</div></div>
+            <div class="srow"><div class="lbl">Port</div><div class="ctl"><div class="fld is-num"><span class="v">8645</span></div><button class="btn is-sm">Apply</button></div></div>
+            <div class="srow"><div class="lbl">Listener</div><div class="ctl">Listening on 127.0.0.1:8645</div></div>
+            <div class="srow"><div class="lbl"></div><div class="ctl"><button class="btn is-sm" id="reach">Check reachability</button><span class="help is-2">This sends one request to studio-mac.example-tailnet.ts.net from your Mac.</span></div>
+              <div class="sub" id="reach-out"><div class="ok-line"><i data-i="check"></i>Reachable through studio-mac.example-tailnet.ts.net. Checked at 3:42 PM.</div></div></div>
+            <div><button class="text-btn">Show me how</button><button class="text-btn">Use Cloudflare Tunnel instead</button></div>
+          </div>
+        </div>
+
+        <div class="group">
+          <div class="group-h">Activity</div>
+          <div class="note">1 waiting · 5 answered and 1 timed out in the last 24 h<br>3 clicks refused from people not on the list (24 h)</div>
+        </div>
+      </div>
+    </div>
+    <p class="lead" style="margin-top:var(--sp-3)">Other result lines (D-146): “Not reachable: studio-mac.example-tailnet.ts.net
+      was not found. Check the spelling, or that the tunnel is running.” · “Not reachable: no answer within 10 seconds.
+      Is the tunnel running on this Mac?” · “Not reachable: … answered, but the request never arrived at Sereno. Check
+      that the tunnel forwards /approvals/ to 127.0.0.1:8645.”</p>
+  </section>
+
+  <!-- ============================================================ D-147 guide -->
+  <section class="block" id="guide">
+    <div class="eyebrow">D-147 <span class="badge">guide</span></div>
+    <h2>Set up Slack approvals</h2>
+    <p class="lead">“Show me how” replaces the pane's content with the guide. The text is docs/guides/approvals-setup.md.
+      Click a step's number to tick it; step 4 is required, so the steps after it wait for it.</p>
+    <div class="guide" id="slack-guide">
+      <div><button class="text-btn"><i data-i="back"></i>Approval channels</button></div>
+      <div class="spane-h"><h3>Set up Slack approvals</h3></div>
+      <div class="note">You create a small Slack app of your own, in your workspace, that posts the question with Approve and
+        Deny buttons and tells Sereno which one was clicked. Everything below happens on Slack's site, in your browser.
+        Sereno sends nothing to Slack until a Flow asks a question.</div>
+      <div class="help is-2">As of November 2026. Wording on these sites changes; if a button reads slightly differently, take the one that means the same.</div>
+      <div class="gstep is-done"><button class="gnum">1</button><div><div class="gtext">Open <b>Your Apps</b> on Slack's site and click <b>Create New App</b>, then <b>From a manifest</b>. Pick your workspace and click <b>Next</b>.</div>
+        <div class="gctl"><button class="btn is-sm">Open Your Apps</button></div></div></div>
+      <div class="gstep is-done"><button class="gnum">2</button><div><div class="gtext">Choose the <b>JSON</b> tab, replace what is there with the manifest, click <b>Next</b>, then <b>Create</b>. It names the app “Sereno”, lets it post messages and nothing else, and sets where Slack sends button clicks.</div>
+        <div class="gctl"><button class="copy" data-copy><span class="idle"><i data-i="copy"></i>Copy app manifest</span><span class="done"><i data-i="check"></i>Copied</span></button></div></div></div>
+      <div class="gstep"><button class="gnum">3</button><div><div class="gtext">Check the address: open <b>Interactivity &amp; Shortcuts</b>. <b>Interactivity</b> is on and the <b>Request URL</b> is the one below.</div>
+        <div class="gctl"><span class="url">https://studio-mac.example-tailnet.ts.net/approvals/slack</span><button class="copy" data-copy><span class="idle"><i data-i="copy"></i>Copy</span><span class="done"><i data-i="check"></i>Copied</span></button></div></div></div>
+      <div class="gstep" data-required><button class="gnum">4</button><div><div class="gtext">Open <b>Install App</b> and click <b>Install to</b> your workspace, then <b>Allow</b>. Copy the <b>Bot User OAuth Token</b>; it starts with <span class="code">xoxb-</span>. Paste it below.</div>
+        <div class="secret"><div class="fld" style="width:240px"><span class="ph">Paste the token</span></div><button class="btn is-sm">Save as credential</button><span class="code">slack_approvals</span></div></div></div>
+      <div class="gstep is-locked"><button class="gnum">5</button><div><div class="gtext">Open <b>Basic Information</b>. Under <b>App Credentials</b>, click <b>Show</b> beside <b>Signing Secret</b>, copy it and paste it below.</div>
+        <div class="secret"><div class="fld" style="width:240px"><span class="ph">Paste the signing secret</span></div><button class="btn is-sm">Save as credential</button><span class="code">slack_approvals_signing</span></div></div></div>
+      <div class="gstep is-locked"><button class="gnum">6</button><div><div class="gtext">In Slack, open the channel where questions should appear and type <span class="code">/invite @Sereno</span>. Click the channel's name; the <b>Channel ID</b> is at the bottom of <b>About</b>.</div>
+        <div class="gctl"><button class="text-btn">Fill in Channel ID</button></div></div></div>
+      <div class="gstep is-locked"><button class="gnum">7</button><div><div class="gtext">For each person who may answer, open their profile, click <b>⋯</b> and choose <b>Copy member ID</b>.</div>
+        <div class="gctl"><button class="text-btn">Fill in Who can answer</button></div></div></div>
+      <div class="gstep is-locked"><button class="gnum">8</button><div><div class="gtext">In Sereno, turn the channel on and click <b>Check reachability</b>. Then add an Approval to a Flow, choose this channel, and run it.</div></div></div>
+    </div>
+  </section>
+
+  <!-- ============================================================ D-148 answer -->
+  <section class="block" id="answer">
+    <div class="eyebrow">D-148 <span class="badge">notification · message</span></div>
+    <h2>What the person who answers sees</h2>
+    <p class="lead">The Mac notification (both buttons need the Mac unlocked; Deny is destructive), the Slack message,
+      and the same message after the answer.</p>
+    <div class="stage">
+      <figure class="fig"><div class="fig-cap"><b>This Mac</b> notification, expanded</div>
+        <div class="notif">
+          <div class="app"></div>
+          <div class="t">Was that you?</div>
+          <div class="st">Porch light guard</div>
+          <div class="b">The Porch Light just came on. It is off again until you approve.<br>Answer within 10 min. No answer counts as “Deny”.</div>
+          <div class="acts"><span>Approve</span><span class="d">Deny</span></div>
+        </div></figure>
+      <figure class="fig"><div class="fig-cap"><b>Slack</b> asking</div>
+        <div class="vmsg"><div class="who">Sereno</div><div><b>Was that you?</b></div><div>The Porch Light just came on. It is off again until you approve.</div>
+          <div class="acts"><span class="vb">Yes, it was me</span><span class="vb is-d">Deny</span></div>
+          <div class="foot">Sereno · Porch light guard · answer within 10 minutes</div></div></figure>
+      <figure class="fig"><div class="fig-cap"><b>Slack</b> answered</div>
+        <div class="vmsg"><div class="who">Sereno</div><div><b>Was that you?</b></div><div>The Porch Light just came on. It is off again until you approve.</div>
+          <div class="foot">Approved by Ana at 3:42 PM</div></div></figure>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const P = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const I = {
+    hand: P('<path d="M18 11V6a2 2 0 0 0-4 0v5M14 10V4a2 2 0 0 0-4 0v6M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 0 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.9-2.3L2.5 16a2 2 0 0 1 2.9-2.8L7 15"/>'),
+    bolt: P('<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>'),
+    bulb: P('<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>'),
+    cyl: P('<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/>'),
+    updown: P('<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>'),
+    err: P('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
+    warn: P('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>'),
+    check: P('<path d="M20 6 9 17l-5-5"/>'),
+    copy: P('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+    gear: P('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+    house: P('<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>'),
+    tag: P('<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8zM7 7h.01"/>'),
+    bell: P('<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/>'),
+    net: P('<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/>'),
+    spark: P('<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2 2M16 16l2 2M6 18l2-2M16 8l2-2"/>'),
+    sliders: P('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
+    laptop: P('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/>'),
+    chat: P('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>'),
+    down: P('<path d="m6 9 6 6 6-6"/>'),
+    back: P('<path d="m15 18-6-6 6-6"/>')
+  };
+  document.querySelectorAll('i[data-i]').forEach(el => {
+    el.outerHTML = (I[el.dataset.i] || '').replace('<svg ', '<svg class="' + (el.className || '') + '" ');
+  });
+
+  // ---- canvas snippets (D-142)
+  function node(o) {
+    const ports = (o.outs || []).map(p => '<div class="port port-out' + (p.c ? ' is-connected' : '') + '" data-port="' + p.n + '">' +
+      (p.l ? '<span class="port-label">' + p.n + '</span>' : '') + '</div>').join('');
+    const err = o.trigger ? '' : '<div class="port port-out port-error" data-port="error"><span class="port-label">error</span></div>';
+    const badge = o.badge === 'waiting' ? '<div class="badge-waiting" title="Waiting"></div>' : '<div class="node-badge"></div>';
+    return '<div class="node' + (o.cls ? ' ' + o.cls : '') + '" data-category="' + o.cat + '" data-status="' + (o.status || 'never') +
+      '" style="left:' + o.x + 'px;top:' + o.y + 'px">' + (o.trigger ? '' : '<div class="port port-in"></div>') +
+      '<div class="node-header"><div class="node-icon">' + I[o.icon] + '</div><div class="node-title"><div class="node-name">' + o.name +
+      '</div><div class="node-subtitle">' + o.sub + '</div></div>' + badge + '</div>' +
+      (o.foot ? '<div class="node-footer ' + (o.footCls || '') + '">' + o.foot + '</div>' : '') +
+      '<div class="node-ports">' + ports + err + '</div></div>';
+  }
+  function edge(x1, y1, x2, y2, cls) {
+    const dy = Math.max(40, Math.min(120, Math.abs(y2 - y1) / 2));
+    return '<path class="edge ' + (cls || '') + '" d="M' + x1 + ' ' + y1 + ' C' + x1 + ' ' + (y1 + dy) + ' ' + x2 + ' ' + (y2 - dy) + ' ' + x2 + ' ' + y2 + '"/>';
+  }
+  function draw(id, run) {
+    const el = document.getElementById(id);
+    const on = run ? ' is-on-path' : '';
+    const nodes = [
+      node({ x: 240, y: 20, cat: 'trigger', icon: 'bolt', name: 'Porch Light on', sub: 'Porch Light · On / off becomes On', trigger: true,
+        outs: [{ n: 'default', c: true }], status: run ? 'ok' : 'never', cls: on }),
+      node({ x: 240, y: 120, cat: 'device', icon: 'bulb', name: 'Turn it off', sub: 'Porch Light · On / off → Off',
+        outs: [{ n: 'default', c: true }], status: run ? 'ok' : 'never', cls: on }),
+      node({ x: 240, y: 220, cat: 'logic', icon: 'hand', name: 'Was that you?', sub: 'Home alerts · 10 min, then denied',
+        outs: [{ n: 'approved', l: true, c: true }, { n: 'denied', l: true, c: true }], badge: run ? 'waiting' : null,
+        foot: run ? 'Waiting for Home alerts · 8 min left' : null, footCls: 'is-wait', cls: run ? 'is-on-path is-selected' : 'is-selected' }),
+      node({ x: 20, y: 370, cat: 'device', icon: 'bulb', name: 'Turn it back on', sub: 'Porch Light · On / off → On',
+        outs: [{ n: 'default' }], cls: run ? 'is-dimmed' : '' }),
+      node({ x: 460, y: 370, cat: 'data', icon: 'cyl', name: 'Log the refusal', sub: 'blocked_switches · 3 columns',
+        outs: [{ n: 'default' }], cls: run ? 'is-dimmed' : '' })
+    ];
+    const ax = 240 + 140, ay = 220 + 56;
+    const svg = '<svg class="edges">' + edge(380, 76, 380, 120, run ? 'is-on-path' : '') + edge(380, 176, 380, 220, run ? 'is-on-path' : '') +
+      edge(ax - 28, ay + (run ? 30 : 0), 160, 370) + edge(ax + 28, ay + (run ? 30 : 0), 600, 370) + '</svg>';
+    el.innerHTML = svg + nodes.join('');
+  }
+  draw('canvas-edit', false);
+  draw('canvas-run', true);
+
+  // ---- If no answer (D-143)
+  const seg = document.getElementById('noanswer');
+  const help = document.getElementById('noanswer-help');
+  seg.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    seg.querySelectorAll('button').forEach(x => x.classList.toggle('is-active', x === b));
+    help.innerHTML = b.dataset.v === 'deny'
+      ? '<div class="help">Takes the denied path. The step records “timed out”.</div>'
+      : '<div class="warnline">' + I.warn + 'Silence lets it through: no answer takes the approved path.</div>';
+  });
+
+  // ---- channel rows (D-146)
+  document.getElementById('channels').addEventListener('click', e => {
+    const r = e.target.closest('.ch'); if (!r) return;
+    document.querySelectorAll('#channels .ch').forEach(x => x.classList.toggle('is-sel', x === r));
+    document.querySelectorAll('[data-editor]').forEach(g => { g.hidden = g.dataset.editor !== r.dataset.ed; });
+  });
+
+  // ---- copy confirmation (D-129)
+  document.querySelectorAll('[data-copy]').forEach(b => {
+    let t = null;
+    b.addEventListener('click', () => {
+      b.classList.add('is-done'); clearTimeout(t);
+      t = setTimeout(() => b.classList.remove('is-done'), 2000);
+    });
+  });
+
+  // ---- reachability (D-146): the button shows Checking…, then the success line
+  const reach = document.getElementById('reach');
+  const out = document.getElementById('reach-out');
+  reach.addEventListener('click', () => {
+    out.innerHTML = '<div class="help is-2">Checking…</div>';
+    setTimeout(() => {
+      out.innerHTML = '<div class="ok-line">' + I.check + 'Reachable through studio-mac.example-tailnet.ts.net. Checked at 3:42 PM.</div>';
+    }, 900);
+  });
+
+  // ---- guide ticks (D-147): a required step gates the ones after it
+  const steps = Array.from(document.querySelectorAll('#slack-guide .gstep'));
+  function relock() {
+    let locked = false;
+    steps.forEach(s => {
+      s.classList.toggle('is-locked', locked);
+      if (s.hasAttribute('data-required') && !s.classList.contains('is-done')) locked = true;
+    });
+  }
+  steps.forEach(s => s.querySelector('.gnum').addEventListener('click', () => {
+    if (s.classList.contains('is-locked')) return;
+    s.classList.toggle('is-done');
+    s.querySelector('.gnum').innerHTML = s.classList.contains('is-done') ? I.check : String(steps.indexOf(s) + 1);
+    relock();
+  }));
+  steps.forEach((s, i) => { if (s.classList.contains('is-done')) s.querySelector('.gnum').innerHTML = I.check; else s.querySelector('.gnum').textContent = String(i + 1); });
+  relock();
+})();
+</script>
+</body>
+</html>
