@@ -502,10 +502,13 @@ public final class RunsModel {
     /// runtime reports finished executions only, so a step that just started shows up here).
     func tick() {
         let running = rows.contains { $0.run.status == .running }
-        // Time left on a waiting row is in minutes, so a waiting run only advances the clock once a minute (D-145).
+        // Time left on a waiting row is in minutes counted down to its deadline, so a waiting run advances the clock
+        // only when a time-left text changes (D-145), or at a wall-clock minute for the start times.
         if !running, rows.contains(where: { $0.run.status == .waiting }) {
             let current = clock()
-            if Int(current.timeIntervalSince1970 / 60) != Int(now.timeIntervalSince1970 / 60) {
+            if timeLeftChanges(at: current)
+                || Int(current.timeIntervalSince1970 / 60) != Int(now.timeIntervalSince1970 / 60)
+            {
                 now = current
                 updateOverlay()
             }
@@ -520,6 +523,15 @@ public final class RunsModel {
 }
 
 extension RunsModel {
+    /// Whether any waiting run's "8 min left" / "Timing out…" reads differently at `date` than at ``now``.
+    private func timeLeftChanges(at date: Date) -> Bool {
+        rows.contains { row in
+            guard row.run.status == .waiting, let expiresAt = approvals[row.id]?.expiresAt else { return false }
+            return ApprovalRunText.timeLeftText(until: expiresAt, now: date)
+                != ApprovalRunText.timeLeftText(until: expiresAt, now: now)
+        }
+    }
+
     // MARK: - Previews
 
     /// Fixed rows, optionally with one selected (previews; nothing loads or listens).
