@@ -23,7 +23,27 @@ public actor DeviceHub {
     private var pumps: [String: Task<Void, Never>] = [:]
     private var aliases = CapabilityAliasTable.empty
 
-    public init() {}
+    /// Flow-write guard (ADR 0040 §7).
+    private let clock: any SchedulerClock
+    /// How long after a `.flow` write a change of the same value counts as that write's effect.
+    public nonisolated let flowWriteWindow: TimeInterval
+    private var recentWrites: [WriteKey: RecentWrite] = [:]
+    /// `.flow` writes awaiting their backend, per key.
+    private var flowWritesInFlight: [WriteKey: Int] = [:]
+    /// Changes handled on a key while a `.flow` write to it was in flight (a backend may announce a write before it
+    /// returns); the write matches its value against them when it returns.
+    private var changesDuringFlowWrite: [WriteKey: [DeviceEvent]] = [:]
+    /// `attributedToFlow` callers waiting for a key's in-flight `.flow` writes to return.
+    private var attributionWaiters: [WriteKey: [CheckedContinuation<Void, Never>]] = [:]
+    /// The latest changes attributed to a `.flow` write, oldest first, capped at ``attributedLimit``.
+    private var attributed: [DeviceEvent] = []
+    private static let attributedLimit = 256
+
+    /// `clock` times the flow-write window (`flowWriteWindow`, ADR 0040 §7: the Device Action's verify window).
+    public init(clock: any SchedulerClock = SystemClock(), flowWriteWindow: TimeInterval = 5) {
+        self.clock = clock
+        self.flowWriteWindow = flowWriteWindow
+    }
 
     /// Registers a backend (or replaces the one previously registered under the same `id`). Does
     /// not connect it; call `connectAll()` afterward.
@@ -147,8 +167,12 @@ public actor DeviceHub {
     /// custom; a `custom(…)` write reaches the backend only when the device can write it (a Writable alias, and
     /// HomeKit does not mark it read-only: `notWritable` otherwise) and the alias accepts the value (`invalidValue`
     /// otherwise), so no caller can write a vendor characteristic the owner did not open (ADR 0037 §3).
+    /// Writes `value` and returns the backend's as-written value. A `.flow` write (ADR 0040 §7) is remembered per
+    /// device and capability for ``flowWriteWindow`` so the change it produces is ``attributedToFlow(_:)``.
     @discardableResult
-    public func write(_ device: DeviceID, _ capability: Capability, _ value: JSONValue) async throws -> JSONValue {
+    public func write(
+        _ device: DeviceID, _ capability: Capability, _ value: JSONValue, origin: WriteOrigin = .user
+    ) async throws -> JSONValue {
         guard let backend = backends[device.backend] else {
             throw DeviceError.backendNotFound(device.backend)
         }
@@ -160,7 +184,83 @@ public actor DeviceHub {
                 throw DeviceError.invalidValue(target, value)
             }
         }
-        return try await backend.write(device, target, value)
+        guard origin == .flow else {
+            return try await backend.write(device, target, value)
+        }
+        let key = WriteKey(device: device, capability: target)
+        flowWritesInFlight[key, default: 0] += 1
+        let written: JSONValue
+        do {
+            written = try await backend.write(device, target, value)
+        } catch {
+            flowWriteFinished(key)
+            throw error
+        }
+        let now = await clock.now
+        if let index = changesDuringFlowWrite[key]?.firstIndex(where: { Self.changedValue($0).map {
+            LooseValue.equal($0, written)
+        } == true }) {
+            if let change = changesDuringFlowWrite[key]?.remove(at: index) {
+                markAttributed(change)
+            }
+        } else {
+            recentWrites[key] = RecentWrite(value: written, at: now)
+        }
+        flowWriteFinished(key)
+        return written
+    }
+
+    /// Whether `change` (a `stateChanged` this hub emitted) is the effect of a `.flow` write: same device and
+    /// capability, a value `LooseValue.equal` to the as-written one, within ``flowWriteWindow`` of the write. One
+    /// write explains one change. Attribution is by value and time, not by who touched the device: a person setting
+    /// the same value inside the window is attributed too (ADR 0040 §7, the known miss). While a `.flow` write to
+    /// the change's key is still awaiting its backend, this waits for it.
+    public func attributedToFlow(_ change: DeviceEvent) async -> Bool {
+        guard case let .stateChanged(device, capability, _, _, _) = change else { return false }
+        let key = WriteKey(device: device, capability: capability)
+        while !attributed.contains(change), (flowWritesInFlight[key] ?? 0) > 0 {
+            await withCheckedContinuation { attributionWaiters[key, default: []].append($0) }
+        }
+        return attributed.contains(change)
+    }
+
+    private func flowWriteFinished(_ key: WriteKey) {
+        let remaining = (flowWritesInFlight[key] ?? 1) - 1
+        flowWritesInFlight[key] = remaining > 0 ? remaining : nil
+        guard remaining <= 0 else { return }
+        changesDuringFlowWrite[key] = nil
+        for waiter in attributionWaiters.removeValue(forKey: key) ?? [] {
+            waiter.resume()
+        }
+    }
+
+    private func markAttributed(_ change: DeviceEvent) {
+        attributed.append(change)
+        if attributed.count > Self.attributedLimit {
+            attributed.removeFirst(attributed.count - Self.attributedLimit)
+        }
+    }
+
+    private static func changedValue(_ event: DeviceEvent) -> JSONValue? {
+        guard case let .stateChanged(_, _, value, _, _) = event else { return nil }
+        return value
+    }
+
+    /// Matches a change against its key's recent `.flow` write (consuming it) or, while a write is in flight,
+    /// keeps it for that write to match when it returns. `now` is the clock's time, read only when a slot exists.
+    private func attribute(_ event: DeviceEvent, key: WriteKey, value: JSONValue, now: Date?) {
+        if let slot = recentWrites[key], let now {
+            if now.timeIntervalSince(slot.at) > flowWriteWindow {
+                recentWrites[key] = nil
+            } else if LooseValue.equal(slot.value, value) {
+                recentWrites[key] = nil
+                markAttributed(event)
+                return
+            }
+        }
+        if (flowWritesInFlight[key] ?? 0) > 0 {
+            changesDuringFlowWrite[key, default: []].append(event)
+        }
     }
 
     /// The most recent value observed for `capability` on `device`, updated from `stateChanged`
@@ -215,9 +315,13 @@ public actor DeviceHub {
         }
     }
 
-    private func handle(_ event: DeviceEvent) {
+    private func handle(_ event: DeviceEvent) async {
         switch event {
         case let .stateChanged(device, capability, value, _, _):
+            let key = WriteKey(device: device, capability: capability)
+            // The clock is read only when a `.flow` write left a slot here; nothing below suspends.
+            let now = recentWrites[key] == nil ? nil : await clock.now
+            attribute(event, key: key, value: value, now: now)
             changeCounts[device, default: [:]][capability, default: 0] += 1
             setLastKnownValue(value, for: device, capability: capability)
             deviceCache[device]?.state[capability.stringValue] = value

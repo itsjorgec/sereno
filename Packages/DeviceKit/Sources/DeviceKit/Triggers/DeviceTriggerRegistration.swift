@@ -26,6 +26,8 @@ struct DeviceTriggerRegistration: Sendable {
     /// `held_for` in seconds: the trigger fires once the condition has held this long (ADR 0025 §3, notes
     /// 2026-11-16); `nil` fires on the change itself.
     let heldForSeconds: Double?
+    /// `ignore_flow_writes` (ADR 0040 §7): a change the hub attributes to a Flow's own write does not fire this.
+    var ignoreFlowWrites = false
 
     /// Decodes and validates `config`, collecting every problem as a `ConfigIssue` (the `DeviceEventConfig`
     /// issues, then a malformed device id, an unknown capability, a capability the device lacks, and a value
@@ -83,7 +85,8 @@ struct DeviceTriggerRegistration: Sendable {
             target: target,
             debounceMs: decoded.debounceMs,
             onlyIfChanged: decoded.onlyIfChanged,
-            heldForSeconds: decoded.heldFor?.seconds
+            heldForSeconds: decoded.heldFor?.seconds,
+            ignoreFlowWrites: decoded.ignoreFlowWrites
         )
     }
 
