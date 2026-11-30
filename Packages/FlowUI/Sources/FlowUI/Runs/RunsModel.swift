@@ -114,6 +114,7 @@ public final class RunsModel {
             }
         }
         syncScope(force: true)
+        takeRunSelectionRequest()
     }
 
     /// The drawer closed: stop listening and take the run off the canvas.
@@ -545,5 +546,14 @@ extension RunsModel {
         selectedExecutions = executions[id] ?? []
         autoSelectStep()
         updateOverlay()
+    }
+}
+
+public extension RunsModel {
+    /// Selects the run `AppModel.showRun(_:of:)` asked for (D-148), now or as soon as its row loads.
+    func takeRunSelectionRequest() {
+        guard !isStatic, let request = app.runSelectionRequest else { return }
+        app.runSelectionRequest = nil
+        awaitSelection(of: request.runID)
     }
 }

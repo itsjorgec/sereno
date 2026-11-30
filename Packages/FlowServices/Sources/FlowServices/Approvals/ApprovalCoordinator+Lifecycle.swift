@@ -24,7 +24,9 @@ extension ApprovalCoordinator {
     /// Launch (after `markInterruptedRuns`), wake and clock change (ADR 0040 §3): every pending row past its deadline
     /// resolves `timed_out` at `expires_at` and its run resumes on the `on_timeout` port; every other pending row gets
     /// its timer (re-armed on the clock as it now stands). With `repost`, a channel that re-posts (`mac`) shows each
-    /// pending question again with a fresh token, so a dismissed notification never silently becomes a timeout.
+    /// pending question that is no longer on screen again with a fresh token, so a dismissed notification never
+    /// silently becomes a timeout; one still showing keeps its token, so a click on it stays valid. Answers clicked
+    /// before the runtime started are applied before this runs (`AppRuntime.openMacAnswers`).
     func reconcile(repost: Bool) async {
         let now = await clock.now
         let due: [PendingApproval]
@@ -168,10 +170,12 @@ extension ApprovalCoordinator {
         await finish(row)
     }
 
-    /// Posts a pending question again with a fresh token (the store only ever held the old token's hash).
+    /// Posts a pending question again with a fresh token (the store only ever held the old token's hash), unless it is
+    /// still on screen: then its message and token stay as they are.
     private func repost(_ row: PendingApproval) async {
         guard let channel = try? await channelRepository.channel(id: row.channelID), channel.enabled,
-              let implementation = channels[channel.kind], implementation.repostsPendingQuestions
+              let implementation = channels[channel.kind], implementation.repostsPendingQuestions,
+              await !implementation.isShowing(approvalID: row.id)
         else { return }
         let token = ApprovalToken.generate()
         guard await (try? approvals.replaceTokenHash(id: row.id, with: ApprovalToken.hash(token))) == true else {

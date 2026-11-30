@@ -124,6 +124,8 @@ public actor AppRuntime {
     /// The registered trigger actions of each Flow, with their type, for unregistering and counting.
     var registered: [FlowID: [ActionID: ActionType]] = [:]
     var issues: [TriggerIssue] = []
+    /// Mac approval answers and lookups that arrived before the store was open (`AppRuntime+Approvals.swift`).
+    var macAnswers = MacAnswerInbox()
 
     /// - Parameters:
     ///   - backends: registered with the `DeviceHub` in order (the App passes `HomeKitAdapter()`).
@@ -183,6 +185,8 @@ public actor AppRuntime {
             await system.scheduler.start()
             await system.deviceSource.start()
             await startMCPIfEnabled(system)
+            // Answers clicked before the store was open, while their tokens are still the stored ones (ADR 0040 §4(a)).
+            await openMacAnswers(system, generation: generation)
             // After `markInterruptedRuns` (in `build`) and the Flows: expired questions resolve, pending ones re-arm.
             await system.approvals.reconcile(repost: true)
             await refreshApprovalListener(system)
@@ -192,6 +196,7 @@ public actor AppRuntime {
             requestNotificationAuthorizationIfNeeded()
         } catch {
             state = .failed(String(describing: error))
+            failMacAnswers()
             Self.logger.error("runtime failed to start: \(String(describing: error), privacy: .public)")
         }
     }

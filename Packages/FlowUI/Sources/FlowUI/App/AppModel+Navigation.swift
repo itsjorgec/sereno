@@ -5,14 +5,41 @@
 // Changes made in one turn coalesce into one record. Back / Forward reopen a place through the same calls a click
 // makes (`open(_:)`, `DevicesModel.open(_:)` / `closePage()`, the Data model's reset, `openDashboard(_:)`,
 // `showSettings(pane:)`), then write the place actually reached into the shown entry, so the record that follows is
-// an update in place, not a new visit. The rules for the list itself are in `NavigationHistory`.
+// an update in place, not a new visit. The rules for the list itself are in `NavigationHistory`. `showRun(_:of:)` is
+// how the host opens a run from outside the window (a click on an approval notification, D-148).
 
 import DeviceKit
 import FlowEngine
 import Foundation
 import Observation
 
+/// A run the runs drawer should select (D-148). Each request is new, so asking for the same run twice selects it again.
+struct RunSelectionRequest: Equatable {
+    let flowID: FlowID
+    let runID: RunID
+    let id = UUID()
+}
+
 extension AppModel {
+    // MARK: - Opening a run from outside
+
+    /// A plain click on an approval notification (D-148): Flows, the run's Flow open, the drawer open on that Flow and
+    /// the waiting run selected (as soon as its row loads). Before the Flows load it waits for them; a Flow that is
+    /// gone opens nothing.
+    public func showRun(_ runID: RunID, of flowID: FlowID) {
+        let request = RunSelectionRequest(flowID: flowID, runID: runID)
+        guard loadState == .loaded else {
+            pendingRunReveal = request
+            return
+        }
+        guard flows.contains(where: { $0.id == flowID }) else { return }
+        open(flowID)
+        selectedSection = .flows
+        drawerScope = .openFlow
+        layout.drawerOpen = true
+        runSelectionRequest = request
+    }
+
     // MARK: - Where the window is
 
     /// The place on screen now.

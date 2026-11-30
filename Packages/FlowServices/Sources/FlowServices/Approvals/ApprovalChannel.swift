@@ -145,6 +145,10 @@ public protocol ApprovalChannel: Sendable {
     /// Whether pending questions are posted again (with a fresh token) at launch and on wake, because a missed
     /// message would otherwise silently become a timeout. `true` for `mac` only (ADR 0040 §4(a)).
     var repostsPendingQuestions: Bool { get }
+    /// Whether the question `approvalID` is still on screen (the Mac: its notification is still delivered). Asked only
+    /// of a channel that re-posts, before each re-post: a question still showing keeps its message and its token, so
+    /// a click on it stays valid across a relaunch or a wake. `false` (re-post) unless the channel can tell.
+    func isShowing(approvalID: UUID) async -> Bool
     /// Posts the question and returns its `message_ref` (Slack `channel` + `ts`, Discord `channel_id` +
     /// `message_id`, Teams `conversation_id` + `activity_id`, Mac notification request id). Throw
     /// ``ApprovalChannelError`` when the vendor cannot be reached or refuses.
@@ -163,6 +167,10 @@ public extension ApprovalChannel {
     }
 
     func replyEphemerally(_: ApprovalEphemeralReply, replyRef _: JSONValue) async throws {}
+
+    func isShowing(approvalID _: UUID) async -> Bool {
+        false
+    }
 }
 
 /// A channel that records what it was asked to do, for tests (the `NotificationChannel` pattern, ADR 0026 §1). It can
@@ -175,6 +183,8 @@ public actor RecordingApprovalChannel: ApprovalChannel {
     public private(set) var replies: [(reply: ApprovalEphemeralReply, replyRef: JSONValue)] = []
     private var failure: ApprovalChannelError?
     private var counter = 0
+    /// The questions ``isShowing(approvalID:)`` reports on screen; empty (every one dismissed) unless a test sets it.
+    private var showing: Set<UUID> = []
 
     public init(kind: ApprovalChannelRecord.Kind = .mac, repostsPendingQuestions: Bool? = nil) {
         self.kind = kind
@@ -201,6 +211,15 @@ public actor RecordingApprovalChannel: ApprovalChannel {
 
     public func replyEphemerally(_ reply: ApprovalEphemeralReply, replyRef: JSONValue) {
         replies.append((reply, replyRef))
+    }
+
+    /// Which questions are still on screen (a delivered notification), for ``isShowing(approvalID:)``.
+    public func setShowing(_ approvalIDs: Set<UUID>) {
+        showing = approvalIDs
+    }
+
+    public func isShowing(approvalID: UUID) -> Bool {
+        showing.contains(approvalID)
     }
 
     /// The token of the most recent post of `approvalID` (re-posts carry a fresh one).

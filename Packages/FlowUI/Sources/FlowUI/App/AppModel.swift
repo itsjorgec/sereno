@@ -88,6 +88,11 @@ public final class AppModel {
     /// A tag chip clicked in the list filters by it; `nil` shows every Flow.
     public var tagFilter: String?
     public var drawerScope: DrawerScope = .openFlow
+    /// A run to select in the runs drawer (D-148, a click on an approval notification); `RunsModel` takes and clears
+    /// it.
+    var runSelectionRequest: RunSelectionRequest?
+    /// A run asked for before the Flows loaded; `load()` shows it once they have.
+    @ObservationIgnored var pendingRunReveal: RunSelectionRequest?
     /// The Flow whose sidebar row is in inline rename.
     public var renamingFlowID: FlowID?
     /// A shell text field has focus: the editing shortcuts (⌫, ⌘A, ⌘C/⌘X/⌘V, ⌘Z) stand down.
@@ -276,6 +281,7 @@ public final class AppModel {
         hostServices.onStatusChange = { [weak self] status in self?.hostStatus = status }
         hostServices.onSettingsRequested = { [weak self] in self?.showSettings() }
         hostServices.onNavigationButton = { [weak self] direction in self?.navigate(direction) }
+        hostServices.onRunRequested = { [weak self] flowID, runID in self?.showRun(runID, of: flowID) }
         navigation = NavigationHistory(start: currentPlace)
         trackPlace()
     }
@@ -330,6 +336,10 @@ public final class AppModel {
             let restored = flows.first { $0.id.description == remembered }
             open((restored ?? visibleFlows.first)?.id)
             selectedSection = section
+        }
+        if let reveal = pendingRunReveal {
+            pendingRunReveal = nil
+            showRun(reveal.runID, of: reveal.flowID)
         }
     }
 

@@ -90,6 +90,7 @@ public struct RunsDrawerView: View {
         .onDisappear { runs.stop() }
         .onChange(of: model.drawerScope) { runs.syncScope() }
         .onChange(of: model.openFlowID) { runs.syncScope() }
+        .onChange(of: model.runSelectionRequest) { runs.takeRunSelectionRequest() }
         .onChange(of: model.document?.selection) { _, selection in
             runs.canvasSelectionChanged(selection ?? [])
         }

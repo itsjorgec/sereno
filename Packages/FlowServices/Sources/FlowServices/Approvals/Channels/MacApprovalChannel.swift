@@ -1,5 +1,7 @@
 // MacApprovalChannel — the `mac` approval channel over UserNotifications (ADR 0040 §4(a), D-148): a local notification
-// in the `sereno.approval` category with Approve and Deny actions that need an unlocked Mac. The App registers the
+// in the `sereno.approval` category with Approve and Deny actions that need an unlocked Mac. At launch and on wake a
+// pending question whose notification is still delivered keeps it and its token; only a dismissed one is re-posted. The
+// App registers the
 // categories at launch (`MacApprovalChannel.categories()`), and its notification delegate forwards a response to
 // `AppRuntime.answerApproval(fromNotification:)` after `MacApprovalNotification.answer(…)` read it.
 //
@@ -43,6 +45,13 @@ public enum MacApprovalNotification {
     /// The request identifier of the question `approvalID`.
     public static func requestIdentifier(for approvalID: UUID) -> String {
         requestPrefix + approvalID.uuidString
+    }
+
+    /// The approval id in a request identifier (`sereno.approval.<approval id>`), or `nil` for any other notification.
+    /// A plain click on the banner carries no token; the id only says which run to show (D-148).
+    public static func approvalID(fromRequestIdentifier identifier: String) -> UUID? {
+        guard identifier.hasPrefix(requestPrefix) else { return nil }
+        return UUID(uuidString: String(identifier.dropFirst(requestPrefix.count)))
     }
 
     /// The `userInfo` of a question: the token only.
@@ -155,6 +164,13 @@ public struct MacApprovalAnswer: Sendable, Hashable {
                 throw ApprovalChannelError("The notification could not be shown.")
             }
             return ["notification_id": .string(identifier)]
+        }
+
+        /// Still in Notification Center: a launch or wake keeps it (and its token) instead of re-posting.
+        public func isShowing(approvalID: UUID) async -> Bool {
+            let identifier = MacApprovalNotification.requestIdentifier(for: approvalID)
+            return await UNUserNotificationCenter.current().deliveredNotifications()
+                .contains { $0.request.identifier == identifier }
         }
 
         public func update(_ message: ApprovalMessage, outcome _: ApprovalMessageOutcome) async throws {
