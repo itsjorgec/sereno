@@ -66,6 +66,16 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         }
     }
 
+    /// Set by each new `AppModel` (D-148): a plain click on an approval notification shows that run there. A click
+    /// that arrived before the window's model existed waits here for it.
+    var onRunRequested: (@MainActor (FlowID, RunID) -> Void)? {
+        didSet {
+            guard let pending = runPending, let onRunRequested else { return }
+            runPending = nil
+            Task { @MainActor in onRunRequested(pending.flowID, pending.runID) }
+        }
+    }
+
     /// The runtime the delegate events drive; `nil` in probe/perf launches.
     var runtimeHost: RuntimeHost?
 
@@ -73,6 +83,7 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
     private let defaults: UserDefaults
     private let confirmer = SensitiveActionConfirmer()
     private var settingsPending = false
+    private var runPending: (flowID: FlowID, runID: RunID)?
     /// Menu-bar runs refused because the Flow is turned off (logged as a count only).
     private var refusedMenuRuns = 0
     private var windowFrameTask: Task<Void, Never>?
@@ -296,6 +307,17 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
         } else {
             // A new window builds a new `AppModel`, which sets `onSettingsRequested` (see its `didSet`).
             settingsPending = true
+        }
+    }
+
+    /// A plain click on an approval notification (D-148): brings the window forward and shows the run there, or keeps
+    /// it for the `AppModel` a new window builds.
+    func showRun(_ runID: RunID, of flowID: FlowID) {
+        let reused = activateScene()
+        if reused, let onRunRequested {
+            onRunRequested(flowID, runID)
+        } else {
+            runPending = (flowID, runID)
         }
     }
 

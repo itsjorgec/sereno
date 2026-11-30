@@ -1,7 +1,8 @@
 // AppRuntime+Approvals — approvals in the running system (ADR 0040 §3 to §6, §9): building the coordinator and the
 // listener, the listener's lifecycle (on only while an enabled Slack, Discord or Teams channel exists), answers from
-// this Mac's notifications, the runs drawer's Cancel, Settings › Approval channels (CRUD, public URL, port, readiness,
-// "Check reachability") and the status counts. Nothing here is reachable from a Flow, a template, the HTTP Request
+// this Mac's notifications (queued while the runtime starts), the run a notification click opens, the runs drawer's
+// Cancel, Settings › Approval channels (CRUD, public URL, port, readiness, "Check reachability") and the status
+// counts. Nothing here is reachable from a Flow, a template, the HTTP Request
 // action, `/hooks/*` or the MCP server.
 
 import FlowEngine
@@ -44,6 +45,33 @@ public struct ApprovalSummary: Sendable, Hashable {
     public var decision: ApprovalDecision.Outcome?
     public var decidedBy: ApprovalDecision.Responder?
     public var decidedAt: Date?
+}
+
+/// Where a question was asked: its Flow and its waiting run (``AppRuntime/approvalRunTarget(approvalID:)``).
+public struct ApprovalRunTarget: Sendable, Hashable {
+    public var flowID: FlowID
+    public var runID: RunID
+
+    public init(flowID: FlowID, runID: RunID) {
+        self.flowID = flowID
+        self.runID = runID
+    }
+}
+
+/// Answers from this Mac's notifications, and run lookups, that arrived before the runtime could take them (a click
+/// that launched Sereno). Held by `AppRuntime`; ``AppRuntime/openMacAnswers(_:generation:)`` drains it.
+struct MacAnswerInbox {
+    struct Queued {
+        var answer: MacApprovalAnswer
+        var reply: CheckedContinuation<ApprovalAnswerResult, Never>
+    }
+
+    /// The start whose store took the queued answers; answers go straight to the coordinator only while it is the
+    /// current start.
+    var openGeneration: Int?
+    var answers: [Queued] = []
+    /// Lookups waiting for the store (``AppRuntime/approvalRunTarget(approvalID:)``).
+    var waiters: [CheckedContinuation<Void, Never>] = []
 }
 
 /// Settings › Approval channels' status word for one channel (D-146).
@@ -142,10 +170,40 @@ public extension AppRuntime {
     /// Approve or Deny clicked on this Mac's notification (ADR 0040 §4(a)): the App's notification delegate reads
     /// the response with `MacApprovalNotification.answer(categoryIdentifier:actionIdentifier:userInfo:)` and hands
     /// the result here. Only questions of the `mac` channel can be answered this way; the responder is "This Mac".
+    ///
+    /// A click that launched Sereno arrives before the store is open: it waits, and `start()` applies it once the
+    /// store is open and before the launch re-post (which would otherwise replace its token), then returns its
+    /// result. A runtime that fails to start closes it (`.closed(nil)`).
     @discardableResult
     func answerApproval(fromNotification answer: MacApprovalAnswer) async -> ApprovalAnswerResult {
-        guard let system else { return .closed(nil) }
-        return await system.approvals.answerFromMac(answer)
+        if let system, macAnswers.openGeneration == generation {
+            return await system.approvals.answerFromMac(answer)
+        }
+        if case .failed = state {
+            return .closed(nil)
+        }
+        configuration.approvalsLog("approvals: answer queued until start")
+        return await withCheckedContinuation { reply in
+            macAnswers.answers.append(MacAnswerInbox.Queued(answer: answer, reply: reply))
+        }
+    }
+
+    /// The Flow and run that asked the question `approvalID` (a plain click on its notification opens that run,
+    /// D-148); `nil` when there is no such question. Waits, like ``answerApproval(fromNotification:)``, while the
+    /// runtime is starting; `nil` when it failed.
+    func approvalRunTarget(approvalID: UUID) async -> ApprovalRunTarget? {
+        if system == nil || macAnswers.openGeneration != generation {
+            if case .failed = state {
+                return nil
+            }
+            await withCheckedContinuation { waiter in
+                macAnswers.waiters.append(waiter)
+            }
+        }
+        guard let system,
+              let row = try? await ApprovalRepository(database: system.database).approval(id: approvalID)
+        else { return nil }
+        return ApprovalRunTarget(flowID: row.flowID, runID: row.runID)
     }
 
     /// "Cancel run…" on a waiting run (D-145): its question is withdrawn ("Cancelled in Sereno") and the run ends
@@ -320,6 +378,36 @@ extension AppRuntime {
             configuration.port = value
         }
         return configuration
+    }
+
+    /// At start, once the store is open and before `reconcile(repost:)`: applies every queued Mac answer in arrival
+    /// order (so its token is still the one stored), then lets later answers through directly and wakes the lookups.
+    func openMacAnswers(_ system: RuntimeSystem, generation: Int) async {
+        while !macAnswers.answers.isEmpty {
+            let queued = macAnswers.answers.removeFirst()
+            let result = await system.approvals.answerFromMac(queued.answer)
+            queued.reply.resume(returning: result)
+        }
+        macAnswers.openGeneration = generation
+        let waiters = macAnswers.waiters
+        macAnswers.waiters = []
+        for waiter in waiters {
+            waiter.resume()
+        }
+    }
+
+    /// The runtime failed to start: every queued answer is closed and every lookup finds nothing.
+    func failMacAnswers() {
+        let answers = macAnswers.answers
+        let waiters = macAnswers.waiters
+        macAnswers.answers = []
+        macAnswers.waiters = []
+        for queued in answers {
+            queued.reply.resume(returning: .closed(nil))
+        }
+        for waiter in waiters {
+            waiter.resume()
+        }
     }
 
     /// Starts the listener when an enabled Slack, Discord or Teams channel exists, stops it otherwise (the `mac`

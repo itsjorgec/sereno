@@ -6,6 +6,7 @@
 // `AppModel.hostStatus` and call the
 // setters. `NoHostServices` is what previews and `swift test` get.
 
+import FlowEngine
 import Foundation
 
 /// The login item's state, as `SMAppService.Status` reports it (ADR 0028 §2).
@@ -143,6 +144,8 @@ public protocol HostServices: AnyObject {
     /// A mouse's back or forward side button was pressed (D-101; the bridge's `NSEvent` monitor, which UIKit cannot
     /// replace). The host observes the buttons only while this is set.
     var onNavigationButton: (@MainActor (NavigationDirection) -> Void)? { get set }
+    /// A plain click on an approval notification (D-148): the shell opens the Flow with that waiting run selected.
+    var onRunRequested: (@MainActor (FlowID, RunID) -> Void)? { get set }
 
     /// Re-reads the login item's state (Settings › General appearing).
     func refreshLoginItem()
@@ -188,6 +191,12 @@ public extension HostServices {
         get { nil }
         set {} // swiftlint:disable:this unused_setter_value
     }
+
+    /// Additive (D-148): a host without approval notifications never asks for a run.
+    var onRunRequested: (@MainActor (FlowID, RunID) -> Void)? {
+        get { nil }
+        set {} // swiftlint:disable:this unused_setter_value
+    }
 }
 
 /// Everything unsupported: previews, `swift test`, and a build without the App target.
@@ -197,6 +206,7 @@ public final class NoHostServices: HostServices {
     public var onStatusChange: (@MainActor (HostStatus) -> Void)?
     public var onSettingsRequested: (@MainActor () -> Void)?
     public var onNavigationButton: (@MainActor (NavigationDirection) -> Void)?
+    public var onRunRequested: (@MainActor (FlowID, RunID) -> Void)?
 
     public init() {}
 

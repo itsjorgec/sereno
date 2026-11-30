@@ -70,11 +70,13 @@ enum RuntimeConsole {
 }
 
 /// Presents Flow notifications while Sereno is frontmost (PRD §7.2 A7); without a delegate macOS drops them. Also
-/// routes Approve / Deny on an approval notification to the runtime (ADR 0040 §4(a), D-148); a plain click on any
-/// banner answers nothing and only brings Sereno forward, as before.
+/// routes Approve / Deny on an approval notification to the runtime (ADR 0040 §4(a), D-148), and a plain click on an
+/// approval notification opens its Flow with the waiting run selected (D-148); a plain click on any other banner only
+/// brings Sereno forward. A click that launched Sereno waits in the runtime until its store is open, so it is applied
+/// with the token the notification carried (before the launch re-post).
 @MainActor
 final class ForegroundNotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
-    /// Set once the runtime exists; answers arriving before that are dropped (the question is re-posted at launch).
+    /// Set in `RuntimeHost.start()`, before the runtime starts and before any response can be delivered.
     weak var host: RuntimeHost?
 
     nonisolated func userNotificationCenter(
@@ -88,14 +90,26 @@ final class ForegroundNotificationPresenter: NSObject, UNUserNotificationCenterD
         _: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let content = response.notification.request.content
-        guard let answer = MacApprovalNotification.answer(
+        let request = response.notification.request
+        let content = request.content
+        guard MacApprovalNotification.isApprovalCategory(content.categoryIdentifier),
+              let runtime = await MainActor.run(body: { self.host?.runtime })
+        else { return }
+        if let answer = MacApprovalNotification.answer(
             categoryIdentifier: content.categoryIdentifier,
             actionIdentifier: response.actionIdentifier,
             userInfo: content.userInfo
-        ) else { return }
-        guard let runtime = await MainActor.run(body: { self.host?.runtime }) else { return }
-        await runtime.answerApproval(fromNotification: answer)
+        ) {
+            await runtime.answerApproval(fromNotification: answer)
+            return
+        }
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let approvalID = MacApprovalNotification.approvalID(fromRequestIdentifier: request.identifier),
+              let target = await runtime.approvalRunTarget(approvalID: approvalID)
+        else { return }
+        await MainActor.run {
+            SerenoHostServices.shared?.showRun(target.runID, of: target.flowID)
+        }
     }
 }
 
