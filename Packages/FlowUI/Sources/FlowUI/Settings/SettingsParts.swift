@@ -17,7 +17,7 @@ struct SettingsGroup<Content: View>: View {
 
 /// A caption under a row group; `tone` picks the colour.
 struct SettingsNote: View {
-    enum Tone { case plain, warning, danger }
+    enum Tone { case plain, warning, danger, success }
 
     let text: String
     var tone: Tone = .plain
@@ -35,6 +35,7 @@ struct SettingsNote: View {
         case .plain: DesignTokens.Colors.textSecondary
         case .warning: DesignTokens.Colors.warning
         case .danger: DesignTokens.Colors.danger
+        case .success: DesignTokens.Colors.success
         }
     }
 }
@@ -56,17 +57,23 @@ struct ComingSoonRow: View {
     }
 }
 
-struct PaneScaffold<Content: View>: View {
+struct PaneScaffold<Content: View, Trailing: View>: View {
     let title: String
+    /// Ends the title row (Approval channels' "Show me how" menu, D-146).
+    @ViewBuilder var trailing: () -> Trailing
     @ViewBuilder var content: () -> Content
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
-                Text(title)
-                    .font(DesignTokens.Typography.flowTitle)
-                    .foregroundStyle(DesignTokens.Colors.textPrimary)
-                    .padding(.bottom, DesignTokens.Spacing.sp2)
+                HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sp2) {
+                    Text(title)
+                        .font(DesignTokens.Typography.flowTitle)
+                        .foregroundStyle(DesignTokens.Colors.textPrimary)
+                    Spacer(minLength: 0)
+                    trailing()
+                }
+                .padding(.bottom, DesignTokens.Spacing.sp2)
                 content()
             }
             .padding(DesignTokens.Spacing.sp6)
@@ -74,6 +81,12 @@ struct PaneScaffold<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(DesignTokens.Colors.surface)
+    }
+}
+
+extension PaneScaffold where Trailing == EmptyView {
+    init(title: String, @ViewBuilder content: @escaping () -> Content) {
+        self.init(title: title, trailing: { EmptyView() }, content: content)
     }
 }
 

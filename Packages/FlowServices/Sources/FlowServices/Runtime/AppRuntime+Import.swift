@@ -87,6 +87,7 @@ public extension AppRuntime {
                 config: .object(entry.config), createdAt: now, updatedAt: now
             )
         }
+        try await refuseStrandingOpenQuestions(system, replacing: repository.list(), with: records)
         let stored = try await repository.replaceAll(with: records)
         await refreshApprovalListener(system)
         bus.publish(.approvalsChanged)
@@ -95,6 +96,35 @@ public extension AppRuntime {
 }
 
 extension AppRuntime {
+    /// The Settings rule (D-146) on the restore path: a channel with open questions may not disappear, turn off or
+    /// change kind, or its questions could never be answered.
+    /// - Throws: ``ApprovalRuntimeError/channelHasOpenQuestions(_:)``.
+    func refuseStrandingOpenQuestions(
+        _ system: RuntimeSystem,
+        replacing current: [ApprovalChannelRecord],
+        with records: [ApprovalChannelRecord]
+    ) async throws {
+        let incoming = Dictionary(records.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        for channel in current {
+            guard let next = incoming[channel.id] else {
+                // `replaceAll` keeps the built-in `mac` row when the backup has none.
+                if channel.id == ApprovalChannelRecord.macChannelID {
+                    continue
+                }
+                try await refuseIfOpen(system, channel)
+                continue
+            }
+            if next.kind != channel.kind || channel.enabled && !next.enabled {
+                try await refuseIfOpen(system, channel)
+            }
+        }
+    }
+
+    private func refuseIfOpen(_ system: RuntimeSystem, _ channel: ApprovalChannelRecord) async throws {
+        let open = try await system.approvals.openQuestionCount(channelID: channel.id)
+        guard open == 0 else { throw ApprovalRuntimeError.channelHasOpenQuestions(open) }
+    }
+
     /// The first `BackupDocument.formatVersion` that carries `capability_aliases`.
     static let backupVersionWithCapabilityAliases = 3
     /// The first `BackupDocument.formatVersion` that carries `approval_channels` (ADR 0040 §6).

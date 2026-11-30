@@ -78,7 +78,9 @@ struct ApprovalRateWindow: Sendable {
 
     /// Counts one request at `now` and answers whether it is within the limit.
     mutating func admit(at now: Date) -> Bool {
-        stamps.removeAll { now.timeIntervalSince($0) >= 60 }
+        // A stamp "from the future" means the clock was set back: dropped, or it would hold the window shut until the
+        // clock caught up again (hours or days of `429`).
+        stamps.removeAll { now.timeIntervalSince($0) >= 60 || $0 > now }
         guard stamps.count < limit else { return false }
         stamps.append(now)
         return true

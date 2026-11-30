@@ -78,7 +78,10 @@ public extension AppRuntime {
     func saveApprovalChannel(_ record: ApprovalChannelRecord) async throws -> ApprovalChannelRecord {
         guard let system else { throw AppRuntimeError.notRunning }
         let repository = ApprovalChannelRepository(database: system.database)
-        if !record.enabled, try await repository.channel(id: record.id)?.enabled == true {
+        if let stored = try await repository.channel(id: record.id),
+           stored.enabled && !record.enabled || stored.kind != record.kind
+        {
+            // Turning it off or changing its kind would strand its open questions (no handler could answer them).
             let open = try await system.approvals.openQuestionCount(channelID: record.id)
             guard open == 0 else { throw ApprovalRuntimeError.channelHasOpenQuestions(open) }
         }
@@ -86,6 +89,21 @@ public extension AppRuntime {
         await refreshApprovalListener(system)
         bus.publish(.approvalsChanged)
         return saved
+    }
+
+    /// Saves what an inbound handler learned for a channel (Teams install capture, ADR 0040 §4(d)). `record` is the
+    /// handler's copy from when the request arrived, which may be seconds old (the key fetch): only the install keys
+    /// are written, onto the channel as it is stored now, and nothing is written when the channel was deleted, turned
+    /// off or changed kind meanwhile (a whole-record save would bring it back or undo the user's edit).
+    func recordApprovalInstall(_ record: ApprovalChannelRecord) async {
+        guard let system, let install = TeamsInstall(config: record.config) else { return }
+        let repository = ApprovalChannelRepository(database: system.database)
+        guard var stored = try? await repository.channel(id: record.id), stored.enabled, stored.kind == record.kind
+        else { return }
+        let config = install.applied(to: stored.config)
+        guard config != stored.config else { return }
+        stored.config = config
+        _ = try? await saveApprovalChannel(stored)
     }
 
     /// Deletes a channel; refused while it has open questions, and for the built-in `mac` channel.
@@ -271,7 +289,10 @@ extension AppRuntime {
     func makeApprovalServer(configuration server: ApprovalServerConfiguration, secrets: any SecretStore)
         -> ApprovalServer
     {
-        let dependencies = ApprovalChannelDependencies(transport: transport, secrets: secrets, clock: clock)
+        let dependencies = ApprovalChannelDependencies(
+            transport: transport, secrets: secrets, clock: clock,
+            saveChannel: { [weak self] record in await self?.recordApprovalInstall(record) }
+        )
         let handlers = ApprovalChannelRegistry.merged(
             ApprovalChannelRegistry.handlers(dependencies), approvalHandlers, kind: { $0.kind }
         )
@@ -323,7 +344,12 @@ extension AppRuntime {
             channels: enabled,
             now: clock.now,
             secrets: system.secrets,
-            answer: { answer in await coordinator.answer(answer) },
+            // A handler may answer only for a channel it was handed: the enabled channels of its own kind. A token
+            // carried under any other channel id (a Mac question, another kind's) is a closed question.
+            answer: { answer in
+                guard enabled.contains(where: { $0.id == answer.channelID }) else { return .closed(nil) }
+                return await coordinator.answer(answer)
+            },
             reply: { reply, replyRef in await coordinator.replyEphemerally(reply, replyRef: replyRef, kind: kind) }
         )
     }
