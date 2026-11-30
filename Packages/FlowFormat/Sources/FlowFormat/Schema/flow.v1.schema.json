@@ -46,8 +46,8 @@
       "description": "One slug grammar shared by Flows and actions (DESIGN.md §8, PLAN.md D-37)."
     },
     "port": {
-      "enum": ["default", "true", "false", "error"],
-      "description": "Triggers expose only `default` and no `error` port; `condition` exposes `true`/`false` plus the optional `error` port; every other non-trigger action exposes `default` plus the optional `error` port (DESIGN.md §3)."
+      "enum": ["default", "true", "false", "approved", "denied", "error"],
+      "description": "Triggers expose only `default` and no `error` port; `condition` exposes `true`/`false` and `approval` exposes `approved`/`denied`, each plus the optional `error` port; every other non-trigger action exposes `default` plus the optional `error` port (DESIGN.md §3)."
     },
     "flow": {
       "type": "object",
@@ -86,13 +86,14 @@
             "delay",
             "store",
             "notify",
-            "send_to_flow"
+            "send_to_flow",
+            "approval"
           ]
         },
         "name": { "type": "string", "minLength": 1 },
         "config": {
           "type": "object",
-          "description": "Free-form, shaped per action type (PRD §7). Common fields `on_error`, `retry`, `timeout_seconds` live inside this object, not as sibling action properties."
+          "description": "Free-form, shaped per action type (PRD §7). A `device_event` config may carry `ignore_flow_writes` (boolean, default false; ADR 0040 §7); an `approval` config takes `channel`, `title`, `body`, `timeout`, `on_timeout`, `responders` and `labels` (ADR 0040 §2). Common fields `on_error`, `retry`, `timeout_seconds` live inside this object, not as sibling action properties."
         },
         "position": {
           "type": "object",

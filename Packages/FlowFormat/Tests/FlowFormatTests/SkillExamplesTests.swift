@@ -23,11 +23,12 @@ struct SkillExamplesTests {
         try Data(contentsOf: examplesDirectory.appendingPathComponent(name))
     }
 
-    @Test func theSixExamplesAreThere() {
+    @Test func theSevenExamplesAreThere() {
         #expect(Self.examples == [
             "daily-humidity-summary.flow.json",
             "door-opened-while-away.flow.json",
             "fan-off-after-light.flow.json",
+            "light-needs-approval.flow.json",
             "light-on-at-sunset.flow.json",
             "log-humidity-every-10-min.flow.json",
             "webhook-movie-scene.flow.json",
@@ -67,6 +68,18 @@ struct SkillExamplesTests {
                 )
             }
         }
+    }
+
+    /// ADR 0040 §9: the approval example uses the new type, ports and switch, and says so in `requires`.
+    @Test func approvalExampleUsesApprovalsAndRequiresTheirVersion() throws {
+        let document = try FlowFormat.decode(Self.data("light-needs-approval.flow.json"))
+        #expect(document.actions.contains { $0.type == .approval })
+        #expect(document.edges.map(\.port).contains(.approved) && document.edges.map(\.port).contains(.denied))
+        #expect(document.actions.first?.config["ignore_flow_writes"] == .bool(true))
+        #expect(document.requires?.appMinVersion == FlowFormat.approvalsAppMinVersion)
+        let flow = try FlowImporter.flow(from: document)
+        #expect(FlowFormat.appMinVersion(for: [flow]) == FlowFormat.approvalsAppMinVersion)
+        #expect(flow.validate().isEmpty)
     }
 
     @Test("a broken copy of an example fails with the path of the problem")

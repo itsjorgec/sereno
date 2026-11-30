@@ -20,7 +20,37 @@ public enum FlowValidator {
     /// strings containing `{{`, so a document's `$device.<ref>` strings (mapped or not) cannot change
     /// the result.
     public static func validate(_ document: FlowDocument) -> [FlowIssue] {
-        flow(from: document).validate() + rawDeviceIDIssues(document)
+        flow(from: document).validate() + rawDeviceIDIssues(document) + waitedApprovalIssues([document])
+    }
+
+    /// The machine-readable name of the ADR 0040 §9 warning. `FlowIssue.Code` belongs to FlowEngine and has no case
+    /// for it, so the issue carries `.invalidConfig` and the message starts with this name.
+    public static let approvalInWaitedFlowCode = "approval_in_waited_flow"
+
+    /// Warns, per `send_to_flow` in `wait` mode, when the target Flow (found among `documents` by slug) contains an
+    /// Approval: the caller blocks for up to the approval's timeout, and the target's run goes `waiting`, not done.
+    /// A single document is checked on its own (a Flow that waits on itself); a backup passes all its Flows.
+    public static func waitedApprovalIssues(_ documents: [FlowDocument]) -> [FlowIssue] {
+        let withApproval = Set(documents.filter { $0.actions.contains { $0.type == .approval } }
+            .map(\.flow.slug.rawValue))
+        guard !withApproval.isEmpty else { return [] }
+        var issues: [FlowIssue] = []
+        for document in documents {
+            for entry in document.actions where entry.type == .sendToFlow {
+                guard let config = SendToFlowConfig(config: entry.config), config.mode == .wait,
+                      withApproval.contains(config.targetFlow) else { continue }
+                issues.append(FlowIssue(
+                    severity: .warning,
+                    code: .invalidConfig,
+                    message: "\(approvalInWaitedFlowCode): Action \"\(entry.slug)\" waits for Flow "
+                        + "\"\(config.targetFlow)\", which contains an Approval; the wait can last as long as the "
+                        + "approval's timeout. Use fire_and_forget, or move the Approval to the calling Flow.",
+                    action: entry.slug,
+                    field: "target_flow"
+                ))
+            }
+        }
+        return issues
     }
 
     /// The device fields that name a device (`device_id`, `device_ids[]` of a Device Event or a Device Action).

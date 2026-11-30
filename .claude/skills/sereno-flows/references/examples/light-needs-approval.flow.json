@@ -1,0 +1,156 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "porch_light_needs_approval",
+    "name": "Porch light needs approval",
+    "description": "When the porch light comes on, turns it straight back off and asks on this Mac \"Was that you?\". Approve turns it on again; Deny or no answer records the blocked switch. Ignores changes this Flow wrote itself, so it does not loop.",
+    "tags": [
+      "lights",
+      "approvals"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "light_came_on",
+      "type": "device_event",
+      "name": "Porch light came on",
+      "config": {
+        "device_id": "$device.porch_light",
+        "capability": "on_off",
+        "condition": "equals",
+        "value": true,
+        "ignore_flow_writes": true,
+        "debounce_ms": 0,
+        "only_if_changed": true
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": "ignore_flow_writes drops the change the Flow's own writes make, so the off and on below never start another run."
+    },
+    {
+      "slug": "light_off",
+      "type": "device_action",
+      "name": "Turn it back off",
+      "config": {
+        "mode": "set",
+        "device_id": "$device.porch_light",
+        "capability": "on_off",
+        "value": false,
+        "verify": true,
+        "on_error": "retry",
+        "retry": {
+          "count": 2,
+          "backoff": "fixed"
+        },
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 550,
+        "y": 200
+      },
+      "notes": ""
+    },
+    {
+      "slug": "ask",
+      "type": "approval",
+      "name": "Was that you?",
+      "config": {
+        "channel": "mac",
+        "title": "Was that you?",
+        "body": "{{ trigger.device.name }} just came on.",
+        "timeout": "10m",
+        "on_timeout": "denied",
+        "labels": {
+          "approve": "Yes, it was me",
+          "deny": "No"
+        }
+      },
+      "position": {
+        "x": 550,
+        "y": 340
+      },
+      "notes": "No device id, credential name or table name in the text: the person sees only this wording."
+    },
+    {
+      "slug": "light_on",
+      "type": "device_action",
+      "name": "Turn it on again",
+      "config": {
+        "mode": "set",
+        "device_id": "$device.porch_light",
+        "capability": "on_off",
+        "value": true,
+        "verify": true,
+        "on_error": "retry",
+        "retry": {
+          "count": 2,
+          "backoff": "fixed"
+        },
+        "timeout_seconds": 10
+      },
+      "position": {
+        "x": 380,
+        "y": 480
+      },
+      "notes": "Approved."
+    },
+    {
+      "slug": "record_blocked",
+      "type": "store",
+      "name": "Record the blocked switch",
+      "config": {
+        "table": "blocked_switches",
+        "row": {
+          "device": "{{ trigger.device.name }}",
+          "decision": "{{ ask.decision }}",
+          "decided_at": "{{ ask.decided_at }}"
+        }
+      },
+      "position": {
+        "x": 720,
+        "y": 480
+      },
+      "notes": "Denied, or nobody answered (decision is timed_out)."
+    }
+  ],
+  "edges": [
+    {
+      "from": "light_came_on",
+      "port": "default",
+      "to": "light_off"
+    },
+    {
+      "from": "light_off",
+      "port": "default",
+      "to": "ask"
+    },
+    {
+      "from": "ask",
+      "port": "approved",
+      "to": "light_on"
+    },
+    {
+      "from": "ask",
+      "port": "denied",
+      "to": "record_blocked"
+    }
+  ],
+  "device_refs": {
+    "porch_light": {
+      "type": "light",
+      "capabilities": [
+        "on_off"
+      ],
+      "hint": "Porch Light"
+    }
+  },
+  "requires": {
+    "app_min_version": "0.3.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

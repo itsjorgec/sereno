@@ -30,7 +30,7 @@ network calls, or write files itself (the app writes through save panels). Repo-
 | `DashboardDocument.swift` | One dashboard as `sereno.dashboard` (ADR 0031 §2); the stored time range (D-119) | `DashboardDocument`, `DashboardTimeRange` |
 | `DashboardValidator.swift` | Structural checks of a dashboard document (strict keys, panels, grid), plus one error per panel whose SQL names a table outside the allowlist | `DashboardValidator` |
 | `DashboardSQL.swift` | The tables a panel's SQL names, read from the text (never run), and how the query guard treats each (D-127) | `DashboardSQL` |
-| `BackupDocument.swift` | "Export everything" document; version 3 adds `capability_aliases` (ADR 0037), version 2 `dashboards` (D-127); older versions still read | `BackupDocument` |
+| `BackupDocument.swift` | "Export everything" document; version 4 adds `approval_channels` (ADR 0040; names and ids only, `pending_approvals` never), version 3 adds `capability_aliases` (ADR 0037), version 2 `dashboards` (D-127); older versions still read | `BackupDocument` |
 | `CapabilityAliasesDocument.swift` | `sereno.capability_aliases` v1 (ADR 0037 §6): strict keys, `writable` always written false and dropped on read | `CapabilityAliasesDocument` |
 | `CapabilityAliasesValidator.swift` | UUID shape, name and unit rules, Kind and Treat-as agreement; a hand-copied table of the 49 standard slugs (mirror of DeviceKit `Capability`) | `CapabilityAliasesValidator` |
 | `SecretRedactor.swift` | Masks token-shaped strings | `SecretRedactor` |
@@ -61,12 +61,13 @@ dashboards and capability alias documents all go through it; the input's `format
   `devices_cache`, `json_each` / `json_tree`); a change to `UserTables.builtinViews` or its admitted tables changes
   `DashboardSQL` in the same change. It is a lexical reading for the import sheet and `sereno-validate`, not the
   guard: FlowStore still checks the compiled statement at query time.
-- Two app versions live in `FlowFormat.swift`: `exportedAppMinVersion` ("0.1.0", the floor of an export) and
-  `capabilitySetV2AppMinVersion` ("0.2.0"); `FlowExporter` writes the latter into `requires.app_min_version` when a
-  Device Event or Device Action names one of the 29 ADR 0034 slugs. `currentAppVersion` ("0.2.0") is what the
+- Three app versions live in `FlowFormat.swift`: `exportedAppMinVersion` ("0.1.0", the floor of an export),
+  `capabilitySetV2AppMinVersion` ("0.2.0") and `approvalsAppMinVersion` ("0.3.0", any `approval` action or a Device
+  Event with `ignore_flow_writes: true`, ADR 0040 §9, which wins); `FlowExporter` writes the latter into `requires.app_min_version` when a
+  Device Event or Device Action names one of the 29 ADR 0034 slugs. `currentAppVersion` ("0.3.0") is what the
   running build compares against; raise it with the app's version.
 - `FlowImporter.checkAppVersion(_:appVersion:)` throws `FlowFormatError.requiresNewerApp(required:)` ("This Flow
-  needs Sereno 0.2.0 or newer.") when `requires.app_min_version` is newer; `FlowImporter.flow(from:)` calls it
+  needs Sereno 0.3.0 or newer." for an approvals Flow) when `requires.app_min_version` is newer; `FlowImporter.flow(from:)` calls it
   first, and the import sheet's `ImportPlan.make` calls it before the mapping. A version that does not parse is
   accepted (`FlowFormat.appVersion(_:satisfies:)`), so an odd string never blocks an import.
 - Imported Flows start disabled at version 1 (`FlowImporter`), so nothing fires before the user reviews it.

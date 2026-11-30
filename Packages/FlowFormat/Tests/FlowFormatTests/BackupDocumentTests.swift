@@ -36,31 +36,50 @@ struct BackupDocumentTests {
     @Test func encodesSnakeCaseEnvelopeAndISODate() throws {
         let text = try #require(String(data: BackupDocument.encode(Self.sample()), encoding: .utf8))
         #expect(text.contains("\"format\" : \"sereno.backup\""))
-        #expect(text.contains("\"format_version\" : 3"))
+        #expect(text.contains("\"format_version\" : 4"))
         #expect(text.contains("\"exported_at\" : \"2026-09-30T12:00:00Z\""))
         #expect(text.contains("\"app_version\" : \"0.1.0 (42)\""))
         #expect(text.hasSuffix("\n"))
         let object = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).objectValue ?? [:]
         #expect(Set(object.keys) == [
             "format", "format_version", "exported_at", "app_version", "flows", "dashboards", "capability_aliases",
-            "settings", "credentials", "tables",
+            "approval_channels", "settings", "credentials", "tables",
         ])
     }
 
     /// ADR 0037 §6: version 3 carries the aliases; versions 1 and 2 (no `capability_aliases` key) still read.
-    @Test(arguments: [1, 2])
+    @Test(arguments: [1, 2, 3])
     func olderBackupsStillRead(version: Int) throws {
         var document = Self.sample()
         document.formatVersion = version
         var object = try JSONDecoder().decode(JSONValue.self, from: BackupDocument.encode(document)).objectValue ?? [:]
         object["capability_aliases"] = nil
+        object["approval_channels"] = nil
         if version == 1 {
             object["dashboards"] = nil
         }
         let decoded = try BackupDocument.decode(JSONCoding.encoder.encode(JSONValue.object(object)))
         #expect(decoded.formatVersion == version)
         #expect(decoded.capabilityAliases.isEmpty)
+        #expect(decoded.approvalChannels.isEmpty)
         #expect(decoded.flows == document.flows)
+    }
+
+    /// ADR 0040 §9: version 4 carries channel rows (names and ids, no secret); there is no pending-approvals key.
+    @Test func versionFourCarriesApprovalChannels() throws {
+        var document = Self.sample()
+        document.approvalChannels = [
+            .init(slug: "mac", kind: "mac", name: "This Mac"),
+            .init(slug: "slack_home", kind: "slack", name: "Home Slack", enabled: false, config: [
+                "bot_token": "slack_approvals", "signing_secret": "slack_approvals_signing",
+                "channel_id": "C0123ABCD", "responders": ["U0123ABCD"],
+            ]),
+        ]
+        let data = try BackupDocument.encode(document)
+        #expect(try BackupDocument.decode(data) == document)
+        let text = try #require(String(bytes: data, encoding: .utf8))
+        #expect(text.contains("\"approval_channels\""))
+        #expect(!text.contains("pending_approvals"))
     }
 
     @Test func versionThreeCarriesAliasesAndDropsWritable() throws {
@@ -128,9 +147,9 @@ struct BackupDocumentTests {
 
     @Test func rejectsUnknownVersion() throws {
         var document = Self.sample()
-        document.formatVersion = 4
+        document.formatVersion = 5
         let data = try BackupDocument.encode(document)
-        #expect(throws: BackupDocumentError.unsupportedVersion(found: 4)) {
+        #expect(throws: BackupDocumentError.unsupportedVersion(found: 5)) {
             try BackupDocument.decode(data)
         }
     }

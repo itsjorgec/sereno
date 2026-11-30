@@ -1,5 +1,5 @@
 {
-  "app_version" : "0.2.0",
+  "app_version" : "0.3.0",
   "dashboard" : {
     "description" : "Average humidity, by room and over time, from the device log",
     "grid" : {
