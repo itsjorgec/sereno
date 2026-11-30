@@ -140,10 +140,11 @@ struct TriggerHarness {
             ),
         ] + extra
         let backend = SimulatedBackend(id: "sim", devices: devices)
-        let hub = DeviceHub()
+        let clock = ManualClock(now: Fix.t0)
+        // The hub shares the clock: its flow-write window (ADR 0040 §7) runs on it.
+        let hub = DeviceHub(clock: clock)
         await hub.register(backend)
         await hub.connectAll()
-        let clock = ManualClock(now: Fix.t0)
         let recorder = FireRecorder()
         let source = DeviceEventSource(hub: hub, clock: clock) { await recorder.record($0) }
         let harness = TriggerHarness(backend: backend, hub: hub, clock: clock, recorder: recorder, source: source)

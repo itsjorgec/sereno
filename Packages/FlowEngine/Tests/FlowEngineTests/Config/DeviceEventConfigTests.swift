@@ -49,4 +49,23 @@ struct DeviceEventConfigTests {
         #expect(DeviceEventConfig.issues(in: ["capability": "humidity"]).map(\.field) == ["device_id"])
         #expect(DeviceEventConfig(config: ["device_id": "", "capability": "humidity"]) == nil)
     }
+
+    @Test("ignore_flow_writes defaults to false, so an older document decodes unchanged (ADR 0040 §7)")
+    func ignoreFlowWritesDefaultsOff() throws {
+        let config: [String: JSONValue] = ["device_id": "homekit:A:B", "capability": "on_off"]
+        #expect(DeviceEventConfig.issues(in: config).isEmpty)
+        #expect(try #require(DeviceEventConfig(config: config)).ignoreFlowWrites == false)
+    }
+
+    @Test("ignore_flow_writes true and false decode; a non-boolean is an issue on that field")
+    func ignoreFlowWritesDecodes() throws {
+        var config: [String: JSONValue] = ["device_id": "homekit:A:B", "capability": "on_off"]
+        config["ignore_flow_writes"] = true
+        #expect(try #require(DeviceEventConfig(config: config)).ignoreFlowWrites)
+        config["ignore_flow_writes"] = false
+        #expect(try #require(DeviceEventConfig(config: config)).ignoreFlowWrites == false)
+        config["ignore_flow_writes"] = "yes"
+        #expect(DeviceEventConfig.issues(in: config).map(\.field) == ["ignore_flow_writes"])
+        #expect(DeviceEventConfig(config: config) == nil)
+    }
 }

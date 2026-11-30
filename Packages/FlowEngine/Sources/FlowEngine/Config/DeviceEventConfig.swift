@@ -49,6 +49,9 @@ public struct DeviceEventConfig: ActionConfig {
     /// How long the condition must hold before the trigger fires once (ADR 0025 §3, notes 2026-11-16); `nil` when
     /// absent or `null`: the trigger fires on the change itself.
     public var heldFor: DurationLiteral?
+    /// `ignore_flow_writes` (ADR 0040 §7): a change a Flow's own Device Action wrote does not fire the trigger.
+    /// Default `false`; a document without the key decodes unchanged.
+    public var ignoreFlowWrites: Bool
 
     /// The shortest `held_for` accepted, in seconds.
     public static let minimumHeldForSeconds: Double = 1
@@ -97,6 +100,7 @@ public struct DeviceEventConfig: ActionConfig {
         condition = reader.choice("condition", default: .changed)
         debounceMs = reader.integer("debounce_ms", minimum: 0) ?? 0
         onlyIfChanged = reader.bool("only_if_changed", default: true)
+        ignoreFlowWrites = reader.bool("ignore_flow_writes", default: false)
         value = Self.readValue(for: condition, &reader)
         heldFor = Self.readHeldFor(condition: condition, debounceMs: debounceMs, &reader)
     }

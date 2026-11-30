@@ -217,7 +217,12 @@ public actor DeviceEventSource {
             // A custom's change also reaches triggers on the standard capability its treated alias gives this
             // device (ADR 0037 §7); events keep the custom slug.
             let treated = capability.isVendor ? await hub.device(device)?.treatedCapability(for: capability) : nil
-            await process(change, eventPrevious: previous, treated: treated)
+            // The hub is asked only when a trigger on this change ignores Flow writes (ADR 0040 §7).
+            let guarded = registrations.values.contains {
+                $0.ignoreFlowWrites && $0.watches(device, capability, treatedAs: treated)
+            }
+            let byFlow = guarded ? await hub.attributedToFlow(event) : false
+            await process(change, eventPrevious: previous, treated: treated, byFlow: byFlow)
         case let .deviceAdded(device):
             let byID = [device.id: device]
             for registration in registrations.values {
@@ -232,8 +237,12 @@ public actor DeviceEventSource {
     }
 
     /// Records `change` as last seen and offers it to every trigger on its device and capability, and on `treated`,
-    /// the standard capability a treated alias gives that custom on the device.
-    private func process(_ change: Change, eventPrevious: JSONValue?, treated: Capability? = nil) async {
+    /// the standard capability a treated alias gives that custom on the device. `byFlow` (the hub attributed the
+    /// change to a Flow's write, ADR 0040 §7) suppresses only the fire of triggers with `ignore_flow_writes`: the
+    /// last-seen value and stamps are updated as for any change, so the next fire's `previous_value` is this value.
+    private func process(
+        _ change: Change, eventPrevious: JSONValue?, treated: Capability? = nil, byFlow: Bool = false
+    ) async {
         // A snapshot seed that already holds this event's value was taken after the change: the event's own
         // `previous` is the value before it. Otherwise the last-seen value wins over the event's.
         let seed = seededFromSnapshot.remove(change.key) != nil ? lastSeen[change.key] : nil
@@ -247,8 +256,11 @@ public actor DeviceEventSource {
             .filter { $0.value.watches(change.key.device, change.key.capability, treatedAs: treated) }
             .sorted { $0.key.uuid.uuidString < $1.key.uuid.uuidString }
         for (id, registration) in matching {
+            let suppressed = byFlow && registration.ignoreFlowWrites
             if registration.heldForSeconds != nil {
-                await hold(change, previous: previous, id: id, registration)
+                await hold(change, previous: previous, id: id, registration, mayStart: !suppressed)
+            } else if suppressed {
+                continue
             } else if registration.debounceMs > 0 {
                 await collect(change, previous: previous, into: id, debounceMs: registration.debounceMs)
             } else if registration.fires(previous: previous, value: change.value) {
@@ -306,8 +318,11 @@ public actor DeviceEventSource {
 
     /// A change offered to a held trigger: one that makes the condition true starts a hold when none is open for
     /// the device; one that keeps it true changes nothing; one that makes it false cancels the hold (fired or not).
+    /// `mayStart` is false for a change a Flow wrote on a trigger that ignores those: it can cancel a hold, not start
+    /// one.
     private func hold(
-        _ change: Change, previous: JSONValue?, id: ActionID, _ registration: DeviceTriggerRegistration
+        _ change: Change, previous: JSONValue?, id: ActionID, _ registration: DeviceTriggerRegistration,
+        mayStart: Bool = true
     ) async {
         let key = WindowKey(action: id, device: change.key.device)
         guard registration.holds(change.value) else {
@@ -315,7 +330,7 @@ public actor DeviceEventSource {
             firedStretches[key] = nil
             return
         }
-        guard holds[key] == nil else { return }
+        guard holds[key] == nil, mayStart else { return }
         startHold(key, valueKey: change.key, since: change.at, previous: previous, registration)
     }
 

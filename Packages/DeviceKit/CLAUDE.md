@@ -104,6 +104,14 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
 - Device Action in `get` mode (ADR 0033): a failed read is `device_unreachable`, `backend_unavailable`,
   `backend_not_found`, `no_value` or `timeout`; one device fails the step, a list gives that reading `value: null`
   with an `error`; `previous_value` falls back to the cached state; `observed_at` is when that read finished.
+- Flow-write guard (ADR 0040 §7): `DeviceHub.write(…, origin:)` takes a `WriteOrigin` (`.user` by default;
+  `DeviceActionExecutor` passes `.flow`). A `.flow` write leaves a `RecentWrite` (as-written value, clock time) per
+  device and capability; the first `stateChanged` there with a `LooseValue.equal` value within `flowWriteWindow` (5 s,
+  on the hub's injected clock, `DeviceHub(clock:)`) consumes it and is `attributedToFlow`. A change the backend
+  announces before its `write` returns is held for that write to match, and `attributedToFlow` waits for it.
+  `DeviceEventSource` asks only when a watching trigger has `ignore_flow_writes`, and suppresses only the fire (a
+  held trigger cannot start a hold from it); last-seen and stamps update as usual. Known miss: a person setting the
+  same value inside the window is swallowed (`FlowWriteGuardTests`).
 - A Device Event trigger on a legacy `custom(<UUID>)` also watches the capability it became
   (`DeviceTriggerRegistration.legacyAlias`; `DeviceEventSource` seeds and reconciles both slugs).
 - A Device Event trigger on a treated standard slug also fires from its custom's changes: `DeviceEventSource`

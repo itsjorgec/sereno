@@ -127,7 +127,7 @@ public struct DeviceActionExecutor: ActionExecutor {
         // What the backend wrote after snapping / clamping (ADR 0034 §6): the device confirms that, not the request.
         let written: JSONValue
         do {
-            written = try await hub.write(id, capability, value)
+            written = try await hub.write(id, capability, value, origin: .flow)
         } catch let error as DeviceError {
             throw ActionError(code: error.code, message: error.message)
         }
