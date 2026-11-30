@@ -11,8 +11,14 @@ public extension AppRuntime {
     /// Re-registers `flow`'s triggers after a save (ADR 0026 §6): its current registrations and issues are
     /// dropped, then — when the Flow is enabled — every enabled trigger is registered from `flow` as given.
     func apply(flow: Flow) async {
+        let wasEnabled = known[flow.id]?.enabled == true
         known[flow.id] = KnownFlow(slug: flow.slug.rawValue, enabled: flow.enabled)
         guard let system else { return }
+        if wasEnabled, !flow.enabled {
+            // Turned off (the switch, a save, an import replacing it): its open questions are withdrawn and its
+            // waiting runs end `flow_disabled`, so a question never acts on the home after the owner said stop.
+            await system.approvals.cancel(flowID: flow.id, reason: .flowDisabled)
+        }
         await unregister(flow.id, in: system)
         if flow.enabled {
             await register(flow, in: system)
@@ -23,6 +29,7 @@ public extension AppRuntime {
     func forget(flowID: FlowID) async {
         known[flowID] = nil
         guard let system else { return }
+        await system.approvals.forget(flowID: flowID)
         await unregister(flowID, in: system)
     }
 

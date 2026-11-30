@@ -28,6 +28,10 @@ public struct RuntimeStatusReport: Sendable, Hashable, Codable {
     /// The MCP server's state and call counters (ADR 0039 §5); never the token. Optional so a report written before
     /// it existed still decodes.
     public var mcp: MCPReport?
+    /// Runs paused at an Approval (ADR 0040 §3). Optional so an older report still decodes.
+    public var waitingRuns: Int?
+    /// Approval counts, the listener and the channel kinds (ADR 0040 §8); numbers and kinds only.
+    public var approvals: ApprovalsReport?
 
     public init(_ status: RuntimeStatus) {
         switch status.state {
@@ -51,10 +55,13 @@ public struct RuntimeStatusReport: Sendable, Hashable, Codable {
         homeKit = status.homeKitHealth.map(HomeKitReport.init)
         triggerIssues = status.triggerIssues.map(TriggerIssueReport.init)
         mcp = MCPReport(status.mcp)
+        waitingRuns = status.waitingRuns
+        approvals = ApprovalsReport(status.approvals)
     }
 
     enum CodingKeys: String, CodingKey {
-        case state, webhook, mcp
+        case state, webhook, mcp, approvals
+        case waitingRuns = "waiting_runs"
         case stateMessage = "state_message"
         case backendStates = "backend_states"
         case deviceCount = "device_count"
@@ -139,6 +146,39 @@ public extension RuntimeStatusReport {
             case message
             case flowSlug = "flow_slug"
             case actionSlug = "action_slug"
+        }
+    }
+
+    /// `RuntimeStatus.approvals` as JSON (ADR 0040 §8): `pending`, `answered_24h`, `timed_out_24h`, `refused_24h`,
+    /// the listener and the channel kinds with their enabled flags.
+    struct ApprovalsReport: Sendable, Hashable, Codable {
+        public struct ChannelReport: Sendable, Hashable, Codable {
+            public var kind: String
+            public var enabled: Bool
+        }
+
+        public var pending: Int
+        public var answered24h: Int
+        public var timedOut24h: Int
+        public var refused24h: Int
+        /// `off`, `listening on 127.0.0.1:<port>` or `failed: <reason>`.
+        public var listener: String
+        public var channels: [ChannelReport]
+
+        init(_ status: ApprovalsStatus) {
+            pending = status.activity.pending
+            answered24h = status.activity.answered24h
+            timedOut24h = status.activity.timedOut24h
+            refused24h = status.activity.refused24h
+            listener = status.listener.label
+            channels = status.channels.map { ChannelReport(kind: $0.kind, enabled: $0.enabled) }
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case pending, listener, channels
+            case answered24h = "answered_24h"
+            case timedOut24h = "timed_out_24h"
+            case refused24h = "refused_24h"
         }
     }
 

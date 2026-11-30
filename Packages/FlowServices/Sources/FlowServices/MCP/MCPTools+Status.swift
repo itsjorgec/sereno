@@ -12,8 +12,9 @@ extension MCPTools {
             title: "Runtime status",
             description: """
             What the console and diagnostics say: runtime state, backends, device and Flow counts, registered \
-            triggers, running runs, the last run, store write failures, the webhook listener, HomeKit health, \
-            trigger issues, and this server's call counters (mcp).
+            triggers, running and waiting runs, the last run, store write failures, the webhook listener, HomeKit \
+            health, trigger issues, approval counts (approvals: numbers and channel kinds only), and this server's \
+            call counters (mcp). Approvals cannot be listed, answered or cancelled here.
             """,
             inputSchema: MCPTool.schema(),
             handler: { _ throws(MCPToolFailure) in

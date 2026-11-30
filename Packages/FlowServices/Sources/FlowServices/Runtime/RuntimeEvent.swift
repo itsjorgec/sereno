@@ -24,12 +24,18 @@ public enum RuntimeEvent: Sendable, Hashable {
     /// The MCP server's state or call counters changed (ADR 0039 §5): Settings › MCP reads `status.mcp` again.
     /// Carries nothing: never a tool argument, a result or the token.
     case mcpChanged
+    /// Approvals changed (ADR 0040 §9): a question was asked, answered, timed out or cancelled, a channel was saved
+    /// or deleted, or the approvals listener changed state. Views read `status.approvals` or the channel list again.
+    /// Carries nothing: never a token, an id, a responder or the question's text.
+    case approvalsChanged
 
     /// One console line (no prefix): status, slugs and the error code; never a payload (ADR 0022 §7).
     public var consoleLine: String {
         switch self {
         case let .runStarted(run, flow):
             return "run started flow=\(flow) run=\(run.id) depth=\(run.depth)"
+        case let .runFinished(run, flow) where run.status == .waiting:
+            return "run waiting flow=\(flow) run=\(run.id)"
         case let .runFinished(run, flow):
             let error = run.error.map { " error=\($0.code)" + ($0.action.map { "@\($0)" } ?? "") } ?? ""
             let millis = run.finishedAt.map { " duration_ms=\(Int($0.timeIntervalSince(run.startedAt) * 1000))" } ?? ""
@@ -52,6 +58,8 @@ public enum RuntimeEvent: Sendable, Hashable {
             return "capability aliases changed"
         case .mcpChanged:
             return "mcp changed"
+        case .approvalsChanged:
+            return "approvals changed"
         }
     }
 }
