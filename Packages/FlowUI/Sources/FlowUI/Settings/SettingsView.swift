@@ -59,6 +59,7 @@ struct SettingsView: View {
         case .customCapabilities: CustomCapabilitiesPane(app: model)
         case .notifications: NotificationsPane(settings: settings)
         case .webhook: WebhookPane(model: model, settings: settings)
+        case .approvals: ApprovalChannelsPane(app: model)
         case .mcp: MCPPane(model: model, settings: settings)
         case .advanced: AdvancedPane(model: model, settings: settings)
         }
