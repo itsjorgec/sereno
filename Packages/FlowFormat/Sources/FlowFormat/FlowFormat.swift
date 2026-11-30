@@ -15,13 +15,14 @@ public enum FlowFormat {
     /// version that ships ADR 0034 (0.2.0, chosen because no version was declared before). An older build parses
     /// those slugs as unknown.
     public static let capabilitySetV2AppMinVersion = "0.2.0"
+    /// `requires.app_min_version` of an export whose Flows use ADR 0040 (an `approval` action, or a Device Event with
+    /// `ignore_flow_writes: true`); it wins over the others. A 0.2.0 build refuses such a document with "This Flow
+    /// needs Sereno 0.3.0 or newer." instead of failing to decode it.
+    public static let approvalsAppMinVersion = "0.3.0"
     /// The version of the app this build of FlowFormat ships in, which ``FlowImporter`` compares a document's
     /// `requires.app_min_version` with (ADR 0034 §8). No app version is declared anywhere else yet (no release has
-    /// shipped), so this constant is the one source; it is the version that ships capability set v2. Bump it with
-    /// the app's release version.
-    /// The version that ships ADR 0040: the `approval` action and the Device Event `ignore_flow_writes` switch. An
-    /// older build refuses such a document with "This Flow needs Sereno 0.3.0 or newer." instead of failing to decode.
-    public static let approvalsAppMinVersion = "0.3.0"
+    /// shipped), so this constant is the one source; it is the version that ships approvals (ADR 0040 §9). Bump it
+    /// with the app's release version.
     public static let currentAppVersion = "0.3.0"
     /// The 29 capability slugs ADR 0034 §3 added, frozen with this version. FlowFormat does not depend on DeviceKit;
     /// `LegacyAliasParityTests` in FlowServices checks this list against `Capability.standard`.
@@ -34,8 +35,9 @@ public enum FlowFormat {
         "low_battery", "in_use", "pm2_5", "pm10", "voc",
     ]
 
-    /// The `requires.app_min_version` an export of `flows` declares: ``capabilitySetV2AppMinVersion`` when a Device
-    /// Event or Device Action names a capability set v2 slug, else ``exportedAppMinVersion``.
+    /// The `requires.app_min_version` an export of `flows` declares: ``approvalsAppMinVersion`` when any action is an
+    /// `approval` or a Device Event sets `ignore_flow_writes: true`, else ``capabilitySetV2AppMinVersion`` when a
+    /// Device Event or Device Action names a capability set v2 slug, else ``exportedAppMinVersion``.
     public static func appMinVersion(for flows: [Flow]) -> String {
         let usesV2 = flows.contains { flow in
             flow.actions.contains { action in

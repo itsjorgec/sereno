@@ -211,6 +211,33 @@ struct SecretRedactorTests {
         #expect(SecretRedactor().redact(backup).capabilityAliases[0].name == "Label \(mask)")
     }
 
+    /// ADR 0040 §6, §8: a backup's approval channels take the pass too. Credential names (reference names), channel
+    /// and user ids and the Discord public key survive; a secret typed into a channel's config or name does not.
+    @Test func backupApprovalChannelsAreRedacted() {
+        let publicKey = String(repeating: "0123456789abcdef", count: 4)
+        let pasted = "xoxb-" + String(repeating: "aB3x", count: 8)
+        let channels: [BackupDocument.ApprovalChannelEntry] = [
+            .init(slug: "slack_home", kind: "slack", name: "Home password=hunter2", config: [
+                "bot_token": "slack_approvals", "signing_secret": "slack_approvals_signing",
+                "channel_id": "C0123ABCD", "responders": ["U0123ABCD"], "note": .string(pasted),
+            ]),
+            .init(slug: "discord_home", kind: "discord", name: "Discord", config: [
+                "bot_token": "discord_bot", "public_key": .string(publicKey), "channel_id": "123456789012345678",
+            ]),
+        ]
+        let backup = BackupDocument(exportedAt: .distantPast, appVersion: "1", approvalChannels: channels)
+        let names: Set = ["slack_approvals", "slack_approvals_signing", "discord_bot"]
+        let redacted = SecretRedactor(referenceNames: names).redact(backup).approvalChannels
+        #expect(redacted[0].name == "Home password=\(mask)")
+        #expect(redacted[0].config["note"] == .string(mask))
+        #expect(redacted[0].config["bot_token"] == "slack_approvals")
+        #expect(redacted[0].config["signing_secret"] == "slack_approvals_signing")
+        #expect(redacted[0].config["channel_id"] == "C0123ABCD")
+        #expect(redacted[0].config["responders"] == ["U0123ABCD"])
+        #expect(redacted[1] == channels[1])
+        #expect(redacted.map(\.slug) == channels.map(\.slug))
+    }
+
     // MARK: - Review fixes (2026-11-15)
 
     @Test(arguments: [
