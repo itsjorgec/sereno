@@ -108,10 +108,15 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
   `DeviceActionExecutor` passes `.flow`). A `.flow` write leaves a `RecentWrite` (as-written value, clock time) per
   device and capability; the first `stateChanged` there with a `LooseValue.equal` value within `flowWriteWindow` (5 s,
   on the hub's injected clock, `DeviceHub(clock:)`) consumes it and is `attributedToFlow`. A change the backend
-  announces before its `write` returns is held for that write to match, and `attributedToFlow` waits for it.
+  announces before its `write` returns is held for that write to match, and `attributedToFlow` waits for it, at most
+  `flowWriteWindow` on the clock (a write that never returns lets the trigger fire).
   `DeviceEventSource` asks only when a watching trigger has `ignore_flow_writes`, and suppresses only the fire (a
   held trigger cannot start a hold from it); last-seen and stamps update as usual. Known miss: a person setting the
   same value inside the window is swallowed (`FlowWriteGuardTests`).
+- Flow-write guard limits (by design, ADR 0040 §7 attributes by device and capability): a brightness write that
+  also turns a light on is attributed only on `brightness`, so a guarded `on_off` trigger still fires on it;
+  `reconcile()` bypasses the guard, so a Flow's write found by a reconnect state diff fires; a debounce window skips
+  suppressed changes entirely, so it can fire a value collected before a Flow's write.
 - A Device Event trigger on a legacy `custom(<UUID>)` also watches the capability it became
   (`DeviceTriggerRegistration.legacyAlias`; `DeviceEventSource` seeds and reconciles both slugs).
 - A Device Event trigger on a treated standard slug also fires from its custom's changes: `DeviceEventSource`

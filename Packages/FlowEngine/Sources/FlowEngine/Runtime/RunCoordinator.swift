@@ -60,6 +60,10 @@ public actor RunCoordinator {
     private var awaitedChildOf: [RunID: RunID] = [:]
     /// Resumes and cancels that arrived while their run was still executing (an answer faster than the pause).
     private var settleWaiters: [RunID: [CheckedContinuation<Void, Never>]] = [:]
+    /// Resumed runs enqueued and not yet paused again or ended: a cancel of one goes to its runner.
+    private var resuming: Set<RunID> = []
+    /// `cancelWaiting` callers waiting for a claim on their run to be released.
+    private var releaseWaiters: [RunID: [CheckedContinuation<Void, Never>]] = [:]
 
     public init(
         flows: any FlowProvider,
@@ -305,6 +309,24 @@ public actor RunCoordinator {
 
     func release(_ id: RunID) {
         claimed.remove(id)
+        for waiter in releaseWaiters.removeValue(forKey: id) ?? [] {
+            waiter.resume()
+        }
+    }
+
+    /// Cancels a resumed run through its runner (ADR 0040 §3): a job still queued is dropped and ends `aborted`
+    /// with `reason`'s code; a started one is cancelled like any running run. Waits for it to settle and returns
+    /// its outcome, or `nil` when it paused again (it is then cancelled through the waiting path).
+    func cancelResumed(_ id: RunID, reason: WaitingRunCancellation) async -> RunOutcome? {
+        while claimed.contains(id) {
+            await withCheckedContinuation { releaseWaiters[id, default: []].append($0) }
+        }
+        guard resuming.contains(id), let flowID = runnerOfRun[id], let runner = runners[flowID] else { return nil }
+        await runner.cancel(id, reason: reason)
+        while runnerOfRun[id] != nil {
+            await withCheckedContinuation { settleWaiters[id, default: []].append($0) }
+        }
+        return outcomes[id]
     }
 
     /// The parent a paused run's lineage names when the parent `wait`s for it.
@@ -317,6 +339,7 @@ public actor RunCoordinator {
     func enqueueResumed(_ job: RunJob) async {
         waitingRuns[job.runID] = nil
         _ = await enqueue(job)
+        resuming.insert(job.runID)
     }
 
     /// Records the end of a waiting run that ended without resuming.
@@ -332,6 +355,7 @@ public actor RunCoordinator {
 
     private func didPause(_ id: RunID) {
         runnerOfRun[id] = nil
+        resuming.remove(id)
         defer { settled(id) }
         guard let link = lineage.removeValue(forKey: id) else { return }
         waitingRuns[id] = link
@@ -341,6 +365,7 @@ public actor RunCoordinator {
     private func conclude(_ outcome: RunOutcome) {
         let id = outcome.run.id
         waitingRuns[id] = nil
+        resuming.remove(id)
         awaitedChildOf[id] = nil
         outcomes[id] = outcome
         completedOrder.append(id)
@@ -447,13 +472,18 @@ public extension RunCoordinator {
 
     /// Cancels a `waiting` run (ADR 0040 §3): its waiting execution becomes `cancelled` and the run ends
     /// `aborted` with `reason`'s code (`cancelled`, `flow_disabled`, `flow_deleted`). Works after a relaunch:
-    /// the store is the record. Throws `run_not_waiting` as ``resume(runID:decision:executionID:)`` does.
+    /// the store is the record. A run already answered whose resumed job is still queued is dropped with the
+    /// same code; one whose resumed job has started is cancelled like any running run (`cancelled`). Throws
+    /// `run_not_waiting` as ``resume(runID:decision:executionID:)`` does.
     @discardableResult
     func cancelWaiting(
         _ id: RunID,
         reason: WaitingRunCancellation = .cancelled,
         executionID: ExecutionID? = nil
     ) async throws -> RunOutcome {
+        if let outcome = await cancelResumed(id, reason: reason) {
+            return outcome
+        }
         try await claim(id)
         defer { release(id) }
         let (tree, waiting) = try await waitingTree(id, at: executionID)
