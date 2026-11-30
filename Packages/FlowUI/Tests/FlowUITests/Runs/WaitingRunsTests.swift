@@ -107,6 +107,40 @@ struct WaitingRunsTests {
         await h.stop()
     }
 
+    @MainActor
+    final class TestClock {
+        var date = UITest.t0
+    }
+
+    @Test("Time left follows the deadline, not the wall-clock minute: 7 min left, then Timing out… on time")
+    func timeLeftTicksWithTheDeadline() async throws {
+        let h = try await harness()
+        let (run, waiting) = try await recordWaiting(h)
+        let clock = TestClock()
+        let runs = RunsModel(
+            app: h.app, calendar: .fixed(), tickInterval: .seconds(3600), now: { clock.date }
+        )
+        runs.start()
+        await runs.settle()
+        var summary = Self.summary(run: run.id, execution: waiting)
+        summary.expiresAt = UITest.t0.addingTimeInterval(8 * 60 + 30)
+        runs.setApproval(summary, for: run.id)
+        let row = try #require(runs.rows.first)
+        #expect(runs.approvalLine(for: row) == "Waiting for This Mac · 8 min left")
+        // 31 s later, still inside the same wall-clock minute: 7 min 59 s are left.
+        clock.date = UITest.t0.addingTimeInterval(31)
+        runs.tick()
+        #expect(runs.approvalLine(for: row) == "Waiting for This Mac · 7 min left")
+        // Past the deadline, again inside one wall-clock minute.
+        summary.expiresAt = UITest.t0.addingTimeInterval(40)
+        runs.setApproval(summary, for: run.id)
+        clock.date = UITest.t0.addingTimeInterval(45)
+        runs.tick()
+        #expect(runs.approvalLine(for: row) == "Waiting for This Mac · Timing out…")
+        runs.stop()
+        await h.stop()
+    }
+
     @Test("Cancel run… asks first; Keep waiting changes nothing; only a waiting run offers it")
     func cancelConfirm() async throws {
         let h = try await harness()
@@ -158,6 +192,17 @@ struct WaitingRunsTests {
         await h.app.deleteFlow(h.flow.id)
         #expect(h.app.flows.isEmpty)
         #expect(try await h.runtime.flowRepository?.flow(id: h.flow.id) == nil)
+        await h.stop()
+    }
+
+    @Test("A public URL change re-reads the channels and bumps the revision the inspector's readiness keys on")
+    func approvalsRevisionFollowsChanges() async throws {
+        let h = try await harness()
+        try await UITest.waitUntil("channels read") { h.app.approvalChannels != nil }
+        let before = h.app.approvalsRevision
+        // The records do not change, but a channel's readiness ("Needs a public URL") does.
+        _ = try await h.runtime.setApprovalsPublicURL("https://mac.example.ts.net")
+        try await UITest.waitUntil("revision bumped") { h.app.approvalsRevision > before }
         await h.stop()
     }
 

@@ -149,6 +149,9 @@ public final class AppModel {
     /// Settings › Approval channels, as last read (ADR 0040 §4): the Approval node's line and inspector read it.
     /// `nil` until the first read; reread on `RuntimeEvent.approvalsChanged` (`AppModel+Approvals`).
     public internal(set) var approvalChannels: [ApprovalChannelRecord]?
+    /// Counts the reads of ``approvalChannels``. A channel's readiness also depends on the public URL and the
+    /// credentials, which change without changing a record, so the inspector keys its readiness on this too.
+    public internal(set) var approvalsRevision = 0
     /// Turning off a Flow whose runs wait at an Approval asks first (D-145); the shell shows the sheet.
     public internal(set) var pendingDisable: PendingWaitingRunsConfirm?
 

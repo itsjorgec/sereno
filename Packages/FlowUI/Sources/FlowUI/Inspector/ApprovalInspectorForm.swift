@@ -49,7 +49,7 @@ struct ApprovalInspectorForm: View {
             respondersRow
             buttonsRow
         }
-        .task(id: ReadinessKey(slug: slug, record: record)) {
+        .task(id: ReadinessKey(slug: slug, record: record, revision: model?.approvalsRevision ?? 0)) {
             readiness = nil
             guard let record, let runtime = model?.runtime else { return }
             readiness = await runtime.approvalChannelReadiness(record)
@@ -59,6 +59,8 @@ struct ApprovalInspectorForm: View {
     private struct ReadinessKey: Hashable {
         var slug: String
         var record: ApprovalChannelRecord?
+        /// Bumped on every `approvalsChanged` (a public URL or port change leaves the record as it was).
+        var revision: Int
     }
 
     // MARK: - Rows

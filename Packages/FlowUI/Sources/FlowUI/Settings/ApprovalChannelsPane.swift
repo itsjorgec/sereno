@@ -65,9 +65,11 @@ struct ApprovalChannelsPane: View {
     /// Loads once, then re-reads the list and the status on every `approvalsChanged` until the pane goes. Never
     /// checks reachability.
     private func follow() async {
+        // Subscribed before the first read, so a change made while it loads is not missed.
+        let events = app.runtime.events()
         await model.load()
         await app.observer.refresh()
-        for await event in app.runtime.events() {
+        for await event in events {
             if case .approvalsChanged = event {
                 await model.reloadChannels()
                 await app.observer.refresh()

@@ -56,6 +56,7 @@ public extension AppModel {
     func reloadApprovalChannels() async {
         do {
             approvalChannels = try await runtime.approvalChannels()
+            approvalsRevision += 1
         } catch {
             Self.logger.info("approval channels not read: \(String(describing: error), privacy: .public)")
         }
