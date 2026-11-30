@@ -284,6 +284,8 @@ struct ApprovalChannelsPaneTests {
             (.needsCredential(field: "signing_secret"), "Needs a signing secret"),
             (.needsConfig(field: "public_key"), "Needs a public key"),
             (.needsConfig(field: "channel_id"), "Needs a channel ID"),
+            (.needsConfig(field: "app_id"), "Needs an app ID"),
+            (.needsConfig(field: "tenant_id"), "Needs a tenant ID"),
             (.needsPublicURL, "Needs a public URL"),
             (.needsTeamsInstall, "Install the bot in a team to finish"),
             (.notificationsOff, "Notifications are off for Sereno"),

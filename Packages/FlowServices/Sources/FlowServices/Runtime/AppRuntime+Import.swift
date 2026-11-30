@@ -81,10 +81,17 @@ public extension AppRuntime {
             guard let kind = ApprovalChannelRecord.Kind(rawValue: entry.kind) else {
                 throw ApprovalRuntimeError.unknownChannelKind(entry.kind)
             }
+            var config = entry.config
+            // The bot's access token goes to `service_url`: a backup cannot point it outside the Bot Framework hosts.
+            if kind == .teams, let url = config[TeamsInstall.serviceURLKey]?.stringValue,
+               !TeamsInstall.isAllowedServiceURL(url)
+            {
+                config[TeamsInstall.serviceURLKey] = nil
+            }
             return ApprovalChannelRecord(
                 id: kind == .mac ? ApprovalChannelRecord.macChannelID : existing[entry.slug] ?? UUID(),
                 slug: entry.slug, kind: kind, name: entry.name, enabled: entry.enabled,
-                config: .object(entry.config), createdAt: now, updatedAt: now
+                config: .object(config), createdAt: now, updatedAt: now
             )
         }
         try await refuseStrandingOpenQuestions(system, replacing: repository.list(), with: records)

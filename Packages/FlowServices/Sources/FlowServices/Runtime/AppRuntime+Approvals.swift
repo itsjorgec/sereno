@@ -264,6 +264,7 @@ extension AppRuntime {
             ]
         case .teams: [
                 (blank("app_id"), .needsConfig(field: "app_id")),
+                (blank("tenant_id"), .needsConfig(field: "tenant_id")),
                 (lacks("app_secret", default: "teams_approvals"), .needsCredential(field: "app_secret")),
                 (blank("conversation_id") || blank("service_url"), .needsTeamsInstall),
             ]

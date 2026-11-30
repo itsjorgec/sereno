@@ -47,6 +47,13 @@ struct ApprovalChannelStatus: Sendable, Hashable {
     /// "Open Notifications settings" follows the words (This Mac with notifications off).
     let opensNotificationSettings: Bool
 
+    /// D-146's word for a missing config value; anything else reads "Needs a channel ID".
+    static let configWords = [
+        "public_key": "Needs a public key",
+        "app_id": "Needs an app ID",
+        "tenant_id": "Needs a tenant ID",
+    ]
+
     init(_ readiness: ApprovalChannelReadiness) {
         switch readiness {
         case .ready: self.init("Ready", .ready)
@@ -54,11 +61,7 @@ struct ApprovalChannelStatus: Sendable, Hashable {
         case let .needsCredential(field):
             self.init(field == "signing_secret" ? "Needs a signing secret" : "Needs a token", .warning)
         case let .needsConfig(field):
-            switch field {
-            case "public_key": self.init("Needs a public key", .warning)
-            case "app_id": self.init("Needs an app ID", .warning)
-            default: self.init("Needs a channel ID", .warning)
-            }
+            self.init(Self.configWords[field] ?? "Needs a channel ID", .warning)
         case .needsPublicURL: self.init("Needs a public URL", .warning)
         case .needsTeamsInstall: self.init("Install the bot in a team to finish", .warning)
         case .notificationsOff:

@@ -152,7 +152,7 @@ public struct TeamsInboundHandler: ApprovalInboundHandler {
     private func capture(_ activity: TeamsActivity, channels: [ApprovalChannelRecord]) async {
         guard let recordInstall, let conversation = activity.baseConversationID,
               let tenant = activity.tenantID, !tenant.allSatisfy(\.isWhitespace),
-              let serviceURL = activity.serviceURL, URL(string: serviceURL)?.scheme?.lowercased() == "https"
+              let serviceURL = activity.serviceURL, TeamsInstall.isAllowedServiceURL(serviceURL)
         else { return }
         let install = TeamsInstall(
             conversationID: conversation, serviceURL: serviceURL, conversationName: activity.conversationName,
@@ -277,13 +277,13 @@ extension ApprovalChannelRecord {
         return (config["responders"]?.arrayValue ?? []).contains { $0.stringValue == id }
     }
 
-    /// Whether an activity from `tenant` may act on this channel: the single-tenant bot's `tenant_id` when set, else
-    /// the tenant the bot was first installed from, else any (the first install pins it).
+    /// Whether an activity from `tenant` may act on this channel: only the channel's configured `tenant_id`. A
+    /// channel without one answers and connects nothing (no trust on first use: whoever installed the bot first
+    /// would otherwise own the channel); its status reads "Needs a tenant ID".
     func allowsTenant(_ tenant: String?) -> Bool {
-        let configured = [config["tenant_id"]?.stringValue, config[TeamsInstall.installTenantIDKey]?.stringValue]
-            .compactMap { $0?.trimmingCharacters(in: .whitespaces) }
-            .first { !$0.isEmpty }
-        guard let configured else { return true }
+        guard let configured = config["tenant_id"]?.stringValue?.trimmingCharacters(in: .whitespaces),
+              !configured.isEmpty
+        else { return false }
         return tenant?.caseInsensitiveCompare(configured) == .orderedSame
     }
 }

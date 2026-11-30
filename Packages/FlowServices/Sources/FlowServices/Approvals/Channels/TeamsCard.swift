@@ -82,14 +82,14 @@ public enum TeamsCard {
         if let title, !title.allSatisfy(\.isWhitespace) {
             blocks.append([
                 "type": "TextBlock",
-                "text": .string(title),
+                "text": .string(unlinked(title)),
                 "weight": "Bolder",
                 "size": "Medium",
                 "wrap": true,
             ])
         }
         if let body, !body.allSatisfy(\.isWhitespace) {
-            blocks.append(["type": "TextBlock", "text": .string(body), "wrap": true])
+            blocks.append(["type": "TextBlock", "text": .string(unlinked(body)), "wrap": true])
         }
         blocks.append([
             "type": "TextBlock",
@@ -108,6 +108,12 @@ public enum TeamsCard {
             card["actions"] = .array(actions)
         }
         return .object(card)
+    }
+
+    /// Rendered text with every `](` broken by a zero-width space, so a `[text](url)` markdown link shows as typed
+    /// and can never hide the address it opens (Adaptive Card markdown has no reliable escape).
+    static func unlinked(_ text: String) -> String {
+        text.replacingOccurrences(of: "](", with: "]\u{200B}(")
     }
 
     private static func button(
@@ -150,6 +156,18 @@ public struct TeamsInstall: Sendable, Hashable {
         self.serviceURL = serviceURL
         self.conversationName = conversationName
         self.tenantID = tenantID
+    }
+
+    /// The hosts a Bot Framework `serviceUrl` lives under; the bot's access token is sent to no other.
+    public static let allowedServiceHostSuffixes = [".botframework.com", ".trafficmanager.net", ".teams.microsoft.com"]
+
+    /// Whether `text` is an https Bot Framework service address (no user info, no port), where the bot's access
+    /// token may go. A captured, restored or stored address outside these hosts is refused.
+    public static func isAllowedServiceURL(_ text: String) -> Bool {
+        guard let url = URL(string: text), url.scheme?.lowercased() == "https", url.user == nil,
+              url.password == nil, url.port == nil, let host = url.host()?.lowercased()
+        else { return false }
+        return allowedServiceHostSuffixes.contains { host.hasSuffix($0) && host.count > $0.count }
     }
 
     /// The install stored in `config`, or `nil` before the bot was installed.

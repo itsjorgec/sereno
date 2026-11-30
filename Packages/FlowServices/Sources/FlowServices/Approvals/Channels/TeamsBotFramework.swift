@@ -18,6 +18,9 @@ public actor TeamsSigningKeys {
     /// An unknown `kid` refetches the set at most this often, so a stream of forged `kid`s cannot make Sereno hammer
     /// Microsoft.
     public static let unknownKeyRefetchInterval: TimeInterval = 3600
+    /// After a failed fetch nothing is fetched again for this long, so an outage does not turn every request into
+    /// two more calls to Microsoft.
+    public static let failureBackoff: TimeInterval = 60
 
     private let transport: any HTTPTransport
     private let clock: any SchedulerClock
@@ -25,6 +28,7 @@ public actor TeamsSigningKeys {
     private var keys: [String: TeamsJWK] = [:]
     private var fetchedAt: Date?
     private var inFlight: Task<[String: TeamsJWK]?, Never>?
+    private var failedAt: Date?
 
     public init(
         transport: any HTTPTransport,
@@ -56,6 +60,9 @@ public actor TeamsSigningKeys {
 
     /// Fetches the set (one fetch at a time; concurrent callers share it).
     private func refresh(at now: Date) async {
+        if let failedAt, now.timeIntervalSince(failedAt) < Self.failureBackoff {
+            return
+        }
         let task = inFlight ?? Task { [transport, configurationURL] in
             await Self.fetch(transport: transport, configurationURL: configurationURL)
         }
@@ -65,7 +72,11 @@ public actor TeamsSigningKeys {
         if let fetched {
             keys = fetched
             fetchedAt = now
-        } else if fetchedAt == nil, !keys.isEmpty {
+            failedAt = nil
+            return
+        }
+        failedAt = now
+        if fetchedAt == nil, !keys.isEmpty {
             fetchedAt = now
         }
     }

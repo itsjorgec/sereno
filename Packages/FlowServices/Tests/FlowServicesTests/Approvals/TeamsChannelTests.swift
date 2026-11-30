@@ -12,6 +12,7 @@ enum TeamsScript {
     static let jwksURL = "https://login.example.test/v1/.well-known/keys"
     static let openID = TeamsSigningKeys.openIDConfigurationURL.absoluteString
     static let multiTenantToken = "https://login.microsoftonline.com/botframework.com/oauth2/v2.0/token"
+    static let tenantToken = "https://login.microsoftonline.com/tenant-1/oauth2/v2.0/token"
     static let conversation = "19:abc123@thread.tacv2"
 
     static func json(_ value: JSONValue, status: Int = 200) -> ScriptedTransport.Answer {
@@ -34,6 +35,7 @@ enum TeamsScript {
     static func channel(_ extra: [String: JSONValue] = [:], installed: Bool = true) -> ApprovalChannelRecord {
         var config: [String: JSONValue] = [
             "app_id": .string(TeamsFixture.appID), "app_secret": "teams_approvals", "responders": ["user-1"],
+            "tenant_id": "tenant-1",
         ]
         if installed {
             config["conversation_id"] = .string(conversation)
@@ -155,9 +157,9 @@ struct TeamsChannelTests {
     // MARK: - Post and update
 
     func channelHarness() async -> (TeamsApprovalChannel, ScriptedTransport) {
-        let activities = "https://smba.example.test/amer/v3/conversations/19%3Aabc123%40thread.tacv2/activities"
+        let activities = "https://smba.trafficmanager.net/amer/v3/conversations/19%3Aabc123%40thread.tacv2/activities"
         let transport = ScriptedTransport([
-            .init(method: "POST", url: TeamsScript.multiTenantToken):
+            .init(method: "POST", url: TeamsScript.tenantToken):
                 TeamsScript.json(["access_token": "at-1", "expires_in": 3600]),
             .init(method: "POST", url: activities): TeamsScript.json(["id": "1700000000001"]),
             .init(method: "PUT", url: activities + "/1700000000001"): TeamsScript.json(["id": "1700000000001"]),
@@ -221,15 +223,15 @@ struct TeamsChannelTests {
     @Test("A 401 from the Bot Connector renews the token once")
     func renewOn401() async throws {
         let (channel, transport) = await channelHarness()
-        let activities = "https://smba.example.test/amer/v3/conversations/19%3Aabc123%40thread.tacv2/activities"
+        let activities = "https://smba.trafficmanager.net/amer/v3/conversations/19%3Aabc123%40thread.tacv2/activities"
         await transport.answer(.init(method: "POST", url: activities), with: TeamsScript.json([:], status: 401))
         await #expect(throws: ApprovalChannelError.self) { _ = try await channel.post(TeamsScript.question()) }
         let methods = await transport.requests.map { $0.url?.host() ?? "" }
         #expect(methods == [
             "login.microsoftonline.com",
-            "smba.example.test",
+            "smba.trafficmanager.net",
             "login.microsoftonline.com",
-            "smba.example.test",
+            "smba.trafficmanager.net",
         ])
     }
 
@@ -240,7 +242,7 @@ struct TeamsChannelTests {
             TeamsScript.channel(installed: false),
             TeamsScript.channel(["app_id": ""]),
             TeamsScript.channel(["app_secret": "missing"]),
-            TeamsScript.channel(["service_url": "http://smba.example.test/"]),
+            TeamsScript.channel(["service_url": "http://smba.trafficmanager.net/"]),
         ] {
             await #expect(throws: ApprovalChannelError.self) {
                 _ = try await channel.post(TeamsScript.question(channel: record))
@@ -255,13 +257,14 @@ struct TeamsChannelTests {
         #expect(TeamsInstall(config: TeamsScript.channel(installed: false).config) == nil)
         #expect(TeamsInstall.connectionSentence(config: TeamsScript.channel(installed: false).config) == nil)
         let install = TeamsInstall(
-            conversationID: "19:x@thread.tacv2", serviceURL: "https://smba.example.test/", conversationName: "Family",
+            conversationID: "19:x@thread.tacv2", serviceURL: "https://smba.trafficmanager.net/",
+            conversationName: "Family",
             tenantID: "tenant-1"
         )
         let config = install.applied(to: TeamsScript.channel(installed: false).config)
         #expect(TeamsInstall(config: config) == install)
         #expect(config["app_id"] == .string(TeamsFixture.appID))
-        #expect(config["tenant_id"] == nil)
+        #expect(config["tenant_id"] == "tenant-1", "the install never changes the configured tenant ID")
         #expect(TeamsInstall.connectionSentence(config: config) == "Connected to Family")
         #expect(TeamsInstall.connectionSentence(config: TeamsScript.channel().config) ==
             "Connected to a Teams conversation")

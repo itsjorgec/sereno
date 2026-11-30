@@ -12,14 +12,14 @@ import Testing
 @Suite("Teams round trip (ADR 0040 §4(d))", .timeLimit(.minutes(1)))
 struct TeamsRoundTripTests {
     static let activities =
-        "https://smba.example.test/amer/v3/conversations/19%3Ageneral%40thread.tacv2/activities"
+        "https://smba.trafficmanager.net/amer/v3/conversations/19%3Ageneral%40thread.tacv2/activities"
 
     @Test("install activity → channel connected → question posted as a card → click approves the run")
     func installThenPost() async throws {
         let clock = ManualClock(now: TeamsFixture.now)
         let transport = TeamsScript.keys([TeamsFixture.shared.jwk()])
         await transport.answer(
-            .init(method: "POST", url: TeamsScript.multiTenantToken),
+            .init(method: "POST", url: TeamsScript.tenantToken),
             with: TeamsScript.json(["access_token": "at-1", "expires_in": 3600])
         )
         await transport.answer(

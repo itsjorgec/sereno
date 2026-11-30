@@ -99,11 +99,11 @@ public struct TeamsApprovalChannel: ApprovalChannel {
         }
     }
 
-    /// `<service_url>/v3/conversations/<id>/activities[/<activity id>]`, ids percent-encoded; https only, because the
-    /// bot's access token goes there.
+    /// `<service_url>/v3/conversations/<id>/activities[/<activity id>]`, ids percent-encoded; only an https Bot
+    /// Framework host (``TeamsInstall/isAllowedServiceURL(_:)``), because the bot's access token goes there.
     static func activitiesURL(serviceURL: String, conversationID: String, activityID: String? = nil) throws -> URL {
-        guard let base = URL(string: serviceURL), base.scheme?.lowercased() == "https", base.host != nil else {
-            throw ApprovalChannelError("The Teams service address is not an https address.")
+        guard TeamsInstall.isAllowedServiceURL(serviceURL) else {
+            throw ApprovalChannelError("The Teams service address is not a Microsoft Bot Framework address.")
         }
         var text = serviceURL.hasSuffix("/") ? String(serviceURL.dropLast()) : serviceURL
         text += "/v3/conversations/\(TeamsTokenService.percentEncoded(conversationID))/activities"
