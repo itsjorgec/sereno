@@ -67,6 +67,8 @@ public struct RuntimeStatus: Sendable, Hashable {
     /// Registered triggers by action type raw value (`schedule`, `device_event`, `webhook`).
     public var registeredTriggers: [String: Int] = [:]
     public var runningRuns = 0
+    /// Runs paused at an Approval (ADR 0040 §3); not counted in ``runningRuns``.
+    public var waitingRuns = 0
     public var lastRun: LastRun?
     /// `RunStore` writes that threw; the runner keeps going, the count makes the fault visible (PLAN slice 3).
     public var storeWriteFailures = 0
@@ -74,8 +76,39 @@ public struct RuntimeStatus: Sendable, Hashable {
     public var triggerIssues: [TriggerIssue] = []
     /// The MCP server (ADR 0039 §5): off, listening or failed, and its call counters.
     public var mcp = MCPStatus()
+    /// Approval counts, the listener and the channel kinds (ADR 0040 §8): numbers and kinds only.
+    public var approvals = ApprovalsStatus()
 
     public init() {}
+}
+
+/// `RuntimeStatus.approvals` (ADR 0040 §8): counts, the listener state and each channel's kind with its enabled flag.
+/// No names, ids, hostnames or tokens.
+public struct ApprovalsStatus: Sendable, Hashable {
+    /// One channel, as its kind and whether it is on.
+    public struct Channel: Sendable, Hashable {
+        public var kind: String
+        public var enabled: Bool
+
+        public init(kind: String, enabled: Bool) {
+            self.kind = kind
+            self.enabled = enabled
+        }
+    }
+
+    public var activity = ApprovalsActivity()
+    public var listener: ApprovalServerState = .off
+    public var channels: [Channel] = []
+
+    public init(
+        activity: ApprovalsActivity = ApprovalsActivity(),
+        listener: ApprovalServerState = .off,
+        channels: [Channel] = []
+    ) {
+        self.activity = activity
+        self.listener = listener
+        self.channels = channels
+    }
 }
 
 public extension RuntimeStatus.State {
@@ -133,6 +166,10 @@ public extension RuntimeStatus {
             .append("flows enabled=\(enabledFlowCount) total=\(flowCount) triggers[\(triggers.joined(separator: ","))]")
         lines.append("webhook \(webhook.label); store_write_failures=\(storeWriteFailures)")
         lines.append(mcp.state.consoleLine)
+        lines.append(
+            "approvals pending=\(approvals.activity.pending) waiting_runs=\(waitingRuns) "
+                + "listener=\(approvals.listener.label)"
+        )
         for issue in triggerIssues {
             lines.append("trigger issue \(issue.flowSlug).\(issue.actionSlug): \(issue.message)")
         }

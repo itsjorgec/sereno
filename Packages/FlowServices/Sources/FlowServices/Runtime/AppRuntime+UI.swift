@@ -459,6 +459,11 @@ private extension AppRuntime {
     func testExecutors(_ system: RuntimeSystem) -> ActionExecutors {
         var executors = executors(database: system.database, hub: system.hub, secrets: system.secrets)
         executors.register(SendToFlowExecutor(coordinator: system.coordinator), for: .sendToFlow)
+        // Test never sends a question (D-143 "Preview · not sent").
+        executors.register(
+            ApprovalPreviewExecutor(channels: ApprovalChannelRepository(database: system.database), clock: clock),
+            for: .approval
+        )
         return executors
     }
 

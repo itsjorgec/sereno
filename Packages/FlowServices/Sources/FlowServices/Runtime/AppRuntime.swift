@@ -17,17 +17,25 @@ public struct AppRuntimeConfiguration: Sendable {
     /// Builds the MCP token store over the opened database (`KeychainMCPTokenStore` by default; tests pass
     /// `InMemoryMCPTokenStore`). The token is not a credential and never touches the database (ADR 0039 §3).
     public var mcpTokens: @Sendable (AppDatabase) -> any MCPTokenStore
+    /// The approvals listener's limits; its port is the stored `approvals.port` when one is stored (ADR 0040 §5).
+    public var approvals: ApprovalServerConfiguration
+    /// Receives the `approvals:` console lines (the os log by default; tests collect them).
+    public var approvalsLog: @Sendable (String) -> Void
 
     public init(
         databaseURL: URL? = nil,
         webhook: WebhookServerConfiguration = .init(),
         mcp: MCPServerConfiguration = .init(),
-        mcpTokens: @escaping @Sendable (AppDatabase) -> any MCPTokenStore = AppRuntimeConfiguration.keychainMCPTokens
+        mcpTokens: @escaping @Sendable (AppDatabase) -> any MCPTokenStore = AppRuntimeConfiguration.keychainMCPTokens,
+        approvals: ApprovalServerConfiguration = .init(),
+        approvalsLog: @escaping @Sendable (String) -> Void = ApprovalsLog.osLog
     ) {
         self.databaseURL = databaseURL
         self.webhook = webhook
         self.mcp = mcp
         self.mcpTokens = mcpTokens
+        self.approvals = approvals
+        self.approvalsLog = approvalsLog
     }
 
     /// The app's token store: the data-protection Keychain, service `<bundle id>.mcp` (ADR 0039 §3).
@@ -64,6 +72,8 @@ struct RuntimeSystem: Sendable {
     let recorder: DeviceEventRecorder
     let mcp: MCPServer
     let mcpTokens: any MCPTokenStore
+    let approvals: ApprovalCoordinator
+    let approvalServer: ApprovalServer
 }
 
 /// The running system (PRD §5.2, ADR 0026 §6). The App constructs it with the HomeKit adapter as a backend
@@ -89,6 +99,8 @@ public actor AppRuntime {
     let backends: [any DeviceBackend]
     let clock: any SchedulerClock
     let notificationChannels: [any NotificationChannel]
+    let approvalChannels: [any ApprovalChannel]
+    let approvalHandlers: [any ApprovalInboundHandler]
     let transport: any HTTPTransport
     let makeSecrets: @Sendable (AppDatabase) -> any SecretStore
     let makeRunStore: (@Sendable (AppDatabase) -> any RunStore)?
@@ -129,12 +141,16 @@ public actor AppRuntime {
         transport: any HTTPTransport = URLSessionTransport(),
         secrets: @escaping @Sendable (AppDatabase) -> any SecretStore,
         runStore: (@Sendable (AppDatabase) -> any RunStore)? = nil,
+        approvalChannels: [any ApprovalChannel] = [],
+        approvalHandlers: [any ApprovalInboundHandler] = [],
         onEvent: (@Sendable (RuntimeEvent) -> Void)? = nil
     ) {
         self.configuration = configuration
         self.backends = backends
         self.clock = clock
         self.notificationChannels = notificationChannels
+        self.approvalChannels = approvalChannels
+        self.approvalHandlers = approvalHandlers
         self.transport = transport
         makeSecrets = secrets
         makeRunStore = runStore
@@ -167,6 +183,9 @@ public actor AppRuntime {
             await system.scheduler.start()
             await system.deviceSource.start()
             await startMCPIfEnabled(system)
+            // After `markInterruptedRuns` (in `build`) and the Flows: expired questions resolve, pending ones re-arm.
+            await system.approvals.reconcile(repost: true)
+            await refreshApprovalListener(system)
             state = .running
             let flowCount = known.count
             Self.logger.notice("runtime running flows=\(flowCount, privacy: .public)")
@@ -186,6 +205,8 @@ public actor AppRuntime {
         connectTask?.cancel()
         connectTask = nil
         await system.mcp.stop()
+        await system.approvalServer.stop()
+        await system.approvals.stop()
         await system.webhook.stop()
         await system.scheduler.stop()
         await system.deviceSource.stop()
@@ -209,6 +230,7 @@ public actor AppRuntime {
         guard let system else { return }
         await system.scheduler.wake()
         await system.deviceSource.reconcile()
+        await system.approvals.reconcile(repost: true)
         for case let backend as any ResubscribingBackend in backends {
             await backend.resubscribeAll()
         }
@@ -283,6 +305,8 @@ public actor AppRuntime {
                 break
             }
             status.runningRuns = await system.store.runningRunIDs.count
+            status.waitingRuns = await (try? system.runs.waitingRunCount()) ?? 0
+            status.approvals = await approvalsStatus(system)
             status.lastRun = await system.store.lastRun
             status.storeWriteFailures = await system.store.writeFailures
             status.webhook = await system.webhook.state
@@ -343,27 +367,7 @@ public actor AppRuntime {
             Self.logger.error("retention failed: \(String(describing: error), privacy: .public)")
         }
         let deviceLog = DeviceLogRepository(database: database)
-        do {
-            let pruned = try await deviceLog.applyRetention(now: now)
-            let deleted = pruned.rowsDeleted
-            if deleted > 0 {
-                Self.logger.notice("device log pruned rows=\(deleted, privacy: .public)")
-            }
-        } catch {
-            Self.logger.error("device log retention failed: \(String(describing: error), privacy: .public)")
-        }
-        do {
-            let pruned = try await UserTables(database: database).applyRetention(now: now)
-            let tableCount = pruned.count
-            let rows = pruned.values.reduce(0, +)
-            if rows > 0 {
-                Self.logger.notice(
-                    "user tables pruned tables=\(tableCount, privacy: .public) rows=\(rows, privacy: .public)"
-                )
-            }
-        } catch {
-            Self.logger.error("user table retention failed: \(String(describing: error), privacy: .public)")
-        }
+        await Self.applyLogRetention(database: database, deviceLog: deviceLog, now: now)
         let secrets = makeSecrets(database)
         let hub = DeviceHub()
         for backend in backends {
@@ -379,14 +383,18 @@ public actor AppRuntime {
                 onEvent?(event)
             }
         )
+        let approvals = makeApprovalCoordinator(database: database, secrets: secrets)
+        var runExecutors = executors(database: database, hub: hub, secrets: secrets)
+        runExecutors.register(ApprovalExecutor(coordinator: approvals), for: .approval)
         let coordinator = await RunCoordinator(
             flows: RepositoryFlowProvider(repository: FlowRepository(database: database)),
-            executors: executors(database: database, hub: hub, secrets: secrets),
+            executors: runExecutors,
             store: store,
             environment: RuntimeEnvironment(location: SettingsLocationProvider(database: database), secrets: secrets),
             clock: clock,
             maxConcurrentRuns: (try? database.maxConcurrentRuns()) ?? SettingsDefault.maxConcurrentRuns
         )
+        await approvals.attach(coordinator)
         return await RuntimeSystem(
             database: database,
             flows: FlowRepository(database: database),
@@ -408,8 +416,38 @@ public actor AppRuntime {
                 onFlowsRewritten: { [weak self] ids in await self?.flowsRewritten(ids) }
             ),
             mcp: makeMCPServer(configuration: Self.mcpConfiguration(from: database, defaults: configuration.mcp)),
-            mcpTokens: configuration.mcpTokens(database)
+            mcpTokens: configuration.mcpTokens(database),
+            approvals: approvals,
+            approvalServer: makeApprovalServer(
+                configuration: Self.approvalServerConfiguration(from: database, defaults: configuration.approvals),
+                secrets: secrets
+            )
         )
+    }
+
+    /// The device log's and the user tables' retention at launch; failures are logged, never thrown.
+    private static func applyLogRetention(database: AppDatabase, deviceLog: DeviceLogRepository, now: Date) async {
+        do {
+            let pruned = try await deviceLog.applyRetention(now: now)
+            let deleted = pruned.rowsDeleted
+            if deleted > 0 {
+                Self.logger.notice("device log pruned rows=\(deleted, privacy: .public)")
+            }
+        } catch {
+            logger.error("device log retention failed: \(String(describing: error), privacy: .public)")
+        }
+        do {
+            let pruned = try await UserTables(database: database).applyRetention(now: now)
+            let tableCount = pruned.count
+            let rows = pruned.values.reduce(0, +)
+            if rows > 0 {
+                Self.logger.notice(
+                    "user tables pruned tables=\(tableCount, privacy: .public) rows=\(rows, privacy: .public)"
+                )
+            }
+        } catch {
+            logger.error("user table retention failed: \(String(describing: error), privacy: .public)")
+        }
     }
 
     /// Pure + Store + Device Action + HTTP Request + Notify (ADR 0023 §5, ADR 0026 §6); Send to Flow is attached

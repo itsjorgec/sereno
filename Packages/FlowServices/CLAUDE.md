@@ -8,7 +8,8 @@ HomeKit backend; FlowUI observes `AppRuntime` through `RuntimeObserver`. See the
 ## Layering
 
 - Depends on `FlowEngine`, `FlowStore`, `DeviceKit` (the protocols, not `HomeKitAdapter`) and `FlowFormat`
-  (`Package.swift`). May import `Foundation`, `Network`, `UserNotifications`, `Security`, `os`/`OSLog`.
+  (`Package.swift`). May import `Foundation`, `Network`, `UserNotifications`, `Security`, `CryptoKit` (SHA-256,
+  `HMAC<SHA256>`, `Curve25519.Signing`; ADR 0035 §7, ADR 0040 §4(c)), `os`/`OSLog`.
 - Forbidden: `SwiftUI`/`UIKit`/`AppKit`, `HomeKit`, `HomeKitAdapter`, `GRDB` (go through `FlowStore`), and
   `Process(`/`NSTask`. `scripts/check-imports.sh` fails CI on each. Rationale: ADR 0016 (graph), ADR 0026 §1.
 - Every system framework sits behind a protocol with an in-memory twin, so tests need no network, keychain or
@@ -25,6 +26,7 @@ HomeKit backend; FlowUI observes `AppRuntime` through `RuntimeObserver`. See the
 | `Secrets/` | Credential values | `SecretStore`, `KeychainSecretStore`, `InMemorySecretStore` |
 | `Diagnostics/` | `sereno.diagnostics` v1 | `DiagnosticsReport`, `RuntimeStatusReport`, `LogCollector` |
 | `DeviceLog/` | Device event log and `devices_cache` writer (ADR 0030); `DeviceLogLastChange.swift` is what the UI reads back: recording state, exclusions, last change per capability; `DeviceLogCatchUp.swift` writes one log-only `state` row per device and run, compared only against first values read in this run, when it differs from the newest logged one (ADR 0030 notes) | `DeviceEventRecorder`, `DeviceLogSink`, `DeviceLogRecording`, `DeviceLastChanges` |
+| `Approvals/` | ADR 0040: the Approval action and its answers. `ApprovalExecutor` (renders, caps, posts, returns `.suspended`; `ApprovalPreviewExecutor` is Test, which sends nothing), `ApprovalCoordinator` (+`Lifecycle`: one actor; asks, accepts each answer once by token hash, arms a timer per pending row on the injected clock, `reconcile(repost:)` at launch / wake, cancel paths, counts), `ApprovalChannel` protocol (`post` → `message_ref`, `update`, `replyEphemerally`) with `RecordingApprovalChannel`, `Channels/MacApprovalChannel` (`sereno.approval` category, `MacApprovalNotification` pure helpers), `ApprovalInboundHandler` (per-kind route of the listener), `ApprovalServer` (`127.0.0.1:8645`, four paths), `SlackSignature` / `DiscordSignature`, `ReachabilityCheck`, `ApprovalWording` (D-148 strings), `ApprovalChannelRegistry` (where Slack / Discord / Teams register) | `ApprovalCoordinator`, `ApprovalServer`, `ApprovalChannel`, `ApprovalInboundHandler` |
 | `MCP/` | The Sereno MCP server (ADR 0039): Streamable HTTP on `127.0.0.1:8643`, `POST /mcp`, JSON in and out, no SSE or session. Ten tools: `list_devices`, `list_flows`, `get_flow`, `validate_flow`, `create_or_update_flow`, `list_runs`, `get_run`, `query_table`, `runtime_status`, `list_credentials`. Protocol and tools are pure functions over `Sendable` values; `AppRuntime+MCP.swift` starts it when `mcp.enabled` | `MCPServer`, `MCPProtocol`, `MCPTools`, `MCPTokenStore`, `KeychainMCPTokenStore` |
 
 Test doubles live in the same folders: `ScriptedTransport`, `RecordingNotificationChannel`. `CredentialResolver` and
@@ -96,6 +98,18 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
   an argument or result. Run payloads (`get_run`) and `get_flow` pass through `SecretRedactor` on this surface. The
   server never enables, disables, runs or deletes a Flow, never replaces an enabled one, never writes to a device;
   `create_or_update_flow` saves disabled through `importFlow(_:replacing:)`. `query_table` keeps the Data tab guard.
+- Approvals (ADR 0040): the token is 32 random bytes base64url, carried only in the vendor button / Mac
+  `userInfo`; the store holds its SHA-256 and the coordinator compares hashes in constant time, checks that the row
+  belongs to the verifying channel, then the responder list, then resolves with one `UPDATE … WHERE state =
+  'pending'` (two racing answers: one wins). Answers reach `ApprovalCoordinator.answer` only from `ApprovalServer`
+  handlers after a vendor signature check and from `AppRuntime.answerApproval(fromNotification:)`; never from a Flow,
+  a template, the HTTP Request action, `/hooks/*` or MCP. `stop()` leaves waiting runs waiting; disabling a Flow
+  (`apply(flow:)` on an enabled → disabled save) and `deleteFlow(id:)` cancel its waiting runs (`flow_disabled` /
+  `flow_deleted`). The listener is loopback only and runs only while an enabled remote channel exists
+  (`refreshApprovalListener`). Log lines (`approvals:` category) carry kinds, decisions, paths, statuses and
+  milliseconds: never a token, an id, a responder, a nonce or question text. Backups carry `approval_channels`
+  (format 4); `pending_approvals` and `approvals.*` settings never leave the Mac. A pending Mac question is re-posted at
+  launch and wake with a fresh token (`ApprovalRepository.replaceTokenHash`).
 - `start()` never waits for backends to connect (HomeKit takes about 8 s); a trigger that cannot register becomes a
   `TriggerIssue` in `RuntimeStatus`, never a throw.
 

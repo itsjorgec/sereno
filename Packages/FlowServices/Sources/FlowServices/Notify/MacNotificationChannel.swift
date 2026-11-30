@@ -50,14 +50,19 @@ import Foundation
             let center = UNUserNotificationCenter.current()
             let granted = try await center.requestAuthorization(options: [.alert, .sound])
             guard granted else { throw NotificationChannelError.denied }
-            center.setNotificationCategories([
-                UNNotificationCategory(
-                    identifier: Self.categoryIdentifier,
-                    actions: [],
-                    intentIdentifiers: [],
-                    options: []
-                ),
-            ])
+            // Merged into the registered set: `setNotificationCategories` replaces it, and the approval categories
+            // (`sereno.approval…`, ADR 0040 §4(a)) must survive a Notify.
+            let existing = await center.notificationCategories()
+            if !existing.contains(where: { $0.identifier == Self.categoryIdentifier }) {
+                center.setNotificationCategories(existing.union([
+                    UNNotificationCategory(
+                        identifier: Self.categoryIdentifier,
+                        actions: [],
+                        intentIdentifiers: [],
+                        options: []
+                    ),
+                ]))
+            }
             let identifier = UUID().uuidString
             let request = UNNotificationRequest(
                 identifier: identifier,

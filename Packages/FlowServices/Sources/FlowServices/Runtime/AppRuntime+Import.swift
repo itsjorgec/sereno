@@ -60,7 +60,43 @@ public extension AppRuntime {
     }
 }
 
+public extension AppRuntime {
+    /// Restores the approval channels of a backup (ADR 0040 §6): a version 4 backup replaces every channel with its
+    /// `approval_channels` (a channel whose slug exists here keeps its id, so open questions still find it; the
+    /// built-in `mac` row keeps its fixed id). Pending questions and the `approvals.*` settings are untouched. A
+    /// restored remote channel works once its credentials exist on this Mac. Returns `nil` for an older backup (the
+    /// channels stay as they are), else how many channels are stored.
+    /// - Throws: ``AppRuntimeError/notRunning``; `ApprovalChannelRepositoryError` or
+    ///   ``ApprovalRuntimeError/unknownChannelKind(_:)`` when an entry breaks a rule (nothing is stored then).
+    @discardableResult
+    func restoreApprovalChannels(from backup: BackupDocument) async throws -> Int? {
+        guard let system else { throw AppRuntimeError.notRunning }
+        guard backup.formatVersion >= Self.backupVersionWithApprovalChannels else { return nil }
+        let repository = ApprovalChannelRepository(database: system.database)
+        let existing = try await Dictionary(
+            repository.list().map { ($0.slug, $0.id) }, uniquingKeysWith: { first, _ in first }
+        )
+        let now = await clock.now
+        let records = try backup.approvalChannels.map { entry in
+            guard let kind = ApprovalChannelRecord.Kind(rawValue: entry.kind) else {
+                throw ApprovalRuntimeError.unknownChannelKind(entry.kind)
+            }
+            return ApprovalChannelRecord(
+                id: kind == .mac ? ApprovalChannelRecord.macChannelID : existing[entry.slug] ?? UUID(),
+                slug: entry.slug, kind: kind, name: entry.name, enabled: entry.enabled,
+                config: .object(entry.config), createdAt: now, updatedAt: now
+            )
+        }
+        let stored = try await repository.replaceAll(with: records)
+        await refreshApprovalListener(system)
+        bus.publish(.approvalsChanged)
+        return stored.count
+    }
+}
+
 extension AppRuntime {
     /// The first `BackupDocument.formatVersion` that carries `capability_aliases`.
     static let backupVersionWithCapabilityAliases = 3
+    /// The first `BackupDocument.formatVersion` that carries `approval_channels` (ADR 0040 §6).
+    static let backupVersionWithApprovalChannels = 4
 }

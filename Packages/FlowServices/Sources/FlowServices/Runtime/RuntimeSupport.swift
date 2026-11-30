@@ -16,6 +16,11 @@ struct RepositoryFlowProvider: FlowProvider {
     func flow(id: FlowID) async throws -> Flow? {
         try await repository.flow(id: id)
     }
+
+    /// The snapshot a resumed run continues with (ADR 0040 §3; `flow_versions`, PRD §9.1).
+    func flow(id: FlowID, version: Int) async throws -> Flow? {
+        try await repository.flow(id: id, version: version)
+    }
 }
 
 /// The Settings › General location for solar schedules (ADR 0024); a read error counts as "no location".

@@ -313,9 +313,11 @@ public extension AppRuntime {
         return saved
     }
 
-    /// Deletes the Flow with its actions, edges, versions and runs, and unregisters its triggers.
+    /// Deletes the Flow with its actions, edges, versions and runs, and unregisters its triggers. Its open approval
+    /// questions are withdrawn and its waiting runs end `flow_deleted` first (ADR 0040 §3).
     func deleteFlow(id: FlowID) async throws {
         guard let system else { throw AppRuntimeError.notRunning }
+        await system.approvals.cancel(flowID: id, reason: .flowDeleted)
         guard try await system.flows.delete(id: id) else { throw AppRuntimeError.flowNotFound(id) }
         await forget(flowID: id)
     }
