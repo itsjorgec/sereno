@@ -107,8 +107,17 @@ actor ApprovalCoordinator {
         )
         let reference = try await post(question, row: row, through: implementation)
         _ = try? await approvals.setMessageRef(id: row.id, to: reference)
-        if let stored = try? await approvals.approval(id: row.id), stored.state == .pending {
-            arm(stored)
+        if let stored = try? await approvals.approval(id: row.id) {
+            if stored.state == .pending {
+                arm(stored)
+            } else if stored.state == .cancelled {
+                // Withdrawn while it was being posted (its Flow turned off or deleted, the run cancelled): the cancel
+                // could not reach a message that did not exist yet. The run is ended by that cancel once it pauses.
+                try? await implementation.update(
+                    message(stored, reference: reference, flowName: question.flowName, channel: channel),
+                    outcome: .cancelled(.cancelled)
+                )
+            }
         }
         log("approvals: asked kind=\(channel.kind.rawValue)")
         onChange()

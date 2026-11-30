@@ -46,7 +46,7 @@ Fires when a device capability changes or meets a condition.
 | `value` | any JSON | with every condition but `changed` | | `equals`: any JSON (`true`, `"open"`, `21`); ordering and crosses: a number; `between`: `[low, high]` numbers. A template here is rendered once at registration with no context: constants only |
 | `debounce_ms` | int ≥ 0 | no | `0` | Quiet period before firing |
 | `only_if_changed` | bool | no | `true` | Ignore an unchanged value reported again |
-| `ignore_flow_writes` | bool | no | `false` | Drop a change a Flow's own Device Action wrote to this device within the last 5 seconds, so a Flow that reacts to a light does not react to its own write. A change by a person, a wall switch or another app still fires. Setting it `true` raises `requires.app_min_version` to `"0.3.0"` |
+| `ignore_flow_writes` | bool | no | `false` | Drop a change a Flow's own Device Action wrote to this device within the last 5 seconds, so a Flow that reacts to a light does not react to its own write. A change by a person, a wall switch or another app still fires, except one that sets the same value within those 5 seconds (it cannot be told apart and is dropped too). Setting it `true` raises `requires.app_min_version` to `"0.3.0"` |
 | `held_for` | duration | no | none | Fire once the condition has held this long: `"30s"`, `"10m"`, `"1h30m"` or a number of seconds, at least 1 s, no template. Only with `equals`, `greater_than`, `less_than` or `between`; not with `debounce_ms` > 0; not on `button` |
 
 Emits `{ "device": { "id", "name", "room", "type" }, "capability", "capability_name", "value", "value_text",
@@ -191,7 +191,10 @@ Emits `{ "channel", "delivered", "notification_id" }`.
 | `payload` | any JSON whose strings may be templates | no | `{}` | Becomes the target's trigger event |
 | `mode` | `"wait"` \| `"fire_and_forget"` | no | `"wait"` | `wait` emits the target's `return_action` output (bounded by `timeout_seconds`); `fire_and_forget` emits `{ "run_id" }` |
 
-Calls nest at most 8 deep; a Flow cannot `wait` on itself; cycles are a save-time warning and a run-time stop.
+Calls nest at most 8 deep. A Flow that `wait`s on itself (its own slug as `target_flow`) saves without an error
+(the validator only warns `approval_in_waited_flow` when that Flow contains an Approval) but the step fails with
+`flow_cycle` every time it runs, so never write one (a Flow that must start itself again uses `fire_and_forget`,
+8 deep at most). Cycles are a save-time warning and a run-time stop.
 
 ### `approval` — Approval
 
@@ -207,7 +210,7 @@ port `on_timeout` names and emits `decision: "timed_out"`. A document with an Ap
 | `body` | string, template | title or body | | The question's text |
 | `timeout` | duration or template | no | `"10m"` | `"30s"` to `"7d"` (the Delay grammar); outside that range is `invalid_config` |
 | `on_timeout` | `"denied"` \| `"approved"` | no | `"denied"` | The port taken when nobody answers |
-| `responders` | array of strings | no | `[]` | Vendor user ids who may answer (Slack `U…`, Discord user ids); `[]` means the channel's own list; ignored on `mac`. A non-`mac` channel with no responders anywhere fails the step |
+| `responders` | array of strings | no | `[]` | Vendor user ids who may answer (Slack `U…`, Discord user ids, Teams Entra object ids); `[]` means the channel's own list; ignored on `mac`. A non-`mac` channel with no responders anywhere fails the step |
 | `labels` | `{ "approve": string, "deny": string }` | no | `{"Approve", "Deny"}` | Button titles, templates allowed, at most 24 characters |
 
 Emits, on either port:

@@ -272,7 +272,12 @@ performed only on an unlocked device"), `deny` also `destructive`. Responders: a
 `ForegroundNotificationPresenter`) gains `didReceive(_:)` and forwards `(token, decision)` to
 `AppRuntime.answerApproval(token:decision:responder:)`, the one internal entry point (§5). Pending Mac
 approvals are re-posted at launch and on wake, because a dismissed or missed notification must not silently
-become a timeout. **Touch ID per Approve: not in v1** (recommendation). `authenticationRequired` already needs
+become a timeout. **Note 2026-11-30 (build, D35):** only a question whose notification is no longer delivered is
+re-posted (with a fresh token); one still in Notification Center keeps its notification and token, so a click on it
+stays valid. An Approve or Deny clicked while Sereno was not running reaches the app at launch before its store is
+open: it is queued and applied, with the token it carried, before the launch re-post. A plain click on the banner
+opens the Flow with the waiting run selected. The entry point is `AppRuntime.answerApproval(fromNotification:)`.
+**Touch ID per Approve: not in v1** (recommendation). `authenticationRequired` already needs
 an unlocked session; the ADR 0038 §5 boundary is "a person at an unlocked Mac is trusted with the UI", and the
 Flows this gate exists for (a lock, an alarm) are already Touch ID-gated when they are enabled. A
 `require_touch_id` option on the `mac` channel, which would open the app and run `confirmSensitiveAction`
@@ -317,9 +322,10 @@ CLAUDE.md` "May import" gains CryptoKit in the build task. No dependency is adde
 
 **(d) Teams** (`kind: teams`; **designed here, built later**, recommendation accepted by the "same for Teams"
 reading of §Context 3). Config: `app_id` (the Azure Bot's Microsoft App ID, config), `app_secret` (credential
-name, kind `custom`), `tenant_id` (single-tenant bots), `conversation_id` and `service_url` (captured when the
-bot is installed in the team: Teams sends a `conversationUpdate` to the endpoint, and the pane shows "Install
-the bot in a team to finish"), `responders` (Teams user object ids / MRIs). Post: an access token from
+name, kind `custom`), `tenant_id` (required: single-tenant bots only, see the note below), `conversation_id` and
+`service_url` (captured when the bot is installed in the team: Teams sends a `conversationUpdate` to the
+endpoint, and the pane shows "Install the bot in a team to finish"), `responders` (Teams user object ids / MRIs).
+Post: an access token from
 `login.microsoftonline.com/<tenant or botframework.com>/oauth2/v2.0/token` (`client_credentials`, scope
 `https://api.botframework.com/.default`), then `POST <service_url>/v3/conversations/<id>/activities` with an
 Adaptive Card 1.5 carrying two `Action.Execute` buttons whose `data` holds the token and the decision, with
@@ -334,6 +340,13 @@ only channel whose setup needs a cloud resource the user must create and pay att
 Entra app registration, a messaging endpoint, a Teams app manifest), its verifier is the largest piece of
 code in this ADR, and the engine, the listener and two channels prove the design first. The shapes above are
 fixed now so the pane, the migration and the `kind` enum need no second migration when it ships.
+
+**Note 2026-11-30 (build, D32, D34):** Teams is single-tenant only. `tenant_id` is required: a Teams channel
+without one answers and connects nothing (no trust on first use), its status reads "Needs a tenant ID" (D-146), and
+only activities from that tenant are acted on; the access token is requested from that tenant. A multi-tenant bot is
+not supported. `service_url` must be on an allowlist (`*.botframework.com`, `*.trafficmanager.net`,
+`*.teams.microsoft.com`; government-cloud hosts are refused), checked on use and on restore. Because the JWT does not
+sign the body, Teams needs a tunnel that ends TLS on the Mac (Tailscale Funnel); see §8.
 
 **(e) What never answers or creates an approval.** The MCP server (ADR 0039) gets no tool for approvals: it
 cannot list, create, answer or cancel them, and `runtime_status` shows only counts (§8). No executor other than
