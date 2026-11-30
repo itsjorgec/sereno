@@ -13,8 +13,10 @@ import Foundation
 public struct BackupDocument: Sendable, Hashable, Codable {
     /// `format` of every backup.
     public static let formatIdentifier = "sereno.backup"
-    /// `format_version` this build writes; readers accept `1...formatVersion`. Version 2 added `dashboards`.
-    public static let formatVersion = 3
+    /// `format_version` this build writes; readers accept `1...formatVersion`. Version 2 added `dashboards`, 3
+    /// `capability_aliases`, 4
+    /// `approval_channels` (ADR 0040 §9). `pending_approvals` is never written.
+    public static let formatVersion = 4
 
     /// Must equal ``formatIdentifier``; checked by ``decode(_:)``.
     public var format: String
@@ -28,6 +30,8 @@ public struct BackupDocument: Sendable, Hashable, Codable {
     public var dashboards: [DashboardDocument]
     /// Version 3 (ADR 0037 §6); absent in versions 1 and 2. Writable is never carried (ignored on read).
     public var capabilityAliases: [CapabilityAliasesDocument.Alias]
+    /// Version 4 (ADR 0040 §9); absent in versions 1 to 3. Names and ids only, never a token or signing secret.
+    public var approvalChannels: [ApprovalChannelEntry]
     /// `settings` rows by key; location and anything secret are left out by the producer.
     public var settings: [String: JSONValue]
     public var credentials: [CredentialEntry]
@@ -41,6 +45,7 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         flows: [FlowDocument] = [],
         dashboards: [DashboardDocument] = [],
         capabilityAliases: [CapabilityAliasesDocument.Alias] = [],
+        approvalChannels: [ApprovalChannelEntry] = [],
         settings: [String: JSONValue] = [:],
         credentials: [CredentialEntry] = [],
         tables: [TableEntry] = []
@@ -52,6 +57,7 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         self.flows = flows
         self.dashboards = dashboards
         self.capabilityAliases = capabilityAliases
+        self.approvalChannels = approvalChannels
         self.settings = settings
         self.credentials = credentials
         self.tables = tables
@@ -64,6 +70,7 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         case appVersion = "app_version"
         case flows, dashboards, settings, credentials, tables
         case capabilityAliases = "capability_aliases"
+        case approvalChannels = "approval_channels"
     }
 
     /// `dashboards` is optional on read, so a version 1 backup (which has none) decodes with an empty list.
@@ -78,6 +85,7 @@ public struct BackupDocument: Sendable, Hashable, Codable {
         capabilityAliases = try container.decodeIfPresent(
             [CapabilityAliasesDocument.Alias].self, forKey: .capabilityAliases
         ) ?? []
+        approvalChannels = try container.decodeIfPresent([ApprovalChannelEntry].self, forKey: .approvalChannels) ?? []
         settings = try container.decode([String: JSONValue].self, forKey: .settings)
         credentials = try container.decode([CredentialEntry].self, forKey: .credentials)
         tables = try container.decode([TableEntry].self, forKey: .tables)
@@ -98,6 +106,27 @@ public extension BackupDocument {
             self.name = name
             self.kind = kind
             self.note = note
+        }
+    }
+
+    /// One row of `approval_channels` (ADR 0040 §4, §9). `config` carries what the channel row's own `config` JSON
+    /// holds: channel ids, user ids, a public key and **credential names** (`bot_token`, `signing_secret`,
+    /// `app_secret`), never a token value, which stays in the Keychain (ADR 0019). FlowStore feeds one entry per
+    /// row (including the seeded `mac` row); `pending_approvals` has no document form.
+    struct ApprovalChannelEntry: Sendable, Hashable, Codable {
+        public var slug: String
+        /// `mac`, `slack`, `discord` or `teams`.
+        public var kind: String
+        public var name: String
+        public var enabled: Bool
+        public var config: [String: JSONValue]
+
+        public init(slug: String, kind: String, name: String, enabled: Bool = true, config: [String: JSONValue] = [:]) {
+            self.slug = slug
+            self.kind = kind
+            self.name = name
+            self.enabled = enabled
+            self.config = config
         }
     }
 

@@ -19,7 +19,10 @@ public enum FlowFormat {
     /// `requires.app_min_version` with (ADR 0034 §8). No app version is declared anywhere else yet (no release has
     /// shipped), so this constant is the one source; it is the version that ships capability set v2. Bump it with
     /// the app's release version.
-    public static let currentAppVersion = "0.2.0"
+    /// The version that ships ADR 0040: the `approval` action and the Device Event `ignore_flow_writes` switch. An
+    /// older build refuses such a document with "This Flow needs Sereno 0.3.0 or newer." instead of failing to decode.
+    public static let approvalsAppMinVersion = "0.3.0"
+    public static let currentAppVersion = "0.3.0"
     /// The 29 capability slugs ADR 0034 §3 added, frozen with this version. FlowFormat does not depend on DeviceKit;
     /// `LegacyAliasParityTests` in FlowServices checks this list against `Capability.standard`.
     public static let capabilitySetV2Slugs: Set<String> = [
@@ -40,6 +43,15 @@ public enum FlowFormat {
                       let slug = action.config["capability"]?.stringValue else { return false }
                 return capabilitySetV2Slugs.contains(slug)
             }
+        }
+        let usesApprovals = flows.contains { flow in
+            flow.actions.contains { action in
+                action.type == .approval
+                    || (action.type == .deviceEvent && action.config["ignore_flow_writes"] == .bool(true))
+            }
+        }
+        if usesApprovals {
+            return approvalsAppMinVersion
         }
         return usesV2 ? capabilitySetV2AppMinVersion : exportedAppMinVersion
     }

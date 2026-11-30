@@ -1,6 +1,6 @@
 ---
 name: sereno-flows
-description: Write, fix or explain a Sereno Flow as a `sereno.flow` JSON document, or a Sereno dashboard as a `sereno.dashboard` document, that the user pastes into the Sereno Mac app (⌘V on the Flows list or an open Flow's canvas; ⌘V on the Dashboards list). Use whenever the user asks to write, create, generate or build a Sereno Flow or dashboard, wants an automation for HomeKit devices in Sereno, wants charts or panels over their Sereno data, run history or device log, asks to "write a query", for "SQL for the Data tab", "how many times did X" or to query their device log or run history, mentions `sereno.flow`, `.flow.json`, `sereno.dashboard` or `.dashboard.json`, or asks to fix, check or debug their Flow or dashboard JSON. Also covers capability aliases, custom capabilities and naming a vendor characteristic (`custom(<UUID>)` slugs, `sereno.capability_aliases` files). Covers the eleven action types, the `{{ }}` template language, device and credential references, the safety rules, dashboard panels and their read-only SQL, read-only SQL queries for the Data tab, and the `sereno-validate` command.
+description: Write, fix or explain a Sereno Flow as a `sereno.flow` JSON document, or a Sereno dashboard as a `sereno.dashboard` document, that the user pastes into the Sereno Mac app (⌘V on the Flows list or an open Flow's canvas; ⌘V on the Dashboards list). Use whenever the user asks to write, create, generate or build a Sereno Flow or dashboard, wants an automation for HomeKit devices in Sereno, wants charts or panels over their Sereno data, run history or device log, asks to "write a query", for "SQL for the Data tab", "how many times did X" or to query their device log or run history, mentions `sereno.flow`, `.flow.json`, `sereno.dashboard` or `.dashboard.json`, or asks to fix, check or debug their Flow or dashboard JSON. Also covers capability aliases, custom capabilities and naming a vendor characteristic (`custom(<UUID>)` slugs, `sereno.capability_aliases` files). Covers the twelve action types (including Approval), the `{{ }}` template language, device and credential references, the safety rules, dashboard panels and their read-only SQL, read-only SQL queries for the Data tab, and the `sereno-validate` command.
 ---
 
 # Writing Sereno Flows
@@ -18,9 +18,9 @@ look at the user's devices and save the Flow into the app yourself.
 
 ## 1. What a Flow is
 
-A Flow is a directed graph. Each node is an **action** of one of eleven fixed types: three **triggers** that start
-a Run (Device Event, Schedule, Webhook) and eight actions that continue it (HTTP Request, Device Action, Condition,
-Transform, Delay, Store, Notify, Send to Flow). **Edges** connect an output port of one action to the input of
+A Flow is a directed graph. Each node is an **action** of one of twelve fixed types: three **triggers** that start
+a Run (Device Event, Schedule, Webhook) and nine actions that continue it (HTTP Request, Device Action, Condition,
+Transform, Delay, Store, Notify, Send to Flow, Approval). **Edges** connect an output port of one action to the input of
 another. Every action emits one JSON **event**; downstream actions read the events of everything upstream on
 their path by slug through `{{ }}` templates (`{{ trigger.value }}`, `{{ fetch_weather.body.main.temp }}`).
 
@@ -55,12 +55,13 @@ with no trigger, an action no trigger reaches, a cycle, a `{{ }}` reference to a
   keys anywhere are an error (`Unknown key at "actions[0].note"`): do not add fields that are not in the reference.
 - `position` is in canvas points. Put the trigger at `x: 550, y: 60` and each later row 140 pt lower; branches
   that run side by side sit 340 pt apart (`x: 380` and `x: 720`).
-- `requires.app_min_version` is `"0.2.0"` when any capability from `fan_speed` onwards in the reference table is
-  named, else `"0.1.0"`. `backends` is always `["homekit"]`.
+- `requires.app_min_version` is `"0.3.0"` when any action is `approval` or any `device_event` sets
+  `ignore_flow_writes: true`; else `"0.2.0"` when any capability from `fan_speed` onwards in the reference table is
+  named; else `"0.1.0"`. `backends` is always `["homekit"]`.
 - A pasted Flow always starts disabled: that is importer behaviour, not a field. There is no `enabled` at the Flow
   level; `enabled: false` on an action disables that one node (a disabled trigger is a warning).
 
-## 3. The eleven actions (summary; every field is in `references/actions.md`)
+## 3. The twelve actions (summary; every field is in `references/actions.md`)
 
 | `type` | Does | Must have | Emits |
 |---|---|---|---|
@@ -75,6 +76,7 @@ with no trigger, an action no trigger reaches, a cycle, a `{{ }}` reference to a
 | `store` | Write a row to a user table | `table`, `row` | table, row_id, inserted_at |
 | `notify` | macOS notification | `title` or `body` | channel, delivered |
 | `send_to_flow` | Run another Flow | `target_flow` | its return value, or run_id |
+| `approval` | Pause the Run until a person approves or denies (or the wait runs out); routes to `approved` or `denied` | `title` or `body` | decision, decided_by, decided_at, waited_ms, comment, channel |
 
 Every action also accepts `on_error` (`"stop"` default, `"continue"`, `"retry"` with `retry: { count, backoff }`)
 and `timeout_seconds` (30) inside `config`. The engine validates configs; so does the command in §7.
@@ -131,7 +133,13 @@ it can only hold constants.
    mode and in dashboards (`sereno.dashboard` documents, SELECT only); a Flow cannot read a user table back.
 5. **Disabled on import.** Every pasted Flow starts disabled (importer behaviour). Tell the user to read the Flow
    on the canvas before turning it on, and what it will do once enabled.
-6. **Device writes are real.** `device_action` `set` changes a real accessory when the Flow runs. Prefer `verify:
+6. **An Approval is not the user's confirmation.** Never use an `approval` to make a sensitive write acceptable:
+   rule 1 still applies in full. A Flow that unlocks, opens or disarms behind an Approval is still a write the
+   user must have confirmed in their own message in this conversation; an Approval on the Flow does not stand in
+   for that, and must not be used to launder a lock, garage or alarm write the conversation did not confirm. Keep
+   approval text free of device ids, credential names and table names; name the device with
+   `{{ trigger.device.name }}` (`references/actions.md`).
+7. **Device writes are real.** `device_action` `set` changes a real accessory when the Flow runs. Prefer `verify:
    true` (the default), a sensible `timeout_seconds` and `on_error: "retry"` with a small count for writes.
 
 ## 7. Output contract
@@ -165,6 +173,7 @@ it can only hold constants.
 | `log-humidity-every-10-min.flow.json` | `schedule` interval `10m` → `device_action` get `humidity` on `"any"` → `store` with `each` over `readings` (the bundled Humidity sampler at 10 minutes) |
 | `webhook-movie-scene.flow.json` | `webhook` with a credential secret → two `device_action` sets fanning out (a scene) |
 | `daily-humidity-summary.flow.json` | `schedule` daily_at 21:00 with catch_up → get `humidity` on `"any"` → `transform` build (avg/min/max with `filter: "value != null"`) → `store` upsert on `date` and `notify` |
+| `light-needs-approval.flow.json` | `device_event` `on_off` equals `true` with `ignore_flow_writes` on `$device.porch_light` → `device_action` set off → `approval` "Was that you?" → `approved`: `device_action` set on; `denied`: `store` a `blocked_switches` row |
 | `fan-off-after-light.flow.json` | `device_event` `on_off` equals `false` with `held_for` `"10m"` on `$device.toilet_light` → `device_action` **get** `on_off` on `$device.toilet_fan` → `condition` `== true` → `device_action` set `on_off` `false` (verify, retry 2 fixed) |
 
 Fixing a user's Flow: run the validator on their JSON (or apply §1 by hand), quote each `error:` line, change the
@@ -186,7 +195,7 @@ draws the result as a `stat` (one big number), a `table`, a `bar` chart or a `li
   "format": "sereno.dashboard",
   "format_version": 1,
   "exported_at": "2026-11-15T00:00:00Z",
-  "app_version": "0.2.0",
+  "app_version": "0.3.0",
   "dashboard": {
     "id": "00000000-0000-4000-8000-000000000001",
     "slug": "humidity", "name": "Humidity", "description": "…",

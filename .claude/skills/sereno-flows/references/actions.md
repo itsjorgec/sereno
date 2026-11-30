@@ -1,13 +1,13 @@
-# The eleven actions: every config field
+# The twelve actions: every config field
 
 <!-- Mirrors the typed configs in Packages/FlowEngine/Sources/FlowEngine/Config/*.swift (the one validator), the
      common keys in Packages/FlowEngine/Sources/FlowEngine/Model/Action.swift and OnErrorPolicy.swift, the field
      labels in Packages/FlowUI/Sources/FlowUI/Inspector/ActionSchemas.swift, and the emitted shapes
      (`declaredOutputShape`). Capability slugs and values: Packages/DeviceKit/Sources/DeviceKit/Capability.swift.
-     Regenerate this file whenever one of those changes (ADR 0036). Last synced 2026-11-14. -->
+     Regenerate this file whenever one of those changes (ADR 0036). Last synced 2026-11-30. -->
 
 Every action is one entry of `actions[]`: `{ "slug", "type", "name", "config", "position", "notes"?, "enabled"? }`.
-The `type` strings are exactly the eleven below. `config` holds the fields of its type **plus** the common keys.
+The `type` strings are exactly the twelve below. `config` holds the fields of its type **plus** the common keys.
 A `{{ … }}` string is accepted in any config field unless a row says otherwise; it is checked when rendered.
 
 Defaults are what the engine uses when the key is absent. "Required" means the validator reports `invalid_config`
@@ -26,8 +26,9 @@ action has. Triggers have no input port and no error port.
 
 ## Ports and edges
 
-`edges[]` entries are `{ "from": slug, "port": "default" | "true" | "false" | "error", "to": slug }`. Every type
-emits on `default` except Condition (`true` / `false`). `error` exists on the eight actions, not on triggers. No edge
+`edges[]` entries are `{ "from": slug, "port": "default" | "true" | "false" | "approved" | "denied" | "error", "to": slug }`.
+Every type emits on `default` except Condition (`true` / `false`) and Approval (`approved` / `denied`). `error`
+exists on the nine actions, not on triggers. No edge
 may point at a trigger; no self-edges; duplicates are warnings. Several edges from one port fan out (each successor
 runs); several edges into one action fan in (it runs once per arriving event).
 
@@ -45,6 +46,7 @@ Fires when a device capability changes or meets a condition.
 | `value` | any JSON | with every condition but `changed` | | `equals`: any JSON (`true`, `"open"`, `21`); ordering and crosses: a number; `between`: `[low, high]` numbers. A template here is rendered once at registration with no context: constants only |
 | `debounce_ms` | int ≥ 0 | no | `0` | Quiet period before firing |
 | `only_if_changed` | bool | no | `true` | Ignore an unchanged value reported again |
+| `ignore_flow_writes` | bool | no | `false` | Drop a change a Flow's own Device Action wrote to this device within the last 5 seconds, so a Flow that reacts to a light does not react to its own write. A change by a person, a wall switch or another app still fires. Setting it `true` raises `requires.app_min_version` to `"0.3.0"` |
 | `held_for` | duration | no | none | Fire once the condition has held this long: `"30s"`, `"10m"`, `"1h30m"` or a number of seconds, at least 1 s, no template. Only with `equals`, `greater_than`, `less_than` or `between`; not with `debounce_ms` > 0; not on `button` |
 
 Emits `{ "device": { "id", "name", "room", "type" }, "capability", "capability_name", "value", "value_text",
@@ -191,6 +193,42 @@ Emits `{ "channel", "delivered", "notification_id" }`.
 
 Calls nest at most 8 deep; a Flow cannot `wait` on itself; cycles are a save-time warning and a run-time stop.
 
+### `approval` — Approval
+
+Pauses the Run until a person approves or denies, or the wait runs out. Ports: input, `error`, and two outputs,
+`approved` and `denied` (edges use `"port": "approved"` / `"denied"`). A timeout is not a third port: it takes the
+port `on_timeout` names and emits `decision: "timed_out"`. A document with an Approval needs
+`requires.app_min_version` `"0.3.0"`.
+
+| Key | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `channel` | string | no | `"mac"` | Slug of an approval channel set up in Settings › Approval channels on the user's Mac (`mac` always exists). An unknown slug fails the step with `approval_channel_unknown` |
+| `title` | string, template | title or body | | The question's first line |
+| `body` | string, template | title or body | | The question's text |
+| `timeout` | duration or template | no | `"10m"` | `"30s"` to `"7d"` (the Delay grammar); outside that range is `invalid_config` |
+| `on_timeout` | `"denied"` \| `"approved"` | no | `"denied"` | The port taken when nobody answers |
+| `responders` | array of strings | no | `[]` | Vendor user ids who may answer (Slack `U…`, Discord user ids); `[]` means the channel's own list; ignored on `mac`. A non-`mac` channel with no responders anywhere fails the step |
+| `labels` | `{ "approve": string, "deny": string }` | no | `{"Approve", "Deny"}` | Button titles, templates allowed, at most 24 characters |
+
+Emits, on either port:
+
+```json
+{ "decision": "approved", "decided_by": { "channel": "slack", "id": "U0123ABCD", "name": "Ana" },
+  "decided_at": "2026-11-28T15:42:07Z", "waited_ms": 48210, "comment": null, "channel": "slack-home" }
+```
+
+`decision` is `approved`, `denied` or `timed_out`; `decided_by` is `null` on a timeout and
+`{ "channel": "mac", "id": null, "name": "This Mac" }` on the Mac; `comment` is always `null` for now. Downstream use
+`{{ ask.decision }}`, `{{ ask.decided_at }}` (slug `ask` here).
+
+Rules for the text. The person sees the rendered `title`, `body`, `labels`, the Flow's name and "Sereno", nothing
+else. **Never put a device id, a credential name or a table name in `title`, `body` or `labels`**; name the device
+with `{{ trigger.device.name }}`, which is the Flow deciding what leaves the Mac. Never put a `$credential:` or
+`{{ credentials.… }}` value in them (`credential_misuse`). Text over 2,000 characters is cut. An Approval never counts
+as the user's confirmation for a sensitive write (SKILL.md §6). A Flow that is the `target_flow` of a `wait` call
+gets the warning `approval_in_waited_flow` when it contains an Approval: prefer `fire_and_forget`, or put the
+Approval in the caller. A `notify` `actions[]` button is not an approval surface.
+
 ## Capability slugs (`capability` fields, `device_refs[].capabilities`)
 
 ★ = writable with Device Action `set`. Values are what `value` must be and what `trigger.value` holds.
@@ -220,7 +258,8 @@ Calls nest at most 8 deep; a Flow cannot `wait` on itself; cycles are a save-tim
 | | | | `pm2_5`, `pm10`, `voc` | number (µg/m³) |
 
 A Flow that names any slug from `fan_speed` onwards (the 29 added in capability set v2) sets
-`requires.app_min_version` to `"0.2.0"`; otherwise `"0.1.0"`.
+`requires.app_min_version` to `"0.2.0"`; otherwise `"0.1.0"`. An `approval` action, or `ignore_flow_writes: true` on a
+`device_event`, sets it to `"0.3.0"`, which wins over the others.
 
 **Custom capabilities.** Beyond the table, a device may report `custom(<UUID>)` capabilities (a vendor
 characteristic). Use one as `capability` only when the user pasted a device listing or alias file that shows that
