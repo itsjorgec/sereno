@@ -367,3 +367,13 @@ ADR 0025 §2 (all homes enumerated; this ADR keeps that and adds the home to eac
 sheet that Duplicate reuses), 0031 and 0032 (dashboards and panel parameters), 0022 (template context), 0020 (one
 webhook listener), 0039 (MCP), 0040 (global approval channels, pending approvals unaffected), 0024 (solar location,
 open question 1); D-157 to D-161.
+
+## Notes
+
+- 2026-11-30 (QA round 1, waves 1–2): `FlowRepository.assignHomes` leaves a Flow unassigned, and out of its result,
+  when its slug is already taken in the target home (a Flow made there while this one had no home), instead of
+  failing the whole pass on `idx_flows_home_slug` at every launch; the §10 runner should list such a Flow in its
+  summary (count only). `HomeRepository.upsert` treats several homes flagged primary as none flagged, as
+  `HomeInfo.primary(of:)` does, so the store and the hub agree on the primary home. `DeviceEventSource` asks the hub
+  for the home of a device it has not learned yet on that device's first change, so an `"any"` trigger scoped to a
+  home does not miss changes between a backend's connect and the next reconcile.
