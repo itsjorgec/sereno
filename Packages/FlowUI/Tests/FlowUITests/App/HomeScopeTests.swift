@@ -20,6 +20,21 @@ struct HomeScopeTests {
         #expect(HomeScope.sorted([cabin, homeA, beach]).map(\.name) == ["Beach House", "Home A", "Cabin"])
     }
 
+    @Test("the notice's Review groups are one per home, even when two homes share a name")
+    func noticeGroupsBySameName() {
+        let first = HomeStatus(id: HomeID("H1"), name: "Home")
+        let second = HomeStatus(id: HomeID("H2"), name: "Home")
+        var one = Flow(slug: "porch", name: "Porch")
+        one.homeID = first.id
+        var two = Flow(slug: "porch", name: "Porch")
+        two.homeID = second.id
+        let groups = HomeNoticeGroup.groups(
+            notice: HomeAssignmentNotice(narrowed: [one.id, two.id]), flows: [one, two], homes: [first, second]
+        )
+        #expect(groups.count == 2)
+        #expect(Set(groups.map(\.id)).count == 2, "ForEach needs distinct ids")
+    }
+
     @Test("the picker shows only with more than one home")
     func showsPicker() {
         #expect(!HomeScope.showsPicker([]))

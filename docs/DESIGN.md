@@ -1175,6 +1175,14 @@ them: Import stays disabled) and warnings. Import saves, opens the dashboard and
 Replace keeps the stored dashboard's identity (an open copy is reloaded, never saved back); Import as copy takes the
 next free slug and new panel ids. With a dashboard open, File › Export… (⌘⇧E) saves `<slug>.dashboard.json`.
 
+**A dashboard's home** (D-160, D-162; ADR 0041 §7). With more than one home the list shows the selected home's
+dashboards and the All-homes ones, each of the latter with an "All homes" `BadgePill` after the name; the Add sheet
+and the import sheet have a Home row (a popup: each home by name, a separator, "All homes"), the Add sheet starting
+at the selected home and the import sheet at the selected home for a `home_scope: "home"` document, else at All
+homes; the row menu's Home submenu moves a dashboard. Opening a dashboard of another home (Back / Forward, the one
+restored at launch, an import into another home) switches the picker first; moving the picker away from an open
+dashboard's home returns to the list. With one home none of this shows and every dashboard is listed.
+
 **Add dashboard sheet** (`NewDashboardSheet`, `sheet.w`): Name (required), Description (optional), Slug derived
 from the name with the `Slug` rules (`dashboard` when the name has no letter or digit, `_2`, `_3` … when taken)
 until the user edits it. A malformed or taken slug shows inline under the field, as does the store's

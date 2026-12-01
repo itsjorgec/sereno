@@ -78,6 +78,44 @@ struct HomesModelTests {
         await runtime.stop()
     }
 
+    @Test("an open dashboard of another home switches the selection; switching away goes back to the list")
+    func openDashboardFollowsHome() async throws {
+        let runtime = try await Fixture.runtime()
+        let model = try await Fixture.model(runtime)
+        let list = model.dashboardListModel()
+        var beachy = Dashboard.makeEmpty(slug: "beachy", name: "Beachy")
+        beachy.homeID = Fixture.beach
+        try await list.store.save(beachy)
+        let everywhere = Dashboard.makeEmpty(slug: "everywhere", name: "Everywhere")
+        try await list.store.save(everywhere)
+        #expect(model.selectedHomeID == Fixture.homeA)
+
+        // Opened by Back, a restored last dashboard or an import into Beach House: the window shows Beach House.
+        model.openDashboard("beachy")
+        await model.dashboardModel().activate(slug: "beachy")
+        model.revealOpenDashboardHome()
+        #expect(model.selectedHomeID == Fixture.beach)
+        model.reconcileHomeScope()
+        #expect(model.dashboardRoute == .open("beachy"))
+
+        // The picker moves to Home A: the Beach House dashboard closes.
+        model.selectHome(Fixture.homeA)
+        model.reconcileHomeScope()
+        #expect(model.dashboardRoute == .list)
+
+        // An All-homes dashboard stays open whatever home is shown.
+        model.openDashboard("everywhere")
+        await model.dashboardModel().activate(slug: "everywhere")
+        model.revealOpenDashboardHome()
+        #expect(model.selectedHomeID == Fixture.homeA)
+        model.selectHome(Fixture.beach)
+        model.reconcileHomeScope()
+        #expect(model.dashboardRoute == .open("everywhere"))
+        model.dashboardModel().deactivate()
+        await model.stop()
+        await runtime.stop()
+    }
+
     @Test("opening a Flow of another home switches the selection first (runs, Back, notifications)")
     func openSwitches() async throws {
         let runtime = try await Fixture.runtime()

@@ -151,6 +151,7 @@ public final class ImportModel {
             if wasShowing {
                 // The page is already on this slug, so its `.task(id:)` will not run again for the new document.
                 await app.dashboardModel().activate(slug: dashboard.slug)
+                app.revealOpenDashboardHome()
             }
             app.message = ImportText.importedDashboardMessage(name: dashboard.name)
             app.clearPendingImport()

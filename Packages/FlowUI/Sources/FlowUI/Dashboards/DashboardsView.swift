@@ -22,7 +22,10 @@ struct DashboardsView: View {
                 case .list:
                     DashboardListView(model: list, onOpen: { app.openDashboard($0) })
                 case let .open(slug):
-                    DashboardSectionContent(model: section, slug: slug, onShowList: { app.showDashboardList() })
+                    DashboardSectionContent(
+                        model: section, slug: slug, onShowList: { app.showDashboardList() },
+                        onOpened: { app.revealOpenDashboardHome() }
+                    )
                 }
             } else {
                 Color.clear
@@ -42,6 +45,8 @@ struct DashboardSectionContent: View {
     @Bindable var model: DashboardModel
     let slug: Slug
     var onShowList: () -> Void = {}
+    /// After the dashboard loaded: one bound to another home switches the window to it (D-158).
+    var onOpened: () -> Void = {}
     @Environment(\.undoManager) private var undoManager
 
     var body: some View {
@@ -77,7 +82,10 @@ struct DashboardSectionContent: View {
             CustomRangeSheet(model: model)
         }
         .blocksNavigation(while: model.isEditingCustomRange)
-        .task(id: slug) { await model.activate(slug: slug) }
+        .task(id: slug) {
+            await model.activate(slug: slug)
+            onOpened()
+        }
         .onChange(of: model.document.map(ObjectIdentifier.init), initial: true) {
             model.document?.attach(undoManager: undoManager)
         }
