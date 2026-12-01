@@ -40,7 +40,8 @@ hub and posts `RuntimeEvent.capabilityAliasesChanged`; `start()` loads it before
 DeviceKit / document conversions and the list display order live only in `CapabilityAliasMapping.swift`),
 `+Homes` (ADR 0041: the `homes` cache kept from `hub.homes` / `homeChanges()`, removed homes marked, never their
 Flows disabled; the §10 assignment pass, a pure `HomeAssignment.plan` in `HomeAssignment.swift`, run after connect,
-after `reloadFlows()` and when a Flow without a home is applied while homes are known; its notice
+after `reloadFlows()` and when a Flow without a home is applied while homes are known, never before both
+`flowsLoaded` and `devicesConnected` (HomeKit announces its homes before the hub has the devices); its notice
 `homeAssignmentNotice()` / `dismissHomeAssignmentNotice()` in the `homes.assignment_notice` setting; `selectedHome()`,
 `selectHome(_:)`, `setHomeLocation(_:_:)`, `refreshHomes()`; `RuntimeStatus.homes`; the Mac notification subtitle),
 `+TriggerSamples`, `+DeviceReadSample` (the live sample of a Get state step for Test:
