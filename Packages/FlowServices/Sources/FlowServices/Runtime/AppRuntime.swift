@@ -130,6 +130,10 @@ public actor AppRuntime {
     var issues: [TriggerIssue] = []
     /// Set once `reloadFlows()` applied every stored Flow; the home assignment pass waits for it (ADR 0041 §10).
     var flowsLoaded = false
+    /// Set once `hub.connectAll()` returned in this start, so every backend's devices are in the hub. The home
+    /// assignment pass waits for it too: HomeKit reports its homes (`homeUpdates`) before the hub has fetched the
+    /// devices, and a pass then would see no device of any home and send every Flow to the primary home for good.
+    var devicesConnected = false
     /// Mac approval answers and lookups that arrived before the store was open (`AppRuntime+Approvals.swift`).
     var macAnswers = MacAnswerInbox()
 
@@ -185,6 +189,7 @@ public actor AppRuntime {
             homeTask = await watchHomes(system)
             connectTask = Task { [weak self] in
                 await system.hub.connectAll()
+                await self?.markDevicesConnected(generation: generation)
                 await self?.syncHomes(system)
                 await system.recorder.refreshDevices()
                 await system.deviceSource.reconcile()
@@ -239,6 +244,7 @@ public actor AppRuntime {
         registered = [:]
         registeredFlows = [:]
         flowsLoaded = false
+        devicesConnected = false
         issues = []
         state = .stopped
     }
@@ -535,6 +541,11 @@ public actor AppRuntime {
         } catch {
             report.errors.append("device log: \(error)")
         }
+    }
+
+    private func markDevicesConnected(generation: Int) {
+        guard generation == self.generation else { return }
+        devicesConnected = true
     }
 
     private func didConnect(generation: Int) {

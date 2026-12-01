@@ -59,6 +59,10 @@ hops away: this map, then that list.
   (ADR 0019). `FlowFormat.SecretRedactor` runs over every exported document.
 - The webhook trigger binds to loopback unless the user opts out (ADR 0020). The approvals listener is
   `127.0.0.1:8645`, loopback only with no opt-out (ADR 0040); chat buttons reach it through the user's own tunnel.
+- Every Flow belongs to one HomeKit home (ADR 0041): a slug is unique per home only, so look Flows up by id or by
+  `(slug, home)`; `"any"`, Send to Flow and device pickers stay inside the Flow's home; credentials, approval
+  channels, Settings, webhook paths and user tables are global. Home names and ids are user data (never logged
+  `.public`, never exported, a count only in diagnostics).
 - The twelve action types are fixed (ADR 0005 as amended by ADR 0040, which added Approval). Extend behaviour through config fields and template filters,
   not new node types.
 - UI uses `DesignTokens` only: no literal colours, sizes or durations. New UI rules get a `D-NN` row first.
