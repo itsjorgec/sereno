@@ -55,7 +55,7 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
   ADR 0041 open question 5; DeviceKit disables nothing. Home updates travel on their own stream, so a change can
   reach a subscriber before or after the matching `deviceAdded` / `deviceRemoved` events.
 - `"any"` is per home (ADR 0041 §4): `DeviceEventSource.register(…, homeID:)` scopes an `"any"` trigger to that
-  home's devices (`DeviceTriggerRegistration.reaches(deviceIn:)`, homes learned from hub snapshots and `deviceAdded`);
+  home's devices (`DeviceTriggerRegistration.reaches(deviceIn:)`, homes learned from hub snapshots and `deviceAdded`, and from the hub on the first change of a device not learned yet);
   a named device is watched whatever its home; `homeID: nil` keeps the old meaning, every device. The Device Action
   `get` list form reads `"any"` in the home in the template context's `flow.home_id` (`DeviceActionExecutor.home(of:)`),
   every device without it. `DeviceJSON.summary` (public) carries `"home"` (the name, `null` without one).

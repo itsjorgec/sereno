@@ -41,6 +41,18 @@ struct HomesRepositoryTests {
         try await homes.upsert([])
     }
 
+    @Test("several homes flagged primary count as none: the store keeps no two primaries, as the hub does")
+    func severalPrimaries() async throws {
+        let database = try await Self.database()
+        let homes = HomeRepository(database: database)
+        try await homes.upsert([
+            HomeUpsert(id: Self.homeA, name: "Home A", isPrimary: true),
+            HomeUpsert(id: Self.beach, name: "Beach House", isPrimary: true),
+        ], at: instant(60))
+        #expect(try await homes.homes().filter(\.isPrimary).isEmpty)
+        #expect(try await homes.primaryHome()?.id == Self.beach, "the first by name")
+    }
+
     @Test("a missing home is marked, not deleted; its return clears the mark; primary falls back to the first by name")
     func removedHomes() async throws {
         let database = try await Self.database()
@@ -139,6 +151,21 @@ struct HomesRepositoryTests {
             "a snapshot taken before the assignment resumes in the Flow's home"
         )
         #expect(try await flows.flow(id: loose.id, atVersion: 99) == nil)
+    }
+
+    @Test("a slug already taken in the target home leaves that Flow unassigned without failing the others")
+    func assignHomesSlugTaken() async throws {
+        let database = try await Self.database()
+        let flows = FlowRepository(database: database)
+        // Made in Beach House while an unassigned `notify_all` (from a launch without homes) was still waiting.
+        _ = try await flows.save(Flow(slug: "notify_all", name: "Notify all", homeID: Self.beach), at: instant())
+        let clash = try await flows.save(Flow(slug: "notify_all", name: "Notify all"), at: instant())
+        let other = try await flows.save(Flow(slug: "porch", name: "Porch"), at: instant())
+        let assigned = try await flows.assignHomes([clash.id: Self.beach, other.id: Self.beach])
+        #expect(assigned == [other.id])
+        #expect(try await flows.flow(id: clash.id)?.homeID == nil)
+        #expect(try await flows.flow(id: other.id)?.homeID == Self.beach)
+        #expect(try await flows.assignHomes([clash.id: Self.homeA]) == [clash.id], "another home is still free")
     }
 
     // MARK: Dashboards

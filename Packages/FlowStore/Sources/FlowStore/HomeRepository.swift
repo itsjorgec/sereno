@@ -86,13 +86,17 @@ public struct HomeRepository: Sendable {
 
 public extension HomeRepository {
     /// Inserts or updates each home: name, primary flag and `updated_at`; clears `removed_at` (a home in the list is
-    /// present). The location is never touched. When any of `homes` is primary, every other home stops being so.
+    /// present). The location is never touched. When exactly one of `homes` is primary, every other home stops being
+    /// so; several flagged count as none flagged (DeviceKit's `HomeInfo.primary(of:)`), so the store never holds two
+    /// primaries and ``primaryHome()`` agrees with the hub.
     func upsert(_ homes: [HomeUpsert], at now: Date = Date()) async throws {
         guard !homes.isEmpty else { return }
         let stamp = StoreTimestamp.string(from: now)
+        let flagged = homes.filter(\.isPrimary)
+        let primary = flagged.count == 1 ? flagged[0].id : nil
         try await database.write { db in
-            if let primary = homes.first(where: \.isPrimary) {
-                try db.execute(sql: "UPDATE homes SET is_primary = 0 WHERE id <> ?", arguments: [primary.id.rawValue])
+            if let primary {
+                try db.execute(sql: "UPDATE homes SET is_primary = 0 WHERE id <> ?", arguments: [primary.rawValue])
             }
             let statement = try db.makeStatement(sql: """
             INSERT INTO homes (id, name, is_primary, removed_at, updated_at) VALUES (?, ?, ?, NULL, ?)
@@ -101,7 +105,7 @@ public extension HomeRepository {
                 updated_at = excluded.updated_at
             """)
             for home in homes {
-                try statement.execute(arguments: [home.id.rawValue, home.name, home.isPrimary, stamp])
+                try statement.execute(arguments: [home.id.rawValue, home.name, home.id == primary, stamp])
             }
         }
     }
