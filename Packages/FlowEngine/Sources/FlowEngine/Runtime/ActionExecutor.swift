@@ -152,6 +152,9 @@ public struct ActionExecutors: Sendable {
 public protocol RunEnvironment: Sendable {
     /// `{ "timezone", "sunrise", "sunset" }` for `now` (PRD §6.1).
     func environment(at now: Date) async -> JSONValue
+    /// `env` for a run of a Flow in `home` (`nil`: no home): `sunrise` / `sunset` come from that home's effective
+    /// location (its own, else Settings › General; ADR 0041 open question 1). The runner calls this one.
+    func environment(at now: Date, home: HomeID?) async -> JSONValue
     /// Every credential name the Keychain lists (ADR 0019); values are never returned.
     func credentialNames() async -> [String]
     /// The display name of the home `id` (`flow.home`, ADR 0041 §5), or `nil` when it is not known.
@@ -159,6 +162,11 @@ public protocol RunEnvironment: Sendable {
 }
 
 public extension RunEnvironment {
+    /// An environment written before homes: the same `env` for every home.
+    func environment(at now: Date, home _: HomeID?) async -> JSONValue {
+        await environment(at: now)
+    }
+
     /// No home names: `flow.home` renders `null`. An environment that knows the homes implements it.
     func homeName(of _: HomeID) async -> String? {
         nil

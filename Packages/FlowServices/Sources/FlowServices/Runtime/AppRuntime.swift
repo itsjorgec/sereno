@@ -116,6 +116,8 @@ public actor AppRuntime {
     var connectTask: Task<Void, Never>?
     /// Follows `hub.homeChanges()` into the `homes` cache and the home assignment pass (`AppRuntime+Homes.swift`).
     var homeTask: Task<Void, Never>?
+    /// The latest home sync (`syncHomes`); each one waits for the one before, so two passes never interleave.
+    var homeSync: Task<HomeAssignment?, Never>?
     /// Bumped on every start so a connect task from an earlier start cannot clear a newer one.
     var generation = 0
     var state: RuntimeStatus.State = .stopped
