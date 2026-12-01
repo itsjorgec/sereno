@@ -113,7 +113,9 @@ public extension FlowRepository {
 
     /// Sets the home of the Flows in `assignments` that have none, in one transaction, without a version bump or a
     /// snapshot: the home assignment pass (ADR 0041 §10). A Flow that already has a home, or is gone, is skipped,
-    /// so a Flow's home never changes.
+    /// so a Flow's home never changes. So is a Flow whose slug another Flow of the target home already has (a Flow
+    /// made in that home while this one was unassigned): it stays unassigned, and is missing from the result, rather
+    /// than failing the whole pass on `idx_flows_home_slug` at every launch.
     ///
     /// - Returns: the ids of the Flows that got a home.
     @discardableResult
@@ -122,8 +124,12 @@ public extension FlowRepository {
             var assigned: Set<FlowID> = []
             for (flowID, home) in assignments {
                 try db.execute(
-                    sql: "UPDATE flows SET home_id = ? WHERE id = ? AND home_id IS NULL",
-                    arguments: [home.rawValue, flowID.description]
+                    sql: """
+                    UPDATE flows SET home_id = ? WHERE id = ? AND home_id IS NULL AND NOT EXISTS (
+                        SELECT 1 FROM flows other WHERE other.home_id = ? AND other.slug = flows.slug
+                    )
+                    """,
+                    arguments: [home.rawValue, flowID.description, home.rawValue]
                 )
                 if db.changesCount > 0 {
                     assigned.insert(flowID)
