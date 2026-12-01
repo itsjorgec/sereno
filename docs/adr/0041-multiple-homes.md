@@ -387,3 +387,17 @@ open question 1); D-157 to D-161.
   hands its secret to another home's Flow with the same slug. `env.sunrise` / `env.sunset` use the Flow's home's
   effective location, as its solar schedules do: `RunEnvironment.environment(at:home:)`, defaulting to
   `environment(at:)` for environments written before homes.
+- 2026-12-01 (final QA, implementation item 6): the assignment pass now waits for the devices as well as the homes
+  (`devicesConnected`, set once `hub.connectAll()` returns): HomeKit announces its homes on the first enumeration,
+  before the hub has fetched the devices, and a pass at that moment counted no device of any home and sent every
+  Flow to the primary home for good (a Flow's home never changes, §3). With one home this was invisible. The PRD
+  §9.2 fixture-database test now exists end to end: `Fixtures/databases/pre-homes-v012.sql` (written by a runtime
+  without homes, checked to be exactly v012 in FlowStore) is opened by FlowServices' `HomesUpgradeTests` with the
+  two-home simulator and with one home. Settled while building, recorded here: "the primary home" is the home
+  HomeKit flags primary (`HMHome.isPrimary`; `HMHomeManager.primaryHome` is deprecated), else the first by name;
+  D-160's Home popup lives on the Add sheet and in the Dashboards list row's Home submenu (there is no dashboard
+  settings sheet), so a dashboard may change home while a Flow may not; QA round 3 (dashboards follow the picker,
+  runs listed per home in the query, sample panels filter by `:home`) needed no change here. Known, accepted: a
+  waiting Mac question re-posted at the first launch after the upgrade may lack the home subtitle (it is re-posted
+  before the pass runs; only with more than one home); backup v5 restore maps homes by name in the runtime only,
+  there is no restore UI yet.
