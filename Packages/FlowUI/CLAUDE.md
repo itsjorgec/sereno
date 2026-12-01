@@ -175,6 +175,8 @@ the rules are in `Sources/FlowUI/Controls/CLAUDE.md`. A new local-day or calenda
   (`sameHomeFlows(as:)`, `otherFlows(than:)`). `open(_:)` calls `reveal(home:)`, so every way to open a Flow of
   another home switches the picker first; `trackHomeScope()` closes what the new home does not own. "Duplicate to
   home…" is `Import/DuplicatePlan.swift` on the import sheet (`pendingDuplicate`, step 1 `DuplicateHomeSheet`).
+  The runs drawer's all-Flows scope of one home is filtered in the store (`RunRepository.runs(home:)`: the home's
+  Flows and unassigned ones), never page by page in memory; `reconcileHomeScope()` also reloads the Dashboards list.
 - Gotchas that belong to one folder (Dashboards, Data, Devices, Inspector, Controls, Canvas) are in its sub-map.
 
 ## Read next

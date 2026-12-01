@@ -66,12 +66,17 @@ public struct RunViewsRepository: Sendable {
     ///   - flowSlug: only runs of the Flow with this slug.
     ///   - status: only runs with this status (`running`, `succeeded`, `failed`, `aborted`).
     ///   - before: only runs whose `started_at` text sorts strictly before this ISO-8601 UTC text.
+    ///   - home: only runs of Flows owned by this home (the view's `home_id`, ADR 0041 §7); `nil` for every Flow.
     ///   - limit: at most this many rows (at least 0).
-    public func runs(flowSlug: String? = nil, status: String? = nil, before: String? = nil, limit: Int) async throws
-        -> [FlowRunRow]
-    {
+    public func runs(
+        flowSlug: String? = nil, status: String? = nil, before: String? = nil, home: HomeID? = nil, limit: Int
+    ) async throws -> [FlowRunRow] {
         var conditions: [String] = []
         var arguments: StatementArguments = []
+        if let home {
+            conditions.append("home_id = ?")
+            arguments += [home.rawValue]
+        }
         if let flowSlug {
             conditions.append("flow_slug = ?")
             arguments += [flowSlug]
