@@ -98,6 +98,39 @@ struct HomeScopedAnyTests {
         #expect(fires.map { $0.event["device"]?["id"]?.stringValue } == [inA.id.rawValue])
     }
 
+    @Test("a change that arrives before the source learned the device's home is matched by the hub's home")
+    func homeLearnedFromHub() async throws {
+        // A backend's devices reach the hub's cache at connect without a `deviceAdded`: a source started (and its
+        // any trigger registered) before the connect has no snapshot of them until the next reconcile.
+        let sentinel = makeDevice(
+            id: Fix.sentinelID, name: "Sentinel", capabilities: [Fix.sentinelCapability],
+            state: [Fix.sentinelCapability.stringValue: 0]
+        )
+        let backend = SimulatedBackend(
+            id: "sim", devices: Self.devices + [sentinel], homes: SimulatedBackend.sampleHomes
+        )
+        let clock = ManualClock(now: Fix.t0)
+        let hub = DeviceHub(clock: clock)
+        await hub.register(backend)
+        let recorder = FireRecorder()
+        let source = DeviceEventSource(hub: hub, clock: clock) { await recorder.record($0) }
+        let harness = TriggerHarness(backend: backend, hub: hub, clock: clock, recorder: recorder, source: source)
+        try await source.register(
+            flowID: harness.flowID, actionID: harness.sentinelActionID, slug: "sentinel",
+            config: ["device_id": .string(Fix.sentinelID.rawValue), "capability": "custom(sentinel)"]
+        )
+        let scoped = ActionID()
+        try await source.register(
+            flowID: harness.flowID, actionID: scoped, slug: "beach", config: Self.anyMotion, homeID: Self.beach.id
+        )
+        await source.start()
+        await hub.connectAll()
+        await harness.change(Self.id("Hallway Motion", Self.homeA), .motion, true)
+        await harness.change(Self.id("Deck Motion", Self.beach), .motion, true)
+        let fires = await harness.settle().filter { $0.actionID == scoped }
+        #expect(fires.map { $0.event["device"]?["name"] } == ["Deck Motion"])
+    }
+
     @Test("get with any reads the Flow's home (flow.home_id), or every home without one")
     func getPerHome() async throws {
         let backend = SimulatedBackend(id: "sim", devices: Self.devices, homes: SimulatedBackend.sampleHomes)

@@ -78,9 +78,11 @@ public actor DeviceEventSource {
 
     private var registrations: [ActionID: DeviceTriggerRegistration] = [:]
     private var lastSeen: [Key: JSONValue] = [:]
-    /// Each known device's home, from the hub's snapshots and `deviceAdded` events, for `"any"` triggers scoped to a
-    /// home (ADR 0041 §4).
-    private var deviceHomes: [DeviceID: HomeID] = [:]
+    /// Each known device's home (`.some(nil)`: known, in no home), from the hub's snapshots and `deviceAdded`
+    /// events, for `"any"` triggers scoped to a home (ADR 0041 §4). A device missing here is looked up in the hub
+    /// when its first change arrives (``home(of:)``): a backend's devices reach the hub's cache at connect without
+    /// a `deviceAdded`, so a change can precede the next snapshot.
+    private var deviceHomes: [DeviceID: HomeID?] = [:]
     /// Keys whose `lastSeen` came from a hub snapshot (`register`, `start`, `reconcile`) and no event has been
     /// handled since. The hub updates its cache before the source's loop handles the event, so a snapshot can be
     /// ahead of the stream: when the first event on such a key carries the seeded value, the snapshot already held
@@ -225,8 +227,8 @@ public actor DeviceEventSource {
             // A custom's change also reaches triggers on the standard capability its treated alias gives this
             // device (ADR 0037 §7); events keep the custom slug.
             let treated = capability.isVendor ? await hub.device(device)?.treatedCapability(for: capability) : nil
+            let home = await home(of: device)
             // The hub is asked only when a trigger on this change ignores Flow writes (ADR 0040 §7).
-            let home = deviceHomes[device]
             let guarded = registrations.values.contains {
                 $0.ignoreFlowWrites && $0.watches(device, in: home, capability, treatedAs: treated)
             }
@@ -241,7 +243,7 @@ public actor DeviceEventSource {
                 await armHolds(id, registration, from: byID)
             }
         case let .deviceRemoved(device):
-            deviceHomes[device] = nil
+            deviceHomes.removeValue(forKey: device)
         case .reachabilityChanged, .backendStateChanged:
             break
         }
@@ -263,7 +265,7 @@ public actor DeviceEventSource {
         if previous.map({ !LooseValue.equal($0, change.value) }) ?? true {
             stamps[change.key] = Stamp(at: change.at, previous: previous)
         }
-        let home = deviceHomes[change.key.device]
+        let home = deviceHomes[change.key.device].flatMap(\.self)
         let matching = registrations
             .filter { $0.value.watches(change.key.device, in: home, change.key.capability, treatedAs: treated) }
             .sorted { $0.key.uuid.uuidString < $1.key.uuid.uuidString }
@@ -476,9 +478,20 @@ public actor DeviceEventSource {
     /// Records each device's home and returns the devices by id.
     private func learnHomes(_ devices: [Device]) -> [DeviceID: Device] {
         for device in devices {
-            deviceHomes[device.id] = device.home?.id
+            deviceHomes.updateValue(device.home?.id, forKey: device.id)
         }
         return Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
+    }
+
+    /// The home of `device` as last learned; a device not learned yet is looked up in the hub once, and only while an
+    /// `"any"` trigger scoped to a home needs the answer (ADR 0041 §4). `nil`: no home, or unknown to the hub.
+    private func home(of device: DeviceID) async -> HomeID? {
+        if let known = deviceHomes[device] {
+            return known
+        }
+        guard registrations.values.contains(where: { $0.deviceID == nil && $0.homeID != nil }) else { return nil }
+        guard let cached = await hub.device(device) else { return nil }
+        return learnHomes([cached])[device]?.home?.id
     }
 
     /// Seeds unseen keys; `snapshot` when `devices` came from `hub.devices()` rather than from an event in order.
