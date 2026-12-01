@@ -12,6 +12,15 @@ against lives at `Packages/FlowFormat/Sources/FlowFormat/Schema/flow.v1.schema.j
   `device_refs`, and the `openweather_key` credential resolved through `credential_refs`. Raw
   `homekit:` device IDs never appear in it (0 occurrences — see Verification below).
 
+- **`databases/pre-homes-v012.sql`** — a whole Sereno database at schema v012, the last one before
+  [ADR 0041](../docs/adr/0041-multiple-homes.md)'s `v013_homes`, as `sqlite3 .dump` text (the `sqlite_sequence` lines
+  dropped). A runtime with no homes wrote it over this folder's `devices.json` devices: six Flows (a sunset lamp in Home
+  A, a Beach House motion Flow that calls `notify_all` through Send to Flow, a Webhook → Approval Flow with its run
+  waiting on a Mac question, an `"any"` motion Flow, a disabled draft), their versions, a finished run, a dashboard and
+  Settings › General's location. `HomesMigrationTests` checks its schema is exactly v012's; the FlowServices
+  `HomesUpgradeTests` open it with the two-home simulator (the PRD §9.2 fixture-database test for v013). Invented data
+  only; never regenerate it from a real database.
+
 - **`devices.json`** — the 14-device `DEVICES` array from `mockups/shared/sample-flow.js`,
   reproduced under `{ "devices": [...] }`, plus five invented devices for capability set v2
   (ADR 0034, wave CS.3), 19 in all. This is a *simulator snapshot*, not an export, so it

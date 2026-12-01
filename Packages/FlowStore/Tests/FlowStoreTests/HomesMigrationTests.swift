@@ -120,6 +120,40 @@ struct HomesMigrationTests {
         #expect(runs.rows == [["evening_lamp", .null], ["front_door", .null]])
     }
 
+    /// `Fixtures/databases/pre-homes-v012.sql`: the database the FlowServices end-to-end upgrade test opens
+    /// (`HomesUpgradeTests`), written by a runtime with no homes and dumped at v012.
+    static func preHomesFixtureSQL() throws -> String {
+        var url = URL(filePath: #filePath)
+        for _ in 0 ..< 5 {
+            url.deleteLastPathComponent()
+        }
+        let file = url.appending(path: "Fixtures/databases/pre-homes-v012.sql")
+        return try String(contentsOf: file, encoding: .utf8)
+    }
+
+    @Test("the pre-homes fixture database is a true v012 database, and v013 applies over it")
+    func preHomesFixtureIsV12() async throws {
+        let queue = try DatabaseQueue(configuration: AppDatabase.makeConfiguration(isFileDatabase: false))
+        let sql = try Self.preHomesFixtureSQL()
+        try await queue.writeWithoutTransaction { db in try db.execute(sql: sql) }
+        #expect(try await queue.read(SchemaMigrator.appliedVersion) == 12)
+        let fixtureDump = try await queue.read { db in try SchemaMigrator.canonicalSchemaDump(db) }
+        let migrated = try await SchemaFixtureTests.database(upTo: "v012_approvals").read { db in
+            try SchemaMigrator.canonicalSchemaDump(db)
+        }
+        #expect(fixtureDump == migrated, "the fixture's schema is exactly v012's")
+
+        try SchemaMigrator.migrator.migrate(queue)
+        let database = AppDatabase(writer: queue)
+        #expect(try await database.schemaVersion() == 13)
+        let flows = try await FlowRepository(database: database).allFlows()
+        #expect(flows.map(\.slug.rawValue).sorted() == [
+            "anywhere", "assistant_draft", "deck_light", "evening_lamp", "notify_all", "porch",
+        ])
+        #expect(flows.allSatisfy { $0.homeID == nil })
+        #expect(try await RunRepository(database: database).waitingRunCount() == 1)
+    }
+
     @Test("slugs are unique per home: two unassigned Flows cannot share one, two homes can")
     func slugUniquePerHome() async throws {
         let database = try AppDatabase.inMemory()
