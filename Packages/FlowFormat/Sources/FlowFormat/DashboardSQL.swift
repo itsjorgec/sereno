@@ -88,6 +88,26 @@ public enum DashboardSQL {
         tablesRead(sql).filter { access($0) == .refused }
     }
 
+    /// The named parameters a panel may use (FlowStore `PanelQueryParameters.names`; ADR 0031 §3, ADR 0041 §7):
+    /// `:home` is the dashboard's home id, or `NULL` on an All-homes dashboard.
+    public static let panelParameters: Set<String> = [":from", ":to", ":bucket_seconds", ":home"]
+
+    /// Every bound parameter `sql` names, as written (case kept), in first-seen order; parameters inside strings
+    /// and comments are not read.
+    public static func parameters(_ sql: String) -> [String] {
+        var seen: Set<String> = []
+        return SQLTokenizer.tokens(sql).compactMap { token in
+            guard case let .parameter(name) = token, seen.insert(name).inserted else { return nil }
+            return name
+        }
+    }
+
+    /// The parameters in ``parameters(_:)`` outside ``panelParameters`` (`?` included): FlowStore fails a panel
+    /// naming one.
+    public static func unknownParameters(_ sql: String) -> [String] {
+        parameters(sql).filter { !panelParameters.contains($0) }
+    }
+
     // MARK: - Reading
 
     /// The sources of one `FROM` (comma-separated when `list`) or `JOIN`, starting at `start`. A parenthesised
@@ -183,6 +203,8 @@ enum SQLToken: Hashable {
     case close
     case comma
     case dot
+    /// A bound parameter as written (`:from`, `?`, `?1`, `@x`, `$x`).
+    case parameter(String)
     case other
 
     /// Keywords that end a source or cannot be an alias.
@@ -251,7 +273,8 @@ enum SQLTokenizer {
             return (.word(word.lowercased()), end)
         }
         if parameterPrefixes.contains(scalar) {
-            return (.other, run(scalars, from: index + 1, while: isWordPart))
+            let end = run(scalars, from: index + 1, while: isWordPart)
+            return (.parameter(String(String.UnicodeScalarView(scalars[index ..< end]))), end)
         }
         if isDigit(scalar) {
             return (.other, run(scalars, from: index) { isWordPart($0) || $0 == "." })

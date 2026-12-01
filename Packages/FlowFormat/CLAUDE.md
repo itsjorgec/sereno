@@ -27,10 +27,10 @@ network calls, or write files itself (the app writes through save panels). Repo-
 | `FlowExporter.swift` | `Flow` to document, raw device ids to refs | `FlowExporter` |
 | `DeviceReference.swift` | The `$device.<ref>` syntax | `DeviceReference` |
 | `FlowDiff.swift` | What importing over an existing slug would change | `FlowDiff` |
-| `DashboardDocument.swift` | One dashboard as `sereno.dashboard` (ADR 0031 §2); the stored time range (D-119) | `DashboardDocument`, `DashboardTimeRange` |
-| `DashboardValidator.swift` | Structural checks of a dashboard document (strict keys, panels, grid), plus one error per panel whose SQL names a table outside the allowlist | `DashboardValidator` |
-| `DashboardSQL.swift` | The tables a panel's SQL names, read from the text (never run), and how the query guard treats each (D-127) | `DashboardSQL` |
-| `BackupDocument.swift` | "Export everything" document; version 4 adds `approval_channels` (ADR 0040; names and ids only, `pending_approvals` never), version 3 adds `capability_aliases` (ADR 0037), version 2 `dashboards` (D-127); older versions still read | `BackupDocument` |
+| `DashboardDocument.swift` | One dashboard as `sereno.dashboard` (ADR 0031 §2); version 2 adds `home_scope` (`"home"` / `"all"`, never which home, ADR 0041 §9); the stored time range (D-119) | `DashboardDocument`, `DashboardTimeRange` |
+| `DashboardValidator.swift` | Structural checks of a dashboard document (strict keys, panels, grid, `home_scope`), plus one error per panel whose SQL names a table outside the allowlist or a parameter outside `:from`, `:to`, `:bucket_seconds`, `:home` | `DashboardValidator` |
+| `DashboardSQL.swift` | The tables and parameters a panel's SQL names, read from the text (never run), and how the query guard treats each (D-127) | `DashboardSQL` |
+| `BackupDocument.swift` | "Export everything" document; version 5 adds `homes` (`ref`, `name`), `flow_homes` and `dashboard_homes` (refs aligned with `flows` / `dashboards`; names only, never a HomeKit id; `homeMapping(to:)` maps by unique exact name, ADR 0041 OQ4), version 4 adds `approval_channels` (ADR 0040; names and ids only, `pending_approvals` never), version 3 adds `capability_aliases` (ADR 0037), version 2 `dashboards` (D-127); older versions still read | `BackupDocument` |
 | `CapabilityAliasesDocument.swift` | `sereno.capability_aliases` v1 (ADR 0037 §6): strict keys, `writable` always written false and dropped on read | `CapabilityAliasesDocument` |
 | `CapabilityAliasesValidator.swift` | UUID shape, name and unit rules, Kind and Treat-as agreement; a hand-copied table of the 49 standard slugs (mirror of DeviceKit `Capability`) | `CapabilityAliasesValidator` |
 | `SecretRedactor.swift` | Masks token-shaped strings | `SecretRedactor` |
@@ -62,11 +62,12 @@ dashboards and capability alias documents all go through it; the input's `format
   `devices_cache`, `json_each` / `json_tree`); a change to `UserTables.builtinViews` or its admitted tables changes
   `DashboardSQL` in the same change. It is a lexical reading for the import sheet and `sereno-validate`, not the
   guard: FlowStore still checks the compiled statement at query time.
-- Three app versions live in `FlowFormat.swift`: `exportedAppMinVersion` ("0.1.0", the floor of an export),
-  `capabilitySetV2AppMinVersion` ("0.2.0") and `approvalsAppMinVersion` ("0.3.0", any `approval` action or a Device
-  Event with `ignore_flow_writes: true`, ADR 0040 §9, which wins); `FlowExporter` writes
+- Four app versions live in `FlowFormat.swift`: `exportedAppMinVersion` ("0.1.0", the floor of an export),
+  `capabilitySetV2AppMinVersion` ("0.2.0"), `approvalsAppMinVersion` ("0.3.0", any `approval` action or a Device
+  Event with `ignore_flow_writes: true`, ADR 0040 §9) and `multiHomeAppMinVersion` ("0.4.0", a template reading
+  `flow.home`, `flow.home_id` or `trigger.device.home`, `readsHome(_:)`, ADR 0041 §9, which wins); `FlowExporter` writes
   `appMinVersion(for:)` into `requires.app_min_version` (0.2.0 when a Device Event or Device Action names one of the
-  29 ADR 0034 slugs and no approvals feature is used). `currentAppVersion` ("0.3.0") is what the
+  29 ADR 0034 slugs and no approvals feature is used). `currentAppVersion` ("0.4.0") is what the
   running build compares against; raise it with the app's version.
 - `FlowImporter.checkAppVersion(_:appVersion:)` throws `FlowFormatError.requiresNewerApp(required:)` ("This Flow
   needs Sereno 0.3.0 or newer." for an approvals Flow) when `requires.app_min_version` is newer; `FlowImporter.flow(from:)` calls it

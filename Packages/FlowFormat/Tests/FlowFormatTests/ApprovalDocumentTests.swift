@@ -91,7 +91,7 @@ struct ApprovalDocumentTests {
 
     @Test func appVersionIsRaisedByApprovalsAndIgnoreFlowWrites() throws {
         #expect(FlowFormat.approvalsAppMinVersion == "0.3.0")
-        #expect(FlowFormat.currentAppVersion == "0.3.0")
+        #expect(FlowFormat.appVersion(FlowFormat.currentAppVersion, satisfies: FlowFormat.approvalsAppMinVersion))
         #expect(FlowFormat.appMinVersion(for: [Self.flow(approval: ["title": "x"])]) == "0.3.0")
         func event(_ ignore: Bool?) -> Flow {
             var config: [String: JSONValue] = ["device_id": "any", "capability": "on_off"]

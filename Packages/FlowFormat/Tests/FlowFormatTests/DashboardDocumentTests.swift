@@ -90,7 +90,8 @@ struct DashboardDocumentTests {
       },
       "exported_at" : "2026-09-30T12:00:00Z",
       "format" : "sereno.dashboard",
-      "format_version" : 1
+      "format_version" : 2,
+      "home_scope" : "all"
     }
 
     """#
@@ -120,11 +121,11 @@ struct DashboardDocumentTests {
     }
 
     @Test func futureVersionIsRejectedBeforeTheBodyIsRead() {
-        let json = #"{"format":"sereno.dashboard","format_version":2,"dashboard":{"shape":"new"}}"#
-        #expect(throws: DashboardDocumentError.unsupportedVersion(found: 2)) {
+        let json = #"{"format":"sereno.dashboard","format_version":3,"dashboard":{"shape":"new"}}"#
+        #expect(throws: DashboardDocumentError.unsupportedVersion(found: 3)) {
             try DashboardDocument.decode(Data(json.utf8))
         }
-        let zero = Self.fixture.replacingOccurrences(of: "\"format_version\" : 1", with: "\"format_version\" : 0")
+        let zero = Self.fixture.replacingOccurrences(of: "\"format_version\" : 2", with: "\"format_version\" : 0")
         #expect(throws: DashboardDocumentError.unsupportedVersion(found: 0)) {
             try DashboardDocument.decode(Data(zero.utf8))
         }
@@ -138,7 +139,7 @@ struct DashboardDocumentTests {
 
     @Test func errorsDescribeThemselves() {
         #expect(DashboardDocumentError.wrongFormat(found: "x").description.contains("sereno.dashboard"))
-        #expect(DashboardDocumentError.unsupportedVersion(found: 9).description.contains("1...1"))
+        #expect(DashboardDocumentError.unsupportedVersion(found: 9).description.contains("1...2"))
         #expect(DashboardDocumentError.malformedJSON("m").description.contains("m"))
     }
 }

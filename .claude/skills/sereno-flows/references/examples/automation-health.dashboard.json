@@ -1,5 +1,5 @@
 {
-  "app_version" : "0.3.0",
+  "app_version" : "0.4.0",
   "dashboard" : {
     "description" : "Failure rate, runs and durations by Flow, last failures and silent Flows",
     "grid" : {
@@ -93,5 +93,6 @@
   },
   "exported_at" : "2026-11-15T00:00:00Z",
   "format" : "sereno.dashboard",
-  "format_version" : 1
+  "format_version" : 2,
+  "home_scope" : "all"
 }

@@ -1,7 +1,8 @@
 // DashboardDocument — one dashboard as a `sereno.dashboard` JSON file (ADR 0031 §2).
 //
-// `{ format: "sereno.dashboard", format_version: 1, exported_at, app_version, dashboard }`, encoded and checked
-// like `BackupDocument`.
+// `{ format: "sereno.dashboard", format_version: 2, exported_at, app_version, home_scope?, dashboard }`, encoded and
+// checked like `BackupDocument`. Version 2 (ADR 0041 §9) added `home_scope`: whether the dashboard shows one home
+// (`"home"`) or every home (`"all"`), never which home; version 1 files still read, with no scope.
 //
 // No field can carry a credential: the document holds titles, grid layout and the user's own SQL text; SQL never
 // reaches the Keychain, `StoreExecutor` refuses `$credential:` placeholders, and a panel's query results are not part
@@ -15,8 +16,18 @@ import Foundation
 public struct DashboardDocument: Sendable, Hashable, Codable {
     /// `format` of every dashboard export.
     public static let formatIdentifier = "sereno.dashboard"
-    /// `format_version` this build writes; readers accept `1...formatVersion`.
-    public static let formatVersion = 1
+    /// `format_version` this build writes; readers accept `1...formatVersion`. Version 2 added ``homeScope``.
+    public static let formatVersion = 2
+
+    /// Whether a dashboard shows one home or all of them (ADR 0041 §7, §9). The document never says which home:
+    /// HomeKit ids differ between Macs and a home's name is user data, so the importer picks the home (the selected
+    /// one for ``home``).
+    public enum HomeScope: String, Sendable, Hashable, Codable, CaseIterable {
+        /// Bound to one home: its panels' `:home` is that home's id.
+        case home
+        /// All homes: `:home` is `NULL`.
+        case all
+    }
 
     /// Must equal ``formatIdentifier``; checked by ``decode(_:)``.
     public var format: String
@@ -25,6 +36,9 @@ public struct DashboardDocument: Sendable, Hashable, Codable {
     /// Encoded as an ISO-8601 string by ``encode(_:)``.
     public var exportedAt: Date
     public var appVersion: String
+    /// Version 2 (ADR 0041 §9); `nil` in a version 1 file, read as ``HomeScope/all`` (what every dashboard showed
+    /// before homes). The decoded ``dashboard`` never has a `homeID`: the importer sets it from this scope.
+    public var homeScope: HomeScope?
     public var dashboard: Dashboard
 
     public init(
@@ -32,18 +46,40 @@ public struct DashboardDocument: Sendable, Hashable, Codable {
         formatVersion: Int = DashboardDocument.formatVersion,
         exportedAt: Date,
         appVersion: String,
+        homeScope: HomeScope? = nil,
         dashboard: Dashboard
     ) {
         self.format = format
         self.formatVersion = formatVersion
         self.exportedAt = exportedAt
         self.appVersion = appVersion
+        self.homeScope = homeScope
         self.dashboard = dashboard
     }
 
-    /// A current-version document for `dashboard`.
+    /// A current-version document for `dashboard`: ``HomeScope/home`` when it has a home, ``HomeScope/all``
+    /// otherwise. The home's id is dropped from the value too, as the wire form never carries it, so a document
+    /// equals its own decoded bytes.
     public static func make(dashboard: Dashboard, appVersion: String, exportedAt: Date = Date()) -> DashboardDocument {
-        DashboardDocument(exportedAt: exportedAt, appVersion: appVersion, dashboard: dashboard)
+        var portable = dashboard
+        portable.homeID = nil
+        return DashboardDocument(
+            exportedAt: exportedAt, appVersion: appVersion, homeScope: dashboard.homeID == nil ? .all : .home,
+            dashboard: portable
+        )
+    }
+
+    /// The scope to import with: the written one, ``HomeScope/all`` when absent (a version 1 file).
+    public var resolvedHomeScope: HomeScope {
+        homeScope ?? .all
+    }
+
+    /// The dashboard to save when importing into a Mac whose selected home is `selectedHome`: a ``HomeScope/home``
+    /// document goes to `selectedHome` (All homes when there is none), anything else to All homes.
+    public func dashboard(selectedHome: HomeID?) -> Dashboard {
+        var result = dashboard
+        result.homeID = resolvedHomeScope == .home ? selectedHome : nil
+        return result
     }
 
     enum CodingKeys: String, CodingKey {
@@ -51,6 +87,7 @@ public struct DashboardDocument: Sendable, Hashable, Codable {
         case formatVersion = "format_version"
         case exportedAt = "exported_at"
         case appVersion = "app_version"
+        case homeScope = "home_scope"
         case dashboard
     }
 }

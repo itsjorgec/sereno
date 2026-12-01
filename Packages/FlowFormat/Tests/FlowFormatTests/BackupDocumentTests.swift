@@ -36,14 +36,14 @@ struct BackupDocumentTests {
     @Test func encodesSnakeCaseEnvelopeAndISODate() throws {
         let text = try #require(String(data: BackupDocument.encode(Self.sample()), encoding: .utf8))
         #expect(text.contains("\"format\" : \"sereno.backup\""))
-        #expect(text.contains("\"format_version\" : 4"))
+        #expect(text.contains("\"format_version\" : 5"))
         #expect(text.contains("\"exported_at\" : \"2026-09-30T12:00:00Z\""))
         #expect(text.contains("\"app_version\" : \"0.1.0 (42)\""))
         #expect(text.hasSuffix("\n"))
         let object = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8)).objectValue ?? [:]
         #expect(Set(object.keys) == [
             "format", "format_version", "exported_at", "app_version", "flows", "dashboards", "capability_aliases",
-            "approval_channels", "settings", "credentials", "tables",
+            "approval_channels", "homes", "flow_homes", "dashboard_homes", "settings", "credentials", "tables",
         ])
     }
 
@@ -147,9 +147,9 @@ struct BackupDocumentTests {
 
     @Test func rejectsUnknownVersion() throws {
         var document = Self.sample()
-        document.formatVersion = 5
+        document.formatVersion = 6
         let data = try BackupDocument.encode(document)
-        #expect(throws: BackupDocumentError.unsupportedVersion(found: 5)) {
+        #expect(throws: BackupDocumentError.unsupportedVersion(found: 6)) {
             try BackupDocument.decode(data)
         }
     }

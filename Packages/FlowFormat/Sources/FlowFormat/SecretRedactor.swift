@@ -740,14 +740,19 @@ public extension SecretRedactor {
         return copy
     }
 
-    /// `backup` with its Flows, dashboards, approval channels, settings values, credential notes and table rows
-    /// redacted.
+    /// `backup` with its Flows, dashboards, approval channels, home names, settings values, credential notes and
+    /// table rows redacted. Home refs are structural and kept.
     func redact(_ backup: BackupDocument) -> BackupDocument {
         var result = backup
         result.flows = backup.flows.map(redact)
         result.dashboards = backup.dashboards.map(redact)
         result.capabilityAliases = backup.capabilityAliases.map(redact)
         result.approvalChannels = backup.approvalChannels.map(redact)
+        result.homes = backup.homes.map { entry in
+            var copy = entry
+            copy.name = redact(entry.name)
+            return copy
+        }
         result.settings = redact(.object(backup.settings)).objectValue ?? [:]
         result.credentials = backup.credentials.map { entry in
             var copy = entry
