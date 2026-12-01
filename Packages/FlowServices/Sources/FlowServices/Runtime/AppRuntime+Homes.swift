@@ -219,7 +219,9 @@ extension AppRuntime {
             Self.logger.error("homes cache not written: \(type(of: error), privacy: .public)")
             return nil
         }
-        guard flowsLoaded else { return nil }
+        // The pass needs every Flow and every backend's devices (ADR 0041 §10 rule 1); the connect task and
+        // `reloadFlows()` each sync again once their half is in.
+        guard flowsLoaded, devicesConnected else { return nil }
         let result = await assignHomes(system, homes: homes)
         await claimWebhookSecrets(system)
         return result
