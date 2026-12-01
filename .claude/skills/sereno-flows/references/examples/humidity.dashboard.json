@@ -16,7 +16,7 @@
           "unit" : "%"
         },
         "refresh_seconds" : 60,
-        "sql" : "SELECT round(avg(json_extract(value, '$')), 1) FROM builtin_device_events\nWHERE capability = 'humidity' AND kind = 'state'\n  AND observed_at BETWEEN :from AND :to;",
+        "sql" : "SELECT round(avg(json_extract(value, '$')), 1) FROM builtin_device_events\nWHERE capability = 'humidity' AND kind = 'state'\n  AND observed_at BETWEEN :from AND :to\n  AND (:home IS NULL OR home_id = :home);",
         "title" : "Average humidity",
         "visualization" : "stat",
         "w" : 4,
@@ -31,7 +31,7 @@
           "y" : "humidity"
         },
         "refresh_seconds" : 60,
-        "sql" : "SELECT room, round(avg(json_extract(value, '$')), 1) AS humidity, count(*) AS samples\nFROM builtin_device_events\nWHERE capability = 'humidity' AND kind = 'state'\n  AND observed_at BETWEEN :from AND :to\nGROUP BY room ORDER BY room;",
+        "sql" : "SELECT room, round(avg(json_extract(value, '$')), 1) AS humidity, count(*) AS samples\nFROM builtin_device_events\nWHERE capability = 'humidity' AND kind = 'state'\n  AND observed_at BETWEEN :from AND :to\n  AND (:home IS NULL OR home_id = :home)\nGROUP BY room ORDER BY room;",
         "title" : "Humidity by room",
         "visualization" : "bar",
         "w" : 8,
@@ -49,7 +49,7 @@
           "x" : "bucket"
         },
         "refresh_seconds" : 60,
-        "sql" : "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', (unixepoch(observed_at) / :bucket_seconds) * :bucket_seconds,\n  'unixepoch') AS bucket, room,\n  round(avg(json_extract(value, '$')), 1) AS humidity\nFROM builtin_device_events\nWHERE capability = 'humidity' AND kind = 'state'\n  AND observed_at BETWEEN :from AND :to\nGROUP BY (strftime('%s', observed_at) / :bucket_seconds), room ORDER BY bucket;",
+        "sql" : "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', (unixepoch(observed_at) / :bucket_seconds) * :bucket_seconds,\n  'unixepoch') AS bucket, room,\n  round(avg(json_extract(value, '$')), 1) AS humidity\nFROM builtin_device_events\nWHERE capability = 'humidity' AND kind = 'state'\n  AND observed_at BETWEEN :from AND :to\n  AND (:home IS NULL OR home_id = :home)\nGROUP BY (strftime('%s', observed_at) / :bucket_seconds), room ORDER BY bucket;",
         "title" : "Humidity by room over time",
         "visualization" : "line",
         "w" : 12,
