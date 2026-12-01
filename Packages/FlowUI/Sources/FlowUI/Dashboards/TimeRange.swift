@@ -3,6 +3,7 @@
 // built from them, and the "No time range" footer rule. Pure and UIKit-free; the stored shape is FlowFormat's
 // `DashboardTimeRange`.
 
+import FlowEngine
 import FlowFormat
 import FlowStore
 import Foundation
@@ -26,11 +27,12 @@ public extension DashboardTimeRange {
         }
     }
 
-    /// The values bound into a panel's `:from`, `:to` and `:bucket_seconds` at `now`.
-    func parameters(now: Date) -> PanelQueryParameters {
+    /// The values bound into a panel's `:from`, `:to`, `:bucket_seconds` and `:home` at `now`; `home` is the
+    /// dashboard's (`nil`, All homes, binds `NULL`; ADR 0041 §7).
+    func parameters(now: Date, home: HomeID? = nil) -> PanelQueryParameters {
         let (from, to) = interval(now: now)
         return PanelQueryParameters(
-            from: from, to: to, bucketSeconds: TimeBucket.seconds(forSpan: to.timeIntervalSince(from))
+            from: from, to: to, bucketSeconds: TimeBucket.seconds(forSpan: to.timeIntervalSince(from)), home: home
         )
     }
 

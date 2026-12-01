@@ -247,6 +247,16 @@ public final class DashboardDocument {
         autosaveTask = Task { [weak self] in await self?.save() }
     }
 
+    /// The Home setting (D-160): binds the dashboard to `home` (`nil` = All homes) and saves at once. Like the
+    /// range it is state, not a layout edit: no undo entry, and undo keeps it.
+    public func setHome(_ home: HomeID?) {
+        guard home != dashboard.homeID else { return }
+        dashboard.homeID = home
+        saveState = .dirty
+        autosaveTask?.cancel()
+        autosaveTask = Task { [weak self] in await self?.save() }
+    }
+
     // MARK: Undo
 
     public func undo() {
@@ -282,6 +292,7 @@ public final class DashboardDocument {
         let previous = dashboard.panels
         var snapshot = snapshot
         snapshot.timeRange = dashboard.timeRange
+        snapshot.homeID = dashboard.homeID
         dashboard = snapshot
         undoStack.breakCoalescing()
         didChange(from: previous)

@@ -5,9 +5,12 @@
 // autosave never writes back an old name or a deleted or replaced dashboard. Home is created on the first load only
 // (`homeSeedKey`), so a user who deletes every dashboard
 // keeps an empty list; "Automation health" is seeded once per database the same way (D-124,
-// `DashboardStore.seedAutomationHealth()`), then is an ordinary dashboard.
+// `DashboardStore.seedAutomationHealth()`), then is an ordinary dashboard. With more than one home (ADR 0041 §7,
+// D-160) the list shows the selected home's dashboards and the All-homes ones (tagged), a new dashboard defaults to
+// the selected home, and the row menu's Home submenu moves a dashboard between one home and All homes.
 
 import FlowEngine
+import FlowFormat
 import FlowServices
 import FlowStore
 import Foundation
@@ -74,6 +77,10 @@ public final class DashboardListModel {
 
     public private(set) var phase: Phase = .idle
     public private(set) var summaries: [DashboardSummary] = []
+    /// Every known home (D-160's Home menus); empty with no home.
+    public private(set) var homes: [DashboardHome] = []
+    /// The window's selected home when the list last loaded; the list shows its dashboards and the All-homes ones.
+    public private(set) var selectedHome: HomeID?
     /// The table's sort (D-102); the header's chevron follows it. Name ascending until a header is clicked.
     public var sort = Sort(column: .name, ascending: true)
     public var sheet: Sheet?
@@ -121,6 +128,20 @@ public final class DashboardListModel {
         }
     }
 
+    /// Whether the Home setting shows: only with more than one present home (D-160; one home behaves as today).
+    public var showsHomes: Bool {
+        homes.count(where: { !$0.isMissing }) > 1
+    }
+
+    /// The menu title of a dashboard's home: the home's name, "All homes" for `nil`.
+    public func homeTitle(_ home: HomeID?) -> String {
+        guard let home else { return Self.allHomesTitle }
+        return homes.first { $0.id == home }?.name ?? "Missing home"
+    }
+
+    /// The tag after an All-homes dashboard's name and the Home menu's last item (D-160).
+    public static let allHomesTitle = "All homes"
+
     /// The rows after the search and the Filter chips, in the current sort.
     public var sortedSummaries: [DashboardSummary] {
         sortedSummaries(at: now())
@@ -129,7 +150,8 @@ public final class DashboardListModel {
     /// The table's rows: `sortedSummaries` with their cell text worked out at the same `now` (D-106).
     var rows: [DashboardListRow] {
         let now = now()
-        return sortedSummaries(at: now).map { DashboardListRow($0, now: now) }
+        let tags = showsHomes
+        return sortedSummaries(at: now).map { DashboardListRow($0, now: now, tagsAllHomes: tags) }
     }
 
     private func sortedSummaries(at now: Date) -> [DashboardSummary] {
@@ -235,7 +257,8 @@ public final class DashboardListModel {
                 markHomeSeeded()
             }
             await seedAutomationHealthOnce()
-            summaries = try await store.list()
+            await loadHomes()
+            summaries = try await store.list(home: listedHome)
             phase = .loaded
         } catch is CancellationError {
             return
@@ -246,6 +269,23 @@ public final class DashboardListModel {
                 errorMessage = "Could not reload the dashboards: \(error)"
             }
         }
+    }
+
+    /// Re-reads the homes and the selection (the window's home picker changed): the list then shows the newly
+    /// selected home's dashboards. The same as ``load()``.
+    public func homeSelectionChanged() async {
+        await load()
+    }
+
+    private func loadHomes() async {
+        homes = await store.homes()
+        selectedHome = await store.selectedHome()
+    }
+
+    /// The home the list is narrowed to: the selection, only while the Home setting shows (with one home every
+    /// dashboard is listed, as before homes).
+    private var listedHome: HomeID? {
+        showsHomes ? selectedHome : nil
     }
 
     private var homeSeeded: Bool {
@@ -295,7 +335,9 @@ public final class DashboardListModel {
     /// - Throws: `DashboardStoreError` for an empty name or a bad slug; `DashboardRepositoryError.slugTaken` when
     ///   another dashboard has the slug.
     @discardableResult
-    public func create(name: String, slug text: String, description: String?) async throws -> Slug {
+    public func create(
+        name: String, slug text: String, description: String?, home: HomeID? = nil
+    ) async throws -> Slug {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw DashboardStoreError("A dashboard needs a name.") }
         guard let slug = Slug(rawValue: text) else {
@@ -303,6 +345,7 @@ public final class DashboardListModel {
         }
         var dashboard = Dashboard.makeEmpty(slug: slug, name: name)
         dashboard.description = description?.nilIfBlank
+        dashboard.homeID = home
         try await store.save(dashboard)
         await reloadQuietly()
         return slug
@@ -323,6 +366,32 @@ public final class DashboardListModel {
                 throw DashboardStoreError("The dashboard “\(slug)” no longer exists.")
             }
             dashboard.name = name
+            try await store.save(dashboard)
+        }
+        await reloadQuietly()
+    }
+
+    /// The home a new dashboard starts with (D-160): the selected home while the Home setting shows, else All homes.
+    public var defaultHomeForNew: HomeID? {
+        listedHome
+    }
+
+    /// The row menu's Home (D-160): binds `slug` to `home` (`nil` = All homes). An open copy changes through its
+    /// document, so its panels re-run with the new `:home` and a pending autosave keeps the change. A dashboard moved
+    /// to another home leaves the list.
+    public func setHome(_ slug: Slug, to home: HomeID?) async throws {
+        if let section, let document = section.document, document.dashboard.slug == slug {
+            section.setHome(home)
+            await document.save()
+            if case let .failed(message) = document.saveState {
+                throw DashboardStoreError(message)
+            }
+        } else {
+            guard var dashboard = try await store.load(slug: slug) else {
+                throw DashboardStoreError("The dashboard “\(slug)” no longer exists.")
+            }
+            guard dashboard.homeID != home else { return }
+            dashboard.homeID = home
             try await store.save(dashboard)
         }
         await reloadQuietly()
@@ -356,6 +425,21 @@ public final class DashboardListModel {
     ///
     /// - Throws: `DashboardRepositoryError.slugTaken` when another dashboard took the slug meanwhile.
     public func importDashboard(_ dashboard: Dashboard, replacing: Bool) async throws {
+        try await save(imported: dashboard, replacing: replacing)
+    }
+
+    /// Import of a `sereno.dashboard` (D-127, D-160): `scope` `.home` binds the dashboard to the selected home (All
+    /// homes when there is none), `.all` to All homes; a version 1 file has no scope and is All homes.
+    public func importDashboard(
+        _ dashboard: Dashboard, replacing: Bool, scope: DashboardExportDocument.HomeScope?
+    ) async throws {
+        await loadHomes()
+        var bound = dashboard
+        bound.homeID = (scope ?? .all) == .home ? selectedHome : nil
+        try await save(imported: bound, replacing: replacing)
+    }
+
+    private func save(imported dashboard: Dashboard, replacing: Bool) async throws {
         if replacing {
             section?.discard(slug: dashboard.slug)
         }
@@ -375,7 +459,7 @@ public final class DashboardListModel {
     }
 
     private func reloadQuietly() async {
-        if let list = try? await store.list() {
+        if let list = try? await store.list(home: listedHome) {
             summaries = list
             phase = .loaded
         }

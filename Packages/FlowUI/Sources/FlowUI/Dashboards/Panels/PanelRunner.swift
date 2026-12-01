@@ -113,6 +113,8 @@ public final class PanelRunner {
     @ObservationIgnored public private(set) var isStarted = false
     /// The open dashboard's range; ``setTimeRange(_:)`` changes it and re-runs the panels.
     @ObservationIgnored public private(set) var timeRange = DashboardTimeRange.defaultRange
+    /// The open dashboard's home, bound as `:home` (`nil` = All homes, `NULL`; ADR 0041 §7).
+    @ObservationIgnored public private(set) var home: HomeID?
     /// Refresh signals received; tests read it to know a burst was consumed.
     @ObservationIgnored private(set) var signalsReceived = 0
 
@@ -313,6 +315,17 @@ public final class PanelRunner {
         }
     }
 
+    /// The dashboard's Home changed (D-160): later runs bind `home` as `:home`, and every panel re-runs now when
+    /// started.
+    public func setHome(_ home: HomeID?) {
+        guard home != self.home else { return }
+        self.home = home
+        order.forEach(forgetRung)
+        if isStarted {
+            refreshAll()
+        }
+    }
+
     // MARK: - Private
 
     private func replacePanels(_ newPanels: [Panel]) {
@@ -337,7 +350,7 @@ public final class PanelRunner {
         slot.isRunning = true
         let query = query
         let clock = clock
-        let parameters = timeRange.parameters(now: now())
+        let parameters = timeRange.parameters(now: now(), home: home)
         let remembered = rungs[panelID]
         let epoch = rungEpochs[panelID, default: 0]
         runs[panelID] = Task { [weak self] in

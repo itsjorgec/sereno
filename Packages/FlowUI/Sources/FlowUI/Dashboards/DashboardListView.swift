@@ -157,6 +157,9 @@ struct DashboardListView: View {
     private func menu(_ summary: DashboardSummary) -> some View {
         Button("Open") { onOpen(summary.slug) }
         Button("Rename…") { model.sheet = .rename(summary) }
+        if model.showsHomes {
+            homeMenu(summary)
+        }
         Button("Duplicate") {
             Task {
                 do {
@@ -168,6 +171,33 @@ struct DashboardListView: View {
         }
         Divider()
         Button("Delete…", role: .destructive) { model.sheet = .delete(summary) }
+    }
+
+    /// D-160: each home by name, a separator, "All homes"; the current one is checked. Hidden with one home.
+    private func homeMenu(_ summary: DashboardSummary) -> some View {
+        Menu("Home") {
+            ForEach(model.homes.filter { !$0.isMissing || $0.id == summary.homeID }) { home in
+                homeItem(home.name, home: home.id, summary: summary)
+            }
+            Divider()
+            homeItem(DashboardListModel.allHomesTitle, home: nil, summary: summary)
+        }
+    }
+
+    private func homeItem(_ title: String, home: HomeID?, summary: DashboardSummary) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { summary.homeID == home },
+            set: { isOn in
+                guard isOn else { return }
+                Task {
+                    do {
+                        try await model.setHome(summary.slug, to: home)
+                    } catch {
+                        model.errorMessage = "Could not change the home of “\(summary.name)”: \(error)"
+                    }
+                }
+            }
+        ))
     }
 
     // MARK: Empty
