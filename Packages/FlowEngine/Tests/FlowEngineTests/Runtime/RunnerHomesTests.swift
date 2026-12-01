@@ -51,6 +51,45 @@ struct RunnerHomesTests {
         #expect(await harness.output(unnamed.run.id, "probe") == ["home": .null, "home_id": "home-a"])
     }
 
+    /// `env.sunrise` per home: each home's own value, `nil` (no home) a third one.
+    struct SolarEnvironment: RunEnvironment {
+        func environment(at _: Date) async -> JSONValue {
+            ["timezone": "UTC", "sunrise": "general", "sunset": "general"]
+        }
+
+        func environment(at _: Date, home: HomeID?) async -> JSONValue {
+            let value: JSONValue = home.map { .string($0.rawValue) } ?? "general"
+            return ["timezone": "UTC", "sunrise": value, "sunset": value]
+        }
+
+        func credentialNames() async -> [String] {
+            []
+        }
+    }
+
+    @Test("env.sunrise and env.sunset come from the Flow's home (ADR 0041 open question 1)")
+    func envPerHome() async throws {
+        let harness = RunnerHarness(environment: SolarEnvironment())
+        func sunrise(_ home: HomeID?) async throws -> JSONValue? {
+            var flow = FlowBuilder.chain("sun", [FlowBuilder.transform("probe", [
+                "rise": "{{ env.sunrise }}", "set": "{{ env.sunset }}",
+            ])])
+            flow.homeID = home
+            let outcome = try await harness.run(flow)
+            return await harness.output(outcome.run.id, "probe")?["rise"]
+        }
+        #expect(try await sunrise(Self.beach) == "beach-house")
+        #expect(try await sunrise(Self.homeA) == "home-a")
+        #expect(try await sunrise(nil) == "general")
+    }
+
+    @Test("an environment written before homes gives every home the same env")
+    func defaultEnvironmentPerHome() async {
+        let plain = await FakeEnvironment().environment(at: Date())
+        #expect(await FakeEnvironment().environment(at: Date(), home: Self.beach) == plain)
+        #expect(await FakeEnvironment().environment(at: Date(), home: nil) == plain)
+    }
+
     @Test("an environment written before homes renders flow.home as null")
     func defaultHomeName() async {
         #expect(await FakeEnvironment().homeName(of: Self.homeA) == nil)

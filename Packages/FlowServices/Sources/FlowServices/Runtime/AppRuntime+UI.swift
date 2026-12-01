@@ -448,7 +448,7 @@ private extension AppRuntime {
             "started_at": .string(now.formatted(Date.ISO8601FormatStyle())),
         ]
         context["now"] = .string(now.formatted(Date.ISO8601FormatStyle()))
-        context["env"] = await environment.environment(at: now)
+        context["env"] = await environment.environment(at: now, home: flow.homeID)
         let names = await environment.credentialNames()
         context["credentials"] = .object(Dictionary(
             names.map { ($0, CredentialPlaceholder.placeholder(for: $0)) },

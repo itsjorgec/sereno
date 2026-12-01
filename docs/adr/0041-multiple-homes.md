@@ -377,3 +377,13 @@ open question 1); D-157 to D-161.
   `HomeInfo.primary(of:)` does, so the store and the hub agree on the primary home. `DeviceEventSource` asks the hub
   for the home of a device it has not learned yet on that device's first change, so an `"any"` trigger scoped to a
   home does not miss changes between a backend's connect and the next reconcile.
+- 2026-11-30 (QA round 2, wave 3): the home sync runs one pass at a time (`AppRuntime.syncHomes` chains them):
+  the hub's home report, the connect task, `reloadFlows()` and editor saves could start two interleaved passes, and
+  the second counted every Flow the first had just assigned as a slug clash, so the notice listed them falsely; a
+  Flow is now a slug clash only while it is still stored without a home. A generated Webhook secret's plain name
+  `webhook.<flow>.<action>` now belongs to one home, recorded in `settings` (`webhook.secret_owner.<name>`, a home
+  key, never exported): the oldest Flow with the slug claims it (at registration, and at every home sync for Flows
+  that are off), and every other home's Flow keeps `.<home key>` for good, so deleting the owning Flow no longer
+  hands its secret to another home's Flow with the same slug. `env.sunrise` / `env.sunset` use the Flow's home's
+  effective location, as its solar schedules do: `RunEnvironment.environment(at:home:)`, defaulting to
+  `environment(at:)` for environments written before homes.

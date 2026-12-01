@@ -183,9 +183,24 @@ extension AppRuntime {
     /// Upserts the hub's homes into `homes` (primary as `HomeInfo.primary(of:)` says), marks the cached homes the hub
     /// no longer reports removed (open question 5: their Flows stay, enabled or not; a home that returns is cleared by
     /// the upsert), then, once the stored Flows are loaded, assigns a home to every Flow without one (§10) and
-    /// re-applies those Flows so their triggers carry the home. With no homes reported nothing happens.
+    /// re-applies those Flows so their triggers carry the home, and records which home owns each plain Webhook secret
+    /// name (``claimWebhookSecrets(_:)``). With no homes reported nothing happens.
+    ///
+    /// Syncs run one at a time, in call order: the hub's home report, the connect task, `reloadFlows()` and an editor
+    /// save can all ask at once, and two interleaved passes would each see the other's Flows as unassigned. (The pass
+    /// itself applies only Flows that now have a home, so it never asks for another sync from inside.)
     @discardableResult
     func syncHomes(_ system: RuntimeSystem) async -> HomeAssignment? {
+        let previous = homeSync
+        let task = Task { [weak self] () -> HomeAssignment? in
+            _ = await previous?.value
+            return await self?.syncHomesNow(system)
+        }
+        homeSync = task
+        return await task.value
+    }
+
+    private func syncHomesNow(_ system: RuntimeSystem) async -> HomeAssignment? {
         guard self.system != nil else { return nil }
         let homes = await system.hub.homes
         guard !homes.isEmpty else { return nil }
@@ -205,7 +220,9 @@ extension AppRuntime {
             return nil
         }
         guard flowsLoaded else { return nil }
-        return await assignHomes(system, homes: homes)
+        let result = await assignHomes(system, homes: homes)
+        await claimWebhookSecrets(system)
+        return result
     }
 
     private func assignHomes(_ system: RuntimeSystem, homes: [HomeInfo]) async -> HomeAssignment? {
@@ -232,7 +249,7 @@ extension AppRuntime {
             Self.logger.error("home assignment not written: \(type(of: error), privacy: .public)")
             return nil
         }
-        plan.slugClashes = Set(plan.assignments.keys).subtracting(assigned)
+        plan.slugClashes = await stillUnassigned(Set(plan.assignments.keys).subtracting(assigned), in: system)
         plan.assignments = plan.assignments.filter { assigned.contains($0.key) }
         plan.mixed.formIntersection(assigned)
         plan.narrowed.formIntersection(assigned)
@@ -253,6 +270,18 @@ extension AppRuntime {
             onEvent?(event)
         }
         return plan
+    }
+
+    /// The planned Flows the store did not assign that are still stored without a home: slug clashes. A Flow deleted,
+    /// or given a home by a save, meanwhile is neither.
+    private func stillUnassigned(_ ids: Set<FlowID>, in system: RuntimeSystem) async -> Set<FlowID> {
+        var result: Set<FlowID> = []
+        for id in ids {
+            if let flow = try? await system.flows.flow(id: id), flow.homeID == nil {
+                result.insert(id)
+            }
+        }
+        return result
     }
 
     private func storeNotice(_ plan: HomeAssignment, in system: RuntimeSystem) async {
@@ -282,8 +311,9 @@ extension AppRuntime {
     func ensureHomeStored(_ home: HomeID?, in system: RuntimeSystem) async throws {
         guard let home, try await HomeRepository(database: system.database).home(home) == nil else { return }
         guard let info = await system.hub.homes.first(where: { $0.id == home }) else { return }
+        let primary = await HomeInfo.primary(of: system.hub.homes)?.id
         try await HomeRepository(database: system.database).upsert(
-            [HomeUpsert(id: info.id, name: info.name, isPrimary: false)], at: clock.now
+            [HomeUpsert(id: info.id, name: info.name, isPrimary: info.id == primary)], at: clock.now
         )
     }
 }

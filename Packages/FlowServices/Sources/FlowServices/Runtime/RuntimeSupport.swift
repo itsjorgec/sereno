@@ -40,9 +40,9 @@ struct SettingsLocationProvider: ScheduleLocationProvider {
 }
 
 /// `env` and credential names for every run context (PRD §6.1, ADR 0023 §2): `timezone` is the Mac's zone;
-/// `sunrise`/`sunset` are today's, from `SolarCalculator` and the Settings location, ISO-8601 in that zone,
-/// or `null` without a location or on a polar day; credential names come from the `SecretStore`; home names
-/// (`flow.home`, ADR 0041 §5) from the `homes` cache.
+/// `sunrise`/`sunset` are today's, from `SolarCalculator` and the Flow's home's location (else the Settings one),
+/// ISO-8601 in that zone, or `null` without a location or on a polar day; credential names come from the
+/// `SecretStore`; home names (`flow.home`, ADR 0041 §5) from the `homes` cache.
 struct RuntimeEnvironment: RunEnvironment {
     let location: any ScheduleLocationProvider
     let secrets: any SecretStore
@@ -51,10 +51,24 @@ struct RuntimeEnvironment: RunEnvironment {
     var timeZone: @Sendable () -> TimeZone = { TimeZone.current }
 
     func environment(at now: Date) async -> JSONValue {
+        await environment(at: now, place: location.location())
+    }
+
+    /// `env` for a Flow in `home`: sunrise and sunset at the home's own location (Settings › General per home), else
+    /// at the Settings location (ADR 0041 open question 1; the solar schedules use the same,
+    /// ``HomeLocationProvider``).
+    func environment(at now: Date, home: HomeID?) async -> JSONValue {
+        if let home, let homes, let own = try? await homes.location(of: home) {
+            return environment(at: now, place: ScheduleLocation(latitude: own.latitude, longitude: own.longitude))
+        }
+        return await environment(at: now)
+    }
+
+    private func environment(at now: Date, place: ScheduleLocation?) -> JSONValue {
         let zone = timeZone()
         var sunrise = JSONValue.null
         var sunset = JSONValue.null
-        if let place = await location.location() {
+        if let place {
             let solar = SolarCalculator()
             let style = Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: zone)
             let rise = solar.sunrise(on: now, latitude: place.latitude, longitude: place.longitude, in: zone)
