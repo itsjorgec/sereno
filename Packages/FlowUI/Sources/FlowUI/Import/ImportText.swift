@@ -18,6 +18,22 @@ enum ImportText {
         "A Flow with slug `\(slug.rawValue)` exists"
     }
 
+    static func duplicatedMessage(name: String, home: String) -> String {
+        "Duplicated '\(name)' to \(home) (disabled)"
+    }
+
+    /// The duplicate sheet's title (D-159).
+    static func duplicateTitle(home: String) -> String {
+        "Duplicate to \(home)"
+    }
+
+    static let duplicateNote = "The copy starts disabled. Devices are picked among this home's."
+
+    /// A mapping row's prompt in a duplicate: "pick a light in Beach House".
+    static func duplicatePrompt(_ row: ImportDeviceRow, home: String) -> String {
+        "pick a \(FlowFormat.displayFragment(row.type)) in \(home)"
+    }
+
     static func importedMessage(name: String) -> String {
         "Imported '\(name)' (disabled)"
     }

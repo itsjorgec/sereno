@@ -223,7 +223,8 @@ struct ActionInspector: View {
             context: context,
             devices: data.devices,
             credentialNames: data.credentialNames,
-            flows: (model?.currentFlows ?? []).filter { $0.id != document.flow.id }
+            // Send to Flow reaches the Flows of this Flow's home only (ADR 0041 §3).
+            flows: (model?.sameHomeFlows(as: document.flow) ?? [])
                 .map { FlowChoice(id: $0.id.description, name: $0.name, slug: $0.slug.rawValue) },
             problems: InspectorProblems(
                 issues: document.issues, action: action.slug, type: action.type, config: action.config

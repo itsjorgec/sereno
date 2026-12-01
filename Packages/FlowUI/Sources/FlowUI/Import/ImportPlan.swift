@@ -177,13 +177,24 @@ public struct FlowImportPlan: Sendable, Hashable {
     public private(set) var conflict: Conflict?
     /// Only meaningful with a conflict; a new import is always a new Flow.
     public var resolution: Resolution = .copy
+    /// "Duplicate to home…" (D-159): the target home, its Webhook paths and missing Send to Flow targets; `nil` for
+    /// an import or a paste.
+    public var duplicate: DuplicateTarget?
 
-    public init(document: FlowDocument, devices: [Device], credentialNames: [String], existing: Flow?) {
+    /// `sources` (Duplicate to home only) are the source Flow's devices by ref: a row is pre-picked only when one
+    /// target device has the same type, room name and device name (D-159), never by capabilities alone.
+    public init(
+        document: FlowDocument, devices: [Device], credentialNames: [String], existing: Flow?,
+        sources: [Slug: Device]? = nil
+    ) {
         self.document = document
         issues = FlowValidator.validate(document)
         deviceRows = (document.deviceRefs ?? [:])
             .sorted { $0.key < $1.key }
-            .map { ImportDeviceRow(ref: $0.key, device: $0.value, devices: devices) }
+            .map { ref, device in
+                guard let sources else { return ImportDeviceRow(ref: ref, device: device, devices: devices) }
+                return ImportDeviceRow(ref: ref, device: device, devices: devices, source: sources[ref])
+            }
         let names = Set(credentialNames)
         credentialRows = (document.credentialRefs ?? []).map {
             ImportCredentialRow(name: $0.rawValue, present: names.contains($0.rawValue))
@@ -204,9 +215,10 @@ public struct FlowImportPlan: Sendable, Hashable {
         issues.filter { $0.severity == .warning }
     }
 
-    /// Any validation error: the sheet lists them and Import stays disabled.
+    /// Any validation error, or (Duplicate to home) a Webhook path that is empty, malformed or taken: the sheet
+    /// lists them and Import stays disabled.
     public var blocked: Bool {
-        !errors.isEmpty
+        !errors.isEmpty || duplicate?.hasPathProblem(replacing: replacingID) == true
     }
 
     /// The stored Flow a Replace saves over; `nil` for a copy or a new import.
@@ -231,7 +243,11 @@ public struct FlowImportPlan: Sendable, Hashable {
     /// The Flow to save: `FlowImporter` with the current mapping, under the replaced id when replacing.
     /// - Throws: `FlowFormatError.invalidDocument` when blocked.
     public func importedFlow() throws -> Flow {
-        try FlowImporter.flow(from: document, mapping: mapping, flowID: replacingID ?? FlowID())
+        var flow = try FlowImporter.flow(from: document, mapping: mapping, flowID: replacingID ?? FlowID())
+        if let duplicate {
+            duplicate.apply(to: &flow)
+        }
+        return flow
     }
 
     /// The diff of the stored Flow against the document as currently mapped (so a mapped device id compares equal

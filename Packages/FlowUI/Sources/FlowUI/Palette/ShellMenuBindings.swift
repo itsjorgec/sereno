@@ -39,6 +39,11 @@ enum ShellMenuBindings {
         bindings[.toggleDrawer] = MenuBinding(isEnabled: { model.drawerAvailable }, perform: { model.toggleDrawer() })
         always(.keyboardShortcuts) { launcher.isHelpPresented = true }
         bindings[.closeFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: { model.open(nil) })
+        // D-159: the open Flow into another home; off (and out of the palette) with one home.
+        bindings[.duplicateToHome] = MenuBinding(
+            isEnabled: { model.canDuplicateToHome(model.openFlowID) && !model.isNavigationBlocked },
+            perform: { model.openFlowID.map(model.requestDuplicateToHome) ?? () }
+        )
         always(.importFlow) { model.requestImport() }
         bindDashboards(into: &bindings, model: model)
         bindExport(into: &bindings, model: model)

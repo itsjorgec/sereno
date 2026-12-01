@@ -21,8 +21,16 @@ struct SidebarView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            if model.showsHomePicker {
+                // D-157: above the section rows; absent with one home, so the sidebar looks as before.
+                HomePicker(model: model)
+                    .padding([.horizontal, .top], DesignTokens.Spacing.sp2)
+            }
             navigation
             flowsHeader
+            if model.showsHomeNotice {
+                HomeNoticeBanner(model: model)
+            }
             flowList
             footer
         }
@@ -200,7 +208,7 @@ struct SidebarView: View {
                     }
                     if flows.isEmpty {
                         Text(model.searchText.isEmpty && model.tagFilter == nil
-                            ? "No Flows yet. Press ⌘N to create one."
+                            ? HomePickerText.emptyFlows(home: model.homeScope.flatMap(model.homeName))
                             : "No Flows match.")
                             .font(DesignTokens.Typography.subtitle)
                             .foregroundStyle(DesignTokens.Colors.textTertiary)
@@ -223,6 +231,7 @@ struct SidebarView: View {
             sidebarActive: model.sidebarActive,
             now: now,
             renaming: model.renamingFlowID == flow.id,
+            homeMissing: model.showsHomePicker && model.isHomeMissing(flow),
             focus: $focus,
             onCommitRename: { name in Task { await model.renameFlow(flow.id, to: name) } },
             onCancelRename: { model.renamingFlowID = nil },
@@ -237,7 +246,7 @@ struct SidebarView: View {
         .contextMenu { contextMenu(flow) }
     }
 
-    /// DESIGN §6 "Sidebar Flow": Run · Enable/Disable — Duplicate · Export… — Rename · Delete.
+    /// DESIGN §6 "Sidebar Flow": Run · Enable/Disable — Duplicate · Duplicate to Home… · Export… — Rename · Delete.
     @ViewBuilder
     private func contextMenu(_ flow: Flow) -> some View {
         Section {
@@ -248,6 +257,10 @@ struct SidebarView: View {
         }
         Section {
             Button("Duplicate") { Task { await model.duplicateFlow(flow.id) } }
+            // D-159: hidden with one home.
+            if model.canDuplicateToHome(flow.id) {
+                Button("Duplicate to Home…") { model.requestDuplicateToHome(flow.id) }
+            }
             Button("Export…") { Task { await model.requestExport(flow.id) } }
         }
         Section {

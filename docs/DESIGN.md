@@ -302,7 +302,7 @@ Validated in `mockups/01-canvas.html`.
 | Canvas | Add action… `⌘K` · Paste `⌘V` — Select all `⌘A` — Fit to screen `⌘0` · Auto-layout `⇧⌥L` — ✓ Show grid · ✓ Snap to grid · ✓ Show minimap |
 | Port (output) | Connect to… (searchable list of valid targets) |
 | Port (input) | Connect to… · Disconnect all inputs |
-| Sidebar Flow | Run `⌘R` · Enable/Disable — Duplicate · Export… `⌘⇧E` — Rename · Delete |
+| Sidebar Flow | Run `⌘R` · Enable/Disable — Duplicate · Duplicate to Home… *(more than one home, D-159)* · Export… `⌘⇧E` — Rename · Delete |
 
 Grouping and separators are a Phase 0 decision (the PRD lists items only). Additions to PRD §11.4: "Snap to grid"
 (canvas) and "Disconnect all inputs" (input port). Items marked ✓ are checkmark toggles.
@@ -327,6 +327,7 @@ Grouping and separators are a Phase 0 decision (the PRD lists items only). Addit
 | ⌘↑ / ⌘↓ | Jump upstream / downstream | | ⌘, | Settings |
 | ⌘V (Flows, no Flow open) | Import a `sereno.flow` document from the clipboard through the import sheet (D-122) | | ⌘⇧I | File › Import…: a `.flow.json` or `.dashboard.json` (D-127) |
 | ⌘V (Dashboards list page) | Import a `sereno.dashboard` document from the clipboard through the import sheet (D-127) | | | |
+| ⌘⌃1 … ⌘⌃9 | Show the first nine homes, in the picker's order (more than one home, D-157) | | | |
 
 Dashboards (§14; D-63, D-64, D-72, D-73, D-120, D-125, D-127):
 
@@ -753,6 +754,16 @@ divider; a column that cannot filter shows no lines and no divider (`Controls/Ta
   no gear in the toolbar) above the HomeKit health pill (green "Connected · N devices", amber "Reconnecting…",
   red "Not authorized"), which opens Settings › HomeKit. Selection is the filled accent row when the list has
   focus and `surfaceActive` when it does not.
+- **Home picker (D-157, D-158, D-162; ADR 0041 §2).** With more than one home, a popup button sits above the
+  navigation rows: `house` glyph, the selected home's name (semibold, middle truncation), a "Shared" or "Missing"
+  `BadgePill`, and a `chevron.up.chevron.down`. Its menu lists HomeKit's homes by name (the selected one checked,
+  "— Shared" after a shared one), then a "Missing homes" section. ⌘⌃1…⌘⌃9 pick the first nine; ⌘K offers "Switch to
+  <home>". The choice is stored (`homes.selected`) and scopes Devices, the Flows list, the Runs drawer ("All Flows in
+  <home>"), the Dashboards list and the palette's Flow and device results; it never changes what runs. Opening
+  anything of another home (a run, a notification, Back / Forward, a device page) switches first; a Flow or device
+  page of the other home closes when the picker moves. With one home or none the picker is absent. The one-time
+  homes notice (D-161) is a bordered banner between the Flows header and the list, with a close button and
+  "Review". The inspector's Flow settings show "Home · <home>" under the slug line.
 - **Flows list:** search field (⌘F when the sidebar has focus), sort menu (name · updated · last run; default name),
   "+" (⌘N). Row: status dot (last run: ok / error / running / never), name (dimmed when disabled), relative time
   or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6.
@@ -963,7 +974,9 @@ divider; a column that cannot filter shows no lines and no divider (`Controls/Ta
   user tables by their retention settings."; its result line counts all three.
 - **Settings (⌘,):** left tab list (190 pt) — General (Startup: "Launch at login" with an approval note and "Open Login Items…",
   "Menu-bar mode", "Show in Dock", enabled only while menu-bar mode is on (D-40); Power: "Keep awake", off by
-  default (D-42); default theme system/light/dark; location), HomeKit (connection state, home name, last event time, subscription count,
+  default (D-42); default theme system/light/dark; location; with more than one home "Sunrise and sunset per home",
+  D-162), HomeKit (connection state, home name — or, with more than one home, a "Homes" group with per-home device
+  and Flow counts and Primary / Shared / Missing pills, D-162 — last event time, subscription count,
   reachable/unreachable counts, "Re-subscribe all", "Open System Settings › Privacy & Security › HomeKit"),
   Custom capabilities (below, D-130), Approval channels (D-146 to D-148; its setup guides are `docs/guides/approvals-setup.md`), Notifications (permission state, test notification), Webhook server (enabled, bind 127.0.0.1 or 0.0.0.0 with an
   inline warning for LAN, port default 8642, base URL with copy), Advanced (retention days, size cap, prune now; "Export diagnostics…" saves a redacted
@@ -1099,6 +1112,15 @@ every quoted string of the file cut to 64 characters with "…". A line holding 
 door write, an insecure TLS call or a raw device id is `warning` with the `exclamationmark.triangle` before it; the
 rest are `textSecondary`. A Flow with none of these has no section. Device rows show the ref's type on one line and
 at most eight capability chips, then a "+N" chip.
+
+**Duplicate to home (D-159, D-162; ADR 0041 §6).** The same sheet with a target home: title "Duplicate to <home>",
+the subtitle naming the Flow and "The copy starts disabled.", mapping rows "<room · device> → pick a <type> in
+<home>" whose popup lists only that home's devices (pre-picked only when exactly one has the same type, room name and
+device name), no Credentials section (credentials are global), a "Webhook path" section when the Flow has a Webhook
+trigger (a monospace field after "/hooks/", pre-filled `<path>-<home slug>`, an inline `danger` message while it is
+empty, malformed or used by any Flow of any home), a "Send to Flow" section with one warning line per target the home
+lacks, the usual Conflict section, and the primary button "Duplicate". The copy is saved disabled into that home
+without redaction (nothing leaves the Mac), the selection switches there and the copy opens.
 
 ## 13. Deviations from the PRD
 

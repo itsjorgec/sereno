@@ -78,7 +78,7 @@ struct RunListPane: View {
                             RunRowView(
                                 row: row,
                                 flow: runs.flow(of: row.run),
-                                showsFlowName: runs.scope == .allFlows,
+                                showsFlowName: runs.scope.isAllFlows,
                                 now: runs.now,
                                 calendar: runs.calendar,
                                 isSelected: row.id == runs.selectedRunID,

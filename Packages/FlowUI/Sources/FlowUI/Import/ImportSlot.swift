@@ -7,10 +7,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// `.fileImporter` on `model.showsImportPicker` (JSON only) and the import sheet while `model.pendingImport` (a file)
-/// or `model.pendingPaste` (⌘V on the Flows list, D-122) is set.
+/// or `model.pendingPaste` (⌘V on the Flows list, D-122) or `model.pendingDuplicate` ("Duplicate to home…", D-159) is
+/// set; the "Duplicate to home…" step 1 sheet (`DuplicateHomeSheet`) while `model.duplicateHomeRequest` is.
 public struct ImportSlot: ViewModifier {
     @Bindable var model: AppModel
     @State private var importModel: ImportModel?
+    /// Step 1's choice, handed to `pendingDuplicate` when its sheet has dismissed.
+    @State private var duplicateTarget: DuplicateRequest?
 
     public init(model: AppModel) {
         self.model = model
@@ -20,9 +23,10 @@ public struct ImportSlot: ViewModifier {
     struct Pending: Hashable {
         var file: URL?
         var pasted: Data?
+        var duplicate: DuplicateRequest?
 
         var isEmpty: Bool {
-            file == nil && pasted == nil
+            file == nil && pasted == nil && duplicate == nil
         }
     }
 
@@ -36,8 +40,12 @@ public struct ImportSlot: ViewModifier {
                     model.message = "Could not open the file."
                 }
             }
-            .task(id: Pending(file: model.pendingImport, pasted: model.pendingPaste)) {
-                if let url = model.pendingImport {
+            .task(id: Pending(
+                file: model.pendingImport, pasted: model.pendingPaste, duplicate: model.pendingDuplicate
+            )) {
+                if let request = model.pendingDuplicate {
+                    importModel = await model.makeDuplicateModel(for: request)
+                } else if let url = model.pendingImport {
                     importModel = await model.makeImportModel(for: url)
                 } else if let data = model.pendingPaste {
                     importModel = await model.makeImportModel(pasted: data)
@@ -45,6 +53,36 @@ public struct ImportSlot: ViewModifier {
                     importModel = nil
                 }
             }
+            .sheet(
+                isPresented: Binding(
+                    get: { model.duplicateHomeRequest != nil },
+                    set: { presented in
+                        if !presented {
+                            model.duplicateHomeRequest = nil
+                        }
+                    }
+                ),
+                onDismiss: {
+                    // Step 2 opens once step 1 has gone, so the two sheets never overlap (D-159).
+                    if let target = duplicateTarget {
+                        duplicateTarget = nil
+                        model.pendingDuplicate = target
+                    }
+                },
+                content: {
+                    if let id = model.duplicateHomeRequest {
+                        DuplicateHomeSheet(
+                            flowName: model.flow(id)?.name ?? "Flow", homes: model.duplicateTargets(for: id),
+                            onCancel: { model.duplicateHomeRequest = nil },
+                            onContinue: { home in
+                                duplicateTarget = DuplicateRequest(flowID: id, home: home)
+                                model.duplicateHomeRequest = nil
+                            }
+                        )
+                        .presentationSizing(.fitted)
+                    }
+                }
+            )
             .sheet(isPresented: Binding(
                 get: { importModel != nil },
                 set: { presented in

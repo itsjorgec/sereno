@@ -238,11 +238,17 @@ struct PaletteOverlay: View {
     }
 
     private func context(devices: [Device]) -> PaletteContext {
-        PaletteContext(
-            flows: appModel?.currentFlows ?? document.map { [$0.flow] } ?? [],
+        // Flows and devices of the selected home only (D-158); the other homes as "Switch to <home>" (D-157).
+        let scope = appModel?.homeScope
+        let others = (appModel?.showsHomePicker ?? false)
+            ? (appModel?.homes ?? []).filter { $0.id != appModel?.selectedHomeID }.map { (id: $0.id, name: $0.name) }
+            : []
+        return PaletteContext(
+            flows: appModel?.homeFlows ?? document.map { [$0.flow] } ?? [],
             openFlowID: document?.flow.id,
-            devices: devices,
-            disabledCommands: Set(MenuCommand.allCases.filter { !relay.isEnabled($0) })
+            devices: devices.filter { HomeScope.contains($0.home?.id, scope: scope) },
+            disabledCommands: Set(MenuCommand.allCases.filter { !relay.isEnabled($0) }),
+            otherHomes: others
         )
     }
 

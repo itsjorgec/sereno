@@ -128,6 +128,9 @@ extension AppModel {
     /// it with its "no longer in this Home" notice (`reconcilePage`).
     func showDevicePage(_ id: DeviceID, name: String) {
         let devices = devicesModel
+        if let device = devices.devices.first(where: { $0.id == id }) {
+            reveal(home: device.home?.id)
+        }
         if devices.devices.contains(where: { $0.id == id }) {
             devices.open(id)
         } else {

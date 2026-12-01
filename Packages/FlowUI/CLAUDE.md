@@ -168,6 +168,13 @@ the rules are in `Sources/FlowUI/Controls/CLAUDE.md`. A new local-day or calenda
   `maxWidth: .infinity` segments under `.fixedSize()` each get the average label width and truncate the longest;
   size the control from its widest label (`VisualizationPicker` in `PanelEditorSheet.swift`, `PreviewModePicker` in
   `PanelPreviewPane.swift`).
+- Homes (ADR 0041, D-157 to D-162): `App/AppModel+Homes.swift` holds the selection (`homeSelection`, else the
+  runtime's `isSelected` home in `status.homes`) and `homeScope` (`nil` with one home or none, so nothing filters);
+  the rules are pure in `App/HomeScope.swift`. Anything that lists Flows for the user reads `homeFlows` /
+  `visibleFlows`, devices `DevicesModel.homeDevices`; slugs and Send to Flow targets are per home
+  (`sameHomeFlows(as:)`, `otherFlows(than:)`). `open(_:)` calls `reveal(home:)`, so every way to open a Flow of
+  another home switches the picker first; `trackHomeScope()` closes what the new home does not own. "Duplicate to
+  home…" is `Import/DuplicatePlan.swift` on the import sheet (`pendingDuplicate`, step 1 `DuplicateHomeSheet`).
 - Gotchas that belong to one folder (Dashboards, Data, Devices, Inspector, Controls, Canvas) are in its sub-map.
 
 ## Read next

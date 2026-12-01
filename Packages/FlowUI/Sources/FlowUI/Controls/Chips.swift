@@ -71,9 +71,12 @@ public struct Chip: View {
 /// A small non-interactive label next to a name, e.g. "Built-in" (D-75): raised fill, secondary text, pill radius.
 public struct BadgePill: View {
     private let text: String
+    private let spoken: String
 
-    public init(_ text: String) {
+    /// `accessibilityLabel` is what VoiceOver reads ("Built-in table" by default, its first use).
+    public init(_ text: String, accessibilityLabel: String = "Built-in table") {
         self.text = text
+        spoken = accessibilityLabel
     }
 
     public var body: some View {
@@ -86,7 +89,7 @@ public struct BadgePill: View {
             .background(
                 DesignTokens.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.pill)
             )
-            .accessibilityLabel("Built-in table")
+            .accessibilityLabel(spoken)
     }
 }
 

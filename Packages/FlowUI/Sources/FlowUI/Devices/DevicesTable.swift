@@ -195,7 +195,7 @@ struct DevicesTable: View {
         case .idle, .waitingForRuntime:
             SectionPlaceholder(symbol: "hourglass", title: "Starting…", message: "Waiting for HomeKit.")
         case .loaded, .failed:
-            if devices.devices.isEmpty {
+            if devices.homeDevices.isEmpty {
                 SectionPlaceholder(
                     symbol: "lightbulb", title: "No devices",
                     message: "Pair accessories in Apple Home; they appear here when HomeKit syncs."

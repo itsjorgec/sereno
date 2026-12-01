@@ -159,6 +159,18 @@ public final class AppModel {
     public internal(set) var approvalsRevision = 0
     /// Turning off a Flow whose runs wait at an Approval asks first (D-145); the shell shows the sheet.
     public internal(set) var pendingDisable: PendingWaitingRunsConfirm?
+    /// The home the window chose (D-157); `nil` follows the runtime's selection (`AppModel+Homes`).
+    public internal(set) var homeSelection: HomeID?
+    /// "Duplicate to home…" step 1 (D-159): the Flow whose target-home sheet is up.
+    public var duplicateHomeRequest: FlowID?
+    /// "Duplicate to home…" step 2: the Flow and target home the import sheet maps (`ImportSlot`).
+    public var pendingDuplicate: DuplicateRequest?
+    /// The one-time homes notice (D-161), as last read from the runtime; `nil` once dismissed.
+    public internal(set) var homeNotice: HomeAssignmentNotice?
+    /// The notice's "Review" sheet.
+    public var showsHomeNoticeReview = false
+    /// The scope last reconciled by `trackHomeScope()` (closing what the new home does not own).
+    @ObservationIgnored var reconciledHomeScope: HomeID?
 
     public var sort: FlowSort {
         didSet { defaults.set(sort.rawValue, forKey: Keys.sort) }
@@ -284,6 +296,7 @@ public final class AppModel {
         hostServices.onRunRequested = { [weak self] flowID, runID in self?.showRun(runID, of: flowID) }
         navigation = NavigationHistory(start: currentPlace)
         trackPlace()
+        trackHomeScope()
     }
 
     // MARK: - Lifecycle
@@ -327,7 +340,10 @@ public final class AppModel {
         subscribeToEvents()
         await reload()
         await reloadApprovalChannels()
+        await observer.refresh()
+        await reloadHomeNotice()
         loadState = .loaded
+        reconcileHomeScope()
         if openFlowID == nil {
             // Restoring the remembered Flow must not steal the section: a window opened from the status item's
             // "Settings…" (ADR 0028, D-41) already shows Settings before the Flows load.
@@ -375,6 +391,7 @@ public final class AppModel {
                 self?.handle(event)
                 if case let .flowsChangedInStore(ids) = event {
                     await self?.reloadChanged(ids)
+                    await self?.reloadHomeNotice()
                 }
                 if case .approvalsChanged = event {
                     await self?.reloadApprovalChannels()
@@ -425,12 +442,18 @@ public final class AppModel {
     }
 
     /// The sidebar list: searched, tag-filtered, sorted.
+    /// The Flows of the selected home (D-158), with the open Flow's pending edits; every Flow with one home or none.
+    public var homeFlows: [Flow] {
+        let scope = homeScope
+        return currentFlows.filter { HomeScope.contains($0.homeID, scope: scope) }
+    }
+
     public var visibleFlows: [Flow] {
-        FlowListing.visible(currentFlows, search: searchText, tag: tagFilter, sort: sort, runs: runSummaries)
+        FlowListing.visible(homeFlows, search: searchText, tag: tagFilter, sort: sort, runs: runSummaries)
     }
 
     public var allTags: [String] {
-        FlowListing.tags(of: currentFlows)
+        FlowListing.tags(of: homeFlows)
     }
 
     public var status: RuntimeStatus {
@@ -470,6 +493,8 @@ public final class AppModel {
             document = nil
             return
         }
+        // Opening a Flow of another home switches the selection first (D-158), whatever opened it.
+        reveal(home: flow.homeID)
         let document = EditorDocument(
             flow: flow,
             runtime: runtime,
@@ -484,9 +509,15 @@ public final class AppModel {
         document.commands = self
         document.attach(undoManager: undoManager)
         let runtime = runtime
+        let flowHome = homeName(flow.homeID)
         Task { [weak document] in
-            let context = await runtime.validationContext()
-            document?.validator = { $0.validate(context: context) }
+            let context = await runtime.validationContext(for: flow)
+            let deviceHomes = await Self.deviceHomeNames(runtime)
+            document?.validator = { flow in
+                HomeScope.reworded(
+                    flow.validate(context: context), flow: flow, deviceHomes: deviceHomes, flowHome: flowHome
+                )
+            }
             document?.credentialNames = await Set((try? runtime.secretStore?.names()) ?? [])
         }
         self.document = document

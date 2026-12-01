@@ -12,7 +12,19 @@ public enum RunsScope: Sendable, Hashable {
     /// No Flow is open in open-Flow mode: nothing to list.
     case none
     case flow(FlowID)
-    case allFlows
+    /// Every Flow's runs, or (D-158) only those of the Flows of one home while more than one home exists.
+    case allFlows(home: HomeID?)
+
+    /// Every Flow of every home.
+    static let allFlows = RunsScope.allFlows(home: nil)
+
+    var isAllFlows: Bool {
+        if case .allFlows = self {
+            true
+        } else {
+            false
+        }
+    }
 
     var flowID: FlowID? {
         if case let .flow(id) = self {
@@ -22,11 +34,12 @@ public enum RunsScope: Sendable, Hashable {
         }
     }
 
-    func contains(_ run: Run) -> Bool {
+    /// `homeOf` is the home of a run's Flow (`nil` when unknown: shown, like a Flow without a home).
+    func contains(_ run: Run, homeOf: (FlowID) -> HomeID? = { _ in nil }) -> Bool {
         switch self {
         case .none: false
         case let .flow(id): run.flowID == id
-        case .allFlows: true
+        case let .allFlows(home): HomeScope.contains(homeOf(run.flowID), scope: home)
         }
     }
 }
@@ -141,7 +154,7 @@ public final class RunsModel {
     /// The scope `AppModel` asks for now.
     var requestedScope: RunsScope {
         switch app.drawerScope {
-        case .allFlows: .allFlows
+        case .allFlows: .allFlows(home: app.homeScope)
         case .openFlow: app.openFlowID.map(RunsScope.flow) ?? .none
         }
     }
@@ -152,7 +165,7 @@ public final class RunsModel {
         guard force || requested != scope else { return }
         if requested != scope {
             knownActionTypes = []
-            if let selected = selectedRow, !requested.contains(selected.run) {
+            if let selected = selectedRow, !requested.contains(selected.run, homeOf: homeOf) {
                 select(nil)
             }
         }
@@ -184,6 +197,12 @@ public final class RunsModel {
         let last = rows.last?.run
         let cutoff = filters.date.cutoff(now: clock(), calendar: calendar)
         let runtime = app.runtime
+        // One home's runs (D-158): the Flows of that home, and those not assigned yet.
+        let include: Set<FlowID>? = if case let .allFlows(home?) = scope {
+            Set(app.flows.filter { HomeScope.contains($0.homeID, scope: home) }.map(\.id))
+        } else {
+            nil
+        }
         isLoading = true
         loadTask = Task { [weak self] in
             guard let repository = await runtime.runRepository else {
@@ -191,7 +210,9 @@ public final class RunsModel {
                 return
             }
             do {
-                let request = PageRequest(scope: scope, filters: filters, after: last, cutoff: cutoff)
+                let request = PageRequest(
+                    scope: scope, filters: filters, after: last, cutoff: cutoff, include: include
+                )
                 let page = try await Self.fetch(repository, request)
                 guard !Task.isCancelled else { return }
                 self?.finishLoading(page.rows, hasMore: page.hasMore, generation: generation)
@@ -201,35 +222,6 @@ public final class RunsModel {
                 self?.finishLoading([], hasMore: false, generation: generation)
             }
         }
-    }
-
-    /// One page of rows after `last` (see `RunPaging` for the same-millisecond rule).
-    nonisolated static func fetch(
-        _ repository: RunRepository,
-        _ request: PageRequest
-    ) async throws -> (rows: [RunRow], hasMore: Bool) {
-        let limit = RunPaging.pageSize
-        let runs = try await repository.runs(
-            flowID: request.scope.flowID,
-            statuses: request.filters.storeStatuses,
-            actionType: request.filters.actionType,
-            after: request.cutoff,
-            cursor: request.after.map(RunCursor.init(run:)),
-            limit: limit
-        )
-        var rows: [RunRow] = []
-        for run in runs {
-            let executions = try await repository.executions(of: run.id)
-            rows.append(RunRow(run: run, executions: executions))
-        }
-        return (rows, RunPaging.hasMore(page: runs, limit: limit))
-    }
-
-    struct PageRequest: Sendable {
-        var scope: RunsScope
-        var filters: RunFilters
-        var after: Run?
-        var cutoff: Date?
     }
 
     private func finishLoading(_ page: [RunRow], hasMore: Bool, generation: Int) {
@@ -455,7 +447,7 @@ public final class RunsModel {
     }
 
     private func runStarted(_ run: Run) {
-        guard scope.contains(run) else { return }
+        guard scope.contains(run, homeOf: homeOf) else { return }
         if let index = rows.firstIndex(where: { $0.id == run.id }) {
             rows[index].run = run
         } else {
@@ -555,5 +547,52 @@ public extension RunsModel {
         guard !isStatic, let request = app.runSelectionRequest else { return }
         app.runSelectionRequest = nil
         awaitSelection(of: request.runID)
+    }
+}
+
+extension RunsModel {
+    /// The home of a run's Flow, for the all-Flows scope of one home.
+    func homeOf(_ flowID: FlowID) -> HomeID? {
+        app.flows.first { $0.id == flowID }?.homeID
+    }
+
+    /// One page of rows after `last` (see `RunPaging` for the same-millisecond rule).
+    nonisolated static func fetch(
+        _ repository: RunRepository,
+        _ request: PageRequest
+    ) async throws -> (rows: [RunRow], hasMore: Bool) {
+        let limit = RunPaging.pageSize
+        var cursor = request.after.map(RunCursor.init(run:))
+        var rows: [RunRow] = []
+        // A home's runs are the store's pages filtered to its Flows; pages are read until one is full or the store
+        // has no more (the store has no home filter, so a home with few runs may read several pages).
+        while true {
+            let runs = try await repository.runs(
+                flowID: request.scope.flowID,
+                statuses: request.filters.storeStatuses,
+                actionType: request.filters.actionType,
+                after: request.cutoff,
+                cursor: cursor,
+                limit: limit
+            )
+            for run in runs where request.include?.contains(run.flowID) ?? true {
+                let executions = try await repository.executions(of: run.id)
+                rows.append(RunRow(run: run, executions: executions))
+            }
+            let more = RunPaging.hasMore(page: runs, limit: limit)
+            guard more, rows.count < limit, let last = runs.last else {
+                return (rows, more)
+            }
+            cursor = RunCursor(run: last)
+        }
+    }
+
+    struct PageRequest: Sendable {
+        var scope: RunsScope
+        var filters: RunFilters
+        var after: Run?
+        var cutoff: Date?
+        /// Only these Flows' runs; `nil` for every Flow.
+        var include: Set<FlowID>?
     }
 }

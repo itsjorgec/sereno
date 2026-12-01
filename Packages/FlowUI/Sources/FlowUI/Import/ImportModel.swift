@@ -62,6 +62,16 @@ public final class ImportModel {
         update { $0.select(device, for: ref) }
     }
 
+    /// Duplicate to home (D-159): edits one Webhook trigger's new path.
+    public func setWebhookPath(_ path: String, for action: Slug) {
+        update { $0.setWebhookPath(path, for: action) }
+    }
+
+    /// Whether the sheet duplicates a Flow into another home rather than importing a document.
+    public var isDuplicate: Bool {
+        flowPlan?.duplicate != nil
+    }
+
     /// Cancel / Close: drops the pending import (a file or a pasted document), which dismisses the sheet.
     public func cancel() {
         app.clearPendingImport()
@@ -80,8 +90,12 @@ public final class ImportModel {
         defer { isImporting = false }
         error = nil
         do {
-            let flow = try flowPlan.importedFlow()
+            var flow = try flowPlan.importedFlow()
             let replacing = flowPlan.replacingID
+            if flowPlan.duplicate == nil, replacing == nil {
+                // A paste or an import goes to the home the window shows (ADR 0041 §3).
+                flow.homeID = app.homeForNewFlow
+            }
             if let replacing, replacing == app.openFlowID {
                 // The editor must not autosave the old graph over the import.
                 await app.document?.flush()
@@ -94,13 +108,16 @@ public final class ImportModel {
                 app.runSummaries[saved.id] = .never
             }
             app.selectedSection = .flows
+            // The copy opens in its home: `open` switches the selection there first (D-159).
             app.open(saved.id)
-            app.message = ImportText.importedMessage(name: saved.name)
+            app.message = flowPlan.duplicate.map { ImportText.duplicatedMessage(name: saved.name, home: $0.homeName) }
+                ?? ImportText.importedMessage(name: saved.name)
             app.clearPendingImport()
             return saved
         } catch {
             AppModel.logger.error("import failed: \(String(describing: error), privacy: .public)")
-            self.error = "Could not import the Flow: \(error)"
+            self.error = (flowPlan.duplicate == nil ? "Could not import the Flow: " : "Could not duplicate the Flow: ")
+                + "\(error)"
             return nil
         }
     }

@@ -17,8 +17,14 @@ public final class DevicesModel {
     static let logger = Logger(subsystem: "sereno.ui", category: "devices")
     static let otherAccessoriesKey = "ui.devices.otherAccessoriesExpanded"
 
-    /// Every device as last listed, with live updates applied.
+    /// Every device as last listed, with live updates applied (every home; the table shows ``homeDevices``).
     public private(set) var devices: [Device] = []
+    /// The home the table shows (D-158), set by `AppModel` from the picker; `nil` shows every device. An open page
+    /// of a device in another home closes.
+    public var homeScope: HomeID? {
+        didSet { closePageOutsideHome() }
+    }
+
     public private(set) var loadState: LoadState = .idle
     public var searchText = "" {
         didSet { revealOtherAccessoriesOnMatch() }

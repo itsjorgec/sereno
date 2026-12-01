@@ -27,6 +27,13 @@ struct FlowSettingsView: View {
                     Text("\(flow.slug.rawValue) · \(flow.actions.count) actions · version \(flow.version)")
                         .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
                         .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    if let home = model?.homeLine(for: flow) {
+                        // D-158: read-only; a Flow moves only by Duplicate to home, then delete.
+                        Text(home)
+                            .font(DesignTokens.Typography.subtitle)
+                            .foregroundStyle(DesignTokens.Colors.textSecondary)
+                            .accessibilityLabel(home.replacingOccurrences(of: " · ", with: ": "))
+                    }
                     if let note = document.slugNote {
                         Text(note)
                             .font(DesignTokens.Typography.subtitle)

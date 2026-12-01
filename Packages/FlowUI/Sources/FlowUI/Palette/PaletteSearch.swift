@@ -55,6 +55,8 @@ public enum PaletteChoice: Sendable, Hashable {
     case selectNode(Slug)
     /// Find across Flows: open the Flow, then select and centre.
     case openNode(FlowID, Slug)
+    /// "Switch to <home>" (D-157).
+    case switchHome(HomeID)
 }
 
 public struct PaletteItem: Identifiable, Sendable, Hashable {
@@ -81,17 +83,21 @@ public struct PaletteContext: Sendable {
     public var devices: [Device]
     /// Menu commands that are disabled right now (`MenuActionRelay.isEnabled`); the Commands group hides them.
     public var disabledCommands: Set<MenuCommand>
+    /// The homes the Commands group offers "Switch to <home>" for (D-157): the other homes, empty with one home.
+    public var otherHomes: [(id: HomeID, name: String)]
 
     public init(
         flows: [Flow] = [],
         openFlowID: FlowID? = nil,
         devices: [Device] = [],
-        disabledCommands: Set<MenuCommand> = []
+        disabledCommands: Set<MenuCommand> = [],
+        otherHomes: [(id: HomeID, name: String)] = []
     ) {
         self.flows = flows
         self.openFlowID = openFlowID
         self.devices = devices
         self.disabledCommands = disabledCommands
+        self.otherHomes = otherHomes
     }
 
     /// Whether a canvas is there to insert into (Actions group, Add and Find in Flow).
@@ -137,7 +143,10 @@ public enum PaletteSearch {
                 PaletteSection(group: .actions, items: context.hasOpenFlow ? actions(query) : []),
                 PaletteSection(group: .flows, items: Array(flows(query, context).prefix(flowLimit))),
                 PaletteSection(group: .devices, items: Array(devices(query, context).prefix(deviceLimit))),
-                PaletteSection(group: .commands, items: commands(query, disabled: context.disabledCommands)),
+                PaletteSection(
+                    group: .commands,
+                    items: commands(query, disabled: context.disabledCommands) + homes(query, context)
+                ),
             ]
         case .findInFlow:
             let found = context.openFlow.map { nodes(in: $0, query: query, prefixFlowName: false) } ?? []
@@ -215,6 +224,20 @@ public enum PaletteSearch {
             let item = PaletteItem(
                 id: "command:\(command.rawValue)", group: .commands, title: command.title, detail: "",
                 shortcut: command.shortcut?.display, choice: .command(command), type: nil
+            )
+            return (item, score)
+        }
+        return rank(scored, query: query)
+    }
+
+    /// "Switch to <home>" rows (D-157), one per other home, ranked like the commands.
+    static func homes(_ query: String, _ context: PaletteContext) -> [PaletteItem] {
+        let scored = context.otherHomes.compactMap { home -> (PaletteItem, Double)? in
+            let title = "Switch to \(home.name)"
+            guard let score = bestScore(query, primary: [title, home.name], secondary: []) else { return nil }
+            let item = PaletteItem(
+                id: "home:\(home.id.rawValue)", group: .commands, title: title, detail: "Home", shortcut: nil,
+                choice: .switchHome(home.id), type: nil
             )
             return (item, score)
         }

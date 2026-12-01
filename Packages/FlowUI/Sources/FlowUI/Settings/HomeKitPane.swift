@@ -36,13 +36,33 @@ struct HomeKitPane: View {
                         Text(HomeKitPaneText.stateText(state)).font(DesignTokens.Typography.body)
                     }
                 }
-                LabeledRow("Home") { value(health?.homeName ?? "—") }
+                if !HomeScope.showsPicker(status.homes) {
+                    LabeledRow("Home") { value(health?.homeName ?? "—") }
+                }
                 LabeledRow("Last event") { value(HomeKitPaneText.lastEvent(health?.lastEventAt)) }
                 LabeledRow("Subscriptions") { value(String(health?.subscriptionCount ?? 0)) }
                 LabeledRow("Reachable") { value(String(health?.reachableCount ?? 0)) }
                 LabeledRow("Unreachable") { value(String(health?.unreachableCount ?? 0)) }
                 if let error = health?.lastError {
                     SettingsNote(text: error, tone: .danger)
+                }
+            }
+            if HomeScope.showsPicker(status.homes) {
+                SettingsGroup(title: "Homes") {
+                    ForEach(HomeScope.sorted(status.homes)) { home in
+                        LabeledRow(home.name) {
+                            HStack(spacing: DesignTokens.Spacing.sp2) {
+                                value(HomeKitHomesText.counts(home))
+                                ForEach(HomeKitHomesText.tags(home), id: \.self) { tag in
+                                    BadgePill(tag, accessibilityLabel: tag)
+                                }
+                            }
+                        }
+                    }
+                    SettingsNote(
+                        text: "Every home's enabled Flows run whichever home the window shows. The menu bar counts "
+                            + "all homes."
+                    )
                 }
             }
             if isDenied {

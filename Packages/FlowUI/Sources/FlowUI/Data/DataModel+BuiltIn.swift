@@ -176,7 +176,9 @@ extension DataModel {
         _ view: String, format: DataExportFormat, query: RowQuery, tables: UserTables
     ) async throws -> String {
         let all = BuiltInTable.columns(of: view)
-        let columns = all.filter { !BuiltInTable.hiddenByDefault.contains($0.name) }
+        // The Home column goes out only while it shows (more than one home, D-158).
+        let hidden = BuiltInTable.hiddenByDefault.union(showsHomeColumn ? [] : [BuiltInTable.homeColumn])
+        let columns = all.filter { !hidden.contains($0.name) }
         let indices = columns.compactMap { column in all.firstIndex(of: column) }
         var rows: [[JSONValue]] = []
         var offset = 0

@@ -60,6 +60,7 @@ public extension AppModel {
     func clearPendingImport() {
         pendingImport = nil
         pendingPaste = nil
+        pendingDuplicate = nil
     }
 
     /// Reads `url` (security-scoped) and builds the import sheet's model; an unreadable or undecodable file shows a
@@ -91,6 +92,30 @@ public extension AppModel {
         }
     }
 
+    /// "Duplicate to home…" step 2 (D-159): the import sheet's model for copying `request.flowID` into
+    /// `request.home`; a Flow that cannot be read shows a message, clears the request and returns `nil`.
+    func makeDuplicateModel(for request: DuplicateRequest) async -> ImportModel? {
+        if request.flowID == openFlowID {
+            await document?.flush()
+        }
+        do {
+            guard let source = flow(request.flowID) else { throw AppRuntimeError.flowNotFound(request.flowID) }
+            let devices = await runtime.deviceHub?.devices() ?? []
+            let library = await (try? runtime.flowRepository?.allFlows()) ?? flows
+            let names = await (try? runtime.secretStore?.names()) ?? []
+            let plan = try FlowImportPlan.duplicate(
+                source, to: HomeRef(id: request.home, name: homeName(request.home) ?? "the other home"),
+                hubDevices: devices, library: library, credentialNames: names
+            )
+            return ImportModel(plan: .flow(plan), app: self)
+        } catch {
+            Self.logger.error("duplicate to home failed: \(String(describing: error), privacy: .public)")
+            message = "Could not duplicate the Flow: \(error)"
+            pendingDuplicate = nil
+            return nil
+        }
+    }
+
     private func makeImportModel(data: Data) async throws -> ImportModel {
         let plan = try await importPlan(data: data)
         return ImportModel(plan: plan, app: self)
@@ -106,9 +131,14 @@ public extension AppModel {
             ) { _ in nil }
         }
         await document?.flush()
-        let devices = await runtime.deviceHub?.devices() ?? []
+        // A pasted or imported Flow goes to the selected home (ADR 0041 §4): its devices are mapped among that home's
+        // devices and its slug is checked against that home's Flows.
+        let home = homeForNewFlow
+        let devices = await (runtime.deviceHub?.devices() ?? []).filter {
+            HomeScope.contains($0.home?.id, scope: home)
+        }
         let names = await (try? runtime.secretStore?.names()) ?? []
-        let stored = await (try? runtime.flowRepository?.allFlows()) ?? []
+        let stored = await ((try? runtime.flowRepository?.allFlows()) ?? []).filter { $0.homeID == home }
         let bySlug = Dictionary(stored.map { ($0.slug, $0) }, uniquingKeysWith: { first, _ in first })
         return try ImportPlan.make(data: data, devices: devices, credentialNames: names) { bySlug[$0] }
     }
