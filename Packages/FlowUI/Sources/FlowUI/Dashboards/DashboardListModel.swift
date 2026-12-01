@@ -109,6 +109,9 @@ public final class DashboardListModel {
     @ObservationIgnored let defaults: UserDefaults?
     @ObservationIgnored private var seededThisSession = false
     @ObservationIgnored private var automationHealthAsked = false
+    /// The window's selected home (`AppModel.selectedHomeID`), read on every load so the list follows the picker at
+    /// once, a missing home selected for the session included (D-162); `nil` reads the stored selection instead.
+    @ObservationIgnored var windowHome: (@MainActor () -> HomeID?)?
 
     /// `section` is the open-dashboard model whose document list changes must respect; `defaults` remembers that
     /// Home was seeded (`nil`: once per model, for tests and previews).
@@ -279,7 +282,11 @@ public final class DashboardListModel {
 
     private func loadHomes() async {
         homes = await store.homes()
-        selectedHome = await store.selectedHome()
+        if let windowHome {
+            selectedHome = windowHome()
+        } else {
+            selectedHome = await store.selectedHome()
+        }
     }
 
     /// The home the list is narrowed to: the selection, only while the Home setting shows (with one home every
@@ -428,15 +435,27 @@ public final class DashboardListModel {
         try await save(imported: dashboard, replacing: replacing)
     }
 
-    /// Import of a `sereno.dashboard` (D-127, D-160): `scope` `.home` binds the dashboard to the selected home (All
-    /// homes when there is none), `.all` to All homes; a version 1 file has no scope and is All homes.
+    /// Import of a `sereno.dashboard` (D-127, D-160): `home` is the import sheet's Home row when the user changed
+    /// it (`.some(nil)` = All homes); otherwise `scope` decides, as ``importHome(for:)`` says.
     public func importDashboard(
-        _ dashboard: Dashboard, replacing: Bool, scope: DashboardExportDocument.HomeScope?
+        _ dashboard: Dashboard, replacing: Bool, scope: DashboardExportDocument.HomeScope?, home: HomeID?? = nil
     ) async throws {
         await loadHomes()
         var bound = dashboard
-        bound.homeID = (scope ?? .all) == .home ? selectedHome : nil
+        bound.homeID = home ?? importHome(for: scope)
         try await save(imported: bound, replacing: replacing)
+    }
+
+    /// The home an imported dashboard starts with, the import sheet's Home row default (D-160): a `"home"` document
+    /// goes where a new dashboard would (the selected home while the Home setting shows, so with one home it stays
+    /// All homes as before homes); `"all"` and a version 1 file (no scope) go to All homes.
+    public func importHome(for scope: DashboardExportDocument.HomeScope?) -> HomeID? {
+        (scope ?? .all) == .home ? defaultHomeForNew : nil
+    }
+
+    /// Re-reads the homes and the selection without reloading the rows (the import sheet's Home row, D-160).
+    public func refreshHomes() async {
+        await loadHomes()
     }
 
     private func save(imported dashboard: Dashboard, replacing: Bool) async throws {

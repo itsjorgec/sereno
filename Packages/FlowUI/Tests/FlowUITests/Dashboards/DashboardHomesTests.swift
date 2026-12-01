@@ -97,6 +97,27 @@ struct DashboardHomesTests {
         #expect(try await store.load(slug: "old")?.homeID == nil)
     }
 
+    @Test("the import sheet's Home row: its default follows the scope, a choice wins, one home stays All homes")
+    func importHomeRow() async throws {
+        let (model, store) = try await list()
+        #expect(model.importHome(for: .home) == Self.homeA)
+        #expect(model.importHome(for: .all) == nil)
+        #expect(model.importHome(for: nil) == nil)
+        try await model.importDashboard(
+            Self.dashboard("picked", home: nil), replacing: false, scope: .home, home: .some(Self.beach)
+        )
+        #expect(try await store.load(slug: "picked")?.homeID == Self.beach)
+        try await model.importDashboard(
+            Self.dashboard("widened", home: nil), replacing: false, scope: .home, home: .some(nil)
+        )
+        #expect(try await store.load(slug: "widened")?.homeID == nil)
+
+        let (single, singleStore) = try await list(homes: [DashboardHome(id: Self.homeA, name: "Home A")])
+        #expect(single.importHome(for: .home) == nil)
+        try await single.importDashboard(Self.dashboard("solo", home: nil), replacing: false, scope: .home)
+        #expect(try await singleStore.load(slug: "solo")?.homeID == nil)
+    }
+
     @Test("a duplicate keeps its source's home")
     func duplicateKeepsHome() async throws {
         let (model, store) = try await list()

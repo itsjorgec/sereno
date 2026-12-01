@@ -63,8 +63,7 @@ enum DashboardListGrid {
             if row.tagsAllHomes {
                 HStack(spacing: DesignTokens.Spacing.sp1) {
                     SectionGridText(row.summary.name, style: .primary)
-                    BadgePill(DashboardListModel.allHomesTitle)
-                        .accessibilityLabel(DashboardListModel.allHomesTitle)
+                    BadgePill(DashboardListModel.allHomesTitle, accessibilityLabel: DashboardListModel.allHomesTitle)
                 }
             } else {
                 SectionGridText(row.summary.name, style: .primary)

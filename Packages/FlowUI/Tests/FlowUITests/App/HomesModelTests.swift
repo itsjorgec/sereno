@@ -54,6 +54,30 @@ struct HomesModelTests {
         await runtime.stop()
     }
 
+    @Test("the Dashboards list follows the home picker at once (D-160)")
+    func dashboardsFollowThePicker() async throws {
+        let runtime = try await Fixture.runtime()
+        let model = try await Fixture.model(runtime)
+        let list = model.dashboardListModel()
+        for (slug, home) in [("in_a", Fixture.homeA), ("in_beach", Fixture.beach)] as [(Slug, HomeID)] {
+            var dashboard = Dashboard.makeEmpty(slug: slug, name: slug.rawValue)
+            dashboard.homeID = home
+            try await list.store.save(dashboard)
+        }
+        await list.load()
+        #expect(list.selectedHome == Fixture.homeA)
+        #expect(list.summaries.contains { $0.slug == "in_a" })
+        #expect(!list.summaries.contains { $0.slug == "in_beach" })
+
+        model.selectHome(Fixture.beach)
+        model.reconcileHomeScope()
+        try await UITest.waitUntil("list follows") { list.summaries.contains { $0.slug == "in_beach" } }
+        #expect(list.selectedHome == Fixture.beach)
+        #expect(!list.summaries.contains { $0.slug == "in_a" })
+        await model.stop()
+        await runtime.stop()
+    }
+
     @Test("opening a Flow of another home switches the selection first (runs, Back, notifications)")
     func openSwitches() async throws {
         let runtime = try await Fixture.runtime()

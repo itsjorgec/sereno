@@ -230,6 +230,7 @@ public final class AppModel {
         }
         let section = dashboardModel()
         let made = DashboardListModel(store: section.store, section: section, defaults: defaults)
+        made.windowHome = { [weak self] in self?.selectedHomeID }
         dashboardList = made
         return made
     }

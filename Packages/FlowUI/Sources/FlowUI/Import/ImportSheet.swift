@@ -274,6 +274,7 @@ struct ImportSheet: View {
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            dashboardHomeRow
             ScrollView {
                 VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp4) {
                     if !plan.missingTables.isEmpty {
@@ -299,6 +300,21 @@ struct ImportSheet: View {
                 FieldMessageView(message: .error(error))
             }
             footer(blocked: plan.blocked)
+        }
+        .task { await model.app.dashboardListModel().refreshHomes() }
+    }
+
+    /// D-160's Home row: the same popup as Add dashboard, defaulting to the selected home for a `"home"` document
+    /// and to All homes otherwise; hidden with one home.
+    @ViewBuilder private var dashboardHomeRow: some View {
+        let list = model.app.dashboardListModel()
+        if list.showsHomes {
+            LabeledRow("Home") {
+                DashboardHomePicker(model: list, selection: Binding(
+                    get: { model.dashboardHome },
+                    set: { model.dashboardHomeChoice = .some($0) }
+                ))
+            }
         }
     }
 

@@ -184,6 +184,10 @@ extension AppModel {
         dataModel.showsHomeColumn = showsHomePicker
         guard scope != reconciledHomeScope else { return }
         reconciledHomeScope = scope
+        // The Dashboards list shows the shown home's dashboards (D-160); it reads the window's selection.
+        if let dashboardList {
+            Task { await dashboardList.homeSelectionChanged() }
+        }
         guard loadState == .loaded, let open = document?.flow, !HomeScope.contains(open.homeID, scope: scope) else {
             return
         }
