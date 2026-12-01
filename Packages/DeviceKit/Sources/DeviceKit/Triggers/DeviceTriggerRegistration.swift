@@ -11,6 +11,9 @@ struct DeviceTriggerRegistration: Sendable {
     let slug: Slug
     /// The watched device, or `nil` for `device_id: "any"`: every device reporting `capability` (ADR 0032 §2).
     let deviceID: DeviceID?
+    /// The Flow's home (ADR 0041 §4): an `"any"` trigger watches only that home's devices; `nil` (a Flow without a
+    /// home) watches every device, as before homes. A named device is watched whatever its home.
+    var homeID: HomeID?
     /// The watched capability. A legacy `custom(<UUID>)` that moved in ADR 0034 is already resolved here when the
     /// device is known (or the characteristic moved on every type); see ``legacyAlias`` for the rest.
     let capability: Capability
@@ -36,6 +39,7 @@ struct DeviceTriggerRegistration: Sendable {
         flowID: FlowID,
         slug: Slug,
         config: [String: JSONValue],
+        homeID: HomeID? = nil,
         device lookup: (DeviceID) -> Device?
     ) throws(DeviceTriggerError) -> DeviceTriggerRegistration {
         guard let decoded = DeviceEventConfig(config: config) else {
@@ -79,6 +83,7 @@ struct DeviceTriggerRegistration: Sendable {
             flowID: flowID,
             slug: slug,
             deviceID: deviceID,
+            homeID: homeID,
             capability: capability,
             legacyAlias: legacyAlias,
             condition: decoded.condition,
@@ -114,11 +119,20 @@ struct DeviceTriggerRegistration: Sendable {
         (capability == self.capability || capability == legacyAlias) && (deviceID == nil || deviceID == device)
     }
 
-    /// `watches(_:_:)`, also true when `capability` is a custom whose treated alias gives `device` the standard
+    /// Whether a device in `home` (`nil`: unknown or none) is in this trigger's reach (ADR 0041 §4): always for a
+    /// named device or a trigger without a home; for `"any"` with a home, only a device of that home.
+    func reaches(deviceIn home: HomeID?) -> Bool {
+        deviceID != nil || homeID == nil || homeID == home
+    }
+
+    /// `watches(_:_:)` for a device in `home`, also true when `capability` is a custom whose treated alias gives
+    /// `device` the standard
     /// capability this trigger names (`treated`, from `Device.treatedCapability(for:)`; ADR 0037 §7). The alias is
     /// looked up when the change arrives, not at registration, so a later alias change needs no re-registration.
-    func watches(_ device: DeviceID, _ capability: Capability, treatedAs treated: Capability?) -> Bool {
-        watches(device, capability) || treated.map { watches(device, $0) } == true
+    func watches(_ device: DeviceID, in home: HomeID?, _ capability: Capability, treatedAs treated: Capability?)
+        -> Bool
+    {
+        reaches(deviceIn: home) && (watches(device, capability) || treated.map { watches(device, $0) } == true)
     }
 
     /// Whether `value` satisfies the condition on its own, for a held trigger (`held_for`): only the state

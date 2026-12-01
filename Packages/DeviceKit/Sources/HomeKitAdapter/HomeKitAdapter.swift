@@ -22,7 +22,8 @@
         static let logger = Logger(subsystem: "sereno.devicekit", category: "homekit")
 
         private let bridge = HomeKitBridge()
-        private let fanOut = EventFanOut()
+        private let fanOut = EventFanOut<DeviceEvent>()
+        private let homeFanOut = EventFanOut<[HomeInfo]>()
         private var session = HomeKitSession()
         private var tracker = HomeKitStateTracker()
         private var pump: Task<Void, Never>?
@@ -123,6 +124,17 @@
             fanOut.makeStream()
         }
 
+        /// Every home of the last enumeration, with its device count (ADR 0041 §1).
+        public func homes() async -> [HomeInfo] {
+            session.homes
+        }
+
+        /// The home list after each enumeration that changed it (a home added, removed, renamed, or its primary or
+        /// administrator flag changed).
+        public nonisolated var homeUpdates: AsyncStream<[HomeInfo]> {
+            homeFanOut.makeStream()
+        }
+
         // MARK: Health and wake
 
         /// What the health pill and Settings › HomeKit show (DESIGN §10).
@@ -205,14 +217,20 @@
         /// Snapshots every home, reads the new devices' bound characteristics (HomeKit's cached values are
         /// empty until read) as their silent baseline, then hands the snapshots to the session.
         func enumerate() async {
-            let (snapshots, homeName) = await bridge.snapshot()
+            let (snapshots, homes) = await bridge.snapshot()
             Self.logger.notice("enumerated accessories=\(snapshots.count, privacy: .public)")
             let added = tracker.load(snapshots)
             let failed = await readIntoTracker(added)
             tracker.seed(added)
             Self.logger
                 .notice("baseline devices=\(added.count, privacy: .public) failed=\(failed.count, privacy: .public)")
-            await feed(.homesUpdated(tracker.snapshots, homeName: homeName, at: Date()))
+            let before = session.homes
+            await feed(.homesUpdated(tracker.snapshots, homes: homes, at: Date()))
+            let after = session.homes
+            if after != before {
+                Self.logger.notice("homes=\(after.count, privacy: .public)")
+                homeFanOut.emit(after)
+            }
             hasEnumerated = true
             resumeWaiters(throwing: nil)
         }

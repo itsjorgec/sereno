@@ -96,10 +96,13 @@ public struct HAPServiceSnapshot: Sendable, Hashable {
 }
 
 /// One `HMAccessory`: `uuid` is its `uniqueIdentifier`, `room` its room's name, `hardware` its cached
-/// manufacturer, model and firmware version (no serial number).
+/// manufacturer, model and firmware version (no serial number), `homeID` / `homeName` the home it was walked from
+/// (ADR 0041 §1; `nil` in snapshots made without homes).
 public struct HAPAccessorySnapshot: Sendable, Hashable {
     public var uuid: String
     public var name: String
+    public var homeID: HomeID?
+    public var homeName: String?
     public var room: String?
     public var isReachable: Bool
     public var services: [HAPServiceSnapshot]
@@ -111,14 +114,23 @@ public struct HAPAccessorySnapshot: Sendable, Hashable {
         room: String? = nil,
         isReachable: Bool = true,
         services: [HAPServiceSnapshot],
-        hardware: Device.Hardware? = nil
+        hardware: Device.Hardware? = nil,
+        homeID: HomeID? = nil,
+        homeName: String? = nil
     ) {
         self.uuid = uuid
         self.name = name
+        self.homeID = homeID
+        self.homeName = homeName
         self.room = room
         self.isReachable = isReachable
         self.services = services
         self.hardware = hardware
+    }
+
+    /// The accessory's home as a device carries it; `nil` without a `homeID`.
+    public var home: HomeRef? {
+        homeID.map { HomeRef(id: $0, name: homeName ?? "") }
     }
 
     /// The service with the given instance UUID.

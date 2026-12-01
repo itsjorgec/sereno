@@ -23,4 +23,20 @@ public protocol DeviceBackend: Sendable {
     func write(_ device: Device.ID, _ cap: Capability, _ value: JSONValue) async throws -> JSONValue
     /// State changes, reachability, and device added/removed.
     var events: AsyncStream<DeviceEvent> { get }
+    /// The homes this backend groups its devices into (ADR 0041 §1), as of now; `deviceCount` may be 0 (the hub
+    /// counts). Default: none, a backend without homes, whose devices have `home == nil`.
+    func homes() async -> [HomeInfo]
+    /// The full home list each time it changes (a home added, removed or renamed), with the same fresh-stream
+    /// contract as `events`. Default: a stream that ends at once (the home list never changes).
+    var homeUpdates: AsyncStream<[HomeInfo]> { get }
+}
+
+public extension DeviceBackend {
+    func homes() async -> [HomeInfo] {
+        []
+    }
+
+    var homeUpdates: AsyncStream<[HomeInfo]> {
+        AsyncStream { $0.finish() }
+    }
 }

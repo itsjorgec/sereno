@@ -108,7 +108,7 @@ struct DeviceReadExecutorTests {
     }
 
     static func summary(_ id: DeviceID, _ name: String, _ room: String, _ type: String) -> JSONValue {
-        ["id": .string(id.rawValue), "name": .string(name), "room": .string(room), "type": .string(type)]
+        ["id": .string(id.rawValue), "name": .string(name), "home": .null, "room": .string(room), "type": .string(type)]
     }
 
     static func expectError(

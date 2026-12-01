@@ -9,10 +9,10 @@
     /// Thread-safe fan-out: each `makeStream()` returns a fresh stream that receives every event emitted from
     /// then on. `events` is `nonisolated` on the actor, so the registry lives outside actor isolation behind an
     /// `OSAllocatedUnfairLock`.
-    final class EventFanOut: Sendable {
-        private let continuations = OSAllocatedUnfairLock(initialState: [UUID: AsyncStream<DeviceEvent>.Continuation]())
+    final class EventFanOut<Element: Sendable>: Sendable {
+        private let continuations = OSAllocatedUnfairLock(initialState: [UUID: AsyncStream<Element>.Continuation]())
 
-        func makeStream() -> AsyncStream<DeviceEvent> {
+        func makeStream() -> AsyncStream<Element> {
             let subscriberID = UUID()
             return AsyncStream(bufferingPolicy: .unbounded) { continuation in
                 continuations.withLock { $0[subscriberID] = continuation }
@@ -22,7 +22,7 @@
             }
         }
 
-        func emit(_ event: DeviceEvent) {
+        func emit(_ event: Element) {
             continuations.withLock { subscribers in
                 for continuation in subscribers.values {
                     continuation.yield(event)

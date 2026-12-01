@@ -22,6 +22,10 @@ public actor DeviceHub {
     private var subscribers: [UUID: AsyncStream<DeviceEvent>.Continuation] = [:]
     private var pumps: [String: Task<Void, Never>] = [:]
     private var aliases = CapabilityAliasTable.empty
+    /// Each backend's last reported homes (ADR 0041 §1), by backend id.
+    private var backendHomes: [String: [HomeInfo]] = [:]
+    private var homePumps: [String: Task<Void, Never>] = [:]
+    private var homeSubscribers: [UUID: AsyncStream<HomeChange>.Continuation] = [:]
 
     /// Flow-write guard (ADR 0040 §7).
     private let clock: any SchedulerClock
@@ -90,6 +94,7 @@ public actor DeviceHub {
             for device in fetched {
                 deviceCache[device.id] = device
             }
+            await updateHomes(backend.homes(), from: backendID)
             backendStates[backendID] = .connected
             backendErrors[backendID] = nil
         } catch {
@@ -144,6 +149,80 @@ public actor DeviceHub {
     /// A single cached device by id, with the alias table applied.
     public func device(_ id: DeviceID) -> Device? {
         deviceCache[id].map(aliases.apply)
+    }
+
+    /// The cached devices of one home, with the alias table applied; `nil` is every device (a Flow without a home,
+    /// ADR 0041 §4).
+    public func devices(in home: HomeID?) -> [Device] {
+        guard let home else { return deviceCache.values.map(aliases.apply) }
+        return deviceCache.values.filter { $0.home?.id == home }.map(aliases.apply)
+    }
+
+    // MARK: - Homes (ADR 0041 §1)
+
+    /// Every backend's homes in display order (`HomeInfo.sorted`), each `deviceCount` counted from the device
+    /// cache now. Empty until a backend with homes connects, and for backends without homes.
+    public var homes: [HomeInfo] {
+        var counts: [HomeID: Int] = [:]
+        for device in deviceCache.values {
+            if let id = device.home?.id {
+                counts[id, default: 0] += 1
+            }
+        }
+        let merged = backendOrder.flatMap { backendHomes[$0] ?? [] }
+        let unique = Dictionary(merged.map { ($0.id, $0) }) { first, _ in first }.values
+        return HomeInfo.sorted(unique.map { home in
+            var home = home
+            home.deviceCount = counts[home.id] ?? 0
+            return home
+        })
+    }
+
+    /// The primary home (ADR 0041 §1): the one HomeKit flags, else the first by name; `nil` with no homes.
+    public var primaryHome: HomeInfo? {
+        HomeInfo.primary(of: homes)
+    }
+
+    /// A fresh stream of home-list changes from now on (never a replay; read ``homes`` for the current list). Each
+    /// change carries the full list and the homes that appeared or vanished: a vanished home is the "home removed"
+    /// signal of ADR 0041 open question 5 (the runtime marks `homes.removed_at`; nothing is disabled here). A change
+    /// is emitted when a home is added, removed, renamed or changes its primary / administrator flag, not when only
+    /// its device count changes.
+    public func homeChanges() -> AsyncStream<HomeChange> {
+        let subscriberID = UUID()
+        return AsyncStream { continuation in
+            homeSubscribers[subscriberID] = continuation
+            continuation.onTermination = { [weak self] _ in
+                Task { await self?.removeHomeSubscriber(subscriberID) }
+            }
+        }
+    }
+
+    private func removeHomeSubscriber(_ id: UUID) {
+        homeSubscribers.removeValue(forKey: id)
+    }
+
+    /// Records `reported` as `backendID`'s homes and announces the difference, if any.
+    private func updateHomes(_ reported: [HomeInfo], from backendID: String) {
+        let before = homes
+        backendHomes[backendID] = reported
+        let after = homes
+        let shape = { (homes: [HomeInfo]) in
+            homes
+                .map { HomeInfo(id: $0.id, name: $0.name, isPrimary: $0.isPrimary, isAdministrator: $0.isAdministrator)
+                }
+        }
+        guard shape(before) != shape(after) else { return }
+        let beforeIDs = Set(before.map(\.id))
+        let afterIDs = Set(after.map(\.id))
+        let change = HomeChange(
+            homes: after,
+            added: after.filter { !beforeIDs.contains($0.id) }.map(\.ref),
+            removed: before.filter { !afterIDs.contains($0.id) }.map(\.ref)
+        )
+        for continuation in homeSubscribers.values {
+            continuation.yield(change)
+        }
     }
 
     /// Reads a capability from `device`'s backend, routed by `DeviceID.backend`. Throws
@@ -320,10 +399,18 @@ public actor DeviceHub {
             task.cancel()
         }
         pumps.removeAll()
+        for task in homePumps.values {
+            task.cancel()
+        }
+        homePumps.removeAll()
         for continuation in subscribers.values {
             continuation.finish()
         }
         subscribers.removeAll()
+        for continuation in homeSubscribers.values {
+            continuation.finish()
+        }
+        homeSubscribers.removeAll()
     }
 
     private func removeSubscriber(_ id: UUID) {
@@ -337,6 +424,13 @@ public actor DeviceHub {
         pumps[backendID] = Task { [weak self] in
             for await event in stream {
                 await self?.handle(event)
+            }
+        }
+        homePumps[backendID]?.cancel()
+        let homeStream = backend.homeUpdates
+        homePumps[backendID] = Task { [weak self] in
+            for await homes in homeStream {
+                await self?.updateHomes(homes, from: backendID)
             }
         }
     }

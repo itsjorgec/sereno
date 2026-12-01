@@ -74,25 +74,29 @@
             self.manager = manager
         }
 
-        /// Snapshots every accessory of every home (ADR 0025 §2: all homes) and becomes each home's and
-        /// accessory's delegate. `homeName` joins the homes' names with ", ".
-        func snapshot() -> (accessories: [HAPAccessorySnapshot], homeName: String?) {
+        /// Snapshots every accessory of every home (ADR 0025 §2: all homes), each stamped with the home it was
+        /// walked from (ADR 0041 §1), and every home, also an empty one; becomes each home's and accessory's
+        /// delegate. An accessory listed by two homes keeps the first (de-duplication by accessory UUID).
+        func snapshot() -> (accessories: [HAPAccessorySnapshot], homes: [HomeInfo]) {
             let homes = manager?.homes ?? []
             var byID: [String: HMAccessory] = [:]
             var snapshots: [HAPAccessorySnapshot] = []
             for home in homes {
                 home.delegate = self
+                let homeID = HomeID(home.uniqueIdentifier.uuidString)
                 for accessory in home.accessories {
                     let uuid = accessory.uniqueIdentifier.uuidString
                     guard byID[uuid] == nil else { continue }
                     accessory.delegate = self
                     byID[uuid] = accessory
-                    snapshots.append(HomeKitValueCoding.snapshot(of: accessory))
+                    var snapshot = HomeKitValueCoding.snapshot(of: accessory)
+                    snapshot.homeID = homeID
+                    snapshot.homeName = home.name
+                    snapshots.append(snapshot)
                 }
             }
             accessories = byID
-            let names = homes.map(\.name)
-            return (snapshots, names.isEmpty ? nil : names.joined(separator: ", "))
+            return (snapshots, homes.map(HomeKitValueCoding.home(_:)))
         }
 
         /// Enables notifications on each characteristic, concurrently. The result has one entry per ref.
@@ -185,10 +189,19 @@
         nonisolated func homeManager(_: HMHomeManager, didRemove _: HMHome) {
             sink.yield(.homesChanged)
         }
+
+        nonisolated func homeManagerDidUpdatePrimaryHome(_: HMHomeManager) {
+            sink.yield(.homesChanged)
+        }
     }
 
     extension HomeKitBridge: HMHomeDelegate {
         nonisolated func homeDidUpdateName(_: HMHome) {
+            sink.yield(.homesChanged)
+        }
+
+        /// The user became (or stopped being) an administrator of a shared home (ADR 0041 open question 2).
+        nonisolated func homeDidUpdateAccessControl(forCurrentUser _: HMHome) {
             sink.yield(.homesChanged)
         }
 

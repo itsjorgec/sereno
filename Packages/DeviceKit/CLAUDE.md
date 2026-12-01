@@ -24,6 +24,7 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
 | Path (`Sources/`) | Responsibility | Key types |
 |---|---|---|
 | `DeviceKit/` models | Normalized device model, events | `Device`, `DeviceID`, `Capability`, `DeviceEvent` |
+| `DeviceKit/Home.swift` | Homes as values (ADR 0041 §1) | `HomeRef`, `HomeInfo`, `HomeChange` |
 | `DeviceKit/CapabilityAlias.swift` | The owner's names for vendor characteristics (ADR 0037) | `CapabilityAlias`, `CapabilityAliasTable` |
 | `DeviceBackend.swift`, `DeviceHub.swift` | Backend protocol; registry and fan-out | `DeviceBackend`, `DeviceHub` |
 | `DeviceKit/HomeKit/` | Pure HomeKit logic over snapshots | `HomeKitMapping`, `HomeKitSession`, `HomeKitStateTracker` |
@@ -31,7 +32,7 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
 | `DeviceKit/Executors/` | Device Action (set: write, verify, emit; get, ADR 0033: live reads, `DeviceActionExecutor+Get.swift`) | `DeviceActionExecutor` |
 | `DeviceKit/Triggers/` | Device Event trigger matching, debounce, `held_for` holds (ADR 0025 §3 notes 2026-11-16) | `DeviceEventSource` |
 | `HomeKitAdapter/` | `HMHomeManager` owner, value coding, probe | `HomeKitAdapter`, `HomeKitBridge`, `HomeKitProbe` |
-| `SimulatedBackend/` | In-memory backend driven by `Fixtures/devices.json` | `SimulatedBackend` |
+| `SimulatedBackend/` | In-memory backend driven by `Fixtures/devices.json`; two invented homes (`+Homes.swift`) | `SimulatedBackend` |
 
 ## Invariants
 
@@ -40,7 +41,26 @@ GRDB, and no write to a real device may happen outside an explicit user action. 
   value-typed events. No `@unchecked Sendable`: `SimulatedBackend`'s `Subscribers` uses `OSAllocatedUnfairLock`.
 - `DeviceBackend.events` returns a fresh stream per call that receives events from that call onward, never a replay.
   Implementations must keep this contract (the hub depends on it).
-- Device ids are stable: `<backend>:<accessory-UUID>:<service-UUID>` (`DeviceID`).
+- Device ids are stable: `<backend>:<accessory-UUID>:<service-UUID>` (`DeviceID`), unique across homes.
+- Homes (ADR 0041 §1): a home's key is `HomeID` (FlowEngine; HomeKit's `HMHome.uniqueIdentifier`), its name is
+  display only (names repeat and change). `HAPAccessorySnapshot.homeID` / `homeName` are stamped by
+  `HomeKitBridge.snapshot()` per home; `Device.home: HomeRef?` (`nil` for a backend without homes) is NOT in
+  `Codable`, like `hardware` (ids and names are user data, never exported, logged only `.private`). A home rename
+  re-announces its devices (`deviceAdded` from `HomeKitSession.diff`). `DeviceBackend.homes()` / `homeUpdates` have
+  defaults (no homes, a stream that ends), so test fakes need nothing. `DeviceHub.homes` merges the backends' lists
+  in display order (`HomeInfo.sorted`: name, then id) with `deviceCount` counted from the cache at read time;
+  `primaryHome` is the flagged home (`HMHome.isPrimary`), else the first by name (`HomeInfo.primary(of:)`);
+  `devices(in:)` filters (`nil` = all); `homeChanges()` is a fresh stream of `HomeChange { homes, added, removed }`,
+  emitted on add / remove / rename / flag change, not on device-count changes. A `removed` home is the signal of
+  ADR 0041 open question 5; DeviceKit disables nothing. Home updates travel on their own stream, so a change can
+  reach a subscriber before or after the matching `deviceAdded` / `deviceRemoved` events.
+- `"any"` is per home (ADR 0041 §4): `DeviceEventSource.register(…, homeID:)` scopes an `"any"` trigger to that
+  home's devices (`DeviceTriggerRegistration.reaches(deviceIn:)`, homes learned from hub snapshots and `deviceAdded`);
+  a named device is watched whatever its home; `homeID: nil` keeps the old meaning, every device. The Device Action
+  `get` list form reads `"any"` in the home in the template context's `flow.home_id` (`DeviceActionExecutor.home(of:)`),
+  every device without it. `DeviceJSON.summary` (public) carries `"home"` (the name, `null` without one).
+- `HomeKitHealth.homes: [HomeRef]` feeds Settings › HomeKit; `homeName` stays (the names joined with ", ", or an
+  explicit name passed to the initializer) for older callers.
 - `Capability` is closed except `custom("<UUID>")`, so unmapped HomeKit characteristics stay reachable. There are 49
   standard cases, 20 of them writable (`Capability.isWritable`; ADR 0034, D-109 supersedes D-31), in the order of
   ADR 0034 §3: `Capability.standard` sets the Controls / Readings order and the sort rank, and
@@ -174,7 +194,10 @@ cd Packages/DeviceKit && swift test --parallel
 ```
 
 - `SimulatedBackend` stands in for HomeKit. Build it from `devices.json` (`init(id:snapshotData:)`), drive state with
-  `simulate(_:)` and `setReachable(_:_:)`, and register it on a `DeviceHub`. The test copy is
+  `simulate(_:)` and `setReachable(_:_:)`, and register it on a `DeviceHub`. For homes use
+  `SimulatedBackend.twoHomes()` ("Home A", primary, and "Beach House", shared; a "Living Room Lamp" in each) or
+  `init(id:devices:homes:)`; a fixture may carry top-level `"homes"` and a `"home"` id per device. `setHomes(_:)`
+  renames or adds homes, `removeHome(_:)` drops a home and its devices. The test copy is
   `Tests/DeviceKitTests/Resources/devices.json`; the repo sample is `Fixtures/devices.json`.
 - HomeKit logic is tested through snapshots (`HAPAccessorySnapshot`), never through HomeKit types.
 - `HomeKitAdapter` has no tests: it compiles to an empty module under `swift test` on macOS. It is exercised only by
@@ -212,6 +235,10 @@ cd Packages/DeviceKit && swift test --parallel
 - Pairing is not available in the app; accessories are added in Apple Home (ADR 0007). `HomeKitSetupSpike` only
   probes whether `HMAccessorySetupManager` works on Catalyst.
 - `DeviceEventSource.register` accepts a device the hub does not know yet and skips the capability check for it.
+- HomeKit on Mac Catalyst (SDK headers, 2026-11-30): `HMHomeManager.primaryHome` is deprecated "No longer
+  supported" since iOS 16.1, so the adapter reads `HMHome.isPrimary`; `HMHome.homeAccessControl(for: currentUser)
+  .isAdministrator` is available (Catalyst 14); HomeKit has no home location API (solar schedules keep Settings'
+  location, ADR 0041 open question 1).
 
 ## Read next
 
