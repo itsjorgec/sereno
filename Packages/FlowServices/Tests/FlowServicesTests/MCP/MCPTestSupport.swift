@@ -193,6 +193,8 @@ struct MCPRuntimeHarness {
         let deadline = ContinuousClock.now + testWaitLimit
         while ContinuousClock.now < deadline {
             if await runtime.status.backendStates.values.allSatisfy({ $0 == .connected }) {
+                // The homes cache is written after connect; sync it now so the default home is known (ADR 0041).
+                await runtime.refreshHomes()
                 return
             }
             try await Task.sleep(for: .milliseconds(5))
@@ -241,6 +243,11 @@ struct MCPRuntimeHarness {
 
     static let lampID = "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000002:00000043-0000-1000-8000-0026BB765291"
     static let kitchenID = "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000008:00000043-0000-1000-8000-0026BB765291"
+    /// The fixture's two invented homes (`Fixtures/devices.json`): Home A is primary, Beach House is shared.
+    static let homeA = "0A000000-0000-4000-8000-00000000000A"
+    static let beachHouse = "0B000000-0000-4000-8000-00000000000B"
+    /// Beach House's Living Room Lamp.
+    static let beachLampID = "homekit:6C1E2A7B-4F3D-4C8A-9E21-0000000000B1:00000043-0000-1000-8000-0026BB765291"
 }
 
 /// One `tools/call` result object.

@@ -18,12 +18,14 @@ extension MCPTools {
             name: "list_runs",
             title: "List runs",
             description: """
-            Run history, newest first, from the builtin_flow_runs view: status, times, duration, error code and \
-            message, steps, retries, failed step. Filter by flow_slug and status; page with before (the started_at \
-            of the last run you saw). has_more says whether older runs exist.
+            Run history of one home's Flows (home; default the home selected in the app), newest first, from the \
+            builtin_flow_runs view: status, times, duration, error code and message, steps, retries, failed step, \
+            home. Filter by flow_slug and status; page with before (the started_at of the last run you saw). \
+            has_more says whether older runs exist.
             """,
             inputSchema: MCPTool.schema([
-                "flow_slug": MCPTool.property("string", "Only runs of the Flow with this slug."),
+                "flow_slug": MCPTool.property("string", "Only runs of the Flow with this slug in the home."),
+                "home": MCPTool.homeProperty,
                 "status": MCPTool.property(
                     "string", "Only runs with this status.",
                     ["enum": .array(RunStatus.allCases.map { .string($0.rawValue) })]
@@ -49,22 +51,64 @@ extension MCPTools {
                     }
                     return StoreTimestamp.string(from: date)
                 }
+                let scope = try await source.homeScope(arguments.string("home"))
+                let homes = try await source.flowHomes()
                 guard let database = try await source.require().database else { throw MCPRuntimeSource.notRunning }
                 let rows: [FlowRunRow]
                 do {
-                    rows = try await RunViewsRepository(database: database)
-                        .runs(flowSlug: flowSlug, status: status, before: before, limit: limit + 1)
+                    rows = try await runs(
+                        RunViewsRepository(database: database),
+                        RunQuery(flowSlug: flowSlug, status: status, before: before),
+                        count: limit + 1, where: { scope.contains(homes[$0.flowID]) }
+                    )
                 } catch {
                     throw MCPToolFailure("Could not read the runs: \(error)")
                 }
-                return ["runs": .array(rows.prefix(limit).map(runRowJSON)), "has_more": .bool(rows.count > limit)]
+                return [
+                    "runs": .array(rows.prefix(limit)
+                        .map { runRowJSON($0, home: scope.json(homes[$0.flowID])) }),
+                    "has_more": .bool(rows.count > limit), "home": scope.json,
+                ]
             }
         )
     }
 
-    private static func runRowJSON(_ row: FlowRunRow) -> JSONValue {
+    /// `list_runs`' view filters: the Flow slug, the status and the `before` cursor.
+    struct RunQuery {
+        var flowSlug: String?
+        var status: String?
+        var before: String?
+    }
+
+    /// The batch `list_runs` reads at a time while it filters by home.
+    static let runPageSize = 200
+
+    /// Up to `count` rows of `builtin_flow_runs` passing `keep`, newest first: read in pages of ``runPageSize`` with
+    /// the `before` cursor, so a home's runs are found however many other homes' runs are newer. The view's
+    /// `flow_slug` filter is the same across homes; `keep` narrows to the home's Flows.
+    static func runs(
+        _ repository: RunViewsRepository, _ query: RunQuery, count: Int, pageSize: Int = runPageSize,
+        where keep: (FlowRunRow) -> Bool
+    ) async throws -> [FlowRunRow] {
+        var kept: [FlowRunRow] = []
+        var cursor = query.before
+        var seen: Set<String> = []
+        while kept.count < count {
+            let page = try await repository.runs(
+                flowSlug: query.flowSlug, status: query.status, before: cursor, limit: pageSize
+            )
+            for row in page where seen.insert(row.id).inserted && keep(row) {
+                kept.append(row)
+            }
+            guard page.count == pageSize, let last = page.last else { break }
+            cursor = last.startedAt
+        }
+        return Array(kept.prefix(count))
+    }
+
+    private static func runRowJSON(_ row: FlowRunRow, home: JSONValue) -> JSONValue {
         [
-            "id": .string(row.id), "flow_id": .string(row.flowID), "flow_slug": .optional(row.flowSlug),
+            "id": .string(row.id), "flow_id": .string(row.flowID), "home": home, "flow_slug": .optional(row.flowSlug),
             "flow_name": .optional(row.flowName), "trigger_slug": .optional(row.triggerSlug),
             "trigger_type": .optional(row.triggerType), "status": .string(row.status),
             "started_at": .string(row.startedAt), "finished_at": .optional(row.finishedAt),

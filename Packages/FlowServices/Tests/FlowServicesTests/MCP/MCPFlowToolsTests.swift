@@ -50,15 +50,17 @@ struct MCPFlowToolsTests {
         let answer = try await harness.call("list_devices")
         #expect(!answer.isError)
         let devices = try #require(answer.structured["devices"]?.arrayValue)
-        // 21: the fixture's 19 Home A devices plus Beach House's two (ADR 0041); wave 5 scopes MCP to a home.
-        #expect(answer.structured["count"] == 21)
-        #expect(devices.count == 21)
+        // 19: the selected (here primary) home's devices only; Beach House's two are left out (ADR 0041 §8).
+        #expect(answer.structured["count"] == 19)
+        #expect(devices.count == 19)
+        #expect(answer.structured["home"] == ["id": .string(MCPRuntimeHarness.homeA), "name": "Home A"])
         #expect(devices.first?["room"] == "Bedroom")
         #expect(devices.first?["name"] == "Bedroom Fan")
         let lamp = try #require(devices.first { $0["id"] == .string(MCPRuntimeHarness.lampID) })
         #expect(lamp["id"] == .string(MCPRuntimeHarness.lampID))
         #expect(lamp["backend"] == "homekit")
         #expect(lamp["type"] == "light")
+        #expect(lamp["home"] == ["id": .string(MCPRuntimeHarness.homeA), "name": "Home A"])
         #expect(lamp["reachable"] == true)
         #expect(lamp["state"]?["brightness"] == 60)
         #expect(lamp["last_seen"]?.stringValue?.hasSuffix("Z") == true)
@@ -73,7 +75,7 @@ struct MCPFlowToolsTests {
     func listDevicesFiltered() async throws {
         let harness = try await started()
         let lights = try await harness.call("list_devices", ["type": "light"]).structured
-        #expect(lights["count"] == 4)
+        #expect(lights["count"] == 3)
         let kitchen = try await harness.call("list_devices", ["room": "Kitchen", "type": "light"]).structured
         #expect(kitchen["devices"]?[0]?["name"] == "Kitchen Lights")
         #expect(kitchen["count"] == 1)
@@ -289,13 +291,12 @@ struct MCPFlowToolsTests {
         #expect(answer.text.contains("lamp"))
         let candidates = try #require(answer.structured["unmapped"]?[0]?["candidates"]?.arrayValue)
         #expect(candidates.count == 5)
-        // Lights with on_off and brightness (all four, both homes' Living Room Lamps), by room then name, then the
-        // rest.
-        #expect(candidates.prefix(4).map { $0["name"] } == [
-            "Bedroom Lamp", "Kitchen Lights", "Living Room Lamp", "Living Room Lamp",
-        ])
+        // The home's lights with on_off and brightness (Beach House's lamp is another home's), by room then name,
+        // then the rest.
+        #expect(candidates.prefix(3).map { $0["name"] } == ["Bedroom Lamp", "Kitchen Lights", "Living Room Lamp"])
+        #expect(candidates.prefix(3).allSatisfy { $0["id"] != .string(MCPRuntimeHarness.beachLampID) })
         #expect(candidates[0]["type"] == "light")
-        #expect(candidates[4]["type"] != "light")
+        #expect(candidates[3]["type"] != "light")
         #expect(try await #require(await harness.runtime.flowRepository).allFlows().isEmpty)
     }
 
