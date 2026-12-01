@@ -8,6 +8,39 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-11-30 (multiple homes, Flow format 0.4.0)
+
+- Multiple HomeKit homes (ADR 0041). A home picker chooses what the window shows; every home's enabled Flows keep
+  running whatever is selected. With one home nothing looks different. Every Flow belongs to exactly one home and
+  slugs are unique per home, so two homes can each have a `porch_light`. New, pasted and imported Flows go to the
+  selected home; the `sereno.flow` document has no home field and stays `format_version` 1.
+- Device Event and Device Action `"any"` mean any device in the Flow's home. Send to Flow finds its target in the
+  caller's home only (`unknown_flow` otherwise). Webhook paths stay unique across all homes: a clash is the error
+  `webhook_path_taken`. A step naming a device of another home is the warning `device_in_other_home` (only after
+  the upgrade or from a hand-edited document).
+- Duplicate to home… (Flow context menu, hidden with one home) copies a Flow into another home through the import
+  mapping sheet; the copy is saved disabled. There is no move: duplicate, then delete.
+- Settings › General: the sunrise and sunset location is set per home. Settings › HomeKit lists your homes with
+  per-home device and Flow counts. With more than one home, Mac notifications carry the home name as the subtitle.
+- Dashboards have a Home setting: one home, or All homes (existing dashboards became All homes; a new one defaults
+  to the selected home). The Dashboards list shows the selected home's dashboards plus the All-homes ones, tagged
+  "All homes". A panel's SQL may use `:home` (the dashboard's home id, or NULL on an All-homes dashboard):
+  `(:home IS NULL OR home_id = :home)` works on both. Any parameter other than `:from`, `:to`, `:bucket_seconds`
+  and `:home` is now an error in `sereno-validate` and fails the panel. The Data tab's query mode binds none.
+- Templates: `{{ flow.home }}` (name), `{{ flow.home_id }}` (stable id) and `{{ trigger.device.home }}` (name),
+  all null on a Flow with no home. A Flow that reads one declares `requires.app_min_version: "0.4.0"`.
+- `builtin_device_events`, `builtin_flow_runs` and `builtin_flows` gain two last columns, `home_id` and `home`
+  (the name). The `homes` table itself is refused by the query guard: read homes through the views.
+- MCP: `list_devices`, `list_flows`, `get_flow`, `validate_flow`, `create_or_update_flow` and `list_runs` take an
+  optional `home` (an id, or a name that matches exactly one home; without it, the selected home). Results carry
+  `home: { id, name }`, and `runtime_status` lists the homes with their device and Flow counts.
+  `create_or_update_flow` saves into the resolved home and refuses a device of another home or a webhook path
+  another Flow uses. The sereno-flows skill documents all of it, with a new example, `door-opened-while-away-home`.
+- Formats: `sereno.dashboard` is `format_version` 2 with an optional `home_scope` (`"home"` or `"all"`; version 1
+  files still import); `sereno.backup` is `format_version` 5 with `homes`, `flow_homes` and `dashboard_homes`
+  (home names only, never HomeKit ids). The app version is 0.4.0.
+- On upgrade, each existing Flow is assigned to the home of its devices, with a one-time notice.
+
 ### Added — 2026-11-30 (approvals, Flow format 0.3.0)
 
 - A twelfth action, Approval: a Flow can stop and ask you a question, and carry on down its Approved or Denied

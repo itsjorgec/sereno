@@ -22,12 +22,13 @@ these queries lean on:
    `Only SELECT queries can run here; … is not one.`
 2. Exactly one statement (`Run one statement at a time.`), and SQLite must report it read-only.
 3. Every table it reads must be a `user_*` table or one of the three `builtin_*` views. `runs`, `flows`, `actions`,
-   `action_executions`, `settings`, `credentials`, `dashboards`, `sqlite_*`, `pragma_*`, `dbstat` are refused; a
+   `action_executions`, `settings`, `credentials`, `dashboards`, `sqlite_*`, `pragma_*`, `dbstat`, `homes` are refused; a
    query on the run views that names a base table is refused as well. `json_each` and `json_tree` are allowed.
 4. It runs on a read-only connection and returns at most **1,000 rows** (`UserTables.defaultQueryLimit`); more is
    cut off and the status line reads "first N shown". CTEs, window functions (`row_number`, `lead`, `lag`), subqueries and
    `LIMIT` are all fine; there is no extra `LIMIT` the user must add.
-5. Query mode binds no named parameters: `:from`, `:to` and `:bucket_seconds` exist only in a dashboard panel.
+5. Query mode binds no parameters at all (nor does MCP `query_table`): `:from`, `:to`, `:bucket_seconds` and `:home` exist only in a dashboard panel.
+6. Each built-in view ends with two columns, `home_id` and `home` (the name). The `homes` table is refused; read homes through the views. With more than one home, filter in Query with a literal id (`home_id = '6A1C…'`; find it with `SELECT DISTINCT home_id, home FROM builtin_flows`) or `GROUP BY home` to compare homes. As a panel, replace the literal with `(:home IS NULL OR home_id = :home)`. Filter on the id, not the name.
 
 Each query below says **Query only** or **Also a panel**. To make one a panel, put the SQL in a `table`, `bar` or
 `line` panel (`dashboards.md`) and, where the note says so, add the time-range line the note names.

@@ -56,7 +56,7 @@ Every action sees these roots (PRD §6.1):
 | `<slug>` | The output event of every upstream action on the executed path, by its slug. |
 | `flow` | `name`, `slug`, `home`, `home_id`, `run_id`, `started_at`. |
 | `now` | The current time, ISO-8601. |
-| `env` | `timezone`, `sunrise`, `sunset`. |
+| `env` | `timezone`, `sunrise`, `sunset`; `sunrise` and `sunset` use the Flow's home's location, else the one in Settings › General. |
 | `credentials` | Named credentials. Resolved at send time; treat as opaque. |
 
 ### The home
@@ -72,7 +72,8 @@ Every Flow belongs to one HomeKit home (ADR 0041). Three paths name it:
 All three are `null` on a Flow with no home (HomeKit not connected yet, or no homes). A device's home is always the
 Flow's home, so there is no `trigger.device.home_id`; use `flow.home_id`. Write `{{ flow.home_id }}` into a Store row
 when you want to keep rows per home and filter them later (`WHERE home_id = :home` in a dashboard panel). A home's
-name leaves the Mac only in a field you send, like any other value.
+name leaves the Mac only in a field you send, like any other value. A Flow document whose templates read any of
+the three declares `requires.app_min_version: "0.4.0"`.
 
 ### `null`
 

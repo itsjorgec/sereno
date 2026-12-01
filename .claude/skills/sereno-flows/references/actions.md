@@ -40,7 +40,7 @@ Fires when a device capability changes or meets a condition.
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `device_id` | string | yes | | `"$device.<ref>"` (declared in `device_refs`) or `"any"` = every device that reports `capability` |
+| `device_id` | string | yes | | `"$device.<ref>"` (declared in `device_refs`) or `"any"` = every device in the Flow's home that reports `capability` |
 | `capability` | string | yes | | A capability slug (table below) |
 | `condition` | `"changed"` \| `"equals"` \| `"greater_than"` \| `"less_than"` \| `"between"` \| `"crosses_above"` \| `"crosses_below"` | no | `"changed"` | |
 | `value` | any JSON | with every condition but `changed` | | `equals`: any JSON (`true`, `"open"`, `21`); ordering and crosses: a number; `between`: `[low, high]` numbers. A template here is rendered once at registration with no context: constants only |
@@ -86,6 +86,8 @@ An HTTP request to `http://127.0.0.1:8642/hooks/<path>` (port in Settings; loopb
 | `secret` | string | no | none | The **name** of a credential holding the shared secret, checked as `X-Sereno-Secret` or `?secret=`. Never the value. Omit = Sereno generates one, named `webhook.<flow>.<trigger>`, in Credentials; a secret is always required |
 | `respond_with` | `"202 immediately"` \| `"wait for flow result"` | no | `"202 immediately"` | Waiting returns the Flow's `return_action` output or times out at 30 s |
 
+A path is unique across **all** homes (one listener serves them all); a second Flow using it is the error `webhook_path_taken`.
+
 Emits `{ "method", "path", "headers", "query", "body", "received_at" }` (`body` parsed when JSON, else a string).
 
 ## Actions
@@ -111,7 +113,7 @@ Emits `{ "status", "headers", "body", "duration_ms" }` (`body` parsed when JSON,
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
 | `mode` | `"set"` \| `"get"` | no | `"set"` | `set` writes and verifies; `get` reads live and never writes |
-| `device_id` | string | one of the two | | `"$device.<ref>"`; `"any"` only in `get` |
+| `device_id` | string | one of the two | | `"$device.<ref>"`; `"any"` only in `get` (every device in the Flow's home) |
 | `device_ids` | array of strings | one of the two | | Several devices; not empty; not with `device_id` |
 | `capability` | string | yes | | `set`: a writable capability (★ in the table); `get`: any |
 | `value` | any JSON or template | `set` only | | Must fit the capability's value kind (table) |
@@ -187,7 +189,7 @@ Emits `{ "channel", "delivered", "notification_id" }`.
 
 | Key | Type | Required | Default | Notes |
 |---|---|---|---|---|
-| `target_flow` | string | yes | | The other Flow's slug (warning `unknown_flow` when no such Flow exists) |
+| `target_flow` | string | yes | | The other Flow's slug, resolved in the caller's home only (warning `unknown_flow` when no such Flow exists in that home) |
 | `payload` | any JSON whose strings may be templates | no | `{}` | Becomes the target's trigger event |
 | `mode` | `"wait"` \| `"fire_and_forget"` | no | `"wait"` | `wait` emits the target's `return_action` output (bounded by `timeout_seconds`); `fire_and_forget` emits `{ "run_id" }` |
 
@@ -262,7 +264,7 @@ Approval in the caller. A `notify` `actions[]` button is not an approval surface
 
 A Flow that names any slug from `fan_speed` onwards (the 29 added in capability set v2) sets
 `requires.app_min_version` to `"0.2.0"`; otherwise `"0.1.0"`. An `approval` action, or `ignore_flow_writes: true` on a
-`device_event`, sets it to `"0.3.0"`, which wins over the others.
+`device_event`, sets it to `"0.3.0"`; a template that reads `flow.home`, `flow.home_id` or `trigger.device.home` sets it to `"0.4.0"` (FlowFormat `multiHomeAppMinVersion`), which wins over all of them.
 
 **Custom capabilities.** Beyond the table, a device may report `custom(<UUID>)` capabilities (a vendor
 characteristic). Use one as `capability` only when the user pasted a device listing or alias file that shows that
@@ -270,6 +272,8 @@ UUID; never invent one. A characteristic the user has **treated as** a standard 
 slug from the table; a plain alias is used by its `custom(<UUID>)` slug. A `set` on a custom works only when the
 user turned Writable on for it in Settings › Custom capabilities and HomeKit does not mark it read only; otherwise
 the step fails. See `capability-aliases.md`.
+
+**Homes.** A step that names a device of another home than the Flow's gets the warning `device_in_other_home` (only from an upgrade or a hand-edited document; the import sheet maps `device_refs` to the selected home's devices). To put a Flow in another home the user uses Duplicate to home… (saved disabled); there is no move.
 
 Device `type` strings for `device_refs`: `light`, `sensor`, `outlet`, `lock`, `garage_door`, `humidifier`,
 `thermostat`, `switch`, `fan`, `door`, `window`, `window_covering`, `doorbell`, `button`, `air_purifier`,

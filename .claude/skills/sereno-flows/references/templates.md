@@ -60,10 +60,19 @@ Every action sees these roots (PRD §6.1):
 |---|---|
 | `trigger` | The event that started the Run (alias of the trigger action's slug). |
 | `<slug>` | The output event of every upstream action on the executed path, by its slug. |
-| `flow` | `name`, `slug`, `run_id`, `started_at`. |
+| `flow` | `name`, `slug`, `home`, `home_id`, `run_id`, `started_at`. |
 | `now` | The current time, ISO-8601. |
-| `env` | `timezone`, `sunrise`, `sunset`. |
+| `env` | `timezone`, `sunrise`, `sunset`; `sunrise` and `sunset` use the Flow's home's location, else the one in Settings › General. |
 | `credentials` | Named credentials. Resolved at send time; treat as opaque. |
+
+### The home
+
+Every Flow belongs to one HomeKit home (ADR 0041). `{{ flow.home }}` is its name (`"Beach House"`),
+`{{ flow.home_id }}` its stable id, and `{{ trigger.device.home }}` the name of the triggering device's home (on a
+Device Event or Device Action event). All three are `null` on a Flow with no home. A device's home is always the
+Flow's home, so there is no `trigger.device.home_id`. Names change and can repeat: key rows on the id. A Flow that
+wants per-home rows writes `{{ flow.home_id }}` (and `{{ flow.home }}` for display) in its Store `row`; user tables
+have no home column of their own. A Flow that reads any of the three declares `requires.app_min_version: "0.4.0"`.
 
 ### `null`
 

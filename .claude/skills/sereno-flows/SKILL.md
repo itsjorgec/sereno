@@ -55,7 +55,8 @@ with no trigger, an action no trigger reaches, a cycle, a `{{ }}` reference to a
   keys anywhere are an error (`Unknown key at "actions[0].note"`): do not add fields that are not in the reference.
 - `position` is in canvas points. Put the trigger at `x: 550, y: 60` and each later row 140 pt lower; branches
   that run side by side sit 340 pt apart (`x: 380` and `x: 720`).
-- `requires.app_min_version` is `"0.3.0"` when any action is `approval` or any `device_event` sets
+- `requires.app_min_version` is `"0.4.0"` when any template reads `flow.home`, `flow.home_id` or
+  `trigger.device.home` (wins over the rest); else `"0.3.0"` when any action is `approval` or any `device_event` sets
   `ignore_flow_writes: true`; else `"0.2.0"` when any capability from `fan_speed` onwards in the reference table is
   named; else `"0.1.0"`. `backends` is always `["homekit"]`.
 - A pasted Flow always starts disabled: that is importer behaviour, not a field. There is no `enabled` at the Flow
@@ -101,7 +102,7 @@ it can only hold constants.
   user's devices and the hint to label the row; the user picks the real device there.
 - When you do not know which device the user means, **ask for its name and room** before writing the Flow. Do
   not guess a device exists.
-- `"any"` as `device_id` means every device that reports the capability (Device Event; Device Action `get`).
+- `"any"` as `device_id` means every device in the Flow's home that reports the capability (Device Event; Device Action `get`).
   Use it for whole-home sensor Flows; it needs no `device_refs` entry.
 - **Custom capabilities.** A characteristic outside the 49 standard capabilities has the slug `custom(<UUID>)`. A
   Flow may name one only when the user pasted a device listing, an alias file or a log row that shows that exact
@@ -113,6 +114,18 @@ it can only hold constants.
   `secret` field, plus the name in `credential_refs`. Never write a token, key or password into a Flow, not even
   as an example; never invent a credential. If one is needed, tell the user to create it in Credentials first and
   ask what they named it.
+
+### Homes (ADR 0041)
+
+Every Flow belongs to exactly one HomeKit home; slugs are unique per home, so the same slug may exist in two
+homes. The app's home picker chooses what the window shows, and every home's enabled Flows keep running whatever is
+selected. With one home nothing changes. The `sereno.flow` document has **no home field** and stays
+`format_version` 1: a pasted or imported Flow goes to the selected home and the import sheet maps `device_refs`
+to that home's devices, so ask which home the user means only to pick device names. To copy a Flow to another
+home the user uses **Duplicate to home…** in the Flow's context menu (hidden with one home): it opens the same
+mapping sheet and saves the copy disabled. There is no move; move is duplicate, then delete. `send_to_flow`
+resolves `target_flow` in the Flow's own home only, and webhook paths are unique across all homes. A template can
+read `{{ flow.home }}`, `{{ flow.home_id }}` and `{{ trigger.device.home }}` (`references/templates.md`).
 
 ## 6. Safety rules
 
@@ -174,6 +187,7 @@ it can only hold constants.
 | `webhook-movie-scene.flow.json` | `webhook` with a credential secret → two `device_action` sets fanning out (a scene) |
 | `daily-humidity-summary.flow.json` | `schedule` daily_at 21:00 with catch_up → get `humidity` on `"any"` → `transform` build (avg/min/max with `filter: "value != null"`) → `store` upsert on `date` and `notify` |
 | `light-needs-approval.flow.json` | `device_event` `on_off` equals `true` with `ignore_flow_writes` on `$device.porch_light` → `device_action` set off → `approval` "Was that you?" → `approved`: `device_action` set on; `denied`: `store` a `blocked_switches` row |
+| `door-opened-while-away-home.flow.json` | The door example with `{{ flow.home }}` in the Notify title, so `requires.app_min_version` is `"0.4.0"` |
 | `fan-off-after-light.flow.json` | `device_event` `on_off` equals `false` with `held_for` `"10m"` on `$device.toilet_light` → `device_action` **get** `on_off` on `$device.toilet_fan` → `condition` `== true` → `device_action` set `on_off` `false` (verify, retry 2 fixed) |
 
 Fixing a user's Flow: run the validator on their JSON (or apply §1 by hand), quote each `error:` line, change the
@@ -193,9 +207,10 @@ draws the result as a `stat` (one big number), a `table`, a `bar` chart or a `li
 ```json
 {
   "format": "sereno.dashboard",
-  "format_version": 1,
+  "format_version": 2,
   "exported_at": "2026-11-15T00:00:00Z",
-  "app_version": "0.3.0",
+  "app_version": "0.4.0",
+  "home_scope": "all",
   "dashboard": {
     "id": "00000000-0000-4000-8000-000000000001",
     "slug": "humidity", "name": "Humidity", "description": "…",
@@ -211,8 +226,9 @@ draws the result as a `stat` (one big number), a `table`, a `bar` chart or a `li
 }
 ```
 
-- **Envelope.** `format`, `format_version` (1), `exported_at` (ISO-8601) and `app_version` are required, then
-  `dashboard` with `id` (any UUID), `slug` (`[a-z][a-z0-9_]*`), `name`, optional `description`, `grid`
+- **Envelope.** `format`, `format_version` (2; version 1 files still import), `exported_at` (ISO-8601) and
+  `app_version` are required; `home_scope` is optional (`"home"` or `"all"`, never a home name or id: `"home"`
+  imports into the selected home, `"all"` or absent into All homes); then `dashboard` with `id` (any UUID), `slug` (`[a-z][a-z0-9_]*`), `name`, optional `description`, `grid`
   (`{"columns": 12}`), `time_range` and `panels`.
 - **Time range.** `{"preset": "15m" | "30m" | "1h" | "24h" | "7d" | "30d" | "60d" | "90d"}` or `{"from": …, "to":
   …}`; absent is Last 24 h. The import keeps it.
@@ -227,11 +243,15 @@ draws the result as a `stat` (one big number), a `table`, a `bar` chart or a `li
   tables (`user_<name>`, e.g. `user_humidity`) and three built-in views: `builtin_device_events` (the device log:
   `observed_at`, `device_name`, `room`, `capability`, `value` as JSON text, `kind`), `builtin_flow_runs` (one row
   per run: Flow name, status, `started_at`, `duration_ms`, error code and message, failed step) and
-  `builtin_flows` (one row per Flow: trigger type, last run, runs and failures in the last 24 h). Never `runs`,
-  `flows`, `actions`, `action_executions` or any other table: the import sheet refuses the dashboard. A query
+  `builtin_flows` (one row per Flow: trigger type, last run, runs and failures in the last 24 h). Each of the three views ends with
+  two columns, `home_id` and `home` (the name). Never `runs`,
+  `flows`, `actions`, `action_executions`, `homes` (read homes through the views) or any other table: the import sheet refuses the dashboard. A query
   returns at most **1,000 rows** and has 2 s; aggregate in SQL (`GROUP BY`, `avg`, `count`) rather than returning
   raw rows.
-- **Following the time range.** The only parameters are `:from` and `:to` (the range's ends, UTC text that
+- **Following the time range and the home.** The only parameters are `:from`, `:to`, `:bucket_seconds` and
+  `:home` (any other, including `?`, is an error). `:home` is the dashboard's home id, or SQL `NULL` on an
+  All-homes dashboard; write `(:home IS NULL OR home_id = :home)` so one panel works on both kinds. Filter on
+  `home_id`, never on the name. `:from` and `:to` (the range's ends, UTC text that
   compares directly with `observed_at` and `started_at`) and `:bucket_seconds` (a bucket width that suits the
   range, for charts over time). Write `WHERE observed_at BETWEEN :from AND :to`; bucket with
   `strftime('%Y-%m-%dT%H:%M:%SZ', (unixepoch(observed_at) / :bucket_seconds) * :bucket_seconds, 'unixepoch') AS
@@ -262,8 +282,8 @@ Examples are in `references/queries.md`.
 - **Where it runs.** Data › any table › **Query** (⌘↩ runs). Read-only: one `SELECT` or `WITH … SELECT`
   (comments may come first), CTEs and window functions are fine, no `;`-separated second statement. Same tables as
   dashboards (§9: `builtin_device_events`, `builtin_flow_runs`, `builtin_flows`, `user_<name>`). At most **1,000
-  rows**: aggregate in SQL. The `:from` / `:to` / `:bucket_seconds` parameters work only in a dashboard panel;
-  in Query write the dates out or use `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-24 hours')`.
+  rows**: aggregate in SQL. The `:from` / `:to` / `:bucket_seconds` / `:home` parameters work only in a dashboard panel;
+  Query binds none: write the dates out or use `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-24 hours')`.
 - **`value` is JSON text.** Read it with `json_extract(value, '$')`. Booleans come back as `1` / `0`: compare
   `= 1`, not `= 'true'`. Enumerations are JSON strings, which `json_extract` returns unquoted (`= 'closed'`).
 - **Times are UTC ISO text** (`2026-11-15T09:30:00.000Z`). For the user's days write
@@ -287,6 +307,10 @@ ADR 0039). Without them, everything above stands, including the command-line val
 1. **Look instead of asking.** Call `list_devices` (filter by `room`, `type` or `capability`) instead of asking
    the user for device names and rooms. If two devices could be the one meant, say which and confirm with the user
    before choosing. `state` is what Sereno last saw, not a live read.
+   With more than one home, `list_devices`, `list_flows`, `get_flow`, `validate_flow`, `create_or_update_flow`
+   and `list_runs` take an optional `home` (a home id, or a name matching exactly one home; without it the
+   app's selected home). Results carry `home: { id, name }`; `runtime_status` lists the homes. A Flow is saved
+   into the resolved home and may use only that home's devices (`device_in_other_home` otherwise).
 2. **Build `device_map` from the ids.** Every `$device.<ref>` in the document maps to the `id` of a device
    `list_devices` returned: `{ "porch_light": "<id>" }`. Pass `{}` when the document has no refs.
 3. **Validate first.** Call `validate_flow` with the document and `device_map`; it saves nothing and returns the
