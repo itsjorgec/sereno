@@ -73,7 +73,11 @@ private struct HumidityQueries {
             \(grouping)
             """
         case .deviceLog:
-            let filter = "capability = 'humidity' AND kind = 'state'\n  AND \(window)"
+            let filter = """
+            capability = 'humidity' AND kind = 'state'
+              AND \(window)
+              AND (:home IS NULL OR home_id = :home)
+            """
             average = """
             SELECT round(avg(json_extract(value, '$')), 1) FROM builtin_device_events
             WHERE \(filter);
@@ -155,7 +159,9 @@ public extension Dashboard {
 /// (`RunStatus`); the failure rate counts finished runs only. Buckets are UTC, labelled with their start, as the
 /// humidity line's (DESIGN §14.10).
 enum AutomationHealthQueries {
-    static let window = "started_at BETWEEN :from AND :to"
+    /// The time range and the dashboard's home (ADR 0041 §7): `:home` is NULL on an All-homes dashboard.
+    static let home = "(:home IS NULL OR home_id = :home)"
+    static let window = "started_at BETWEEN :from AND :to AND \(home)"
 
     static let failureRate = """
     SELECT round(100.0 * sum(status = 'failed') / count(*), 1) AS failure_rate
@@ -192,7 +198,7 @@ enum AutomationHealthQueries {
     static let silentFlows = """
     SELECT name, last_run_at, last_run_status
     FROM builtin_flows
-    WHERE enabled = 1 AND trigger_type = 'schedule'
+    WHERE enabled = 1 AND trigger_type = 'schedule' AND \(home)
       AND (last_run_at IS NULL OR last_run_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day'))
     ORDER BY last_run_at, name;
     """

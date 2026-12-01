@@ -56,10 +56,10 @@ extension MCPTools {
                 guard let database = try await source.require().database else { throw MCPRuntimeSource.notRunning }
                 let rows: [FlowRunRow]
                 do {
-                    rows = try await runs(
-                        RunViewsRepository(database: database),
-                        RunQuery(flowSlug: flowSlug, status: status, before: before),
-                        count: limit + 1, where: { scope.contains(homes[$0.flowID]) }
+                    // The home filter is in the query (the view's home_id), so a page is never cut short by other
+                    // homes' newer runs.
+                    rows = try await RunViewsRepository(database: database).runs(
+                        flowSlug: flowSlug, status: status, before: before, home: scope.id, limit: limit + 1
                     )
                 } catch {
                     throw MCPToolFailure("Could not read the runs: \(error)")
@@ -71,39 +71,6 @@ extension MCPTools {
                 ]
             }
         )
-    }
-
-    /// `list_runs`' view filters: the Flow slug, the status and the `before` cursor.
-    struct RunQuery {
-        var flowSlug: String?
-        var status: String?
-        var before: String?
-    }
-
-    /// The batch `list_runs` reads at a time while it filters by home.
-    static let runPageSize = 200
-
-    /// Up to `count` rows of `builtin_flow_runs` passing `keep`, newest first: read in pages of ``runPageSize`` with
-    /// the `before` cursor, so a home's runs are found however many other homes' runs are newer. The view's
-    /// `flow_slug` filter is the same across homes; `keep` narrows to the home's Flows.
-    static func runs(
-        _ repository: RunViewsRepository, _ query: RunQuery, count: Int, pageSize: Int = runPageSize,
-        where keep: (FlowRunRow) -> Bool
-    ) async throws -> [FlowRunRow] {
-        var kept: [FlowRunRow] = []
-        var cursor = query.before
-        var seen: Set<String> = []
-        while kept.count < count {
-            let page = try await repository.runs(
-                flowSlug: query.flowSlug, status: query.status, before: cursor, limit: pageSize
-            )
-            for row in page where seen.insert(row.id).inserted && keep(row) {
-                kept.append(row)
-            }
-            guard page.count == pageSize, let last = page.last else { break }
-            cursor = last.startedAt
-        }
-        return Array(kept.prefix(count))
     }
 
     private static func runRowJSON(_ row: FlowRunRow, home: JSONValue) -> JSONValue {

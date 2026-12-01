@@ -135,6 +135,8 @@ public extension RunRepository {
     ///   - cursor: only runs strictly after this row in the ordering: `started_at` earlier, or equal with a
     ///     smaller `id`. Pass ``RunCursor/init(run:)`` of the last row to fetch the next page without skipping
     ///     or repeating runs that share a millisecond.
+    ///   - home: only runs of this home's Flows and of Flows not assigned to a home yet, as the window lists them
+    ///     under the selected home (ADR 0041 §2, D-158); `nil` for every home.
     ///   - limit: the page size.
     func runs(
         flowID: FlowID? = nil,
@@ -143,12 +145,19 @@ public extension RunRepository {
         after: Date? = nil,
         before: Date? = nil,
         cursor: RunCursor? = nil,
+        home: HomeID? = nil,
         limit: Int = 50
     ) async throws -> [Run] {
         try await database.read { db in
             var request = RunRecord.all()
             if let flowID {
                 request = request.filter(Column("flow_id") == flowID.description)
+            }
+            if let home {
+                request = request.filter(
+                    sql: "flow_id IN (SELECT id FROM flows WHERE home_id = ? OR home_id IS NULL)",
+                    arguments: [home.rawValue]
+                )
             }
             if let statuses, statuses.isEmpty == false {
                 request = request.filter(statuses.map(\.rawValue).contains(Column("status")))

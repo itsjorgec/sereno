@@ -16,7 +16,7 @@
           "unit" : "%"
         },
         "refresh_seconds" : 60,
-        "sql" : "SELECT round(100.0 * sum(status = 'failed') / count(*), 1) AS failure_rate\nFROM builtin_flow_runs\nWHERE started_at BETWEEN :from AND :to AND status <> 'running';",
+        "sql" : "SELECT round(100.0 * sum(status = 'failed') / count(*), 1) AS failure_rate\nFROM builtin_flow_runs\nWHERE started_at BETWEEN :from AND :to AND (:home IS NULL OR home_id = :home) AND status <> 'running';",
         "title" : "Failure rate",
         "visualization" : "stat",
         "w" : 4,
@@ -32,7 +32,7 @@
           "y" : "runs"
         },
         "refresh_seconds" : 60,
-        "sql" : "SELECT strftime('%Y-%m-%d', (unixepoch(started_at) / max(:bucket_seconds, 86400)) * max(:bucket_seconds, 86400),\n  'unixepoch') AS day, flow_name AS flow, count(*) AS runs\nFROM builtin_flow_runs\nWHERE started_at BETWEEN :from AND :to\nGROUP BY day, flow ORDER BY day, flow;",
+        "sql" : "SELECT strftime('%Y-%m-%d', (unixepoch(started_at) / max(:bucket_seconds, 86400)) * max(:bucket_seconds, 86400),\n  'unixepoch') AS day, flow_name AS flow, count(*) AS runs\nFROM builtin_flow_runs\nWHERE started_at BETWEEN :from AND :to AND (:home IS NULL OR home_id = :home)\nGROUP BY day, flow ORDER BY day, flow;",
         "title" : "Runs per day by Flow",
         "visualization" : "bar",
         "w" : 6,
@@ -50,7 +50,7 @@
           "x" : "bucket"
         },
         "refresh_seconds" : 60,
-        "sql" : "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', (unixepoch(started_at) / :bucket_seconds) * :bucket_seconds,\n  'unixepoch') AS bucket, flow_name AS flow, round(avg(duration_ms)) AS duration_ms\nFROM builtin_flow_runs\nWHERE started_at BETWEEN :from AND :to AND duration_ms IS NOT NULL\nGROUP BY bucket, flow ORDER BY bucket;",
+        "sql" : "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', (unixepoch(started_at) / :bucket_seconds) * :bucket_seconds,\n  'unixepoch') AS bucket, flow_name AS flow, round(avg(duration_ms)) AS duration_ms\nFROM builtin_flow_runs\nWHERE started_at BETWEEN :from AND :to AND (:home IS NULL OR home_id = :home) AND duration_ms IS NOT NULL\nGROUP BY bucket, flow ORDER BY bucket;",
         "title" : "Run duration by Flow",
         "visualization" : "line",
         "w" : 6,
@@ -64,7 +64,7 @@
 
         },
         "refresh_seconds" : 60,
-        "sql" : "SELECT started_at, flow_name, failed_step, error_code, error_message\nFROM builtin_flow_runs\nWHERE status = 'failed' AND started_at BETWEEN :from AND :to\nORDER BY started_at DESC LIMIT 20;",
+        "sql" : "SELECT started_at, flow_name, failed_step, error_code, error_message\nFROM builtin_flow_runs\nWHERE status = 'failed' AND started_at BETWEEN :from AND :to AND (:home IS NULL OR home_id = :home)\nORDER BY started_at DESC LIMIT 20;",
         "title" : "Last failures",
         "visualization" : "table",
         "w" : 12,
@@ -78,7 +78,7 @@
 
         },
         "refresh_seconds" : 60,
-        "sql" : "SELECT name, last_run_at, last_run_status\nFROM builtin_flows\nWHERE enabled = 1 AND trigger_type = 'schedule'\n  AND (last_run_at IS NULL OR last_run_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day'))\nORDER BY last_run_at, name;",
+        "sql" : "SELECT name, last_run_at, last_run_status\nFROM builtin_flows\nWHERE enabled = 1 AND trigger_type = 'schedule' AND (:home IS NULL OR home_id = :home)\n  AND (last_run_at IS NULL OR last_run_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day'))\nORDER BY last_run_at, name;",
         "title" : "Flows silent for a day",
         "visualization" : "table",
         "w" : 8,

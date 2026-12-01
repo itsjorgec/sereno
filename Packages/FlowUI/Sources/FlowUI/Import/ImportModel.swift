@@ -67,6 +67,15 @@ public final class ImportModel {
         update { $0.setWebhookPath(path, for: action) }
     }
 
+    /// The dashboard import's Home row once the user changed it (`.some(nil)` = All homes); `nil` keeps the
+    /// document's `home_scope` default (D-160).
+    public var dashboardHomeChoice: HomeID??
+
+    /// The home the Home row shows: the user's choice, else ``DashboardListModel/importHome(for:)``.
+    public var dashboardHome: HomeID? {
+        dashboardHomeChoice ?? app.dashboardListModel().importHome(for: dashboardPlan?.document.homeScope)
+    }
+
     /// Whether the sheet duplicates a Flow into another home rather than importing a document.
     public var isDuplicate: Bool {
         flowPlan?.duplicate != nil
@@ -133,12 +142,16 @@ public final class ImportModel {
         error = nil
         do {
             let dashboard = try dashboardPlan.importedDashboard()
-            try await app.dashboardListModel().importDashboard(dashboard, replacing: dashboardPlan.isReplacing)
+            try await app.dashboardListModel().importDashboard(
+                dashboard, replacing: dashboardPlan.isReplacing, scope: dashboardPlan.document.homeScope,
+                home: dashboardHomeChoice
+            )
             let wasShowing = app.selectedSection == .dashboards && app.dashboardRoute == .open(dashboard.slug)
             app.openDashboard(dashboard.slug)
             if wasShowing {
                 // The page is already on this slug, so its `.task(id:)` will not run again for the new document.
                 await app.dashboardModel().activate(slug: dashboard.slug)
+                app.revealOpenDashboardHome()
             }
             app.message = ImportText.importedDashboardMessage(name: dashboard.name)
             app.clearPendingImport()

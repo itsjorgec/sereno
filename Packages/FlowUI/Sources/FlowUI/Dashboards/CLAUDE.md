@@ -12,8 +12,8 @@ panel editor sheet and the dashboard time range. Package rules (tokens, previews
   D-120 hover, legend, `series_by`, ⌘D, 200-row table draw, D-121 date-time picker in Custom…, D-123 panel menu,
   D-124 the seeded "Automation health" dashboard, D-125 no layout mode, D-127 import and export.
 - Import and export (D-127): the import sheet's dashboard half lives in `Import/` (`DashboardImportPlan`, with
-  `ImportModel.performDashboard()` saving through `DashboardListModel.importDashboard(_:replacing:)`, which discards
-  an open copy before a Replace); ⌘V on the list page is `AppModel.pasteDashboard()` (`ShellKeyCommands`); File ›
+  `ImportModel.performDashboard()` saving through `DashboardListModel.importDashboard(_:replacing:scope:home:)`,
+  which discards an open copy before a Replace); ⌘V on the list page is `AppModel.pasteDashboard()` (`ShellKeyCommands`); File ›
   Export… on an open dashboard is `AppModel.dashboardExport(slug:appVersion:at:)` (`App/AppModel+Export.swift`).
   FlowUI's own `DashboardDocument` (the editor) shadows FlowFormat's; reach the file type as
   `DashboardExportDocument`.
@@ -34,12 +34,15 @@ panel editor sheet and the dashboard time range. Package rules (tokens, previews
   any other parameter fails the panel. A statement naming neither `:from` nor `:to` shows "No time range"
   (`TimeRangeMarker`).
 - Homes (ADR 0041 §7, D-160): `:home` is the open dashboard's `homeID` (`PanelRunner.setHome`, the editor preview
-  too), `NULL` on an All-homes one. The list asks the store for `homes()` / `selectedHome()` and lists
+  too), `NULL` on an All-homes one. The list asks the store for `homes()`, reads the window's selection
+  (`windowHome`, set by `AppModel.dashboardListModel()`; the store's `selectedHome()` without a window) and lists
   `list(home:)` (that home's plus All homes) only while more than one present home exists (`showsHomes`); with one
   home everything behaves as before. A new dashboard defaults to the selected home (Add sheet's Home popup); the row
   menu's Home submenu moves one (`DashboardListModel.setHome`, through the open document's `setHome`, no undo
-  entry, kept by undo); an import follows `home_scope` (`importDashboard(_:replacing:scope:)`). The window's home
-  picker must call `DashboardListModel.homeSelectionChanged()`.
+  entry, kept by undo); an import's Home row (`ImportSheet`, the same `DashboardHomePicker`) defaults to
+  `importHome(for:)` of the document's `home_scope` (the selected home for `"home"`, else All homes) and a choice
+  wins (`importDashboard(_:replacing:scope:home:)`). `AppModel.reconcileHomeScope()` calls
+  `homeSelectionChanged()` whenever the shown home changes.
 
 ## Where things live
 

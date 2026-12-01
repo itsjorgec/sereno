@@ -186,22 +186,26 @@ struct MCPHomesToolsTests {
         #expect(beachRuns["has_more"] == false)
     }
 
-    @Test("list_runs pages past other homes' runs")
+    @Test("list_runs filters by home in the query: other homes' newer runs and same-instant runs never hide one")
     func runsPageAcrossHomes() async throws {
         let harness = try await started()
         let mine = try await harness.save(Self.tick("tick_daily", home: Harness.homeA))
         let beach = try await harness.save(Self.tick("tick_daily", home: Harness.beachHouse))
         let old = try await harness.runOnce(mine)
+        // Same instant in both homes: a page boundary on started_at alone would drop one of them.
+        let tied = try await harness.runOnce(mine)
+        _ = try await harness.runOnce(beach)
         for _ in 0 ..< 3 {
             await harness.clock.advance(by: 60)
             _ = try await harness.runOnce(beach)
         }
-        let database = try #require(await harness.runtime.database)
-        let kept = try await MCPTools.runs(
-            RunViewsRepository(database: database), MCPTools.RunQuery(), count: 2, pageSize: 1,
-            where: { $0.flowID == mine.id.description }
-        )
-        #expect(kept.map(\.id) == [old.id.description])
+        let one = try await harness.call("list_runs", ["home": .string(Harness.homeA), "limit": 1]).structured
+        #expect(one["runs"]?.arrayValue?.count == 1)
+        #expect(one["has_more"] == true)
+        let all = try await harness.call("list_runs", ["home": .string(Harness.homeA), "limit": 10]).structured
+        let ids = Set(all["runs"]?.arrayValue?.compactMap { $0["id"]?.stringValue } ?? [])
+        #expect(ids == [old.id.description, tied.id.description])
+        #expect(all["has_more"] == false)
     }
 
     @Test("runtime_status lists the homes with their counts and the selection")

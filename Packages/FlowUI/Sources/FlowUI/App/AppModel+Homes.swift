@@ -158,6 +158,15 @@ public extension AppModel {
 }
 
 extension AppModel {
+    /// The open dashboard, once loaded, when it is bound to another home: the selection switches to that home first
+    /// (D-158), however it was opened (a list row, Back / Forward, the dashboard restored at launch, an import into
+    /// another home). An All-homes dashboard changes nothing.
+    func revealOpenDashboardHome() {
+        guard case let .open(slug) = dashboardRoute, let dashboards, dashboards.document?.dashboard.slug == slug
+        else { return }
+        reveal(home: dashboards.home)
+    }
+
     /// Shows `home` when something it owns opens (a Flow, a run, a device page, a notification, D-158). No-op with
     /// one home, for a Flow without a home, or when it is already shown.
     func reveal(home: HomeID?) {
@@ -184,6 +193,16 @@ extension AppModel {
         dataModel.showsHomeColumn = showsHomePicker
         guard scope != reconciledHomeScope else { return }
         reconciledHomeScope = scope
+        // The Dashboards list shows the shown home's dashboards (D-160); it reads the window's selection. An open
+        // dashboard bound to another home goes back to the list, as an open Flow of another home closes.
+        if let dashboardList {
+            Task { await dashboardList.homeSelectionChanged() }
+        }
+        if case let .open(slug) = dashboardRoute, let dashboards, dashboards.document?.dashboard.slug == slug,
+           !HomeScope.contains(dashboards.home, scope: scope)
+        {
+            showDashboardList()
+        }
         guard loadState == .loaded, let open = document?.flow, !HomeScope.contains(open.homeID, scope: scope) else {
             return
         }
@@ -209,9 +228,11 @@ public struct HomeNoticeGroup: Sendable, Hashable, Identifiable {
     public var mixed: [String]
     /// Flows whose "any device" now means this home's devices only.
     public var narrowed: [String]
+    /// The home's id: two homes may share a name (ADR 0041 §1), so the name alone cannot identify a group.
+    public var homeID: HomeID?
 
     public var id: String {
-        home
+        homeID?.rawValue ?? home
     }
 
     /// Groups the notice's Flows by their home, homes in picker order; Flows that are gone are left out.
@@ -223,7 +244,8 @@ public struct HomeNoticeGroup: Sendable, Hashable, Identifiable {
         }
         return homes.compactMap { home in
             let group = HomeNoticeGroup(
-                home: home.name, mixed: names(notice.mixed, in: home.id), narrowed: names(notice.narrowed, in: home.id)
+                home: home.name, mixed: names(notice.mixed, in: home.id), narrowed: names(notice.narrowed, in: home.id),
+                homeID: home.id
             )
             return group.mixed.isEmpty && group.narrowed.isEmpty ? nil : group
         }
