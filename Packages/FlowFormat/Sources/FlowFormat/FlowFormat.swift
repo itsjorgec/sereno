@@ -19,11 +19,16 @@ public enum FlowFormat {
     /// `ignore_flow_writes: true`); it wins over the others. A 0.2.0 build refuses such a document with "This Flow
     /// needs Sereno 0.3.0 or newer." instead of failing to decode it.
     public static let approvalsAppMinVersion = "0.3.0"
+    /// `requires.app_min_version` of an export whose templates read the Flow's home (`flow.home`, `flow.home_id` or
+    /// `trigger.device.home`, ADR 0041 §5, §9); it wins over every other floor. An older build would render those
+    /// paths as `null`, so it says "needs a newer Sereno" instead. `"any"` per home needs no bump: an older build
+    /// reads it as every device, which was its meaning there.
+    public static let multiHomeAppMinVersion = "0.4.0"
     /// The version of the app this build of FlowFormat ships in, which ``FlowImporter`` compares a document's
     /// `requires.app_min_version` with (ADR 0034 §8). No app version is declared anywhere else yet (no release has
-    /// shipped), so this constant is the one source; it is the version that ships approvals (ADR 0040 §9). Bump it
-    /// with the app's release version.
-    public static let currentAppVersion = "0.3.0"
+    /// shipped), so this constant is the one source; it is the version that ships multiple homes (ADR 0041 §9).
+    /// Bump it with the app's release version.
+    public static let currentAppVersion = "0.4.0"
     /// The 29 capability slugs ADR 0034 §3 added, frozen with this version. FlowFormat does not depend on DeviceKit;
     /// `LegacyAliasParityTests` in FlowServices checks this list against `Capability.standard`.
     public static let capabilitySetV2Slugs: Set<String> = [
@@ -35,10 +40,14 @@ public enum FlowFormat {
         "low_battery", "in_use", "pm2_5", "pm10", "voc",
     ]
 
-    /// The `requires.app_min_version` an export of `flows` declares: ``approvalsAppMinVersion`` when any action is an
-    /// `approval` or a Device Event sets `ignore_flow_writes: true`, else ``capabilitySetV2AppMinVersion`` when a
-    /// Device Event or Device Action names a capability set v2 slug, else ``exportedAppMinVersion``.
+    /// The `requires.app_min_version` an export of `flows` declares: ``multiHomeAppMinVersion`` when a template reads
+    /// the Flow's home (``readsHome(_:)``), else ``approvalsAppMinVersion`` when any action is an `approval` or a
+    /// Device Event sets `ignore_flow_writes: true`, else ``capabilitySetV2AppMinVersion`` when a Device Event or
+    /// Device Action names a capability set v2 slug, else ``exportedAppMinVersion``.
     public static func appMinVersion(for flows: [Flow]) -> String {
+        if flows.contains(where: { readsHome($0) }) {
+            return multiHomeAppMinVersion
+        }
         let usesV2 = flows.contains { flow in
             flow.actions.contains { action in
                 guard action.type == .deviceEvent || action.type == .deviceAction,
@@ -56,6 +65,34 @@ public enum FlowFormat {
             return approvalsAppMinVersion
         }
         return usesV2 ? capabilitySetV2AppMinVersion : exportedAppMinVersion
+    }
+
+    /// Whether a template in `flow`'s configs reads `flow.home`, `flow.home_id` or `trigger.device.home` (ADR 0041
+    /// §5). A config string that does not parse is skipped: validation reports it, and it cannot render a home.
+    public static func readsHome(_ flow: Flow) -> Bool {
+        flow.actions.contains { action in templateStrings(in: .object(action.config)).contains { readsHome($0) } }
+    }
+
+    /// Whether the template `source` reads one of the home paths.
+    static func readsHome(_ source: String) -> Bool {
+        guard Template.containsExpression(source), let program = try? Template.parse(source) else { return false }
+        return Template.references(in: program).contains { reference in
+            switch (reference.root, reference.path.first, reference.path.dropFirst().first) {
+            case ("flow", .key("home")?, _), ("flow", .key("home_id")?, _): true
+            case ("trigger", .key("device")?, .key("home")?): true
+            default: false
+            }
+        }
+    }
+
+    /// Every string in `value` that contains `{{`, depth first.
+    private static func templateStrings(in value: JSONValue) -> [String] {
+        switch value {
+        case let .string(text): Template.containsExpression(text) ? [text] : []
+        case let .array(items): items.flatMap(templateStrings)
+        case let .object(members): members.values.flatMap(templateStrings)
+        default: []
+        }
     }
 
     /// The backend list every export declares in `requires.backends` (PRD §10 example; HomeKit is

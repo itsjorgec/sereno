@@ -30,9 +30,16 @@ panel editor sheet and the dashboard time range. Package rules (tokens, previews
   FlowStore); a table panel and the editor's Rows grid draw at most 200 (`DesignTokens` `dashboard.tableRows`,
   `PanelText.drawnRows`); a chart series at most 500 points (`ChartBucketer.maxPoints`); a refresh's budget is
   `Dashboard.panelDeadline` (2 s, FlowEngine).
-- Panel SQL may name only `:from`, `:to` and `:bucket_seconds` (`PanelQueryParameters.names`, FlowStore); any other
-  parameter fails the panel. A statement naming neither `:from` nor `:to` shows "No time range"
+- Panel SQL may name only `:from`, `:to`, `:bucket_seconds` and `:home` (`PanelQueryParameters.names`, FlowStore);
+  any other parameter fails the panel. A statement naming neither `:from` nor `:to` shows "No time range"
   (`TimeRangeMarker`).
+- Homes (ADR 0041 §7, D-160): `:home` is the open dashboard's `homeID` (`PanelRunner.setHome`, the editor preview
+  too), `NULL` on an All-homes one. The list asks the store for `homes()` / `selectedHome()` and lists
+  `list(home:)` (that home's plus All homes) only while more than one present home exists (`showsHomes`); with one
+  home everything behaves as before. A new dashboard defaults to the selected home (Add sheet's Home popup); the row
+  menu's Home submenu moves one (`DashboardListModel.setHome`, through the open document's `setHome`, no undo
+  entry, kept by undo); an import follows `home_scope` (`importDashboard(_:replacing:scope:)`). The window's home
+  picker must call `DashboardListModel.homeSelectionChanged()`.
 
 ## Where things live
 

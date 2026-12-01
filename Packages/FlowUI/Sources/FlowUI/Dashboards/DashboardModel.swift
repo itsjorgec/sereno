@@ -212,6 +212,7 @@ public final class DashboardModel {
             let runner = runner
             document.onPanelsChange = { runner.update(panels: $0) }
             runner.setTimeRange(DashboardTimeRange.resolved(stored.timeRange))
+            runner.setHome(stored.homeID)
             self.document = document
             phase = .loaded
         } catch {
@@ -319,22 +320,38 @@ public final class DashboardModel {
     }
 
     /// The editor's preview query: the panel with the range's values at the moment it runs, climbing to coarser
-    /// buckets like the card does (D-119 note 2026-11-14; a preview always starts from the span's own rung).
+    /// buckets like the card does (D-119 note 2026-11-14; a preview always starts from the span's own rung), and the
+    /// dashboard's home as `:home`.
     public var previewQuery: PanelEditorModel.Preview {
-        Self.previewQuery(panelQuery, range: timeRange, now: now)
+        Self.previewQuery(panelQuery, range: timeRange, home: document?.dashboard.homeID, now: now)
     }
 
     /// Built off the main actor so the closure does not take the model's isolation (see ``emptyQuery(_:_:_:)``).
     nonisolated static func previewQuery(
-        _ query: @escaping PanelRunner.Query, range: DashboardTimeRange, now: @escaping @Sendable () -> Date,
-        clock: any Clock<Duration> = ContinuousClock()
+        _ query: @escaping PanelRunner.Query, range: DashboardTimeRange, home: HomeID? = nil,
+        now: @escaping @Sendable () -> Date, clock: any Clock<Duration> = ContinuousClock()
     ) -> PanelEditorModel.Preview {
         { panel in
             try await PanelBucketLadder.run(
-                panel, parameters: range.parameters(now: now()), budget: Dashboard.panelDeadline, clock: clock,
-                query: query
+                panel, parameters: range.parameters(now: now(), home: home), budget: Dashboard.panelDeadline,
+                clock: clock, query: query
             )
         }
+    }
+
+    // MARK: Home (D-160)
+
+    /// The open dashboard's home (`nil` = All homes).
+    public var home: HomeID? {
+        document?.dashboard.homeID
+    }
+
+    /// Binds the open dashboard to `home` (`nil` = All homes): an edit saved like the range (no undo entry), and
+    /// every panel re-runs with the new `:home`.
+    public func setHome(_ home: HomeID?) {
+        guard let document, document.dashboard.homeID != home else { return }
+        document.setHome(home)
+        runner.setHome(home)
     }
 
     // MARK: Commands

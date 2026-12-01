@@ -84,7 +84,7 @@ scripts/build-app.sh --open     # build the Catalyst app and launch it through L
 
 With a free Personal Team add `--without-homekit` (see Steps above); `App/DerivedData` is created by the first build.
 
-- **Sidebar.** Dashboards (SQL panels over your tables and the device log, drawn as line, bar, stat or table on a
+- **Sidebar.** Dashboards (SQL panels over your tables and the device log, per home or across All homes with a `:home` parameter, drawn as line, bar, stat or table on a
   grid, with a time range from the last 15 minutes to 90 days), Flows (search, sort, tags, status dots), Devices
   (every HomeKit accessory with live state; select one to read or write its capabilities), Data (the tables your
   Flows write, a built-in read-only Device events table, plus a read-only SQL query mode), Credentials (names, kinds
@@ -182,6 +182,10 @@ or Cursor.
 - **Where the token lives.** Sereno keeps it in the Keychain. Your MCP client keeps its copy in its own
   configuration file, in plain text, which Sereno does not control. "Rotate" makes a new token and the old one stops
   working at once; do it if you think the token was shared.
+- **Homes.** With more than one HomeKit home, the tools that list or save devices, Flows and runs take an optional
+  `home` argument (a home id, or a name that matches exactly one home); without it they use the home selected in
+  the app. Results say which home each device, Flow and run belongs to, and a Flow is saved into, and may use
+  only the devices of, that one home.
 - **Local only.** The server listens on this Mac's loopback address and nowhere else; nothing on your network can
   reach it. What the assistant then does with what it reads (it goes to whatever model your client uses) is your
   choice when you turn the switch on.

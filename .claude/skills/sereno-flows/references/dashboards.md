@@ -10,9 +10,10 @@ this file and the code disagree, the code wins; `sereno-validate` runs the app's
 | Key | Type | Required | Notes |
 |---|---|---|---|
 | `format` | string | yes | Exactly `"sereno.dashboard"`. |
-| `format_version` | integer | yes | `1`. |
+| `format_version` | integer | yes | `2` (version 1 files still import). |
 | `exported_at` | string | yes | ISO-8601 instant with a zone, e.g. `"2026-11-15T00:00:00Z"`. |
-| `app_version` | string | yes | Free text; write `"0.2.0"`. |
+| `app_version` | string | yes | Free text; write `"0.4.0"`. |
+| `home_scope` | string | no | `"home"` or `"all"`, never a home name or id. On import `"home"` goes to the selected home, `"all"` or absent to All homes. The app writes it on every export. |
 | `dashboard` | object | yes | Below. |
 
 Unknown keys at the top, in `dashboard` or in a panel are **warnings** ("will be ignored"), not errors; still do
@@ -66,12 +67,12 @@ The app checks the SQL text when the document is pasted and refuses a panel that
 | Name | What it is |
 |---|---|
 | `user_<name>` | A table the user made in Data or that a Store action writes. Columns: `id`, `created_at`, `updated_at`, `data` (the row as JSON) and one column per declared column (`value`, `room`, …). A table that does not exist yet is a warning in the sheet; its panels show an error until it does. |
-| `builtin_device_events` | The device log: `id`, `observed_at`, `device_id`, `device_name`, `room`, `capability`, `value` (JSON text: use `json_extract(value, '$')`), `previous`, `kind` (`state` or reachability; filter `kind = 'state'`). Kept 30 days by default. |
-| `builtin_flow_runs` | One row per run: `id`, `flow_id`, `flow_slug`, `flow_name`, `flow_enabled`, `trigger_slug`, `trigger_name`, `trigger_type`, `status` (`running`, `succeeded`, `failed`, `aborted`), `started_at`, `finished_at`, `duration_ms` (NULL while running), `error_code`, `error_message`, `error_action`, `steps`, `retries`, `failed_step`. |
-| `builtin_flows` | One row per Flow: `id`, `slug`, `name`, `enabled`, `version`, `created_at`, `updated_at`, `trigger_type` (`device_event`, `schedule`, `webhook`, `mixed` or NULL), `last_run_at`, `last_run_status`, `runs_24h`, `failures_24h`. |
+| `builtin_device_events` | The device log: `id`, `observed_at`, `device_id`, `device_name`, `room`, `capability`, `value` (JSON text: use `json_extract(value, '$')`), `previous`, `kind` (`state` or reachability; filter `kind = 'state'`), then `home_id`, `home` (the home's name). Kept 30 days by default. |
+| `builtin_flow_runs` | One row per run: `id`, `flow_id`, `flow_slug`, `flow_name`, `flow_enabled`, `trigger_slug`, `trigger_name`, `trigger_type`, `status` (`running`, `succeeded`, `failed`, `aborted`), `started_at`, `finished_at`, `duration_ms` (NULL while running), `error_code`, `error_message`, `error_action`, `steps`, `retries`, `failed_step`, then `home_id`, `home`. |
+| `builtin_flows` | One row per Flow: `id`, `slug`, `name`, `enabled`, `version`, `created_at`, `updated_at`, `trigger_type` (`device_event`, `schedule`, `webhook`, `mixed` or NULL), `last_run_at`, `last_run_status`, `runs_24h`, `failures_24h`, then `home_id`, `home`. |
 | `json_each(...)`, `json_tree(...)` | SQLite's JSON table functions, e.g. over `data`. |
 
-Never name `runs`, `action_executions`, `flows`, `actions`, `settings`, `credentials`, `dashboards`, `sqlite_*` or
+Never name `homes` (read homes through the views' `home_id` / `home` columns), `runs`, `action_executions`, `flows`, `actions`, `settings`, `credentials`, `dashboards`, `sqlite_*` or
 `pragma_*`: the sheet blocks the import (`sereno-validate`: `error: dashboard.panels["…"]: Panel "…" reads "runs"; …`)
 and the query guard refuses them at run time anyway. Run history is read only through `builtin_flow_runs` and
 `builtin_flows`, which expose no step input or output, no action config, and no Flow description or tags.
@@ -83,14 +84,30 @@ returning raw rows.
 ### Time range parameters
 
 A panel follows the dashboard's time range by naming these parameters; they are the only ones allowed (any other
-`:name` or `?` fails the panel):
+`:name` or `?` is an error in `sereno-validate` and fails the panel):
 
 | Parameter | Bound to |
 |---|---|
 | `:from`, `:to` | The range's ends as UTC text in the stored format (`2026-11-15T09:30:00.000Z`), so `observed_at BETWEEN :from AND :to` or `started_at BETWEEN :from AND :to` compares as text without conversion. |
 | `:bucket_seconds` | A bucket width in seconds suited to the range (e.g. 300 for 24 h); a chart that hits the row cap is re-run one bucket size up. |
+| `:home` | The dashboard's home id, or SQL `NULL` on an All-homes dashboard. |
 
 A statement that names neither `:from` nor `:to` shows "No time range" on its card (fine for "now"-relative panels).
+
+Every dashboard has a Home setting: one home, or All homes (existing dashboards became All homes; a new one defaults
+to the selected home). The Dashboards list shows the selected home's dashboards plus the All-homes ones. One panel
+that works on both kinds:
+
+```sql
+SELECT room, round(avg(json_extract(value, '$')), 1) AS humidity
+FROM builtin_device_events
+WHERE capability = 'humidity' AND kind = 'state' AND observed_at BETWEEN :from AND :to
+  AND (:home IS NULL OR home_id = :home)
+GROUP BY room;
+```
+
+Filter on `home_id`, never on `home` (names repeat and change). On an All-homes dashboard `GROUP BY home` splits a
+chart by home. User tables have no home column: a Flow that wants per-home rows stores `{{ flow.home_id }}`.
 
 Bucketing idiom (UTC buckets labelled with their start):
 

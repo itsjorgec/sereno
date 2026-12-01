@@ -7,8 +7,29 @@ import FlowServices
 import FlowStore
 import Foundation
 
+/// A home a dashboard can be bound to (ADR 0041 §7, D-160): its id and name as the `homes` cache holds them.
+public struct DashboardHome: Sendable, Hashable, Identifiable {
+    public var id: HomeID
+    public var name: String
+    /// Gone from HomeKit (ADR 0041 open question 5); listed only for a dashboard already bound to it.
+    public var isMissing: Bool
+
+    public init(id: HomeID, name: String, isMissing: Bool = false) {
+        self.id = id
+        self.name = name
+        self.isMissing = isMissing
+    }
+}
+
 /// Lists, loads and saves dashboards for the Dashboards section (ADR 0031 §1).
 public protocol DashboardStore: Sendable {
+    /// Every known home, present ones first by name, missing ones after (D-160's Home popup). Empty with no home.
+    func homes() async -> [DashboardHome]
+    /// The home the window shows (ADR 0041 §2): the list shows its dashboards and the All-homes ones, and a new
+    /// dashboard defaults to it. `nil` with no home known.
+    func selectedHome() async -> HomeID?
+    /// The dashboards of `home` plus the All-homes ones, or every dashboard when `home` is `nil` (D-160).
+    func list(home: HomeID?) async throws -> [DashboardSummary]
     /// The "Home" dashboard (`home`), created and saved on the first call so the list is not empty on day one.
     func ensureHome() async throws -> Dashboard
     /// Seeds the "Automation health" dashboard (`Dashboard.automationHealth()`, D-124) once per database: when the
@@ -26,6 +47,21 @@ public protocol DashboardStore: Sendable {
     func save(_ dashboard: Dashboard) async throws
     /// Deletes the dashboard with `slug`.
     func delete(slug: Slug) async throws
+}
+
+public extension DashboardStore {
+    /// No homes: a store written before homes behaves as before (every dashboard listed, no Home setting).
+    func homes() async -> [DashboardHome] {
+        []
+    }
+
+    func selectedHome() async -> HomeID? {
+        nil
+    }
+
+    func list(home: HomeID?) async throws -> [DashboardSummary] {
+        try await list().filter { home == nil || $0.homeID == nil || $0.homeID == home }
+    }
 }
 
 /// A scripted store failure (`InMemoryDashboardStore.fail(with:)`).
@@ -77,6 +113,20 @@ public struct RuntimeDashboardStore: DashboardStore {
         try await whenRunning { try await $0.dashboards() }
     }
 
+    public func list(home: HomeID?) async throws -> [DashboardSummary] {
+        try await whenRunning { try await $0.dashboards(home: home) }
+    }
+
+    /// From `RuntimeStatus.homes` (the `homes` cache); empty while stopped.
+    public func homes() async -> [DashboardHome] {
+        let homes = await runtime.status.homes.map { DashboardHome(id: $0.id, name: $0.name, isMissing: $0.isRemoved) }
+        return homes.filter { !$0.isMissing } + homes.filter(\.isMissing)
+    }
+
+    public func selectedHome() async -> HomeID? {
+        await runtime.selectedHome()
+    }
+
     public func load(slug: Slug) async throws -> Dashboard? {
         try await whenRunning { try await $0.loadDashboard(slug: slug) }
     }
@@ -108,6 +158,10 @@ public struct RuntimeDashboardStore: DashboardStore {
 /// for a fresh database (`automationHealthSeeded: false`), so other tests see only the dashboards they pass.
 public actor InMemoryDashboardStore: DashboardStore {
     public private(set) var dashboards: [Slug: Dashboard]
+    /// The homes the store reports (none by default: every dashboard behaves as before homes).
+    public private(set) var knownHomes: [DashboardHome]
+    /// The selected home it reports.
+    public private(set) var selected: HomeID?
     public private(set) var homeCreations = 0
     public private(set) var saves: [Dashboard] = []
     /// The stand-in for `SettingsKey.automationHealthSeeded`.
@@ -116,8 +170,13 @@ public actor InMemoryDashboardStore: DashboardStore {
     private var tick = 0
     private var failure: String?
 
-    public init(dashboards: [Dashboard] = [], automationHealthSeeded: Bool = true) {
+    public init(
+        dashboards: [Dashboard] = [], automationHealthSeeded: Bool = true, homes: [DashboardHome] = [],
+        selectedHome: HomeID? = nil
+    ) {
         self.automationHealthSeeded = automationHealthSeeded
+        knownHomes = homes
+        selected = selectedHome
         self.dashboards = Dictionary(dashboards.map { ($0.slug, $0) }, uniquingKeysWith: { _, last in last })
         for slug in self.dashboards.keys {
             updatedAt[slug] = Self.epoch
@@ -126,6 +185,23 @@ public actor InMemoryDashboardStore: DashboardStore {
 
     /// The clock the store stamps saves with: one second per save after 2026-01-01, so ordering is stable.
     static let epoch = Date(timeIntervalSince1970: 1_767_225_600)
+
+    /// Changes the selected home, as the window's picker does.
+    public func select(_ home: HomeID?) {
+        selected = home
+    }
+
+    public func homes() async -> [DashboardHome] {
+        knownHomes
+    }
+
+    public func selectedHome() async -> HomeID? {
+        selected
+    }
+
+    public func list(home: HomeID?) async throws -> [DashboardSummary] {
+        try await list().filter { home == nil || $0.homeID == nil || $0.homeID == home }
+    }
 
     /// Makes every later call throw `DashboardStoreError.failed(message)`; `nil` clears it.
     public func fail(with message: String?) {
@@ -170,7 +246,8 @@ public actor InMemoryDashboardStore: DashboardStore {
             .map { dashboard in
                 DashboardSummary(
                     slug: dashboard.slug, name: dashboard.name, description: dashboard.description,
-                    panelCount: dashboard.panels.count, updatedAt: updatedAt[dashboard.slug] ?? Self.epoch
+                    panelCount: dashboard.panels.count, updatedAt: updatedAt[dashboard.slug] ?? Self.epoch,
+                    homeID: dashboard.homeID
                 )
             }
             .sorted { ($0.name, $0.slug) < ($1.name, $1.slug) }

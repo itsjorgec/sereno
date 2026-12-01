@@ -34,6 +34,9 @@ struct NewDashboardSheet: View {
     @State private var slug = ""
     /// The user typed into Slug: it stops following the name.
     @State private var slugEdited = false
+    /// The Home popup (D-160); starts at the selected home.
+    @State private var home: HomeID?
+    @State private var homeChosen = false
     @State private var error: String?
     @Environment(\.dismiss) private var dismiss
 
@@ -51,7 +54,10 @@ struct NewDashboardSheet: View {
             canConfirm: !trimmedName.isEmpty && !slug.isEmpty && slugProblem == nil
         ) {
             do {
-                let created = try await model.create(name: name, slug: slug, description: description)
+                let created = try await model.create(
+                    name: name, slug: slug, description: description,
+                    home: homeChosen ? home : model.defaultHomeForNew
+                )
                 dismiss()
                 onCreated(created)
             } catch {
@@ -80,10 +86,40 @@ struct NewDashboardSheet: View {
                     }
                 ), monospaced: true)
             }
+            if model.showsHomes {
+                LabeledRow("Home") {
+                    DashboardHomePicker(model: model, selection: Binding(
+                        get: { homeChosen ? home : model.defaultHomeForNew },
+                        set: {
+                            home = $0
+                            homeChosen = true
+                        }
+                    ))
+                }
+            }
             if let problem = slugProblem ?? error {
                 FieldMessageText(text: problem)
             }
         }
+    }
+}
+
+/// D-160's Home popup: each present home by name, a separator, "All homes".
+struct DashboardHomePicker: View {
+    let model: DashboardListModel
+    @Binding var selection: HomeID?
+
+    var body: some View {
+        Picker("Home", selection: $selection) {
+            ForEach(model.homes.filter { !$0.isMissing }) { home in
+                Text(home.name).tag(HomeID?.some(home.id))
+            }
+            Divider()
+            Text(DashboardListModel.allHomesTitle).tag(HomeID?.none)
+        }
+        .pickerStyle(.menu)
+        .labelsHidden()
+        .fixedSize()
     }
 }
 

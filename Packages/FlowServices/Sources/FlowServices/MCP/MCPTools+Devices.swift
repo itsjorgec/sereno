@@ -21,25 +21,32 @@ enum MCPTools {
             name: "list_devices",
             title: "List devices",
             description: """
-            The HomeKit devices Sereno knows, as the app last saw them: id, name, room, type, capabilities (slug, \
-            read_only, range), reachability, last-known state and custom capability names. Use the ids in a \
-            device_map. Sorted by room, then name. No live reads.
+            The HomeKit devices of one home (home; default the home selected in the app), as the app last saw \
+            them: id, name, home, room, type, capabilities (slug, read_only, range), reachability, last-known state \
+            and custom capability names. Use the ids in a device_map. Sorted by room, then name. No live reads.
             """,
             inputSchema: MCPTool.schema([
                 "room": MCPTool.property("string", "Only devices in the room with exactly this name."),
                 "type": MCPTool.property("string", "Only devices of this type (a device type such as light, lock)."),
                 "capability": MCPTool.property("string", "Only devices with this capability slug (e.g. power)."),
+                "home": MCPTool.homeProperty,
             ]),
             handler: { arguments throws(MCPToolFailure) in
+                let scope = try await source.homeScope(arguments.string("home"))
                 let room = try arguments.string("room")
                 let type = try arguments.string("type")
                 let capability = try arguments.string("capability")
                 let devices = try await source.hub().devices().filter { device in
-                    (room == nil || device.room == room) && (type == nil || device.type.rawValue == type)
+                    scope
+                        .contains(device.home?.id) && (room == nil || device.room == room) &&
+                        (type == nil || device.type.rawValue == type)
                         && (capability == nil || device.capabilities.contains { $0.stringValue == capability })
                 }
                 let sorted = byRoomThenName(devices)
-                return ["devices": .array(sorted.map(deviceJSON)), "count": .number(Double(sorted.count))]
+                return [
+                    "devices": .array(sorted.map(deviceJSON)), "count": .number(Double(sorted.count)),
+                    "home": scope.json,
+                ]
             }
         )
     }
@@ -80,6 +87,7 @@ enum MCPTools {
             "id": .string(device.id.rawValue),
             "backend": .string(device.backend),
             "name": .string(device.name),
+            "home": device.home.map { ["id": .string($0.id.rawValue), "name": .string($0.name)] } ?? .null,
             "room": .optional(device.room),
             "type": .string(device.type.rawValue),
             "capabilities": .array(capabilities),

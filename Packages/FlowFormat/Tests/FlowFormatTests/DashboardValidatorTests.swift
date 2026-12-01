@@ -80,7 +80,7 @@ struct DashboardValidatorTests {
     @Test func futureOrMissingVersionIsReported() {
         let future = Self.validate(Self.document().replacingOccurrences(
             of: "\"format_version\":1",
-            with: "\"format_version\":2"
+            with: "\"format_version\":3"
         ))
         #expect(future.errors.map(\.code) == [.unsupportedVersion])
         let missing = Self.validate(#"{"format":"sereno.dashboard"}"#)

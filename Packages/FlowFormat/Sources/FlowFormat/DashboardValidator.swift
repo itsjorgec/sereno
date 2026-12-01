@@ -28,6 +28,10 @@ public struct DashboardDocumentIssue: Sendable, Hashable {
         case invalidTimeRange
         /// A panel's SQL names a table the query guard refuses (`runs`, `sqlite_master`, …; `DashboardSQL`, D-127).
         case forbiddenTable
+        /// A panel's SQL binds a parameter other than `:from`, `:to`, `:bucket_seconds` and `:home` (ADR 0041 §7).
+        case unknownParameter
+        /// `home_scope` is neither `"home"` nor `"all"` (format version 2, ADR 0041 §9).
+        case invalidHomeScope
         /// A `DashboardIssue` from `Dashboard.validationIssues()`, carried through with its own code.
         case dashboard(DashboardIssue.Code)
     }
@@ -95,7 +99,9 @@ public enum DashboardValidator {
     static let timeRangeMessage = "time_range must be {\"preset\": \"15m\"} (15m, 30m, 1h, 24h, 7d, 30d, 60d "
         + "or 90d) or {\"from\": …, \"to\": …} with two ISO-8601 timestamps, from before to."
 
-    private static let topKeys: Set = ["format", "format_version", "exported_at", "app_version", "dashboard"]
+    private static let topKeys: Set = [
+        "format", "format_version", "exported_at", "app_version", "home_scope", "dashboard",
+    ]
     private static let dashboardKeys: Set = [
         "id", "slug", "name", "description", "grid", "time_range", "panels",
     ]
@@ -134,6 +140,12 @@ public enum DashboardValidator {
                 message: "exported_at must be an ISO-8601 date such as 2026-09-30T12:00:00Z."
             ))
         }
+        if let scope = root["home_scope"], (scope as? String).flatMap(DashboardDocument.HomeScope.init) == nil {
+            issues.append(.init(
+                severity: .error, code: .invalidHomeScope,
+                message: "home_scope must be \"home\" (one home, chosen when importing) or \"all\" (All homes)."
+            ))
+        }
         if let dashboard = root["dashboard"] as? [String: Any] {
             issues += rawIssues(dashboard: dashboard)
         }
@@ -161,6 +173,7 @@ public enum DashboardValidator {
             ))
         }
         issues += forbiddenTables(document.dashboard.panels)
+        issues += unknownParameters(document.dashboard.panels)
         return DashboardValidation(issues: issues, document: document)
     }
 
@@ -175,6 +188,22 @@ public enum DashboardValidator {
             return .init(
                 severity: .error, code: .forbiddenTable,
                 message: "\(label) reads \(names); \(DashboardSQL.allowlistText).",
+                panelID: panel.id, panelTitle: panel.title
+            )
+        }
+    }
+
+    /// One error per panel whose SQL binds a parameter FlowStore refuses (ADR 0041 §7).
+    static func unknownParameters(_ panels: [Panel]) -> [DashboardDocumentIssue] {
+        panels.compactMap { panel in
+            let unknown = DashboardSQL.unknownParameters(panel.sql)
+            guard !unknown.isEmpty else { return nil }
+            let trimmed = panel.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let label = trimmed.isEmpty ? "Untitled panel" : "Panel \"\(trimmed)\""
+            let names = unknown.map { "\"\($0)\"" }.joined(separator: ", ")
+            return .init(
+                severity: .error, code: .unknownParameter,
+                message: "\(label) uses the parameter \(names); a panel can use :from, :to, :bucket_seconds and :home.",
                 panelID: panel.id, panelTitle: panel.title
             )
         }

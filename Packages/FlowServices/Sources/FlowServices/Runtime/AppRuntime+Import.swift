@@ -64,6 +64,19 @@ public extension AppRuntime {
         onEvent?(event)
     }
 
+    /// Where a backup's Flows and dashboards go on this Mac (ADR 0041 open question 4, H10): each of the backup's
+    /// home refs mapped to the one present home here with exactly its name. A ref whose name is missing or repeated
+    /// is left out, so a restored Flow under it is saved without a home and the assignment pass places it, and a
+    /// dashboard under it becomes All homes. There is no restore UI yet; a restore path reads
+    /// `backup.flowHome(at:mapping:)` / `dashboardHome(at:mapping:)` with this mapping. Empty for a backup older
+    /// than version 5 or while stopped.
+    func backupHomeMapping(for backup: BackupDocument) async -> [String: HomeID] {
+        guard let system, !backup.homes.isEmpty,
+              let present = try? await HomeRepository(database: system.database).homes()
+        else { return [:] }
+        return backup.homeMapping(to: present.map { ($0.id, $0.name) })
+    }
+
     /// Restores the custom capability aliases of a backup (ADR 0037 §6): a version 3 backup replaces the whole
     /// table with its `capability_aliases`, every alias with **Writable off**, and installs it in the hub at once. A
     /// version 1 or 2 backup has no such section and leaves the table as it is; returns `nil` then, else how many

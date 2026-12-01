@@ -14,13 +14,16 @@ struct DashboardListRow: Identifiable, Equatable {
     let updatedText: String
     /// The description, or "—" when it is blank.
     let descriptionText: String
+    /// Whether the name is followed by the "All homes" tag (D-160): an All-homes dashboard while homes show.
+    let tagsAllHomes: Bool
 
     var id: Slug {
         summary.slug
     }
 
-    init(_ summary: DashboardSummary, now: Date) {
+    init(_ summary: DashboardSummary, now: Date, tagsAllHomes: Bool = false) {
         self.summary = summary
+        self.tagsAllHomes = tagsAllHomes && summary.homeID == nil
         panelsText = DataFormat.count(summary.panelCount)
         updatedText = DataFormat.relative(summary.updatedAt, now: now)
         descriptionText = summary.descriptionKey.isEmpty ? "—" : summary.descriptionKey
@@ -57,7 +60,15 @@ enum DashboardListGrid {
         SectionGridColumn(
             Column.name.title, id: Column.name.rawValue, width: (Widths.nameMin, Widths.nameIdeal)
         ) { row in
-            SectionGridText(row.summary.name, style: .primary)
+            if row.tagsAllHomes {
+                HStack(spacing: DesignTokens.Spacing.sp1) {
+                    SectionGridText(row.summary.name, style: .primary)
+                    BadgePill(DashboardListModel.allHomesTitle)
+                        .accessibilityLabel(DashboardListModel.allHomesTitle)
+                }
+            } else {
+                SectionGridText(row.summary.name, style: .primary)
+            }
         },
         SectionGridColumn(
             Column.panels.title, id: Column.panels.rawValue, width: (Widths.panelsMin, Widths.panelsIdeal),

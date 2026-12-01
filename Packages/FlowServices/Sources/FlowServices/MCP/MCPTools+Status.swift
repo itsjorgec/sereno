@@ -13,8 +13,10 @@ extension MCPTools {
             description: """
             What the console and diagnostics say: runtime state, backends, device and Flow counts, registered \
             triggers, running and waiting runs, the last run, store write failures, the webhook listener, HomeKit \
-            health, trigger issues, approval counts (approvals: numbers and channel kinds only), and this server's \
-            call counters (mcp). Approvals cannot be listed, answered or cancelled here.
+            health, trigger issues, approval counts (approvals: numbers and channel kinds only), this server's \
+            call counters (mcp), and the homes (id, name, selected, primary, missing, shared, devices, flows, \
+            enabled_flows; counts elsewhere are totals over every home). Approvals cannot be listed, answered or \
+            cancelled here.
             """,
             inputSchema: MCPTool.schema(),
             handler: { _ throws(MCPToolFailure) in
@@ -27,6 +29,7 @@ extension MCPTools {
                     "last_tool": .optional(status.mcp.lastTool),
                     "last_call_at": MCPTime.string(status.mcp.lastCallAt),
                 ]
+                report["homes"] = homesJSON(status.homes)
                 return .object(report)
             }
         )

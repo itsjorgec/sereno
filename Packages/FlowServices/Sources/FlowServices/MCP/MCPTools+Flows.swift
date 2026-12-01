@@ -14,12 +14,15 @@ extension MCPTools {
             name: "list_flows",
             title: "List Flows",
             description: """
-            Every Flow with its health: id, slug, name, enabled, version, trigger type, last run (time and status), \
-            runs and failures in the last 24 hours, and trigger issues (a trigger the app could not register). \
-            Sorted by name.
+            The Flows of one home (home; default the home selected in the app) with their health: id, slug, \
+            name, home, enabled, version, trigger type, last run (time and status), runs and failures in the last \
+            24 hours, and trigger issues (a trigger the app could not register). Sorted by name. Slugs are unique \
+            per home, not across homes.
             """,
-            inputSchema: MCPTool.schema(),
-            handler: { _ throws(MCPToolFailure) in
+            inputSchema: MCPTool.schema(["home": MCPTool.homeProperty]),
+            handler: { arguments throws(MCPToolFailure) in
+                let scope = try await source.homeScope(arguments.string("home"))
+                let homes = try await source.flowHomes()
                 let runtime = try source.require()
                 guard let database = await runtime.database else { throw MCPRuntimeSource.notRunning }
                 let rows: [FlowHealthRow]
@@ -29,17 +32,26 @@ extension MCPTools {
                     throw MCPToolFailure("Could not read the Flows: \(error)")
                 }
                 let issues = await runtime.status.triggerIssues
-                return ["flows": .array(rows.map { row in flowJSON(row, issues: issues) })]
+                let shown = rows.filter { scope.contains(homes[$0.id]) }
+                return [
+                    "flows": .array(shown.map { row in flowJSON(
+                        row,
+                        home: scope.json(homes[row.id]),
+                        issues: issues
+                    ) }),
+                    "home": scope.json,
+                ]
             }
         )
     }
 
-    private static func flowJSON(_ row: FlowHealthRow, issues: [TriggerIssue]) -> JSONValue {
+    private static func flowJSON(_ row: FlowHealthRow, home: JSONValue, issues: [TriggerIssue]) -> JSONValue {
         let own = issues.filter { $0.flowID.description == row.id }.map { issue -> JSONValue in
             ["action_slug": .string(issue.actionSlug), "message": .string(issue.message)]
         }
         return [
-            "id": .string(row.id), "slug": .string(row.slug), "name": .string(row.name), "enabled": .bool(row.enabled),
+            "id": .string(row.id), "slug": .string(row.slug), "name": .string(row.name), "home": home,
+            "enabled": .bool(row.enabled),
             "version": .number(Double(row.version)), "trigger_type": .optional(row.triggerType),
             "last_run_at": .optional(row.lastRunAt), "last_run_status": .optional(row.lastRunStatus),
             "runs_24h": .number(Double(row.runs24h)), "failures_24h": .number(Double(row.failures24h)),
@@ -54,16 +66,20 @@ extension MCPTools {
             description: """
             One Flow as a sereno.flow document you can edit and send back to create_or_update_flow, with device ids \
             replaced by $device.<ref> references and secret-looking values masked, plus device_map ({ ref: device id \
-            }) for every ref, enabled and version. Pass exactly one of slug or id.
+            }) for every ref, enabled, version and home. Pass exactly one of slug or id; a slug is looked up in \
+            home (default the home selected in the app).
             """,
             inputSchema: MCPTool.schema([
-                "slug": MCPTool.property("string", "The Flow's slug."),
+                "slug": MCPTool.property("string", "The Flow's slug (unique within its home)."),
                 "id": MCPTool.property("string", "The Flow's id."),
+                "home": MCPTool.homeProperty,
             ]),
             handler: { arguments throws(MCPToolFailure) in
                 let slug = try arguments.string("slug")
                 let id = try arguments.string("id")
                 guard (slug == nil) != (id == nil) else { throw MCPToolFailure("Pass exactly one of slug or id.") }
+                let homeArgument = try arguments.string("home")
+                let scope = try await source.homeScope(homeArgument)
                 let runtime = try source.require()
                 guard let flows = await runtime.flowRepository, let secrets = await runtime.secretStore else {
                     throw MCPRuntimeSource.notRunning
@@ -71,14 +87,16 @@ extension MCPTools {
                 let devices = try await source.hub().devices()
                 do {
                     let flow: Flow? = if let slug {
-                        try await Slug(rawValue: slug).asyncFlatMap { try await flows.flow(slug: $0) }
+                        try await Slug(rawValue: slug).asyncFlatMap { try await flow(slug: $0, in: scope, flows) }
                     } else {
                         try await id.flatMap(UUID.init(uuidString:))
                             .asyncFlatMap { try await flows.flow(id: FlowID(uuid: $0)) }
                     }
-                    guard let flow
+                    guard let flow, homeArgument == nil || scope.contains(flow.homeID)
                     else {
-                        throw MCPToolFailure("No Flow with \(slug.map { "slug \"\($0)\"" } ?? "id \"\(id ?? "")\"").")
+                        throw MCPToolFailure(
+                            "No Flow with \(slug.map { "slug \"\($0)\"" } ?? "id \"\(id ?? "")\"") in this home."
+                        )
                     }
                     let names = try await Set(secrets.names())
                     let document = try SecretRedactor(referenceNames: names)
@@ -93,6 +111,7 @@ extension MCPTools {
                     return try [
                         "document": documentJSON(document), "device_map": .object(map),
                         "enabled": .bool(flow.enabled), "version": .number(Double(flow.version)),
+                        "home": scope.json(flow.homeID),
                     ]
                 } catch let failure as MCPToolFailure {
                     throw failure
@@ -101,6 +120,14 @@ extension MCPTools {
                 }
             }
         )
+    }
+
+    /// The Flow with `slug` in the scope's home; with no home known, any Flow with that slug (as before homes).
+    static func flow(slug: Slug, in scope: MCPHomeScope, _ flows: FlowRepository) async throws -> Flow? {
+        if let home = scope.id {
+            return try await flows.flow(slug: slug, in: home)
+        }
+        return try await flows.flow(slug: slug)
     }
 
     /// `$device.<ref>` → device id, derived exactly as `SymbolicFlowExport` derives its refs (device-name slug, made
@@ -126,20 +153,28 @@ extension MCPTools {
             name: "validate_flow",
             title: "Validate a Flow",
             description: """
-            The app's own findings for a sereno.flow document, saving nothing: ok (no error) and issues (severity, \
-            path, message). A ref missing from device_map is a warning; a mapped id Sereno does not know is an error.
+            The app's own findings for a sereno.flow document in one home (home; default the home selected in the \
+            app), saving nothing: ok (no error) and issues (severity, path, message). A ref missing from device_map \
+            is a warning; a mapped id Sereno does not know, a device of another home (device_in_other_home) and a \
+            webhook path another Flow uses in any home (webhook_path_taken) are errors; a target_flow missing in \
+            the home is a warning (unknown_flow).
             """,
             inputSchema: MCPTool.schema([
                 "document": MCPTool.property("object", "A sereno.flow document."),
                 "device_map": MCPTool.stringMap("Optional { ref: device id } for the document's $device.<ref> refs."),
+                "home": MCPTool.homeProperty,
             ], required: ["document"]),
             handler: { arguments throws(MCPToolFailure) in
                 guard let document = try arguments.object("document") else {
                     throw MCPToolFailure("document is required.")
                 }
                 let map = try arguments.deviceMap("device_map") ?? [:]
-                let check = try await MCPFlowCheck(document: document, map: map, devices: source.hub().devices())
-                return ["ok": .bool(!check.hasErrors), "issues": .array(check.issues.map(\.json))]
+                let scope = try await source.homeScope(arguments.string("home"))
+                var check = try await MCPFlowCheck(document: document, map: map, devices: source.hub().devices())
+                await check.checkHome(scope, replacing: nil, source: source)
+                return [
+                    "ok": .bool(!check.hasErrors), "issues": .array(check.issues.map(\.json)), "home": scope.json,
+                ]
             }
         )
     }
@@ -152,12 +187,16 @@ extension MCPTools {
             Saves a sereno.flow document as a DISABLED Flow; the user reviews it on the canvas and enables it in the \
             app. device_map maps every $device.<ref> to a device id from list_devices (may be empty when there are \
             no refs). A slug already stored needs replace_slug naming the Flow to replace; an enabled Flow cannot be \
-            replaced (the user disables it first). Returns id, slug, name, enabled (always false) and warnings.
+            replaced (the user disables it first). The Flow goes into home (default the home selected in the app): \
+            slugs, replace_slug and target_flow are resolved there, and devices of another home or a webhook path \
+            another Flow uses in any home are refused. Returns id, slug, name, home, enabled (always false) and \
+            warnings.
             """,
             inputSchema: MCPTool.schema([
                 "document": MCPTool.property("object", "A sereno.flow document."),
                 "device_map": MCPTool.stringMap("{ ref: device id } for every $device.<ref> in the document."),
                 "replace_slug": MCPTool.property("string", "The slug of the stored, disabled Flow to replace."),
+                "home": MCPTool.homeProperty,
             ], required: ["document", "device_map"]),
             handler: { arguments throws(MCPToolFailure) in
                 guard let document = try arguments.object("document") else {
@@ -167,27 +206,27 @@ extension MCPTools {
                     throw MCPToolFailure("device_map is required ({} when the document has no device refs).")
                 }
                 let replaceSlug = try arguments.string("replace_slug")
+                let scope = try await source.homeScope(arguments.string("home"))
                 let devices = try await source.hub().devices()
                 let check = MCPFlowCheck(document: document, map: map, devices: devices)
-                return try await save(check, map: map, replaceSlug: replaceSlug, devices: devices, source: source)
+                return try await save(
+                    check, replaceSlug: replaceSlug, devices: devices.filter { scope.contains($0.home?.id) },
+                    scope: scope, source: source
+                )
             }
         )
     }
 
     private static func save(
         _ check: MCPFlowCheck,
-        map: [Slug: String],
         replaceSlug: String?,
         devices: [Device],
+        scope: MCPHomeScope,
         source: MCPRuntimeSource
     ) async throws(MCPToolFailure) -> JSONValue {
+        var check = check
         guard !check.hasErrors, let document = check.document else {
-            let errors = check.issues.filter { $0.severity == "error" }
-            let lines = errors.map { "- \($0.path.isEmpty ? "document" : $0.path): \($0.message)" }
-            throw MCPToolFailure(
-                "The document has errors; nothing was saved:\n" + lines.joined(separator: "\n"),
-                details: ["issues": .array(errors.map(\.json))]
-            )
+            throw errors(check)
         }
         if !check.unmapped.isEmpty {
             let entries: [JSONValue] = check.unmapped.map { ref in
@@ -209,30 +248,44 @@ extension MCPTools {
             var replacing: Flow?
             if let replaceSlug {
                 guard let target = try await Slug(rawValue: replaceSlug)
-                    .asyncFlatMap({ try await flows.flow(slug: $0) })
-                else { throw MCPToolFailure("No Flow with slug \"\(replaceSlug)\" to replace.") }
+                    .asyncFlatMap({ try await flow(slug: $0, in: scope, flows) })
+                else { throw MCPToolFailure("No Flow with slug \"\(replaceSlug)\" to replace in this home.") }
                 guard !target.enabled else {
                     throw MCPToolFailure("The Flow \"\(replaceSlug)\" is enabled; disable it in the app first.")
                 }
                 replacing = target
-            } else if try await flows.flow(slug: document.flow.slug) != nil {
+            } else if try await flow(slug: document.flow.slug, in: scope, flows) != nil {
                 throw MCPToolFailure(
-                    "A Flow with this slug exists; pass replace_slug to replace it, or change the slug."
+                    "A Flow with this slug exists in this home; pass replace_slug to replace it, or change the slug."
                 )
             }
-            let flow = try FlowImporter.flow(from: document, mapping: DeviceMapping(devices: map))
-            let saved = try await runtime.importFlow(flow, replacing: replacing?.id)
+            await check.checkHome(scope, replacing: replacing?.id, source: source)
+            guard !check.hasErrors else { throw errors(check) }
+            var imported = try FlowImporter.flow(from: document, mapping: DeviceMapping(devices: check.map))
+            imported.homeID = scope.id
+            let saved = try await runtime.importFlow(imported, replacing: replacing?.id)
             await runtime.announceFlowsChanged([saved.id])
             let warnings = check.issues.filter { $0.severity == "warning" }.map { JSONValue.string($0.message) }
             return [
                 "id": .string(saved.id.description), "slug": .string(saved.slug.rawValue),
-                "name": .string(saved.name), "enabled": .bool(saved.enabled), "warnings": .array(warnings),
+                "name": .string(saved.name), "home": scope.json(saved.homeID), "enabled": .bool(saved.enabled),
+                "warnings": .array(warnings),
             ]
         } catch let failure as MCPToolFailure {
             throw failure
         } catch {
             throw MCPToolFailure("Could not save the Flow: \(error)")
         }
+    }
+
+    /// The refusal for a check with errors: every error as a line, and as `issues` in the details.
+    private static func errors(_ check: MCPFlowCheck) -> MCPToolFailure {
+        let errors = check.issues.filter { $0.severity == "error" }
+        let lines = errors.map { "- \($0.path.isEmpty ? "document" : $0.path): \($0.message)" }
+        return MCPToolFailure(
+            "The document has errors; nothing was saved:\n" + lines.joined(separator: "\n"),
+            details: ["issues": .array(errors.map(\.json))]
+        )
     }
 
     /// Up to five devices for an unmapped ref, ranked as the import sheet ranks them (`ImportDeviceRow`): the
@@ -271,6 +324,8 @@ struct MCPFlowCheck: Sendable {
     var issues: [Issue] = []
     /// Refs the document uses that the map does not name, sorted.
     var unmapped: [Slug] = []
+    /// The `device_map` the document was checked with.
+    var map: [Slug: String] = [:]
 
     var hasErrors: Bool {
         issues.contains { $0.severity == "error" }
@@ -279,6 +334,7 @@ struct MCPFlowCheck: Sendable {
     /// Decodes (one `error` with an empty path on failure), checks the app version, runs `FlowValidator`, checks
     /// every ref against `map` and the hub's `devices`, then, when nothing failed, a dry `FlowImporter` build.
     init(document object: [String: JSONValue], map: [Slug: String], devices: [Device]) {
+        self.map = map
         let document: FlowDocument
         do {
             let encoder = JSONEncoder()
@@ -328,6 +384,35 @@ struct MCPFlowCheck: Sendable {
             _ = try FlowImporter.flow(from: document, mapping: DeviceMapping(devices: map))
         } catch {
             issues.append(Issue(severity: "error", path: "document", message: String(describing: error)))
+        }
+    }
+
+    /// The home findings (ADR 0041 §3, §4, §8) of the document saved into `scope`'s home, from the runtime's own
+    /// validation context: a device of another home (`device_in_other_home`) and a webhook path another Flow uses
+    /// in any home (`webhook_path_taken`) are errors here (create_or_update_flow refuses them), a `target_flow`
+    /// missing in the home (`unknown_flow`) a warning. `replacing` is the Flow a save would replace (its own paths
+    /// do not clash). Nothing is added when the document does not build.
+    mutating func checkHome(_ scope: MCPHomeScope, replacing: FlowID?, source: MCPRuntimeSource) async {
+        guard !hasErrors, let document,
+              var flow = try? FlowImporter.flow(from: document, mapping: DeviceMapping(devices: map)),
+              let runtime = source.runtime
+        else { return }
+        flow.homeID = scope.id
+        if let replacing {
+            flow.id = replacing
+        }
+        let context = await runtime.validationContext(for: flow)
+        let codes: [FlowIssue.Code: String] = [
+            .deviceInOtherHome: "error", .webhookPathTaken: "error", .unknownFlow: "warning",
+        ]
+        for issue in flow.validate(context: context) {
+            guard let severity = codes[issue.code] else { continue }
+            let entry = Issue(
+                severity: severity, path: Self.path(for: issue), message: "\(issue.code.rawValue): \(issue.message)"
+            )
+            if !issues.contains(entry) {
+                issues.append(entry)
+            }
         }
     }
 

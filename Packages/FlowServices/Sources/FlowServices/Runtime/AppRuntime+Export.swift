@@ -13,7 +13,8 @@ public extension AppRuntime {
     /// non-secret settings (no `location.*`), credential names and kinds, and every `user_*` table with its rows —
     /// redacted. The diagnostics report carries no alias. Approval channels (ADR 0040 §6, format version 4) are in,
     /// by slug: kinds, names, ids, credential names and the public key, never a secret; `pending_approvals` and the
-    /// `approvals.*` settings (this Mac's tunnel) are not.
+    /// `approvals.*` settings (this Mac's tunnel) are not. Homes (format version 5, ADR 0041 open question 4): every
+    /// home a Flow or dashboard belongs to, by a ref local to the file and its name, never its HomeKit id.
     /// - Throws: ``AppRuntimeError/notRunning`` while stopped; a store or export error otherwise, a dashboard row
     ///   whose definition does not decode included (``DashboardRuntimeError/corruptDefinition(slug:detail:)``), so
     ///   a backup never silently drops one.
@@ -23,7 +24,12 @@ public extension AppRuntime {
         let flows = try await system.flows.allFlows().sorted { $0.slug < $1.slug }
         let credentials = try await credentialEntries(system)
         let exportedAt = await clock.now
-        let dashboards = try await backupDashboards(appVersion: appVersion, exportedAt: exportedAt)
+        let stored = try await backupDashboardsWithHomes(appVersion: appVersion, exportedAt: exportedAt)
+        let dashboards = stored.map(\.document)
+        let homes = try await Self.backupHomes(
+            HomeRepository(database: system.database).homes(includingRemoved: true),
+            flowHomes: flows.map(\.homeID), dashboardHomes: stored.map(\.home)
+        )
         let capabilityAliases = try await Self.documentAliases(system)
         let approvalChannels = try await Self.approvalChannelEntries(system.database)
         let document = try await BackupDocument(
@@ -33,6 +39,9 @@ public extension AppRuntime {
             dashboards: dashboards,
             capabilityAliases: capabilityAliases,
             approvalChannels: approvalChannels,
+            homes: homes.entries,
+            flowHomes: homes.flowRefs,
+            dashboardHomes: homes.dashboardRefs,
             settings: Self.storedSettings(system.database),
             credentials: credentials,
             tables: Self.tableEntries(UserTables(database: system.database))
@@ -74,12 +83,48 @@ public extension AppRuntime {
 extension AppRuntime {
     /// Every stored dashboard as its own `sereno.dashboard` document, sorted by slug, stamped like the backup.
     func backupDashboards(appVersion: String, exportedAt: Date) async throws -> [DashboardDocument] {
-        var documents: [DashboardDocument] = []
+        try await backupDashboardsWithHomes(appVersion: appVersion, exportedAt: exportedAt).map(\.document)
+    }
+
+    /// ``backupDashboards(appVersion:exportedAt:)`` with each dashboard's home (`nil` = All homes).
+    func backupDashboardsWithHomes(
+        appVersion: String, exportedAt: Date
+    ) async throws -> [(document: DashboardDocument, home: HomeID?)] {
+        var documents: [(document: DashboardDocument, home: HomeID?)] = []
         for summary in try await dashboards().sorted(by: { $0.slug < $1.slug }) {
             guard let dashboard = try await loadDashboard(slug: summary.slug) else { continue }
-            documents.append(.make(dashboard: dashboard, appVersion: appVersion, exportedAt: exportedAt))
+            documents.append((
+                .make(dashboard: dashboard, appVersion: appVersion, exportedAt: exportedAt), dashboard.homeID
+            ))
         }
         return documents
+    }
+
+    /// The backup's `homes`, `flow_homes` and `dashboard_homes` (format version 5): every cached home that is
+    /// present or owns a Flow or dashboard, in the cache's order (by name, then id), refs `home_1`, `home_2`, …;
+    /// a Flow or dashboard whose home is not cached gets `nil`. Names only: the HomeKit id never leaves.
+    static func backupHomes(_ records: [HomeRecord], flowHomes: [HomeID?], dashboardHomes: [HomeID?]) -> BackupHomes {
+        let used = Set(flowHomes.compactMap(\.self) + dashboardHomes.compactMap(\.self))
+        let kept = records.filter { $0.removedAt == nil || used.contains($0.id) }
+        var refs: [HomeID: String] = [:]
+        var entries: [BackupDocument.HomeEntry] = []
+        for (index, record) in kept.enumerated() {
+            let ref = BackupDocument.homeRef(at: index)
+            refs[record.id] = ref
+            entries.append(.init(ref: ref, name: record.name))
+        }
+        return BackupHomes(
+            entries: entries,
+            flowRefs: flowHomes.map { $0.flatMap { refs[$0] } },
+            dashboardRefs: dashboardHomes.map { $0.flatMap { refs[$0] } }
+        )
+    }
+
+    /// The three home sections of a version 5 backup.
+    struct BackupHomes: Equatable {
+        var entries: [BackupDocument.HomeEntry]
+        var flowRefs: [String?]
+        var dashboardRefs: [String?]
     }
 
     /// The `settings` keys the app stores, minus `location.*` (privacy; diagnostics reduce it to set/unset).
