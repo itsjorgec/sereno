@@ -1,6 +1,7 @@
 // UserTables+QueryDeadline — the dashboard panel query path (ADR 0031 §3): the per-query deadline and, in wave 2,
-// the named parameters `:from`, `:to` and `:bucket_seconds` (`PanelQueryParameters`, D-119); and the view-only
-// check behind `tablesRead` for the run views (`builtin_flow_runs`, `builtin_flows`, ADR 0031 §3 note 2026-11-15).
+// the named parameters `:from`, `:to`, `:bucket_seconds` and `:home` (`PanelQueryParameters`, D-119, ADR 0041 §7);
+// and the view-only check behind `tablesRead` for the built-in views' tables (ADR 0031 §3 note 2026-11-15).
+import FlowEngine
 import Foundation
 import GRDB
 import SQLite3
@@ -24,8 +25,8 @@ public extension UserTables {
         }
     }
 
-    /// A dashboard panel's query (ADR 0031 §3 wave 2, D-119): `:from`, `:to` and `:bucket_seconds` are bound by
-    /// name from `parameters`, each only when the statement names it; any other parameter fails with
+    /// A dashboard panel's query (ADR 0031 §3 wave 2, D-119): `:from`, `:to`, `:bucket_seconds` and `:home` are
+    /// bound by name from `parameters`, each only when the statement names it; any other parameter fails with
     /// `QueryError.Kind.unknownParameter`. The result's `parameterNames` says which ones it used.
     func query(
         sql: String, parameters: PanelQueryParameters, limit: Int = UserTables.defaultQueryLimit,
@@ -45,20 +46,25 @@ public extension UserTables {
 /// While the statement steps, `sqlite3_progress_handler` checks the clock every ``progressPeriod`` virtual-machine
 /// instructions and interrupts once the deadline has passed; SQLite then fails the step with `SQLITE_INTERRUPT`,
 /// which ``run(_:db:_:)`` turns into ``QueryError/Kind/timedOut(_:)``. The connection stays usable.
-/// The values a dashboard panel's named parameters take (ADR 0031 §3 wave 2, D-119): `:from` and `:to` as
-/// `StoreTimestamp` text, `:bucket_seconds` as an integer. Each is bound only when the statement names it.
+/// The values a dashboard panel's named parameters take (ADR 0031 §3 wave 2, D-119; ADR 0041 §7): `:from` and `:to`
+/// as `StoreTimestamp` text, `:bucket_seconds` as an integer, `:home` as the dashboard's home id or `NULL` on an
+/// All-homes dashboard (filter with `(:home IS NULL OR home_id = :home)`). Each is bound only when the statement
+/// names it.
 public struct PanelQueryParameters: Sendable, Hashable {
     /// Every name a panel query may use; any other parameter, `?` included, fails the panel.
-    public static let names: Set<String> = [":from", ":to", ":bucket_seconds"]
+    public static let names: Set<String> = [":from", ":to", ":bucket_seconds", ":home"]
 
     public var from: Date
     public var to: Date
     public var bucketSeconds: Int
+    /// The dashboard's home; `nil` is All homes.
+    public var home: HomeID?
 
-    public init(from: Date, to: Date, bucketSeconds: Int) {
+    public init(from: Date, to: Date, bucketSeconds: Int, home: HomeID? = nil) {
         self.from = from
         self.to = to
         self.bucketSeconds = bucketSeconds
+        self.home = home
     }
 }
 
@@ -77,13 +83,15 @@ extension UserTables {
             guard PanelQueryParameters.names.contains(name) else {
                 throw QueryError(
                     kind: .unknownParameter(name),
-                    message: "Unknown parameter \(name); a panel query can use :from, :to and :bucket_seconds."
+                    message: "Unknown parameter \(name); a panel query can use :from, :to, :bucket_seconds and :home."
                 )
             }
             names.insert(name)
             values[String(name.dropFirst())] = switch name {
             case ":from": StoreTimestamp.string(from: parameters.from)
             case ":to": StoreTimestamp.string(from: parameters.to)
+            // A bound NULL, not a missing value: assigning `nil` would drop the key.
+            case ":home": parameters.home?.rawValue ?? DatabaseValue.null
             default: parameters.bucketSeconds
             }
         }
@@ -155,13 +163,14 @@ struct QueryDeadline: Sendable {
 // MARK: - View-only tables
 
 extension UserTables {
-    /// Refuses a statement that names `runs`, `action_executions`, `flows` or `actions` itself rather than reading
-    /// them through `builtin_flow_runs` / `builtin_flows` (ADR 0031 §3 note 2026-11-15).
+    /// Refuses a statement that names `runs`, `action_executions`, `flows`, `actions` or `homes` itself rather than
+    /// reading them through the built-in views (ADR 0031 §3 note 2026-11-15, ADR 0041 §7).
     ///
     /// GRDB's region cannot tell a view's reads from the statement's own, and the SQLite authorizer is GRDB's
     /// (one per connection). So when the region reaches one of those tables, the statement is compiled once more,
     /// never run, on a private in-memory connection holding only the schema: every table as bare columns, except
-    /// the four, which exist there only under other names, and the two views rebuilt over those names. A statement
+    /// the view-only ones, which exist there only under other names, and the three views rebuilt over those names
+    /// (`V013Homes.views(reading:)`). A statement
     /// that compiles there names none of the four; one that does not is refused, naming the table SQLite missed.
     static func checkViewOnlyTables(sql: String, tablesRead: Set<String>, db: Database) throws {
         guard !tablesRead.isDisjoint(with: viewOnlyTables) else { return }
@@ -178,14 +187,15 @@ extension UserTables {
 }
 
 extension UserTables {
-    /// The columns of the view-only tables that `builtin_flow_runs` and `builtin_flows` read. Any other column of
-    /// those tables (`input`, `output`, `config`, `description`, `tags`, …, and any column added later) is never
-    /// read by a view, so a region that reads one named the table itself.
+    /// The columns of the view-only tables that the built-in views read. Any other column of those tables (`input`,
+    /// `output`, `config`, `description`, `tags`, a home's location, …, and any column added later) is never read
+    /// by a view, so a region that reads one named the table itself.
     static let viewFootprint: [String: Set<String>] = [
         "runs": ["id", "flow_id", "trigger_action_id", "status", "started_at", "finished_at", "error"],
         "action_executions": ["id", "run_id", "action_id", "action_slug", "status", "started_at", "attempt"],
-        "flows": ["id", "slug", "name", "enabled", "version", "created_at", "updated_at"],
+        "flows": ["id", "slug", "name", "enabled", "version", "created_at", "updated_at", "home_id"],
         "actions": ["id", "flow_id", "slug", "name", "type"],
+        "homes": ["id", "name"],
     ]
 
     /// The first check on the run views' tables, from the region alone, so every path that applies
@@ -209,15 +219,17 @@ extension UserTables {
     static func viewOnlyError(_ table: String) -> QueryError {
         QueryError(
             kind: .forbiddenTable(table),
-            message: "\(forbiddenTableMessage.dropLast()); “\(table)” is read through builtin_flow_runs or "
-                + "builtin_flows."
+            message: "\(forbiddenTableMessage.dropLast()); “\(table)” is read through "
+                +
+                (table == "homes" ? "the home and home_id columns of the built-in views." :
+                    "builtin_flow_runs or builtin_flows.")
         )
     }
 }
 
 /// The schema-only second compile of ``UserTables/checkViewOnlyTables(sql:tablesRead:db:)``.
 enum ViewOnlyCheck {
-    /// The name the four view-only tables take in the copy; never a `user_` table, never an engine table.
+    /// The name the view-only tables take in the copy; never a `user_` table, never an engine table.
     static func renamed(_ table: String) -> String {
         "sereno_view_source_" + table
     }
@@ -261,12 +273,12 @@ enum ViewOnlyCheck {
             let name = viewOnly.contains(table) ? renamed(table) : table
             script.append("CREATE TABLE \(quoted(name)) (\(columns.map(quoted).joined(separator: ", ")))")
         }
-        let renamedSources = V010FlowRunsViews.Sources(
+        let renamedSources = V013Homes.Sources(
             runs: renamed("runs"), executions: renamed("action_executions"), flows: renamed("flows"),
-            actions: renamed("actions")
+            actions: renamed("actions"), homes: renamed("homes")
         )
         let rebuilt = Dictionary(uniqueKeysWithValues: zip(
-            ["builtin_flow_runs", "builtin_flows"], V010FlowRunsViews.views(reading: renamedSources)
+            V013Homes.viewNames, V013Homes.views(reading: renamedSources)
         ))
         for row in try Row.fetchAll(db, sql: "SELECT name, sql FROM sqlite_master WHERE type = 'view' ORDER BY name") {
             let name: String = row["name"]

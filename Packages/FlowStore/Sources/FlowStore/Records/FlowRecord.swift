@@ -3,7 +3,8 @@ import FlowEngine
 import Foundation
 import GRDB
 
-/// One row of `flows` (PRD §9.1, plus v002's `return_action`). Shaped like ``Setting``: `Codable` columns,
+/// One row of `flows` (PRD §9.1, plus v002's `return_action` and v013's `home_id`). Shaped like ``Setting``: `Codable`
+/// columns,
 /// no hand-written SQL. Ids and timestamps are the stored text; ``FlowRepository`` converts to the model.
 public struct FlowRecord: Codable, Sendable, Hashable, FetchableRecord, PersistableRecord {
     public static let databaseTableName = "flows"
@@ -22,12 +23,15 @@ public struct FlowRecord: Codable, Sendable, Hashable, FetchableRecord, Persista
     public var tags: JSONValue
     /// The Flow-return marker's slug (PRD §7.2 A8, D-06); `NULL` means "the last completed action".
     public var returnAction: String?
+    /// The home the Flow belongs to (v013, ADR 0041 §3); `NULL` while unassigned.
+    public var homeID: String?
 
     enum CodingKeys: String, CodingKey {
         case id, slug, name, description, enabled, version, tags
         case createdAt = "created_at"
         case updatedAt = "updated_at"
         case returnAction = "return_action"
+        case homeID = "home_id"
     }
 
     /// The row for `flow`, with the timestamps the repository decided on.
@@ -42,6 +46,7 @@ public struct FlowRecord: Codable, Sendable, Hashable, FetchableRecord, Persista
         self.updatedAt = StoreTimestamp.string(from: updatedAt)
         tags = .array(flow.tags.map(JSONValue.string))
         returnAction = flow.returnAction?.rawValue
+        homeID = flow.homeID?.rawValue
     }
 }
 

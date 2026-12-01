@@ -31,6 +31,9 @@ public extension FlowRepository {
     /// - `created_at` is kept from the stored row (else `flow.createdAt`, else `now`); `updated_at` is `now`.
     /// - Actions and edges are replaced wholesale, in declaration order. Actions keep their ``ActionID``s,
     ///   so run history recorded against an action still finds it after a re-slug (PRD §9.1).
+    /// - The home (ADR 0041 §3): a stored Flow that has a home keeps it, whatever `flow.homeID` says (a Flow's
+    ///   home never changes); otherwise `flow.homeID` is written. The home must be in `homes`
+    ///   (``HomeRepository/upsert(_:at:)``) and the slug free in it (`idx_flows_home_slug`), else GRDB throws.
     /// - The returned Flow is snapshotted into `flow_versions`, and snapshots beyond the newest
     ///   ``keptVersions`` for this Flow are deleted.
     ///
@@ -64,18 +67,69 @@ public extension FlowRepository {
         }
     }
 
-    /// The Flow whose slug is `slug`, or `nil` (PRD §9.1 `flows.slug UNIQUE`).
+    /// A Flow whose slug is `slug` in any home, or `nil`: an unassigned one first, then by home id. Slugs are unique
+    /// per home only (ADR 0041 §3), so with several homes use ``flow(slug:in:)``; this stays for callers written
+    /// before homes, which see one Flow per slug until the home assignment runs.
     func flow(slug: Slug) async throws -> Flow? {
         try await database.read { db in
-            try FlowRecord.filter(Column("slug") == slug.rawValue).fetchOne(db).map { try Self.assemble($0, db: db) }
+            try FlowRecord.filter(Column("slug") == slug.rawValue)
+                .order(sql: "home_id IS NOT NULL, home_id")
+                .fetchOne(db)
+                .map { try Self.assemble($0, db: db) }
         }
     }
 
-    /// Every Flow, ordered by name (case-insensitively) then slug — the sidebar order (DESIGN §10).
+    /// The Flow whose slug is `slug` in `home` (`nil` = the unassigned Flows), or `nil` (ADR 0041 §3;
+    /// `idx_flows_home_slug`).
+    func flow(slug: Slug, in home: HomeID?) async throws -> Flow? {
+        try await database.read { db in
+            try FlowRecord.fetchOne(
+                db,
+                sql: "SELECT * FROM flows WHERE coalesce(home_id, '') = ? AND slug = ?",
+                arguments: [home?.rawValue ?? "", slug.rawValue]
+            ).map { try Self.assemble($0, db: db) }
+        }
+    }
+
+    /// Every Flow, ordered by name (case-insensitively) then slug — the sidebar order (DESIGN §10). Every home's.
     func allFlows() async throws -> [Flow] {
         try await database.read { db in
             let records = try FlowRecord.order(sql: "name COLLATE NOCASE, slug").fetchAll(db)
             return try records.map { try Self.assemble($0, db: db) }
+        }
+    }
+
+    /// The Flows of `home` (`nil` = the unassigned ones), in ``allFlows()`` order (ADR 0041 §2).
+    func flows(in home: HomeID?) async throws -> [Flow] {
+        try await database.read { db in
+            let records = try FlowRecord.fetchAll(
+                db,
+                sql: "SELECT * FROM flows WHERE coalesce(home_id, '') = ? ORDER BY name COLLATE NOCASE, slug",
+                arguments: [home?.rawValue ?? ""]
+            )
+            return try records.map { try Self.assemble($0, db: db) }
+        }
+    }
+
+    /// Sets the home of the Flows in `assignments` that have none, in one transaction, without a version bump or a
+    /// snapshot: the home assignment pass (ADR 0041 §10). A Flow that already has a home, or is gone, is skipped,
+    /// so a Flow's home never changes.
+    ///
+    /// - Returns: the ids of the Flows that got a home.
+    @discardableResult
+    func assignHomes(_ assignments: [FlowID: HomeID]) async throws -> Set<FlowID> {
+        try await database.write { db in
+            var assigned: Set<FlowID> = []
+            for (flowID, home) in assignments {
+                try db.execute(
+                    sql: "UPDATE flows SET home_id = ? WHERE id = ? AND home_id IS NULL",
+                    arguments: [home.rawValue, flowID.description]
+                )
+                if db.changesCount > 0 {
+                    assigned.insert(flowID)
+                }
+            }
+            return assigned
         }
     }
 
@@ -90,13 +144,23 @@ public extension FlowRepository {
     }
 
     /// The Flow as it was saved at `version`, or `nil` when that snapshot does not exist (or was pruned).
+    ///
+    /// The Flow's current home replaces the snapshot's: a home never changes once set, and a snapshot taken before
+    /// the home assignment has none (ADR 0041 §3, §10), so a resumed run stays in its home.
     func flow(id: FlowID, atVersion version: Int) async throws -> Flow? {
-        let record = try await database.read { db in
-            try FlowVersionRecord
-                .filter(Column("flow_id") == id.description && Column("version") == version)
-                .fetchOne(db)
+        let (record, home) = try await database.read { db in
+            try (
+                FlowVersionRecord
+                    .filter(Column("flow_id") == id.description && Column("version") == version)
+                    .fetchOne(db),
+                String.fetchOne(db, sql: "SELECT home_id FROM flows WHERE id = ?", arguments: [id.description])
+            )
         }
-        return try record?.toFlow()
+        guard var flow = try record?.toFlow() else { return nil }
+        if let home {
+            flow.homeID = HomeID(home)
+        }
+        return flow
     }
 
     /// ``FlowEngine/FlowProvider/flow(id:version:)``: the Flow as saved at `version`, what a resumed run continues
@@ -119,6 +183,9 @@ extension FlowRepository {
         saved.createdAt = try stored.map { try StoredValue.date($0.createdAt, "flows", "created_at") }
             ?? flow.createdAt.map(StoreTimestamp.normalized) ?? stamp
         saved.updatedAt = stamp
+        if let home = stored?.homeID {
+            saved.homeID = HomeID(home)
+        }
         try FlowRecord(saved, createdAt: saved.createdAt ?? stamp, updatedAt: stamp).save(db)
         try replaceGraph(of: saved, db: db)
         try snapshot(saved, savedAt: stamp, db: db)
@@ -187,7 +254,8 @@ extension FlowRepository {
             edges: edges,
             returnAction: record.returnAction.map { try StoredValue.slug($0, table, "return_action") },
             createdAt: StoredValue.date(record.createdAt, table, "created_at"),
-            updatedAt: StoredValue.date(record.updatedAt, table, "updated_at")
+            updatedAt: StoredValue.date(record.updatedAt, table, "updated_at"),
+            homeID: record.homeID.map(HomeID.init)
         )
     }
 }

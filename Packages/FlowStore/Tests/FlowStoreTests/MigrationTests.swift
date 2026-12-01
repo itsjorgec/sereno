@@ -3,15 +3,16 @@ import FlowEngine
 import GRDB
 import Testing
 
-@Suite("Migrations v001 through v012")
+@Suite("Migrations v001 through v013")
 struct MigrationTests {
     /// Every PRD §9.1 table with its columns, in declaration order; v002 appends to three of them and v003 to
     /// `credentials`; v005 to `devices_cache` and `device_state_log`. v006 adds `dashboards` (ADR 0031 §1);
-    /// v007 appends `capability_names` to `devices_cache` (D-71).
+    /// v007 appends `capability_names` to `devices_cache` (D-71). v013 rebuilds `flows` with `home_id` last, appends
+    /// `home_id` to `devices_cache` and `dashboards`, and adds `homes` (ADR 0041).
     static let expectedTables: [(name: String, columns: [String])] = [
         ("flows", [
             "id", "slug", "name", "description", "enabled", "version", "created_at", "updated_at", "tags",
-            "return_action",
+            "return_action", "home_id",
         ]),
         ("actions", [
             "id", "flow_id", "slug", "type", "name", "config", "position_x", "position_y", "notes", "enabled",
@@ -28,12 +29,12 @@ struct MigrationTests {
         ]),
         ("devices_cache", [
             "id", "backend", "name", "room", "type", "capabilities", "last_seen", "reachable", "removed_at",
-            "capability_names",
+            "capability_names", "home_id",
         ]),
         ("device_state_log", ["id", "device_id", "capability", "value", "observed_at", "previous", "kind"]),
         ("credentials", ["name", "keychain_ref", "kind", "created_at", "last_used_at", "note"]),
         ("settings", ["key", "value"]),
-        ("dashboards", ["id", "slug", "name", "description", "definition", "created_at", "updated_at"]),
+        ("dashboards", ["id", "slug", "name", "description", "definition", "created_at", "updated_at", "home_id"]),
         ("capability_aliases", [
             "characteristic", "name", "unit", "kind", "number_min", "number_max", "number_step", "list_values",
             "treat_as", "writable", "hidden", "created_at", "updated_at",
@@ -44,9 +45,10 @@ struct MigrationTests {
             "expires_at", "on_timeout", "responders", "rendered_title", "rendered_body", "labels", "message_ref",
             "state", "decision", "decided_by", "decided_at", "comment", "refused_responders",
         ]),
+        ("homes", ["id", "name", "is_primary", "removed_at", "updated_at", "latitude", "longitude"]),
     ]
 
-    @Test("creates all fourteen engine tables with the PRD §9.1 columns in order", arguments: expectedTables)
+    @Test("creates all fifteen engine tables with the PRD §9.1 columns in order", arguments: expectedTables)
     func tableColumns(table: (name: String, columns: [String])) async throws {
         let database = try AppDatabase.inMemory()
         let columns = try await database.read { db -> [String] in
@@ -69,14 +71,14 @@ struct MigrationTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 12)
+        #expect(try await database.schemaVersion() == 13)
         #expect(try await CapabilityAliasRepository(database: database).list().isEmpty)
         #expect(try await DashboardRepository(database: database).list().map(\.slug) == ["home"])
         let flows = try await database.read { db in try String.fetchAll(db, sql: "SELECT slug FROM flows") }
         #expect(flows == ["morning"])
     }
 
-    @Test("creates exactly the fourteen engine tables and the two user-table metadata tables, no more")
+    @Test("creates exactly the fifteen engine tables and the two user-table metadata tables, no more")
     func tableSet() async throws {
         let database = try AppDatabase.inMemory()
         let names = try await database.read { db in
@@ -114,6 +116,7 @@ struct MigrationTests {
             "idx_edges_flow_id",
             "idx_edges_from_action_id",
             "idx_edges_to_action_id",
+            "idx_flows_home_slug",
             "idx_pending_approvals_flow_id_state",
             "idx_pending_approvals_requested_at",
             "idx_pending_approvals_run_id",
@@ -192,6 +195,7 @@ struct MigrationTests {
             "v010_flow_runs_views",
             "v011_custom_capability_aliases",
             "v012_approvals",
+            "v013_homes",
         ])
     }
 }
@@ -353,7 +357,7 @@ struct LegacyCapabilityMigrationTests {
     func migratesV8() throws {
         let queue = try Self.v8Database()
         try SchemaMigrator.migrator.migrate(queue)
-        #expect(try queue.read(SchemaMigrator.appliedVersion) == 12)
+        #expect(try queue.read(SchemaMigrator.appliedVersion) == 13)
         #expect(try Self.capabilities(queue) == [
             "speed_changed": "fan_speed",
             "set_speed": "fan_speed",

@@ -113,6 +113,9 @@ public struct DeviceCacheRow: Sendable, Hashable {
     /// When the device left the home; `nil` while it is present. Set by
     /// ``DeviceLogRepository/markRemoved(_:at:)``, cleared by ``DeviceLogRepository/upsertDevices(_:)``.
     public var removedAt: Date?
+    /// The HomeKit home the device is in (v013, ADR 0041 §1); `nil` for a backend without homes, or until the hub
+    /// next reports the device.
+    public var homeID: HomeID?
 
     public init(
         id: String,
@@ -124,7 +127,8 @@ public struct DeviceCacheRow: Sendable, Hashable {
         capabilityNames: [String: String] = [:],
         lastSeen: Date? = nil,
         reachable: Bool = false,
-        removedAt: Date? = nil
+        removedAt: Date? = nil,
+        homeID: HomeID? = nil
     ) {
         self.id = id
         self.backend = backend
@@ -136,6 +140,7 @@ public struct DeviceCacheRow: Sendable, Hashable {
         self.lastSeen = lastSeen
         self.reachable = reachable
         self.removedAt = removedAt
+        self.homeID = homeID
     }
 
     init(row: Row) throws {
@@ -159,7 +164,9 @@ public struct DeviceCacheRow: Sendable, Hashable {
             capabilityNames: names,
             lastSeen: (row["last_seen"] as String?).map { try StoredValue.date($0, table, "last_seen") },
             reachable: row["reachable"],
-            removedAt: (row["removed_at"] as String?).map { try StoredValue.date($0, table, "removed_at") }
+            removedAt: (row["removed_at"] as String?).map { try StoredValue.date($0, table, "removed_at") },
+            // Absent before v013: no home.
+            homeID: (row["home_id"] as String?).map(HomeID.init)
         )
     }
 }

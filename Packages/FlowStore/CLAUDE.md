@@ -20,18 +20,19 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 | Path (`Sources/FlowStore/`) | Responsibility | Key types |
 |---|---|---|
 | `AppDatabase.swift`, `FlowStore.swift` | Open (WAL pool) or in-memory, migrate to head | `AppDatabase`, `FlowStore` |
-| `Migrations/` | Append-only schema steps `V0NN...` and the registry | `SchemaMigrator`, `V012Approvals` (latest: `approval_channels` with the seeded `mac` row, `pending_approvals`, ADR 0040 §3, §4), `V011CustomCapabilityAliases` (the `capability_aliases` table, ADR 0037 §5), `V010FlowRunsViews` (the run views `builtin_flow_runs` / `builtin_flows`, ADR 0031 §3 note 2026-11-15), `V009CapabilityAliases` (data only: rewrites moved `custom(<UUID>)` references, ADR 0034 §7; v008 added an index on the device event log for "Changed … ago", v006 `dashboards`, v007 `capability_names`) |
+| `Migrations/` | Append-only schema steps `V0NN...` and the registry | `SchemaMigrator`, `V013Homes` (latest: `homes`, the `flows` rebuild with `home_id` and `idx_flows_home_slug`, `devices_cache.home_id`, `dashboards.home_id`, the three built-in views recreated with `home_id` / `home`; ADR 0041), `V012Approvals` (`approval_channels` with the seeded `mac` row, `pending_approvals`, ADR 0040 §3, §4), `V011CustomCapabilityAliases` (the `capability_aliases` table, ADR 0037 §5), `V010FlowRunsViews` (the run views `builtin_flow_runs` / `builtin_flows`, ADR 0031 §3 note 2026-11-15), `V009CapabilityAliases` (data only: rewrites moved `custom(<UUID>)` references, ADR 0034 §7; v008 added an index on the device event log for "Changed … ago", v006 `dashboards`, v007 `capability_names`) |
 | `Records/` | GRDB records for the fixed engine tables | `FlowRecord`, `RunRecord`, `CredentialRecord`, `DeviceLogEntry` |
 | `DeviceLogRepository*.swift` | Device event log, `devices_cache`, its retention (ADR 0030); `+LastChange` is the newest `state` row per capability for one or several devices in one read; `lastKnownName(of:)` is the name `devices_cache` last saw | `DeviceLogRepository`, `DeviceLogQuery` |
-| `FlowRepository.swift` | Save, load, version Flows (50 versions kept, plus any version a `waiting` run references, ADR 0040 §3); `flow(id:version:)` is what a resumed run loads | `FlowRepository` |
+| `FlowRepository.swift` | Save, load, version Flows (50 versions kept, plus any version a `waiting` run references, ADR 0040 §3); `flow(id:version:)` is what a resumed run loads (the row's current home replaces the snapshot's); per home (ADR 0041 §3): `flow(slug:in:)`, `flows(in:)`, `assignHomes` (unassigned only, no version bump); `flow(slug:)` is any home, unassigned first; `save` keeps a stored home | `FlowRepository` |
 | `RunRepository*.swift` | Run history, paging cursor, retention; `waiting` runs (ADR 0040 §3): `recordRunWaiting` / `recordRunResumed`, `loadRunTree` (one read), `waitingRuns` / `waitingRunCount` | `RunRepository`, `RunCursor`, `PruneResult` |
 | `ApprovalRepository.swift`, `Records/ApprovalRecords.swift` | `pending_approvals` (ADR 0040 §3): insert with the per-Flow / per-Mac bounds checked in the same transaction (`tooManyPending`); lookup by token hash (32-byte SHA-256, never the token; constant-time compare is FlowServices'); every resolution is one `UPDATE … WHERE state = 'pending'` (`answer` also requires `expires_at > at`), returning `ApprovalResolution` (`resolved` / `alreadyResolved` / `expired` / `unknown`); `expire` / `expireDue` stamp `decided_at = expires_at`; cancel by id, run, Flow; `refused_responders` counter; `counts(since:)` numbers only. Runtime state: never in an export, backup, diagnostics or query | `ApprovalRepository`, `PendingApproval`, `ApprovalResolution`, `ApprovalCounts` |
 | `ApprovalChannelRepository.swift` | `approval_channels` (ADR 0040 §4): CRUD by id, slugs `^[a-z0-9][a-z0-9_-]*$` unique, `config` a JSON object of ids and credential **names**; the built-in `mac` row (fixed id `ApprovalChannelRecord.macChannelID`) cannot be deleted, re-slugged or re-kinded, and there is no second `mac`; `replaceAll` is the backup restore path (keeps the `mac` row, never touches `pending_approvals`) | `ApprovalChannelRepository`, `ApprovalChannelRecord` |
 | `CredentialRepository.swift` | Credential names and metadata only | `CredentialRepository` |
+| `HomeRepository.swift` | The `homes` cache (ADR 0041 §1): `upsert` (clears `removed_at`, one primary, never the location), `markRemoved` / `markRemoved(allExcept:)` (open question 5), `homes`, `home`, `primaryHome` (marked, else first by name), a home's own location and `effectiveLocation(of:)` (else Settings › General; open question 1) | `HomeRepository`, `HomeRecord`, `HomeUpsert` |
 | `SettingsKeys.swift` | Settings keys, defaults, typed accessors | `SettingsKey`, `SettingsDefault` |
 | `CapabilityAliasRepository.swift` | Custom capability aliases, one row per characteristic UUID (upper-cased), plain-string `kind` / `treat_as` because FlowStore cannot import DeviceKit; `list_values` is JSON text kept in display order; Writable defaults to 0; names unique ignoring case (`nameTaken`); `replaceAll` is the restore path and stores `writable` as given, so the caller turns it off (ADR 0037 §3, §6) | `CapabilityAliasRepository`, `CapabilityAliasRecord` |
-| `DashboardRepository.swift` | Dashboards, one row per dashboard, panels as JSON (ADR 0031 §1) | `DashboardRepository`, `DashboardRecord` |
-| `UserTables*.swift`, `SQLIdentifier` | `user_*` tables, Data tab and panel queries; `UserTables+Query` (query mode, capped at `defaultQueryLimit` = 1,000 rows; panel SQL binds only `:from`, `:to`, `:bucket_seconds` by name, `PanelQueryParameters`, D-119); `UserTables+Upsert`; `UserTables+Retention` (per-table retention), `UserTables+QueryDeadline` (panel query deadline, `tablesRead`, the run views' view-only check `checkViewOnlyColumns` / `checkViewOnlyTables` / `ViewOnlyCheck`); `UserTables+RowFilter` (`RowFilter`, its `Operator`s and `values`); `UserTables+ValueList` (`RowListSQL`: filter conditions, `dateCondition`, local-day keys; `distinctValues`) | `UserTables`, `ColumnType`, `QueryResult` |
+| `DashboardRepository.swift` | Dashboards, one row per dashboard, panels as JSON (ADR 0031 §1); `home_id` (`nil` = All homes) and `list(home:)` (that home's plus All homes, ADR 0041 §7) | `DashboardRepository`, `DashboardRecord` |
+| `UserTables*.swift`, `SQLIdentifier` | `user_*` tables, Data tab and panel queries; `UserTables+Query` (query mode, capped at `defaultQueryLimit` = 1,000 rows; panel SQL binds only `:from`, `:to`, `:bucket_seconds` and `:home` by name, `PanelQueryParameters`, D-119, ADR 0041 §7; `:home` is the id or a bound NULL for All homes); `UserTables+Upsert`; `UserTables+Retention` (per-table retention), `UserTables+QueryDeadline` (panel query deadline, `tablesRead`, the run views' view-only check `checkViewOnlyColumns` / `checkViewOnlyTables` / `ViewOnlyCheck`); `UserTables+RowFilter` (`RowFilter`, its `Operator`s and `values`); `UserTables+ValueList` (`RowListSQL`: filter conditions, `dateCondition`, local-day keys; `distinctValues`) | `UserTables`, `ColumnType`, `QueryResult` |
 | `CSVColumnInference.swift`, `CSVFormat.decode` | Add table from CSV (D-74): RFC 4180 decode to `CSVTable` (ragged rows, 50 MB and 200 000-row caps), column names and types inferred, cells converted; `UserTables.insert(rows:into:)` and `createTable(_:columns:rows:)` write in one transaction | `CSVTable`, `InferredColumn`, `CSVColumnInference`, `BulkInsertError` |
 | `Executors/StoreExecutor.swift` | The Store action; with `each` (ADR 0033 §4) one row per element in one transaction, codes `each_not_array` / `each_too_long` | `StoreExecutor` |
 | `PayloadTruncation`, `StoreTimestamp` | 256 KB payload cap; UTC timestamps | `PayloadTruncation`, `StoreTimestamp` |
@@ -44,7 +45,7 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
   only in the Keychain, handled in FlowServices (`KeychainSecretStore`). `StoreExecutor` refuses any row that
   contains a `$credential:` placeholder (`credential_in_row`).
 - Migrations are append-only and frozen once shipped; `eraseDatabaseOnSchemaChange` stays `false`. Identifiers look
-  like `v004_user_table_metadata`. The latest is `v012_approvals`; the setting
+  like `v004_user_table_metadata`. The latest is `v013_homes`; the setting
   `device_log.excluded_capabilities` is one list for every device (`setCapabilityExcluded` in FlowServices writes it).
 - `v009_capability_aliases` changes no schema (`schema-v9.sql` equals `schema-v8.sql`); it runs
   `LegacyCapabilityRewrite.apply(db:)` in the migration's transaction. It rewrites `custom(<UUID>)` capabilities of
@@ -68,14 +69,17 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 - Query mode (`UserTables.query`) runs one read-only `SELECT`/`WITH`, checked with `sqlite3_stmt_readonly` and the
   SQLite authorizer, on a read-only connection. Do not relax it. Built-in views (`UserTables.builtinViews`):
   `builtin_device_events` (its tables `device_state_log` and `devices_cache` may also be named directly, as
-  before), `builtin_flow_runs` and `builtin_flows` (v010). The run views' tables (`runs`, `action_executions`,
-  `flows`, `actions`; `UserTables.viewOnlyTables`) are admitted only through the views: `checkViewOnlyColumns` (in
+  before), `builtin_flow_runs` and `builtin_flows` (v010); since v013 all three end in `home_id`, `home`. The
+  view-only tables (`runs`, `action_executions`, `flows`, `actions`, and `homes` behind all three views;
+  `UserTables.viewOnlyTables`) are admitted only through the views (`homes` is also left out of
+  `QueryResult.tablesRead`, `UserTables.unreportedTables`, so panel refresh rules are unchanged): `checkViewOnlyColumns` (in
   `checkTables`, so every path) refuses a column outside `viewFootprint`, and `checkViewOnlyTables` (query mode)
   compiles the statement again, never run, on a private in-memory connection holding the schema with those four
-  tables renamed (`ViewOnlyCheck.renamed`) and the two views rebuilt over the new names from
-  `V010FlowRunsViews.views(reading:)`, with stubs for the connection's own functions and collations. A statement
-  that compiles there names none of the four. A later migration that changes either view must keep
-  `views(reading:)`, `viewFootprint` and the migration in step (`FlowRunsViewTests` compares the stored text).
+  tables renamed (`ViewOnlyCheck.renamed`) and the three views rebuilt over the new names from
+  `V013Homes.views(reading:)` (v010's text stays frozen in its migration), with stubs for the connection's own
+  functions and collations. A statement that compiles there names none of them. A later migration that changes a
+  view must move `views(reading:)` to its own file and keep it, `viewFootprint` and the migration in step
+  (`FlowRunsViewTests` compares the stored text).
   `UserTables.queryPlan` (`UserTables+QueryPlan.swift`) is `@_spi(Testing)`: tests only (`@_spi(Testing) import
   FlowStore`), to pin which index a Data query seeks; it applies the same guards as query mode except the run views'
   second compile (it calls `checkTables` only; the column footprint still applies) and never executes the statement.
@@ -145,7 +149,7 @@ reach SQL except through `SQLIdentifier` or bound parameters. Repo-wide rules ar
 5. Naming: engine tables are plain names; Store-action tables are `user_*`; internal metadata about them is `meta_*`.
    Do not create tables in the `user_` namespace from a migration.
 
-**Add a setting**: add the key and default in `SettingsKeys.swift` and a typed accessor; document it in PRD §9.1.
+**Add a setting** (`homes.selected` is the latest, ADR 0041 §2): add the key and default in `SettingsKeys.swift` and a typed accessor; document it in PRD §9.1.
 **Add a repository query**: put SQL here, return value types from FlowEngine or this package, and test with
 `AppDatabase.inMemory()`. **Change retention**: `RunRepository+Retention.swift`, with a test in `RunRepositoryTests`; the device log's is
 `DeviceLogRepository.prune(olderThan:maxBytes:)`, tested in `DeviceLogRepositoryTests`.
@@ -182,6 +186,11 @@ cd Packages/FlowStore && swift test --parallel   # first resolve needs network f
 - SQLite does not shrink the file after pruning without a `VACUUM`; the byte count is a payload proxy.
 - No binary `app-v<N>.sqlite` fixture exists yet because no release has shipped (`Migrator.swift` comment).
 - A removed device keeps its `devices_cache` row with `removed_at` set (history keeps its name); an upsert clears it.
+  An upsert without a home keeps the stored `home_id` (a device never changes home, ADR 0041 §7).
+- v013 rebuilt `flows` (create, copy, drop, rename), so the dump shows `CREATE TABLE "flows"` (SQLite quotes a
+  renamed table). Saving a Flow with a `homeID` needs that home in `homes` first (`REFERENCES homes(id)`), and a
+  slug free in that home (`idx_flows_home_slug`); both surface as GRDB errors. Home ids and names are user data:
+  never logged (ADR 0041 §11).
   Device-log bytes are the summed byte lengths of a row's text columns, not `dbstat` (ADR 0030; 30 days, 512 MiB).
 
 ## Read next
