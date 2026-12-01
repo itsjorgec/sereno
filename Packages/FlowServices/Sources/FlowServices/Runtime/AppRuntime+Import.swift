@@ -15,8 +15,11 @@ public extension AppRuntime {
     ///   stored version as any save does and its history keeps the previous graph.
     /// - `nil` ("Import as copy", or no conflict): a new `FlowID`.
     ///
-    /// Either way every action gets a fresh `ActionID` and the slug is made unique against the other stored Flows
-    /// (`Slug.uniqued(against:)`, `evening` → `evening_2`); a replace keeps its slug unless another Flow took it.
+    /// Either way every action gets a fresh `ActionID` and the slug is made unique against the other Flows of its
+    /// home (`Slug.uniqued(against:)`, `evening` → `evening_2`); a replace keeps its slug unless another Flow took it.
+    ///
+    /// The home (ADR 0041 §3): a replaced Flow keeps its own; otherwise `flow.homeID` when the caller set one
+    /// (Duplicate to home, MCP), else the selected home (paste, import).
     /// - Throws: ``AppRuntimeError/notRunning``; ``AppRuntimeError/flowNotFound(_:)`` when `existingID` is not
     ///   stored.
     @discardableResult
@@ -28,8 +31,14 @@ public extension AppRuntime {
             }
         }
         let id = existingID ?? FlowID()
-        let taken = try await system.flows.allFlows().filter { $0.id != id }.map(\.slug)
         var imported = flow
+        if let existingID, let stored = try await system.flows.flow(id: existingID) {
+            imported.homeID = stored.homeID
+        } else if imported.homeID == nil {
+            imported.homeID = await homeForNewFlow()
+        }
+        try await ensureHomeStored(imported.homeID, in: system)
+        let taken = try await system.flows.flows(in: imported.homeID).filter { $0.id != id }.map(\.slug)
         imported.id = id
         imported.slug = flow.slug.uniqued(against: taken)
         imported.enabled = false

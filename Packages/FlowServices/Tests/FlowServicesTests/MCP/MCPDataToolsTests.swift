@@ -259,7 +259,7 @@ struct MCPDataToolsTests {
         #expect(!answer.isError)
         let status = answer.structured
         #expect(status["state"] == "running")
-        #expect(status["device_count"] == 19)
+        #expect(status["device_count"] == 21)
         for key in [
             "backend_states",
             "flow_count",

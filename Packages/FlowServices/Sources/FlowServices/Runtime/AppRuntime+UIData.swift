@@ -136,7 +136,7 @@ public extension AppRuntime {
         try await requireDatabase().setSetting(key, to: .number(Double(value)))
     }
 
-    private func locationChanged() async {
+    func locationChanged() async {
         guard let system else { return }
         for flow in await (try? system.flows.allFlows()) ?? [] where flow.actions.contains(where: Self.isSolar) {
             await apply(flow: flow)
@@ -299,15 +299,19 @@ public extension AppRuntime {
 // MARK: - Flow list
 
 public extension AppRuntime {
-    /// A new, empty, disabled Flow named `name` (blank becomes "Untitled Flow") with a slug derived from it and
-    /// made unique among the stored Flows; saved and known to the runtime.
+    /// A new, empty, disabled Flow named `name` (blank becomes "Untitled Flow") in the selected home (ADR 0041 §3;
+    /// none while no home is known) with a slug derived from it and made unique among that home's Flows; saved and
+    /// known to the runtime.
     @discardableResult
     func createFlow(name: String) async throws -> Flow {
         guard let system else { throw AppRuntimeError.notRunning }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = trimmed.isEmpty ? "Untitled Flow" : trimmed
-        let taken = try await system.flows.allFlows().map(\.slug)
-        let flow = Flow(slug: Slug.derive(from: title).uniqued(against: taken), name: title, enabled: false)
+        let home = await homeForNewFlow()
+        try await ensureHomeStored(home, in: system)
+        let taken = try await system.flows.flows(in: home).map(\.slug)
+        var flow = Flow(slug: Slug.derive(from: title).uniqued(against: taken), name: title, enabled: false)
+        flow.homeID = home
         let saved = try await system.flows.save(flow, at: clock.now)
         await apply(flow: saved)
         return saved
@@ -322,14 +326,15 @@ public extension AppRuntime {
         await forget(flowID: id)
     }
 
-    /// A disabled copy named "Copy of …" with a fresh Flow id, fresh action ids, a unique slug and version 1.
+    /// A disabled copy named "Copy of …" in the same home, with a fresh Flow id, fresh action ids, a slug unique in
+    /// that home and version 1.
     /// A copied Webhook trigger keeps its `path`, so enabling the copy reports `duplicate_path` until one of
     /// them is changed.
     @discardableResult
     func duplicateFlow(id: FlowID) async throws -> Flow {
         guard let system else { throw AppRuntimeError.notRunning }
         guard var copy = try await system.flows.flow(id: id) else { throw AppRuntimeError.flowNotFound(id) }
-        let taken = try await system.flows.allFlows().map(\.slug)
+        let taken = try await system.flows.flows(in: copy.homeID).map(\.slug)
         copy.id = FlowID()
         copy.name = "Copy of " + copy.name
         copy.slug = Slug.derive(from: copy.name).uniqued(against: taken)

@@ -78,6 +78,9 @@ public struct RuntimeStatus: Sendable, Hashable {
     public var mcp = MCPStatus()
     /// Approval counts, the listener and the channel kinds (ADR 0040 §8): numbers and kinds only.
     public var approvals = ApprovalsStatus()
+    /// Every home Sereno knows, removed ones too, with per-home counts (ADR 0041 §8, open question 3). The other
+    /// counts here stay totals over all homes. Empty without homes.
+    public var homes: [HomeStatus] = []
 
     public init() {}
 }
@@ -166,6 +169,10 @@ public extension RuntimeStatus {
             .append("flows enabled=\(enabledFlowCount) total=\(flowCount) triggers[\(triggers.joined(separator: ","))]")
         lines.append("webhook \(webhook.label); store_write_failures=\(storeWriteFailures)")
         lines.append(mcp.state.consoleLine)
+        if !homes.isEmpty {
+            // A count only: home names and ids are user data (ADR 0041 §11).
+            lines.append("homes count=\(homes.count)")
+        }
         lines.append(
             "approvals pending=\(approvals.activity.pending) waiting_runs=\(waitingRuns) "
                 + "listener=\(approvals.listener.label)"

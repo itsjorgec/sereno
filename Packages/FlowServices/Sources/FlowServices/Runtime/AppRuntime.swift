@@ -65,7 +65,7 @@ struct RuntimeSystem: Sendable {
     let hub: DeviceHub
     let store: ObservedRunStore
     let coordinator: RunCoordinator
-    let scheduler: Scheduler
+    let scheduler: HomeSchedulers
     let deviceSource: DeviceEventSource
     let webhook: WebhookServer
     let deviceLog: DeviceLogRepository
@@ -114,6 +114,8 @@ public actor AppRuntime {
     var system: RuntimeSystem?
     /// `hub.connectAll()` then `deviceSource.reconcile()`, running from `start()`; `nil` once it finished.
     var connectTask: Task<Void, Never>?
+    /// Follows `hub.homeChanges()` into the `homes` cache and the home assignment pass (`AppRuntime+Homes.swift`).
+    var homeTask: Task<Void, Never>?
     /// Bumped on every start so a connect task from an earlier start cannot clear a newer one.
     var generation = 0
     var state: RuntimeStatus.State = .stopped
@@ -124,6 +126,8 @@ public actor AppRuntime {
     /// The registered trigger actions of each Flow, with their type, for unregistering and counting.
     var registered: [FlowID: [ActionID: ActionType]] = [:]
     var issues: [TriggerIssue] = []
+    /// Set once `reloadFlows()` applied every stored Flow; the home assignment pass waits for it (ADR 0041 §10).
+    var flowsLoaded = false
     /// Mac approval answers and lookups that arrived before the store was open (`AppRuntime+Approvals.swift`).
     var macAnswers = MacAnswerInbox()
 
@@ -175,8 +179,11 @@ public actor AppRuntime {
             await loadCapabilityAliases(into: system)
             // Subscribed before the backends connect, so HomeKit's first enumeration is recorded (ADR 0030).
             await system.recorder.start()
+            // Subscribed before the backends connect, so the first report of the homes is seen (ADR 0041 §10).
+            homeTask = await watchHomes(system)
             connectTask = Task { [weak self] in
                 await system.hub.connectAll()
+                await self?.syncHomes(system)
                 await system.recorder.refreshDevices()
                 await system.deviceSource.reconcile()
                 await self?.didConnect(generation: generation)
@@ -211,6 +218,8 @@ public actor AppRuntime {
         self.system = nil
         connectTask?.cancel()
         connectTask = nil
+        homeTask?.cancel()
+        homeTask = nil
         await system.mcp.stop()
         await system.approvalServer.stop()
         await system.approvals.stop()
@@ -227,6 +236,7 @@ public actor AppRuntime {
         await system.hub.shutdown()
         registered = [:]
         registeredFlows = [:]
+        flowsLoaded = false
         issues = []
         state = .stopped
     }
@@ -314,6 +324,7 @@ public actor AppRuntime {
             status.runningRuns = await system.store.runningRunIDs.count
             status.waitingRuns = await (try? system.runs.waitingRunCount()) ?? 0
             status.approvals = await approvalsStatus(system)
+            status.homes = await homesStatus(system)
             status.lastRun = await system.store.lastRun
             status.storeWriteFailures = await system.store.writeFailures
             status.webhook = await system.webhook.state
@@ -397,7 +408,10 @@ public actor AppRuntime {
             flows: RepositoryFlowProvider(repository: FlowRepository(database: database)),
             executors: runExecutors,
             store: store,
-            environment: RuntimeEnvironment(location: SettingsLocationProvider(database: database), secrets: secrets),
+            environment: RuntimeEnvironment(
+                location: SettingsLocationProvider(database: database), secrets: secrets,
+                homes: HomeRepository(database: database)
+            ),
             clock: clock,
             maxConcurrentRuns: (try? database.maxConcurrentRuns()) ?? SettingsDefault.maxConcurrentRuns
         )
@@ -466,7 +480,10 @@ public actor AppRuntime {
         executors.register(HTTPRequestExecutor(
             transport: transport, secrets: secrets, onCredentialUsed: Self.credentialUsed(in: database)
         ), for: .httpRequest)
-        executors.register(NotifyExecutor(channels: notificationChannels), for: .notify)
+        executors.register(
+            NotifyExecutor(channels: notificationChannels, homeSubtitle: Self.homeSubtitle(in: database)),
+            for: .notify
+        )
         return executors
     }
 
@@ -476,8 +493,8 @@ public actor AppRuntime {
         return { name in try? await repository.touchLastUsed(named: name) }
     }
 
-    private func makeScheduler(database: AppDatabase) -> Scheduler {
-        Scheduler(clock: clock, location: SettingsLocationProvider(database: database)) { [weak self] fire in
+    private func makeScheduler(database: AppDatabase) -> HomeSchedulers {
+        HomeSchedulers(clock: clock, database: database) { [weak self] fire in
             _ = await self?.startRun(flowID: fire.flowID, actionID: fire.actionID, event: fire.event)
         }
     }

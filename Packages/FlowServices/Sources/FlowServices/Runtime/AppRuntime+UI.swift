@@ -21,6 +21,8 @@ public enum AppRuntimeUIError: Error, Sendable, Hashable {
     case noTriggerEvent(RunID)
     /// A setting was given a value outside its range; the text says which.
     case invalidValue(String)
+    /// `setEnabled` was asked to turn on a Flow whose Webhook path another Flow (any home) uses (ADR 0041 §3).
+    case webhookPathTaken(String)
 }
 
 /// What ``AppRuntime/testAction(flowID:actionID:input:)`` returns (D-20, D-24). Never stored as an execution.
@@ -84,18 +86,50 @@ public struct ActionTestResult: Sendable, Hashable {
 // MARK: - Validation
 
 public extension AppRuntime {
-    /// What `Flow.validate(context:)` needs: whether a location is stored, the credential names in the secret
-    /// store and the slugs of the stored Flows. `.unknown` while stopped.
+    /// The context `flow.validate(context:)` needs (ADR 0041 §3, §4): whether a location applies to its home (its
+    /// own, else Settings › General), the credential names, the slugs of the other Flows in its home, every other
+    /// Flow's Webhook paths in any home (`webhook_path_taken`) and each known device's home
+    /// (`device_in_other_home`), through `FlowValidationContext.forFlow`. `.unknown` while stopped.
+    func validationContext(for flow: Flow) async -> FlowValidationContext {
+        guard let system else { return .unknown }
+        let hasLocation = await (try? HomeRepository(database: system.database).effectiveLocation(of: flow.homeID))
+            .flatMap(\.self) != nil
+        let names = await (try? system.secrets.names()) ?? []
+        let flows = await (try? system.flows.allFlows()) ?? []
+        return await .forFlow(
+            flow, among: flows, hasLocation: hasLocation, credentialNames: Set(names),
+            deviceHomes: deviceHomes(system)
+        )
+    }
+
+    /// The pre-homes context, for callers that do not have the Flow yet: whether Settings › General has a location,
+    /// the credential names, every stored Flow's slug (all homes) and each device's home. Prefer
+    /// ``validationContext(for:)``, which scopes slugs to the Flow's home and checks Webhook paths. `.unknown` while
+    /// stopped.
     func validationContext() async -> FlowValidationContext {
         guard let system else { return .unknown }
         let hasLocation = await (try? system.database.location()) != nil
         let names = await (try? system.secrets.names()) ?? []
         let flows = await (try? system.flows.allFlows()) ?? []
-        return FlowValidationContext(
+        return await FlowValidationContext(
             hasLocation: hasLocation,
             credentialNames: Set(names),
-            flowSlugs: Set(flows.map(\.slug))
+            flowSlugs: Set(flows.map(\.slug)),
+            deviceHomes: deviceHomes(system)
         )
+    }
+}
+
+extension AppRuntime {
+    /// Each hub device's home by device id; devices without a home are left out (not judged).
+    func deviceHomes(_ system: RuntimeSystem) async -> [String: HomeID] {
+        var homes: [String: HomeID] = [:]
+        for device in await system.hub.devices() {
+            if let home = device.home?.id {
+                homes[device.id.rawValue] = home
+            }
+        }
+        return homes
     }
 }
 
@@ -396,17 +430,24 @@ private extension AppRuntime {
             }
         }
         context["trigger"] = trigger
+        let environment = RuntimeEnvironment(
+            location: SettingsLocationProvider(database: system.database),
+            secrets: system.secrets,
+            homes: HomeRepository(database: system.database)
+        )
+        var homeName: String?
+        if let home = flow.homeID {
+            homeName = await environment.homeName(of: home)
+        }
         context["flow"] = [
             "name": .string(flow.name),
             "slug": .string(flow.slug.rawValue),
+            "home": homeName.map(JSONValue.string) ?? .null,
+            "home_id": flow.homeID.map { .string($0.rawValue) } ?? .null,
             "run_id": .string(run.id.description),
             "started_at": .string(now.formatted(Date.ISO8601FormatStyle())),
         ]
         context["now"] = .string(now.formatted(Date.ISO8601FormatStyle()))
-        let environment = RuntimeEnvironment(
-            location: SettingsLocationProvider(database: system.database),
-            secrets: system.secrets
-        )
         context["env"] = await environment.environment(at: now)
         let names = await environment.credentialNames()
         context["credentials"] = .object(Dictionary(

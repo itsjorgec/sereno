@@ -23,13 +23,18 @@ public struct DashboardSummary: Identifiable, Sendable, Hashable {
     /// then throws ``DashboardRuntimeError/corruptDefinition(slug:detail:)``).
     public var panelCount: Int
     public var updatedAt: Date
+    /// The dashboard's home (`dashboards.home_id`, ADR 0041 §7); `nil` is All homes.
+    public var homeID: HomeID?
 
-    public init(slug: Slug, name: String, description: String?, panelCount: Int, updatedAt: Date) {
+    public init(
+        slug: Slug, name: String, description: String?, panelCount: Int, updatedAt: Date, homeID: HomeID? = nil
+    ) {
         self.slug = slug
         self.name = name
         self.description = description
         self.panelCount = panelCount
         self.updatedAt = updatedAt
+        self.homeID = homeID
     }
 }
 
@@ -63,10 +68,16 @@ public enum DashboardRefreshSignal: Sendable, Hashable {
 }
 
 public extension AppRuntime {
-    /// Every stored dashboard, by name then slug. A row whose slug no longer matches the slug grammar is
-    /// left out (it cannot be loaded either); one whose definition does not decode is listed with 0 panels.
-    func dashboards() async throws -> [DashboardSummary] {
-        let records = try await dashboardRepository().list()
+    /// The stored dashboards, by name then slug: every one when `home` is `nil`, else that home's and the All-homes
+    /// ones (ADR 0041 §7, D-160). A row whose slug no longer matches the slug grammar is left out (it cannot be
+    /// loaded either); one whose definition does not decode is listed with 0 panels.
+    func dashboards(home: HomeID? = nil) async throws -> [DashboardSummary] {
+        let repository = try dashboardRepository()
+        let records = if let home {
+            try await repository.list(home: home)
+        } else {
+            try await repository.list()
+        }
         return records.compactMap { record in
             guard let slug = Slug(rawValue: record.slug) else {
                 Self.logger.error("dashboard row skipped: slug does not match the grammar")
@@ -75,7 +86,7 @@ public extension AppRuntime {
             let panelCount = (try? Self.decodeDefinition(record.definition).panels.count) ?? 0
             return DashboardSummary(
                 slug: slug, name: record.name, description: record.description,
-                panelCount: panelCount, updatedAt: record.updatedAt
+                panelCount: panelCount, updatedAt: record.updatedAt, homeID: record.homeID
             )
         }
     }
@@ -89,8 +100,8 @@ public extension AppRuntime {
         return try Self.dashboard(from: record, slug: slug)
     }
 
-    /// Inserts or updates `dashboard` by its id. The stored `created_at` of an existing row is kept;
-    /// `updated_at` becomes the runtime clock's now.
+    /// Inserts or updates `dashboard` by its id, with its `homeID` (`nil` = All homes, ADR 0041 §7). The stored
+    /// `created_at` of an existing row is kept; `updated_at` becomes the runtime clock's now.
     ///
     /// - Throws: `DashboardRepositoryError.slugTaken` when another dashboard has the slug.
     func saveDashboard(_ dashboard: Dashboard) async throws {
@@ -103,8 +114,12 @@ public extension AppRuntime {
             description: dashboard.description,
             definition: Self.encodeDefinition(dashboard.definition),
             createdAt: now,
-            updatedAt: now
+            updatedAt: now,
+            homeID: dashboard.homeID
         )
+        if let system {
+            try await ensureHomeStored(dashboard.homeID, in: system)
+        }
         try await repository.save(record, at: now)
     }
 
@@ -201,7 +216,8 @@ extension AppRuntime {
             throw DashboardRuntimeError.corruptDefinition(slug: record.slug, detail: Self.describe(error))
         }
         return Dashboard(
-            id: id, slug: slug, name: record.name, description: record.description, definition: definition
+            id: id, slug: slug, name: record.name, description: record.description, definition: definition,
+            homeID: record.homeID
         )
     }
 

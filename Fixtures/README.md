@@ -19,6 +19,13 @@ against lives at `Packages/FlowFormat/Sources/FlowFormat/Schema/flow.v1.schema.j
   one per device). `Packages/DeviceKit/Tests/DeviceKitTests/Resources/devices.json` is the same
   data in compact formatting; edit both together.
 
+  Homes ([ADR 0041](../docs/adr/0041-multiple-homes.md)): a top-level `homes` list with two invented homes, "Home A"
+  (`0A000000-…-00000000000A`, primary) and "Beach House" (`0B000000-…-00000000000B`, `is_administrator: false`, a
+  shared home), and a `home` id on every device. The 19 devices above are in Home A; Beach House adds two more, 21 in
+  all: a second **Living Room Lamp** (`…-0000000000B1`, `on_off`, `brightness`; the same name as Home A's lamp) and
+  **Deck Motion** (`…-0000000000B2`, `motion`). `SimulatedBackend(snapshotData:)` reads both keys, so the FlowServices
+  runtime tests and the FlowUI previews see two homes. The DeviceKit test copy has no homes yet (19 devices).
+
   | Device | Room | Type | Capabilities |
   |---|---|---|---|
   | Bedroom Fan | Bedroom | `fan` | `on_off`, `fan_speed`, `fan_direction` (read-only on this device: `read_only_capabilities`), `oscillate`; `fan_speed` steps 0 / 25 / 50 / 75 / 100 (`capability_ranges`) |

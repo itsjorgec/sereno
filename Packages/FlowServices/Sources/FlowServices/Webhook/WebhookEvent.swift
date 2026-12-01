@@ -87,9 +87,11 @@ enum WebhookEvent {
         return difference == 0
     }
 
-    /// The credential name of a generated secret: `webhook.<flow slug>.<action slug>` (ADR 0026 §5).
-    static func credentialName(flowSlug: Slug, slug: Slug) -> String {
-        "webhook.\(flowSlug.rawValue).\(slug.rawValue)"
+    /// The credential name of a generated secret: `webhook.<flow slug>.<action slug>` (ADR 0026 §5), or
+    /// `webhook.<flow slug>.<action slug>.<scope>` when the runtime scopes it to a home (ADR 0041 §3: the same Flow
+    /// slug in two homes must not share one secret).
+    static func credentialName(flowSlug: Slug, slug: Slug, scope: String? = nil) -> String {
+        "webhook.\(flowSlug.rawValue).\(slug.rawValue)" + (scope.map { ".\($0)" } ?? "")
     }
 
     /// 32 bytes from the system CSPRNG, base64url without padding (43 characters).

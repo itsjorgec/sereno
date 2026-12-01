@@ -1,9 +1,23 @@
 {
+  "homes": [
+    {
+      "id": "0A000000-0000-4000-8000-00000000000A",
+      "name": "Home A",
+      "is_primary": true
+    },
+    {
+      "id": "0B000000-0000-4000-8000-00000000000B",
+      "name": "Beach House",
+      "is_primary": false,
+      "is_administrator": false
+    }
+  ],
   "devices": [
     {
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000001:00000085-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Living Room Motion",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Living Room",
       "type": "sensor",
       "capabilities": [
@@ -21,6 +35,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000002:00000043-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Living Room Lamp",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Living Room",
       "type": "light",
       "capabilities": [
@@ -40,6 +55,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000003:0000008A-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Living Room Climate",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Living Room",
       "type": "sensor",
       "capabilities": [
@@ -59,6 +75,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000004:00000047-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "TV Plug",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Living Room",
       "type": "outlet",
       "capabilities": [
@@ -83,6 +100,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000005:00000045-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Front Door",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Entry",
       "type": "lock",
       "capabilities": [
@@ -100,6 +118,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000006:00000080-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Front Door Contact",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Entry",
       "type": "sensor",
       "capabilities": [
@@ -117,6 +136,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000007:00000085-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Hallway Motion",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Hallway",
       "type": "sensor",
       "capabilities": [
@@ -136,6 +156,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000008:00000043-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Kitchen Lights",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Kitchen",
       "type": "light",
       "capabilities": [
@@ -153,6 +174,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000009:00000083-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Under-Sink Leak",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Kitchen",
       "type": "sensor",
       "capabilities": [
@@ -170,6 +192,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000010:00000043-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Bedroom Lamp",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Bedroom",
       "type": "light",
       "capabilities": [
@@ -193,6 +216,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000011:0000008D-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Office Air Monitor",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Office",
       "type": "sensor",
       "capabilities": [
@@ -214,6 +238,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000012:00000041-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Garage Door",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Garage",
       "type": "garage_door",
       "capabilities": [
@@ -233,6 +258,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000013:000000BD-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Nursery Humidifier",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Nursery",
       "type": "humidifier",
       "capabilities": [
@@ -252,6 +278,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000014:00000086-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Office Occupancy",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Office",
       "type": "sensor",
       "capabilities": [
@@ -267,6 +294,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000015:000000B7-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Bedroom Fan",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Bedroom",
       "type": "fan",
       "capabilities": [
@@ -285,7 +313,11 @@
         "fan_direction"
       ],
       "capability_ranges": {
-        "fan_speed": { "min": 0, "max": 100, "step": 25 }
+        "fan_speed": {
+          "min": 0,
+          "max": 100,
+          "step": 25
+        }
       },
       "reachable": true,
       "last_seen": "2026-09-18T19:42:08-05:00"
@@ -294,6 +326,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000016:0000004A-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Hallway Thermostat",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Hallway",
       "type": "thermostat",
       "capabilities": [
@@ -311,7 +344,11 @@
         "target_humidity": 40
       },
       "capability_ranges": {
-        "target_temperature": { "min": 10, "max": 38, "step": 0.5 }
+        "target_temperature": {
+          "min": 10,
+          "max": 38,
+          "step": 0.5
+        }
       },
       "reachable": true,
       "last_seen": "2026-09-18T19:42:08-05:00"
@@ -320,6 +357,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000017:0000008C-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Study Blind",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Study",
       "type": "window_covering",
       "capabilities": [
@@ -335,7 +373,11 @@
         "obstruction_detected": false
       },
       "capability_ranges": {
-        "position": { "min": 0, "max": 100, "step": 1 }
+        "position": {
+          "min": 0,
+          "max": 100,
+          "step": 1
+        }
       },
       "reachable": true,
       "last_seen": "2026-09-18T19:42:08-05:00"
@@ -344,6 +386,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000018:0000007E-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Home Security",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Entry",
       "type": "security_system",
       "capabilities": [
@@ -359,6 +402,7 @@
       "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-000000000019:0000007F-0000-1000-8000-0026BB765291",
       "backend": "homekit",
       "name": "Kitchen CO Sensor",
+      "home": "0A000000-0000-4000-8000-00000000000A",
       "room": "Kitchen",
       "type": "sensor",
       "capabilities": [
@@ -370,6 +414,40 @@
         "carbon_monoxide": false,
         "carbon_monoxide_level": 2,
         "low_battery": false
+      },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-0000000000B1:00000043-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Living Room Lamp",
+      "home": "0B000000-0000-4000-8000-00000000000B",
+      "room": "Living Room",
+      "type": "light",
+      "capabilities": [
+        "on_off",
+        "brightness"
+      ],
+      "state": {
+        "on_off": false,
+        "brightness": 40
+      },
+      "reachable": true,
+      "last_seen": "2026-09-18T19:42:08-05:00"
+    },
+    {
+      "id": "homekit:6C1E2A7B-4F3D-4C8A-9E21-0000000000B2:00000085-0000-1000-8000-0026BB765291",
+      "backend": "homekit",
+      "name": "Deck Motion",
+      "home": "0B000000-0000-4000-8000-00000000000B",
+      "room": "Deck",
+      "type": "sensor",
+      "capabilities": [
+        "motion"
+      ],
+      "state": {
+        "motion": false
       },
       "reachable": true,
       "last_seen": "2026-09-18T19:42:08-05:00"

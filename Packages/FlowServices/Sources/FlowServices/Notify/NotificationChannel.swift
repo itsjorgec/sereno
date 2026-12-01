@@ -22,12 +22,19 @@ public struct NotificationContent: Sendable, Hashable {
     public var sound: String
     /// Groups notifications in Notification Center (`"<flow slug>.<action slug>"`); `nil` leaves them ungrouped.
     public var threadIdentifier: String?
+    /// The Flow's home name, set only when more than one home exists (ADR 0041 open question 6); the Mac channel
+    /// shows it as the subtitle. Never sent off the Mac.
+    public var subtitle: String?
 
-    public init(title: String, body: String, sound: String = "default", threadIdentifier: String? = nil) {
+    public init(
+        title: String, body: String, sound: String = "default", threadIdentifier: String? = nil,
+        subtitle: String? = nil
+    ) {
         self.title = title
         self.body = body
         self.sound = sound
         self.threadIdentifier = threadIdentifier
+        self.subtitle = subtitle
     }
 }
 

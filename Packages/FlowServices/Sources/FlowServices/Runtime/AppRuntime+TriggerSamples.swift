@@ -20,10 +20,10 @@ extension AppRuntime {
         guard let source else { return nil }
         let now = await clock.now
         let sample: JSONValue? = switch source.type {
-        case .deviceEvent: await deviceEventSample(source.config, hub: system.hub, now: now)
+        case .deviceEvent: await deviceEventSample(source.config, home: flow.homeID, hub: system.hub, now: now)
         case .schedule: await scheduleSample(source, in: flow, system: system, now: now)
         case .webhook: Self.webhookSample(source.config, now: now)
-        case .deviceAction: await deviceReadSample(source.config, hub: system.hub, now: now)
+        case .deviceAction: await deviceReadSample(source.config, home: flow.homeID, hub: system.hub, now: now)
         default: nil
         }
         guard case var .object(members)? = sample else { return nil }
@@ -34,14 +34,17 @@ extension AppRuntime {
     /// The keys `DeviceEventSource` emits, from the device's current value; `previous_value` is `null`; with
     /// `held_for`,
     /// also `held_since` (as `changed_at`) and `held_for_seconds`. For
-    /// `device_id: "any"` the device is the first (by name) that reports the capability (ADR 0032 §2).
-    private func deviceEventSample(_ config: [String: JSONValue], hub: DeviceHub, now: Date) async -> JSONValue? {
+    /// `device_id: "any"` the device is the first (by name) in the Flow's home that reports the capability (ADR 0032
+    /// §2, ADR 0041 §4). The device object is `DeviceJSON.summary` (with `home`), as the trigger emits it.
+    private func deviceEventSample(
+        _ config: [String: JSONValue], home: HomeID?, hub: DeviceHub, now: Date
+    ) async -> JSONValue? {
         let rawID = config["device_id"]?.stringValue ?? config["device_ids"]?.arrayValue?.first?.stringValue
         guard let rawID, let capabilityName = config["capability"]?.stringValue,
               let capability = Capability(string: capabilityName)
         else { return nil }
         let device: Device? = if rawID == DeviceEventConfig.anyDevice {
-            await hub.devices().filter { $0.capabilities.contains(capability) }
+            await hub.devices(in: home).filter { $0.capabilities.contains(capability) }
                 .min { ($0.name, $0.id.rawValue) < ($1.name, $1.id.rawValue) }
         } else if let id = DeviceID(rawValue: rawID) {
             await hub.device(id)
@@ -53,12 +56,7 @@ extension AppRuntime {
         let value = device.value(of: capability) ?? .null
         let changedAt = JSONValue.string(now.formatted(Date.ISO8601FormatStyle()))
         var sample: [String: JSONValue] = [
-            "device": [
-                "id": .string(id.rawValue),
-                "name": .string(device.name),
-                "room": device.room.map { .string($0) } ?? .null,
-                "type": .string(device.type.rawValue),
-            ],
+            "device": DeviceJSON.summary(id, device),
             "capability": .string(capability.stringValue),
             "capability_name": .string(capability.displayName),
             "value": value,
@@ -79,7 +77,8 @@ extension AppRuntime {
     /// throwaway Scheduler over the stored location, so the live one is never touched. `nil` when the config is
     /// invalid or nothing is in reach.
     private func scheduleSample(_ action: Action, in flow: Flow, system: RuntimeSystem, now: Date) async -> JSONValue? {
-        let scheduler = Scheduler(clock: clock, location: SettingsLocationProvider(database: system.database)) { _ in }
+        let location = HomeLocationProvider(database: system.database, home: flow.homeID)
+        let scheduler = Scheduler(clock: clock, location: location) { _ in }
         do {
             try await scheduler.register(
                 flowID: flow.id, actionID: action.id, slug: action.slug, config: action.config, enabledAt: now

@@ -5,12 +5,18 @@ import FlowEngine
 import FlowStore
 import Foundation
 
-/// The runner's Flow library over `FlowRepository` (Send to Flow looks Flows up by slug, ADR 0023 §4).
+/// The runner's Flow library over `FlowRepository` (Send to Flow looks Flows up by slug, ADR 0023 §4, in the
+/// caller's home, ADR 0041 §3).
 struct RepositoryFlowProvider: FlowProvider {
     let repository: FlowRepository
 
     func flow(slug: Slug) async throws -> Flow? {
         try await repository.flow(slug: slug)
+    }
+
+    /// Send to Flow's lookup: the Flow with `slug` in `home` only (`nil` = the Flows without a home).
+    func flow(slug: Slug, in home: HomeID?) async throws -> Flow? {
+        try await repository.flow(slug: slug, in: home)
     }
 
     func flow(id: FlowID) async throws -> Flow? {
@@ -35,10 +41,13 @@ struct SettingsLocationProvider: ScheduleLocationProvider {
 
 /// `env` and credential names for every run context (PRD §6.1, ADR 0023 §2): `timezone` is the Mac's zone;
 /// `sunrise`/`sunset` are today's, from `SolarCalculator` and the Settings location, ISO-8601 in that zone,
-/// or `null` without a location or on a polar day; credential names come from the `SecretStore`.
+/// or `null` without a location or on a polar day; credential names come from the `SecretStore`; home names
+/// (`flow.home`, ADR 0041 §5) from the `homes` cache.
 struct RuntimeEnvironment: RunEnvironment {
     let location: any ScheduleLocationProvider
     let secrets: any SecretStore
+    /// The `homes` cache; `nil` knows no home names.
+    var homes: HomeRepository?
     var timeZone: @Sendable () -> TimeZone = { TimeZone.current }
 
     func environment(at now: Date) async -> JSONValue {
@@ -58,5 +67,10 @@ struct RuntimeEnvironment: RunEnvironment {
 
     func credentialNames() async -> [String] {
         await (try? secrets.names()) ?? []
+    }
+
+    /// The cached name of the home `id`, removed or not; `nil` when unknown or unreadable.
+    func homeName(of id: HomeID) async -> String? {
+        await (try? homes?.home(id))??.name
     }
 }
