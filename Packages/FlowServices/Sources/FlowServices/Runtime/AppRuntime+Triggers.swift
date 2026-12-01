@@ -87,30 +87,6 @@ extension AppRuntime {
     }
 }
 
-extension AppRuntime {
-    /// The suffix of a generated Webhook secret's name (ADR 0041 §3), or `nil` for the plain
-    /// `webhook.<flow slug>.<action slug>`. A Flow keeps the plain name unless another home has a Flow with the same
-    /// slug and that Flow is older (created first, then by id): the first Flow keeps the secret its callers already
-    /// use, every later one gets `.<home key>`, the first 8 hex digits of the SHA-256 of its home id (never the
-    /// home's name). A Flow without a home is keyed `nohome`.
-    func webhookCredentialScope(for flow: Flow, in system: RuntimeSystem) async -> String? {
-        let flows = await (try? system.flows.allFlows()) ?? []
-        let sameSlug = flows.filter { $0.slug == flow.slug && $0.homeID != flow.homeID }
-        guard !sameSlug.isEmpty else { return nil }
-        let order = { (flow: Flow) in (flow.createdAt ?? .distantFuture, flow.id.description) }
-        let oldest = (sameSlug + [flow]).min { order($0) < order($1) }
-        guard oldest?.id != flow.id else { return nil }
-        Self.logger.notice("webhook secret scoped to home flow=\(flow.slug.rawValue, privacy: .public)")
-        return Self.homeKey(flow.homeID)
-    }
-
-    /// A short, stable key for a home that reveals nothing about it: 8 hex digits of SHA-256(id).
-    static func homeKey(_ home: HomeID?) -> String {
-        guard let home else { return "nohome" }
-        return ApprovalToken.hash(home.rawValue).prefix(4).map { String(format: "%02x", $0) }.joined()
-    }
-}
-
 // MARK: - Registration
 
 extension AppRuntime {
@@ -199,7 +175,10 @@ extension AppRuntime {
                 return Self.message(error.issues)
             }
         case .webhook:
-            let scope = await webhookCredentialScope(for: flow, in: system)
+            let scope = await webhookCredentialScope(for: flow, action: action, in: system)
+            if scope != nil {
+                Self.logger.notice("webhook secret scoped to home flow=\(flow.slug.rawValue, privacy: .public)")
+            }
             do {
                 try await system.webhook.register(
                     flowID: flow.id, actionID: action.id, slug: action.slug, flowSlug: flow.slug, config: action.config,
