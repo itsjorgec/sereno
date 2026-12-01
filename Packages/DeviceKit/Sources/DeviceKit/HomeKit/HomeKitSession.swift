@@ -1,3 +1,4 @@
+import FlowEngine
 import Foundation
 
 /// The HomeKit connection state machine `HomeKitAdapter` drives (ADR 0025 §1–§2, PRD §12 reliability
@@ -9,7 +10,8 @@ import Foundation
 ///   adapter throws it from `connect()`).
 /// - Home reload (`homesUpdated`, first or later): re-map every accessory, emit `deviceAdded` /
 ///   `deviceRemoved` / `reachabilityChanged` for the diff against the previous set (a device whose name, room,
-///   type, capabilities or hardware (manufacturer, model, firmware) changed is re-emitted as `deviceAdded`, an
+///   type, capabilities, hardware (manufacturer, model, firmware) or home (ADR 0041) changed is re-emitted as
+/// `deviceAdded`, an
 ///   upsert in `DeviceHub`, never a `stateChanged`), `subscribeAll`, and `reconcile` the devices
 ///   that survived the reload (missed transitions, PRD §7.1 T1).
 /// - Read/subscribe failures back off per accessory: 1, 2, 4 … 60 s; a success resets the accessory.
@@ -25,8 +27,9 @@ public struct HomeKitSession: Sendable {
 
     public enum SessionEvent: Sendable, Hashable {
         case authorizationChanged(Authorization)
-        /// Every accessory of every home (ADR 0025 §2); `homeName` is the display name for the health panel.
-        case homesUpdated([HAPAccessorySnapshot], homeName: String?, at: Date)
+        /// Every accessory of every home (ADR 0025 §2), each snapshot carrying its home, and every home, also the
+        /// ones without accessories (ADR 0041 §1; their `deviceCount` is ignored: the session counts).
+        case homesUpdated([HAPAccessorySnapshot], homes: [HomeInfo], at: Date)
         /// Characteristics with notifications enabled after a `subscribeAll`.
         case subscribed(count: Int)
         case subscribeFailed(accessory: String)
@@ -62,7 +65,7 @@ public struct HomeKitSession: Sendable {
     public private(set) var backendState: BackendState = .disconnected
     public private(set) var authorization: Authorization = .notDetermined
     public private(set) var devices: [DeviceID: Device] = [:]
-    private var homeName: String?
+    private var reportedHomes: [HomeInfo] = []
     private var lastEventAt: Date?
     private var subscriptionCount = 0
     private var lastError: String?
@@ -78,13 +81,29 @@ public struct HomeKitSession: Sendable {
         return HomeKitHealth(
             state: backendState,
             authorization: authorization,
-            homeName: homeName,
+            homes: homes.map(\.ref),
             lastEventAt: lastEventAt,
             subscriptionCount: subscriptionCount,
             reachableCount: reachable,
             unreachableCount: devices.count - reachable,
             lastError: lastError
         )
+    }
+
+    /// Every home of the last enumeration in display order (`HomeInfo.sorted`), each with the number of mapped
+    /// devices in it (ADR 0041 §1).
+    public var homes: [HomeInfo] {
+        var counts: [HomeID: Int] = [:]
+        for device in devices.values {
+            if let id = device.home?.id {
+                counts[id, default: 0] += 1
+            }
+        }
+        return HomeInfo.sorted(reportedHomes.map { home in
+            var home = home
+            home.deviceCount = counts[home.id] ?? 0
+            return home
+        })
     }
 
     /// The error `connect()` fails with while access is denied. `DeviceError` has no `notAuthorized` case yet,
@@ -103,8 +122,8 @@ public struct HomeKitSession: Sendable {
         switch event {
         case let .authorizationChanged(authorization):
             return authorizationChanged(to: authorization)
-        case let .homesUpdated(accessories, homeName, at):
-            return homesUpdated(accessories, homeName: homeName, at: at)
+        case let .homesUpdated(accessories, homes, at):
+            return homesUpdated(accessories, homes: homes, at: at)
         case let .subscribed(count):
             subscriptionCount = count
             return emitting(backendState == .reconnecting ? transition(to: .connected) : [])
@@ -155,9 +174,9 @@ private extension HomeKitSession {
         }
     }
 
-    mutating func homesUpdated(_ accessories: [HAPAccessorySnapshot], homeName: String?, at: Date) -> [SessionEffect] {
+    mutating func homesUpdated(_ accessories: [HAPAccessorySnapshot], homes: [HomeInfo], at: Date) -> [SessionEffect] {
         guard !isDenied else { return [] }
-        self.homeName = homeName
+        reportedHomes = Dictionary(homes.map { ($0.id, $0) }) { first, _ in first }.values.map(\.self)
         hasEnumerated = true
         let mapped = accessories.flatMap { HomeKitMapping.devices(from: $0, backend: backend) }
         let current = Dictionary(mapped.map { ($0.id, $0) }) { first, _ in first }
@@ -217,7 +236,7 @@ private extension HomeKitSession {
             }
             let described = { (device: Device) in [device.name, device.room ?? "", device.type.rawValue] }
             if described(before) != described(device) || before.capabilities != device.capabilities
-                || before.hardware != device.hardware
+                || before.hardware != device.hardware || before.home != device.home
             {
                 events.append(.deviceAdded(device))
             }

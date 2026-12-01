@@ -19,6 +19,18 @@
             return status.contains(.determined) ? .denied(restricted: false) : .notDetermined
         }
 
+        /// One home as values (ADR 0041 §1). `isPrimary` is `HMHome.isPrimary` (`HMHomeManager.primaryHome` is
+        /// deprecated, "No longer supported", since iOS 16.1); `isAdministrator` is the current user's
+        /// `HMHomeAccessControl`. HomeKit exposes no home location (ADR 0041 open question 1).
+        static func home(_ home: HMHome) -> HomeInfo {
+            HomeInfo(
+                id: HomeID(home.uniqueIdentifier.uuidString),
+                name: home.name,
+                isPrimary: home.isPrimary,
+                isAdministrator: home.homeAccessControl(for: home.currentUser).isAdministrator
+            )
+        }
+
         static func snapshot(of accessory: HMAccessory) -> HAPAccessorySnapshot {
             HAPAccessorySnapshot(
                 uuid: accessory.uniqueIdentifier.uuidString,

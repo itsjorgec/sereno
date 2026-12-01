@@ -4,7 +4,8 @@
 // One source per `DeviceHub`. A loop task consumes `hub.events()` in order; each `stateChanged` updates the
 // source's own last-seen map and is checked against every registered trigger on that device and capability.
 // A `device_id: "any"` trigger is one registration matched by capability alone, so it sees every device that
-// reports it, including devices paired later (ADR 0032 §2). Debounced triggers collect changes in a window that
+// reports it, including devices paired later (ADR 0032 §2), only in the Flow's home when it has one (ADR 0041 §4).
+// Debounced triggers collect changes in a window that
 // closes on the injected clock; an `any` trigger keeps one window per device, so two sensors never share one. The
 // source never talks to
 // the runner: its handler is what the app wires to `RunCoordinator.start`.
@@ -77,6 +78,9 @@ public actor DeviceEventSource {
 
     private var registrations: [ActionID: DeviceTriggerRegistration] = [:]
     private var lastSeen: [Key: JSONValue] = [:]
+    /// Each known device's home, from the hub's snapshots and `deviceAdded` events, for `"any"` triggers scoped to a
+    /// home (ADR 0041 §4).
+    private var deviceHomes: [DeviceID: HomeID] = [:]
     /// Keys whose `lastSeen` came from a hub snapshot (`register`, `start`, `reconcile`) and no event has been
     /// handled since. The hub updates its cache before the source's loop handles the event, so a snapshot can be
     /// ahead of the stream: when the first event on such a key carries the seeded value, the snapshot already held
@@ -109,16 +113,20 @@ public actor DeviceEventSource {
     /// ``DeviceTriggerError`` for a config `DeviceEventConfig` rejects, a device id that is not a `DeviceID`,
     /// an unknown capability, or a capability the device lacks. A device the hub does not know yet (its
     /// backend still connecting) is accepted; its capability is not checked. `device_id: "any"` registers once
-    /// and watches the capability on every device (ADR 0032 §2).
+    /// and watches the capability on every device (ADR 0032 §2) of the Flow's home `homeID` (ADR 0041 §4; `nil`, a
+    /// Flow without a home: every device). `homeID` does not restrict a named device.
     public func register(
         flowID: FlowID,
         actionID: ActionID,
         slug: Slug,
-        config: [String: JSONValue]
+        config: [String: JSONValue],
+        homeID: HomeID? = nil
     ) async throws(DeviceTriggerError) {
         let devices = await hub.devices()
-        let byID = Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
-        let registration = try DeviceTriggerRegistration.parse(flowID: flowID, slug: slug, config: config) { byID[$0] }
+        let byID = learnHomes(devices)
+        let registration = try DeviceTriggerRegistration.parse(
+            flowID: flowID, slug: slug, config: config, homeID: homeID
+        ) { byID[$0] }
         closeWindow(actionID)
         cancelHolds(actionID)
         registrations[actionID] = registration
@@ -148,7 +156,7 @@ public actor DeviceEventSource {
         starting = true
         let stream = await hub.events()
         let devices = await hub.devices()
-        let byID = Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
+        let byID = learnHomes(devices)
         for registration in registrations.values {
             seed(registration, from: byID, snapshot: true)
         }
@@ -185,7 +193,7 @@ public actor DeviceEventSource {
     public func reconcile() async {
         let now = await clock.now
         let devices = await hub.devices()
-        let byID = Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
+        let byID = learnHomes(devices)
         let watched = Set(registrations.values.flatMap { keys(for: $0, in: byID) })
         let ordered = watched.sorted {
             ($0.device.rawValue, $0.capability.stringValue) < ($1.device.rawValue, $1.capability.stringValue)
@@ -218,20 +226,23 @@ public actor DeviceEventSource {
             // device (ADR 0037 §7); events keep the custom slug.
             let treated = capability.isVendor ? await hub.device(device)?.treatedCapability(for: capability) : nil
             // The hub is asked only when a trigger on this change ignores Flow writes (ADR 0040 §7).
+            let home = deviceHomes[device]
             let guarded = registrations.values.contains {
-                $0.ignoreFlowWrites && $0.watches(device, capability, treatedAs: treated)
+                $0.ignoreFlowWrites && $0.watches(device, in: home, capability, treatedAs: treated)
             }
             let byFlow = guarded ? await hub.attributedToFlow(event) : false
             await process(change, eventPrevious: previous, treated: treated, byFlow: byFlow)
         case let .deviceAdded(device):
-            let byID = [device.id: device]
+            let byID = learnHomes([device])
             for registration in registrations.values {
                 seed(registration, from: byID, snapshot: false)
             }
             for (id, registration) in registrations.sorted(by: { $0.key.uuid.uuidString < $1.key.uuid.uuidString }) {
                 await armHolds(id, registration, from: byID)
             }
-        case .reachabilityChanged, .deviceRemoved, .backendStateChanged:
+        case let .deviceRemoved(device):
+            deviceHomes[device] = nil
+        case .reachabilityChanged, .backendStateChanged:
             break
         }
     }
@@ -252,8 +263,9 @@ public actor DeviceEventSource {
         if previous.map({ !LooseValue.equal($0, change.value) }) ?? true {
             stamps[change.key] = Stamp(at: change.at, previous: previous)
         }
+        let home = deviceHomes[change.key.device]
         let matching = registrations
-            .filter { $0.value.watches(change.key.device, change.key.capability, treatedAs: treated) }
+            .filter { $0.value.watches(change.key.device, in: home, change.key.capability, treatedAs: treated) }
             .sorted { $0.key.uuid.uuidString < $1.key.uuid.uuidString }
         for (id, registration) in matching {
             let suppressed = byFlow && registration.ignoreFlowWrites
@@ -457,8 +469,16 @@ public actor DeviceEventSource {
                 .map { backend(device, $0) }
         }
         return devices.values
-            .filter { $0.capabilities.contains(registration.capability) }
+            .filter { $0.capabilities.contains(registration.capability) && registration.reaches(deviceIn: $0.home?.id) }
             .map { backend($0.id, registration.capability) }
+    }
+
+    /// Records each device's home and returns the devices by id.
+    private func learnHomes(_ devices: [Device]) -> [DeviceID: Device] {
+        for device in devices {
+            deviceHomes[device.id] = device.home?.id
+        }
+        return Dictionary(devices.map { ($0.id, $0) }) { first, _ in first }
     }
 
     /// Seeds unseen keys; `snapshot` when `devices` came from `hub.devices()` rather than from an event in order.

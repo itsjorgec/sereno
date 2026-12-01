@@ -71,17 +71,21 @@ struct DeviceHardwareTests {
     @Test func aFirmwareUpdateIsAStructuralUpdateNotAStateChange() throws {
         var session = HomeKitSession()
         _ = session.handle(.authorizationChanged(.authorized))
-        _ = session.handle(.homesUpdated([Self.sensor(firmware: "1.0.0_0025")], homeName: "Home", at: Date()))
+        _ = session.handle(.homesUpdated(
+            [Self.sensor(firmware: "1.0.0_0025")],
+            homes: [HomeInfo(id: HomeID("H"), name: "Home")],
+            at: Date()
+        ))
         let updated = Self.sensor(firmware: "1.0.0_0030")
         let at = Date(timeIntervalSince1970: 2000)
-        let effects = session.handle(.homesUpdated([updated], homeName: "Home", at: at))
+        let effects = session.handle(.homesUpdated([updated], homes: [HomeInfo(id: HomeID("H"), name: "Home")], at: at))
         let device = try #require(HomeKitMapping.devices(from: updated).first)
         #expect(device.hardware?.firmware == "1.0.0_0030")
         #expect(effects == [.emit([.deviceAdded(device)]), .subscribeAll, .reconcile([device.id])])
         #expect(session.devices[device.id]?.hardware?.firmware == "1.0.0_0030")
 
         // The same snapshot again changes nothing.
-        let again = session.handle(.homesUpdated([updated], homeName: "Home", at: at))
+        let again = session.handle(.homesUpdated([updated], homes: [HomeInfo(id: HomeID("H"), name: "Home")], at: at))
         #expect(again == [.subscribeAll, .reconcile([device.id])])
     }
 
@@ -105,7 +109,7 @@ struct DeviceHardwareTests {
         #expect(fires.count == 1)
         #expect(fire.event["previous_value"] == true)
         let summary = try #require(fire.event["device"]?.objectValue)
-        #expect(Set(summary.keys) == ["id", "name", "room", "type"])
+        #expect(Set(summary.keys) == ["id", "name", "home", "room", "type"])
     }
 
     // MARK: - SimulatedBackend

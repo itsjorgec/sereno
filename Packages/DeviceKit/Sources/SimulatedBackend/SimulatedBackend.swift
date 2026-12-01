@@ -12,29 +12,47 @@ public actor SimulatedBackend: DeviceBackend {
     public nonisolated let id: String
 
     private var devicesByID: [DeviceID: Device]
-    private let subscribers = Subscribers()
+    private var homeList: [HomeInfo]
+    private let subscribers = Subscribers<DeviceEvent>()
+    private let homeSubscribers = Subscribers<[HomeInfo]>()
 
     /// Builds a simulated backend directly from an in-memory device list. `id` defaults to
     /// `"simulated"` but is settable so tests can register two simulated backends side by side
-    /// (e.g. `"simulated"` and `"sim2"`).
-    public init(id: String = SimulatedBackend.defaultID, devices: [Device]) {
+    /// (e.g. `"simulated"` and `"sim2"`). `homes` are the homes it reports (ADR 0041 §1); each device's own
+    /// `home` says which it is in. Without homes it behaves as a backend without homes.
+    public init(id: String = SimulatedBackend.defaultID, devices: [Device], homes: [HomeInfo] = []) {
         self.id = id
         devicesByID = Dictionary(uniqueKeysWithValues: devices.map { ($0.id, $0) })
+        homeList = homes
     }
 
     /// Decodes `{ "devices": [ … ] }` — the shape of `Fixtures/devices.json` (PRD §14) — and builds
     /// the backend from it. Devices named in `sampleHardware` get those invented hardware facts (the fixture
     /// does not carry them, as `Device`'s coding never does); the others have none, so both cases show.
+    /// Optional homes (ADR 0041 §1): a top-level `"homes": [{ "id", "name", "is_primary" }]` and a `"home"` id on
+    /// each device that belongs to one (a device naming an unlisted home has none).
     public init(id: String = SimulatedBackend.defaultID, snapshotData: Data) throws {
         struct Snapshot: Decodable {
             let devices: [Device]
+            let homes: [HomeInfo]?
         }
-        let snapshot = try JSONDecoder().decode(Snapshot.self, from: snapshotData)
-        self.init(id: id, devices: snapshot.devices.map { device in
+        struct DeviceHome: Decodable {
+            let home: String?
+        }
+        struct HomeSnapshot: Decodable {
+            let devices: [DeviceHome]
+        }
+        let decoder = JSONDecoder()
+        let snapshot = try decoder.decode(Snapshot.self, from: snapshotData)
+        let homesByDevice = try decoder.decode(HomeSnapshot.self, from: snapshotData).devices.map(\.home)
+        let homes = snapshot.homes ?? []
+        let byID = Dictionary(homes.map { ($0.id.rawValue, $0.ref) }) { first, _ in first }
+        self.init(id: id, devices: zip(snapshot.devices, homesByDevice).map { device, home in
             var device = device
             device.hardware = device.hardware ?? Self.sampleHardware[device.name]
+            device.home = home.flatMap { byID[$0] }
             return device
-        })
+        }, homes: homes)
     }
 
     /// Invented manufacturer, model and firmware for some fixture devices, by name. The Front Door has no firmware
@@ -101,6 +119,14 @@ public actor SimulatedBackend: DeviceBackend {
         subscribers.makeStream()
     }
 
+    public func homes() async -> [HomeInfo] {
+        homeList
+    }
+
+    public nonisolated var homeUpdates: AsyncStream<[HomeInfo]> {
+        homeSubscribers.makeStream()
+    }
+
     // MARK: - Test / UI helpers (PRD §14)
 
     /// Applies `event`'s state to the simulated snapshot and re-emits it to subscribers, so tests
@@ -119,6 +145,23 @@ public actor SimulatedBackend: DeviceBackend {
             break
         }
         subscribers.emit(event)
+    }
+
+    /// Replaces the reported homes and announces them on `homeUpdates` (a home added or renamed in Apple Home).
+    /// Devices keep their `home`: rename a home's devices with `simulate(.deviceAdded(_:))`.
+    public func setHomes(_ homes: [HomeInfo]) {
+        homeList = homes
+        homeSubscribers.emit(homes)
+    }
+
+    /// A home vanishing from HomeKit (removed, or hidden by an iCloud hiccup; ADR 0041 open question 5): every
+    /// device in it is removed (`deviceRemoved`), then the shorter home list is announced.
+    public func removeHome(_ id: HomeID) {
+        for device in devicesByID.values.filter({ $0.home?.id == id }).sorted(by: { $0.id.rawValue < $1.id.rawValue }) {
+            devicesByID[device.id] = nil
+            subscribers.emit(.deviceRemoved(device.id))
+        }
+        setHomes(homeList.filter { $0.id != id })
     }
 
     /// Sets a device's reachability and emits `reachabilityChanged`.

@@ -29,7 +29,7 @@ struct HomeKitSessionTests {
     static func connected(_ accessories: [HAPAccessorySnapshot]) -> HomeKitSession {
         var session = HomeKitSession()
         _ = session.handle(.authorizationChanged(.authorized))
-        _ = session.handle(.homesUpdated(accessories, homeName: "Home", at: t0))
+        _ = session.handle(.homesUpdated(accessories, homes: [HomeInfo(id: HomeID("H"), name: "Home")], at: t0))
         return session
     }
 
@@ -61,7 +61,7 @@ struct HomeKitSessionTests {
         _ = session.handle(.authorizationChanged(.authorized))
         let effects = session.handle(.homesUpdated(
             [Self.plug("A"), Self.plug("B", reachable: false)],
-            homeName: "Home",
+            homes: [HomeInfo(id: HomeID("H"), name: "Home")],
             at: Self.t0
         ))
         let devices = [Self.plug("A"), Self.plug("B", reachable: false)].flatMap { HomeKitMapping.devices(from: $0) }
@@ -84,7 +84,11 @@ struct HomeKitSessionTests {
             Self.plug("D"),
             Self.plug("E"),
         ]
-        let effects = session.handle(.homesUpdated(reload, homeName: "Home", at: Self.t1))
+        let effects = session.handle(.homesUpdated(
+            reload,
+            homes: [HomeInfo(id: HomeID("H"), name: "Home")],
+            at: Self.t1
+        ))
         let renamed = try #require(HomeKitMapping.devices(from: reload[0]).first)
         let added = try #require(HomeKitMapping.devices(from: reload[3]).first)
         #expect(effects == [
@@ -106,7 +110,7 @@ struct HomeKitSessionTests {
         roomless.room = nil
         var session = Self.connected([Self.plug("B"), Self.plug("A"), roomless])
         let duplicate = Self.plug("C", name: "Other")
-        let effects = session.handle(.homesUpdated([roomless, duplicate], homeName: nil, at: Self.t1))
+        let effects = session.handle(.homesUpdated([roomless, duplicate], homes: [], at: Self.t1))
         #expect(effects == [
             .emit([.deviceRemoved(Self.id("A")), .deviceRemoved(Self.id("B"))]),
             .subscribeAll,
@@ -143,7 +147,11 @@ struct HomeKitSessionTests {
         var session = Self.connected([Self.plug("A"), Self.plug("B")])
         _ = session.handle(.subscribeFailed(accessory: "A"))
         _ = session.handle(.subscribeFailed(accessory: "B"))
-        _ = session.handle(.homesUpdated([Self.plug("B")], homeName: "Home", at: Self.t1))
+        _ = session.handle(.homesUpdated(
+            [Self.plug("B")],
+            homes: [HomeInfo(id: HomeID("H"), name: "Home")],
+            at: Self.t1
+        ))
         #expect(session.retryAttempts(for: "A") == 0)
         #expect(session.retryAttempts(for: "B") == 1)
     }
@@ -219,7 +227,11 @@ struct HomeKitSessionTests {
         #expect(session.health.lastError == "HomeKit access was denied")
         #expect(session.health.subscriptionCount == 0)
         #expect(session.retryAttempts(for: "A") == 0)
-        #expect(session.handle(.homesUpdated([Self.plug("B")], homeName: "Home", at: Self.t1)) == [])
+        #expect(session.handle(.homesUpdated(
+            [Self.plug("B")],
+            homes: [HomeInfo(id: HomeID("H"), name: "Home")],
+            at: Self.t1
+        )) == [])
         #expect(session.handle(.wake) == [])
     }
 

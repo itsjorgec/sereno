@@ -233,7 +233,8 @@ public enum HomeKitMapping {
                         .map(\.capability)
                 ),
                 capabilityRanges: ranges(of: merged, in: accessory),
-                characteristicMetadata: customMetadata(of: merged, in: accessory)
+                characteristicMetadata: customMetadata(of: merged, in: accessory),
+                home: accessory.home
             )
             return HomeKitMappedDevice(device: device, bindings: merged)
         }

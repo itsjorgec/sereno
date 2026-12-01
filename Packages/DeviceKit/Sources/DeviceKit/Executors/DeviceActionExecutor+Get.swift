@@ -18,7 +18,8 @@ import Foundation
 /// - **List form** (`device_ids[]` of any length, or `device_id: "any"`): emits
 ///   `{ capability, capability_name, readings, count, failed_count, observed_at }` and never fails because a device
 ///   did not answer: that reading has `value: null`, `value_text: null` and `error: { code, message }`. `"any"`
-///   reads every device that reports the capability, by name; none is `readings: []`.
+///   reads every device that reports the capability, by name, in the Flow's home (ADR 0041 §4; every home for a Flow
+///   without one); none is `readings: []`.
 ///
 /// A reading is `{ device, capability, capability_name, value, value_text, previous_value, observed_at, error }`,
 /// the Device Event trigger's event (PRD §7.1 T1) with the read instant and the error. `previous_value` is the
@@ -48,11 +49,11 @@ extension DeviceActionExecutor {
         let observedAt: Date
     }
 
-    func get(_ config: DeviceActionConfig, _ capability: Capability, _ ids: [DeviceID]) async throws
-        -> ExecutionResult
+    func get(_ config: DeviceActionConfig, _ capability: Capability, _ ids: [DeviceID], home: HomeID? = nil)
+        async throws -> ExecutionResult
     {
         try Task.checkCancellation()
-        let targets = try await readTargets(config, capability, ids)
+        let targets = try await readTargets(config, capability, ids, home: home)
         let readings = try await readAll(targets)
         guard config.isListForm else {
             // The single form names exactly one device, so there is exactly one reading.
@@ -84,13 +85,14 @@ extension DeviceActionExecutor {
 
     // MARK: - Targets
 
-    /// The devices to read, in config order (`"any"`: every device reporting `capability`, by name, then id). A
-    /// legacy `custom(<UUID>)` is read as the capability it became on each device (`Device.resolvedCapability`).
-    private func readTargets(_ config: DeviceActionConfig, _ capability: Capability, _ ids: [DeviceID])
-        async throws(ActionError) -> [ReadTarget]
-    {
+    /// The devices to read, in config order (`"any"`: every device of `home` reporting `capability`, by name, then
+    /// id; every device when `home` is `nil`). A legacy `custom(<UUID>)` is read as the capability it became on each
+    /// device (`Device.resolvedCapability`).
+    private func readTargets(
+        _ config: DeviceActionConfig, _ capability: Capability, _ ids: [DeviceID], home: HomeID?
+    ) async throws(ActionError) -> [ReadTarget] {
         if config.isAnyDevice {
-            return await hub.devices()
+            return await hub.devices(in: home)
                 .sorted { ($0.name, $0.id.rawValue) < ($1.name, $1.id.rawValue) }
                 .compactMap { device in
                     device.resolvedCapability(capability)

@@ -35,7 +35,8 @@ struct DeviceActionExecutorTests {
         #expect(result.port == .default)
         #expect(result.output == [
             "device": [
-                "id": .string(Fix.lampID.rawValue), "name": "Living Room Lamp", "room": "Living Room", "type": "light",
+                "id": .string(Fix.lampID.rawValue), "name": "Living Room Lamp", "home": .null, "room": "Living Room",
+                "type": "light",
             ],
             "capability": "brightness",
             "requested_value": 30,

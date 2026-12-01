@@ -1,7 +1,8 @@
 import FlowEngine
 import Foundation
 
-/// A DAL entity: "a stable ID, name, room, type, and a set of typed Capabilities" (PRD §6 "Device").
+/// A DAL entity: "a stable ID, name, home, room, type, and a set of typed Capabilities" (PRD §6 "Device",
+/// ADR 0041 §1).
 ///
 /// `state` is keyed by each capability's string form (`Capability.stringValue`) rather than by the
 /// `Capability` enum itself, so it round-trips the fixture/export shape used throughout Phase 0
@@ -11,6 +12,10 @@ public struct Device: Identifiable, Sendable, Hashable {
     public var id: DeviceID
     public var backend: String
     public var name: String
+    /// The home the device belongs to (ADR 0041 §1), `nil` for a backend without homes. Not in `Codable`, like
+    /// `hardware`: home ids and names are user data that never reach exports (ADR 0041 §11); FlowStore keeps the id
+    /// in `devices_cache.home_id` itself. Part of `Hashable`, so a renamed home makes the device differ.
+    public var home: HomeRef?
     public var room: String?
     public var type: DeviceType
     public var capabilities: [Capability]
@@ -66,7 +71,8 @@ public struct Device: Identifiable, Sendable, Hashable {
         hardware: Hardware? = nil,
         readOnlyCapabilities: Set<Capability> = [],
         capabilityRanges: [Capability: CapabilityRange] = [:],
-        characteristicMetadata: [Capability: HAPMetadata] = [:]
+        characteristicMetadata: [Capability: HAPMetadata] = [:],
+        home: HomeRef? = nil
     ) {
         self.id = id
         self.backend = backend
@@ -82,6 +88,7 @@ public struct Device: Identifiable, Sendable, Hashable {
         self.readOnlyCapabilities = readOnlyCapabilities
         self.capabilityRanges = capabilityRanges.filter { !$0.value.isEmpty }
         self.characteristicMetadata = characteristicMetadata
+        self.home = home
         capabilityAliases = [:]
         aliasedCapabilities = [:]
     }
@@ -184,7 +191,7 @@ public extension Device {
 
 // MARK: - Codable
 
-/// `hardware` is not coded: decoding leaves it `nil` and encoding never writes it.
+/// `hardware` and `home` are not coded: decoding leaves them `nil` and encoding never writes them.
 extension Device: Codable {
     enum CodingKeys: String, CodingKey {
         case id, backend, name, room, type, capabilities, reachable, state
@@ -208,6 +215,7 @@ extension Device: Codable {
         readOnlyCapabilities = try container.decodeIfPresent(Set<Capability>.self, forKey: .readOnlyCapabilities) ?? []
         capabilityRanges = try Self.decodeRanges(from: container)
         characteristicMetadata = [:]
+        home = nil
         capabilityAliases = [:]
         aliasedCapabilities = [:]
         if let raw = try container.decodeIfPresent(String.self, forKey: .lastSeen) {

@@ -27,7 +27,7 @@ import Foundation
 /// and `verified` is `false`. `transition_ms` is accepted and ignored — no backend supports transitions yet
 /// (ADR 0025 §4).
 ///
-/// Emits `{ device: { id, name, room, type }, capability, requested_value, confirmed_value, confirmed_by,
+/// Emits `{ device: { id, name, home, room, type }, capability, requested_value, confirmed_value, confirmed_by,
 /// verified, latency_ms }` with `confirmed_by` `"notification"`, `"read"` or `null` (ADR 0026 §7); with
 /// `device_ids[]`, `{ "results": [ … ] }` in order, stopping at the first error. A backend's `DeviceError`
 /// becomes an `ActionError` with its `code` and `message`.
@@ -101,7 +101,7 @@ public struct DeviceActionExecutor: ActionExecutor {
         }
         let targets = try Self.deviceIDs(config)
         if config.mode == .get {
-            return try await get(config, capability, targets)
+            return try await get(config, capability, targets, home: Self.home(of: input))
         }
         let requested = try Template.renderValue(config.value, context: input.context)
         var results: [JSONValue] = []
@@ -113,6 +113,12 @@ public struct DeviceActionExecutor: ActionExecutor {
             return ExecutionResult(output: single)
         }
         return ExecutionResult(output: ["results": .array(results)])
+    }
+
+    /// The running Flow's home (ADR 0041 §4, §5): the template context's `flow.home_id`, which the runner fills from
+    /// `Flow.homeID`; `nil` for a Flow without a home (and for a runner that does not set it), meaning every device.
+    static func home(of input: ExecutionInput) -> HomeID? {
+        input.context["flow"]?["home_id"]?.stringValue.map(HomeID.init)
     }
 
     // MARK: - One target

@@ -215,7 +215,8 @@ struct DeviceEventSourceTests {
         #expect(fire.slug == "lamp_changed")
         #expect(fire.event == [
             "device": [
-                "id": .string(Fix.lampID.rawValue), "name": "Lamp", "room": "Living Room", "type": "light",
+                "id": .string(Fix.lampID.rawValue), "name": "Lamp", "home": .null, "room": "Living Room",
+                "type": "light",
             ],
             "capability": "brightness",
             "capability_name": "Brightness",
