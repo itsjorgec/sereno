@@ -52,7 +52,7 @@ public struct KeyShortcut: Sendable, Hashable {
 /// A command the menu bar offers. The shortcut is the DESIGN §7 binding; `routing` says who runs it.
 public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
     /// File
-    case newFlow, save, importFlow, exportFlow, closeFlow
+    case newFlow, save, importFlow, exportFlow, duplicateToHome, closeFlow
     /// Edit
     case duplicate, rename, toggleEnabled
     /// Flow
@@ -91,6 +91,7 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         // cannot follow the section, and two items cannot share ⌘⇧I / ⌘⇧E.
         case .importFlow: "Import…"
         case .exportFlow: "Export…"
+        case .duplicateToHome: "Duplicate to Home…"
         case .closeFlow: "Close Flow"
         case .duplicate: "Duplicate"
         case .rename: "Rename"
@@ -158,7 +159,7 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .refreshDashboard: KeyShortcut("r", [.command, .option])
         case .settings: KeyShortcut(",")
         case .keyboardShortcuts: KeyShortcut("?")
-        case .closeFlow, .setAsReturn, .toggleGrid, .toggleSnap, .toggleMinimap,
+        case .closeFlow, .duplicateToHome, .setAsReturn, .toggleGrid, .toggleSnap, .toggleMinimap,
              .themeSystem, .themeLight, .themeDark: nil
         }
     }
@@ -196,8 +197,8 @@ public enum MenuModel {
     }
 
     public static let file = Menu(title: "File", items: [
-        .command(.newFlow), .command(.save), .command(.importFlow), .command(.exportFlow), .separator,
-        .command(.closeFlow),
+        .command(.newFlow), .command(.save), .command(.importFlow), .command(.exportFlow),
+        .command(.duplicateToHome), .separator, .command(.closeFlow),
     ])
 
     public static let edit = Menu(title: "Edit", items: [

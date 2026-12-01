@@ -16,7 +16,13 @@ public extension AppModel {
     /// ⌘N / "+": saves an empty Flow, opens it and starts its inline rename.
     @discardableResult
     func createFlow() async -> Flow? {
-        let flow = Flow(slug: FlowListing.uniqueSlug(for: Self.newFlowName, among: flows), name: Self.newFlowName)
+        // The selected home (ADR 0041 §3); the slug is unique among that home's Flows only.
+        let home = homeForNewFlow
+        var flow = Flow(
+            slug: FlowListing.uniqueSlug(for: Self.newFlowName, among: flows.filter { $0.homeID == home }),
+            name: Self.newFlowName
+        )
+        flow.homeID = home
         guard let saved = await persist(flow, doing: "create the Flow") else { return nil }
         replace(saved)
         runSummaries[saved.id] = .never
@@ -32,8 +38,13 @@ public extension AppModel {
     func duplicateFlow(_ id: FlowID) async -> Flow? {
         guard let source = flow(id) else { return nil }
         let base = Slug(rawValue: source.slug.rawValue + "_copy")
-        let copy = Flow(
-            slug: FlowListing.uniqueSlug(for: source.name, base: base, among: flows),
+        // The copy stays in the source's home; its slug is unique there (ADR 0041 §3).
+        var copy = Flow(
+            slug: FlowListing.uniqueSlug(
+                for: source.name,
+                base: base,
+                among: flows.filter { $0.homeID == source.homeID }
+            ),
             name: source.name + " copy",
             description: source.description,
             enabled: false,
@@ -46,6 +57,7 @@ public extension AppModel {
             edges: source.edges,
             returnAction: source.returnAction
         )
+        copy.homeID = source.homeID
         guard let saved = await persist(copy, doing: "duplicate the Flow") else { return nil }
         replace(saved)
         runSummaries[saved.id] = .never
@@ -94,15 +106,17 @@ public extension AppModel {
             document.endCoalescing()
             return
         }
-        flow = FlowListing.renamed(flow, to: trimmed, among: flows.filter { $0.id != id })
+        flow = FlowListing.renamed(flow, to: trimmed, among: flows.filter { $0.id != id && $0.homeID == flow.homeID })
         if let saved = await persist(flow, doing: "rename the Flow") {
             replace(saved)
         }
     }
 
-    /// The library without `flowID` (the editor document asks, D-128).
+    /// The other Flows of `flowID`'s home (the editor document asks, D-128): slugs are unique, and Send to Flow
+    /// resolves, within a home (ADR 0041 §3).
     func otherFlows(than flowID: FlowID) -> [Flow] {
-        currentFlows.filter { $0.id != flowID }
+        let home = flow(flowID)?.homeID
+        return currentFlows.filter { $0.id != flowID && $0.homeID == home }
     }
 
     /// One-time repair (D-128): a Flow whose slug is still `untitled_flow` (or `untitled_flow_N`) although it was
@@ -111,7 +125,11 @@ public extension AppModel {
     @discardableResult
     func repairUntitledSlugs() async -> Int {
         var count = 0
-        for fixed in FlowListing.repairedFlows(flows) {
+        // Slugs are unique per home (ADR 0041 §3), so each home is repaired on its own.
+        let byHome = Dictionary(grouping: flows, by: \.homeID)
+        let repaired = byHome.keys.sorted { ($0?.rawValue ?? "") < ($1?.rawValue ?? "") }
+            .flatMap { FlowListing.repairedFlows(byHome[$0] ?? []) }
+        for fixed in repaired {
             if fixed.id == openFlowID {
                 await document?.flush()
             }

@@ -11,6 +11,8 @@ struct FlowRow: View {
     let sidebarActive: Bool
     let now: Date
     let renaming: Bool
+    /// The Flow's home has gone from HomeKit (ADR 0041 open question 5): the row reads "Home missing".
+    var homeMissing = false
     @Binding var focus: SidebarView.Focus?
     let onCommitRename: (String) -> Void
     let onCancelRename: () -> Void
@@ -43,6 +45,10 @@ struct FlowRow: View {
                     .lineLimit(1)
             }
             .opacity(flow.enabled ? 1 : 0.5)
+            if homeMissing {
+                BadgePill("Home missing", accessibilityLabel: "Home missing")
+                    .padding(.leading, DesignTokens.Metrics.dotSize + DesignTokens.Spacing.sp2)
+            }
             if !flow.tags.isEmpty {
                 HStack(spacing: DesignTokens.Spacing.sp1) {
                     ForEach(flow.tags, id: \.self) { tag in
@@ -122,7 +128,7 @@ struct FlowRow: View {
     }
 
     private var accessibilityText: String {
-        let state = flow.enabled ? "" : ", disabled"
+        let state = (flow.enabled ? "" : ", disabled") + (homeMissing ? ", home missing" : "")
         return "\(flow.name)\(state), \(FlowListing.statusText(summary, now: now))"
     }
 }

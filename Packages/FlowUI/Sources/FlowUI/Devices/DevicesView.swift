@@ -117,7 +117,8 @@ public struct DevicesView: View {
 
     private var countLabel: String {
         SectionCount.text(
-            shown: devices.visibleDevices.count, total: devices.devices.count, singular: "device", plural: "devices",
+            shown: devices.visibleDevices.count, total: devices.homeDevices.count, singular: "device",
+            plural: "devices",
             filtered: devices.isNarrowed
         )
     }

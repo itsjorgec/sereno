@@ -50,12 +50,15 @@ enum BuiltInTable {
     static let deviceEventColumns: [Column] = [
         Column(name: "observed_at", type: .datetime, expression: "observed_at"),
         Column(name: "device", type: .text, expression: "COALESCE(device_name, device_id)"),
+        // ADR 0041 §7, D-158: shown after Device only while more than one home exists (`DataModel.showsHomeColumn`).
+        Column(name: "home", type: .text, expression: "home"),
         Column(name: "room", type: .text, expression: "room"),
         Column(name: "capability", type: .text, expression: "capability"),
         Column(name: "value", type: .text, expression: "value"),
         Column(name: "previous", type: .text, expression: "previous"),
         Column(name: "kind", type: .text, expression: "kind"),
         Column(name: "device_id", type: .text, expression: "device_id"),
+        Column(name: "home_id", type: .text, expression: "home_id"),
         Column(name: "id", type: .number, expression: "id"),
     ]
 
@@ -63,6 +66,7 @@ enum BuiltInTable {
     static let flowRunColumns: [Column] = [
         Column(name: "started_at", type: .datetime, expression: "started_at"),
         Column(name: "flow_name", type: .text, expression: "flow_name"),
+        Column(name: "home", type: .text, expression: "home"),
         Column(name: "status", type: .text, expression: "status"),
         Column(name: "duration_ms", type: .number, expression: "duration_ms"),
         Column(name: "trigger_name", type: .text, expression: "trigger_name"),
@@ -78,12 +82,14 @@ enum BuiltInTable {
         Column(name: "flow_slug", type: .text, expression: "flow_slug"),
         Column(name: "trigger_slug", type: .text, expression: "trigger_slug"),
         Column(name: "flow_id", type: .text, expression: "flow_id"),
+        Column(name: "home_id", type: .text, expression: "home_id"),
         Column(name: "id", type: .text, expression: "id"),
     ]
 
     /// Name, state, trigger, last run and the 24-hour counts first; `id` last and hidden.
     static let flowColumns: [Column] = [
         Column(name: "name", type: .text, expression: "name"),
+        Column(name: "home", type: .text, expression: "home"),
         Column(name: "slug", type: .text, expression: "slug"),
         Column(name: "enabled", type: .boolean, expression: "enabled"),
         Column(name: "trigger_type", type: .text, expression: "trigger_type"),
@@ -94,6 +100,7 @@ enum BuiltInTable {
         Column(name: "version", type: .number, expression: "version"),
         Column(name: "created_at", type: .datetime, expression: "created_at"),
         Column(name: "updated_at", type: .datetime, expression: "updated_at"),
+        Column(name: "home_id", type: .text, expression: "home_id"),
         Column(name: "id", type: .text, expression: "id"),
     ]
 
@@ -117,18 +124,19 @@ enum BuiltInTable {
                 GridColumn(name: "device_id", type: .text), GridColumn(name: "device_name", type: .text),
                 GridColumn(name: "room", type: .text), GridColumn(name: "capability", type: .text),
                 GridColumn(name: "value", type: .text), GridColumn(name: "previous", type: .text),
-                GridColumn(name: "kind", type: .text),
+                GridColumn(name: "kind", type: .text), GridColumn(name: "home_id", type: .text),
+                GridColumn(name: "home", type: .text),
             ]
         case flowRuns:
             names = [
                 "id", "flow_id", "flow_slug", "flow_name", "flow_enabled", "trigger_slug", "trigger_name",
                 "trigger_type", "status", "started_at", "finished_at", "duration_ms", "error_code", "error_message",
-                "error_action", "steps", "retries", "failed_step",
+                "error_action", "steps", "retries", "failed_step", "home_id", "home",
             ]
         case flows:
             names = [
                 "id", "slug", "name", "enabled", "version", "created_at", "updated_at", "trigger_type", "last_run_at",
-                "last_run_status", "runs_24h", "failures_24h",
+                "last_run_status", "runs_24h", "failures_24h", "home_id", "home",
             ]
         default:
             return []
@@ -142,7 +150,10 @@ enum BuiltInTable {
     /// Columns hidden when the table first opens, across the built-ins (each hides the ones it has).
     /// `device_id` is the exact device filter "View history in Data" sets (the visible `device` column falls back
     /// to the id and is ambiguous when two devices share a name); the ids are not searched or exported.
-    static let hiddenByDefault: Set<String> = ["id", "device_id", "flow_id"]
+    static let hiddenByDefault: Set<String> = ["id", "device_id", "flow_id", "home_id"]
+
+    /// The Home column, hidden as well while one home or none exists (D-158).
+    static let homeColumn = "home"
 
     /// The page order when the user has not sorted: newest first for the logs, by name for Flows.
     static func defaultOrder(of name: String) -> String {

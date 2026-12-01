@@ -214,7 +214,10 @@ public struct TemplateContext: Sendable, Hashable {
     /// Declared shapes of the built-in roots (PRD §6.1).
     static func builtinShapes(credentialNames: [String]) -> [String: JSONValue] {
         [
-            "flow": ["name": "string", "slug": "string", "run_id": "string", "started_at": "string"],
+            "flow": [
+                "name": "string", "slug": "string", "home": "string", "home_id": "string", "run_id": "string",
+                "started_at": "string",
+            ],
             "now": "string",
             "env": ["timezone": "string", "sunrise": "string", "sunset": "string"],
             "credentials": .object(Dictionary(

@@ -33,6 +33,8 @@ enum PaletteActions {
             relay.perform(command)
         case let .selectNode(slug):
             document?.select(andCenter: slug)
+        case let .switchHome(home):
+            model?.selectHome(home)
         case let .openNode(flowID, slug):
             openFlow(flowID, model: model)
             // The canvas applies the request when it can: now if mounted, else once it has laid out.

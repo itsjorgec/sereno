@@ -30,6 +30,7 @@ public enum KeyboardMap {
             plain("⌘[ / ⌘]", "Back / forward (also the mouse's side buttons)"),
             plain("⇧⌘[ / ⇧⌘]", "Previous / next device on a device page"),
             plain("⌘1 / ⌘2", "Toggle sidebar / inspector"),
+            plain("⌘⌃1 … ⌘⌃9", "Show the first nine homes (with more than one home)"),
             plain("⌘F / ⌘⇧F", "Find in Flow / across Flows"),
             entry(.rename, "Rename selected node"),
             plain("↩", "Focus inspector for selection"),

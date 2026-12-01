@@ -55,6 +55,11 @@ final class InspectorData {
     @ObservationIgnored var lastChanges: DeviceLastChangesSource?
 
     @ObservationIgnored private var live: [DeviceID: Device] = [:]
+    /// The open Flow's home (ADR 0041 §4): the pickers offer its devices only. `nil` offers every device.
+    @ObservationIgnored var homeScope: HomeID?
+    /// Devices the Flow already names, kept whatever their home so a step naming a device of another home shows its
+    /// name and the D-161 warning instead of "not in this Home".
+    @ObservationIgnored var namedDevices: Set<String> = []
     @ObservationIgnored private var liveHomeLoaded = false
     @ObservationIgnored private var directoryDirty = false
     @ObservationIgnored private var feedDirty = false
@@ -80,6 +85,8 @@ final class InspectorData {
     /// hub's device events until the calling task is cancelled (the inspector's `.task`).
     func load(runtime: AppRuntime?, flow: Flow) async {
         guard let runtime else { return }
+        homeScope = flow.homeID
+        namedDevices = Set(flow.actions.flatMap { InspectorFieldCoding.deviceIDs(in: $0.config) })
         if lastKnownName == nil {
             lastKnownName = { [runtime] id in
                 guard let device = DeviceID(rawValue: id) else { return nil }
@@ -126,7 +133,11 @@ final class InspectorData {
             apply(InspectorSamples(samples: [:], inputs: [:], run: nil))
             return
         }
-        apply(InspectorSamples.make(run: chosen.run, executions: chosen.executions, flow: flow))
+        var homeName: String?
+        if let home = flow.homeID {
+            homeName = await runtime.status.homes.first { $0.id == home }?.name
+        }
+        apply(InspectorSamples.make(run: chosen.run, executions: chosen.executions, flow: flow, homeName: homeName))
     }
 
     /// Sets the data directly (previews and tests).
@@ -164,7 +175,7 @@ final class InspectorData {
 
     /// Sets the whole list and publishes at once (the first load, previews, tests).
     func replace(_ list: [Device]) {
-        live = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        live = Dictionary(list.filter(offers).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
         directoryDirty = true
         flush()
     }
@@ -182,6 +193,7 @@ final class InspectorData {
             live[id]?.lastSeen = at
             directoryDirty = true
         case let .deviceAdded(device):
+            guard offers(device) else { return }
             live[device.id] = device
             directoryDirty = true
         case let .deviceRemoved(id):
@@ -194,6 +206,11 @@ final class InspectorData {
             directoryDirty = true
         }
         schedulePublish()
+    }
+
+    /// Whether the form lists `device`: in the Flow's home (or without a home), or already named by the Flow.
+    func offers(_ device: Device) -> Bool {
+        HomeScope.contains(device.home?.id, scope: homeScope) || namedDevices.contains(device.id.rawValue)
     }
 
     /// Writes one reading into the live list; whether a publish is due (an open picker, or the reading a shown
@@ -483,7 +500,9 @@ struct InspectorSamples: Sendable, Hashable {
 
     /// Each execution's output under its slug (the newest attempt wins), its input under `inputs`, and the
     /// `flow` / `now` built-ins as the run saw them.
-    static func make(run: Run, executions: [ActionExecution], flow: Flow) -> InspectorSamples {
+    static func make(run: Run, executions: [ActionExecution], flow: Flow, homeName: String? = nil)
+        -> InspectorSamples
+    {
         var samples: [String: JSONValue] = [:]
         var inputs: [String: JSONValue] = [:]
         for execution in executions.sorted(by: { $0.startedAt < $1.startedAt }) {
@@ -496,6 +515,8 @@ struct InspectorSamples: Sendable, Hashable {
         let started = run.startedAt.formatted(.iso8601)
         samples["flow"] = [
             "name": .string(flow.name), "slug": .string(flow.slug.rawValue),
+            "home": homeName.map(JSONValue.string) ?? .null,
+            "home_id": flow.homeID.map { .string($0.rawValue) } ?? .null,
             "run_id": .string(run.id.description), "started_at": .string(started),
         ]
         samples["now"] = .string(started)

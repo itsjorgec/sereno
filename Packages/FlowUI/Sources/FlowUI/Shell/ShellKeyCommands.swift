@@ -36,6 +36,14 @@ struct ShellKeyCommands: View {
                 "Keyboard Shortcuts", "?", [],
                 enabled: Self.isHelpKeyEnabled(isEditingText: model.isEditingText, textEntry: TextEntryFocus.shared)
             ) { model.palette.isHelpPresented = true }
+            if model.showsHomePicker, !model.isNavigationBlocked {
+                // D-157: ⌃⌘1…⌃⌘9 show the first nine homes in picker order.
+                ForEach(1 ... min(9, model.homes.count), id: \.self) { digit in
+                    key("Show Home \(digit)", KeyEquivalent(Character(String(digit))), [.command, .control]) {
+                        model.selectHome(digit: digit)
+                    }
+                }
+            }
             if let document = model.document, model.selectedSection == .flows,
                !Self.isPalettePresented(document: document.paletteRequest, model: model.palette.request)
             {

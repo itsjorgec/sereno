@@ -6,11 +6,13 @@ struct GeneralPane: View {
     let model: AppModel
     @Bindable var settings: SettingsModel
     @State private var startup: StartupModel
+    @State private var homeLocations: HomeLocationsModel
 
     init(model: AppModel, settings: SettingsModel) {
         self.model = model
         self.settings = settings
         _startup = State(initialValue: StartupModel(app: model))
+        _homeLocations = State(initialValue: HomeLocationsModel(runtime: model.runtime))
     }
 
     var body: some View {
@@ -27,10 +29,14 @@ struct GeneralPane: View {
                 }
             }
             locationGroup
+            if !homeLocations.rows.isEmpty {
+                homeLocationsGroup
+            }
         }
         .task {
             startup.refresh()
             await settings.loadLocation()
+            await homeLocations.load()
         }
     }
 
@@ -161,6 +167,66 @@ struct GeneralPane: View {
             }
             SettingsNote(text: settings.solarLine)
         }
+    }
+
+    /// ADR 0041 open question 1: each home may use its own location for sunrise and sunset; otherwise the one above.
+    private var homeLocationsGroup: some View {
+        SettingsGroup(title: "Sunrise and sunset per home") {
+            ForEach(homeLocations.rows) { row in
+                LabeledRow(row.name) {
+                    HStack(spacing: DesignTokens.Spacing.sp2) {
+                        AccentSwitch(
+                            "\(row.name): use its own location",
+                            isOn: binding(
+                                { row.usesOwn }, { on in Task { await homeLocations.setUsesOwn(on, for: row.id) } }
+                            )
+                        )
+                        Text("Use its own location")
+                            .font(DesignTokens.Typography.body)
+                            .foregroundStyle(DesignTokens.Colors.textPrimary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                if row.usesOwn {
+                    LabeledRow("Latitude", message: row.form.latitudeMessage.map { .error($0) }) {
+                        TextFieldControl(
+                            "\(row.name) latitude",
+                            text: formBinding(row, \.latitudeText),
+                            placeholder: "41.8781"
+                        )
+                        .frame(width: 140)
+                    }
+                    LabeledRow("Longitude", message: row.form.longitudeMessage.map { .error($0) }) {
+                        TextFieldControl(
+                            "\(row.name) longitude",
+                            text: formBinding(row, \.longitudeText),
+                            placeholder: "-87.6298"
+                        )
+                        .frame(width: 140)
+                    }
+                    LabeledRow("") {
+                        Button("Save") { Task { await homeLocations.save(row.id) } }
+                            .buttonStyle(PrimaryButtonStyle())
+                    }
+                }
+                if let error = homeLocations.errors[row.id] {
+                    SettingsNote(text: error, tone: .danger)
+                } else {
+                    SettingsNote(text: row.note)
+                }
+            }
+        }
+    }
+
+    private func formBinding(_ row: HomeLocationRow, _ key: WritableKeyPath<LocationForm, String>) -> Binding<String> {
+        Binding(
+            get: { homeLocations.rows.first { $0.id == row.id }?.form[keyPath: key] ?? "" },
+            set: { text in
+                guard var form = homeLocations.rows.first(where: { $0.id == row.id })?.form else { return }
+                form[keyPath: key] = text
+                homeLocations.setForm(form, for: row.id)
+            }
+        )
     }
 }
 

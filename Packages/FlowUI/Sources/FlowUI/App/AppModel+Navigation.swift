@@ -169,6 +169,10 @@ extension AppModel {
         } else {
             nil
         }
+        if let target, let device = devicesModel.devices.first(where: { $0.id == target }) {
+            // A device page of another home shows that home first (D-158).
+            reveal(home: device.home?.id)
+        }
         if devicesModel.openedID != target {
             if let target {
                 devicesModel.open(target)
@@ -210,7 +214,7 @@ extension AppModel {
             return true
         }
         if showsHomeKitPermission || pendingImport != nil || pendingPaste != nil || showsImportPicker
-            || pendingExport != nil
+            || pendingExport != nil || duplicateHomeRequest != nil || pendingDuplicate != nil || showsHomeNoticeReview
         {
             return true
         }

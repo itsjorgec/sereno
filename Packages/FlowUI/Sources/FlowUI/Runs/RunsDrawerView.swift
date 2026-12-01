@@ -90,6 +90,7 @@ public struct RunsDrawerView: View {
         .onDisappear { runs.stop() }
         .onChange(of: model.drawerScope) { runs.syncScope() }
         .onChange(of: model.openFlowID) { runs.syncScope() }
+        .onChange(of: model.homeScope) { runs.syncScope() }
         .onChange(of: model.runSelectionRequest) { runs.takeRunSelectionRequest() }
         .onChange(of: model.document?.selection) { _, selection in
             runs.canvasSelectionChanged(selection ?? [])
@@ -120,7 +121,7 @@ public struct RunsDrawerView: View {
 
     private var scopeText: String {
         switch model.drawerScope {
-        case .allFlows: "All Flows"
+        case .allFlows: model.homeScope.flatMap(model.homeName).map { "All Flows in \($0)" } ?? "All Flows"
         case .openFlow: model.document?.flow.name ?? "No Flow open"
         }
     }

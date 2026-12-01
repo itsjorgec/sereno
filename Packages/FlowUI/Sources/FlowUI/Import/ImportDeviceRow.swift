@@ -50,6 +50,27 @@ public struct ImportDeviceRow: Sendable, Hashable, Identifiable {
         selection = exact.count == 1 ? exact[0].id : nil
     }
 
+    /// Duplicate to home (D-159): the same ranking, but a device is pre-picked only when exactly one candidate has
+    /// `source`'s type, room name and device name (case-insensitive); otherwise nothing is.
+    public init(ref: Slug, device: FlowDocument.DeviceRef, devices: [Device], source: Device?) {
+        self.init(ref: ref, device: device, devices: devices)
+        selection = source.flatMap { source in
+            let same = devices.filter { candidate in
+                candidate.type == source.type
+                    && Self.sameText(candidate.room, source.room) && Self.sameText(candidate.name, source.name)
+            }
+            return same.count == 1 ? same[0].id : nil
+        }
+    }
+
+    private static func sameText(_ lhs: String?, _ rhs: String?) -> Bool {
+        switch (lhs, rhs) {
+        case (nil, nil): true
+        case let (left?, right?): left.caseInsensitiveCompare(right) == .orderedSame
+        default: false
+        }
+    }
+
     public var id: Slug {
         ref
     }

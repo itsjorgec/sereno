@@ -61,7 +61,15 @@ struct ImportSheet: View {
                     if !plan.deviceRows.isEmpty {
                         mapping(plan)
                     }
-                    if !plan.credentialRows.isEmpty {
+                    if let duplicate = plan.duplicate {
+                        if !duplicate.paths.isEmpty {
+                            webhookPaths(duplicate, replacing: plan.replacingID)
+                        }
+                        if !duplicate.missingTargets.isEmpty {
+                            missingTargets(duplicate)
+                        }
+                    } else if !plan.credentialRows.isEmpty {
+                        // Credentials are global, so a duplicate's are all present by construction (ADR 0041 §6).
                         credentials(plan)
                     }
                     if let conflict = plan.conflict {
@@ -84,11 +92,11 @@ struct ImportSheet: View {
 
     private func header(_ plan: FlowImportPlan) -> some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
-            Text("Import “\(plan.name)”")
+            Text(plan.duplicate.map { ImportText.duplicateTitle(home: $0.homeName) } ?? "Import “\(plan.name)”")
                 .font(DesignTokens.Typography.panelTitle)
                 .foregroundStyle(DesignTokens.Colors.textPrimary)
                 .lineLimit(2)
-            Text(ImportText.disabledNote)
+            Text(plan.duplicate == nil ? ImportText.disabledNote : "“\(plan.name)”. " + ImportText.duplicateNote)
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
         }
@@ -121,7 +129,42 @@ struct ImportSheet: View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
             SectionHeader("Mapping")
             ForEach(plan.deviceRows) { row in
-                ImportDeviceRowView(row: row) { model.select($0, for: row.ref) }
+                ImportDeviceRowView(row: row, targetHome: plan.duplicate?.homeName) { model.select($0, for: row.ref) }
+            }
+        }
+    }
+
+    /// D-159: one field per Webhook trigger, pre-filled `<path>-<home slug>`, checked against every home's paths.
+    private func webhookPaths(_ duplicate: DuplicateTarget, replacing: FlowID?) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+            SectionHeader("Webhook path")
+            ForEach(duplicate.paths) { row in
+                let problem = duplicate.problem(for: row, replacing: replacing)
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                    Text(duplicate.paths.count > 1 ? "\(row.name): /hooks/" : "/hooks/")
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    TextFieldControl(
+                        "Webhook path for \(row.name)",
+                        text: Binding(get: { row.path }, set: { model.setWebhookPath($0, for: row.action) }),
+                        monospaced: true,
+                        message: problem.map { .error($0) }
+                    )
+                }
+            }
+            Text("Paths are shared by every home, so the copy needs its own.")
+                .font(DesignTokens.Typography.subtitle)
+                .foregroundStyle(DesignTokens.Colors.textTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// D-159: Send to Flow targets the target home lacks; a warning each, never blocking.
+    private func missingTargets(_ duplicate: DuplicateTarget) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+            SectionHeader("Send to Flow")
+            ForEach(duplicate.missingTargets, id: \.self) { slug in
+                FieldMessageView(message: .warning(duplicate.missingTargetLine(slug)))
             }
         }
     }
@@ -187,20 +230,27 @@ struct ImportSheet: View {
     }
 
     private func footer(_ plan: FlowImportPlan) -> some View {
-        footer(blocked: plan.blocked)
+        footer(
+            blocked: plan.blocked,
+            action: plan.duplicate == nil ? ("Import", "Importing…") : ("Duplicate", "Duplicating…")
+        )
     }
 
-    private func footer(blocked: Bool) -> some View {
+    private func footer(
+        blocked: Bool,
+        action: (title: String, working: String) = ("Import", "Importing…")
+    ) -> some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
             Spacer(minLength: 0)
             SecondaryButton("Cancel") { model.cancel() }
                 .keyboardShortcut(.cancelAction)
-            PrimaryButton(model.isImporting ? "Importing…" : "Import") {
+            PrimaryButton(model.isImporting ? action.working : action.title) {
                 Task { await model.perform() }
             }
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canImport)
-            .help(blocked ? "The file has errors; it cannot be imported." : "")
+            .help(blocked ? (action.title == "Import" ? "The file has errors; it cannot be imported."
+                    : "Fix the problems above to duplicate.") : "")
         }
         .padding(.top, DesignTokens.Spacing.sp1)
     }
@@ -295,6 +345,8 @@ struct ImportSheet: View {
 /// One device ref: hint · type · capability chips, and a popup of devices ("Suggested", then by room).
 struct ImportDeviceRowView: View {
     let row: ImportDeviceRow
+    /// Duplicate to home (D-159): the target home, for "→ pick a light in Beach House".
+    var targetHome: String?
     let onSelect: (DeviceID?) -> Void
 
     var body: some View {
@@ -304,7 +356,7 @@ struct ImportDeviceRowView: View {
                     .font(DesignTokens.Typography.body)
                     .foregroundStyle(DesignTokens.Colors.textPrimary)
                     .lineLimit(1)
-                Text(ImportText.deviceType(row))
+                Text(targetHome.map { "→ " + ImportText.duplicatePrompt(row, home: $0) } ?? ImportText.deviceType(row))
                     .font(DesignTokens.Typography.subtitle)
                     .foregroundStyle(DesignTokens.Colors.textSecondary)
                     .lineLimit(1)

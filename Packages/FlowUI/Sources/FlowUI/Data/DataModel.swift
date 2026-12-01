@@ -72,6 +72,8 @@ struct GridContent: Equatable {
 final class DataModel {
     static let logger = Logger(subsystem: "sereno.ui", category: "data")
     static let historyLimit = 10
+    /// More than one home exists: a built-in's Home column shows when it opens (D-158); `AppModel` sets it.
+    @ObservationIgnored var showsHomeColumn = false
 
     // MARK: Overview
 
@@ -348,6 +350,9 @@ final class DataModel {
         grid.pageSize = pageSize
         if BuiltInTable.isBuiltIn(table) {
             grid.hidden = BuiltInTable.hiddenByDefault
+            if !showsHomeColumn {
+                grid.hidden.insert(BuiltInTable.homeColumn)
+            }
         }
         grid.filters = filters.map(\.filter)
         filterCaptions = Dictionary(
