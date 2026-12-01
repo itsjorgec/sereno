@@ -34,7 +34,8 @@ extension DeviceCacheRow {
     /// The cache row for a hub device: capabilities as a JSON array of capability slugs, and the backend's own
     /// names for them (D-71), so a removed device's characteristics still read by name. The capabilities are the
     /// device's own: a standard capability a treated alias added (`Device.aliasedCapabilities`, ADR 0037 §7) is left
-    /// out, so the cache keeps what the backend reports and never depends on the owner's alias table.
+    /// out, so the cache keeps what the backend reports and never depends on the owner's alias table. `home_id` is
+    /// the device's home (ADR 0041 §1), `nil` for a backend without homes (the store then keeps the stored one).
     init(_ device: Device) {
         let own = device.capabilities.filter { device.aliasedCapabilities[$0] == nil }
         self.init(
@@ -46,7 +47,8 @@ extension DeviceCacheRow {
             capabilities: .array(own.map { .string($0.stringValue) }),
             capabilityNames: device.capabilityNames,
             lastSeen: device.lastSeen,
-            reachable: device.reachable
+            reachable: device.reachable,
+            homeID: device.home?.id
         )
     }
 }

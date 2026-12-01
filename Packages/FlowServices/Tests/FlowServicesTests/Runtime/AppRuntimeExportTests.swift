@@ -243,7 +243,7 @@ struct AppRuntimeExportTests {
         #expect(report.settings["location"] == "set")
         #expect(report.settings["location.latitude"] == nil)
         #expect(report.flows.map(\.flow.slug) == ["alpha", "hooked"])
-        #expect(report.devices.count == 19)
+        #expect(report.devices.count == 21)
         #expect(report.devices.first?.id.hasPrefix("homekit:") == true)
         #expect(report.errors.isEmpty)
         let decoded = try DiagnosticsReport.decode(report.encoded())

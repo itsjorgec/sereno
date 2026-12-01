@@ -38,6 +38,11 @@ the hub's devices carrying its characteristic and their last values, `saveCapabi
 characteristics:)`; `restoreCapabilityAliases(from:)` is in `+Import`; every change installs the whole table in the
 hub and posts `RuntimeEvent.capabilityAliasesChanged`; `start()` loads it before devices are handed out; the record /
 DeviceKit / document conversions and the list display order live only in `CapabilityAliasMapping.swift`),
+`+Homes` (ADR 0041: the `homes` cache kept from `hub.homes` / `homeChanges()`, removed homes marked, never their
+Flows disabled; the §10 assignment pass, a pure `HomeAssignment.plan` in `HomeAssignment.swift`, run after connect,
+after `reloadFlows()` and when a Flow without a home is applied while homes are known; its notice
+`homeAssignmentNotice()` / `dismissHomeAssignmentNotice()` in the `homes.assignment_notice` setting; `selectedHome()`,
+`selectHome(_:)`, `setHomeLocation(_:_:)`, `refreshHomes()`; `RuntimeStatus.homes`; the Mac notification subtitle),
 `+TriggerSamples`, `+DeviceReadSample` (the live sample of a Get state step for Test:
 values the hub already holds, never a read; a value never reported is `no_value` in the list form and the declared
 shape in the single form). The device-log accessors for the UI are in `+UIData`: `deviceLogRecording()`,
@@ -114,6 +119,15 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
   token. Approve / Deny clicked before the runtime started (a click that launched Sereno) is queued in
   `MacAnswerInbox` and applied by `openMacAnswers` before `reconcile(repost:)`, so it is answered with the token it
   carried, once.
+- Homes (ADR 0041): every Flow belongs to one home. New, pasted and imported Flows get the selected home (else the
+  primary), slugs are unique per home (`flows(in:)` for `uniqued`), Send to Flow resolves through
+  `RepositoryFlowProvider.flow(slug:in:)`, Device Event registrations and samples pass the Flow's home (`"any"` is per
+  home), solar schedules run on one `Scheduler` per home (`HomeSchedulers`, `HomeLocationProvider`: the home's own
+  location, else Settings › General). Webhook paths stay unique across homes: `setEnabled(_:true)` throws
+  `webhookPathTaken`, `validationContext(for:)` reports `webhook_path_taken`; a Flow whose slug an older Flow in
+  another home has gets the secret `webhook.<flow>.<action>.<8 hex of SHA-256(home id)>`. Home names and ids never
+  reach a log line, the diagnostics report (`home_count` only) or a Slack / Discord / Teams message; the Mac
+  notification and Mac approval subtitle name the home only when more than one home exists.
 - `start()` never waits for backends to connect (HomeKit takes about 8 s); a trigger that cannot register becomes a
   `TriggerIssue` in `RuntimeStatus`, never a throw.
 

@@ -118,9 +118,11 @@ public struct ApprovalWording: Sendable {
         return question.flowName
     }
 
-    /// The subtitle: the Flow name, left out (empty) when it is the title.
+    /// The subtitle: the Flow name, left out when it is the title, then the home name when the question carries one
+    /// (more than one home, ADR 0041 open question 6), joined with " · "; empty when neither.
     public static func macSubtitle(_ question: ApprovalQuestion) -> String {
-        macTitle(question) == question.flowName ? "" : question.flowName
+        let flow = macTitle(question) == question.flowName ? nil : question.flowName
+        return [flow, question.homeName].compactMap(\.self).joined(separator: " · ")
     }
 
     /// The body, then "Answer within 10 min. No answer counts as “Deny”." (the label the timeout takes; the time left,

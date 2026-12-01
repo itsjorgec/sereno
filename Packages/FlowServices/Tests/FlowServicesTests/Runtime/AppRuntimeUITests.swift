@@ -319,7 +319,13 @@ struct AppRuntimeUITests {
         let flow = try await harness.save(labFlow())
         _ = try await harness.runtime.testAction(flowID: flow.id, actionID: id(flow, "calc"), input: ["value": 5])
         #expect(try await harness.runs(of: flow.id).isEmpty)
-        let events = await harness.events.events
+        // The home assignment of the just-saved Flow (ADR 0041 §10) is announced; no run event is.
+        let events = await harness.events.events.filter {
+            if case .flowsChangedInStore = $0 {
+                return false
+            }
+            return true
+        }
         #expect(events.isEmpty)
         await harness.runtime.stop()
     }

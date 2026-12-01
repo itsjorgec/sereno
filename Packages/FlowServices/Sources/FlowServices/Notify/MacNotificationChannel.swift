@@ -78,6 +78,9 @@ import Foundation
             let result = UNMutableNotificationContent()
             result.title = content.title
             result.body = content.body
+            if let subtitle = content.subtitle {
+                result.subtitle = subtitle
+            }
             result.categoryIdentifier = categoryIdentifier
             if let thread = content.threadIdentifier {
                 result.threadIdentifier = thread

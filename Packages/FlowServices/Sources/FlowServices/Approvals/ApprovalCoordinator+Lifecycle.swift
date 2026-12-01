@@ -216,11 +216,13 @@ extension ApprovalCoordinator {
         guard await (try? approvals.replaceTokenHash(id: row.id, with: ApprovalToken.hash(token))) == true else {
             return
         }
-        let flowName = await (try? flows.flow(id: row.flowID))?.name ?? "Sereno"
+        let flow = await (try? flows.flow(id: row.flowID))
+        let homeName = channel.kind == .mac ? await homeSubtitle(flow?.homeID) : nil
         let question = ApprovalQuestion(
             approvalID: row.id, token: token, title: row.renderedTitle, body: row.renderedBody, labels: row.labels,
-            flowName: flowName, channel: channel, requestedAt: row.requestedAt, expiresAt: row.expiresAt,
-            onTimeout: row.onTimeout, responders: row.responders, isRepost: true
+            flowName: flow?.name ?? "Sereno", channel: channel, requestedAt: row.requestedAt,
+            expiresAt: row.expiresAt, onTimeout: row.onTimeout, responders: row.responders, isRepost: true,
+            homeName: homeName
         )
         do {
             let reference = try await implementation.post(question)

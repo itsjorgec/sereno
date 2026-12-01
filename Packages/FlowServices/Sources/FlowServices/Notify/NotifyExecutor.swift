@@ -19,9 +19,16 @@ public struct NotifyExecutor: ActionExecutor {
     }
 
     private let channels: [String: any NotificationChannel]
+    private let homeSubtitle: @Sendable (HomeID?) async -> String?
 
-    public init(channels: [any NotificationChannel]) {
+    /// - Parameter homeSubtitle: the subtitle for a Flow in a home: its name when more than one home exists, else
+    ///   `nil` (ADR 0041 open question 6). The default adds none.
+    public init(
+        channels: [any NotificationChannel],
+        homeSubtitle: @escaping @Sendable (HomeID?) async -> String? = { _ in nil }
+    ) {
         self.channels = Dictionary(channels.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        self.homeSubtitle = homeSubtitle
     }
 
     public func execute(_ input: ExecutionInput) async throws -> ExecutionResult {
@@ -42,12 +49,14 @@ public struct NotifyExecutor: ActionExecutor {
                 message: "title: a notification needs a title or a body."
             )
         }
+        let subtitle = await homeSubtitle(input.flow.homeID)
         try Task.checkCancellation()
         let receipt: NotificationReceipt
         do {
             receipt = try await channel.send(NotificationContent(
                 title: title, body: body, sound: config.sound,
-                threadIdentifier: "\(input.flow.slug.rawValue).\(input.action.slug.rawValue)"
+                threadIdentifier: "\(input.flow.slug.rawValue).\(input.action.slug.rawValue)",
+                subtitle: subtitle
             ))
         } catch NotificationChannelError.denied {
             throw ActionError(

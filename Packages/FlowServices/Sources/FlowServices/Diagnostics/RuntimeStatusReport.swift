@@ -32,6 +32,9 @@ public struct RuntimeStatusReport: Sendable, Hashable, Codable {
     public var waitingRuns: Int?
     /// Approval counts, the listener and the channel kinds (ADR 0040 §8); numbers and kinds only.
     public var approvals: ApprovalsReport?
+    /// How many homes Sereno knows (ADR 0041 §11: a count only, never a name or an id). Optional so an older report
+    /// still decodes.
+    public var homeCount: Int?
 
     public init(_ status: RuntimeStatus) {
         switch status.state {
@@ -57,11 +60,13 @@ public struct RuntimeStatusReport: Sendable, Hashable, Codable {
         mcp = MCPReport(status.mcp)
         waitingRuns = status.waitingRuns
         approvals = ApprovalsReport(status.approvals)
+        homeCount = status.homes.count
     }
 
     enum CodingKeys: String, CodingKey {
         case state, webhook, mcp, approvals
         case waitingRuns = "waiting_runs"
+        case homeCount = "home_count"
         case stateMessage = "state_message"
         case backendStates = "backend_states"
         case deviceCount = "device_count"
@@ -94,11 +99,11 @@ public extension RuntimeStatusReport {
         }
     }
 
+    /// No home name (it was `home_name` before ADR 0041 §11; the report carries `home_count` instead).
     struct HomeKitReport: Sendable, Hashable, Codable {
         public var state: String
         /// `authorized`, `not_determined`, `denied` or `restricted`.
         public var authorization: String
-        public var homeName: String?
         public var lastEventAt: Date?
         public var subscriptionCount: Int
         public var reachableCount: Int
@@ -112,7 +117,6 @@ public extension RuntimeStatusReport {
             case .notDetermined: "not_determined"
             case let .denied(restricted): restricted ? "restricted" : "denied"
             }
-            homeName = health.homeName
             lastEventAt = health.lastEventAt
             subscriptionCount = health.subscriptionCount
             reachableCount = health.reachableCount
@@ -122,7 +126,6 @@ public extension RuntimeStatusReport {
 
         enum CodingKeys: String, CodingKey {
             case state, authorization
-            case homeName = "home_name"
             case lastEventAt = "last_event_at"
             case subscriptionCount = "subscription_count"
             case reachableCount = "reachable_count"

@@ -12,7 +12,7 @@ public extension AppRuntime {
     /// dropped, then — when the Flow is enabled — every enabled trigger is registered from `flow` as given.
     func apply(flow: Flow) async {
         let wasEnabled = known[flow.id]?.enabled == true
-        known[flow.id] = KnownFlow(slug: flow.slug.rawValue, enabled: flow.enabled)
+        known[flow.id] = KnownFlow(slug: flow.slug.rawValue, enabled: flow.enabled, home: flow.homeID)
         guard let system else { return }
         if wasEnabled, !flow.enabled {
             // Turned off (the switch, a save, an import replacing it): its open questions are withdrawn and its
@@ -22,6 +22,11 @@ public extension AppRuntime {
         await unregister(flow.id, in: system)
         if flow.enabled {
             await register(flow, in: system)
+        }
+        if flow.homeID == nil, flowsLoaded, await !system.hub.homes.isEmpty {
+            // Saved without a home while homes are known (an editor save of a Flow made before HomeKit answered):
+            // the assignment pass gives it one and applies it again (ADR 0041 §10).
+            await syncHomes(system)
         }
     }
 
@@ -34,10 +39,16 @@ public extension AppRuntime {
     }
 
     /// Saves the Flow with `enabled` flipped and applies it (PRD §11 Flow toggle); returns the saved Flow.
+    ///
+    /// - Throws: ``AppRuntimeUIError/webhookPathTaken(_:)`` when turning on a Flow whose Webhook path another Flow
+    ///   of any home already uses, enabled or not (ADR 0041 §3: one listener, `/hooks/<path>` carries no home).
     @discardableResult
     func setEnabled(flowID: FlowID, enabled: Bool) async throws -> Flow {
         guard let system else { throw AppRuntimeError.notRunning }
         guard var flow = try await system.flows.flow(id: flowID) else { throw AppRuntimeError.flowNotFound(flowID) }
+        if enabled, let taken = try await webhookPathsTaken(by: flow, in: system).first {
+            throw AppRuntimeUIError.webhookPathTaken(taken)
+        }
         flow.enabled = enabled
         let saved = try await system.flows.save(flow, at: clock.now)
         await apply(flow: saved)
@@ -52,13 +63,51 @@ public extension AppRuntime {
         guard let system else { throw AppRuntimeError.notRunning }
         let document = try FlowFormat.decode(Data(contentsOf: url))
         var flow = try FlowImporter.flow(from: document, mapping: mapping)
-        if let existing = try await system.flows.flow(slug: flow.slug) {
+        flow.homeID = await homeForNewFlow()
+        if let existing = try await system.flows.flow(slug: flow.slug, in: flow.homeID) {
             flow.id = existing.id
         }
         flow.enabled = enable
         let saved = try await system.flows.save(flow, at: clock.now)
         await apply(flow: saved)
         return saved
+    }
+}
+
+// MARK: - Webhook paths across homes
+
+extension AppRuntime {
+    /// The Webhook paths of `flow` that another stored Flow, of any home and enabled or not, also uses (ADR 0041 §3;
+    /// the edit-time twin is `webhook_path_taken` from ``validationContext(for:)``).
+    func webhookPathsTaken(by flow: Flow, in system: RuntimeSystem) async throws -> [String] {
+        let own = flow.webhookPaths
+        guard !own.isEmpty else { return [] }
+        let others = try await Set(system.flows.allFlows().filter { $0.id != flow.id }.flatMap(\.webhookPaths))
+        return own.filter(others.contains)
+    }
+}
+
+extension AppRuntime {
+    /// The suffix of a generated Webhook secret's name (ADR 0041 §3), or `nil` for the plain
+    /// `webhook.<flow slug>.<action slug>`. A Flow keeps the plain name unless another home has a Flow with the same
+    /// slug and that Flow is older (created first, then by id): the first Flow keeps the secret its callers already
+    /// use, every later one gets `.<home key>`, the first 8 hex digits of the SHA-256 of its home id (never the
+    /// home's name). A Flow without a home is keyed `nohome`.
+    func webhookCredentialScope(for flow: Flow, in system: RuntimeSystem) async -> String? {
+        let flows = await (try? system.flows.allFlows()) ?? []
+        let sameSlug = flows.filter { $0.slug == flow.slug && $0.homeID != flow.homeID }
+        guard !sameSlug.isEmpty else { return nil }
+        let order = { (flow: Flow) in (flow.createdAt ?? .distantFuture, flow.id.description) }
+        let oldest = (sameSlug + [flow]).min { order($0) < order($1) }
+        guard oldest?.id != flow.id else { return nil }
+        Self.logger.notice("webhook secret scoped to home flow=\(flow.slug.rawValue, privacy: .public)")
+        return Self.homeKey(flow.homeID)
+    }
+
+    /// A short, stable key for a home that reveals nothing about it: 8 hex digits of SHA-256(id).
+    static func homeKey(_ home: HomeID?) -> String {
+        guard let home else { return "nohome" }
+        return ApprovalToken.hash(home.rawValue).prefix(4).map { String(format: "%02x", $0) }.joined()
     }
 }
 
@@ -69,6 +118,7 @@ extension AppRuntime {
     struct KnownFlow {
         var slug: String
         var enabled: Bool
+        var home: HomeID?
     }
 
     /// Loads every stored Flow and registers the triggers of the enabled ones (the launch sequence's last step).
@@ -84,6 +134,9 @@ extension AppRuntime {
         for flow in flows {
             await apply(flow: flow)
         }
+        flowsLoaded = true
+        // Homes the hub already reported while the Flows loaded get their assignment pass now (ADR 0041 §10).
+        await syncHomes(system)
     }
 
     /// The recorder's per-device legacy rewrite changed `ids` in the store (ADR 0034 §7): each is read again and
@@ -131,8 +184,7 @@ extension AppRuntime {
             let lastFired = await lastFired(action.id, of: flow.id, in: system)
             do {
                 try await system.scheduler.register(
-                    flowID: flow.id, actionID: action.id, slug: action.slug, config: action.config,
-                    enabledAt: min(flow.updatedAt ?? now, now), lastFiredAt: lastFired
+                    action, of: flow, enabledAt: min(flow.updatedAt ?? now, now), lastFiredAt: lastFired
                 )
             } catch {
                 return Self.message(error.issues)
@@ -140,15 +192,18 @@ extension AppRuntime {
         case .deviceEvent:
             do {
                 try await system.deviceSource.register(
-                    flowID: flow.id, actionID: action.id, slug: action.slug, config: action.config
+                    flowID: flow.id, actionID: action.id, slug: action.slug, config: action.config,
+                    homeID: flow.homeID
                 )
             } catch {
                 return Self.message(error.issues)
             }
         case .webhook:
+            let scope = await webhookCredentialScope(for: flow, in: system)
             do {
                 try await system.webhook.register(
-                    flowID: flow.id, actionID: action.id, slug: action.slug, flowSlug: flow.slug, config: action.config
+                    flowID: flow.id, actionID: action.id, slug: action.slug, flowSlug: flow.slug, config: action.config,
+                    credentialScope: scope
                 )
             } catch {
                 return Self.message(error)

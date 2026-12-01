@@ -30,6 +30,9 @@ public struct ApprovalQuestion: Sendable, Hashable {
     /// The Mac channel re-posts pending questions at launch and on wake with a fresh token (D-148 "the time left
     /// when re-posted").
     public var isRepost: Bool
+    /// The Flow's home name, set only for the `mac` channel when more than one home exists (ADR 0041 open question
+    /// 6); Slack, Discord and Teams never get it.
+    public var homeName: String?
 
     public init(
         approvalID: UUID,
@@ -43,7 +46,8 @@ public struct ApprovalQuestion: Sendable, Hashable {
         expiresAt: Date,
         onTimeout: ApprovalConfig.OnTimeout,
         responders: [String],
-        isRepost: Bool = false
+        isRepost: Bool = false,
+        homeName: String? = nil
     ) {
         self.approvalID = approvalID
         self.token = token
@@ -57,6 +61,7 @@ public struct ApprovalQuestion: Sendable, Hashable {
         self.onTimeout = onTimeout
         self.responders = responders
         self.isRepost = isRepost
+        self.homeName = homeName
     }
 
     /// The wait the question was asked with, in seconds.

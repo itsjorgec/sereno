@@ -98,21 +98,25 @@ public actor WebhookServer {
     /// first (ADR 0026 §3), and returns the credential name holding its secret.
     ///
     /// When `secret` is absent the trigger gets `webhook.<flowSlug>.<slug>` (ADR 0026 §5), generated as 32
-    /// random bytes, base64url, unless that credential already exists. A listener that cannot bind does not
-    /// fail the registration; it shows in ``state``.
+    /// random bytes, base64url, unless that credential already exists; with `credentialScope` the name is
+    /// `webhook.<flowSlug>.<slug>.<scope>` (a Flow whose slug another home also uses, ADR 0041 §3). A listener that
+    /// cannot bind does not fail the registration; it shows in ``state``.
     @discardableResult
     public func register(
         flowID: FlowID,
         actionID: ActionID,
         slug: Slug,
         flowSlug: Slug,
-        config: [String: JSONValue]
+        config: [String: JSONValue],
+        credentialScope: String? = nil
     ) async throws(WebhookRegistrationError) -> String {
         guard let decoded = WebhookConfig(config: config) else {
             throw .invalidConfig(WebhookConfig.issues(in: config))
         }
         try checkPathIsFree(decoded.path, actionID: actionID, name: "\(flowSlug).\(slug)")
-        let credential = try await credentialName(for: decoded, flowSlug: flowSlug, slug: slug)
+        let credential = try await credentialName(
+            for: decoded, flowSlug: flowSlug, slug: slug, scope: credentialScope
+        )
         // Checked again: another registration may have taken the path while the secret store was awaited.
         try checkPathIsFree(decoded.path, actionID: actionID, name: "\(flowSlug).\(slug)")
         routes = routes.filter { $0.value.actionID != actionID }
@@ -147,12 +151,13 @@ public actor WebhookServer {
     private func credentialName(
         for config: WebhookConfig,
         flowSlug: Slug,
-        slug: Slug
+        slug: Slug,
+        scope: String?
     ) async throws(WebhookRegistrationError) -> String {
         if let named = config.secret {
             return named
         }
-        let name = WebhookEvent.credentialName(flowSlug: flowSlug, slug: slug)
+        let name = WebhookEvent.credentialName(flowSlug: flowSlug, slug: slug, scope: scope)
         do {
             if try await secrets.secret(named: name) == nil {
                 try await secrets.setSecret(WebhookEvent.generateSecret(), named: name)

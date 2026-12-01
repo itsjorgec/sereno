@@ -25,6 +25,8 @@ actor ApprovalCoordinator {
     let approvals: ApprovalRepository
     let channelRepository: ApprovalChannelRepository
     let flows: FlowRepository
+    /// The Mac notification's home name (ADR 0041 open question 6), from the `homes` cache.
+    let homeSubtitle: @Sendable (HomeID?) async -> String?
     let runRepository: RunRepository
     let clock: any SchedulerClock
     let channels: [ApprovalChannelRecord.Kind: any ApprovalChannel]
@@ -48,6 +50,7 @@ actor ApprovalCoordinator {
         approvals = ApprovalRepository(database: database)
         channelRepository = ApprovalChannelRepository(database: database)
         flows = FlowRepository(database: database)
+        homeSubtitle = AppRuntime.homeSubtitle(in: database)
         runRepository = RunRepository(database: database)
         self.clock = clock
         self.channels = Dictionary(channels.map { ($0.kind, $0) }, uniquingKeysWith: { _, last in last })
@@ -100,10 +103,11 @@ actor ApprovalCoordinator {
             responders: responders, renderedTitle: text.title, renderedBody: text.body, labels: text.labels
         )
         try await insert(row)
-        let question = ApprovalQuestion(
+        let question = await ApprovalQuestion(
             approvalID: row.id, token: token, title: text.title, body: text.body, labels: text.labels,
             flowName: input.flow.name, channel: channel, requestedAt: row.requestedAt, expiresAt: row.expiresAt,
-            onTimeout: row.onTimeout, responders: responders
+            onTimeout: row.onTimeout, responders: responders,
+            homeName: channel.kind == .mac ? homeSubtitle(input.flow.homeID) : nil
         )
         let reference = try await post(question, row: row, through: implementation)
         _ = try? await approvals.setMessageRef(id: row.id, to: reference)
