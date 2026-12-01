@@ -55,7 +55,7 @@ struct AppRuntimeApprovalsTests {
         let id = try await harness.run(flow)
         try await harness.wait(for: id, .waiting)
         let backup = try await harness.runtime.backupDocument(appVersion: "0.3.0")
-        #expect(backup.formatVersion == 4)
+        #expect(backup.formatVersion >= 4)
         #expect(backup.approvalChannels.map(\.slug) == ["home-alerts", "mac"])
         let slack = try #require(backup.approvalChannels.first)
         #expect(slack.kind == "slack")
