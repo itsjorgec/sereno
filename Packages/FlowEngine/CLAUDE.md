@@ -20,7 +20,7 @@ root `CLAUDE.md`.
 | Folder (`Sources/FlowEngine/`) | Responsibility | Key types |
 |---|---|---|
 | `JSON/` | The event and config value type | `JSONValue` |
-| `Model/` | Flow document, ids, editing and validation | `Flow`, `Action`, `ActionType`, `FlowIssue`, `Slug` |
+| `Model/` | Flow document, ids, editing and validation; `HomeID` and the Flow's home (`Flow+Homes`: `deviceUses`, `webhookPaths`) | `Flow`, `Action`, `ActionType`, `FlowIssue`, `Slug`, `HomeID` |
 | `Graph/` | Graph queries over a Flow | `FlowGraph` |
 | `Config/` | One typed config per action type | `ActionConfig`, `ActionConfigs`, `ConfigIssue` |
 | `Template/` | Lexer, parser, evaluator, filters, edit-time checks | `Template`, `FilterSignature`, `TemplateError` |
@@ -56,6 +56,16 @@ Notify in FlowServices (ADR 0023 §5). Triggers are not executors; a trigger sou
   the paused path is replayed from `RunStore.loadRunTree`, then each level visits only the targets it had not
   reached); `cancelWaiting(_:reason:executionID:)` ends it `aborted` (`cancelled`, `flow_disabled`,
   `flow_deleted`). `cancel(_:)` and `cancelAll()` never touch a waiting run. Bounds live in `Approvals`.
+- Homes (ADR 0041): `Flow.homeID` (`nil` = unassigned) is set once and never changes; slugs are unique per home.
+  Send to Flow resolves `target_flow` with `FlowProvider.flow(slug:in:)` in the caller's home only
+  (`RunCoordinator.startChild(…home:…)`); `flow(slug:)` is "any home" and kept only for providers written before
+  homes (the protocol's default `flow(slug:in:)` filters it). `FlowValidationContext.forFlow(_:among:…)` builds the
+  per-home context: `flowSlugs` of the Flow's own home, `webhookPaths` of every other Flow in any home
+  (`webhook_path_taken`, an error), `deviceHomes` for `device_in_other_home` (a warning; never for a Flow with no
+  home). The context root `flow` has `home` (name, from `RunEnvironment.homeName(of:)`, default `nil`) and
+  `home_id`; `ShapeLeaf.device` has `home`. `Dashboard.homeID` (`nil` = All homes) is a row value, never in the
+  Codable form; a `sereno.flow` document never carries a home either (`home_id` is encoded only when set, for
+  the `flow_versions` snapshot).
 - Send to Flow depth is capped at 8 (`Run.maxDepth`); `RunCoordinator.maxRetainedOutcomes` is 512.
 - `GridLayout` functions are pure: they keep array order, change only frames and always return a floated-up layout.
 - Determinism: validation order, filter output (`keys` sorted) and occurrences are reproducible. Scheduling time

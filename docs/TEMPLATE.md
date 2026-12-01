@@ -54,10 +54,25 @@ Every action sees these roots (PRD §6.1):
 |---|---|
 | `trigger` | The event that started the Run (alias of the trigger action's slug). |
 | `<slug>` | The output event of every upstream action on the executed path, by its slug. |
-| `flow` | `name`, `slug`, `run_id`, `started_at`. |
+| `flow` | `name`, `slug`, `home`, `home_id`, `run_id`, `started_at`. |
 | `now` | The current time, ISO-8601. |
 | `env` | `timezone`, `sunrise`, `sunset`. |
 | `credentials` | Named credentials. Resolved at send time; treat as opaque. |
+
+### The home
+
+Every Flow belongs to one HomeKit home (ADR 0041). Three paths name it:
+
+| Expression | Result | What it is |
+|---|---|---|
+| `{{ flow.home }}` | `"Beach House"` | The name of the Flow's home. |
+| `{{ flow.home_id }}` | `"6A1C…"` | The home's stable id. Names change and can repeat; the id does not. |
+| `{{ trigger.device.home }}` | `"Beach House"` | The name of the device's home, on a Device Event or Device Action event. |
+
+All three are `null` on a Flow with no home (HomeKit not connected yet, or no homes). A device's home is always the
+Flow's home, so there is no `trigger.device.home_id`; use `flow.home_id`. Write `{{ flow.home_id }}` into a Store row
+when you want to keep rows per home and filter them later (`WHERE home_id = :home` in a dashboard panel). A home's
+name leaves the Mac only in a field you send, like any other value.
 
 ### `null`
 

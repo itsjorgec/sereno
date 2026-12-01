@@ -177,26 +177,43 @@ public extension DeviceLogRepository {
 
 public extension DeviceLogRepository {
     /// Inserts or updates each device's cache row in one transaction. An update replaces every column except
-    /// `last_seen` when the new row has none, and clears `removed_at`: a device in the hub's list is present.
+    /// `last_seen` and `home_id` when the new row has none, and clears `removed_at`: a device in the hub's list is
+    /// present. A device's home never changes (HomeKit moves an accessory only by re-adding it, ADR 0041 §7), so a
+    /// row without one keeps the stored home.
     func upsertDevices(_ rows: [DeviceCacheRow]) async throws {
         guard rows.isEmpty == false else { return }
         try await database.write { db in
             let statement = try db.makeStatement(sql: """
             INSERT INTO devices_cache
-                (id, backend, name, room, type, capabilities, capability_names, last_seen, reachable, removed_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+                (id, backend, name, room, type, capabilities, capability_names, last_seen, reachable, removed_at,
+                home_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
             ON CONFLICT (id) DO UPDATE SET
                 backend = excluded.backend, name = excluded.name, room = excluded.room, type = excluded.type,
                 capabilities = excluded.capabilities, capability_names = excluded.capability_names,
                 last_seen = COALESCE(excluded.last_seen, devices_cache.last_seen),
-                reachable = excluded.reachable, removed_at = NULL
+                reachable = excluded.reachable, removed_at = NULL,
+                home_id = COALESCE(excluded.home_id, devices_cache.home_id)
             """)
             for row in rows {
                 try statement.execute(arguments: [
                     row.id, row.backend, row.name, row.room, row.type, row.capabilities, row.capabilityNamesText,
-                    row.lastSeen.map(StoreTimestamp.string(from:)), row.reachable,
+                    row.lastSeen.map(StoreTimestamp.string(from:)), row.reachable, row.homeID?.rawValue,
                 ])
             }
+        }
+    }
+
+    /// The home of every cached device that has one, removed devices included, by device id: what
+    /// `FlowValidationContext.deviceHomes` and the home assignment read while HomeKit is not connected
+    /// (ADR 0041 §4, §10).
+    func deviceHomes() async throws -> [String: HomeID] {
+        try await database.read { db in
+            var homes: [String: HomeID] = [:]
+            for row in try Row.fetchAll(db, sql: "SELECT id, home_id FROM devices_cache WHERE home_id IS NOT NULL") {
+                homes[row["id"]] = HomeID(row["home_id"] as String)
+            }
+            return homes
         }
     }
 

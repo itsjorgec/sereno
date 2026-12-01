@@ -1,10 +1,10 @@
 # 0041. Multiple homes: a home picker, Flows owned by one home, "Duplicate to home…", per-home dashboards
 
-- Status: Proposed
+- Status: Accepted (Jorge, 2026-11-30, open-question recommendations included)
 - Date: 2026-11-30
 - Deciders: Jorge Castro (owner); written by Claude Opus 5.5 from the owner's approved design (2026-11-30)
 - PRD: §6, §6.1, §7.1 T1, §7.2 A2, A8, §9.1, §10, §12, §16; ADR 0005, 0016, 0020, 0022, 0023, 0024, 0025, 0029,
-  0030, 0031, 0032, 0033, 0036, 0039, 0040; D-157 to D-161 (Proposed with this ADR)
+  0030, 0031, 0032, 0033, 0036, 0039, 0040; D-157 to D-161 (Accepted with this ADR)
 
 ## Context
 

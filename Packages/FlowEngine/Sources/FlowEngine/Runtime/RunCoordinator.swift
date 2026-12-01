@@ -22,7 +22,7 @@ public struct RunOutcome: Sendable, Hashable {
 /// (PRD §5.2, ADR 0023 §4).
 ///
 /// Trigger sources call ``start(flow:trigger:event:)``; the Send to Flow executor calls
-/// ``startChild(flowSlug:payload:parent:mode:)``. When the `executors` passed to `init` have none for
+/// ``startChild(flowSlug:payload:parent:home:mode:)``. When the `executors` passed to `init` have none for
 /// `send_to_flow`, every run gets the built-in ``SendToFlowExecutor`` bound to this coordinator; it is
 /// attached per run rather than stored, so the coordinator and its executor never form a retain cycle.
 public actor RunCoordinator {
@@ -102,12 +102,14 @@ public actor RunCoordinator {
 
     /// Starts a Send to Flow child run (PRD §7.2 A8; ADR 0006; ADR 0023 §4). The payload becomes the trigger
     /// event of every enabled trigger of the target. Throws `ActionError` with `flow_depth_exceeded` past
-    /// ``Run/maxDepth``, `flow_not_found`, `flow_cycle` for a `wait` into a Flow already blocked further up the
-    /// chain of waiting runs (itself included), and `flow_no_trigger`.
+    /// ``Run/maxDepth``, `flow_not_found` (no Flow with that slug in `home`, the caller's home: a call never
+    /// crosses homes, ADR 0041 §3), `flow_cycle` for a `wait` into a Flow already blocked further up the chain of
+    /// waiting runs (itself included), and `flow_no_trigger`.
     public func startChild(
         flowSlug: String,
         payload: JSONValue,
         parent: Run,
+        home: HomeID?,
         mode: SendToFlowConfig.Mode
     ) async throws -> RunID {
         let depth = parent.depth + 1
@@ -117,7 +119,9 @@ public actor RunCoordinator {
                 message: "Send to Flow is nested deeper than \(Run.maxDepth) levels."
             )
         }
-        guard let slug = Slug(rawValue: flowSlug), let target = try await flows.flow(slug: slug) else {
+        guard let slug = Slug(rawValue: flowSlug),
+              let target = try await flows.flow(slug: slug, in: home)
+        else {
             throw ActionError(code: ActionError.RunnerCode.flowNotFound, message: "No Flow has the slug \(flowSlug).")
         }
         if mode == .wait {

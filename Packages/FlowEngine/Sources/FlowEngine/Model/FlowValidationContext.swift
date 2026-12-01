@@ -4,22 +4,39 @@ import Foundation
 
 /// The facts `Flow.validate(context:)` checks the Flow against but cannot derive from the Flow itself: whether
 /// the location settings are filled in (solar schedules, ADR 0024), which credentials exist (PRD §7.1 T3,
-/// ADR 0026 §5) and which other Flows exist (`send_to_flow`, PRD §7.2 A8).
+/// ADR 0026 §5), which other Flows of the Flow's home exist (`send_to_flow`, PRD §7.2 A8, ADR 0041 §3), which
+/// home each known device is in (`device_in_other_home`, ADR 0041 §4) and which webhook paths other Flows of any
+/// home use (`webhook_path_taken`, ADR 0041 §3). ``forFlow(_:among:hasLocation:credentialNames:deviceHomes:)``
+/// builds the per-home context from the whole library.
 public struct FlowValidationContext: Sendable, Hashable {
-    /// Whether a latitude and longitude are stored in Settings › General.
+    /// Whether a latitude and longitude are stored for the Flow (Settings › General, or its home's own, ADR 0041
+    /// open question 1).
     public var hasLocation: Bool
-    /// The names of the stored credentials (never their values).
+    /// The names of the stored credentials (never their values). Global: credentials belong to no home.
     public var credentialNames: Set<String>
-    /// The slugs of the other Flows in the library; this Flow's own slug is always accepted as a target.
+    /// The slugs of the other Flows in the Flow's own home (ADR 0041 §3); this Flow's own slug is always accepted
+    /// as a target.
     public var flowSlugs: Set<Slug>
+    /// The home of every device the hub knows, by device id (ADR 0041 §4). A device missing here is not judged.
+    public var deviceHomes: [String: HomeID]
+    /// The webhook paths other Flows' Webhook triggers use, in every home (ADR 0041 §3).
+    public var webhookPaths: Set<String>
     /// Whether the context carries real knowledge; `false` only for ``unknown``.
     public let isKnown: Bool
 
     /// A context that knows the given facts; every context-dependent check runs.
-    public init(hasLocation: Bool, credentialNames: Set<String> = [], flowSlugs: Set<Slug> = []) {
+    public init(
+        hasLocation: Bool,
+        credentialNames: Set<String> = [],
+        flowSlugs: Set<Slug> = [],
+        deviceHomes: [String: HomeID] = [:],
+        webhookPaths: Set<String> = []
+    ) {
         self.hasLocation = hasLocation
         self.credentialNames = credentialNames
         self.flowSlugs = flowSlugs
+        self.deviceHomes = deviceHomes
+        self.webhookPaths = webhookPaths
         isKnown = true
     }
 
@@ -27,12 +44,35 @@ public struct FlowValidationContext: Sendable, Hashable {
         hasLocation = false
         credentialNames = []
         flowSlugs = []
+        deviceHomes = [:]
+        webhookPaths = []
         isKnown = false
     }
 
-    /// Knows nothing, so ``Flow/validate(context:)`` skips the `location_required`, `unknown_credential`
-    /// and `unknown_flow` checks. What ``Flow/validate()`` uses.
+    /// Knows nothing, so ``Flow/validate(context:)`` skips the `location_required`, `unknown_credential`,
+    /// `unknown_flow`, `device_in_other_home` and `webhook_path_taken` checks. What ``Flow/validate()`` uses.
     public static let unknown = FlowValidationContext()
+
+    /// The context for validating `flow` against `library` (every stored Flow, of every home; `flow` itself may be
+    /// in it and is skipped by id): `flowSlugs` holds the slugs of the other Flows whose home is `flow`'s (a Flow
+    /// with no home sees the other Flows with no home, ADR 0041 §3), `webhookPaths` the Webhook paths of every
+    /// other Flow in any home.
+    public static func forFlow(
+        _ flow: Flow,
+        among library: [Flow],
+        hasLocation: Bool,
+        credentialNames: Set<String> = [],
+        deviceHomes: [String: HomeID] = [:]
+    ) -> FlowValidationContext {
+        let others = library.filter { $0.id != flow.id }
+        return FlowValidationContext(
+            hasLocation: hasLocation,
+            credentialNames: credentialNames,
+            flowSlugs: Set(others.filter { $0.homeID == flow.homeID }.map(\.slug)),
+            deviceHomes: deviceHomes,
+            webhookPaths: Set(others.flatMap(\.webhookPaths))
+        )
+    }
 }
 
 /// Finds credential references in a config string. FlowEngine cannot import FlowStore, so this re-implements

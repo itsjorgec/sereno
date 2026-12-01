@@ -10,8 +10,11 @@ import Foundation
 public struct Flow: Identifiable, Sendable, Hashable, Codable {
     /// The row identity, stable across renames (PRD §9.1).
     public var id: FlowID
-    /// The Flow's identifier, unique across Flows (PRD §9.1 `flows.slug UNIQUE`).
+    /// The Flow's identifier, unique among the Flows of its home (ADR 0041 §3; `idx_flows_home_slug`).
     public var slug: Slug
+    /// The HomeKit home the Flow belongs to (ADR 0041 §3); `nil` while unassigned (no homes known yet, §10). A
+    /// Flow's home never changes once set: moving is Duplicate to home, then delete.
+    public var homeID: HomeID?
     /// The display name (PRD §6).
     public var name: String
     /// The one-line description shown in the sidebar (PRD §6, DESIGN §10).
@@ -47,10 +50,12 @@ public struct Flow: Identifiable, Sendable, Hashable, Codable {
         edges: [Edge] = [],
         returnAction: Slug? = nil,
         createdAt: Date? = nil,
-        updatedAt: Date? = nil
+        updatedAt: Date? = nil,
+        homeID: HomeID? = nil
     ) {
         self.id = id
         self.slug = slug
+        self.homeID = homeID
         self.name = name
         self.description = description
         self.enabled = enabled
@@ -89,9 +94,11 @@ public extension Flow {
         case returnAction = "return_action"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+        case homeID = "home_id"
     }
 
-    /// Decodes a Flow, defaulting every field the export format may omit (PRD §10).
+    /// Decodes a Flow, defaulting every field the export format may omit (PRD §10). `home_id` is written only when
+    /// set (the `flow_versions` snapshot); a `sereno.flow` document never carries it (ADR 0041 §9).
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(
@@ -106,7 +113,8 @@ public extension Flow {
             edges: container.decodeIfPresent([Edge].self, forKey: .edges) ?? [],
             returnAction: container.decodeIfPresent(Slug.self, forKey: .returnAction),
             createdAt: container.decodeIfPresent(Date.self, forKey: .createdAt),
-            updatedAt: container.decodeIfPresent(Date.self, forKey: .updatedAt)
+            updatedAt: container.decodeIfPresent(Date.self, forKey: .updatedAt),
+            homeID: container.decodeIfPresent(HomeID.self, forKey: .homeID)
         )
     }
 }

@@ -1,4 +1,5 @@
 // DashboardRecord — one row of `dashboards` (ADR 0031 §1, migration v006).
+import FlowEngine
 import Foundation
 import GRDB
 
@@ -17,6 +18,8 @@ public struct DashboardRecord: Sendable, Hashable, Identifiable, FetchableRecord
     public var definition: String
     public var createdAt: Date
     public var updatedAt: Date
+    /// The home the dashboard shows (v013, ADR 0041 §7); `nil` is All homes.
+    public var homeID: HomeID?
 
     public init(
         id: String,
@@ -25,7 +28,8 @@ public struct DashboardRecord: Sendable, Hashable, Identifiable, FetchableRecord
         description: String? = nil,
         definition: String,
         createdAt: Date = Date(),
-        updatedAt: Date = Date()
+        updatedAt: Date = Date(),
+        homeID: HomeID? = nil
     ) {
         self.id = id
         self.slug = slug
@@ -34,6 +38,7 @@ public struct DashboardRecord: Sendable, Hashable, Identifiable, FetchableRecord
         self.definition = definition
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.homeID = homeID
     }
 
     public init(row: Row) throws {
@@ -44,5 +49,6 @@ public struct DashboardRecord: Sendable, Hashable, Identifiable, FetchableRecord
         definition = row["definition"]
         createdAt = try StoredValue.date(row["created_at"], "dashboards", "created_at")
         updatedAt = try StoredValue.date(row["updated_at"], "dashboards", "updated_at")
+        homeID = (row["home_id"] as String?).map(HomeID.init)
     }
 }

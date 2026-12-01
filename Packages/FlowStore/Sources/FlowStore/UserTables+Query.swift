@@ -511,6 +511,7 @@ public struct QueryResult: Sendable, Hashable {
     /// What the statement reads, from the region the allowlist checks: `user_*` names, and for a built-in view the
     /// view plus the tables behind it (`builtin_device_events`: `device_state_log`, `devices_cache`;
     /// `builtin_flow_runs` / `builtin_flows`: `runs`, `action_executions`, `flows`, `actions`; ADR 0031 §3, §6).
+    /// `homes`, behind all three views since v013, is left out (``UserTables/unreportedTables``).
     public let tablesRead: Set<String>
     /// The named parameters the prepared statement uses (`:from`, `:to`, `:bucket_seconds`), when it ran with
     /// ``PanelQueryParameters``; empty otherwise (ADR 0031 §3 wave 2, D-119).
@@ -604,9 +605,15 @@ extension UserTables {
     /// may also name them.
     static let builtinViewTables = ["device_state_log", "devices_cache"]
 
-    /// The tables behind `builtin_flow_runs` and `builtin_flows`: admitted in the region only when read through
-    /// those views (``checkViewOnlyTables(sql:tablesRead:db:)``), never named by the statement.
-    static let viewOnlyTables = V010FlowRunsViews.Sources().all
+    /// The tables behind `builtin_flow_runs` and `builtin_flows`, and `homes` (behind all three views, ADR 0041 §7):
+    /// admitted in the region only when read through those views (``checkViewOnlyTables(sql:tablesRead:db:)``),
+    /// never named by the statement.
+    static let viewOnlyTables = V013Homes.Sources().all
+
+    /// Tables a query may read (through a view) that ``QueryResult/tablesRead`` leaves out: `homes` is a name lookup
+    /// behind every built-in view, and a panel refreshes on the log or the runs, not on a home's rename (ADR 0041
+    /// §7). The guard still sees them.
+    static let unreportedTables: Set<String> = ["homes"]
 
     /// Eponymous virtual tables that expose engine data or schema; `json_each`/`json_tree` stay allowed.
     static let forbiddenFunctionTables = [
@@ -663,7 +670,7 @@ extension UserTables {
         }
         return QueryResult(
             columns: columns, rows: rows, isTruncated: truncated, duration: ContinuousClock.now - start,
-            tablesRead: tablesRead, parameterNames: parameterNames
+            tablesRead: tablesRead.subtracting(unreportedTables), parameterNames: parameterNames
         )
     }
 

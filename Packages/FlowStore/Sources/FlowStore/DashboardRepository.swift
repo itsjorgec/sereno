@@ -1,4 +1,5 @@
 // DashboardRepository — dashboards over SQLite at the record level (ADR 0031 §1; migration v006).
+import FlowEngine
 import Foundation
 import GRDB
 
@@ -33,6 +34,16 @@ public extension DashboardRepository {
         }
     }
 
+    /// The dashboards the Dashboards list shows for `home` (ADR 0041 §7, D-160): that home's and the All-homes ones,
+    /// in ``list()`` order. Slugs stay unique across every home (a dashboard may span homes).
+    func list(home: HomeID) async throws -> [DashboardRecord] {
+        try await database.read { db in
+            try DashboardRecord.fetchAll(db, sql: """
+            SELECT * FROM dashboards WHERE home_id IS NULL OR home_id = ? ORDER BY name COLLATE NOCASE, slug
+            """, arguments: [home.rawValue])
+        }
+    }
+
     /// The dashboard whose slug is `slug`, or `nil`.
     func load(slug: String) async throws -> DashboardRecord? {
         try await database.read { db in
@@ -40,7 +51,8 @@ public extension DashboardRepository {
         }
     }
 
-    /// Inserts or updates `record` by `id` and returns it as stored.
+    /// Inserts or updates `record` by `id` and returns it as stored. `homeID` is written as given (the dashboard's
+    /// Home setting, ADR 0041 §7; `nil` = All homes).
     ///
     /// `updatedAt` becomes `now`. An existing row keeps its stored `createdAt`; a new row keeps
     /// `record.createdAt` (so an import can carry its original date). Millisecond precision, so the result
@@ -65,14 +77,15 @@ public extension DashboardRepository {
                 ?? StoreTimestamp.normalized(record.createdAt)
             saved.updatedAt = StoreTimestamp.normalized(now)
             try db.execute(sql: """
-            INSERT INTO dashboards (id, slug, name, description, definition, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO dashboards (id, slug, name, description, definition, created_at, updated_at, home_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET
                 slug = excluded.slug, name = excluded.name, description = excluded.description,
-                definition = excluded.definition, updated_at = excluded.updated_at
+                definition = excluded.definition, updated_at = excluded.updated_at, home_id = excluded.home_id
             """, arguments: [
                 saved.id, saved.slug, saved.name, saved.description, saved.definition,
                 StoreTimestamp.string(from: saved.createdAt), StoreTimestamp.string(from: saved.updatedAt),
+                saved.homeID?.rawValue,
             ])
             return saved
         }

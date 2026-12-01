@@ -62,7 +62,7 @@ struct FlowRunsViewTests {
         let queue = try SchemaFixtureTests.database(upTo: "v009_capability_aliases")
         try queue.write { db in try Self.insertHistory(db, now: Date()) }
         try SchemaMigrator.migrator.migrate(queue)
-        #expect(try queue.read(SchemaMigrator.appliedVersion) == 12)
+        #expect(try queue.read(SchemaMigrator.appliedVersion) == 13)
         let (runs, flows) = try queue.read { db in
             try (
                 Int.fetchOne(db, sql: "SELECT count(*) FROM builtin_flow_runs"),
@@ -78,10 +78,12 @@ struct FlowRunsViewTests {
         let database = try AppDatabase.inMemory()
         let stored = try await database.read { db in
             try String.fetchAll(db, sql: """
-            SELECT sql FROM sqlite_master WHERE name IN ('builtin_flow_runs', 'builtin_flows') ORDER BY name
+            SELECT sql FROM sqlite_master
+            WHERE name IN ('builtin_device_events', 'builtin_flow_runs', 'builtin_flows') ORDER BY name
             """)
         }
-        #expect(stored == V010FlowRunsViews.views(reading: .init()))
+        #expect(stored == V013Homes.views(reading: .init()))
+        #expect(V013Homes.viewNames == ["builtin_device_events", "builtin_flow_runs", "builtin_flows"])
     }
 
     // MARK: Values
@@ -93,7 +95,7 @@ struct FlowRunsViewTests {
         #expect(result.columns.map(\.name) == [
             "id", "flow_id", "flow_slug", "flow_name", "flow_enabled", "trigger_slug", "trigger_name", "trigger_type",
             "status", "started_at", "finished_at", "duration_ms", "error_code", "error_message", "error_action",
-            "steps", "retries", "failed_step",
+            "steps", "retries", "failed_step", "home_id", "home",
         ])
         let rows = Self.rows(result)
         try #require(rows.count == 3)
@@ -127,7 +129,7 @@ struct FlowRunsViewTests {
         let result = try await database.userTables.query(sql: "SELECT * FROM builtin_flows ORDER BY slug")
         #expect(result.columns.map(\.name) == [
             "id", "slug", "name", "enabled", "version", "created_at", "updated_at", "trigger_type", "last_run_at",
-            "last_run_status", "runs_24h", "failures_24h",
+            "last_run_status", "runs_24h", "failures_24h", "home_id", "home",
         ])
         let rows = Self.rows(result)
         try #require(rows.count == 2)

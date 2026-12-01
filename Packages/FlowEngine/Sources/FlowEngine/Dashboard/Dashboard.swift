@@ -15,7 +15,9 @@ import Foundation
 /// `created_at` and `updated_at` are not part of the value: they are columns of the `dashboards` row
 /// that FlowStore owns (ADR 0031 §1), as they would otherwise make two saves of the same layout differ.
 /// The wire form is `{ id, slug, name, description?, grid, time_range?, panels }`; FlowStore keeps
-/// ``definition`` (`{ grid, time_range?, panels }`) in its `definition` JSON column.
+/// ``definition`` (`{ grid, time_range?, panels }`) in its `definition` JSON column. ``homeID`` is a row column
+/// (`dashboards.home_id`, ADR 0041 §7) and, like the timestamps, not part of the wire form: a document never
+/// carries a HomeKit id (§9).
 public struct Dashboard: Identifiable, Sendable, Hashable {
     /// The row identity, stable across renames.
     public var id: UUID
@@ -32,6 +34,9 @@ public struct Dashboard: Identifiable, Sendable, Hashable {
     public var timeRange: JSONValue?
     /// The panels, in declaration order (not necessarily grid order).
     public var panels: [Panel]
+    /// The home the dashboard shows (ADR 0041 §7): its panels' `:home` binds this id. `nil` is **All homes**
+    /// (`:home` is `NULL`), what every dashboard was before homes existed.
+    public var homeID: HomeID?
 
     /// How long one panel query may run before it fails with "took longer than 2 s" (ADR 0031 §3).
     public static let panelDeadline: Duration = .seconds(2)
@@ -48,7 +53,8 @@ public struct Dashboard: Identifiable, Sendable, Hashable {
         description: String? = nil,
         grid: GridLayout.Config = GridLayout.Config(),
         timeRange: JSONValue? = nil,
-        panels: [Panel] = []
+        panels: [Panel] = [],
+        homeID: HomeID? = nil
     ) {
         self.id = id
         self.slug = slug
@@ -57,6 +63,7 @@ public struct Dashboard: Identifiable, Sendable, Hashable {
         self.grid = grid
         self.timeRange = timeRange
         self.panels = panels
+        self.homeID = homeID
     }
 
     /// A dashboard with no panels on the default 12-column grid.
@@ -116,10 +123,12 @@ public extension Dashboard {
     }
 
     /// Creates a dashboard from its row columns and stored definition.
-    init(id: UUID, slug: Slug, name: String, description: String?, definition: Definition) {
+    init(
+        id: UUID, slug: Slug, name: String, description: String?, definition: Definition, homeID: HomeID? = nil
+    ) {
         self.init(
             id: id, slug: slug, name: name, description: description, grid: definition.grid,
-            timeRange: definition.timeRange, panels: definition.panels
+            timeRange: definition.timeRange, panels: definition.panels, homeID: homeID
         )
     }
 
@@ -142,7 +151,8 @@ extension Dashboard: Codable {
         case timeRange = "time_range"
     }
 
-    /// Decodes a dashboard; `grid` defaults to 12 columns and `panels` to none.
+    /// Decodes a dashboard; `grid` defaults to 12 columns and `panels` to none. ``homeID`` is never read or
+    /// written here (a row column, ADR 0041 §9), so a decoded dashboard is All homes until its row says otherwise.
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         try self.init(

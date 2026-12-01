@@ -13,9 +13,10 @@ public extension Flow {
     }
 
     /// ``validate()`` plus the checks that need knowledge from outside the Flow: whether a location is
-    /// set, which credentials exist and which other Flows exist (``FlowValidationContext``). The context
-    /// findings are all warnings and come last, in action order. With ``FlowValidationContext/unknown``
-    /// the result equals ``validate()``.
+    /// set, which credentials exist, which other Flows of its home exist, which home each device is in and which
+    /// webhook paths other Flows use (``FlowValidationContext``). The context findings come last, in action order;
+    /// all are warnings except `webhook_path_taken` (ADR 0041 §3). With ``FlowValidationContext/unknown`` the
+    /// result equals ``validate()``.
     func validate(context: FlowValidationContext) -> [FlowIssue] {
         let flowGraph = graph
         return flowIssues() + actionIssues() + templateIssues(flowGraph) + triggerValueIssues() + configIssues()
@@ -200,11 +201,13 @@ public extension Flow {
 
     // MARK: - Context
 
-    /// The warnings that depend on ``FlowValidationContext``: solar schedules without a location,
-    /// credentials that do not exist and `send_to_flow` targets that do not exist.
+    /// The findings that depend on ``FlowValidationContext``: solar schedules without a location,
+    /// credentials that do not exist, `send_to_flow` targets that are not in the Flow's home, devices of another
+    /// home and webhook paths another Flow uses (ADR 0041 §3, §4).
     private func contextIssues(_ context: FlowValidationContext) -> [FlowIssue] {
         guard context.isKnown else { return [] }
         var issues: [FlowIssue] = []
+        let foreignDevices = foreignDeviceFields(context.deviceHomes)
         for action in actions {
             if !context.hasLocation, action.type == .schedule,
                let mode = action.config["mode"]?.stringValue, mode == "sunrise" || mode == "sunset"
@@ -226,13 +229,49 @@ public extension Flow {
                 issues.append(FlowIssue(
                     severity: .warning,
                     code: .unknownFlow,
-                    message: "Action \"\(action.slug)\" sends to \"\(target)\", which is not a Flow in this library.",
+                    message: "Action \"\(action.slug)\" sends to \"\(target)\", which is not a Flow in "
+                        + (homeID == nil ? "this library." : "this Flow's home."),
                     action: action.slug,
                     field: "target_flow"
                 ))
             }
+            for field in foreignDevices[action.slug] ?? [] {
+                issues.append(FlowIssue(
+                    severity: .warning,
+                    code: .deviceInOtherHome,
+                    message: "Action \"\(action.slug)\", field \(field): a device is in another home than this Flow's. "
+                        + "It still works; pick a device in this Flow's home to fix it.",
+                    action: action.slug,
+                    field: field
+                ))
+            }
+            if action.type == .webhook, let path = action.config["path"]?.stringValue, !path.isEmpty,
+               context.webhookPaths.contains(path)
+            {
+                issues.append(FlowIssue(
+                    severity: .error,
+                    code: .webhookPathTaken,
+                    message: "Action \"\(action.slug)\": another Flow already uses the webhook path \"\(path)\". "
+                        + "Paths are shared by every home; choose another one.",
+                    action: action.slug,
+                    field: "path"
+                ))
+            }
         }
         return issues
+    }
+
+    /// The fields (in `device_id`, `device_ids` order) of each action that name a device whose known home is not
+    /// the Flow's. Empty for a Flow with no home (ADR 0041 §4: today's meaning) and for unknown devices.
+    private func foreignDeviceFields(_ deviceHomes: [String: HomeID]) -> [Slug: [String]] {
+        guard let homeID, !deviceHomes.isEmpty else { return [:] }
+        var fields: [Slug: [String]] = [:]
+        for use in deviceUses {
+            guard let home = deviceHomes[use.deviceID], home != homeID,
+                  !(fields[use.action] ?? []).contains(use.field) else { continue }
+            fields[use.action, default: []].append(use.field)
+        }
+        return fields
     }
 
     private func credentialIssues(_ action: Action, known: Set<String>) -> [FlowIssue] {

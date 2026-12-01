@@ -42,6 +42,10 @@ public enum SettingsKey {
     /// The approvals listener's loopback port (ADR 0040 §5). Default ``SettingsDefault/approvalsPort``. Never
     /// exported.
     public static let approvalsPort = "approvals.port"
+    /// The home the window shows (ADR 0041 §2): a `HomeID` string. It scopes what the UI shows and where new things
+    /// go, never what runs; MCP tools use it when they name no home (§8). Absent until a home is chosen; the
+    /// primary home is the default.
+    public static let selectedHome = "homes.selected"
 }
 
 /// Values used when a key is absent or unusable (PRD §9.1, ADR 0023 §4).
@@ -162,6 +166,24 @@ public extension AppDatabase {
         try await write { db in
             try Setting(key: SettingsKey.latitude, value: .number(latitude)).save(db)
             try Setting(key: SettingsKey.longitude, value: .number(longitude)).save(db)
+        }
+    }
+
+    /// ``SettingsKey/selectedHome``: the stored home id, or `nil` when none is stored (or it is not a non-empty
+    /// string). It may name a home that has since been removed; callers fall back to the primary home.
+    func selectedHome() async throws -> HomeID? {
+        guard let text = try await setting(SettingsKey.selectedHome)?.stringValue, !text.isEmpty else { return nil }
+        return HomeID(text)
+    }
+
+    /// Stores the selected home, or removes the key with `nil`.
+    func setSelectedHome(_ home: HomeID?) async throws {
+        try await write { db in
+            if let home {
+                try Setting(key: SettingsKey.selectedHome, value: .string(home.rawValue)).save(db)
+            } else {
+                _ = try Setting.deleteOne(db, key: SettingsKey.selectedHome)
+            }
         }
     }
 

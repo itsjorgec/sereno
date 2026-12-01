@@ -84,14 +84,20 @@ extension RunExecution {
     }
 
     /// The PRD §6.1 context of an execution starting at `now` (ADR 0023 §2): path outputs by slug, then the
-    /// roots `trigger`, `flow`, `now`, `env` and `credentials` (placeholders only), which win over a slug of
-    /// the same name.
+    /// roots `trigger`, `flow` (with `home` and `home_id`, `null` for a Flow with no home, ADR 0041 §5), `now`,
+    /// `env` and `credentials` (placeholders only), which win over a slug of the same name.
     func context(path: [String: JSONValue], now: Date) async -> [String: JSONValue] {
         var context = path
         context["trigger"] = job.event
+        var homeName: String?
+        if let home = job.flow.homeID {
+            homeName = await services.environment.homeName(of: home)
+        }
         context["flow"] = [
             "name": .string(job.flow.name),
             "slug": .string(job.flow.slug.rawValue),
+            "home": homeName.map(JSONValue.string) ?? .null,
+            "home_id": job.flow.homeID.map { .string($0.rawValue) } ?? .null,
             "run_id": .string(run.id.description),
             "started_at": .string(RunTime.iso(run.startedAt)),
         ]

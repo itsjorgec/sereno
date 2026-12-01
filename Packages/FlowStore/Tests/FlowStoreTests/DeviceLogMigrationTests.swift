@@ -90,6 +90,7 @@ struct DeviceLogMigrationTests {
         #expect(rows.count == 2)
         #expect(columns == [
             "id", "observed_at", "device_id", "device_name", "room", "capability", "value", "previous", "kind",
+            "home_id", "home",
         ])
         #expect(rows[0]["device_name"] == "\"Desk lamp\"")
         #expect(rows[0]["room"] == "\"Office\"")

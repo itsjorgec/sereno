@@ -67,6 +67,14 @@ public struct FlowIssue: Sendable, Hashable {
         /// A Device Event's threshold `value` is a template that refers to a root (`{{ env.limit }}`); it is
         /// rendered once at registration with no context, so it is `null` and the trigger never fires.
         case triggerValueReference = "trigger_value_reference"
+        /// A device field names a device of another home than the Flow's (ADR 0041 §4): only possible from the
+        /// home assignment or a hand-edited document. The device keeps working; only with a context that knows
+        /// the devices' homes and a Flow that has a home.
+        case deviceInOtherHome = "device_in_other_home"
+        /// A Webhook trigger's `path` is already used by another Flow's Webhook trigger, in any home (ADR 0041 §3):
+        /// there is one listener and `/hooks/<path>` carries no home. An error; only with a context that knows the
+        /// other Flows' paths.
+        case webhookPathTaken = "webhook_path_taken"
     }
 
     /// Whether the finding blocks a correct run.

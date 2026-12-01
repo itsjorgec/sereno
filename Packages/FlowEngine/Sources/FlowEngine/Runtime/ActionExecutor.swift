@@ -147,13 +147,22 @@ public struct ActionExecutors: Sendable {
     }
 }
 
-/// What the runner needs from outside the engine to assemble a context (ADR 0023 §2): the `env` root and the
-/// credential names for the opaque `credentials` placeholders.
+/// What the runner needs from outside the engine to assemble a context (ADR 0023 §2): the `env` root, the
+/// credential names for the opaque `credentials` placeholders and the home names for `flow.home` (ADR 0041 §5).
 public protocol RunEnvironment: Sendable {
     /// `{ "timezone", "sunrise", "sunset" }` for `now` (PRD §6.1).
     func environment(at now: Date) async -> JSONValue
     /// Every credential name the Keychain lists (ADR 0019); values are never returned.
     func credentialNames() async -> [String]
+    /// The display name of the home `id` (`flow.home`, ADR 0041 §5), or `nil` when it is not known.
+    func homeName(of id: HomeID) async -> String?
+}
+
+public extension RunEnvironment {
+    /// No home names: `flow.home` renders `null`. An environment that knows the homes implements it.
+    func homeName(of _: HomeID) async -> String? {
+        nil
+    }
 }
 
 /// The placeholder the context holds for a credential; only sending executors resolve it (ADR 0023 §2).
