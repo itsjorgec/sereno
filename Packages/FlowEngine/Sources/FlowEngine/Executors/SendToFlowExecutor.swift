@@ -1,7 +1,9 @@
 // SendToFlowExecutor — A8 Send to Flow (PRD §7.2 A8; ADR 0006; ADR 0023 §4; D-32).
 
-/// Renders `payload` and starts the target Flow through ``RunCoordinator/startChild(flowSlug:payload:parent:mode:)``
-/// (PRD §7.2 A8). `fire_and_forget` emits `{ "run_id" }` at once. `wait` releases the run's limiter slot,
+/// Renders `payload` and starts the target Flow through
+/// ``RunCoordinator/startChild(flowSlug:payload:parent:home:mode:)``
+/// (PRD §7.2 A8), in the calling Flow's home only (ADR 0041 §3). `fire_and_forget` emits `{ "run_id" }` at once. `wait`
+/// releases the run's limiter slot,
 /// waits for the child and emits its return value (`null` when it has none); a child that ends `failed` or
 /// `aborted` fails the action with `flow_failed`. The wait is bounded by the common `timeout_seconds`
 /// (D-32); a timeout or a cancelled caller cancels the child.
@@ -24,6 +26,7 @@ public struct SendToFlowExecutor: ActionExecutor, TimeoutExplaining {
             flowSlug: config.targetFlow,
             payload: payload,
             parent: input.run,
+            home: input.flow.homeID,
             mode: config.mode
         )
         guard config.mode == .wait else {

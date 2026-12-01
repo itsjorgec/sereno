@@ -189,6 +189,8 @@ struct RunnerBehaviourTests {
         #expect(output["flow"] == [
             "name": "roots",
             "slug": "roots",
+            "home": .null,
+            "home_id": .null,
             "run_id": .string(outcome.run.id.description),
             "started_at": .string(RunTime.iso(RunnerHarness.t0)),
         ])

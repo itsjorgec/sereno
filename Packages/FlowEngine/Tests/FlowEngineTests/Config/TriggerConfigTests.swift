@@ -103,7 +103,7 @@ struct TriggerConfigTests {
             "device", "capability", "capability_name", "value", "value_text", "previous_value",
             "previous_value_text", "changed_at",
         ])
-        #expect(ConfigCheck.keys(shape["device"] ?? .null) == ["id", "name", "room", "type"])
+        #expect(ConfigCheck.keys(shape["device"] ?? .null) == ["home", "id", "name", "room", "type"])
     }
 
     // MARK: - Webhook

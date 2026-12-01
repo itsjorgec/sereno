@@ -246,6 +246,7 @@ enum ShapeLeaf {
     static let boolean: JSONValue = "boolean"
     static let any: JSONValue = "any"
 
-    /// The device summary every device event and device action carries (PRD §7.1 T1, §7.2 A2).
-    static let device: JSONValue = ["id": string, "name": string, "room": string, "type": string]
+    /// The device summary every device event and device action carries (PRD §7.1 T1, §7.2 A2); `home` is the
+    /// home's name (ADR 0041 §5).
+    static let device: JSONValue = ["id": string, "name": string, "room": string, "type": string, "home": string]
 }

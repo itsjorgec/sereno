@@ -236,6 +236,7 @@ struct RunnerHarness {
     init(
         maxConcurrentRuns: Int = 8,
         store: (any RunStore)? = nil,
+        environment: any RunEnvironment = FakeEnvironment(),
         register: (inout ActionExecutors) -> Void = { _ in }
     ) {
         let clock = ManualClock(now: RunnerHarness.t0)
@@ -252,7 +253,7 @@ struct RunnerHarness {
             flows: flows,
             executors: executors,
             store: store ?? memory,
-            environment: FakeEnvironment(),
+            environment: environment,
             clock: clock,
             maxConcurrentRuns: maxConcurrentRuns
         )
