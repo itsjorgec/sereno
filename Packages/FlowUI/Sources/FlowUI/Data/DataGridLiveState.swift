@@ -133,6 +133,9 @@ struct DataGridFrozenSlot<Content: View>: View {
                 isFirst: isFirst, isLast: isLast, isSelected: isSelected, isFrozen: true,
                 showsFrozenEdge: x > 0, showsSeparator: showsSeparator
             )
+            // The whole cell takes a right-click (D-141 note 2026-12-02); set before the offset so the shape moves
+            // with the cell and never covers the column scrolled under its resting place.
+            .contentShape(Rectangle())
             .offset(x: x)
     }
 }

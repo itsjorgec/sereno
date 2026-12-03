@@ -37,6 +37,8 @@
     struct SectionGridFixtureView: View {
         @Bindable var model: SectionGridFixtureModel
         let hover: SectionGridHeaderHover
+        /// A row menu, for the tests that open a cell's context menu; the count tests pass none.
+        var rowMenu: (@MainActor (SectionGridFixtureItem) -> AnyView)?
 
         var body: some View {
             SectionGrid(
@@ -68,6 +70,7 @@
                 columnWidths: $model.widths,
                 // A stand-in accessory that reads the hover flag, as D-106's menu button will.
                 headerAccessory: { _, hovered in AnyView(Text(hovered ? "▾" : " ")) },
+                rowMenu: rowMenu,
                 hover: hover
             )
         }
@@ -106,12 +109,15 @@
         let window: NSWindow
         let host: NSHostingView<SectionGridFixtureView>
 
-        init(rowCount: Int = 500, groupCount: Int? = nil, size: CGSize = CGSize(width: 1100, height: 760)) async {
+        init(
+            rowCount: Int = 500, groupCount: Int? = nil, size: CGSize = CGSize(width: 1100, height: 760),
+            rowMenu: (@MainActor (SectionGridFixtureItem) -> AnyView)? = nil
+        ) async {
             model = SectionGridFixtureModel(
                 rows: (0 ..< rowCount).map(Self.item),
                 groupRows: groupCount.map { count in (0 ..< count).map { Self.item(10000 + $0) } }
             )
-            host = NSHostingView(rootView: SectionGridFixtureView(model: model, hover: hover))
+            host = NSHostingView(rootView: SectionGridFixtureView(model: model, hover: hover, rowMenu: rowMenu))
             window = NSWindow(
                 contentRect: CGRect(origin: .zero, size: size), styleMask: [.titled, .resizable],
                 backing: .buffered, defer: false

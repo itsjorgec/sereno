@@ -174,6 +174,8 @@ struct DataGridRow: View, Equatable {
                     .zIndex(1)
                 } else {
                     cell.dataGridCellChrome(isFirst: layout.isFirst, isLast: layout.isLast, isSelected: isSelected)
+                        // The whole cell takes the right-click, not only its text (D-141 note 2026-12-02).
+                        .contentShape(Rectangle())
                         .modifier(DataGridCellHelp(text: display?.tooltip))
                         .contextMenu { menu(menuCell) }
                 }
