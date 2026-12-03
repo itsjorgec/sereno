@@ -78,6 +78,9 @@ struct SectionGridRow<Row: Identifiable & Equatable>: View, @MainActor Equatable
                 )
                 .clipped()
                 .dataGridCellChrome(isFirst: column.isFirst, isLast: column.isLast, isSelected: isSelected)
+                // The whole cell, padding and blank space included, takes the right-click (D-141 note 2026-12-02);
+                // without it only the drawn text would.
+                .contentShape(Rectangle())
                 // Per cell, so the menu knows its column (D-141); the menu is its own view, so what it reads (the
                 // table's filters) ties only the menu to them, never the row.
                 .contextMenu {
