@@ -87,13 +87,14 @@
             "store",
             "notify",
             "send_to_flow",
-            "approval"
+            "approval",
+            "run_command"
           ]
         },
         "name": { "type": "string", "minLength": 1 },
         "config": {
           "type": "object",
-          "description": "Free-form, shaped per action type (PRD §7). A `device_event` config may carry `ignore_flow_writes` (boolean, default false; ADR 0040 §7); an `approval` config takes `channel`, `title`, `body`, `timeout`, `on_timeout`, `responders` and `labels` (ADR 0040 §2). Common fields `on_error`, `retry`, `timeout_seconds` live inside this object, not as sibling action properties."
+          "description": "Free-form, shaped per action type (PRD §7). A `device_event` config may carry `ignore_flow_writes` (boolean, default false; ADR 0040 §7); an `approval` config takes `channel`, `title`, `body`, `timeout`, `on_timeout`, `responders` and `labels` (ADR 0040 §2); a `run_command` config takes `command` and `params` (ADR 0042 §2, `$defs/runCommandConfig`). Common fields `on_error`, `retry`, `timeout_seconds` live inside this object, not as sibling action properties."
         },
         "position": {
           "type": "object",
@@ -106,6 +107,30 @@
         },
         "notes": { "type": "string", "default": "" },
         "enabled": { "type": "boolean", "default": true }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "type": { "const": "run_command" } }, "required": ["type"] },
+          "then": { "properties": { "config": { "$ref": "#/$defs/runCommandConfig" } } }
+        }
+      ]
+    },
+    "runCommandConfig": {
+      "type": "object",
+      "description": "Run Command (ADR 0042 §2): runs one executable file the user placed in Sereno's scripts folder and approved in Settings › Commands. A Flow names the file by slug and fills the parameters its `# sereno:` header declares; it cannot add, change or approve a command. No value may hold a credential (`credential_misuse`). Common fields (`on_error`, `retry`, `timeout_seconds`) are allowed beside these.",
+      "required": ["command"],
+      "properties": {
+        "command": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,47}$",
+          "description": "The command slug: the file name in the scripts folder, no extension."
+        },
+        "params": {
+          "type": "object",
+          "description": "Parameter id → a literal or a `{{ }}` template (string, number, boolean); `null` counts as not set.",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+          "additionalProperties": { "type": ["string", "number", "boolean", "null"] }
+        }
       }
     },
     "edge": {

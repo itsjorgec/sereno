@@ -12,8 +12,8 @@ Each question has one owner file; other files link to it instead of restating it
 - `adr/` records architecture decisions the PRD does not make. `DECISIONS.md` records product and UI rules.
 - `DESIGN.md` is the UI spec; it wins over the Phase 0 mockups in `mockups/`.
 - `PLAN.md` says what is built, in which slice, by whom, and what is still open.
-- `guides/` are step-by-step how-tos for a person using the app (`google-oauth.md`, `approvals-setup.md`): what to do,
-  in plain words.
+- `guides/` are step-by-step how-tos for a person using the app (`google-oauth.md`, `approvals-setup.md`,
+  `run-command.md`): what to do, in plain words.
   The why stays in the ADR they cite and the look in `DESIGN.md`. Screenshots live in `guides/images/<guide>/` and
   follow that folder's README.
 - The root `CHANGELOG.md` says what shipped. `README.md` and `CONTRIBUTING.md` serve people, not agents.
@@ -59,7 +59,7 @@ Decision, Consequences, Alternatives and Related (150 to 400 words, link instead
 and add a row to the index table in `adr/README.md`. Cite it from code comments and the guide that depends on it.
 
 **Add a decision row.** Append `| D-NN | date | decision | spec | mockup | phase 1 | status |` to the table in
-`DECISIONS.md` with the next number (the last is D-162; D-149 to D-156 are reserved by the onboarding plan).
+`DECISIONS.md` with the next number (the last is D-169; D-149 to D-156 are reserved by the onboarding plan).
 State the rule in the DESIGN section it names in the same change. Use `Proposed` unless the owner already approved
 it.
 

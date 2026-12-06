@@ -20,7 +20,38 @@ public enum FlowValidator {
     /// strings containing `{{`, so a document's `$device.<ref>` strings (mapped or not) cannot change
     /// the result.
     public static func validate(_ document: FlowDocument) -> [FlowIssue] {
-        flow(from: document).validate() + rawDeviceIDIssues(document) + waitedApprovalIssues([document])
+        validate(document, commands: nil)
+    }
+
+    /// ``validate(_:)`` plus, when the app passes this Mac's command catalog, the Run Command findings that need it
+    /// (``FlowCommands/issues(in:catalog:)``: `command_unknown`, `command_not_ready`, `command_param_unknown`,
+    /// `command_param_missing`, `command_param_invalid` for literals; all warnings, ADR 0042 §10). With `nil` (or an
+    /// unavailable catalog) the result equals ``validate(_:)``; `sereno-validate` never passes one.
+    public static func validate(_ document: FlowDocument, commands: CommandCatalogSnapshot?) -> [FlowIssue] {
+        let flow = flow(from: document)
+        return runCommandCredentialIssues(flow.validate(), in: flow) + rawDeviceIDIssues(document)
+            + waitedApprovalIssues([document]) + FlowCommands.issues(in: flow.actions, catalog: commands)
+    }
+
+    /// Gives a credential in a Run Command parameter its ADR 0042 §2 code: FlowEngine's config check reports it as an
+    /// `invalid_config` error at `params["<id>"]`; the issue stays an error with that code (FlowEngine has no case for
+    /// it) and its message gains the `credential_misuse: ` prefix, as `approval_in_waited_flow` does.
+    static func runCommandCredentialIssues(_ issues: [FlowIssue], in flow: Flow) -> [FlowIssue] {
+        var credentialFields: [Slug: Set<String>] = [:]
+        for action in flow.actions where action.type == .runCommand {
+            let fields = RunCommandConfig.credentialFields(in: action.config)
+            if !fields.isEmpty {
+                credentialFields[action.slug] = Set(fields)
+            }
+        }
+        guard !credentialFields.isEmpty else { return issues }
+        return issues.map { issue in
+            guard issue.code == .invalidConfig, let action = issue.action, let field = issue.field,
+                  credentialFields[action]?.contains(field) == true else { return issue }
+            var marked = issue
+            marked.message = FlowCommands.credentialMisuseCode + ": " + issue.message
+            return marked
+        }
     }
 
     /// The machine-readable name of the ADR 0040 §9 warning. `FlowIssue.Code` belongs to FlowEngine and has no case
@@ -103,7 +134,7 @@ public enum FlowValidator {
 
     /// The `Flow` view of `document` used only to run `Flow.validate()` — no device mapping and no
     /// id worth preserving (`FlowImporter` builds the Flow that actually gets kept).
-    private static func flow(from document: FlowDocument) -> Flow {
+    static func flow(from document: FlowDocument) -> Flow {
         Flow(
             slug: document.flow.slug,
             name: document.flow.name,

@@ -23,12 +23,13 @@ struct SkillExamplesTests {
         try Data(contentsOf: examplesDirectory.appendingPathComponent(name))
     }
 
-    @Test func theEightExamplesAreThere() {
+    @Test func theNineExamplesAreThere() {
         #expect(Self.examples == [
             "daily-humidity-summary.flow.json",
             "door-opened-while-away-home.flow.json",
             "door-opened-while-away.flow.json",
             "fan-off-after-light.flow.json",
+            "isp-speed-sample.flow.json",
             "light-needs-approval.flow.json",
             "light-on-at-sunset.flow.json",
             "log-humidity-every-10-min.flow.json",
@@ -81,6 +82,26 @@ struct SkillExamplesTests {
         let flow = try FlowImporter.flow(from: document)
         #expect(FlowFormat.appMinVersion(for: [flow]) == FlowFormat.approvalsAppMinVersion)
         #expect(flow.validate().isEmpty)
+    }
+
+    /// ADR 0042 §12: the speed-test example runs the fixture wrapper's command, declares the Run Command floor, and
+    /// against a catalog holding that wrapper (approved) it has no catalog finding; without the file it warns only.
+    @Test func speedTestExampleRunsTheFixtureCommand() throws {
+        let document = try FlowFormat.decode(Self.data("isp-speed-sample.flow.json"))
+        let step = try #require(document.actions.first { $0.type == .runCommand })
+        #expect(step.config["command"] == "ookla_speedtest")
+        #expect(document.actions.first?.config["expression"] == "*/30 * * * *")
+        #expect(document.actions.contains { $0.type == .store && $0.config["table"] == "isp_speedtests" })
+        #expect(document.requires?.appMinVersion == FlowFormat.runCommandAppMinVersion)
+        let flow = try FlowImporter.flow(from: document)
+        #expect(!flow.enabled)
+        #expect(FlowFormat.appMinVersion(for: [flow]) == FlowFormat.runCommandAppMinVersion)
+
+        let ready = try RunCommandDocumentTests.catalog(approved: true)
+        #expect(FlowValidator.validate(document, commands: ready).isEmpty)
+        let missing = FlowValidator.validate(document, commands: CommandCatalogSnapshot(available: true))
+        #expect(missing.map(\.severity) == [.warning])
+        #expect(missing.first?.message.hasPrefix(FlowCommands.unknownCode + ":") == true)
     }
 
     @Test("a broken copy of an example fails with the path of the problem")
