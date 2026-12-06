@@ -73,4 +73,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0039 | The Sereno MCP server: loopback HTTP inside the app, read and author only | Proposed | 2026-11-17 |
 | 0040 | Approvals: an `approval` action, waiting runs, Slack / Discord / Teams buttons over the user's tunnel, the flow-write guard | Accepted (2026-11-29) | 2026-11-28 |
 | 0041 | Multiple homes: a home picker, Flows owned by one home, "Duplicate to home…", per-home dashboards | Proposed | 2026-11-30 |
-| 0042 | Run Command: a thirteenth action that runs approved scripts from the user scripts folder | Proposed | 2026-12-05 |
+| 0042 | Run Command: a thirteenth action that runs approved scripts from the user scripts folder | Accepted | 2026-12-05 |

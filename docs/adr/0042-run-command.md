@@ -1,6 +1,6 @@
 # 0042. Run Command: a thirteenth action that runs approved scripts from the user scripts folder
 
-- Status: Proposed
+- Status: Accepted (Jorge, 2026-12-05)
 - Date: 2026-12-05
 - Deciders: Jorge Castro (owner), Claude Opus 5.5
 - PRD: §1 D5, §3 C2, §5.4 (no shelling out), §5.5 (secrets), §7 (the action list, §7.3 the count), §15 (Phase 3

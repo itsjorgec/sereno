@@ -26,7 +26,7 @@ Positioning: the power-user alternative to Apple Shortcuts / Home app automation
 | D2 | Embedded SQLite as the only datastore. Postgres = optional future connector. | Zero-install consumer app. |
 | D3 | JSON event passed between actions; upstream steps referenced via template syntax `{{ step_slug.field.path }}`. Slugs are renamable; minimal filter set (defaults, formatting). | Proven in pro automation tools. |
 | D4 | Autocomplete for step references is a first-class UI feature, populated from real data of the last test run. | The "reference previous steps" UX enthusiasts know from pro automation tools is a must-have. |
-| D5 | Exactly 11 action types (§7). Everything else is a plugin later. | Minimalism: a few building blocks an enthusiast learns in an afternoon. |
+| D5 | Exactly 13 action types (§7): the MVP's 11, Approval (ADR 0040) and Run Command (ADR 0042). The set stays closed; there is no plugin mechanism and no scripting language. | Minimalism: a few building blocks an enthusiast learns in an afternoon. |
 | D6 | Send to Flow supports both *wait for result* and *fire-and-forget*, with a depth limit for loop safety. | |
 | D7 | HomeKit is the only shipped device backend. Device Abstraction Layer (DAL) designed now so Home Assistant and Matter can be added later. | HA is the most requested future backend. |
 | D8 | MCP server: phase 2, local stdio only. | Remote = auth + exposure; defer. |
@@ -126,7 +126,7 @@ Rules: `FlowEngine` and `FlowFormat` must compile and test on macOS without Cata
 Swift 6 strict concurrency. `FlowEngine` is actor-based: `FlowRunner` actor per Flow; `Scheduler` actor; `DeviceHub` actor in DeviceKit. Cancellation propagated via structured concurrency; a Delay is a cancellable `Task.sleep`.
 
 ### 5.4 Sandbox readiness
-Don't require sandbox in MVP, but: no writes outside the app container except user-chosen export paths (security-scoped bookmarks); no shelling out; network via `URLSession` only; local listeners bound to loopback by default on fixed, documented ports — 8642 for the Webhook trigger (§7.1 T3), 8643 reserved for a future MCP socket transport (ADR 0008 keeps MCP on stdio) — LAN binding opt-in (edited 2026-09-30, ADR 0020). This keeps a future App Store build feasible.
+Don't require sandbox in MVP, but: no writes outside the app container except user-chosen export paths (security-scoped bookmarks); no shelling out: the app never creates a process (`Process`, `NSTask`, `posix_spawn` and the like are forbidden), with one exception, the Run Command action (§7.2 A10), which runs only an executable file the user placed in Sereno's Application Scripts folder, through Apple's `NSUserUnixTask` in the AppKit bridge, after the owner approved that file's exact contents (ADR 0042); the app never writes to that folder; network via `URLSession` only; local listeners bound to loopback by default on fixed, documented ports — 8642 for the Webhook trigger (§7.1 T3), 8643 reserved for a future MCP socket transport (ADR 0008 keeps MCP on stdio) — LAN binding opt-in (edited 2026-09-30, ADR 0020). This keeps a future App Store build feasible.
 
 ### 5.5 Secrets
 Credentials for HTTP actions (API keys, bearer tokens) live in a **Credentials** store backed by Keychain, referenced from actions as `{{ credentials.name }}`. Never written to SQLite, run logs, or exports.
@@ -161,7 +161,7 @@ Only actions on the executed path are addressable; referencing a non-executed br
 
 ---
 
-## 7. Action specification (the 11)
+## 7. Action specification (the 13)
 
 Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continue` | `retry {count, backoff}`), `timeout_seconds`. Every action emits exactly one event or an error. Errors are events too (`{ "error": { "code", "message", "action" } }`) routed to an optional `error` output port on every action.
 
@@ -222,7 +222,12 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 - `wait` mode emits the target Flow's designated **Return** value (a Flow may mark one action's output as its return; default = last completed action). `fire_and_forget` emits `{ "run_id" }`.
 - Loop safety: max call depth 8; a Flow cannot `wait`-call itself; cycles detected at save time (warning) and at run time (hard stop).
 
-### 7.3 Counted: 3 triggers + 8 actions = 11. No others in MVP.
+**A10. Run Command**
+- Config: `command` (the slug of an executable file in Sereno's Application Scripts folder, `~/Library/Application Scripts/<bundle id>/`; the file name is the slug), `params` (values for the parameters the file's `# sereno:` header declares; templated; typed and checked; a value never starts with `-`; never a credential) — 2026-12-05, ADR 0042.
+- Emits: `{ "command", "params", "exit_code", "output" (parsed JSON, text or null, per the header), "stderr", "stderr_truncated", "duration_ms", "started_at", "file_sha256" }`.
+- Runs only a file the owner approved with Touch ID or the account password in Settings › Commands; a changed file is refused until approved again. No shell, no stdin, no environment from Sereno; stdout capped at 1 MiB; default timeout 120 s; one run at a time per command. Sereno never adds, changes or approves a command on behalf of a Flow, an import or the MCP server.
+
+### 7.3 Counted: 3 triggers + 10 actions = 13 (ADR 0005 as amended by ADR 0040 and ADR 0042). No others.
 
 ---
 
@@ -459,7 +464,7 @@ Sereno/
 ## 15. Distribution & signing
 - **MVP:** development-signed Catalyst build via `xcodebuild`, Team ID in gitignored `Local.xcconfig`. `scripts/bootstrap.sh` guides setup. Document the free-vs-paid account tradeoff.
 - **Open-source users:** same path; README "Build & run in 5 minutes."
-- **Phase 3 (public non-developers):** Mac App Store. Track sandbox constraints from day one (§5.4). Before an App Store build, remove the SPI sleep-timer read (`SleepSettingsReader`, ADR 0028 §5 note, 2026-10-30). Auto-update (Sparkle) is irrelevant until a non-App-Store path exists — revisit only if Apple changes entitlement policy.
+- **Phase 3 (public non-developers):** Mac App Store. Track sandbox constraints from day one (§5.4). Before an App Store build, remove the SPI sleep-timer read (`SleepSettingsReader`, ADR 0028 §5 note, 2026-10-30). Verify Run Command in the sandboxed build and put the ADR 0042 §9 wording in the App Review notes. Auto-update (Sparkle) is irrelevant until a non-App-Store path exists — revisit only if Apple changes entitlement policy.
 
 ---
 
