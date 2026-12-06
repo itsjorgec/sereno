@@ -13,9 +13,15 @@ public struct AppShellView: View {
     @Environment(\.undoManager) private var undoManager
 
     /// The window for `runtime`; pass the host's `observer` to share its status poll and its `services` (login
-    /// item, menu-bar mode, sleep/wake; ADR 0028) — `nil` means none of that is available.
-    public init(runtime: AppRuntime, observer: RuntimeObserver? = nil, services: (any HostServices)? = nil) {
-        _model = State(initialValue: AppModel(runtime: runtime, observer: observer, services: services))
+    /// item, menu-bar mode, sleep/wake; ADR 0028) — `nil` means none of that is available. `docs` names the bundled
+    /// guides and examples the Docs section reads (ADR 0043 §2).
+    public init(
+        runtime: AppRuntime,
+        observer: RuntimeObserver? = nil,
+        services: (any HostServices)? = nil,
+        docs: DocsSource = .none
+    ) {
+        _model = State(initialValue: AppModel(runtime: runtime, observer: observer, services: services, docs: docs))
     }
 
     init(model: AppModel) {
@@ -161,6 +167,8 @@ public struct AppShellView: View {
             DashboardsView(app: model)
         case .credentials:
             CredentialsSection(model: model)
+        case .docs:
+            DocsSection(model: model)
         case .settings:
             SettingsSection(model: model)
         }
@@ -200,6 +208,8 @@ public struct AppShellView: View {
                 Button("Import…") { model.requestImport() }
                     .buttonStyle(SecondaryButtonStyle())
             }
+            // D-172: the way into Docs for someone who has not found the sidebar row yet.
+            TextButton("New to Sereno? Start here") { model.showDocs(.page(DocTopic.startPageID)) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(DesignTokens.Colors.surface)

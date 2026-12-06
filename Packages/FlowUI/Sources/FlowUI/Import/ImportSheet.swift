@@ -102,7 +102,9 @@ struct ImportSheet: View {
                 .font(DesignTokens.Typography.panelTitle)
                 .foregroundStyle(DesignTokens.Colors.textPrimary)
                 .lineLimit(2)
-            Text(plan.duplicate == nil ? ImportText.disabledNote : "“\(plan.name)”. " + ImportText.duplicateNote)
+            Text(plan.duplicate == nil
+                ? (model.isFromDocs ? ImportText.docsNote : ImportText.disabledNote)
+                : "“\(plan.name)”. " + ImportText.duplicateNote)
                 .font(DesignTokens.Typography.subtitle)
                 .foregroundStyle(DesignTokens.Colors.textSecondary)
         }

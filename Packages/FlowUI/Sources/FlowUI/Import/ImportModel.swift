@@ -16,10 +16,13 @@ public final class ImportModel {
     /// Why the last Import failed, shown in the sheet.
     public var error: String?
     @ObservationIgnored let app: AppModel
+    /// The document came from a Docs example's Open in Sereno (D-178): the sheet's subtitle says so.
+    public let isFromDocs: Bool
 
     public init(plan: ImportPlan, app: AppModel) {
         self.plan = plan
         self.app = app
+        isFromDocs = app.importFromDocs
     }
 
     /// The Flow plan, or `nil` for a dashboard or a backup.

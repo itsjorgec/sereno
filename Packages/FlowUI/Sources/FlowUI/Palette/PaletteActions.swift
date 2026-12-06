@@ -2,6 +2,7 @@
 // anchor, auto-connect, insert-into-edge and D-10 cascade behave exactly as before; everything else closes the
 // palette first.
 
+import DocsKit
 import FlowEngine
 import Foundation
 
@@ -35,6 +36,8 @@ enum PaletteActions {
             document?.select(andCenter: slug)
         case let .switchHome(home):
             model?.selectHome(home)
+        case let .openDoc(pageID, anchor):
+            model?.showDocs(DocRoute(pageID: pageID, anchor: anchor))
         case let .openNode(flowID, slug):
             openFlow(flowID, model: model)
             // The canvas applies the request when it can: now if mounted, else once it has laid out.

@@ -59,7 +59,8 @@ public enum KeyboardMap {
             entry(.addPanel, "Add panel to the dashboard"),
             entry(.refreshDashboard, "Refresh dashboard panels"),
             plain("↑↓←→ / ⇧↑↓←→", "Move / resize selected panel one cell"),
-            Entry(keys: "? / ⌘?", action: "Show this keyboard map", command: .keyboardShortcuts),
+            entry(.openDocs, "Open Docs (Sereno Help)"),
+            Entry(keys: "?", action: "Show this keyboard map", command: .keyboardShortcuts),
         ]
     }()
 

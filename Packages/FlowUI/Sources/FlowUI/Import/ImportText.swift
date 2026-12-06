@@ -5,6 +5,8 @@ import FlowFormat
 
 enum ImportText {
     static let disabledNote = "Imported Flows start disabled."
+    /// The subtitle when the document came from a Docs example (D-178).
+    static let docsNote = "From Sereno Docs. It starts disabled."
     static let missingCredential = "Missing — add it in Credentials; the action will fail until then"
     static let presentCredential = "Available"
     static let leaveUnmapped = "Leave unmapped"

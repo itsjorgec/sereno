@@ -67,7 +67,7 @@ struct MenuModelTests {
         #expect(commands(MenuModel.flow).starts(with: [.runFlow, .testAction, .autoLayout, .setAsReturn]))
         #expect(commands(MenuModel.view).contains(.toggleMinimap))
         #expect(commands(MenuModel.view).contains(.themeDark))
-        #expect(commands(MenuModel.help) == [.keyboardShortcuts])
+        #expect(commands(MenuModel.help) == [.openDocs, .keyboardShortcuts])
     }
 
     @Test("rename runs in the canvas, everything else through the relay")

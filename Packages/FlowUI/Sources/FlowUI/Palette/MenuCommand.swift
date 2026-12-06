@@ -66,7 +66,8 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
     case dashboardsSection, addDashboard, addPanel, refreshDashboard
     case themeSystem, themeLight, themeDark
     // Application and Help
-    case settings, keyboardShortcuts
+    /// Help › Sereno Help (⌘?): opens the Docs section (D-172).
+    case settings, openDocs, keyboardShortcuts
 
     public enum Routing: Sendable, Hashable {
         /// Through `MenuActionRelay` to the shell.
@@ -123,7 +124,16 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .themeLight: "Light"
         case .themeDark: "Dark"
         case .settings: "Settings…"
+        case .openDocs: "Sereno Help"
         case .keyboardShortcuts: "Keyboard Shortcuts"
+        }
+    }
+
+    /// The ⌘K palette's words for the command where they differ from the menu's (D-172: "Open Docs").
+    public var paletteTitle: String {
+        switch self {
+        case .openDocs: "Open Docs"
+        default: title
         }
     }
 
@@ -158,8 +168,10 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .addPanel: KeyShortcut("n", [.command, .option])
         case .refreshDashboard: KeyShortcut("r", [.command, .option])
         case .settings: KeyShortcut(",")
-        case .keyboardShortcuts: KeyShortcut("?")
-        case .closeFlow, .duplicateToHome, .setAsReturn, .toggleGrid, .toggleSnap, .toggleMinimap,
+        // D-172: ⌘? is Sereno Help; the keyboard map keeps the bare "?" (`ShellKeyCommands`), which a menu item
+        // cannot hold without taking the key from text fields, so its menu item carries no key equivalent.
+        case .openDocs: KeyShortcut("?")
+        case .closeFlow, .keyboardShortcuts, .duplicateToHome, .setAsReturn, .toggleGrid, .toggleSnap, .toggleMinimap,
              .themeSystem, .themeLight, .themeDark: nil
         }
     }
@@ -221,7 +233,7 @@ public enum MenuModel {
         .submenu("Theme", [.themeSystem, .themeLight, .themeDark]),
     ])
 
-    public static let help = Menu(title: "Help", items: [.command(.keyboardShortcuts)])
+    public static let help = Menu(title: "Help", items: [.command(.openDocs), .command(.keyboardShortcuts)])
 
     /// Menus in bar order, with the application menu's Settings item.
     public static let menus: [Menu] = [file, edit, flow, view, help]

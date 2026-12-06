@@ -38,6 +38,7 @@ enum ShellMenuBindings {
         // D-76: the drawer belongs to Flows; elsewhere ⌘3 is disabled and the palette hides the command.
         bindings[.toggleDrawer] = MenuBinding(isEnabled: { model.drawerAvailable }, perform: { model.toggleDrawer() })
         always(.keyboardShortcuts) { launcher.isHelpPresented = true }
+        always(.openDocs) { model.showDocs() }
         bindings[.closeFlow] = MenuBinding(isEnabled: { model.document != nil }, perform: { model.open(nil) })
         // D-159: the open Flow into another home; off (and out of the palette) with one home.
         bindings[.duplicateToHome] = MenuBinding(
@@ -80,6 +81,7 @@ enum ShellMenuBindings {
             enabled: { _ in !model.sidebarActive },
             perform: { open(.findInFlow, document: $0, launcher: launcher) }
         )
+        bindings[.findInFlow] = docsAware(bindings[.findInFlow], model: model)
         always(.findAcrossFlows) { open(.findAcrossFlows, model: model) }
 
         for (command, keyPath) in [
@@ -208,5 +210,20 @@ enum ShellMenuBindings {
         } else {
             document.setEnabled(!selected.allSatisfy(\.enabled), for: Set(selected.map(\.slug)))
         }
+    }
+
+    /// In Docs, ⌘F focuses "Search Docs" (D-172), the same pattern as the Flows sidebar's search (D-05); elsewhere it
+    /// is the Flow's find.
+    private static func docsAware(_ flow: MenuBinding?, model: AppModel) -> MenuBinding {
+        MenuBinding(
+            isEnabled: { model.selectedSection == .docs || flow?.isEnabled() == true },
+            perform: {
+                if model.selectedSection == .docs {
+                    model.docsModel.requestSearchFocus()
+                } else {
+                    flow?.perform()
+                }
+            }
+        )
     }
 }

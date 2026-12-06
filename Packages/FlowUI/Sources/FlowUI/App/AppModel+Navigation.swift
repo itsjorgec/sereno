@@ -61,6 +61,8 @@ extension AppModel {
             }
         case .credentials:
             .credentials
+        case .docs:
+            .docs(docsModel.pageID)
         case .settings:
             .settings(settingsPane.flatMap(SettingsPane.init(deepLink:)) ?? settingsShownPane ?? .general)
         }
@@ -142,12 +144,7 @@ extension AppModel {
         case .devicesTable, .device:
             restoreDevices(place)
         case .dataOverview, .dataTable:
-            pendingDataOpen = nil
-            let data = dataModel
-            if data.restore(place) {
-                Task { await data.reloadPage() }
-            }
-            selectedSection = .data
+            restoreData(place)
         case .dashboardList:
             selectedSection = .dashboards
             if dashboardRoute != .list {
@@ -157,9 +154,35 @@ extension AppModel {
             openDashboard(slug)
         case .credentials:
             selectedSection = .credentials
+        case let .docs(id):
+            docsModel.start()
+            docsModel.restore(pageID: id)
+            selectedSection = .docs
         case let .settings(pane):
             showSettings(pane: pane.rawValue)
         }
+    }
+
+    /// ⌘, and the pinned Settings row (D-34); the health pill passes `"homekit"` (DESIGN §10).
+    public func showSettings(pane: String? = nil) {
+        settingsPane = pane
+        selectedSection = .settings
+    }
+
+    /// Switches to Data and opens `request` there ("View history in Data" on a device page, D-85).
+    func showData(_ request: DataOpenRequest) {
+        pendingDataOpen = request
+        selectedSection = .data
+    }
+
+    /// The Data overview or a table, reloaded on return.
+    private func restoreData(_ place: NavigationPlace) {
+        pendingDataOpen = nil
+        let data = dataModel
+        if data.restore(place) {
+            Task { await data.reloadPage() }
+        }
+        selectedSection = .data
     }
 
     /// The Devices table (closing the page) or a device page (`DevicesModel.open`, as a row click does).
@@ -197,7 +220,7 @@ extension AppModel {
         case let .dashboard(slug):
             guard let list = dashboardList, list.phase == .loaded else { return true }
             return list.summaries.contains { $0.slug == slug }
-        case .devicesTable, .dataOverview, .dashboardList, .credentials, .settings:
+        case .devicesTable, .dataOverview, .dashboardList, .credentials, .docs, .settings:
             return true
         }
     }
@@ -227,7 +250,7 @@ extension AppModel {
             return dashboardList?.sheet != nil || dashboards?.panelEditor != nil
         case .credentials:
             return credentialsModel?.isPresentingSheet == true
-        case .flows, .settings:
+        case .flows, .docs, .settings:
             return false
         }
     }
@@ -253,6 +276,8 @@ extension AppModel {
             dashboardList?.summaries.first { $0.slug == slug }?.name ?? slug.rawValue
         case .credentials:
             AppSection.credentials.label
+        case let .docs(id):
+            docsModel.title(of: id)
         case let .settings(pane):
             "\(pane.title) settings"
         }
