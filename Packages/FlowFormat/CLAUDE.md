@@ -22,7 +22,8 @@ network calls, or write files itself (the app writes through save panels). Repo-
 | `FlowFormat.swift` | Envelope constants, `decode`, `encode`, schema access | `FlowFormat` |
 | `FlowDocument.swift` | The decoded shape, one-to-one with the schema | `FlowDocument` |
 | `FlowFormatError.swift` | Codec, importer and exporter failures | `FlowFormatError` |
-| `FlowValidator.swift` | Structural validation, reusing `Flow.validate()` | `FlowValidator` |
+| `FlowValidator.swift` | Structural validation, reusing `Flow.validate()`; `validate(_:commands:)` adds the catalog findings; a credential in a Run Command parameter carries `credential_misuse: ` (ADR 0042 §10) | `FlowValidator` |
+| `FlowCommands.swift` | A Flow's Run Command steps against this Mac's `CommandCatalogSnapshot` (passed in; FlowFormat knows no folder): the import sheet's per-command data (D-168) and the app-side warnings `command_unknown`, `command_not_ready`, `command_param_unknown`, `command_param_missing`, `command_param_invalid` (literals only) | `FlowCommands`, `FlowCommandUse`, `FlowCommandStep` |
 | `FlowImporter.swift` | Document to `Flow`, optional device mapping | `FlowImporter`, `DeviceMapping` |
 | `FlowExporter.swift` | `Flow` to document, raw device ids to refs | `FlowExporter` |
 | `DeviceReference.swift` | The `$device.<ref>` syntax | `DeviceReference` |
@@ -62,18 +63,25 @@ dashboards and capability alias documents all go through it; the input's `format
   `devices_cache`, `json_each` / `json_tree`); a change to `UserTables.builtinViews` or its admitted tables changes
   `DashboardSQL` in the same change. It is a lexical reading for the import sheet and `sereno-validate`, not the
   guard: FlowStore still checks the compiled statement at query time.
-- Four app versions live in `FlowFormat.swift`: `exportedAppMinVersion` ("0.1.0", the floor of an export),
+- Five app versions live in `FlowFormat.swift`: `exportedAppMinVersion` ("0.1.0", the floor of an export),
   `capabilitySetV2AppMinVersion` ("0.2.0"), `approvalsAppMinVersion` ("0.3.0", any `approval` action or a Device
-  Event with `ignore_flow_writes: true`, ADR 0040 §9) and `multiHomeAppMinVersion` ("0.4.0", a template reading
-  `flow.home`, `flow.home_id` or `trigger.device.home`, `readsHome(_:)`, ADR 0041 §9, which wins); `FlowExporter` writes
+  Event with `ignore_flow_writes: true`, ADR 0040 §9), `multiHomeAppMinVersion` ("0.4.0", a template reading
+  `flow.home`, `flow.home_id` or `trigger.device.home`, `readsHome(_:)`, ADR 0041 §9) and `runCommandAppMinVersion`
+  ("0.5.0", any `run_command` action, ADR 0042 §10, which wins over all); `FlowExporter` writes
   `appMinVersion(for:)` into `requires.app_min_version` (0.2.0 when a Device Event or Device Action names one of the
-  29 ADR 0034 slugs and no approvals feature is used). `currentAppVersion` ("0.4.0") is what the
+  29 ADR 0034 slugs and no approvals feature is used). `currentAppVersion` ("0.5.0") is what the
   running build compares against; raise it with the app's version.
 - `FlowImporter.checkAppVersion(_:appVersion:)` throws `FlowFormatError.requiresNewerApp(required:)` ("This Flow
   needs Sereno 0.3.0 or newer." for an approvals Flow) when `requires.app_min_version` is newer; `FlowImporter.flow(from:)` calls it
   first, and the import sheet's `ImportPlan.make` calls it before the mapping. A version that does not parse is
   accepted (`FlowFormat.appVersion(_:satisfies:)`), so an odd string never blocks an import.
 - Imported Flows start disabled at version 1 (`FlowImporter`), so nothing fires before the user reviews it.
+- Run Command (ADR 0042 §10): the document rules (slug, `params` of scalars or templates, credential → error) come
+  from FlowEngine's `RunCommandConfig`; everything that needs the scripts folder is a **warning** and only appears
+  when the app passes a catalog (`FlowValidator.validate(_:commands:)`, `FlowCommands.uses(in:catalog:)`).
+  `sereno-validate` never passes one. Nothing about a command blocks an import. Approvals are per Mac:
+  `BackupDocument` has no field for them and must never gain one; `SecretRedactor` needs nothing new (a config holds
+  a slug and parameter values, and a credential cannot be among them).
 - Import is validation first: `FlowImporter.flow` throws `FlowFormatError.invalidDocument` on any error-level
   `FlowIssue`; warnings do not block.
 - The format is a public contract an assistant writes against (ADR 0036): a change to `FlowDocument`, the schema,
@@ -98,8 +106,8 @@ dashboards and capability alias documents all go through it; the input's `format
 
 **Add a validator rule**: `FlowValidator` delegates to `Flow.validate()`. Add the rule in FlowEngine
 (`Model/Flow+Validation.swift`), where the canvas also benefits; only document-level checks that need
-`FlowDocument` shape belong here. A new action type is out of scope (ADR 0005 fixes 11; see
-`ActionType` in FlowEngine).
+`FlowDocument` shape belong here. A new action type is out of scope (ADR 0005 as amended by ADR 0040 and
+ADR 0042 fixes 13; see `ActionType` in FlowEngine).
 
 **Extend redaction**: edit `SecretRedactor.swift` and add a positive and a negative case to
 `Tests/FlowFormatTests/SecretRedactorTests.swift`. Prefer false positives to leaks. The run threshold is 24 characters; URL userinfo, AWS key ids and `Token <12+ chars>` have their own rules.

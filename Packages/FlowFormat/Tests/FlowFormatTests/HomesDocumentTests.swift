@@ -46,7 +46,7 @@ struct HomesDocumentTests {
         var flow = Self.notifyFlow("{{ flow.home }}")
         flow.actions.append(Action(slug: "ask", type: .approval, name: "Ask", config: ["title": "ok?"]))
         #expect(FlowFormat.appMinVersion(for: [flow]) == "0.4.0")
-        #expect(FlowFormat.currentAppVersion == FlowFormat.multiHomeAppMinVersion)
+        #expect(FlowFormat.appVersion(FlowFormat.currentAppVersion, satisfies: FlowFormat.multiHomeAppMinVersion))
         let document = try FlowExporter.document(from: Self.notifyFlow("{{ flow.home }}")) { _ in nil }
         #expect(document.requires?.appMinVersion == "0.4.0")
         #expect(throws: Never.self) { try FlowImporter.checkAppVersion(document) }

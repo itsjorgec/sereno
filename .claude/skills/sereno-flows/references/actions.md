@@ -1,13 +1,13 @@
-# The twelve actions: every config field
+# The thirteen actions: every config field
 
 <!-- Mirrors the typed configs in Packages/FlowEngine/Sources/FlowEngine/Config/*.swift (the one validator), the
      common keys in Packages/FlowEngine/Sources/FlowEngine/Model/Action.swift and OnErrorPolicy.swift, the field
      labels in Packages/FlowUI/Sources/FlowUI/Inspector/ActionSchemas.swift, and the emitted shapes
      (`declaredOutputShape`). Capability slugs and values: Packages/DeviceKit/Sources/DeviceKit/Capability.swift.
-     Regenerate this file whenever one of those changes (ADR 0036). Last synced 2026-11-30. -->
+     Regenerate this file whenever one of those changes (ADR 0036). Last synced 2026-12-06. -->
 
 Every action is one entry of `actions[]`: `{ "slug", "type", "name", "config", "position", "notes"?, "enabled"? }`.
-The `type` strings are exactly the twelve below. `config` holds the fields of its type **plus** the common keys.
+The `type` strings are exactly the thirteen below. `config` holds the fields of its type **plus** the common keys.
 A `{{ … }}` string is accepted in any config field unless a row says otherwise; it is checked when rendered.
 
 Defaults are what the engine uses when the key is absent. "Required" means the validator reports `invalid_config`
@@ -28,7 +28,7 @@ action has. Triggers have no input port and no error port.
 
 `edges[]` entries are `{ "from": slug, "port": "default" | "true" | "false" | "approved" | "denied" | "error", "to": slug }`.
 Every type emits on `default` except Condition (`true` / `false`) and Approval (`approved` / `denied`). `error`
-exists on the nine actions, not on triggers. No edge
+exists on the ten actions, not on triggers. No edge
 may point at a trigger; no self-edges; duplicates are warnings. Several edges from one port fan out (each successor
 runs); several edges into one action fan in (it runs once per arriving event).
 
@@ -234,6 +234,131 @@ as the user's confirmation for a sensitive write (SKILL.md §6). A Flow that is 
 gets the warning `approval_in_waited_flow` when it contains an Approval: prefer `fire_and_forget`, or put the
 Approval in the caller. A `notify` `actions[]` button is not an approval surface.
 
+### `run_command` — Run Command
+
+Runs one executable script the **user** placed in Sereno's scripts folder (`~/Library/Application
+Scripts/<Sereno's signing id>/`, shown in Settings › Commands) and approved there with Touch ID or their password
+(ADR 0042). Ports: input, `default`, `error`. A document with a Run Command needs `requires.app_min_version`
+`"0.5.0"`.
+
+| Key | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `command` | string | yes | | The command slug = the script's file name: `[a-z][a-z0-9_]{0,47}`, no extension (`"ookla_speedtest"`, never `"ookla_speedtest.sh"` or a path) |
+| `params` | object | no | `{}` | Parameter id (`[a-z][a-z0-9_]{0,31}`) → a string, number, boolean or `{{ }}` template; `null` or `""` counts as not set. Only the ids the script's header declares are used |
+
+`timeout_seconds` can only **lower** the script's own `timeout` (header default 120 s); the effective limit is the
+smaller one, so set `timeout_seconds` to at least the header's value (the common default 30 would cut a 120 s script
+short). Set `on_error: "retry"` only when the user asks: a retry runs the script again.
+
+Emits on `default`:
+
+```json
+{ "command": "ookla_speedtest", "params": { "server_id": 1234 }, "exit_code": 0,
+  "output": { "type": "result", "download": { "bandwidth": 61234567 } },
+  "stderr": "", "stderr_truncated": false, "duration_ms": 31204,
+  "started_at": "2026-12-05T15:30:00Z", "file_sha256": "3f2a…e81b" }
+```
+
+`output` is the parsed JSON for a script whose header says `output = json`, the text (one trailing newline removed)
+for `text`, `null` for `none`. `exit_code` may be `null`. There is no declared shape for `output`: read the fields the
+user's program prints (`{{ speedtest.output.download.bandwidth }}`).
+
+Errors (out of the `error` port, `{{ <slug>.error.code }}` / `.message`):
+
+| Code | When |
+|---|---|
+| `command_unavailable` | This build cannot run scripts |
+| `command_unknown` | No valid script with that slug in the folder |
+| `command_not_approved` | The script is not approved in Settings › Commands |
+| `command_changed` | The file changed since it was approved (approve it again) |
+| `command_not_executable` | The execute bit is off (`chmod +x`) |
+| `command_invalid` | The `# sereno:` header does not parse |
+| `command_param_invalid` | A value fails its declared type or rules (names the parameter, never the value) |
+| `credential_misuse` | A `{{ credentials.… }}` or `$credential:` value in a parameter |
+| `command_busy` | The same script is still running |
+| `command_timeout` | No exit within the effective timeout (Sereno cannot stop the script; it stays busy until it exits) |
+| `command_failed` | The script failed (non-zero exit when known) |
+| `command_output_invalid` | `output = json` and stdout is not one JSON value |
+| `command_output_too_large` | stdout passed 1 MiB |
+| `command_changed_during_run` | The file changed while it ran; output dropped, approval revoked |
+
+What the validator checks in a document: `command` matches the slug rule; `params` is an object of scalars or
+templates with valid ids; a credential in any value is an **error** `credential_misuse` (the Flow will not import).
+`sereno-validate` cannot see the user's folder. Inside the app (inspector, import sheet, MCP `validate_flow`) a
+script that is not there or not approved, a `params` key the header does not declare, a missing required parameter
+or a literal value that breaks the header's rules is a **warning**: the Flow still imports, disabled.
+
+**Parameter values** (checked when the step runs): a scalar; no control characters; at most 1,024 bytes; **never
+starts with `-`** (so negative numbers cannot be passed); a string matches the header's `pattern`, or by default only
+letters, digits, spaces and `. _ : / @ + -`, at most 256 characters; integers have no fraction; booleans are
+`true`/`false`; an enum value is one of its members. Each value is one argument; there is no shell, no stdin and no
+environment from Sereno, and **never a secret**: a script that needs a token reads it itself (the `security` tool,
+its own config file).
+
+#### The folder and the wrapper convention (for drafting a script the user places)
+
+Never invent a command slug: use MCP `list_commands` when it is connected (SKILL.md §11), else ask the user what
+their script is called. When the user wants a new command, you may draft the file for **them** to save: one file per
+command, named the slug, no extension, kept a small **wrapper** that `exec`s the real program by absolute path with
+fixed flags and passes the parameters on with a quoted `"$@"`:
+
+```zsh
+#!/bin/zsh
+# sereno: name = Ookla speed test
+# sereno: description = Measures download, upload and ping with Ookla's CLI
+# sereno: output = json
+# sereno: timeout = 120
+# sereno: param server_id = integer, optional, min 1, flag --server-id=
+# sereno: help server_id = An Ookla server number. Leave empty for the nearest server.
+exec /opt/homebrew/bin/speedtest --format=json --accept-license --accept-gdpr "$@"
+```
+
+A valid file, in the order Sereno checks: a regular file (not a link); at most 256 KiB, UTF-8, LF line endings;
+line 1 is `#!` plus an **absolute** interpreter path with at most one argument (`/usr/bin/env` is refused, and so is
+a compiled binary); the header parses and has a `name`; the owner execute bit is set. Use absolute paths for every
+program (`/opt/homebrew/bin/…` on Apple silicon, `/usr/local/bin/…` on Intel): the script's `PATH` is minimal and
+has no Homebrew. Sereno reads the header as text and never runs a file to learn about it.
+
+Header grammar: lines in the leading comment block (line 2 up to the first line that is neither blank nor a comment)
+that start exactly with `# sereno:`; a `# sereno:` line after the first command makes the file invalid. Spaces
+around `=` and `,` are trimmed; keys are lowercase; at most 64 header lines of 500 characters.
+
+```
+# sereno: name = <text>                    required, 1–60 characters
+# sereno: description = <text>             optional, up to 200
+# sereno: output = json | text | none      default text
+# sereno: timeout = <seconds>              1–3600, default 120
+# sereno: param <id> = <type>[, <option>]… 0–16 parameters, in argv order; id [a-z][a-z0-9_]{0,31}
+# sereno: help <id> = <text>               inspector help for a declared param, up to 200
+
+type   = string | integer | number | boolean | enum(a|b|c)    enum: 2–32 unique members of [A-Za-z0-9_.:]
+option = required | optional                                  default required
+       | default <literal>                                    implies optional; must pass the param's rules
+       | min <n> | max <n>                                    integer/number: value; string: length
+       | flag <flag>                                          -x, --name, or --name= (joined form)
+       | pattern <regex>                                      string only; LAST option, rest of the line, ≤ 200
+```
+
+Argv, in declaration order (a parameter with no value and no default adds nothing): positional `v` → `v`;
+`flag --server-id` → `--server-id`, `v`; `flag --server-id=` → `--server-id=v` (one entry); boolean with a flag →
+the flag for `true`, nothing for `false`; positional boolean → `true` / `false`. Sereno never adds `--`. A required
+positional parameter may not follow an optional positional one. A Python script may hold its code in the file itself
+(`#!/opt/homebrew/bin/python3 -I`; `# sereno:` lines are Python comments), which pins the whole logic in the
+approval; a wrapper pins only itself, not the program it execs (a Homebrew upgrade changes behaviour unnoticed).
+
+Rules when you draft one:
+
+- **Never** write a Flow (or suggest one) that creates, edits, moves or `chmod`s files in the scripts folder, or
+  that uses HTTP Request, a webhook or any other step to get a script there. Sereno cannot write the folder and a
+  Flow must never try; only the user adds a command.
+- Say that the **user** must save the file in the folder (Settings › Commands › Open Scripts Folder), run
+  `chmod +x` on it, read it and approve it in Settings › Commands; until then the step fails `command_unknown` or
+  `command_not_approved`. Never tell the user to approve a file they have not read.
+- No `eval`, `sh -c`, `bash -c`, unquoted `$@` / `$*` or relative `exec` in a wrapper: they turn arguments back into
+  code. Declare a tight `pattern` for any string that comes from a webhook, an HTTP response or a device; never tell
+  the user to loosen a pattern so untrusted input fits.
+- Never put a credential, token or password in `params` or in the script text; the script reads its own secret.
+
 ## Capability slugs (`capability` fields, `device_refs[].capabilities`)
 
 ★ = writable with Device Action `set`. Values are what `value` must be and what `trigger.value` holds.
@@ -264,7 +389,7 @@ Approval in the caller. A `notify` `actions[]` button is not an approval surface
 
 A Flow that names any slug from `fan_speed` onwards (the 29 added in capability set v2) sets
 `requires.app_min_version` to `"0.2.0"`; otherwise `"0.1.0"`. An `approval` action, or `ignore_flow_writes: true` on a
-`device_event`, sets it to `"0.3.0"`; a template that reads `flow.home`, `flow.home_id` or `trigger.device.home` sets it to `"0.4.0"` (FlowFormat `multiHomeAppMinVersion`), which wins over all of them.
+`device_event`, sets it to `"0.3.0"`; a template that reads `flow.home`, `flow.home_id` or `trigger.device.home` sets it to `"0.4.0"` (FlowFormat `multiHomeAppMinVersion`); a `run_command` action sets it to `"0.5.0"` (FlowFormat `runCommandAppMinVersion`), which wins over all of them.
 
 **Custom capabilities.** Beyond the table, a device may report `custom(<UUID>)` capabilities (a vendor
 characteristic). Use one as `capability` only when the user pasted a device listing or alias file that shows that

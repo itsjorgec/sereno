@@ -12,7 +12,7 @@ this file and the code disagree, the code wins; `sereno-validate` runs the app's
 | `format` | string | yes | Exactly `"sereno.dashboard"`. |
 | `format_version` | integer | yes | `2` (version 1 files still import). |
 | `exported_at` | string | yes | ISO-8601 instant with a zone, e.g. `"2026-11-15T00:00:00Z"`. |
-| `app_version` | string | yes | Free text; write `"0.4.0"`. |
+| `app_version` | string | yes | Free text; write `"0.5.0"`. |
 | `home_scope` | string | no | `"home"` or `"all"`, never a home name or id. On import the sheet's Home row starts at the selected home for `"home"`, at All homes for `"all"` or absent; the user may change it. The app writes it on every export. |
 | `dashboard` | object | yes | Below. |
 

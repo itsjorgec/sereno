@@ -1,0 +1,8 @@
+#!/bin/zsh
+# sereno: name = Ookla speed test
+# sereno: description = Measures download, upload and ping with Ookla's CLI
+# sereno: output = json
+# sereno: timeout = 120
+# sereno: param server_id = integer, optional, min 1, flag --server-id=
+# sereno: help server_id = An Ookla server number. Leave empty for the nearest server.
+exec /opt/homebrew/bin/speedtest --format=json --accept-license --accept-gdpr "$@"

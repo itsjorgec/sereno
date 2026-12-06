@@ -1,0 +1,188 @@
+{
+  "format": "sereno.flow",
+  "format_version": 1,
+  "flow": {
+    "slug": "isp_speed_sample",
+    "name": "ISP speed test",
+    "description": "Every 30 minutes runs the user's approved ookla_speedtest script, turns Ookla's JSON into one row of Mbps and milliseconds, stores it in isp_speedtests and notifies when the download is under 200 Mbps. The script must be in Sereno's scripts folder, executable and approved in Settings › Commands; a Flow cannot add or approve it.",
+    "tags": [
+      "network",
+      "speed test",
+      "commands"
+    ]
+  },
+  "actions": [
+    {
+      "slug": "every_30_min",
+      "type": "schedule",
+      "name": "Every 30 minutes",
+      "config": {
+        "mode": "cron",
+        "expression": "*/30 * * * *",
+        "catch_up": false
+      },
+      "position": {
+        "x": 550,
+        "y": 60
+      },
+      "notes": "Fires at :00 and :30."
+    },
+    {
+      "slug": "speedtest",
+      "type": "run_command",
+      "name": "Run speed test",
+      "config": {
+        "command": "ookla_speedtest",
+        "params": {},
+        "on_error": "stop",
+        "timeout_seconds": 120
+      },
+      "position": {
+        "x": 550,
+        "y": 200
+      },
+      "notes": "No server_id: Ookla picks the nearest server. timeout_seconds can only lower the script's own timeout (120 s in its header)."
+    },
+    {
+      "slug": "result",
+      "type": "transform",
+      "name": "Normalize result",
+      "config": {
+        "mode": "build",
+        "template": {
+          "measured_at": "{{ speedtest.output.timestamp }}",
+          "download_mbps": "{{ (speedtest.output.download.bandwidth * 8 / 1000000) | round: 2 }}",
+          "upload_mbps": "{{ (speedtest.output.upload.bandwidth * 8 / 1000000) | round: 2 }}",
+          "ping_ms": "{{ speedtest.output.ping.latency }}",
+          "jitter_ms": "{{ speedtest.output.ping.jitter }}",
+          "packet_loss_pct": "{{ speedtest.output.packetLoss }}",
+          "isp": "{{ speedtest.output.isp }}",
+          "server_id": "{{ speedtest.output.server.id }}",
+          "server_name": "{{ speedtest.output.server.name }}",
+          "server_location": "{{ speedtest.output.server.location }}",
+          "result_url": "{{ speedtest.output.result.url }}"
+        },
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 550,
+        "y": 340
+      },
+      "notes": "Ookla reports bandwidth in bytes per second: × 8 ÷ 1,000,000 is Mbps. packetLoss is absent when Ookla could not measure it, which gives null."
+    },
+    {
+      "slug": "save",
+      "type": "store",
+      "name": "Store result",
+      "config": {
+        "table": "isp_speedtests",
+        "mode": "insert",
+        "row": "{{ result }}",
+        "on_error": "continue",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 550,
+        "y": 480
+      },
+      "notes": ""
+    },
+    {
+      "slug": "slow",
+      "type": "condition",
+      "name": "Download under 200 Mbps?",
+      "config": {
+        "match": "all",
+        "rules": [
+          {
+            "left": "{{ result.download_mbps }}",
+            "operator": "<",
+            "right": "200"
+          }
+        ],
+        "on_error": "stop",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 380,
+        "y": 620
+      },
+      "notes": ""
+    },
+    {
+      "slug": "alert",
+      "type": "notify",
+      "name": "Internet is slow",
+      "config": {
+        "channel": "macos",
+        "title": "Internet is slow",
+        "body": "Download {{ result.download_mbps }} Mbps, upload {{ result.upload_mbps }} Mbps ({{ result.isp }}, {{ result.server_name }}).",
+        "sound": "default",
+        "on_error": "continue",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 380,
+        "y": 760
+      },
+      "notes": ""
+    },
+    {
+      "slug": "failed",
+      "type": "notify",
+      "name": "Speed test failed",
+      "config": {
+        "channel": "macos",
+        "title": "Speed test failed",
+        "body": "{{ speedtest.error.message }}",
+        "sound": "default",
+        "on_error": "continue",
+        "timeout_seconds": 5
+      },
+      "position": {
+        "x": 720,
+        "y": 340
+      },
+      "notes": "Runs when the script is missing, not approved, changed, timed out or printed something that is not JSON."
+    }
+  ],
+  "edges": [
+    {
+      "from": "every_30_min",
+      "port": "default",
+      "to": "speedtest"
+    },
+    {
+      "from": "speedtest",
+      "port": "default",
+      "to": "result"
+    },
+    {
+      "from": "speedtest",
+      "port": "error",
+      "to": "failed"
+    },
+    {
+      "from": "result",
+      "port": "default",
+      "to": "save"
+    },
+    {
+      "from": "save",
+      "port": "default",
+      "to": "slow"
+    },
+    {
+      "from": "slow",
+      "port": "true",
+      "to": "alert"
+    }
+  ],
+  "requires": {
+    "app_min_version": "0.5.0",
+    "backends": [
+      "homekit"
+    ]
+  }
+}

@@ -86,6 +86,17 @@ room, hourly average per room over `user_humidity`).
 `BundledSamplesTests` loads every file here through the importer and validator; `HumiditySamplerTests`
 (FlowServices) runs the sampler end to end on `SimulatedBackend`.
 
+## scripts/
+
+`scripts/` holds files shaped like the ones a user places in Sereno's scripts folder for Run Command
+([ADR 0042](../docs/adr/0042-run-command.md)); tests read them as bytes and never run them. Map:
+[`scripts/README.md`](scripts/README.md).
+
+- **`scripts/ookla_speedtest`** — the ADR 0042 §12 speed-test wrapper (`output = json`, `timeout = 120`, an optional
+  `server_id` passed as `--server-id=<n>`), mode 755. The skill example
+  `.claude/skills/sereno-flows/references/examples/isp-speed-sample.flow.json` runs it; FlowFormat
+  `RunCommandDocumentTests` builds its catalog from it.
+
 ## Regenerating the perf fixture
 
 ```

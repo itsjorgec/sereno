@@ -24,11 +24,15 @@ public enum FlowFormat {
     /// paths as `null`, so it says "needs a newer Sereno" instead. `"any"` per home needs no bump: an older build
     /// reads it as every device, which was its meaning there.
     public static let multiHomeAppMinVersion = "0.4.0"
+    /// `requires.app_min_version` of an export whose Flows contain a `run_command` action (ADR 0042 §10, "the next
+    /// minor app version"); it wins over every other floor. An older build cannot decode the type at all, so it
+    /// says "This Flow needs Sereno 0.5.0 or newer." instead.
+    public static let runCommandAppMinVersion = "0.5.0"
     /// The version of the app this build of FlowFormat ships in, which ``FlowImporter`` compares a document's
     /// `requires.app_min_version` with (ADR 0034 §8). No app version is declared anywhere else yet (no release has
-    /// shipped), so this constant is the one source; it is the version that ships multiple homes (ADR 0041 §9).
+    /// shipped), so this constant is the one source; it is the version that ships Run Command (ADR 0042 §10).
     /// Bump it with the app's release version.
-    public static let currentAppVersion = "0.4.0"
+    public static let currentAppVersion = "0.5.0"
     /// The 29 capability slugs ADR 0034 §3 added, frozen with this version. FlowFormat does not depend on DeviceKit;
     /// `LegacyAliasParityTests` in FlowServices checks this list against `Capability.standard`.
     public static let capabilitySetV2Slugs: Set<String> = [
@@ -40,11 +44,15 @@ public enum FlowFormat {
         "low_battery", "in_use", "pm2_5", "pm10", "voc",
     ]
 
-    /// The `requires.app_min_version` an export of `flows` declares: ``multiHomeAppMinVersion`` when a template reads
-    /// the Flow's home (``readsHome(_:)``), else ``approvalsAppMinVersion`` when any action is an `approval` or a
-    /// Device Event sets `ignore_flow_writes: true`, else ``capabilitySetV2AppMinVersion`` when a Device Event or
-    /// Device Action names a capability set v2 slug, else ``exportedAppMinVersion``.
+    /// The `requires.app_min_version` an export of `flows` declares: ``runCommandAppMinVersion`` when any action is a
+    /// `run_command`, else ``multiHomeAppMinVersion`` when a template reads the Flow's home (``readsHome(_:)``), else
+    /// ``approvalsAppMinVersion`` when any action is an `approval` or a Device Event sets `ignore_flow_writes: true`,
+    /// else ``capabilitySetV2AppMinVersion`` when a Device Event or Device Action names a capability set v2 slug, else
+    /// ``exportedAppMinVersion``.
     public static func appMinVersion(for flows: [Flow]) -> String {
+        if flows.contains(where: { flow in flow.actions.contains { $0.type == .runCommand } }) {
+            return runCommandAppMinVersion
+        }
         if flows.contains(where: { readsHome($0) }) {
             return multiHomeAppMinVersion
         }
