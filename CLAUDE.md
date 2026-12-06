@@ -33,7 +33,8 @@ Packages/FlowStore     GRDB over one SQLite file: Flows, runs, credentials metad
 Packages/DeviceKit     device model and hub; HomeKitAdapter (the only HomeKit import); SimulatedBackend
 Packages/FlowServices  the runtime (AppRuntime, runner, scheduler), HTTP, webhook, notify, secrets, diagnostics,
                        approvals, Run Command's catalog and executor (Commands/), the MCP server (its
-                       `list_docs` / `read_doc` read the bundled Docs through DocsKit, ADR 0043 §8)
+                       `list_docs` / `read_doc` read the bundled Docs through DocsKit, ADR 0043 §8; dashboards
+                       and capability aliases, ADR 0044)
 Packages/FlowUI        every SwiftUI view: shell, canvas (UIKit/CALayer), inspector, runs, dashboards, devices, data,
                        credentials, settings
 App/Sereno             the thin Catalyst host: composition root, HostServices, RuntimeHost, menu bar

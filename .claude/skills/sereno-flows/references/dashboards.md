@@ -146,3 +146,13 @@ warning.
   Export… writes it (stat, bar with `series_by`, line with `series_by`, two tables; Last 7 days).
 - `examples/humidity.dashboard.json`: average humidity, by room, and by room over time from the device log
   (stat with unit and decimals, bar, bucketed line; Last 24 h).
+
+## With the Sereno MCP server
+
+When `validate_dashboard` and `create_or_update_dashboard` are listed (SKILL.md §11 rule 11, ADR 0044), validate
+the whole document with `validate_dashboard` instead of `sereno-validate`: it runs the findings above and then a dry
+run of every panel's SQL through the app's read-only panel path (one row, 2 s, the last 24 hours), so a missing
+column or a write is an error before anything is saved. Then save with `create_or_update_dashboard`. It creates a
+new dashboard, or replaces one only when you created it and nobody has saved it in the app since
+(`list_dashboards` says `replaceable`). Never send a user's dashboard back with `replace_slug`; save under another
+slug. At most 100 panels; nothing is deleted over MCP.

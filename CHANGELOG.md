@@ -8,6 +8,18 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-12-06 (MCP dashboards and capability aliases, ADR 0044)
+
+- Six MCP tools (nineteen in all): `list_dashboards`, `get_dashboard` (a `sereno.dashboard` document, redacted like
+  File › Export…), `validate_dashboard` (the paste checks plus a dry run of every panel's SQL through the read-only
+  panel query path; at most 100 panels), `create_or_update_dashboard`, `list_capability_aliases` and
+  `create_or_update_capability_alias`.
+- An assistant creates dashboards with a fresh id and replaces only a dashboard it created that nobody has saved in
+  the app since; any other is refused with "delete or rename it in Sereno". Migration v015 adds
+  `dashboards.mcp_saved_at` for that rule; every save in the app clears it.
+- An assistant may add capability aliases (Writable always off) but cannot change one an enabled Flow uses, or a
+  Writable one. Nothing is deleted over MCP. No `get_settings` (ADR 0044 §7).
+
 ### Added — 2026-12-06 (in-app Docs, ADR 0043; D-171 to D-178)
 
 - A Docs section in the sidebar (Help › Sereno Help, ⌘?): 23 pages bundled from `docs/guides/`, a page list with

@@ -52,6 +52,14 @@
 > "Practice Home". **Open owner items:** accept D-177 and D-178; `.source` links (D-176 says GitHub links, the code
 > draws plain text "(in Sereno's source)"): keep plain text or switch to GitHub links; the Help menu item's name; the
 > PRD §6 "Template" definition; Learn more is not yet wired in Settings panes and run-error lines.
+> **2026-12-06: MCP dashboards and capability aliases built on `p1/mcp-dashboards-aliases`** (ADR 0044 Accepted,
+> amends ADR 0039 §4; the owner's request of 2026-12-06). Six tools (nineteen in all), migration v015
+> (`dashboards.mcp_saved_at`), skill §11 rules 11 and 12, `docs/guides/security.md`. **Open owner items** (ADR 0044
+> "Questions for the owner", recommended answers applied): a "Saved by assistant" marker in the Flows and Dashboards
+> lists (none built; Flows carry no marker today), whether a time-range change should hand a dashboard back to the
+> user (applied: yes), refusing every change to a Writable alias (applied), the 100-panel cap (applied), no
+> `get_settings` (applied). An open Dashboards list does not refresh when an assistant saves; it shows the new
+> dashboard the next time it loads.
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge

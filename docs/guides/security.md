@@ -72,10 +72,11 @@ Every listener answers on `127.0.0.1` (this Mac only) unless noted.
 
 ### MCP
 
-([ADR 0039](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0039-mcp-server-loopback-http.md))
+([ADR 0039](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0039-mcp-server-loopback-http.md),
+[ADR 0044](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0044-mcp-dashboards-and-aliases.md))
 
 **Settings › MCP** lets an assistant on this Mac (Claude Code or another MCP client) read your Flows, runs, devices
-and tables, and draft Flows.
+and tables, and draft Flows, dashboards and custom capability names.
 
 - Off by default. Turning it on asks for Touch ID or your password.
 - Loopback only, with no network option. Every request needs a bearer token kept in the Keychain; requests from a
@@ -83,6 +84,12 @@ and tables, and draft Flows.
 - Read and author only. An assistant cannot run, enable, disable or delete a Flow, cannot write to a device, cannot
   read a credential's value, and cannot answer an Approval. A Flow it saves arrives **disabled**, and it cannot
   replace an enabled Flow; you review it on the canvas and turn it on yourself.
+- Dashboards: an assistant can create a new dashboard, and can replace only a dashboard it created that you have not
+  saved since. Once you change one in the app (its panels, its name or its time range), it is yours and the
+  assistant must use a new name. Panel queries run read-only, as yours do.
+- Custom capabilities: an assistant can name a characteristic. Its names always arrive with **Writable** off, and it
+  cannot change a name that an enabled Flow uses or one you made writable.
+- Nothing is deleted over MCP: no Flow, dashboard or custom capability.
 - Revealing or copying the token asks for Touch ID. Your MCP client stores the token in its own settings file;
   **Rotate** revokes it.
 - The console logs each call's tool name, outcome and duration, never its arguments or results.

@@ -100,11 +100,13 @@ Input: `document` (object), `replace_slug` (string, optional), `home` (optional)
   (`StoreTimestamp` text). A save through this tool writes `updated_at` and `mcp_saved_at` with the same text in one
   transaction. Every other save (the editor, the time range picker, paste, restore, the Home dashboard) goes through
   `DashboardRepository.save`, which clears the column and moves `updated_at`, so "created by an assistant and
-  unchanged since" is `mcp_saved_at IS NOT NULL AND mcp_saved_at = updated_at` (the second half is a second guard). The check and the write are one transaction
-  (`DashboardRepository.saveFromAssistant`), so an edit in the app between the two cannot be lost. The column is not
-  in any document, export, backup or diagnostics, and a restored dashboard is the user's (`NULL`). It is an engine
+  unchanged since" is `mcp_saved_at IS NOT NULL AND mcp_saved_at = updated_at` (the second half is a second
+  guard). The check and the write are one transaction (`DashboardRepository.saveFromAssistant`), so an edit in
+  the app between the two cannot be lost. The column is not in any document, export, backup or diagnostics, and a restored dashboard is the user's (`NULL`). It is an engine
   table column the query guard already refuses (`dashboards` is not a `user_*` table).
-- The runtime publishes nothing new: the Dashboards list reloads from the store as it does after a paste.
+- The runtime publishes no new event: an open Dashboards list shows the dashboard the next time it loads (opening
+  the section, switching homes). A `RuntimeEvent` for it would need FlowUI to listen; left for the marker task
+  (question 1).
 
 ### 5. Capability aliases: `list_capability_aliases`
 
