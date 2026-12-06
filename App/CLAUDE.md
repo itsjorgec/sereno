@@ -13,7 +13,10 @@ Repo-wide rules: see the root `CLAUDE.md`.
 - `macOSBridge` has no package dependencies, is built as a macOS (non-Catalyst) bundle with
   `SUPPORTS_MACCATALYST: false`, and is embedded in `Contents/PlugIns`. The app never links it: it `dlopen`s it
   at launch and talks through `@objc` protocols (ADR 0001, ADR 0028).
-- `Process(` and `NSTask` are forbidden here too (ADR 0018).
+- No process creation here either (ADR 0018 as amended by ADR 0042 §3, `scripts/check-imports.sh` rule v): no
+  `Process`, `NSTask`, `posix_spawn`, `fork`, `exec*`, `system(`, `popen(`, AppleScript or Automator tasks. The one
+  exception is `NSUserUnixTask`, only in `macOSBridge/ScriptsFolder.swift`, which is also the only file that looks
+  up the Application Scripts folder and uses no write API (rule vii).
 
 ## Map
 
@@ -22,12 +25,13 @@ Repo-wide rules: see the root `CLAUDE.md`.
 | `Sereno/SerenoApp.swift` | Entry point, bridge loading | `SerenoApp`, `AppDelegate`, `LaunchDiagnostics` |
 | `Sereno/RuntimeHost.swift` | Builds and starts `AppRuntime`; launch flags | `RuntimeHost`, `RuntimeLaunch` |
 | `Sereno/HostServices.swift` | Login item, menu-bar mode, Dock, Touch ID setting (`ui.confirmSensitiveActions`), bridge delegate | `SerenoHostServices` |
-| `Sereno/SensitiveActionConfirmer.swift` | The Touch ID / password dialog (ADR 0038 §4): a fresh `LAContext` per prompt, every error `false`, refusals logged as a count | `SensitiveActionConfirmer` |
+| `Sereno/SensitiveActionConfirmer.swift` | The Touch ID / password dialog (ADR 0038 §4): a fresh `LAContext` per prompt, every error `false`, refusals logged as a count. Also behind `authenticateOwner(reason:)` (ADR 0042 §7), which always prompts, whatever the setting | `SensitiveActionConfirmer` |
+| `Sereno/BridgeCommandHost.swift` | Run Command's `CommandHost` (ADR 0042 §3, §6) over the bridge v6 members: owns the two pipes per run, reads them while the script runs with the stdout / stderr caps, the timeout and the abandoned-run set | `BridgeCommandHost`, `ScriptsBridgeClient`, `PipeReader`, `OutputCollector`, `OneShot` |
 | `Sereno/MenuBar.swift` | `UIMenuBuilder` from FlowUI's `MenuModel` | `MenuBar` |
 | `Sereno/ContentView.swift` | Picks shell, probe, diagnostics or perf harness | `ContentView` |
 | `Sereno/HomeKitProbeView.swift`, `Sereno/RuntimeFactsView.swift` | `--homekit-probe` console; the Runtime block under the diagnostics strip | `HomeKitProbeView`, `RuntimeFactsView` |
 | `Shared/MacBridgeProtocol.swift` | Contract between the two targets | `MacBridgeProtocol`, `MacBridgeDelegate` |
-| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver`, `SleepSettingsReader`, `CursorController` (resize cursors, D-28), `MouseButtonObserver` (D-101 back / forward buttons), `WindowFrameController` (D-126 window frame and full screen) |
+| `macOSBridge/` | AppKit work for the host | `MacBridge`, `StatusItemController`, `PowerObserver`, `SleepSettingsReader`, `CursorController` (resize cursors, D-28), `MouseButtonObserver` (D-101 back / forward buttons), `WindowFrameController` (D-126 window frame and full screen), `ScriptsFolder` (ADR 0042 user scripts folder, v6) |
 | `project.yml`, `Config/*.xcconfig` | Targets, settings, per-contributor values | `Local.xcconfig.example` |
 
 ## Invariants
@@ -63,6 +67,29 @@ Repo-wide rules: see the root `CLAUDE.md`.
   --stderr /tmp/<task>.log --args --runtime-console`. Quit only the PID you started.
 - `App/Sereno.xcodeproj` is generated and gitignored. After adding or removing any file under `App/`, run
   `xcodegen generate --spec App/project.yml`; `build-app.sh` regenerates only when `project.yml` is newer.
+- Run Command (ADR 0042). Bridge v6 = `applicationScriptsDirectory()`, `scriptsListing()`, `readUserScript(_:)`,
+  `runUserScript(_:expectedSHA256:arguments:standardOutput:standardError:completion:)`, `revealScript(_:)`,
+  `openScriptsFolder()`, all in `macOSBridge/ScriptsFolder.swift` (an extension of `MacBridge` forwarding to the
+  `ScriptsFolder` class). The folder comes from `FileManager.url(for: .applicationScriptsDirectory, …, create:
+  false)` and is never created. Listing is `lstat` per entry, then for a regular file `open(O_RDONLY | O_NOFOLLOW |
+  O_NONBLOCK)` + `fstat` + read (≤ 256 KiB) + SHA-256 of that descriptor. A run is refused synchronously with a
+  `RunCommandErrorCode` raw value (`command_invalid` bad slug, `command_unknown` missing / not regular / a link,
+  `command_not_executable`, `command_changed` hash mismatch) after re-reading and hashing the file; otherwise the
+  bridge keeps the pre-run identity (device, inode, size, mtime, ctime, hash), starts `NSUserUnixTask` with stdin
+  `nil` (/dev/null) and the host's write ends, and calls `completion` once on the main actor with `errorDomain`,
+  `errorCode`, `errorReason`, `exitCode` (parsed from "exited with status N") and `identityChanged` (re-read after
+  exit). The bridge never logs arguments, output, file contents or error text; slugs are `.private`.
+- `BridgeCommandHost` (an actor) reaches the bridge through the main-actor `ScriptsBridgeClient`; a bundle missing
+  any v6 member is `command_unavailable`. Per run: two `Pipe`s, write ends passed to the bridge and closed here once
+  it returns, read ends duplicated into `PipeReader`s (a `DispatchSourceRead` per pipe; its cancel handler is the
+  only `close`) that read while the script runs: stdout into `CappedOutputBuffer` (closed at 1 MiB + 1), stderr
+  into `OutputTailBuffer`. On timeout both read ends close, the result is `.timedOut`, and the run stays in the
+  abandoned set until the bridge's completion fires (`exited(runID:)` waits for it). After a normal exit the readers
+  get at most 2 s to drain. The script cannot be killed.
+- `RuntimeHost` passes `commandApprovals: { $0 }` (FlowStore's `AppDatabase: CommandApprovalStore`) beside
+  `commandHost:`; without it the runtime's fail-closed default approves and runs nothing.
+- `scriptsFolderExists()` is checked on the App side with `FileManager.fileExists` on the bridge's URL (the protocol
+  doc mentions a `folderExists` key that does not exist).
 
 ## How to extend
 

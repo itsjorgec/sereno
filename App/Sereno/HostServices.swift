@@ -3,7 +3,8 @@
 // the main window's frame and full screen across launches (D-126), and the bridge's `MacBridgeDelegate` (sleep/wake,
 // sleep-timer changes, status-item menu, full-screen changes). The one place that turns bridge events into runtime
 // calls. "Confirm sensitive actions with Touch ID" (ADR 0038) is `ui.confirmSensitiveActions`, on by default; the
-// dialog itself is `SensitiveActionConfirmer`.
+// dialog itself is `SensitiveActionConfirmer`, which also serves `authenticateOwner` (ADR 0042 §7: approving a
+// script always prompts).
 
 import FlowEngine
 import FlowServices
@@ -244,6 +245,14 @@ final class SerenoHostServices: NSObject, HostServices, MacBridgeDelegate {
 
     func confirmSensitiveAction(reason: String) async -> Bool {
         await confirmer.confirm(reason: reason)
+    }
+
+    /// Approving a Run Command script (ADR 0042 §7, D-165): always the device-owner prompt, whatever
+    /// `ui.confirmSensitiveActions` says; `false` when the policy cannot be evaluated or the owner did not confirm.
+    /// The reason names a script, so it is never logged.
+    func authenticateOwner(reason: String) async -> Bool {
+        guard confirmer.canEvaluate() else { return false }
+        return await confirmer.confirm(reason: reason)
     }
 
     /// `unavailable` when the Mac cannot evaluate the device-owner policy, else the stored preference (default on).

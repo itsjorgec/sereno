@@ -160,6 +160,8 @@ final class RuntimeHost {
             notificationChannels: channels,
             secrets: makeSecrets,
             approvalChannels: [MacApprovalChannel()],
+            commandHost: BridgeCommandHost(client: ScriptsBridgeClient(bridge: bridge)),
+            commandApprovals: { $0 },
             onEvent: onEvent
         )
         observer = RuntimeObserver(runtime: runtime)

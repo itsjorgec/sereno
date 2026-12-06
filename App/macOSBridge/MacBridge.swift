@@ -9,7 +9,8 @@
 // icon through the activation policy, the keep-awake assertion and the sleep/wake observers
 // (PowerObserver.swift); slice 7c adds the resize cursors (CursorController.swift) and 7d.7 the sleep-timer read
 // (SleepSettingsReader.swift); D-101 the mouse's back / forward buttons (MouseButtonObserver.swift); D-126 the
-// window frame autosave and full screen (WindowFrameController.swift). The host owns every decision; this class
+// window frame autosave and full screen (WindowFrameController.swift); ADR 0042 the user scripts folder and
+// Run Command (ScriptsFolder.swift, bridge v6). The host owns every decision; this class
 // only executes it and reports back.
 
 import AppKit
@@ -33,6 +34,8 @@ public final class MacBridge: NSObject, MacBridgeProtocol {
     private let cursor = CursorController()
     private let mouseButtons = MouseButtonObserver()
     private let windowFrame = WindowFrameController()
+    /// ADR 0042 (v6): the user scripts folder; its members are in ScriptsFolder.swift.
+    let scriptsFolder = ScriptsFolder()
 
     /// Weak, as the protocol documents: the host owns the bridge, not the other way round.
     public weak var delegate: (any MacBridgeDelegate)? {

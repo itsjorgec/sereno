@@ -83,9 +83,9 @@ jobs:
             TZ="$zone" swift test --parallel --filter "$DATE_SUITES"
           done
 
-      - name: Template and cron parser coverage gate (ADR 0022, ADR 0024)
+      - name: Template, cron and command parser coverage gate (ADR 0022, ADR 0024, ADR 0042)
         if: matrix.package == 'FlowEngine'
-        run: scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEngine/Template Sources/FlowEngine/Schedule/CronExpression.swift Sources/FlowEngine/Schedule/CronField.swift Sources/FlowEngine/Schedule/CronError.swift
+        run: scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEngine/Template Sources/FlowEngine/Schedule/CronExpression.swift Sources/FlowEngine/Schedule/CronField.swift Sources/FlowEngine/Schedule/CronError.swift Sources/FlowEngine/Command
 
   app:
     name: app (Catalyst, unsigned)

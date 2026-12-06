@@ -11,10 +11,21 @@
 #         must not (PRD §5.1).
 #   (iv)  `import HomeKitAdapter` may appear only under App/, the composition root
 #         (PRD §5.1).
-#   (v)   No shelling out: `Process(` / `NSTask` may not appear in any Swift file under
-#         Packages/ or App/ (PRD §5.4).
+#   (v)   No process creation anywhere under Packages/ or App/ (PRD §5.4, ADR 0016/0018 as
+#         amended by ADR 0042 §3): no `Process`, `NSTask`, `posix_spawn`, `fork`/`vfork`, the
+#         `exec*` family, `system(`, `popen(`, `NSAppleScript`, `NSUserAppleScriptTask`,
+#         `NSUserAutomatorTask`. The single exception: `NSUserUnixTask` (and its superclass
+#         `NSUserScriptTask`) may appear only in App/macOSBridge/ScriptsFolder.swift.
+#         Comment lines (`//`, `///`) are not checked.
 #   (vi)  `import LocalAuthentication` may appear only under App/Sereno/, the host that
 #         presents the Touch ID confirmation (ADR 0038 §4).
+#   (vii) The user scripts folder (ADR 0042 §3): the `.applicationScriptsDirectory` search-path
+#         lookup (and `NSApplicationScriptsDirectory`) appears only in
+#         App/macOSBridge/ScriptsFolder.swift, and that file uses no write API: none of `write(`,
+#         `createFile`, `createDirectory`, `moveItem`, `copyItem`, `removeItem`, `replaceItem`,
+#         `setAttributes`, `FileHandle(forWriting`, `forUpdating`, `O_WRONLY`, `O_RDWR`, `O_CREAT`,
+#         `chmod`, `rename(`, `unlink(` (comments included). The bridge member
+#         `applicationScriptsDirectory()` is a method name, not the lookup, and is allowed.
 #
 # Usage: scripts/check-imports.sh [--help]
 #
@@ -33,8 +44,12 @@ Enforces the PRD §5.1 / ADR 0016 import-layering rules across Packages/ and App
   - only FlowUI (of the packages) may `import SwiftUI`/`UIKit`/`AppKit`/`Charts`
   - FlowServices may import Network/UserNotifications/Security but never GRDB (use FlowStore) or HomeKit
   - only App/ may `import HomeKitAdapter`
-  - no `Process(`/`NSTask` (no shelling out) anywhere under Packages/ or App/
+  - no process creation (Process, NSTask, posix_spawn, fork, exec*, system(, popen(,
+    NSAppleScript, NSUserAppleScriptTask, NSUserAutomatorTask) anywhere under Packages/ or App/;
+    NSUserUnixTask only in App/macOSBridge/ScriptsFolder.swift (ADR 0042)
   - only App/Sereno/ may `import LocalAuthentication` (the Touch ID confirmation, ADR 0038)
+  - the scripts-folder lookup only in App/macOSBridge/ScriptsFolder.swift, which uses no
+    write API (ADR 0042 §3)
 
 No options. Exits 0 (clean) or 1 (violations), printing `file:line: message` per
 violation and a one-line summary.
@@ -96,11 +111,28 @@ while IFS= read -r line; do
   report "$line: 'import HomeKitAdapter' is only allowed under App/, the composition root (PRD §5.1)"
 done < <(grep -rn --include='*.swift' -E '^[[:space:]]*import[[:space:]]+HomeKitAdapter\b' Packages App 2>/dev/null || true)
 
-# --- (v) no shelling out -----------------------------------------------------
+# --- (v) no process creation ---------------------------------------------
+# Code lines only: a line whose first non-blank characters are `//` is a comment.
+scripts_file="App/macOSBridge/ScriptsFolder.swift"
+code_grep() {
+  # $1 = extended regex; prints file:line:text for code lines under Packages/ and App/.
+  grep -rnE --include='*.swift' --exclude-dir=.build --exclude-dir=DerivedData -e "$1" Packages App 2>/dev/null \
+    | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' || true
+}
+spawn_pattern='\bProcess([^A-Za-z0-9_]|$)|NSTask|posix_spawn|\bv?fork[[:space:]]*\(|\bf?exec(l|le|lp|v|ve|vp|vpe|vP)[[:space:]]*\(|(^|[^.A-Za-z0-9_])system[[:space:]]*\(|\bpopen[[:space:]]*\(|NSAppleScript|NSUserAppleScriptTask|NSUserAutomatorTask'
 while IFS= read -r line; do
   [[ -z "$line" ]] && continue
-  report "$line: shelling out is forbidden (PRD §5.4) — no 'Process(' or 'NSTask'"
-done < <(grep -rn --include='*.swift' -e 'Process(' -e 'NSTask' Packages App 2>/dev/null || true)
+  # `func system()` declares a Swift function of that name; it creates nothing.
+  [[ "$line" =~ func[[:space:]]+system[[:space:]]*\( ]] && continue
+  report "$line: process creation is forbidden (PRD §5.4, ADR 0042 §3) — no Process/NSTask/posix_spawn/fork/exec*/system(/popen(/AppleScript/Automator tasks"
+done < <(code_grep "$spawn_pattern")
+
+while IFS= read -r line; do
+  [[ -z "$line" ]] && continue
+  file="${line%%:*}"
+  [[ "$file" == "$scripts_file" ]] && continue
+  report "$line: NSUserUnixTask/NSUserScriptTask may appear only in $scripts_file (ADR 0042 §3)"
+done < <(code_grep '\bNSUser(Unix|Script)Task\b')
 
 # --- (vi) `import LocalAuthentication` only under App/Sereno/ ------------------
 while IFS= read -r line; do
@@ -111,6 +143,21 @@ while IFS= read -r line; do
   esac
   report "$line: 'import LocalAuthentication' is only allowed under App/Sereno/, the host (ADR 0038 §4)"
 done < <(grep -rn --include='*.swift' -E '^[[:space:]]*import[[:space:]]+LocalAuthentication\b' Packages App 2>/dev/null || true)
+
+# --- (vii) the user scripts folder: one file, read-only ----------------------
+while IFS= read -r line; do
+  [[ -z "$line" ]] && continue
+  file="${line%%:*}"
+  [[ "$file" == "$scripts_file" ]] && continue
+  report "$line: the Application Scripts folder may be looked up only in $scripts_file (ADR 0042 §3)"
+done < <(code_grep '(^|[^]A-Za-z0-9_)?!])\.applicationScriptsDirectory\b|SearchPathDirectory\.applicationScriptsDirectory|NSApplicationScriptsDirectory')
+
+if [[ -f "$scripts_file" ]]; then
+  while IFS= read -r line; do
+    [[ -z "$line" ]] && continue
+    report "$scripts_file:$line: $scripts_file must not use a write API (ADR 0042 §3 rule vii)"
+  done < <(grep -nE -e 'write\(|createFile|createDirectory|moveItem|copyItem|removeItem|replaceItem|setAttributes|FileHandle\(forWriting|forUpdating|O_WRONLY|O_RDWR|O_CREAT|chmod|rename\(|unlink\(' "$scripts_file" || true)
+fi
 
 echo "---"
 if [[ "$violations" -eq 0 ]]; then
