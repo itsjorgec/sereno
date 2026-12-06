@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sereno — Docs (section, search, Learn more, examples, edge states)</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<link rel="stylesheet" href="shared/node.css">
+<script src="shared/theme.js"></script>
+<script>
+  (function () {
+    var t = new URLSearchParams(location.search).get('theme');
+    if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+/* Mockup 12: the in-app Docs of ADR 0043, drawn from D-171 to D-176. The owner changed one thing on 2026-12-06:
+   there is no separate Help window. Docs is a section of the main window's sidebar, after Credentials, and Help ›
+   Sereno Help (⌘?) opens it. Everything else in the ADR stands (its §5 fallback: "the same views mount as a section
+   of the main window and nothing else changes"). A design board with five switchable states (A to E); the window is
+   live: the docs tree, search (type, ↑ ↓ ↩ ⎋), Learn more, internal links, Back / Forward, Copy, Show all and Open in
+   Sereno all work. Colours, type, radii, spacing and motion come from shared/tokens.css. Every name is invented. */
+
+/* PROPOSED TOKENS — mockup-only layout values. */
+:root {
+  --win-w: 1280px;          /* the main window in this mockup */
+  --win-h: 780px;
+  --docs-nav-w: 240px;      /* the docs column: sidebar.w (D-171) */
+  --docs-reading-w: 720px;  /* proposed help.readingW (D-171) */
+  --insp-demo-w: 380px;     /* the inspector's default width */
+  --label-w: 96px;          /* D-60 label column */
+  --field-h: 24px;          /* Metrics.popupFieldHeight */
+  --callout-info-soft: color-mix(in srgb, var(--info) 16%, transparent); /* no infoSoft token exists: see notes */
+}
+
+button { appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 0; background: transparent;
+  font: inherit; color: inherit; cursor: default; text-align: inherit; }
+[hidden] { display: none !important; }
+svg { display: block; }
+html, body { height: auto; min-height: 100%; }
+body { background: var(--surface-sunken); overflow: auto; }
+
+/* ---------------------------------------------------------------- page (as mockups 09 / 11) */
+.page { padding: var(--sp-8) var(--sp-8) var(--sp-10); max-width: 1500px; }
+.page-head { display: flex; align-items: flex-start; gap: var(--sp-4); margin-bottom: var(--sp-4); flex-wrap: wrap; }
+.page-head h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.page-head p { margin: var(--sp-1) 0 0; color: var(--text-secondary); max-width: 880px; }
+.page-head .spacer { flex: 1; }
+.page-nav { display: flex; gap: var(--sp-1); align-items: center; flex-wrap: wrap; }
+.toolbar-btn { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: var(--r-control);
+  color: var(--text-secondary); }
+.toolbar-btn svg { width: 15px; height: 15px; }
+.toolbar-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.toolbar-btn[disabled] { color: var(--text-tertiary); pointer-events: none; }
+.eyebrow { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); text-transform: uppercase;
+  letter-spacing: 0.04em; display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.badge { font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 1px 6px; border-radius: var(--r-pill);
+  background: var(--accent-soft); color: var(--accent); letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+
+/* state switcher (as mockup 07's segmented control) */
+.statebar { display: flex; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); flex-wrap: wrap; }
+.seg { display: flex; padding: 2px; gap: 2px; border-radius: var(--r-control); background: var(--surface-active); flex: none; }
+.seg button { height: 22px; padding: 0 var(--sp-3); border-radius: var(--r-pill); font-size: var(--fs-sm);
+  font-weight: var(--fw-medium); color: var(--text-secondary); white-space: nowrap; }
+.seg button:hover { color: var(--text-primary); }
+.seg button[aria-selected="true"] { background: var(--surface-raised); color: var(--text-primary); box-shadow: var(--shadow-node); }
+.seg.is-sm button { height: 20px; padding: 0 var(--sp-2); }
+.note-box { max-width: var(--win-w); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-panel);
+  padding: var(--sp-3) var(--sp-4); margin-bottom: var(--sp-4); color: var(--text-secondary); -webkit-user-select: text; user-select: text; }
+.note-box h2 { margin: 2px 0 var(--sp-1); font-size: var(--fs-lg); font-weight: var(--fw-semibold); color: var(--text-primary); }
+.note-box p { margin: 0 0 var(--sp-1); }
+.note-box ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-5); }
+.note-box li { margin-bottom: 2px; }
+.note-box b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.note-box .sub { display: flex; gap: var(--sp-2); align-items: center; margin-top: var(--sp-2); font-size: var(--fs-sm); }
+
+/* ---------------------------------------------------------------- window shell (as mockup 07) */
+.win { position: relative; width: var(--win-w); max-width: 100%; height: var(--win-h); display: flex; flex-direction: column;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-node); box-shadow: var(--shadow-popover); overflow: hidden; }
+.toolbar { height: var(--toolbar-h); flex: none; display: flex; align-items: center; gap: var(--sp-1);
+  padding: 0 var(--sp-2); border-bottom: 1px solid var(--border); background: var(--surface); }
+.lights { display: flex; gap: 8px; padding: 0 var(--sp-3) 0 var(--sp-1); }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: var(--border-strong); }
+.tb-title { margin-left: var(--sp-2); font-size: var(--fs-md); font-weight: var(--fw-semibold); white-space: nowrap; }
+.tb-title span { color: var(--text-secondary); font-weight: var(--fw-regular); }
+.body { flex: 1; display: flex; min-height: 0; }
+.sidebar { width: var(--sidebar-w); flex: none; display: flex; flex-direction: column;
+  border-right: 1px solid var(--border); background: var(--surface-sunken); min-height: 0; }
+.nav-list { padding: var(--sp-2); display: flex; flex-direction: column; gap: 1px; }
+.nav-item { display: flex; align-items: center; gap: var(--sp-2); height: 28px; padding: 0 var(--sp-2); width: 100%;
+  border-radius: var(--r-control); font-size: var(--fs-md); color: var(--text-primary); }
+.nav-item svg { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
+.nav-item:hover { background: var(--surface-hover); }
+.nav-item.is-active { background: var(--accent-soft); color: var(--accent); }
+.nav-item.is-active svg { color: var(--accent); }
+.nav-item.is-stub { color: var(--text-secondary); }
+.nav-item .new { margin-left: auto; }
+.sidebar-footer { margin-top: auto; border-top: 1px solid var(--border); }
+.main { flex: 1; min-width: 0; min-height: 0; display: flex; background: var(--surface); position: relative; }
+
+/* ---------------------------------------------------------------- docs column (D-171, D-173) */
+.dnav { width: var(--docs-nav-w); flex: none; display: flex; flex-direction: column; min-height: 0;
+  background: var(--surface-sunken); border-right: 1px solid var(--border); }
+.dnav-top { padding: var(--sp-2); flex: none; }
+.search-field { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 6px; width: 100%;
+  border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--border); min-width: 0; }
+.search-field svg { width: 12px; height: 12px; color: var(--text-tertiary); flex: none; }
+.search-field input { border: 0; background: transparent; outline: none; font-size: var(--fs-sm); flex: 1; min-width: 0; padding: 0;
+  color: var(--text-primary); }
+.search-field input::placeholder { color: var(--text-tertiary); }
+.search-field:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
+.search-field .clear { width: 14px; height: 14px; display: grid; place-items: center; border-radius: 50%; background: var(--text-tertiary);
+  color: var(--surface); flex: none; }
+.search-field .clear svg { width: 8px; height: 8px; color: var(--surface); }
+.dtree { flex: 1; overflow: auto; padding: 0 var(--sp-2) var(--sp-2); }
+.dgroup { margin-top: var(--sp-2); }
+.dgroup-h { display: flex; align-items: center; gap: 4px; height: 22px; padding: 0 var(--sp-1); width: 100%; font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold); color: var(--text-secondary); border-radius: var(--r-control); }
+.dgroup-h:hover { background: var(--surface-hover); }
+.dgroup-h svg { width: 9px; height: 9px; transition: transform var(--t-fast) var(--ease); transform: rotate(90deg); }
+.dgroup.is-closed .dgroup-h svg { transform: rotate(0deg); }
+.dgroup.is-closed .drows { display: none; }
+.dgroup-h .n { margin-left: auto; font-weight: var(--fw-regular); color: var(--text-tertiary); }
+.drow { display: flex; align-items: center; height: var(--row-h); padding: 0 var(--sp-2) 0 calc(var(--sp-2) + 13px); width: 100%;
+  border-radius: var(--r-control); font-size: var(--fs-md); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.drow:hover { background: var(--surface-hover); }
+.drow.is-sel { background: var(--accent-soft); color: var(--accent); }
+.dfoot { flex: none; padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-tertiary); }
+/* results */
+.dres-count { font-size: var(--fs-sm); color: var(--text-secondary); padding: 2px var(--sp-1) var(--sp-1); }
+.dres { display: flex; flex-direction: column; gap: 1px; padding: 6px var(--sp-2); width: 100%; border-radius: var(--r-control); }
+.dres:hover { background: var(--surface-hover); }
+.dres.is-sel { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.dres .t { font-size: var(--fs-md); display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.dres .t .tt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dres .t b { font-weight: var(--fw-semibold); }
+.dres .t .sec { color: var(--text-secondary); font-size: var(--fs-sm); flex: none; }
+.dres .h { font-size: var(--fs-sm); color: var(--text-secondary); }
+.dres .sn { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dres .sn b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.dempty { padding: var(--sp-3) var(--sp-1); }
+.dempty .a { font-size: var(--fs-md); }
+.dempty .b { font-size: var(--fs-sm); color: var(--text-secondary); }
+.dkeys { flex: none; padding: 6px var(--sp-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-tertiary);
+  display: flex; gap: var(--sp-3); }
+
+/* ---------------------------------------------------------------- reading pane (D-171) */
+.reader { flex: 1; min-width: 0; overflow: auto; -webkit-user-select: text; user-select: text; }
+.col { max-width: var(--docs-reading-w); margin: 0 auto; padding: var(--sp-6) var(--sp-6) var(--sp-10); }
+.doc-title { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+.doc-desc { margin: var(--sp-1) 0 0; color: var(--text-secondary); }
+.doc-crumb { font-size: var(--fs-sm); color: var(--text-secondary); margin-bottom: var(--sp-1); }
+.col h2 { margin: var(--sp-6) 0 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-tight);
+  padding: 2px var(--sp-1); margin-left: calc(-1 * var(--sp-1)); border-radius: var(--r-pill);
+  transition: background-color var(--t-slow) var(--ease); }
+.col h3 { margin: var(--sp-4) 0 0; font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.col h2.is-tint { background: var(--accent-soft); transition: none; }
+.col p { margin: var(--sp-3) 0 0; line-height: var(--lh-normal); }
+.col ul, .col ol { margin: var(--sp-3) 0 0; padding-left: var(--sp-6); }
+.col li { margin-bottom: var(--sp-1); line-height: var(--lh-normal); }
+.col code { font-family: var(--font-mono); font-size: 12px; background: var(--surface-sunken); border-radius: var(--r-pill); padding: 1px 4px; }
+.col a { color: var(--accent); text-decoration: none; cursor: default; }
+.col a:hover { text-decoration: underline; }
+.col a.ext svg { display: inline-block; width: 10px; height: 10px; vertical-align: -1px; margin-left: 2px; }
+.src-note { color: var(--text-secondary); }
+.codeblock { position: relative; margin: var(--sp-3) 0 0; background: var(--surface-sunken); border-radius: var(--r-panel); }
+.codeblock pre { margin: 0; padding: var(--sp-3); overflow-x: auto; font-family: var(--font-mono); font-size: var(--fs-sm); line-height: 1.5; }
+.codeblock .copy { position: absolute; top: 6px; right: 6px; background: var(--surface-sunken); }
+.codeblock .lang { position: absolute; top: 8px; right: 70px; font-size: var(--fs-xs); color: var(--text-tertiary); }
+.json-k { color: var(--json-key); } .json-s { color: var(--json-string); } .json-n { color: var(--json-number); } .json-b { color: var(--json-bool); }
+.tpl { color: var(--accent); }
+.callout { margin: var(--sp-3) 0 0; padding: var(--sp-3); border-radius: var(--r-panel); display: grid; grid-template-columns: 16px 1fr; gap: var(--sp-2); }
+.callout svg { width: 14px; height: 14px; margin-top: 2px; }
+.callout .kind { font-weight: var(--fw-semibold); }
+.callout p { margin: 0; }
+.callout[data-k="note"] { background: var(--callout-info-soft); } .callout[data-k="note"] svg, .callout[data-k="note"] .kind { color: var(--info); }
+.callout[data-k="tip"] { background: var(--success-soft); } .callout[data-k="tip"] svg, .callout[data-k="tip"] .kind { color: var(--success); }
+.callout[data-k="important"] { background: var(--accent-soft); } .callout[data-k="important"] svg, .callout[data-k="important"] .kind { color: var(--accent); }
+.callout[data-k="warning"] { background: var(--warning-soft); } .callout[data-k="warning"] svg, .callout[data-k="warning"] .kind { color: var(--warning); }
+.callout[data-k="caution"] { background: var(--danger-soft); } .callout[data-k="caution"] svg, .callout[data-k="caution"] .kind { color: var(--danger); }
+.col blockquote { margin: var(--sp-3) 0 0; padding: 0 0 0 var(--sp-3); border-left: 3px solid var(--border); color: var(--text-secondary); }
+.tbl-wrap { margin: var(--sp-3) 0 0; overflow-x: auto; }
+.col table { border-collapse: collapse; font-size: var(--fs-md); }
+.col th, .col td { border: 1px solid var(--border); padding: 4px var(--sp-2); text-align: left; vertical-align: top; }
+.col th { background: var(--surface-sunken); font-weight: var(--fw-semibold); }
+.col hr { border: 0; border-top: 1px solid var(--border); margin: var(--sp-6) 0 0; }
+.img-missing { margin: var(--sp-3) 0 0; border: 1px solid var(--border); border-radius: var(--r-panel); padding: var(--sp-3);
+  display: flex; gap: var(--sp-2); align-items: center; color: var(--text-secondary); font-size: var(--fs-sm); }
+.img-missing svg { width: 16px; height: 16px; flex: none; }
+.doc-foot { margin-top: var(--sp-10); padding-top: var(--sp-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); color: var(--text-tertiary); }
+.nf { text-align: center; padding-top: 120px; }
+.nf svg { width: 32px; height: 32px; color: var(--text-tertiary); margin: 0 auto var(--sp-3); }
+.nf .a { font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.nf .b { color: var(--text-secondary); margin-top: var(--sp-1); }
+.nf .b code { font-family: var(--font-mono); font-size: 12px; background: var(--surface-sunken); border-radius: var(--r-pill); padding: 1px 4px; }
+
+/* example card (D-175) */
+.ex { margin: var(--sp-3) 0 0; background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-panel);
+  box-shadow: var(--shadow-node); overflow: hidden; -webkit-user-select: none; user-select: none; }
+.ex-h { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); }
+.ex-ic { width: 26px; height: 26px; border-radius: var(--r-control); display: grid; place-items: center; flex: none;
+  color: var(--accent); background: var(--accent-soft); }
+.ex-ic svg { width: 15px; height: 15px; }
+.ex-t { flex: 1; min-width: 0; }
+.ex-t .n { font-weight: var(--fw-semibold); }
+.ex-t .d { font-size: var(--fs-sm); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ex .codeblock { margin: 0; border-radius: 0; border-top: 1px solid var(--border); }
+.ex .codeblock pre { max-height: none; }
+.ex-more { padding: 4px var(--sp-3) var(--sp-2); background: var(--surface-sunken); }
+.ex-bad { padding: 0 var(--sp-3) var(--sp-2); color: var(--warning); font-size: var(--fs-sm); display: flex; gap: 5px; align-items: center; }
+.ex-bad svg { width: 12px; height: 12px; }
+
+/* controls (as mockup 11) */
+.btn { height: 24px; padding: 0 var(--sp-3); border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface-raised);
+  font-size: var(--fs-sm); color: var(--text-primary); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex: none; }
+.btn:hover { background: var(--surface-hover); }
+.btn kbd { min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; opacity: 0.6; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.btn-primary:hover { background: var(--accent); opacity: 0.9; }
+.text-btn { color: var(--accent); font-size: var(--fs-sm); padding: 2px 6px; border-radius: var(--r-control); white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+.text-btn:hover { background: var(--surface-hover); }
+.copy { color: var(--accent); font-size: var(--fs-sm); padding: 2px 6px; border-radius: var(--r-control); display: inline-grid; white-space: nowrap; }
+.copy > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 4px; }
+.copy .done { visibility: hidden; color: var(--success); }
+.copy.is-done .idle { visibility: hidden; }
+.copy.is-done .done { visibility: visible; }
+.copy svg { width: 11px; height: 11px; }
+.copy:hover { background: var(--surface-hover); }
+
+/* canvas + inspector (state C) */
+.flows-area { flex: 1; min-width: 0; display: flex; }
+.canvas { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.canvas .node { position: absolute; }
+.insp { width: var(--insp-demo-w); flex: none; background: var(--surface); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: auto; }
+.insp-body { padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.insp-foot { border-top: 1px solid var(--border); padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.hair { height: 1px; background: var(--border); margin: var(--sp-1) 0; }
+.ih { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; }
+.ih-icon { flex: none; width: 26px; height: 26px; border-radius: var(--r-control); display: grid; place-items: center;
+  color: var(--cat); background: color-mix(in srgb, var(--cat) 16%, transparent); --cat: var(--cat-logic); }
+.ih-icon svg { width: 15px; height: 15px; }
+.ih-main { flex: 1; min-width: 0; }
+.ih-name { font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+.ih-type { font-size: var(--fs-sm); color: var(--text-secondary); display: flex; gap: 6px; }
+.ih-type .auto { color: var(--text-tertiary); }
+.ih-help { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-control); color: var(--text-secondary); flex: none; position: relative; }
+.ih-help svg { width: 15px; height: 15px; }
+.ih-help:hover, .ih-help.is-hover { background: var(--surface-hover); color: var(--text-primary); }
+.ih-help.is-pulse { box-shadow: 0 0 0 2px var(--accent); }
+.tip { position: absolute; top: 28px; right: 0; z-index: var(--z-popover); white-space: nowrap; font-size: var(--fs-sm); color: var(--text-primary);
+  background: var(--surface-raised); box-shadow: var(--shadow-popover); border-radius: var(--r-pill); padding: 3px 7px; pointer-events: none; }
+.switch { position: relative; width: 34px; height: 20px; border-radius: var(--r-full); background: var(--border-strong); flex: none; display: inline-block; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--text-on-accent); box-shadow: var(--shadow-node); }
+.switch.is-on { background: var(--accent); }
+.switch.is-on::after { transform: translateX(14px); }
+.frow { display: grid; grid-template-columns: var(--label-w) minmax(0, 1fr); column-gap: var(--sp-3); row-gap: 3px; align-items: center; }
+.frow > .lbl { font-size: var(--fs-sm); color: var(--text-secondary); min-height: var(--field-h); display: flex; align-items: center; }
+.frow > .ctl { min-width: 0; min-height: var(--field-h); display: flex; align-items: center; gap: var(--sp-2); }
+.frow > .sub { grid-column: 2; min-width: 0; }
+.fld { display: flex; align-items: center; gap: 6px; min-height: var(--field-h); padding: 0 var(--sp-2); width: 100%; min-width: 0;
+  background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-control); font-size: var(--fs-md); }
+.fld .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iseg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-control); overflow: hidden; background: var(--surface-raised); height: var(--field-h); }
+.iseg span { padding: 0 12px; display: flex; align-items: center; font-size: var(--fs-md); border-right: 1px solid var(--border); }
+.iseg span:last-child { border-right: 0; }
+.iseg .is-active { background: var(--accent-soft); color: var(--accent); font-weight: var(--fw-medium); }
+.pill { border-radius: var(--r-pill); padding: 1px 3px; color: var(--accent); background: var(--accent-soft); white-space: nowrap; }
+.help { font-size: var(--fs-sm); color: var(--text-tertiary); line-height: 1.35; }
+.errline { font-size: var(--fs-sm); color: var(--danger); display: flex; gap: 5px; line-height: 1.35; flex-wrap: wrap; align-items: baseline; }
+.errline svg { width: 12px; height: 12px; flex: none; align-self: center; }
+.errline a { color: var(--accent); text-decoration: none; }
+.pb { display: flex; align-items: center; gap: 6px; height: var(--field-h); padding: 0 6px 0 var(--sp-2); width: 100%;
+  background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-control); font-size: var(--fs-md); }
+.pb .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb .s { color: var(--text-secondary); font-size: var(--fs-sm); }
+.pb svg { width: 11px; height: 11px; color: var(--text-secondary); }
+
+/* sheet (import, D-134 look; ImportSheet.swift) */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: var(--z-palette); }
+.sheet { width: var(--sheet-w); max-width: 92%; background: var(--surface-raised); border-radius: var(--r-node); box-shadow: var(--shadow-popover);
+  padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); }
+.sheet h3 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.sheet .subt { margin: 2px 0 0; font-size: var(--fs-sm); color: var(--text-secondary); }
+.sh-sec { display: flex; flex-direction: column; gap: var(--sp-1); }
+.sh-h { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); }
+.sh-line { font-size: var(--fs-sm); color: var(--text-secondary); }
+.chiprow { display: flex; gap: 4px; flex-wrap: wrap; }
+.chip { font-size: var(--fs-xs); padding: 1px 6px; border-radius: var(--r-full); background: var(--surface-hover); color: var(--text-secondary); }
+.dev-h { display: flex; gap: var(--sp-2); align-items: baseline; }
+.dev-h .t2 { font-size: var(--fs-sm); color: var(--text-secondary); }
+.sheet .btns { display: flex; justify-content: flex-end; gap: var(--sp-2); margin-top: var(--sp-1); }
+.toast { position: absolute; left: 50%; bottom: var(--sp-6); transform: translateX(-50%); background: var(--surface-raised); box-shadow: var(--shadow-popover);
+  border-radius: var(--r-panel); padding: var(--sp-2) var(--sp-3); font-size: var(--fs-md); display: flex; gap: var(--sp-2); align-items: center; z-index: var(--z-palette); }
+.toast svg { width: 13px; height: 13px; color: var(--success); }
+
+/* the Help menu (D-172) */
+.menubar-demo { display: flex; gap: var(--sp-4); align-items: flex-start; flex-wrap: wrap; margin-top: var(--sp-2); }
+.menu { width: 260px; background: var(--surface-raised); border-radius: var(--r-panel); box-shadow: var(--shadow-popover); padding: 4px; font-size: var(--fs-md); color: var(--text-primary); }
+.menu .mi { display: flex; align-items: center; height: 22px; padding: 0 var(--sp-2); border-radius: var(--r-pill); }
+.menu .mi .k { margin-left: auto; color: var(--text-secondary); }
+.menu .mi.is-on { background: var(--accent); color: var(--text-on-accent); }
+.menu .mi.is-on .k { color: var(--text-on-accent); }
+.menu .sep { height: 1px; background: var(--border); margin: 4px var(--sp-2); }
+.menu .search { padding: 4px var(--sp-2) 6px; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Docs</h1>
+      <p>Mockup 12 (ADR 0043, D-171 to D-176, with the owner's 2026-12-06 change: Docs is a sidebar section of the main
+        window, not a Help window). The repository's Markdown guides, bundled at build time and drawn natively. Pick a
+        state; the window is live.</p>
+    </div>
+    <div class="spacer"></div>
+    <nav class="page-nav" aria-label="Appearance">
+      <button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button>
+    </nav>
+  </header>
+
+  <div class="statebar">
+    <div class="seg" id="stateSeg" role="tablist" aria-label="State">
+      <button data-state="A" aria-selected="true">A · Docs open</button>
+      <button data-state="B" aria-selected="false">B · Search</button>
+      <button data-state="C" aria-selected="false">C · Learn more</button>
+      <button data-state="D" aria-selected="false">D · Open in Sereno</button>
+      <button data-state="E" aria-selected="false">E · Edge states</button>
+    </div>
+  </div>
+
+  <section class="note-box" id="note" aria-live="polite"></section>
+
+  <div class="win" id="win" aria-label="Sereno window">
+    <div class="toolbar">
+      <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+      <button class="toolbar-btn" id="tbBack" aria-label="Back"></button>
+      <button class="toolbar-btn" id="tbFwd" aria-label="Forward"></button>
+      <div class="tb-title" id="tbTitle"></div>
+    </div>
+    <div class="body">
+      <aside class="sidebar" aria-label="Sections">
+        <div class="nav-list" id="nav"></div>
+        <div class="sidebar-footer"><div class="nav-list" id="navFoot"></div></div>
+      </aside>
+      <main class="main" id="main"></main>
+    </div>
+    <div id="overlay"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $all = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+  /* ============================================================ icons (SF Symbol stand-ins) */
+  const P = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const I = {
+    flow: P('<circle cx="5" cy="6" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="18" r="2"/><path d="M7 6h10M6 8l5 8M18 8l-5 8" stroke-dasharray="2 2"/>'),
+    board: P('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>'),
+    device: P('<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>'),
+    data: P('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>'),
+    key: P('<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M16 7l3 3M14 9l2 2"/>'),
+    gear: P('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+    book: P('<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2zM22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/>'),
+    search: P('<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>'),
+    chevL: P('<path d="m15 18-6-6 6-6"/>'),
+    chevR: P('<path d="m9 18 6-6-6-6"/>'),
+    x: P('<path d="M18 6 6 18M6 6l12 12"/>'),
+    q: P('<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/>'),
+    ext: P('<path d="M7 17 17 7M8 7h9v9"/>'),
+    copy: P('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+    check: P('<path d="M20 6 9 17l-5-5"/>'),
+    info: P('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'),
+    bulb: P('<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>'),
+    imp: P('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM12 7v4M12 14h.01"/>'),
+    warn: P('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>'),
+    stop: P('<path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9zM12 8v4M12 16h.01"/>'),
+    photo: P('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>'),
+    bolt: P('<path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/>'),
+    clock: P('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'),
+    sun: P('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2"/>'),
+    updown: P('<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>'),
+    err: P('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
+    doc: P('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>')
+  };
+  const CALLOUT = { note: ['Note', I.info], tip: ['Tip', I.bulb], important: ['Important', I.imp], warning: ['Warning', I.warn], caution: ['Caution', I.stop] };
+  const VERSION = 'Sereno 0.9.0';
+
+  /* ============================================================ the bundled pages (generic content) */
+  const ACTIONS = ['Device Event', 'Schedule', 'Webhook', 'HTTP Request', 'Device Action', 'Condition', 'Transform', 'Delay', 'Store', 'Notify', 'Send to Flow', 'Approval', 'Run Command'];
+  const slugOf = (t) => t.toLowerCase().replace(/ /g, '-');
+  const SECTIONS = [
+    ['Getting started', [['index', 'Start here'], ['getting-started/what-sereno-is', 'What Sereno is'], ['getting-started/your-first-flow', 'Your first Flow'],
+      ['getting-started/events-and-templates', 'Events and templates'], ['getting-started/reading-a-run', 'Reading a run']]],
+    ['Actions', ACTIONS.map(a => ['actions/' + slugOf(a), a])],
+    ['Templates', [['templates', 'Template language']]],
+    ['Guides', [['google-oauth', 'Sign in to Google'], ['approvals-setup', 'Set up approval channels'], ['run-command', 'Run your own scripts']]],
+    ['Security', [['security', 'Security model']]],
+    ['Reference', [['reference/error-codes', 'Error codes']]]
+  ];
+  const TITLE = {}; const SECTION_OF = {};
+  SECTIONS.forEach(s => s[1].forEach(p => { TITLE[p[0]] = p[1]; SECTION_OF[p[0]] = s[0]; }));
+
+  const EXAMPLE = {
+    format: 'sereno.flow', format_version: 1,
+    flow: { slug: 'lamp_on_at_sunset', name: 'Lamp on at sunset', description: 'Turns a lamp on fifteen minutes after sunset, every day.', tags: ['lights', 'evening'] },
+    actions: [
+      { slug: 'at_sunset', type: 'schedule', name: '15 min after sunset', config: { mode: 'sunset', offset_minutes: 15 }, position: { x: 550, y: 60 } },
+      { slug: 'lamp_on', type: 'device_action', name: 'Lamp on', config: { mode: 'set', device_id: '$device.lamp', capability: 'on_off', value: true, verify: true }, position: { x: 550, y: 200 } }
+    ],
+    edges: [{ from: 'at_sunset', port: 'default', to: 'lamp_on' }],
+    device_refs: { lamp: { type: 'light', capabilities: ['on_off'], hint: 'Lamp' } },
+    requires: { app_min_version: '0.9.0', backends: ['homekit'] }
+  };
+  const EXAMPLE_TEXT = JSON.stringify(EXAMPLE, null, 2);
+
+  // Block model, as DocsKit's DocBlock (ADR 0043 §4): the views never see Markdown.
+  const PAGES = {
+    'index': { desc: 'What Sereno does, and where to go next.', blocks: [
+      ['p', 'Sereno runs <b>Flows</b> on this Mac: small graphs of actions that react to your devices, a schedule or a web request. Nothing leaves the Mac unless a Flow says so.'],
+      ['h2', 'Where to go next', 'where-to-go-next'],
+      ['ul', ['<a data-go="getting-started/your-first-flow">Your first Flow</a>: build one in five minutes.', '<a data-go="getting-started/events-and-templates">Events and templates</a>: how <code>{{ }}</code> reaches into an event.', '<a data-go="security">Security model</a>: what stays on this Mac.']]
+    ] },
+    'getting-started/your-first-flow': { desc: 'Build a Flow that turns a lamp on at sunset, then read its first run.', blocks: [
+      ['p', 'A Flow starts with a <b>trigger</b> and passes an <b>event</b> from action to action. This one uses a <a data-go="actions/schedule">Schedule</a> trigger and a <a data-go="actions/device-action">Device Action</a>; nothing else is needed.'],
+      ['h2', 'Before you start', 'before-you-start'],
+      ['ul', ['A light that appears in <b>Devices</b>.', 'A location in <b>Settings › General</b>, so Sereno knows when the sun sets.']],
+      ['h2', 'Build it', 'build-it'],
+      ['ol', ['In <b>Flows</b>, click <b>Add Flow</b> and name it.', 'Press <code>⌘K</code>, choose <b>Schedule</b>, and set <b>When</b> to <i>Sunset</i> with an offset of 15 minutes.', 'Drag from its output port and choose <b>Device Action</b>. Pick the lamp, <b>On / off</b>, <b>On</b>.', 'Turn the Flow on with the switch in its header.']],
+      ['callout', 'tip', 'You can skip the steps: open the example below in Sereno. It arrives turned off, so nothing happens until you turn it on.'],
+      ['h2', 'The example', 'the-example'],
+      ['example'],
+      ['h2', 'Read the first run', 'read-the-first-run'],
+      ['p', 'After sunset, open the <b>Runs</b> drawer (<code>⌘3</code>). Each step shows the event it received. The Schedule step emits:'],
+      ['code', 'json', '{\n  "trigger": {\n    "type": "schedule",\n    "fired_at": "2026-12-06T16:37:00-06:00",\n    "mode": "sunset"\n  }\n}'],
+      ['p', 'A later step can read any of it with a template, such as <code>{{ trigger.fired_at | format_date: "HH:mm" }}</code>. See <a data-go="getting-started/events-and-templates">Events and templates</a>.']
+    ] },
+    'actions/delay': { desc: 'Waits, then passes the event on unchanged.', blocks: [
+      ['p', 'A Delay holds the run for a while, then sends the same event out of its <code>default</code> port. Use it for “turn the fan off ten minutes after the light goes off”.'],
+      ['h2', 'Duration', 'duration'],
+      ['p', 'How long to wait, written as:'],
+      ['ul', ['<code>30s</code>, <code>5m</code>, <code>2h</code> or <code>1h30m</code>;', 'a number of seconds;', 'a template that renders to one of these.']],
+      ['h2', 'Until', 'until'],
+      ['p', 'Waits until a moment instead of for a length of time: an ISO-8601 instant, or a template that renders to one. Set <b>Duration</b> or <b>Until</b>, not both.'],
+      ['code', 'template', '{{ trigger.payload.ends_at }}'],
+      ['p', 'A moment that has already passed does not wait: the step fails with <code>delay_in_past</code> and the event leaves through the <code>error</code> port.'],
+      ['callout', 'warning', 'A waiting Delay does not survive quitting Sereno or restarting the Mac. For waits longer than a few hours, use a <a data-go="actions/schedule">Schedule</a> instead.'],
+      ['h2', 'What it emits', 'what-it-emits'],
+      ['table', ['Field', 'Type', 'Meaning'], [['<code>delayed_ms</code>', 'number', 'How long it actually waited'], ['<code>resumed_at</code>', 'string', 'When it sent the event on (ISO-8601)']]],
+      ['h2', 'Related', 'related'],
+      ['ul', ['<a data-go="actions/schedule">Schedule</a>', '<a data-go="templates">Template language</a>']]
+    ] },
+    'approvals-setup': { desc: 'Ask a person before a Flow goes on: this Mac, Slack, Discord or Teams.', blocks: [
+      ['p', 'Approval questions reach chat apps through a public address that forwards to this Mac. You create a small app of your own in the chat service; everything happens on its site, in your browser.'],
+      ['h2', 'Create the Slack app', 'create-the-slack-app'],
+      ['p', 'Open <a class="ext" data-ext="https://api.slack.com/apps" title="https://api.slack.com/apps">Your Apps on Slack' + '{EXT}</a> and click <b>Create New App</b>. The reasons behind each setting are in ADR 0040 <span class="src-note">(in Sereno\'s source)</span>.'],
+      ['p', 'Questions or a step that reads differently? Ask on <a class="ext" data-ext="https://github.com/example-org/sereno/discussions" title="https://github.com/example-org/sereno/discussions">the project’s GitHub discussions{EXT}</a>.'],
+      ['img-missing', 'The Interactivity page with Request URL filled in'],
+      ['p', 'A link whose text names a different host shows where it really goes: <a class="ext" data-ext="https://example.net/setup" title="https://example.net/setup">https://example.net/setup{EXT}</a> (written as <code>[https://slack.com/setup](https://example.net/setup)</code>).'],
+      ['h2', 'An example from an older version', 'an-example-from-an-older-version'],
+      ['example-bad']
+    ] }
+  };
+  const STUB_DESC = {
+    'getting-started/what-sereno-is': 'Flows, events and actions, and what never leaves this Mac.',
+    'getting-started/events-and-templates': 'What an event is, and how {{ }} reaches into it.',
+    'getting-started/reading-a-run': 'The Runs drawer: steps, their input and output, and errors.',
+    'actions/device-event': 'Starts a Flow when a device reports a change.',
+    'actions/schedule': 'Starts a Flow at a time, on an interval, or at sunrise or sunset.',
+    'actions/webhook': 'Starts a Flow when a request arrives on this Mac.',
+    'actions/http-request': 'Calls a web address and passes the answer on.',
+    'actions/device-action': 'Sets a device, or reads its state.',
+    'actions/condition': 'Sends the event down the true or false path.',
+    'actions/transform': 'Reshapes the event with templates.',
+    'actions/store': 'Writes rows to one of your tables.',
+    'actions/notify': 'Sends a notification to this Mac or a chat.',
+    'actions/send-to-flow': 'Hands the event to another Flow in the same home.',
+    'actions/approval': 'Asks a person before the Flow goes on.',
+    'actions/run-command': 'Runs a script you placed and approved.',
+    'templates': 'Every filter and rule of the {{ }} language.',
+    'google-oauth': 'Let a Flow call Google with your own sign-in.',
+    'run-command': 'Put a script in the scripts folder and approve it.',
+    'security': 'What stays on this Mac, secrets, listeners, approvals and scripts.',
+    'reference/error-codes': 'Every error code a step can report, and what to do.'
+  };
+  function pageFor(id) {
+    if (PAGES[id]) return PAGES[id];
+    if (TITLE[id]) return { stub: true, desc: STUB_DESC[id] || 'A page in the bundle.', blocks: [['p', 'This page is in the bundle; only Start here, Your first Flow, Delay and Set up approval channels are drawn. Open <a data-go="getting-started/your-first-flow">Your first Flow</a>.']] };
+    return null;
+  }
+
+  /* ============================================================ search index (D-173): title > heading > description > body */
+  const INDEX = [];
+  Object.keys(TITLE).forEach(id => {
+    const pg = pageFor(id);
+    INDEX.push({ id, anchor: null, heading: null, field: 'title', text: TITLE[id] });
+    INDEX.push({ id, anchor: null, heading: null, field: 'desc', text: pg.desc });
+    if (pg.stub) return;
+    let h = null, a = null;
+    pg.blocks.forEach(b => {
+      if (b[0] === 'h2') { h = b[1]; a = b[2]; INDEX.push({ id, anchor: a, heading: h, field: 'heading', text: h }); return; }
+      const raw = b[0] === 'ul' || b[0] === 'ol' ? b[1].join(' ') : b[0] === 'p' || b[0] === 'callout' ? (b[0] === 'p' ? b[1] : b[2]) : b[0] === 'code' ? b[2] : '';
+      if (raw) INDEX.push({ id, anchor: a, heading: h, field: 'body', text: raw.replace(/<[^>]+>/g, '').replace(/\{EXT\}/g, '') });
+    });
+  });
+  const fold = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const RANK = { title: 0, heading: 1, desc: 2, body: 3 };
+  function search(q) {
+    const terms = fold(q).split(/\s+/).filter(Boolean);
+    if (!terms.length) return [];
+    const best = {};
+    INDEX.forEach(e => {
+      const words = fold(e.text).split(/[^a-z0-9_]+/);
+      const pageText = fold(TITLE[e.id] + ' ' + e.text);
+      const ok = terms.every((t, i) => i === terms.length - 1 ? pageText.split(/[^a-z0-9_]+/).some(w => w.startsWith(t)) : pageText.includes(t));
+      const hit = terms.some(t => words.some(w => w.startsWith(t)));
+      if (!ok || !hit) return;
+      const r = RANK[e.field];
+      if (!best[e.id] || r < best[e.id].r) best[e.id] = { r, e };
+    });
+    return Object.values(best).sort((x, y) => x.r - y.r || TITLE[x.e.id].localeCompare(TITLE[y.e.id])).map(x => x.e);
+  }
+  function hl(text, q) {
+    const terms = fold(q).split(/\s+/).filter(Boolean);
+    return esc(text).replace(/[A-Za-z0-9_]+/g, w => terms.some(t => fold(w).startsWith(t)) ? '<b>' + w + '</b>' : w);
+  }
+  function snippet(e, q) {
+    const t = e.field === 'body' ? e.text : pageFor(e.id).desc;
+    const terms = fold(q).split(/\s+/).filter(Boolean);
+    const f = fold(t); let at = -1;
+    terms.forEach(x => { const i = f.indexOf(x); if (i >= 0 && (at < 0 || i < at)) at = i; });
+    const start = Math.max(0, at - 24);
+    return (start > 0 ? '…' : '') + hl(t.slice(start, start + 90), q) + (t.length > start + 90 ? '…' : '');
+  }
+
+  /* ============================================================ app state */
+  const S = {
+    state: 'A', section: 'docs', page: 'getting-started/your-first-flow', anchor: null,
+    query: '', sel: 0, closed: {}, back: [], fwd: [], sheet: false, toast: null, hoverHelp: false, exOpen: false, noResults: false, eSub: 'nf'
+  };
+  const placeTitle = (p) => p.section === 'flows' ? '“Evening lights”' : (TITLE[p.page] ? '“' + TITLE[p.page] + '”' : 'Docs');
+  function go(place, record) {
+    if (record !== false) { S.back.push({ section: S.section, page: S.page }); S.fwd = []; }
+    S.section = place.section; if (place.page) S.page = place.page; S.anchor = place.anchor || null;
+    render();
+  }
+
+  /* ============================================================ render: chrome */
+  function renderChrome() {
+    const items = [['dashboards', 'Dashboards', I.board], ['flows', 'Flows', I.flow], ['devices', 'Devices', I.device], ['data', 'Data', I.data], ['credentials', 'Credentials', I.key], ['docs', 'Docs', I.book]];
+    $('#nav').innerHTML = items.map(n => {
+      const live = n[0] === 'docs' || n[0] === 'flows';
+      return '<button class="nav-item' + (S.section === n[0] ? ' is-active' : '') + (live ? '' : ' is-stub') + '" data-nav="' + n[0] + '"' +
+        (live ? '' : ' title="Not part of this mockup"') + '>' + n[2] + '<span>' + n[1] + '</span>' + (n[0] === 'docs' ? '<span class="new badge">new</span>' : '') + '</button>';
+    }).join('');
+    $('#navFoot').innerHTML = '<button class="nav-item is-stub" title="Not part of this mockup">' + I.gear + '<span>Settings</span></button>';
+    $('#tbBack').innerHTML = I.chevL; $('#tbFwd').innerHTML = I.chevR;
+    $('#tbBack').disabled = !S.back.length || S.sheet; $('#tbFwd').disabled = !S.fwd.length || S.sheet;
+    $('#tbBack').title = S.back.length ? 'Back to ' + placeTitle(S.back[S.back.length - 1]) + ' (⌘[)' : 'Back (⌘[)';
+    $('#tbFwd').title = S.fwd.length ? 'Forward to ' + placeTitle(S.fwd[S.fwd.length - 1]) + ' (⌘])' : 'Forward (⌘])';
+    $('#tbTitle').innerHTML = S.section === 'flows' ? 'Evening lights' : 'Docs <span>· ' + esc(TITLE[S.page] || 'Not found') + '</span>';
+  }
+
+  /* ============================================================ render: docs */
+  function blockHTML(b) {
+    const fixExt = (h) => h.replace(/\{EXT\}/g, I.ext);
+    switch (b[0]) {
+      case 'h2': return '<h2 id="h-' + b[2] + '" data-anchor="' + b[2] + '">' + b[1] + '</h2>';
+      case 'p': return '<p>' + fixExt(b[1]) + '</p>';
+      case 'ul': return '<ul>' + b[1].map(x => '<li>' + fixExt(x) + '</li>').join('') + '</ul>';
+      case 'ol': return '<ol>' + b[1].map(x => '<li>' + x + '</li>').join('') + '</ol>';
+      case 'code': return codeHTML(b[1], b[2]);
+      case 'callout': { const c = CALLOUT[b[1]]; return '<div class="callout" data-k="' + b[1] + '" role="note">' + c[1] + '<p><span class="kind">' + c[0] + '.</span> ' + fixExt(b[2]) + '</p></div>'; }
+      case 'table': return '<div class="tbl-wrap"><table><thead><tr>' + b[1].map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+        b[2].map(r => '<tr>' + r.map(c => '<td>' + c + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+      case 'img-missing': return '<div class="img-missing" role="img" aria-label="' + esc(b[1]) + '">' + I.photo + '<span>' + esc(b[1]) + '</span></div>';
+      case 'example': return exampleHTML(false);
+      case 'example-bad': return exampleHTML(true);
+    }
+    return '';
+  }
+  function hiJSON(t) {
+    return esc(t).replace(/(&quot;[^&]*?&quot;)(\s*:)?|\b(-?\d+(?:\.\d+)?)\b|\b(true|false|null)\b/g, (m, s, colon, n, b) => {
+      if (s) return '<span class="' + (colon ? 'json-k' : 'json-s') + '">' + s + '</span>' + (colon || '');
+      if (n) return '<span class="json-n">' + n + '</span>';
+      return '<span class="json-b">' + b + '</span>';
+    });
+  }
+  function copyBtn(label) {
+    return '<button class="copy" data-copy><span class="idle">' + I.copy + (label || 'Copy') + '</span><span class="done">' + I.check + 'Copied</span></button>';
+  }
+  function codeHTML(lang, text) {
+    const body = lang === 'json' ? hiJSON(text) : lang === 'template' ? '<span class="tpl">' + esc(text) + '</span>' : esc(text);
+    return '<div class="codeblock" role="group" aria-label="Code, ' + text.split('\n').length + ' lines">' + copyBtn() + '<pre>' + body + '</pre></div>';
+  }
+  function exampleHTML(bad) {
+    const lines = EXAMPLE_TEXT.split('\n');
+    if (bad) {
+      const old = '{\n  "format": "sereno.flow",\n  "format_version": 7,\n  "flow": { "slug": "future_flow", "name": "From a newer Sereno" },\n  …\n}';
+      return '<div class="ex"><div class="ex-h"><div class="ex-ic">' + I.flow + '</div><div class="ex-t"><div class="n">Example</div></div></div>' +
+        '<div class="ex-bad">' + I.warn + 'This example doesn\'t open in this version.</div>' + codeHTML('json', old).replace(/<button class="copy"[\s\S]*?<\/button>/, '') + '</div>';
+    }
+    const shown = S.exOpen ? lines : lines.slice(0, 12);
+    return '<div class="ex" id="exCard"><div class="ex-h"><div class="ex-ic">' + I.flow + '</div>' +
+      '<div class="ex-t"><div class="n">Flow · ' + esc(EXAMPLE.flow.name) + '</div><div class="d">' + esc(EXAMPLE.flow.description) + '</div></div>' +
+      copyBtn() + '<button class="btn" id="openInSereno">Open in Sereno</button></div>' +
+      '<div class="codeblock"><pre>' + hiJSON(shown.join('\n')) + '</pre></div>' +
+      '<div class="ex-more"><button class="text-btn" id="exToggle">' + (S.exOpen ? 'Show less' : 'Show all ' + lines.length + ' lines') + '</button></div></div>';
+  }
+  function treeHTML() {
+    return SECTIONS.map(s => '<div class="dgroup' + (S.closed[s[0]] ? ' is-closed' : '') + '"><button class="dgroup-h" data-group="' + s[0] + '" aria-expanded="' + !S.closed[s[0]] + '">' +
+      I.chevR + s[0] + '<span class="n">' + s[1].length + '</span></button><div class="drows">' +
+      s[1].map(p => '<button class="drow' + (p[0] === S.page && S.section === 'docs' && pageFor(S.page) ? ' is-sel' : '') + '" data-go="' + p[0] + '">' + esc(p[1]) + '</button>').join('') +
+      '</div></div>').join('');
+  }
+  function resultsHTML() {
+    const q = S.query; const r = search(q);
+    if (!r.length) return '<div class="dempty"><div class="a">No pages match “' + esc(q) + '”.</div><div class="b">Try fewer words.</div></div>';
+    S.sel = Math.min(S.sel, r.length - 1);
+    return '<div class="dres-count" role="status">' + r.length + (r.length === 1 ? ' page' : ' pages') + '</div>' +
+      r.map((e, i) => '<button class="dres' + (i === S.sel ? ' is-sel' : '') + '" data-go="' + e.id + '"' + (e.anchor ? ' data-anchor="' + e.anchor + '"' : '') + '>' +
+        '<span class="t"><span class="tt">' + hl(TITLE[e.id], q) + '</span><span class="sec">' + SECTION_OF[e.id] + '</span></span>' +
+        (e.heading ? '<span class="h">' + esc(e.heading) + '</span>' : '') + '<span class="sn">' + snippet(e, q) + '</span></button>').join('');
+  }
+  function renderDocs() {
+    const pg = pageFor(S.page);
+    const searching = S.query.trim().length > 0;
+    const col = pg
+      ? '<div class="col"><div class="doc-crumb">' + SECTION_OF[S.page] + '</div><h1 class="doc-title">' + esc(TITLE[S.page]) + '</h1><p class="doc-desc">' + esc(pg.desc) + '</p>' +
+        pg.blocks.map(blockHTML).join('') + '<div class="doc-foot">' + VERSION + ' · These pages match this version.</div></div>'
+      : '<div class="col"><div class="nf">' + I.doc + '<div class="a">This page isn\'t in this version of Sereno.</div>' +
+        '<div class="b">The link asked for <code>' + esc(S.page) + '</code>.</div><p><a data-go="index">Go to Start here</a></p></div>' +
+        '<div class="doc-foot">' + VERSION + ' · These pages match this version.</div></div>';
+    $('#main').innerHTML =
+      '<nav class="dnav" aria-label="Docs pages"><div class="dnav-top"><label class="search-field">' + I.search +
+        '<input type="text" id="dsearch" placeholder="Search Docs" aria-label="Search Docs" value="' + esc(S.query) + '">' +
+        (searching ? '<button class="clear" id="dclear" aria-label="Clear search">' + I.x + '</button>' : '') + '</label></div>' +
+        '<div class="dtree" id="dtree">' + (searching ? resultsHTML() : treeHTML()) + '</div>' +
+        (searching ? '<div class="dkeys"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↩</kbd> open</span><span><kbd>⎋</kbd> clear</span></div>' : '') +
+      '</nav><div class="reader" id="reader">' + col + '</div>';
+    $all('#reader a.ext').forEach(a => a.setAttribute('aria-label', a.textContent + ', opens in your browser')); // D-176
+    if (S.anchor) {
+      const h = $('#h-' + S.anchor);
+      if (h) {
+        $('#reader').scrollTop = h.offsetTop - 16;
+        h.classList.add('is-tint');
+        setTimeout(() => h.classList.remove('is-tint'), 1000); // D-174: tint, fades over t.slow after 1 s
+      }
+    }
+  }
+
+  /* ============================================================ render: Flows + inspector (state C) */
+  function nodeHTML(o) {
+    return '<div class="node' + (o.sel ? ' is-selected' : '') + '" data-category="' + o.cat + '" data-status="' + (o.status || 'never') + '" style="left:' + o.x + 'px;top:' + o.y + 'px">' +
+      (o.trigger ? '' : '<div class="port port-in"></div>') + '<div class="node-header"><div class="node-icon">' + o.icon + '</div><div class="node-title"><div class="node-name">' + o.name +
+      '</div><div class="node-subtitle">' + o.sub + '</div></div><div class="node-badge"></div></div><div class="node-ports"><div class="port port-out is-connected" data-port="default"></div>' +
+      (o.trigger ? '' : '<div class="port port-out port-error" data-port="error"><span class="port-label">error</span></div>') + '</div></div>';
+  }
+  function renderFlows() {
+    const nodes = nodeHTML({ x: 150, y: 60, cat: 'trigger', icon: I.bolt, name: 'Movie ends', sub: 'Webhook · /hooks/movie', trigger: true, status: 'ok' }) +
+      nodeHTML({ x: 150, y: 180, cat: 'logic', icon: I.clock, name: 'Wait for the credits', sub: 'Until {{ trigger.payload.ends_at }}', sel: true, status: 'error' }) +
+      nodeHTML({ x: 150, y: 300, cat: 'device', icon: I.bulb, name: 'Lights up', sub: 'Lamp · Brightness → 80%' });
+    const edges = '<svg class="edges"><path class="edge" d="M290 116 C290 150 290 150 290 180"/><path class="edge" d="M290 236 C290 270 290 270 290 300"/></svg>';
+    $('#main').innerHTML = '<div class="flows-area"><div class="canvas canvas-bg">' + edges + nodes + '</div>' +
+      '<aside class="insp" aria-label="Inspector"><div class="insp-body">' +
+        '<div class="ih"><div class="ih-icon">' + I.clock + '</div><div class="ih-main"><div class="ih-name">Wait for the credits</div>' +
+        '<div class="ih-type"><span>Delay</span><span>·</span><span class="mono">wait_for_the_credits</span><span class="auto">auto</span></div></div>' +
+        '<span class="switch is-on" role="switch" aria-checked="true" aria-label="Enabled"></span>' +
+        '<button class="ih-help' + (S.hoverHelp ? ' is-hover is-pulse' : '') + '" id="learnBtn" aria-label="Learn about Delay" title="Learn about Delay">' + I.q +
+        (S.hoverHelp ? '<span class="tip">Learn about Delay</span>' : '') + '</button></div>' +
+        '<div class="hair"></div>' +
+        '<div class="frow"><div class="lbl">Wait</div><div class="ctl"><span class="iseg"><span>For a duration</span><span class="is-active">Until</span></span></div></div>' +
+        '<div class="frow"><div class="lbl">Until</div><div class="ctl"><div class="fld"><span class="v"><span class="pill">{{ trigger.payload.ends_at }}</span></span></div></div>' +
+        '<div class="sub help">An ISO-8601 moment, or a template that renders to one.</div></div>' +
+      '</div><div class="insp-foot">' +
+        '<div class="errline">' + I.err + '<span>Last run: the moment had already passed (delay_in_past).</span><a href="#" id="learnErr">Learn more</a></div>' +
+        '<div class="frow"><div class="lbl">On error</div><div class="ctl"><button class="pb"><span class="t">Stop</span>' + I.updown + '</button></div></div>' +
+      '</div></aside></div>';
+  }
+
+  /* ============================================================ overlay: import sheet (state D) and toast */
+  function renderOverlay() {
+    let h = '';
+    if (S.sheet) {
+      h = '<div class="scrim"><div class="sheet" role="dialog" aria-label="Import “' + EXAMPLE.flow.name + '”">' +
+        '<div><h3>Import “' + esc(EXAMPLE.flow.name) + '”</h3><p class="subt">From Sereno Docs. It starts disabled.</p></div>' +
+        '<div class="sh-sec"><div class="sh-h">What it does</div><div class="sh-line">Writes to: Lamp (on / off)</div></div>' +
+        '<div class="sh-sec"><div class="sh-h">Mapping</div>' +
+          '<div class="dev-h"><span>Lamp</span><span class="t2">Light</span></div><div class="chiprow"><span class="chip">On / off</span></div>' +
+          '<button class="pb"><span class="t">Desk Lamp</span><span class="s">Office · Suggested</span>' + I.updown + '</button></div>' +
+        '<div class="btns"><button class="btn" id="sheetCancel">Cancel<kbd>⎋</kbd></button><button class="btn btn-primary" id="sheetImport">Import<kbd>↩</kbd></button></div>' +
+      '</div></div>';
+    }
+    if (S.toast) h += '<div class="toast">' + I.check + '<span>' + S.toast + '</span></div>';
+    $('#overlay').innerHTML = h;
+  }
+
+  /* ============================================================ notes per state */
+  const NOTES = {
+    A: '<div class="eyebrow">D-171 · D-172 · ADR 0043 §3 to §5 <span class="badge">section</span></div><h2>Docs open in the main window</h2>' +
+      '<ul><li><b>Sidebar:</b> Docs is the last section row, after Credentials, with the <code>book</code> symbol. Help › Sereno Help (⌘?) and the ⌘K palette’s “Open Docs” select it at the last page shown (<code>ui.help.lastPage</code>), else Start here.</li>' +
+      '<li><b>Docs column</b> (D-171 “sidebar”, <code>sidebar.w</code>, <code>surfaceSunken</code>): “Search Docs” on top, then the sections in the ADR’s fixed order as disclosure groups, all open; Start here is the first page of Getting started (<code>index.md</code>, order 0). Click a group header to fold it.</li>' +
+      '<li><b>Page:</b> a 720 pt reading column (proposed <code>help.readingW</code>): title <code>fs.xl</code>, description, H2 <code>fs.lg</code>, body <code>fs.md</code>/<code>lh.normal</code>, inline code, a list, an ordered list, a Tip callout (§4 alert syntax), the example card (D-175), a JSON code block with Copy (D-129), and the footer naming the version (§2). Text is selectable. No “On this page” list: neither the ADR nor D-171 calls for one.</li>' +
+      '<li><b>Back / Forward</b> are the window’s own (D-101, ⌘[ / ⌘]): every page is a place in the one history, so a link between pages is undone with ⌘[. Click “Delay” in the tree, then Back.</li></ul>' +
+      '<div class="menubar-demo"><div class="menu" aria-label="Help menu"><div class="search"><span class="search-field" style="height:22px">' + I.search + '<span style="font-size:var(--fs-sm);color:var(--text-tertiary)">Search</span></span></div>' +
+      '<div class="mi is-on">Sereno Help<span class="k">⌘?</span></div><div class="mi">Keyboard Shortcuts<span class="k">?</span></div><div class="sep"></div><div class="mi" style="color:var(--text-tertiary)">Tutorials ▸ (with the tours, D-149)</div></div>' +
+      '<p style="max-width:520px;margin:0">The Help menu (D-172). “Sereno Help” keeps its macOS name because it replaces the system item; it opens the Docs section. The bare <kbd>?</kbd> keeps the keyboard overlay.</p></div>',
+    B: '<div class="eyebrow">D-173 · ADR 0043 §5 <span class="badge">search</span></div><h2>Search</h2>' +
+      '<ul><li>Typing in “Search Docs” replaces the tree with results, best first: title matches, then heading, description, body. Every word must match; the last one as a prefix.</li>' +
+      '<li>Each result: the page title (matched words semibold) and its section, the heading it hit, a one-line snippet. <kbd>↑</kbd> <kbd>↓</kbd> move the selection, <kbd>↩</kbd> opens the page at that heading, <kbd>⎋</kbd> clears the field and brings the tree back. ⌘F in the Docs section focuses this field (it yields as the Flows sidebar search does, D-05).</li>' +
+      '<li>The count is announced (§11). Nothing about a search is stored.</li></ul>' +
+      '<div class="sub"><span>Show</span><div class="seg is-sm" id="bSub"><button data-q="sched" aria-selected="true">Results</button><button data-q="xyzzy" aria-selected="false">No results</button></div><span>or type in the field.</span></div>',
+    C: '<div class="eyebrow">D-174 · ADR 0043 §6 <span class="badge">learn more</span></div><h2>Learn more from the inspector</h2>' +
+      '<ul><li>The <code>questionmark.circle</code> button at the trailing end of the action header (D-137), tooltip and spoken label “Learn about Delay”. A run error whose code has a topic gets a “Learn more” link after its message.</li>' +
+      '<li>Click either. The window switches to Docs at <code>actions/delay#until</code>: the heading scrolls to the top of the column and is tinted <code>accentSoft</code>, fading over <code>t.slow</code> after 1 s (Reduce Motion: holds 2 s, no fade). Never a browser.</li>' +
+      '<li><b>Because Docs is now in the same window,</b> Learn more leaves the canvas. Back (⌘[) returns to the Flow with its selection, as D-101 does for any section switch. The Back tooltip names the Flow.</li></ul>' +
+      '<div class="sub"><button class="btn" id="cReset">Show the inspector again</button></div>',
+    D: '<div class="eyebrow">D-175 · D-134 · ADR 0043 §7 <span class="badge">example</span></div><h2>Open in Sereno</h2>' +
+      '<ul><li>A <code>json sereno-example</code> block is a card: the Flows symbol, “Flow · &lt;name&gt;”, its description, Copy and <b>Open in Sereno</b>, then the JSON collapsed to 12 lines with “Show all N lines”.</li>' +
+      '<li>Shown with the sheet already open; Cancel (⎋) returns to the card, click Open in Sereno again to reopen it.</li><li>Open in Sereno opens the import sheet exactly as ⌘V does (D-122, D-134, D-168), into the selected home, over the Docs section. Subtitle: “From Sereno Docs. It starts disabled.”</li>' +
+      '<li>Import creates the Flow disabled, switches to Flows and opens it; Back returns to this page. Cancel leaves you on the page. Nothing runs, enables or writes to a device from Docs.</li></ul>',
+    E: '<div class="eyebrow">D-171 · D-176 · ADR 0043 §6, §9 <span class="badge">edge states</span></div><h2>Not found, external links, and what renders as text</h2>' +
+      '<ul><li><b>Not found:</b> a link or Learn more target missing in this version shows “This page isn’t in this version of Sereno.” with a link to Start here.</li>' +
+      '<li><b>External links</b> (only <code>https</code>): <code>accent</code> text with <code>arrow.up.right</code>, the full address as tooltip; a click opens the default browser (a note below stands in for it). The spoken label ends “opens in your browser”. A link whose text is an address on another host shows the target instead.</li>' +
+      '<li>A link to a repository file outside <code>docs/guides/</code> is plain text with “(in Sereno’s source)”. A missing or remote image shows its alt text in a box with the <code>photo</code> symbol. An example that doesn’t decode has no buttons and a <code>warning</code> line.</li></ul>' +
+      '<div class="sub"><span>Show</span><div class="seg is-sm" id="eSub"><button data-e="nf" aria-selected="true">Page not found</button><button data-e="links" aria-selected="false">Links and fallbacks</button></div></div>'
+  };
+
+  /* ============================================================ state switching */
+  function setState(st) {
+    S.state = st; S.sheet = false; S.toast = null; S.hoverHelp = false; S.back = []; S.fwd = []; S.anchor = null; S.query = ''; S.sel = 0; S.exOpen = false;
+    $all('#stateSeg button').forEach(b => b.setAttribute('aria-selected', b.dataset.state === st ? 'true' : 'false'));
+    $('#note').innerHTML = NOTES[st];
+    if (st === 'A') { S.section = 'docs'; S.page = 'getting-started/your-first-flow'; }
+    if (st === 'B') { S.section = 'docs'; S.page = 'getting-started/your-first-flow'; S.query = 'sched'; }
+    if (st === 'C') { S.section = 'flows'; S.hoverHelp = true; }
+    if (st === 'D') { S.section = 'docs'; S.page = 'getting-started/your-first-flow'; }
+    if (st === 'E') { S.section = 'docs'; S.page = S.eSub === 'nf' ? 'actions/dim-lights' : 'approvals-setup'; S.back = [{ section: 'docs', page: 'getting-started/your-first-flow' }]; }
+    wireNotes();
+    render();
+    if (st === 'D') { S.sheet = true; render(); const c = $('#exCard'); if (c) $('#reader').scrollTop = c.offsetTop - 60; }
+    if (st === 'B') focusSearch();
+  }
+  function wireNotes() {
+    const b = $('#bSub');
+    if (b) b.addEventListener('click', e => { const x = e.target.closest('button'); if (!x) return;
+      $all('#bSub button').forEach(y => y.setAttribute('aria-selected', y === x ? 'true' : 'false')); S.query = x.dataset.q; S.sel = 0; render(); focusSearch(); });
+    const c = $('#cReset'); if (c) c.addEventListener('click', () => setState('C'));
+    const es = $('#eSub');
+    if (es) es.addEventListener('click', e => { const x = e.target.closest('button'); if (!x) return; S.eSub = x.dataset.e; setState('E');
+      $all('#eSub button').forEach(y => y.setAttribute('aria-selected', y.dataset.e === S.eSub ? 'true' : 'false')); });
+  }
+  function focusSearch() { const i = $('#dsearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+
+  function render() {
+    renderChrome();
+    if (S.section === 'docs') renderDocs(); else renderFlows();
+    renderOverlay();
+  }
+
+  /* ============================================================ events */
+  $('#stateSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setState(b.dataset.state); });
+  $('#nav').addEventListener('click', e => {
+    const b = e.target.closest('.nav-item'); if (!b || b.classList.contains('is-stub') || b.dataset.nav === S.section) return;
+    go({ section: b.dataset.nav, page: S.page });
+  });
+  $('#tbBack').addEventListener('click', () => { const p = S.back.pop(); if (!p) return; S.fwd.push({ section: S.section, page: S.page }); go(p, false); });
+  $('#tbFwd').addEventListener('click', () => { const p = S.fwd.pop(); if (!p) return; S.back.push({ section: S.section, page: S.page }); go(p, false); });
+
+  $('#win').addEventListener('click', e => {
+    const t = e.target;
+    const grp = t.closest('[data-group]');
+    if (grp) { S.closed[grp.dataset.group] = !S.closed[grp.dataset.group]; renderDocs(); return; }
+    const ext = t.closest('[data-ext]');
+    if (ext) { e.preventDefault(); S.toast = 'Opens ' + esc(ext.dataset.ext) + ' in your default browser.'; renderOverlay(); setTimeout(() => { S.toast = null; renderOverlay(); }, 2400); return; }
+    const link = t.closest('[data-go]');
+    if (link) { e.preventDefault(); S.query = ''; go({ section: 'docs', page: link.dataset.go, anchor: link.dataset.anchor }); return; }
+    const cp = t.closest('[data-copy]');
+    if (cp) { cp.classList.add('is-done'); setTimeout(() => cp.classList.remove('is-done'), 2000); return; }
+    if (t.closest('#exToggle')) { S.exOpen = !S.exOpen; const y = $('#reader').scrollTop; renderDocs(); $('#reader').scrollTop = y; return; }
+    if (t.closest('#openInSereno')) { S.sheet = true; render(); return; }
+    if (t.closest('#sheetCancel')) { S.sheet = false; render(); return; }
+    if (t.closest('#sheetImport')) { S.sheet = false; go({ section: 'flows' }); S.toast = 'Imported “' + EXAMPLE.flow.name + '”. It is off until you turn it on.'; renderOverlay();
+      setTimeout(() => { S.toast = null; renderOverlay(); }, 2600); return; }
+    if (t.closest('#learnBtn') || t.closest('#learnErr')) { e.preventDefault(); S.hoverHelp = false; go({ section: 'docs', page: 'actions/delay', anchor: 'until' }); return; }
+    if (t.closest('#dclear')) { S.query = ''; renderDocs(); focusSearch(); return; }
+  });
+  $('#win').addEventListener('input', e => { if (e.target.id === 'dsearch') { S.query = e.target.value; S.sel = 0; renderDocs(); focusSearch(); } });
+  $('#win').addEventListener('keydown', e => {
+    if (e.target.id !== 'dsearch') return;
+    const r = S.query.trim() ? search(S.query) : [];
+    if (e.key === 'Escape') { e.preventDefault(); S.query = ''; renderDocs(); focusSearch(); }
+    else if (e.key === 'ArrowDown' && r.length) { e.preventDefault(); S.sel = Math.min(r.length - 1, S.sel + 1); renderDocs(); focusSearch(); }
+    else if (e.key === 'ArrowUp' && r.length) { e.preventDefault(); S.sel = Math.max(0, S.sel - 1); renderDocs(); focusSearch(); }
+    else if (e.key === 'Enter' && r.length) { e.preventDefault(); const x = r[S.sel]; S.query = ''; go({ section: 'docs', page: x.id, anchor: x.anchor }); }
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && S.sheet) { S.sheet = false; render(); }
+    if (e.key === 'Enter' && S.sheet && e.target.id !== 'dsearch') { e.preventDefault(); $('#sheetImport').click(); }
+  });
+
+  setState(new URLSearchParams(location.search).get('state') || 'A');
+})();
+</script>
+</body>
+</html>
