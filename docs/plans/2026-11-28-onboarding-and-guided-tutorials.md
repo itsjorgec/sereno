@@ -1,10 +1,27 @@
-# Onboarding and guided tutorials
+# Help, onboarding and guided tutorials
 
-**Date**: 2026-11-28
-**Author**: Claude (Fable 5.1), from Jorge's brain dump of 2026-11-28
-**Status**: Draft — written against the recommended defaults in "Questions for Jorge"; answers may change it
+**Date**: 2026-11-28 (revised 2026-12-06)
+**Author**: Claude (Fable 5.1), from Jorge's brain dump of 2026-11-28; revision by Claude Opus 5.5 from Jorge's
+decision of 2026-12-06
+**Status**: Draft — written against the recommended defaults in "Questions for Jorge"; answers may change it.
+The Help part is ADR 0043 (Proposed).
 
 > Renumbered 2026-11-30: its proposed D-rows start at D-149, because ADR 0040 took D-142 to D-148.
+
+> **Revised 2026-12-06 (Help folded in).** Retitled from "Onboarding and guided tutorials". The owner decided that
+> the app shows the repository's Markdown guides as its Help: "The app just has a pretty way of displaying these
+> markdown files that exist in the repo. So that way, anytime anyone else adds one, it'll automatically be rendered
+> in the app at next build. Let's start working on this and the onboarding PRD." Help and onboarding are one effort,
+> so this document now covers both; the architecture is ADR 0043 and the new UI rules are D-171 to D-176 (Proposed).
+> What changed: a Help part in the Problem, Solution, User stories (31 to 46), Implementation decisions ("Help")
+> and Testing; acceptance criteria for Help; a new first group of questions (H1 to H10) that blocks Wave 1; a table
+> mapping the original 19 questions and 5 open questions to their state today; the waves restructured so the docs
+> foundation is Wave 1 and the tours build on it (the original overview table is kept under "Original wave plan").
+> Facts updated to what was built after 2026-11-28, each marked "(2026-12-06)" where it sits: thirteen action types
+> (ADR 0040 Approval, ADR 0042 Run Command), the approval system with its five guides and the guide component
+> (D-146, D-147: this PRD's Chunks C and H are built), Run Command and its "How to write a script" guide (D-163),
+> multiple homes (ADR 0041), Settings › MCP (ADR 0039, D-139), Touch ID (ADR 0038, D-133). The original text is
+> otherwise kept as written.
 
 ## Problem Statement
 
@@ -21,12 +38,30 @@ specific pages, copy a token and paste it into Credentials. Today the closest th
 `docs/guides/google-oauth.md`, a Markdown file in the repository that no user of the built app will ever see.
 Settings › MCP has a small, good "Connect" group with copy buttons; it is the only in-app how-to.
 
+*(2026-12-06)* Since then the approval channels shipped with five in-app guides (D-147) and Run Command with a
+"How to write a script" guide (D-163). Both are transcribed by hand from `docs/guides/approvals-setup.md` and
+`docs/guides/run-command.md` into Swift strings, and nothing checks that the two copies agree. The rest of
+`docs/guides/` and the template reference (`docs/TEMPLATE.md`) still cannot be read inside the app, and no page
+anywhere explains the thirteen actions one by one. A tour can show where to click; nothing explains what a Transform
+is or what the security model promises. The system "Sereno Help" item in the Help menu has no Help Book behind it.
+
 Jorge's words: "really good tutorial and onboarding, almost like video game-esque, so that people understand the
 functionality, what all you can do, and how to do it", interactive where possible ("show them where to click"),
 and the approval-channel setup "should have very similar good UI instructions on how to do so, what pages to go to
 in Slack, Teams, etc."
 
 ## Solution
+
+*(2026-12-06)* **Help** comes first and the tutorials build on it:
+
+- **Help** is the repository's Markdown under `docs/guides/`, bundled at build time and rendered natively in a
+  Sereno Help window (⌘?): sections in a sidebar (Getting started, Actions with one page per action type, Templates,
+  Guides, Security), full-text search, Back and Forward, offline and always the version that is running. A new
+  `.md` file in that folder is a new page at the next build, with no code change; optional front matter sets the
+  title, section and order. "Learn more" links lead from every action's inspector, the Settings panes and run
+  errors to the right page and heading. A Flow or dashboard example in a page has an "Open in Sereno" button that
+  opens the import sheet; the Flow arrives disabled. The MCP server reads the same pages (`list_docs`, `read_doc`)
+  so an assistant answers from them. No web view, no network. Architecture: ADR 0043.
 
 Two kinds of tutorial, one system behind them:
 
@@ -44,7 +79,9 @@ Two kinds of tutorial, one system behind them:
   written so that Discord and Teams are data, not new code.
 
 When this ships, a first launch reads: HomeKit permission (as today) → a one-screen welcome card → the Welcome tour
-over the real sidebar → an offer to build the first Flow. Every later feature with setup cost ships with a tour or
+over the real sidebar → an offer to build the first Flow. *(2026-12-06)* The welcome card and the last step of
+each tour link to the Help page that goes deeper ("Read more in Help"), and the empty canvas offers "New to Sereno?
+Start here" (D-172). Every later feature with setup cost ships with a tour or
 a guide, listed with checkmarks under Help › Tutorials. Nothing leaves the Mac: all tutorial content is bundled,
 no completion is reported anywhere, and the only network traffic a guide can cause is the user's own browser
 opening the vendor's page.
@@ -53,6 +90,54 @@ opening the vendor's page.
 
 Written the way `/grill-me` would have asked them, highest leverage first. Each has the question, what hangs on
 it, and the default the rest of this document assumes. Answer "defaults" for any you agree with.
+
+### Phase 0 — Help (added 2026-12-06; H1 to H8 block Wave 1)
+
+The same ten questions close ADR 0043; the defaults here are its recommendations.
+
+H1. **Is Help its own window, or a section of the main window?**
+    Decides whether Catalyst gets a second scene (new for this app: menu-bar mode, window restoration, no
+    duplicate main window) and whether a page can sit beside the Flow it explains.
+    *Default:* its own window, one instance, behind a Wave 1 spike; if the spike fails, the same views mount as a
+    "Help" section and nothing else changes.
+
+H2. **Which Markdown parser: Foundation's built-in one, Apple's `swift-markdown` package, or our own?**
+    Decides whether the project takes its second external dependency and where the parser may live.
+    *Default:* Foundation's `AttributedString(markdown:)` with full syntax, confirmed by a spike over the existing
+    guides; `swift-markdown` behind the same block model if the spike finds a gap; never an in-house parser.
+
+H3. **Where does the docs code live: a new `DocsKit` package, a folder in FlowFormat, or inside FlowUI?**
+    Decides whether the MCP server (FlowServices) can read the pages and whether FlowFormat's public contract
+    (ADR 0036: every change updates the skill) grows.
+    *Default:* a new Foundation-only `DocsKit` package used by FlowUI and FlowServices.
+
+H4. **Does `docs/TEMPLATE.md` move into `docs/guides/` so it becomes a Help page?**
+    Decides the Templates section and the skill's copy rule (`references/templates.md` copies it).
+    *Default:* move it to `docs/guides/templates.md`, leave a one-line pointer at the old path, update the copy rule.
+
+H5. **Does ⌘? open Help (the macOS convention) instead of the keyboard overlay?**
+    Decides D-172 and a change to DESIGN §7 and `KeyboardMap`.
+    *Default:* yes; the bare `?` keeps the keyboard overlay, and Help › Keyboard Shortcuts stays.
+
+H6. **Which pages ship in Wave 1?**
+    Decides the content work, and that the "every action has a page" test can be on from the start.
+    *Default:* Start here, four getting-started pages (what Sereno is, your first Flow, events and templates,
+    reading a run), thirteen action pages, templates, security, and the three existing guides with front matter.
+
+H7. **User pages that link to ADRs or DESIGN: plain text, links to the repository, or not allowed?**
+    Decides how existing guides (which cite ADRs) read in the app while the repository is private.
+    *Default:* plain text with "(in Sereno's source)" until the repository is public, then links to the build's tag.
+
+H8. **Example syntax: `json sereno-example` fenced blocks plus links to the skill's example files?**
+    Decides how pages are written from Wave 1 on, and that GitHub renders them sensibly.
+    *Default:* yes; no custom directive syntax.
+
+H9. **Publish the same files to GitHub Pages or Mintlify now?**
+    *Default:* later, not in this PRD; front matter uses `title` and `description` so it stays possible.
+
+H10. **Do the D-147 and D-163 guides keep their Swift copy of the Markdown?**
+    *Default:* yes in v1, with a "Read the full guide" link to the Help page and a test that both name the same
+    steps; sourcing them from the Markdown is a later chunk.
 
 ### Phase 1 — big picture
 
@@ -170,6 +255,41 @@ it, and the default the rest of this document assumes. Answer "defaults" for any
     Decides nothing structural now; decides how strings are written in every chunk.
     *Default:* yes.
 
+### Where the original questions stand (2026-12-06)
+
+What the build since 2026-11-28 and ADR 0043 did to the 19 questions above and the 5 under "Open Questions".
+"Open" means still the owner's to answer, with the default as written.
+
+| # | State | Note |
+|---|---|---|
+| 1 Learner | Open, unchanged | Help pages serve both learners as reference; tours stay as the default says. |
+| 2 "Video game-esque" | Open, unchanged | Help adds a reading path; no change to the quest default, no sandbox. |
+| 3 Welcome auto-start | Open, unchanged | The welcome card gains a "Read more in Help" link. |
+| 4 Which tutorials in v1 | Changed | The Slack guide shipped with four more (D-147); v1 tutorials are the four tours. |
+| 5 How to judge | Open, unchanged | The hands-on pass adds: find any action's page from its inspector. |
+| 6 Primary form | Open, narrowed | Tours stand. Form (3) is now Help for everything; still no mock-up, no web view. |
+| 7 Auto-advance | Open, unchanged | |
+| 8 Spotlight look | Open, unchanged | |
+| 9 Tutorial Flow | Open, extended | It is created in the selected home (ADR 0041). |
+| 10 Vendor pages, screenshots | Resolved by D-147 | Fixed https "Open" buttons, the "as of" line, no screenshots in v1. |
+| 11 Token paste → Credential | Resolved by D-147 | Preset names `slack_approvals`, `discord_approvals`, `teams_approvals`. |
+| 12 Where tutorials are found | Changed by D-172 | Help menu: Sereno Help (⌘?), Keyboard Shortcuts, Tutorials ▸; see below. |
+| 13 Swift data or JSON | Open, unchanged | Tours keep typed anchors; Help pages are Markdown on purpose (no code per page). |
+| 14 Target not on screen | Open, unchanged | |
+| 15 Never write a device | Open, extended | Help examples open only through the import sheet, disabled (ADR 0043 §7). |
+| 16 Who fixes a moved tour | Open, unchanged | For Help, the `HelpTopic` and action-page tests catch removals. |
+| 17 Announce new tours | Open, unchanged | Help never announces anything either. |
+| 18 "Test connection" | Resolved by D-146, D-147 | No test button in a guide; the pane's "Check reachability" is the one request. |
+| 19 English only | Open, extended | Help pages are English too; localised pages are out of scope. |
+| OQ 1 Slack shape | Resolved by ADR 0040 | Bot token plus signing secret (D-146). |
+| OQ 2 Shortcuts under Tutorials | Resolved by D-172 | Three Help menu items, not merged. |
+| OQ 3 Anchor for the first node | Open, unchanged | |
+| OQ 4 Hide overlay while dragging | Open, unchanged | |
+| OQ 5 Image budget | Changed | One budget for Help and tours: 5 MB a file, 10 MB for `docs/guides/images/`, tested. |
+
+Question 12 in full: the empty canvas gets "New to Sereno? Start here" (D-172) beside "Take the tour"; panes keep
+"Show me how" for guides and gain "Learn more" for pages (D-174); still no Settings pane.
+
 ## User Stories
 
 First launch and orientation
@@ -247,6 +367,40 @@ Edges and administration
 30. As a contributor, I want to add a tour as data with typed anchors and a test that validates it, so that the
     next feature's tutorial is an afternoon, not a project.
 
+Help and in-app docs (added 2026-12-06)
+
+31. As any user, I want ⌘? to open Sereno Help at the page I last read, so that the documentation is one key away.
+32. As a new user, I want a "Start here" page and a short Getting started section, so that I can read what a Flow,
+    an event and a template are before or after a tour.
+33. As any user, I want one page per action type that says what it does, its fields, what it emits, its errors and
+    an example, so that I never guess what an action will do.
+34. As any user, I want to search all of Help and land on the heading that matches, so that I find an answer
+    without knowing which page holds it.
+35. As a user in an action's inspector, I want a Learn more button that opens that action's page, so that help is
+    where the work is.
+36. As a user in a Settings pane, I want a Learn more link to the page about that pane, so that setup questions are
+    answered in place.
+37. As a user whose run failed, I want the error to link to the part of Help that explains that error, so that I
+    can fix it without searching.
+38. As a user reading an example Flow in Help, I want "Open in Sereno" to open the import sheet with my devices to
+    map, so that I can try it in seconds and it starts disabled.
+39. As a user offline or on an old build, I want Help to work with no network and to describe exactly the version I
+    run, so that it is never wrong about my app.
+40. As a keyboard and VoiceOver user, I want Help's headings, links, code blocks, tables and images to be read
+    properly and reachable by keys, so that Help is usable without a pointer.
+41. As a privacy-minded user, I want nothing about what I read or search to be stored beyond the last page or sent
+    anywhere, so that the no-telemetry promise holds.
+42. As a user asking an assistant connected over MCP, I want it to read Sereno's own pages, so that its answers
+    match my version.
+43. As a contributor, I want to add a page by adding a Markdown file under `docs/guides/`, with optional front
+    matter for title, section and order, so that documentation needs no Swift.
+44. As a contributor, I want the build to fail when a page link, anchor, image or example breaks, when an action
+    has no page, or when a Learn more target disappears, so that Help never rots silently.
+45. As a contributor, I want the same files to read well on GitHub, so that there is one source for the
+    repository, the app and a future docs site.
+46. As a maintainer, I want pages rendered without HTML, scripts or remote content, so that a careless or hostile
+    pull request cannot turn Help into an attack surface.
+
 ## Implementation Decisions
 
 ### Answered by the repository, so not asked
@@ -260,19 +414,26 @@ Edges and administration
 - **No new package dependency, no new framework.** FlowUI depends on the five sibling packages only
   (`Package.swift`). `scripts/check-imports.sh` and ADR 0016 do not name WebKit, so a web view is not forbidden
   by the lint; it is rejected here on the merits (next section). No `Process`, no file access outside
-  `.fileExporter` / `.fileImporter` (ADR 0018); tutorials need neither.
+  `.fileExporter` / `.fileImporter` (ADR 0018); tutorials need neither. *(2026-12-06)* Help adds one local
+  package, `DocsKit` (Foundation only), read by FlowUI and FlowServices; no third-party dependency unless the
+  parser spike needs Apple's `swift-markdown` (ADR 0043 §4, question H2). Help reads only its own bundle.
 - **FlowUI never imports AppKit** (ADR 0016, ADR 0028). Everything here is SwiftUI, plus the existing UIKit canvas
   seam for node frames. No bridge member is needed.
 - **The eleven action types are fixed** (ADR 0005). Onboarding is UI only; the tutorial Flow uses Schedule and
-  Notify as they exist.
+  Notify as they exist. *(2026-12-06: thirteen, after ADR 0040 added Approval and ADR 0042 Run Command; the set is
+  still closed, and Help has one page per type, test-enforced.)*
 - **Design tokens only.** Spotlight scrim is `scrim`, the ring is `accent`, the callout is `surfaceRaised` with
   the popover shadow and `r.control`; motion is `t.base`, and Reduce Motion collapses it (DESIGN §2.3). New UI
   rules are `D-NN` rows added when the work starts, not by this PRD (list below).
 - **Settings panes** are added by a case in `SettingsPane`, a pane view and a `SettingsModel` slot (FlowUI
   CLAUDE.md "Add a Settings pane"). Guides do not add a pane; they are a component the future Approval channels
-  pane (and the MCP pane) embed.
+  pane (and the MCP pane) embed. *(2026-12-06: built that way, `Packages/FlowUI/Sources/FlowUI/Guides/`, D-147;
+  Settings › Commands has its own short guide, `Settings/CommandsGuideView.swift`, D-163.)*
+- **Multiple homes** *(2026-12-06, ADR 0041)*: the tutorial Flow and every Help example import into the selected
+  home; the Welcome tour's "fresh database" rule counts Flows across all homes.
 - **Menu commands** are added through `MenuCommand`, `MenuModel`, `ShellMenuBindings` and `KeyboardMap` (FlowUI
   CLAUDE.md "Add a menu command"). The Help menu today has one item, Keyboard Shortcuts; Tutorials joins it.
+  *(2026-12-06: Sereno Help joins it first and takes ⌘?, D-172.)*
 - **Copy confirmation** is D-129: `CopyButton` swaps to a green check and "Copied" for `t.copyConfirmation`.
   Guides reuse it and never toast.
 - **Secrets** go through the Credentials path only (ADR 0019): `SecretFieldInput`, Keychain, name shown, value
@@ -288,7 +449,8 @@ Edges and administration
 - **The Phase 0 mockups are evidence, not spec** (docs/CLAUDE.md "Gotchas"; DESIGN wins). They predate D-85 to
   D-141 and show a different Devices table, inspector and Settings. This is the strongest fact against shipping
   them as tutorials.
-- **Sample Flows from the empty state** (D-69) are Proposed and not built; the empty state offers Add Flow and
+- **Sample Flows from the empty state** (D-69) are Proposed and not built *(2026-12-06: Accepted, still not
+  built; Help's runnable examples cover the same need from a page)*; the empty state offers Add Flow and
   Import only. The First Flow tour does not depend on D-69.
 - **Accessibility identifiers** are used in two places in FlowUI; the anchors this PRD adds are the first
   systematic set, so they are designed as a typed registry rather than strings.
@@ -441,6 +603,62 @@ The engine is a value type with `start(tour)`, `resume(from: saved)`, `next()`, 
 - "Open <page>" opens the fixed https address in the default browser and never passes anything but that address.
 - "Show me how" at the top of a pane scrolls to the guide and opens its first undone step.
 
+### Help (ADR 0043; added 2026-12-06)
+
+The architecture, security model and tests are in ADR 0043; this section names the modules and the content rules.
+
+**Modules**
+
+- **DocsKit** (new package, Foundation only): `FrontMatter` (the YAML subset of ADR 0043 §3 and its fallbacks),
+  `DocParser` (Foundation's Markdown parser folded into the `DocBlock` / `DocInline` tree, GitHub alerts as
+  callouts, GitHub heading anchors, raw HTML dropped, the size and depth limits), `DocLinkResolver` (relative links,
+  aliases, anchors, images confined to the root, the scheme allowlist, the host-disguise rule), `DocsLibrary` (loads
+  the bundled tree once, off the main actor; pages by id, sections in order), `DocsIndex` (the search). The deep
+  module of Help: everything that can be wrong about a page is decided here and tested without a window.
+- **Bundling** (App): two folder references in `App/project.yml` (`docs/guides` → `guides/`, the skill's examples
+  → `examples/`), the composition root handing their URLs to `DocsLibrary`, and the copy check at the end of
+  `scripts/build-app.sh`.
+- **Help views** (new FlowUI folder `Help/`): `HelpModel` (`@MainActor @Observable`: route, history for Back and
+  Forward, search text and results, `ui.help.lastPage`), the Help window scene, the sidebar, `DocPageView` and one
+  small view per block kind, the example card, the not-found page.
+- **`HelpTopic`** (FlowUI `Help/HelpTopic.swift`): the typed Learn more targets and their routes, one table.
+- **Learn more wiring**: the inspector header button, the Settings title-row link, the run-error link (D-174).
+- **Entry points**: Help › Sereno Help (⌘?), the palette's "Open Sereno Help" and Help group, the empty-canvas
+  "Start here" link (D-172, D-173).
+- **MCP**: `list_docs` and `read_doc` in `FlowServices/MCP/MCPTools+Docs.swift` (ADR 0043 §8); SKILL.md §11 rule.
+- **Content**: the pages of question H6, each in plain words for a person using the app.
+
+**Content rules** (they go into a `docs/guides/CLAUDE.md` written in Chunk O)
+
+- Outcome-level, plain words; no internal type names, no settings keys; slugs and field names in `code` only where
+  the user types them.
+- An action page has, in order: what it does (two sentences), when to use it, its fields (a table: field, what it
+  means, default), what it emits (a JSON example), its errors (one `###` heading per code, so Learn more can land
+  there), one runnable example, "See also".
+- Examples write to no lock, garage door or security system unless the page is about that, and then the prose says
+  so before the card. No credential values, no raw device ids, no real names of people, homes or rooms.
+- Images go in `images/<page>/`, with alt text, at most 5 MB each and 10 MB in all.
+- A page added under `docs/guides/` is a page users see at the next build; drafts start with `_`.
+
+**Acceptance criteria (Help)**
+
+- [ ] A new `.md` file under `docs/guides/` with no front matter appears in the Help window after a rebuild, in the
+      right section, titled from its first heading, with no code change.
+- [ ] ⌘? opens Sereno Help at the last page; the bare `?` still opens the keyboard overlay.
+- [ ] Every action type's inspector has Learn more, and it opens that action's page; every Settings pane with a page
+      has Learn more; a run error whose code has a topic links to its heading.
+- [ ] Search finds a word from any page's body and opens the page at the matching heading; ⌘K lists Help results.
+- [ ] Headings, paragraphs, lists, code blocks with Copy, tables, callouts, images and links render with tokens only,
+      in light and dark, and match `mockups/12-help.html`.
+- [ ] An example card's Open in Sereno opens the import sheet into the selected home and the Flow arrives disabled.
+- [ ] Help works with networking off; no request leaves the Mac from Help except a clicked `https` link, which
+      opens in the browser.
+- [ ] Raw HTML, a `javascript:` link, a remote image and a `../../` image path in a test page render inertly.
+- [ ] `list_docs` and `read_doc` answer over MCP with the shapes of ADR 0043 §8 and log tool names only.
+- [ ] The drift tests of ADR 0043 §10 run in CI and fail on a broken link, anchor, image, example, front matter, a
+      missing action page or a missing Learn more target.
+- [ ] VoiceOver reads headings with levels, links, code blocks and callouts; every control works by keyboard.
+
 ### D-rows this PRD will need
 
 Added to `docs/DECISIONS.md` when the work starts (status Proposed), with the rule written in DESIGN §15:
@@ -456,6 +674,11 @@ Added to `docs/DECISIONS.md` when the work starts (status Proposed), with the ru
 - D-155 Guide anatomy: numbered steps, exact page names, Open and Copy buttons, the secret paste field that saves
   a Credential, required steps, the "as of" footnote, "Test connection" wording.
 - D-156 Help › Tutorials list: checkmarks, Replay, the dot for never-opened tours; no Settings pane.
+
+*(2026-12-06)* D-155's subject was decided and built as D-147; D-149 to D-156 stay reserved for the tours. Help's
+rules are already rows, Proposed: D-171 the Help window, D-172 opening Help and ⌘?, D-173 search, D-174 Learn more,
+D-175 the example card, D-176 links and images. DESIGN §15 becomes "Help and tutorials" (§15.1 Help window, §15.2
+Learn more, §15.3 examples, §15.4 tours, §15.5 guides), written by Chunk J from what was built.
 
 ### Trade-offs accepted
 
@@ -503,6 +726,13 @@ Added to `docs/DECISIONS.md` when the work starts (status Proposed), with the ru
   The Slack guide is walked by the owner with his own workspace; agents never sign in anywhere.
 - **Lint**: `swiftformat`, `swiftlint --strict`, `scripts/check-imports.sh` (no new frameworks),
   `awk 'length > 120'` over the docs.
+- **Help** *(2026-12-06; detail in ADR 0043 §10)*: DocsKit unit tests (parser per block kind, alerts, anchors and
+  duplicates, front matter and fallbacks, raw HTML dropped, limits, link schemes, the host-disguise rule, search
+  ranking); drift tests over the repository's `docs/guides` (front matter, links, anchors, images, no symlinks,
+  examples validate through FlowFormat, no credential-shaped strings, every `ActionType` has a page, every
+  `HelpTopic` resolves); `HelpModel` tests (Back / Forward history, last page, search state, not-found route);
+  MCP tool tests; the bundle copy check in `scripts/build-app.sh`; the owner's hands-on: read, search, Learn more
+  from three inspectors and two panes, open an example, VoiceOver over one page.
 
 ## Out of Scope
 
@@ -512,13 +742,19 @@ Added to `docs/DECISIONS.md` when the work starts (status Proposed), with the ru
 - A practice Home: `SimulatedBackend` wired into the live runtime so tutorials can touch fake devices. Its own
   ADR when wanted.
 - Video, animated GIFs or recorded screen captures inside the app.
-- A WKWebView or any web content in the app (rejected above).
+- A WKWebView or any web content in the app (rejected above; for Help too, ADR 0043).
+- *(2026-12-06)* Publishing the pages to GitHub Pages or Mintlify (later; the files stay compatible).
+- *(2026-12-06)* A registered URL scheme (`sereno://`) for Help or anything else (ADR 0043 §6).
+- *(2026-12-06)* Help pages downloaded, edited or added by the user at run time; an Apple Help Book.
+- *(2026-12-06)* Sourcing the D-147 and D-163 guides from their Markdown (question H10: a later chunk).
 - Steps anchored inside system sheets (Import, Credentials, panel editor).
 - "Do it for me" buttons beyond navigation.
 - Vendor screenshots in guides (v1 ships text; the slot exists).
 - Localisation beyond putting strings in a String Catalog.
 - Any form of usage reporting, completion counting or remote content.
 - Changes to the Claude skill (`.claude/skills/sereno-flows`): the Flow document format does not change.
+  *(2026-12-06: one exception, SKILL.md §11 gains the rule to read Help through `read_doc`; and if question H4
+  moves `TEMPLATE.md`, the copy rule's source path changes.)*
 
 ## Open Questions
 
@@ -526,14 +762,17 @@ Beyond "Questions for Jorge":
 
 - The Approval ADR will decide whether Slack is reached by Incoming Webhooks (no token to paste, a URL to store as
   a Credential of kind custom) or by a bot token plus Events API (a token and a signing secret). The guide's step
-  list is written once that is known; the component does not care.
+  list is written once that is known; the component does not care. *(Resolved by ADR 0040: bot token and signing
+  secret, D-146.)*
 - Should Help › Tutorials also carry "Keyboard Shortcuts" so Help has one coherent list, or stay two items?
+  *(Resolved by D-172: Sereno Help, Keyboard Shortcuts, Tutorials ▸.)*
 - Does the canvas need an anchor for "the first action node" (the First Flow tour's "select the Notify node" step)
   or is "any selected node of type Notify" detection enough without a ring? Default: detection without a ring on
   the node; the ring stays on the inspector.
 - Whether the tour overlay should hide while the user drags on the canvas, to keep the canvas's 60 fps budget
   (ADR 0015). Measure with `scripts/perf-canvas.sh` once built; the scrim is one layer and should be free.
-- Image budget: cap bundled tutorial PNGs at 2 MB total; none are needed in v1.
+- Image budget: cap bundled tutorial PNGs at 2 MB total; none are needed in v1. *(Changed 2026-12-06: one budget
+  with Help, 5 MB a file and 10 MB for `docs/guides/images/`.)*
 
 ## Risks & Mitigations
 
@@ -548,6 +787,11 @@ Beyond "Questions for Jorge":
 | VoiceOver users get a dimmed screen and no idea why | with VoiceOver running, no scrim; focus moves to the callout; the target carries the step as its hint |
 | Scope creep into a tutorial authoring platform | content is Swift data in one folder; the step and completion vocabularies are closed enums; new tours are data, new vocabulary is a PRD change |
 | Canvas performance under a full-window overlay | one scrim layer, no per-frame work; measure with the perf script; hide the overlay during a drag if needed |
+| Help pages go stale or wrong (2026-12-06) | drift tests (ADR 0043 §10); one page per action enforced; content rules in `docs/guides/CLAUDE.md`; a change to an action's fields updates its page in the same change (a working rule beside ADR 0036's) |
+| A hostile or careless pull request uses a page as an attack surface | no HTML, no web view, `https`-only links after a click, images confined to the bundle, size limits, review of `docs/` (ADR 0043 §9) |
+| Foundation's Markdown parser lacks a block kind the pages need | Wave 1 spike over every existing guide; `swift-markdown` behind the same block model |
+| A second window destabilises Catalyst scene handling or menu-bar mode | Wave 1 spike; fallback to a Help section in the main window with the same views |
+| An incremental build ships stale Help | the copy check at the end of `scripts/build-app.sh` fails the build |
 
 ## Project Management
 
@@ -556,7 +800,38 @@ Branch `p1/onboarding-prd` carries this document only. Implementation branches f
 same wave touch disjoint folders. The owner's answers to "Questions for Jorge" gate Wave 1 (Questions 2, 6, 7 and 8
 change the engine's vocabulary and the overlay's drawing).
 
+*(2026-12-06)* The waves are restructured so Help is the foundation: **Wave 1** builds the docs foundation
+(DocsKit, bundling and drift tests, the two mockups, the first pages, then the Help window); **Wave 2** puts Help in
+context (Learn more, examples, MCP) while the tour engine and anchors are built beside it; **Wave 3** builds the
+tours, whose steps and welcome card link to Help pages; **Wave 4** integrates and closes the docs; **Wave 5** is the
+hands-on pass. Questions H1 to H8 gate Wave 1; Questions 2, 6, 7 and 8 now gate Wave 2's Chunks A and B. Chunks C
+and H were built with the approval system (D-147). The original plan is kept below the new overview.
+
 ### Overview
+
+| Chunk | Wave | Status | Dependencies |
+|-------|------|--------|-------------|
+| L. DocsKit: front matter, parser spike, block model, links, library, search | 1a | pending | — |
+| M. Bundling, copy check and drift tests | 1a | pending | — (uses L's API names; lands after L) |
+| N. Mockup 12: Help window, page, search, Learn more, example card | 1a | pending | — |
+| D. Mockup 10: tutorial overlay and guide look | 1a | pending | — |
+| O. First pages and `docs/guides/CLAUDE.md` | 1a | pending | H4, H6 answered |
+| P. Help window, renderer, search, ⌘? and menu | 1b | pending | L, N |
+| Q. Learn more: `HelpTopic`, inspector, Settings, run errors | 2 | pending | M, O, P |
+| R. Runnable examples and the palette's Help group | 2 | pending | P |
+| S. MCP `list_docs`, `read_doc`, SKILL.md §11 | 2 | pending | L, M |
+| A. Tour model, engine and persistence | 2 | pending | — |
+| B. Anchor registry, modifier, canvas seam | 2 | pending | — |
+| C. Guide component and model | — | ☑ built (D-147, `Guides/`) | — |
+| E. Tour overlay view | 3 | pending | A, B, D |
+| F. Catalog: Welcome, First Flow, Reading a run, Connect an assistant | 3 | pending | A, O (steps link to pages) |
+| G. Entry points: Help › Tutorials, palette, empty state, "Show me how" | 3 | pending | A, P (the Help menu) |
+| H. Slack approvals guide content | — | ☑ built (D-147, five guides) | — |
+| I. State bridge and shell integration | 4 | pending | E, F, G |
+| J. Docs close: D-149 to D-156, D-171 to D-176, DESIGN §15, PLAN, CHANGELOG, folder guides | 4 | pending | E, F, G, Q, R, S |
+| K. Hands-on and accessibility pass (tours and Help) | 5 | pending | I, J |
+
+### Original wave plan (2026-11-28, superseded by the overview above)
 
 | Chunk | Wave | Status | Dependencies |
 |-------|------|--------|-------------|
@@ -572,9 +847,136 @@ change the engine's vocabulary and the overlay's drawing).
 | J. Docs close: D-149 to D-156, DESIGN §15, PLAN, CHANGELOG, folder guide | 3 | pending | E, F, G, H |
 | K. Hands-on and accessibility pass | 4 | pending | I, J |
 
-### Wave 1 — Foundation
+### Wave 1 — Docs foundation (added 2026-12-06)
 
-All four chunks run in parallel; none touches another's folder.
+1a: L, M, N, D and O run in parallel (M lands after L's types merge; it only adds tests, the App spec and the
+script). 1b: P, once L and N are in.
+
+#### Chunk L: DocsKit
+- **What**: the new `Packages/DocsKit` package (Foundation only): first a spike that parses every file in
+  `docs/guides/` and `docs/TEMPLATE.md` with Foundation's Markdown parser and records what each block kind yields
+  (a dated note in `docs/research/`); then `FrontMatter`, `DocParser` with `DocBlock` / `DocInline`, `DocLinkResolver`,
+  `DocsLibrary` and `DocsIndex` per ADR 0043 §3 to §5 and §9. If the spike finds a gap, `swift-markdown` replaces the
+  parser behind the same types and the report says why.
+- **Why this wave**: everything in Help reads through it.
+- **Modules/files touched**: new `Packages/DocsKit/` (sources, tests, `CLAUDE.md`); `scripts/check-imports.sh`
+  rule (ii) extended to DocsKit; the CI loop over packages (`.github/workflows/ci.yml`) gains DocsKit.
+- **Depends on**: H2, H3 answered.
+- **Produces**: the library, parser and index for P, Q, R, S and the drift tests of M.
+- **Acceptance criteria**:
+  - [ ] Every block kind, GitHub alerts, anchors with duplicates, front matter with every fallback, raw HTML
+        dropped, the limits, link schemes and the host-disguise rule each have a test.
+  - [ ] Imports Foundation only; plain `swift test` passes.
+- **Verification**: `cd Packages/DocsKit && swift test`; `scripts/check-imports.sh`.
+
+#### Chunk M: Bundling, copy check and drift tests
+- **What**: the two folder references in `App/project.yml`; the composition root passing the bundle URLs to a
+  `DocsLibrary`; the copy check at the end of `scripts/build-app.sh`; the drift tests of ADR 0043 §10 that need only
+  DocsKit and FlowFormat (front matter, links, anchors, images, symlinks, examples, credential shapes).
+- **Why this wave**: from now on a broken page fails CI, before the window exists.
+- **Modules/files touched**: `App/project.yml`, `App/Sereno/` (composition root only), `scripts/build-app.sh`,
+  `Packages/DocsKit/Tests/DocsKitTests/Drift*` (test target gains FlowFormat).
+- **Depends on**: L's types.
+- **Produces**: the bundled `guides/` and `examples/` folders; CI coverage of the tree.
+- **Acceptance criteria**:
+  - [ ] A new `.md` file appears in the built bundle without `xcodegen`; a missing one fails `build-app.sh`.
+  - [ ] Each drift test fails on a planted bad page (a test fixture outside `docs/guides`).
+- **Verification**: `xcodegen generate --spec App/project.yml`; `scripts/build-app.sh --no-sign`; `swift test`.
+
+#### Chunk N: Mockup 12, Help
+- **What**: `mockups/12-help.html` on the shared tokens: the Help window (sidebar, sections, a long page with every
+  block kind, callouts, a table, an image, links), search with results and the no-result state, Learn more in an
+  inspector header and a Settings title row, the heading highlight, the example card collapsed and open, light and
+  dark, a 640 × 420 window.
+- **Why this wave**: HTML first (ADR 0013); gives P its measurements and the owner something to react to.
+- **Modules/files touched**: `mockups/12-help.html` only.
+- **Depends on**: none.
+- **Produces**: measurements for D-171 to D-176 and DESIGN §15.1 to §15.3.
+- **Acceptance criteria**:
+  - [ ] `scripts/lint-mockups.py` clean; opens from `file://`; both themes; proposed tokens (`help.readingW`) in a
+        `/* PROPOSED TOKENS */` block.
+- **Verification**: `python3 scripts/lint-mockups.py mockups/12-help.html`; `scripts/screenshot-mockup.sh`.
+
+#### Chunk O: First pages
+- **What**: the pages of question H6 with front matter: `index.md` (Start here), `getting-started/` (four pages),
+  `actions/` (thirteen pages in the content rules' shape, from PRD §7, the skill's `references/actions.md` and the
+  inspector schemas), `templates.md` (if H4), `security.md`; front matter on the three existing guides and their
+  maintainer notes turned into HTML comments; `docs/guides/CLAUDE.md` with the content rules; `docs/CLAUDE.md`
+  "Agent guides" lists it.
+- **Why this wave**: the "every action has a page" test is on from Wave 2, and P needs real pages to show.
+- **Modules/files touched**: `docs/guides/**` (new files and front matter only), `docs/TEMPLATE.md` (pointer, if
+  H4), `.claude/skills/sereno-flows/references/templates.md` copy rule (if H4), `docs/CLAUDE.md`.
+- **Depends on**: H4, H6, H7, H8 answered.
+- **Produces**: the content P renders and Q links to.
+- **Acceptance criteria**:
+  - [ ] Every action page has the sections of the content rules, one `###` heading per error code it can emit, and
+        one runnable example that validates (`sereno-validate`).
+  - [ ] Plain words; no secret, no real home, room or person names; lines at most 120 columns.
+- **Verification**: M's drift tests; `swift run --package-path Packages/FlowFormat sereno-validate <example>`.
+
+#### Chunk P: Help window, renderer, search, ⌘? and menu
+- **What**: first a spike of the second scene on Catalyst (H1: one instance, no duplicate main window, menu-bar
+  mode, frame restoration, quit); then FlowUI `Help/`: `HelpModel`, the window (or the section fallback), the
+  sidebar, `DocPageView` and the block views per D-171 and D-176, search per D-173, Back / Forward, the footer, the
+  not-found page; Help › Sereno Help with ⌘? and Keyboard Shortcuts on `?` only (D-172; `MenuCommand`,
+  `KeyboardMap`, `App/Sereno/MenuBar.swift`); the empty canvas's "Start here" link; a `Help/CLAUDE.md`.
+- **Why this wave**: the end of the foundation: Help readable in the app.
+- **Modules/files touched**: new `Packages/FlowUI/Sources/FlowUI/Help/`; `Palette/{MenuCommand,KeyboardMap}.swift`;
+  `Shell/AppShellView.swift` (the "No Flow open" state, one link); `App/Sereno/{SerenoApp,MenuBar}.swift`;
+  `App/project.yml` if the scene manifest needs a key; `Packages/FlowUI/Package.swift` (DocsKit); `Theme/DesignTokens.swift` (additive).
+- **Depends on**: L, N.
+- **Produces**: the window Q, R and the tours open.
+- **Acceptance criteria**:
+  - [ ] The Help acceptance criteria above on rendering, ⌘?, search, offline and inert content pass.
+  - [ ] `KeyboardMap` consistency test updated and green; tokens only; `#Preview` per block kind in both themes.
+  - [ ] VoiceOver: headings with levels, links, code blocks and callouts read as ADR 0043 §11 says.
+- **Verification**: `swift test` in FlowUI and DocsKit; `scripts/build-app.sh --no-sign`; the orchestrator's AX pass.
+
+### Wave 2 — Help in context, and the tour foundation (added 2026-12-06)
+
+Q, R and S run in parallel with the tour Chunks A and B (moved here from Wave 1; their sections follow). Q touches
+the inspector, Settings and Runs; R the Help folder and the import entry; S FlowServices and the skill; A and B the
+new Tutorials folder and the canvas contract.
+
+#### Chunk Q: Learn more
+- **What**: `HelpTopic` and its route table; the inspector header button, the Settings title-row link and the
+  run-error link per D-174; the heading highlight; the FlowUI test that every `ActionType` has a page and every
+  `HelpTopic` resolves against the repository's `docs/guides`.
+- **Modules/files touched**: `Help/HelpTopic.swift`; `Inspector/` (the header only), `Settings/` (title rows only),
+  `Runs/` (the error panel only); tests `HelpTopicTests`.
+- **Depends on**: M, O, P.
+- **Acceptance criteria**:
+  - [ ] Learn more on all thirteen inspectors and every Settings pane with a page; a run error with a topic links to
+        its heading; removing a heading in a fixture fails the test.
+- **Verification**: `swift test --filter HelpTopic`; Catalyst build; AX pass.
+
+#### Chunk R: Runnable examples and the palette's Help group
+- **What**: the example card (D-175) for `json sereno-example` blocks and links to bundled examples; Open in Sereno
+  through the ⌘V import path into the selected home; the "doesn't open in this version" state; the ⌘K Help group
+  and "Open Sereno Help" (D-172, D-173).
+- **Modules/files touched**: `Help/` (card), `Import/` (an entry that takes a document and a source label only),
+  `Palette/` (the group); tests.
+- **Depends on**: P.
+- **Acceptance criteria**:
+  - [ ] Open in Sereno shows the import sheet with "From Sereno Help. It starts disabled."; the imported Flow is
+        disabled and in the selected home; nothing runs.
+- **Verification**: `swift test --filter Example`; Catalyst build; hands-on with one example.
+
+#### Chunk S: MCP docs tools
+- **What**: `list_docs` and `read_doc` per ADR 0043 §8 in `FlowServices/MCP/MCPTools+Docs.swift`; FlowServices
+  depends on DocsKit; the runtime receives the `DocsLibrary` from the composition root; SKILL.md §11 rule; a dated
+  note in ADR 0039 §4 when ADR 0043 is accepted.
+- **Modules/files touched**: `Packages/FlowServices/Sources/FlowServices/MCP/`, `Packages/FlowServices/Package.swift`,
+  `.claude/skills/sereno-flows/SKILL.md`, tests.
+- **Depends on**: L, M.
+- **Acceptance criteria**:
+  - [ ] Both shapes, the anchor cut, aliases, the 256 KB cut and `isError` cases tested; logs carry tool names only.
+- **Verification**: `swift test --filter MCP` in FlowServices; a live call from an assistant in the hands-on pass.
+
+### Wave 2 (continued) — Tour foundation (was Wave 1)
+
+A and B run in parallel with Q, R and S. C was built with the approvals (D-147). D moved to Wave 1 so both mockups
+are designed together; its section stays here.
 
 #### Chunk A: Tour model, engine and persistence
 - **What**: `Tour`, `Step`, `Precondition`, `Completion`, `NavigationAction`, `TourObservedState`, `TourAnchor`
@@ -610,6 +1012,9 @@ All four chunks run in parallel; none touches another's folder.
 - **Verification**: `swift test --filter Anchor`; `scripts/build-app.sh --no-sign` compiles the canvas change.
 
 #### Chunk C: Guide component and model
+
+*Status 2026-12-06: ☑ built with the approval system as `Packages/FlowUI/Sources/FlowUI/Guides/` (D-147). The
+text below is the original plan.*
 - **What**: `GuideStep`, `Guide`, `GuideModel` (ticks, required gating, persistence under `ui.guides.<slug>.done`,
   a `CredentialSaving` seam, a `ConnectionTesting` seam), and the SwiftUI `GuideView` with the anatomy above,
   reusing `SettingsGroup`, `LabeledRow`, `CopyButton`, `SecretFieldInput`, `SecondaryButton`.
@@ -627,6 +1032,8 @@ All four chunks run in parallel; none touches another's folder.
 - **Verification**: `swift test --filter Guide`; preview compiles in the Catalyst build.
 
 #### Chunk D: Mockup 10, tutorial overlay and guide look
+
+*Moved to Wave 1a on 2026-12-06, designed alongside mockup 12 (Chunk N) so Help and tours share one look.*
 - **What**: `mockups/10-tutorials.html` on the shared tokens: the spotlight cut-out and ring over the sidebar and
   the inspector, callout placement in a wide and a 900 × 600 window, the un-anchored welcome card, the docked
   variant, the Reduce Transparency variant, and a guide pane with the step anatomy; light and dark; a `?` overlay
@@ -641,9 +1048,10 @@ All four chunks run in parallel; none touches another's folder.
   - [ ] Proposed tokens, if any, in a `/* PROPOSED TOKENS */` block and listed in the report.
 - **Verification**: `python3 scripts/lint-mockups.py mockups/10-tutorials.html`; `scripts/screenshot-mockup.sh`.
 
-### Wave 2 — Content and surfaces
+### Wave 3 — Tours (was Wave 2)
 
-Begins after Wave 1. E needs A, B and D; F and G need A; H needs C.
+Begins after Wave 2. E needs A, B and D; F and G need A; H needs C. *(2026-12-06: H is built. F's steps and the
+welcome card link to Help pages (Chunk O); G adds Tutorials ▸ to the Help menu that P made.)*
 
 #### Chunk E: Tour overlay view
 - **What**: `TourOverlay` (scrim with even-odd cut-out, ring, callout, docking), the key commands (↩ → ← ⎋) under
@@ -697,6 +1105,9 @@ Begins after Wave 1. E needs A, B and D; F and G need A; H needs C.
 - **Verification**: `swift test --filter Menu`; Catalyst build; menu visible in the AX tree.
 
 #### Chunk H: Slack approvals guide content
+
+*Status 2026-12-06: ☑ built with the approval system: five guides in `Guides/ApprovalGuideCatalog.swift` (D-147).
+The text below is the original plan.*
 - **What**: the `slack-approvals` guide as data: preface, "as of" date, steps for creating the Slack app from a
   copied manifest, the pages to visit, the token step saving `slack_approvals` (kind bearer), the optional Test
   connection, and the vendor-neutral shape so Discord and Teams are later data. The channel-configuration steps
@@ -713,9 +1124,11 @@ Begins after Wave 1. E needs A, B and D; F and G need A; H needs C.
   - [ ] "Open …" URLs are fixed https addresses bundled in the data; no query strings carrying anything local.
 - **Verification**: `swift test --filter Guide`; the owner walks it with his own workspace.
 
-### Wave 3 — Integration
+### Wave 4 — Integration (was Wave 3)
 
-Begins after E, F and G (I) and after E, F, G and H (J).
+Begins after E, F and G (I) and after E, F, G and H (J). *(2026-12-06: J also waits for Q, R and S, and closes
+Help's docs: D-171 to D-176 stated in DESIGN §15, the Help and DocsKit folder guides listed in docs/CLAUDE.md, the
+PRD sentences of ADR 0043 once approved.)*
 
 #### Chunk I: State bridge and shell integration
 - **What**: `TourObservedState` publication from `AppModel` (section, sidebar, open Flow and its action types,
@@ -752,7 +1165,10 @@ Begins after E, F and G (I) and after E, F, G and H (J).
   - [ ] `awk 'length > 120'` clean over docs; every cited path exists; rows numbered after the current last row.
 - **Verification**: the awk line; `ls` of each cited path.
 
-### Wave 4 — Hands-on
+### Wave 5 — Hands-on (was Wave 4)
+
+*(2026-12-06)* K also covers Help: read and search, Learn more from three inspectors and two panes, open an
+example, an assistant answering through `read_doc`, VoiceOver over one page, networking off.
 
 #### Chunk K: Hands-on and accessibility pass
 - **What**: the owner's pass on a clean database per "Testing Strategy"; the orchestrator's AX pass on a
