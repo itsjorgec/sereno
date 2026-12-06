@@ -1,7 +1,7 @@
 # Sereno — guidance for coding agents
 
 Sereno is a native Mac app (Mac Catalyst, SwiftUI) that runs node-graph automation Flows over HomeKit: a Flow is
-a graph of up to twelve fixed action types, events are JSON, templates use `{{ }}`, everything lives in one local
+a graph of thirteen fixed action types, events are JSON, templates use `{{ }}`, everything lives in one local
 SQLite database, and nothing leaves the Mac unless a Flow says so. This file is the map. Every package, the app
 directory and the busiest folders inside them have their own `CLAUDE.md` with the detail for that part; read the one
 for the directory you are in (the full list is in `docs/CLAUDE.md`).
@@ -10,7 +10,7 @@ for the directory you are in (the full list is in `docs/CLAUDE.md`).
 
 | Question | Read |
 |---|---|
-| What the product is and must never do | `docs/PRD.md` (§5 constraints, §7 the twelve actions) |
+| What the product is and must never do | `docs/PRD.md` (§5 constraints, §7 the actions; ADR 0042 adds a 13th) |
 | Why an architectural choice was made | `docs/adr/` (index in `docs/adr/README.md`) |
 | The ADRs to read first | `0016` layering, `0017` concurrency, `0022` templates, `0023` runner, `0027` shell, `0028` host |
 | How the UI must look and behave | `docs/DESIGN.md` (tokens §2, canvas §3–§5, inspector §8, keyboard map) |
@@ -23,16 +23,19 @@ for the directory you are in (the full list is in `docs/CLAUDE.md`).
 ## Repository map
 
 ```
-Packages/FlowEngine    pure Swift: Flow model, JSON values, template language, graph, executors' contracts
+Packages/FlowEngine    pure Swift: Flow model, JSON values, template language, graph, executors' contracts,
+                       Run Command's script header and argument rules (Command/)
 Packages/FlowFormat    pure Swift: sereno.flow / dashboard / backup documents, validator, importer, redaction;
                        the sereno-validate command (ADR 0036)
 Packages/FlowStore     GRDB over one SQLite file: Flows, runs, credentials metadata, user tables, migrations
 Packages/DeviceKit     device model and hub; HomeKitAdapter (the only HomeKit import); SimulatedBackend
-Packages/FlowServices  the runtime (AppRuntime, runner, scheduler), HTTP, webhook, notify, secrets, diagnostics
+Packages/FlowServices  the runtime (AppRuntime, runner, scheduler), HTTP, webhook, notify, secrets, diagnostics,
+                       approvals, Run Command's catalog and executor (Commands/), the MCP server
 Packages/FlowUI        every SwiftUI view: shell, canvas (UIKit/CALayer), inspector, runs, dashboards, devices, data,
                        credentials, settings
 App/Sereno             the thin Catalyst host: composition root, HostServices, RuntimeHost, menu bar
-App/macOSBridge        a plain AppKit bundle loaded at runtime: status item, sleep/wake, keep-awake, cursors
+App/macOSBridge        a plain AppKit bundle loaded at runtime: status item, sleep/wake, keep-awake, cursors,
+                       the scripts folder (list, read, run through `NSUserUnixTask`)
 App/Shared             MacBridgeProtocol.swift, compiled into both targets
 Fixtures/              sample Flows and events used by tests and the simulator (map: Fixtures/README.md)
 .claude/skills/        sereno-flows: the Claude skill that writes Flow documents (ADR 0036; ships to users)
@@ -50,7 +53,9 @@ hops away: this map, then that list.
 - Only `FlowUI` (and `App/`) may import SwiftUI, UIKit or AppKit. `FlowUI` never imports HomeKit, AppKit,
   ServiceManagement or GRDB; it reaches the host through the `HostServices` protocol (ADR 0028).
 - `FlowServices` may use Network, UserNotifications and Security, never GRDB directly (go through FlowStore).
-- No `Process`/`NSTask` anywhere. Files move only through `.fileExporter` / `.fileImporter` (ADR 0018).
+- No process creation anywhere (`Process`, `NSTask`, `posix_spawn`, `system(`, AppleScript tasks). The single
+  exception is `NSUserUnixTask` in `App/macOSBridge/ScriptsFolder.swift`, for Run Command (ADR 0042 §3). Files move
+  only through `.fileExporter` / `.fileImporter` (ADR 0018).
 
 ## Invariants that every change keeps
 
@@ -63,8 +68,8 @@ hops away: this map, then that list.
   `(slug, home)`; `"any"`, Send to Flow and device pickers stay inside the Flow's home; credentials, approval
   channels, Settings, webhook paths and user tables are global. Home names and ids are user data (never logged
   `.public`, never exported, a count only in diagnostics).
-- The twelve action types are fixed (ADR 0005 as amended by ADR 0040, which added Approval). Extend behaviour through config fields and template filters,
-  not new node types.
+- The thirteen action types are fixed (ADR 0005 as amended by ADR 0040, which added Approval, and ADR 0042, which
+  added Run Command). Extend behaviour through config fields and template filters, not new node types.
 - UI uses `DesignTokens` only: no literal colours, sizes or durations. New UI rules get a `D-NN` row first.
 - Tests use Swift Testing. The template parser and cron files stay at 100 % line coverage
   (`scripts/coverage-gate.sh`, invocation in `.github/workflows/ci.yml`).

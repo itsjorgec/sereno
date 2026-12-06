@@ -28,9 +28,10 @@ root `CLAUDE.md`.
 | `Runtime/` | Run execution, executor and store protocols | `RunCoordinator`, `ActionExecutor`, `RunStore`, `Run` |
 | `Dashboard/` | Dashboard and panel model, grid math, validation, humidity samples, the seeded "Automation health" dashboard (ADR 0031, D-124) | `Dashboard`, `Panel`, `PanelOptions`, `GridLayout`, `GridFrame` |
 | `Executors/` | Executors that need no framework | `ConditionExecutor`, `TransformExecutor`, `DelayExecutor` |
+| `Command/` | Run Command's pure parts (ADR 0042): script file names, the `# sereno:` header parser and lint, typed parameters to argv, output caps, approval records and the store protocol, the host request/result types | `CommandHeader`, `CommandSpec`, `CommandArguments`, `CommandApprovalStore`, `RunCommandErrorCode` |
 
-Executors for the other types live elsewhere: Store in FlowStore, Device Action in DeviceKit, HTTP Request and
-Notify in FlowServices (ADR 0023 §5). Triggers are not executors; a trigger source calls
+Executors for the other types live elsewhere: Store in FlowStore, Device Action in DeviceKit, HTTP Request,
+Notify, Approval and Run Command in FlowServices (ADR 0023 §5). Triggers are not executors; a trigger source calls
 `RunCoordinator.start(flow:trigger:event:)`.
 
 ## Invariants
@@ -73,8 +74,8 @@ Notify in FlowServices (ADR 0023 §5). Triggers are not executors; a trigger sou
 
 ## How to extend
 
-Adding a thirteenth action type is out of scope: ADR 0005 (amended by ADR 0040 §1) fixes the set at 12,
-enumerated in `ActionType` (`Model/ActionType.swift`) and PRD §7. Extend the existing twelve instead.
+Adding a fourteenth action type is out of scope: ADR 0005 (amended by ADR 0040 §1 and ADR 0042 §1) fixes the set
+at 13, enumerated in `ActionType` (`Model/ActionType.swift`). Extend the existing thirteen instead.
 
 **Add a template filter** (ADR 0022 §4, `docs/TEMPLATE.md` §6):
 1. Add the implementation and a `FilterSpec` row to `Filters.table` in `Template/Filters.swift` (arity is exact).
@@ -155,4 +156,5 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
   [0022](../../docs/adr/0022-template-language-grammar-and-semantics.md),
   [0023](../../docs/adr/0023-runner-execution-model.md),
   [0024](../../docs/adr/0024-scheduler.md)
-- `docs/TEMPLATE.md` (user-facing language reference), `docs/PRD.md` §5–§7 (event model, the 11 actions).
+- `docs/TEMPLATE.md` (user-facing language reference), `docs/PRD.md` §5–§7 (event model, the actions;
+  ADR 0040 and 0042 add Approval and Run Command).
