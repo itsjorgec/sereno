@@ -50,11 +50,11 @@ struct FirstLaunchHomeKitTests {
         )
         await runtime.start()
         let hub = try #require(await runtime.deviceHub)
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + testWaitLimit
         while await hub.backendError(DeviceKit.homeKitBackendID) == nil, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(5))
         }
-        #expect(await hub.backendError(DeviceKit.homeKitBackendID) != nil, "the connect failed within 5 s")
+        #expect(await hub.backendError(DeviceKit.homeKitBackendID) != nil, "the connect failed within testWaitLimit")
         let status = await runtime.status
 
         #expect(status.backendStates[DeviceKit.homeKitBackendID] == .notAuthorized)

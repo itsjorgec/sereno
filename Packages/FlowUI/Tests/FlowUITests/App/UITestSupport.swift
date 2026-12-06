@@ -9,6 +9,11 @@ import Foundation
 import SimulatedBackend
 import Testing
 
+/// How long a polling wait may take before it records an issue and gives up. A hang guard only: a passing test
+/// never reaches it, so it is generous. `swift test --parallel` on a shared CI runner can hold the main actor for
+/// several seconds at once, and a 3–5 s limit then failed waits whose condition was about to hold.
+let testWaitLimit: Duration = .seconds(30)
+
 enum UITest {
     static let t0 = Date(timeIntervalSince1970: 1_790_769_600) // 2026-09-30T12:00:00Z
 
@@ -81,14 +86,14 @@ enum UITest {
         )
     }
 
-    /// Polls `condition` every 5 ms until it holds or 3 s pass.
+    /// Polls `condition` every 5 ms until it holds or `testWaitLimit` passes.
     @MainActor
     static func waitUntil(
         _ what: String,
         sourceLocation: SourceLocation = #_sourceLocation,
         _ condition: @MainActor () async throws -> Bool
     ) async throws {
-        let deadline = ContinuousClock.now + .seconds(3)
+        let deadline = ContinuousClock.now + testWaitLimit
         while ContinuousClock.now < deadline {
             if try await condition() {
                 return

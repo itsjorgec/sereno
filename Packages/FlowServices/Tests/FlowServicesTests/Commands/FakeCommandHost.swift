@@ -180,7 +180,7 @@ func eventually(
     sourceLocation: SourceLocation = #_sourceLocation,
     _ condition: () async -> Bool
 ) async {
-    let deadline = ContinuousClock.now + .seconds(3)
+    let deadline = ContinuousClock.now + testWaitLimit
     while ContinuousClock.now < deadline {
         if await condition() {
             return

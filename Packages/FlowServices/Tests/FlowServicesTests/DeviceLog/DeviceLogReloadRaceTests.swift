@@ -42,7 +42,7 @@ struct DeviceLogReloadRaceTests {
     }
 
     private func waitUntilPending(_ count: Int, _ gate: GatedSettings) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + testWaitLimit
         while await gate.pending < count {
             try #require(ContinuousClock.now < deadline, "reload \(count) never reached its read")
             try await Task.sleep(for: .milliseconds(2))

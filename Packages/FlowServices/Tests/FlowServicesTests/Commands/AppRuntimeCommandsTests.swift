@@ -297,7 +297,7 @@ struct AppRuntimeCommandsTests {
         let actionID = try #require(saved.action("speed_test")).id
         let runtime = harness.runtime
         let pending = Task { await runtime.testAction(flowID: saved.id, actionID: actionID, input: ["x": 1]) }
-        let deadline = ContinuousClock.now + .seconds(3)
+        let deadline = ContinuousClock.now + testWaitLimit
         while await harness.host.requests.isEmpty, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(5))
         }

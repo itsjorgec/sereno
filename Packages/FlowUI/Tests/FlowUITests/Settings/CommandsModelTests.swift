@@ -380,8 +380,8 @@ struct CommandsModelTests {
         await harness.service.set(snapshot: CommandsFixtures.snapshot(files: []))
         continuation.yield(.approvalsChanged)
         continuation.yield(.commandsChanged)
-        let deadline = Date().addingTimeInterval(5)
-        while harness.model.commands.isEmpty == false, Date() < deadline {
+        let deadline = ContinuousClock.now + testWaitLimit
+        while harness.model.commands.isEmpty == false, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(harness.model.commands.isEmpty)

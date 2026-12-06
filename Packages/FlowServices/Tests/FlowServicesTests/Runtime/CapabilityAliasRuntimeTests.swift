@@ -96,7 +96,7 @@ struct CapabilityAliasRuntimeTests {
         await runtime.start()
         let hub = try #require(await runtime.deviceHub)
         #expect(await hub.capabilityAliases.count == 1, "the row with an unknown Treat as is skipped")
-        let deadline = ContinuousClock.now + .seconds(3)
+        let deadline = ContinuousClock.now + testWaitLimit
         while await hub.device(Self.plugID) == nil, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(5))
         }

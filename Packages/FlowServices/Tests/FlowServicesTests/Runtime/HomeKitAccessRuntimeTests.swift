@@ -81,13 +81,13 @@ struct HomeKitAccessRuntimeTests {
         )
     }
 
-    /// Polls `condition` every 5 ms of wall time; records an issue after 5 s.
+    /// Polls `condition` every 5 ms of wall time; records an issue after `testWaitLimit`.
     static func waitUntil(
         _ what: String,
         sourceLocation: SourceLocation = #_sourceLocation,
         _ condition: () async -> Bool
     ) async -> Bool {
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + testWaitLimit
         while ContinuousClock.now < deadline {
             if await condition() {
                 return true

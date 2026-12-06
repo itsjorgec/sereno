@@ -222,13 +222,13 @@ extension RuntimeHarness {
     }
 }
 
-/// Polls `condition` every 5 ms of wall time until it holds or 3 s pass.
+/// Polls `condition` every 5 ms of wall time until it holds or `testWaitLimit` passes.
 func waitFor(
     _ what: String,
     sourceLocation: SourceLocation = #_sourceLocation,
     _ condition: () async throws -> Bool
 ) async throws {
-    let deadline = ContinuousClock.now + .seconds(3)
+    let deadline = ContinuousClock.now + testWaitLimit
     while ContinuousClock.now < deadline {
         if try await condition() {
             return
