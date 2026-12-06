@@ -189,6 +189,12 @@ struct RunCommandDocumentTests {
             + "doesn't declare. It is ignored.")
         #expect(issues[1].message == "command_param_invalid: Action \"speedtest\" server_id: Can't start with “-”.")
         #expect(issues.allSatisfy { !$0.message.contains("bar") && !$0.message.contains("-5") })
+        #expect(issues.allSatisfy(FlowCommands.isCatalogFinding))
+        let misuse = try Self.document(Self.flow(params: ["token": "{{ credentials.isp_token }}"]))
+        let credential = try #require(FlowValidator.validate(misuse, commands: catalog).first {
+            $0.message.hasPrefix(FlowCommands.credentialMisuseCode)
+        })
+        #expect(!FlowCommands.isCatalogFinding(credential))
 
         let step = try #require(FlowCommands.uses(in: document, catalog: catalog).first?.steps.first)
         #expect(step.undeclaredParams == ["foo"])

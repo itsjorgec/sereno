@@ -140,7 +140,11 @@ public extension AppModel {
         let names = await (try? runtime.secretStore?.names()) ?? []
         let stored = await ((try? runtime.flowRepository?.allFlows()) ?? []).filter { $0.homeID == home }
         let bySlug = Dictionary(stored.map { ($0.slug, $0) }, uniquingKeysWith: { first, _ in first })
-        return try ImportPlan.make(data: data, devices: devices, credentialNames: names) { bySlug[$0] }
+        // The live catalog, so the plan's Run Command findings match the scripts folder now (ADR 0042 §10).
+        let commands = await commandsService.commandCatalog()
+        return try ImportPlan.make(
+            data: data, devices: devices, credentialNames: names, commands: commands
+        ) { bySlug[$0] }
     }
 
     /// The stored dashboards' slugs, the one with the document's slug (its pending edits saved first, so the

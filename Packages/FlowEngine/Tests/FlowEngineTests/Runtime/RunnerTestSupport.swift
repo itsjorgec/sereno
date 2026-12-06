@@ -99,6 +99,17 @@ struct HangingExecutor: ActionExecutor {
     }
 }
 
+/// Sleeps `seconds` on the injected clock, then emits `{ "slept": seconds }`: an action that bounds its own time.
+struct ClockSleepingExecutor: ActionExecutor {
+    let clock: ManualClock
+    let seconds: TimeInterval
+
+    func execute(_ input: ExecutionInput) async throws -> ExecutionResult {
+        try await clock.sleep(until: input.run.startedAt.addingTimeInterval(seconds))
+        return ExecutionResult(output: ["slept": .number(seconds)])
+    }
+}
+
 /// Records its start in `probe`, then waits for a permit from `gate` keyed by the Flow slug.
 struct BlockingExecutor: ActionExecutor {
     let gate: Gate
@@ -237,9 +248,9 @@ struct RunnerHarness {
         maxConcurrentRuns: Int = 8,
         store: (any RunStore)? = nil,
         environment: any RunEnvironment = FakeEnvironment(),
+        clock: ManualClock = ManualClock(now: RunnerHarness.t0),
         register: (inout ActionExecutors) -> Void = { _ in }
     ) {
-        let clock = ManualClock(now: RunnerHarness.t0)
         let memory = InMemoryRunStore()
         let flows = InMemoryFlowProvider()
         self.clock = clock

@@ -84,6 +84,15 @@ public enum FlowCommands {
     /// `credential_misuse`: a credential in a parameter (ADR 0026 §4); reported by ``FlowValidator`` as an error.
     public static let credentialMisuseCode = RunCommandErrorCode.credentialMisuse.rawValue
 
+    /// Whether `issue` is one of ``issues(in:catalog:)``'s catalog findings (never `credential_misuse`, which the
+    /// document alone decides). A surface that already lists them per command (the import sheet's "Commands"
+    /// section, D-168) filters them out of its generic warnings so each finding shows once.
+    public static func isCatalogFinding(_ issue: FlowIssue) -> Bool {
+        guard issue.severity == .warning, issue.code == .invalidConfig else { return false }
+        return [unknownCode, notReadyCode, paramUnknownCode, paramMissingCode, paramInvalidCode]
+            .contains { issue.message.hasPrefix($0 + ": ") }
+    }
+
     /// ``uses(in:catalog:)`` for a pasted or imported document, before any device mapping (commands do not depend on
     /// it). The import sheet's "Commands" section reads this (D-168).
     public static func uses(in document: FlowDocument, catalog: CommandCatalogSnapshot?) -> [FlowCommandUse] {

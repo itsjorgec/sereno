@@ -133,7 +133,8 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
   child stays `waiting` and can still be answered (`TimeoutExplaining`).
 - Two unrelated runs that `wait` on each other's Flow block until `timeout_seconds` (ADR 0023 §4 limitation).
 - Delay is exempt from `timeout_seconds` and does not survive an app restart; on launch the host marks
-  `running` runs `aborted` with `app_restart`.
+  `running` runs `aborted` with `app_restart`. Run Command is exempt from the runner's race too
+  (`ActionType.boundsOwnTime`): its executor enforces the header `timeout` lowered by `timeout_seconds` (ADR 0042 §6).
 - The runner swallows `RunStore` write failures on purpose so a store fault never stops automation (`docs/PLAN.md`,
   slice 3 open items).
 - `Panel.refresh_seconds`: a missing key decodes to 60 but `null` means manual, so it is always encoded. A

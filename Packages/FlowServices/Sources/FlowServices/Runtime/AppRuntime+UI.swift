@@ -457,7 +457,8 @@ private extension AppRuntime {
         return context
     }
 
-    /// One executor call under the action's timeout, mapped to a result like the runner maps an attempt.
+    /// One executor call under the action's timeout, mapped to a result like the runner maps an attempt. Delay and
+    /// Run Command bound their own time (`ActionType.boundsOwnTime`, ADR 0042 §6), so they are not raced.
     func execute(_ action: Action, _ input: ExecutionInput, system: RuntimeSystem) async -> ActionTestResult {
         func outcome(_ result: ExecutionResult?, _ error: RunError?) -> ActionTestResult {
             ActionTestResult(
@@ -480,7 +481,7 @@ private extension AppRuntime {
             ))
         }
         let seconds = action.timeoutSeconds > 0 ? action.timeoutSeconds : Action.defaultTimeoutSeconds
-        let deadline = action.type == .delay ? nil : input.run.startedAt.addingTimeInterval(seconds)
+        let deadline = action.type.boundsOwnTime ? nil : input.run.startedAt.addingTimeInterval(seconds)
         do {
             guard let result = try await Self.race(executor, input, deadline: deadline, clock: clock) else {
                 return outcome(nil, RunError(

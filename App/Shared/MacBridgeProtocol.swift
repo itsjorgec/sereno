@@ -142,7 +142,8 @@ import Foundation
 
     /// `FileManager.url(for: .applicationScriptsDirectory, in: .userDomainMask, appropriateFor: nil, create: false)`:
     /// `~/Library/Application Scripts/<code-signing identifier>`. Never created by the app (ADR 0042 open question 4);
-    /// the URL is returned whether or not the folder exists (`MacBridgeScriptKey.folderExists` says which).
+    /// the URL is returned whether or not the folder exists; the app checks existence itself
+    /// (`BridgeCommandHost.scriptsFolderExists()`, `FileManager.fileExists` on this URL).
     @objc optional func applicationScriptsDirectory() -> URL?
 
     /// One dictionary per directory entry, `.` and `..` excluded, hidden names included. Built from `lstat`, then for

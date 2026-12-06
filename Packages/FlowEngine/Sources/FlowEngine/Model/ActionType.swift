@@ -44,6 +44,13 @@ public enum ActionType: String, CaseIterable, Sendable, Codable {
         }
     }
 
+    /// Whether the type bounds its own time, so the runner does not race it against `timeout_seconds`
+    /// (ADR 0023 §3): Delay's `duration` / `until` is its bound (PRD §7.2 A5), and Run Command enforces the
+    /// script header's `timeout` lowered by the step's `timeout_seconds` itself (ADR 0042 §6).
+    public var boundsOwnTime: Bool {
+        self == .delay || self == .runCommand
+    }
+
     /// Whether the type starts a Run rather than continuing one (PRD §7.1).
     public var isTrigger: Bool {
         category == .trigger

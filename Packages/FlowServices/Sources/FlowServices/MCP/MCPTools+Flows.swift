@@ -170,7 +170,10 @@ extension MCPTools {
                 }
                 let map = try arguments.deviceMap("device_map") ?? [:]
                 let scope = try await source.homeScope(arguments.string("home"))
-                var check = try await MCPFlowCheck(document: document, map: map, devices: source.hub().devices())
+                var check = try await MCPFlowCheck(
+                    document: document, map: map, devices: source.hub().devices(),
+                    commands: source.require().commandCatalog()
+                )
                 await check.checkHome(scope, replacing: nil, source: source)
                 return [
                     "ok": .bool(!check.hasErrors), "issues": .array(check.issues.map(\.json)), "home": scope.json,
@@ -208,7 +211,9 @@ extension MCPTools {
                 let replaceSlug = try arguments.string("replace_slug")
                 let scope = try await source.homeScope(arguments.string("home"))
                 let devices = try await source.hub().devices()
-                let check = MCPFlowCheck(document: document, map: map, devices: devices)
+                let check = try await MCPFlowCheck(
+                    document: document, map: map, devices: devices, commands: source.require().commandCatalog()
+                )
                 return try await save(
                     check, replaceSlug: replaceSlug, devices: devices.filter { scope.contains($0.home?.id) },
                     scope: scope, source: source
@@ -333,7 +338,14 @@ struct MCPFlowCheck: Sendable {
 
     /// Decodes (one `error` with an empty path on failure), checks the app version, runs `FlowValidator`, checks
     /// every ref against `map` and the hub's `devices`, then, when nothing failed, a dry `FlowImporter` build.
-    init(document object: [String: JSONValue], map: [Slug: String], devices: [Device]) {
+    /// `commands` is the runtime's live command catalog: Run Command findings against it (unknown, not ready,
+    /// parameters) are warnings and never block a save (ADR 0042 §10).
+    init(
+        document object: [String: JSONValue],
+        map: [Slug: String],
+        devices: [Device],
+        commands: CommandCatalogSnapshot? = nil
+    ) {
         self.map = map
         let document: FlowDocument
         do {
@@ -350,7 +362,7 @@ struct MCPFlowCheck: Sendable {
         } catch {
             issues.append(Issue(severity: "error", path: "requires.app_min_version", message: error.description))
         }
-        issues += FlowValidator.validate(document).map { issue in
+        issues += FlowValidator.validate(document, commands: commands).map { issue in
             Issue(
                 severity: issue.severity == .error ? "error" : "warning",
                 path: Self.path(for: issue),

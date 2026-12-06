@@ -58,7 +58,9 @@ struct ImportSheet: View {
                     if !summary.isEmpty {
                         whatItDoes(summary)
                     }
-                    let commands = FlowCommands.uses(in: plan.document, catalog: model.app.commandCatalog)
+                    let commands = plan.commands == nil
+                        ? FlowCommands.uses(in: plan.document, catalog: model.app.commandCatalog)
+                        : plan.commandUses
                     if !commands.isEmpty {
                         commandsSection(commands)
                     }

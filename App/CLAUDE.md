@@ -88,8 +88,8 @@ Repo-wide rules: see the root `CLAUDE.md`.
   get at most 2 s to drain. The script cannot be killed.
 - `RuntimeHost` passes `commandApprovals: { $0 }` (FlowStore's `AppDatabase: CommandApprovalStore`) beside
   `commandHost:`; without it the runtime's fail-closed default approves and runs nothing.
-- `scriptsFolderExists()` is checked on the App side with `FileManager.fileExists` on the bridge's URL (the protocol
-  doc mentions a `folderExists` key that does not exist).
+- `scriptsFolderExists()` is checked on the App side with `FileManager.fileExists` on the bridge's URL; the bridge
+  has no existence key.
 
 ## How to extend
 
