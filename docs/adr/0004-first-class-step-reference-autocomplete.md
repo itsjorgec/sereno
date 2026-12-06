@@ -7,7 +7,7 @@
 
 ## Context
 
-The node-graph automation "reference previous steps" UX is called out as a must-have. §11.7 specifies that typing `{{` in any template field opens a fuzzy-searchable popover of upstream slugs and fields, populated from the most recent real event data (falling back to the declared output shape when no run exists). §11.6 complements this with a "Sample event" panel in the inspector whose paths can be copied directly into a field.
+The "reference previous steps" UX is called out as a must-have. §11.7 specifies that typing `{{` in any template field opens a fuzzy-searchable popover of upstream slugs and fields, populated from the most recent real event data (falling back to the declared output shape when no run exists). §11.6 complements this with a "Sample event" panel in the inspector whose paths can be copied directly into a field.
 
 ## Decision
 
@@ -16,7 +16,7 @@ Reference autocomplete is a first-class UI feature, not an afterthought: it is p
 ## Consequences
 
 ### Positive
-- Ports the node-graph automation UX explicitly identified as a must-have.
+- Ports the UX explicitly identified as a must-have.
 - Grounding suggestions in real sample values (not just types) lets users build correct templates without trial-and-error runs, directly addressing the "no debugging" gap in Shortcuts/Home (§2.1).
 - Inline pill rendering with resolved sample values on hover (§11.6) gives immediate feedback while editing.
 

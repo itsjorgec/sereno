@@ -16,7 +16,7 @@ Ship exactly the 11 action types enumerated in §7 for MVP. This set is closed: 
 ## Consequences
 
 ### Positive
-- Mirrors node-graph tools' proven minimalism, keeping the vocabulary learnable in one sitting.
+- Mirrors a proven minimalism, keeping the vocabulary learnable in one sitting.
 - A closed, small set simplifies the inspector's per-action schema forms (§11.6), the export/import JSON Schema (§10), and the future MCP tool surface (§16 Phase 2) — all of which enumerate over this list.
 - Keeps the codebase small enough to remain "easy to contribute to" (goal 5).
 - Reduces MVP scope risk given the stated priority order (canvas UX → HomeKit reliability → action reliability).
@@ -27,7 +27,7 @@ Ship exactly the 11 action types enumerated in §7 for MVP. This set is closed: 
 
 ## Alternatives considered
 
-- **Open/extensible action library from day one** — rejected; conflicts with the stated node-graph minimalism rationale and would slow MVP delivery.
+- **Open/extensible action library from day one** — rejected; conflicts with the stated minimalism rationale and would slow MVP delivery.
 - **A general scripting/code action** — rejected, consistent with ADR 0003's no-scripting-language decision.
 
 ## Related

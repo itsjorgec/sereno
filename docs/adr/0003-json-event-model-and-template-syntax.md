@@ -16,7 +16,7 @@ Actions communicate via immutable JSON events. A downstream action addresses any
 ## Consequences
 
 ### Positive
-- Directly reuses the proven node-graph automation mental model, closing the exact gap §2.1 identifies.
+- Directly reuses the proven mental model of JSON events and template references, closing the exact gap §2.1 identifies.
 - Renamable slugs plus the full upstream event chain give power-user flexibility without needing a general-purpose language.
 - A small, hand-written parser can reach 100% unit-test coverage (§16 Phase 1.2) and stays easy to read and contribute to (goal 5).
 

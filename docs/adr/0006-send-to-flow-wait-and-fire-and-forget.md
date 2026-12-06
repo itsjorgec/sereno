@@ -15,7 +15,7 @@ Ship both `wait` and `fire_and_forget` modes for Send to Flow, bounded by a hard
 
 Rationale not recorded in the scoping conversation.
 
-Inferred: subflow composition (comparable to a Flow calling another Flow) is useful both synchronously — build a value and continue — and asynchronously — fan out or kick off background work — so both modes earn their place. The depth limit and self-wait prohibition exist specifically to bound recursive Flow calls at run time.
+Inferred: subflow composition (a Flow calling another Flow) is useful both synchronously — build a value and continue — and asynchronously — fan out or kick off background work — so both modes earn their place. The depth limit and self-wait prohibition exist specifically to bound recursive Flow calls at run time.
 
 ## Consequences
 

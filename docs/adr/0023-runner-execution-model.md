@@ -21,7 +21,7 @@ before any executor is written.
 A trigger emits one event; every edge leaving an action on the port its execution chose delivers that
 execution's output to the target action as a **separate execution**. An action with two incoming edges runs
 once per arriving event and its two executions are independent siblings in the tree. There is no join,
-barrier or merge in MVP (Jorge, 2026-09-30; node-graph automation semantics, and the only reading under which §6's "tree" and
+barrier or merge in MVP (Jorge, 2026-09-30; the usual node-graph semantics, and the only reading under which §6's "tree" and
 §6.1's "actions on the executed path" are well defined). Execution order within a run is depth-first in edge
 declaration order; sibling executions do not run concurrently (a `FlowRunner` serialises its Flow, §5.2).
 
