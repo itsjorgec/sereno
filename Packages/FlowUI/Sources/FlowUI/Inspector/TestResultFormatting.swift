@@ -17,11 +17,14 @@ public struct TestResultPresentation: Sendable, Hashable {
     public var inputNote: String?
     /// An Approval's question as the channel would show it (D-143 "Preview · not sent"); nothing was sent.
     public var approvalPreview: ApprovalPreview?
+    /// A Run Command's stderr tail and its disclosure title (D-167 "Error output").
+    public var errorOutput: RunCommandRunText.ErrorOutput?
 
     /// `type` is the tested action's: an Approval's result is a preview (D-143).
-    public init(_ result: ActionTestResult, type: ActionType? = nil) {
+    public init(_ result: ActionTestResult, type: ActionType? = nil, command: String? = nil) {
         self.init(
-            output: result.output, error: result.error, durationMilliseconds: result.durationMilliseconds, type: type
+            output: result.output, error: result.error, durationMilliseconds: result.durationMilliseconds, type: type,
+            command: command
         )
         inputNote = switch result.inputSource {
         case .provided: "Input: provided"
@@ -33,8 +36,26 @@ public struct TestResultPresentation: Sendable, Hashable {
     }
 
     /// From the parts of an ``ActionTestResult`` (its memberwise init is internal to FlowServices).
-    public init(output: JSONValue?, error: RunError?, durationMilliseconds: Double, type: ActionType? = nil) {
-        if type == .approval, error == nil, let output, let preview = ApprovalPreview(output) {
+    /// `command` is a Run Command's slug: its result leads with the D-167 summary line.
+    public init(
+        output: JSONValue?, error: RunError?, durationMilliseconds: Double, type: ActionType? = nil,
+        command: String? = nil
+    ) {
+        if type == .runCommand {
+            let slug = command ?? output?.objectValue?["command"]?.stringValue ?? ""
+            let summary = RunCommandRunText.summary(slug: slug, output: output, error: error)
+            errorOutput = RunCommandRunText.errorOutput(output: output, error: error)
+            if let output, error == nil {
+                succeeded = true
+                headline = summary ?? "Succeeded · " + Self.duration(durationMilliseconds)
+                payload = output
+            } else {
+                let error = error ?? RunError(code: "unknown", message: "The test produced no output.")
+                succeeded = false
+                headline = summary ?? "Failed · " + error.code
+                payload = error.event
+            }
+        } else if type == .approval, error == nil, let output, let preview = ApprovalPreview(output) {
             succeeded = true
             headline = ApprovalForm.previewHeadline + (preview.channel.map { " \u{00B7} " + $0 } ?? "")
             approvalPreview = preview

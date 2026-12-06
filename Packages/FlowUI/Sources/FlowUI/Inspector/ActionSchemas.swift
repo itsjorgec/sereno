@@ -1,4 +1,4 @@
-// ActionSchemas — the CONFIGURATION form of each of the 11 action types (DESIGN §8, ADR 0027 §5, PRD §7). The
+// ActionSchemas — the CONFIGURATION form of each of the 13 action types (DESIGN §8, ADR 0027 §5, PRD §7). The
 // rows mirror the typed configs in FlowEngine/Config (the single validator) and the mockup's field kinds
 // (`mockups/shared/sample-flow.js`); the common `on_error` / `retry` / `timeout_seconds` keys never appear here
 // (D-11, inspector footer). UIKit-free.
@@ -19,7 +19,7 @@ public enum ActionSchemas {
     static let table: [ActionType: [FieldSchema]] = [
         .deviceEvent: deviceEvent, .schedule: schedule, .webhook: webhook, .httpRequest: httpRequest,
         .deviceAction: deviceAction, .condition: condition, .transform: transform, .delay: delay, .store: store,
-        .notify: notify, .sendToFlow: sendToFlow, .approval: approval,
+        .notify: notify, .sendToFlow: sendToFlow, .approval: approval, .runCommand: runCommand,
     ]
 
     /// The rows of `action`'s form that show for its current config (mode-dependent rows hidden). `valueAsText`
@@ -638,6 +638,24 @@ extension ActionSchemas {
         FieldSchema(
             "labels", "Buttons", .json, help: "Keep each button to 24 characters.",
             default: ["approve": "Approve", "deny": "Deny"], template: true
+        ),
+    ]
+}
+
+// MARK: - Run Command (ADR 0042 §2, D-166)
+
+extension ActionSchemas {
+    /// The two keys the typed config reads. The inspector draws its own form (`RunCommandInspectorForm`: the command
+    /// popup and one row per declared parameter); these rows name the keys, their labels and help.
+    static let runCommand: [FieldSchema] = [
+        FieldSchema(
+            "command", "Command", .text,
+            help: RunCommandForm.tooltip, required: true, placeholder: "ookla_speedtest"
+        ),
+        FieldSchema(
+            "params", "Parameters", .json,
+            help: "One value per parameter the script declares; any string may contain {{ }}.",
+            default: [:], template: true
         ),
     ]
 }

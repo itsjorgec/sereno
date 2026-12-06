@@ -13,6 +13,7 @@ struct InspectorFooter: View {
     let maxHeight: CGFloat
     @AppStorage(Self.heightKey) private var storedHeight = Double(InspectorMetrics.footerDefault)
     @State private var testing = false
+    @State private var testStarted = Date()
     @State private var showsSheet = false
 
     /// With no result the footer is its natural height and has nothing to resize; with one, the stored height
@@ -49,15 +50,38 @@ struct InspectorFooter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
             HStack(spacing: DesignTokens.Spacing.sp2) {
-                PrimaryButton(testing ? "Testing…" : "Test this action", density: .regular) { testTapped() }
-                    .help(action.type == .approval ? ApprovalForm.testTooltip : Self.testTooltip)
-                    .disabled(testing || model == nil)
+                if testing, isRunCommand {
+                    TimelineView(.periodic(from: testStarted, by: DesignTokens.Motion.elapsedTick)) { context in
+                        PrimaryButton(
+                            RunCommandForm.running(seconds: Int(context.date.timeIntervalSince(testStarted))),
+                            density: .regular
+                        ) {}
+                            .disabled(true)
+                    }
+                } else {
+                    PrimaryButton(testing ? "Testing…" : "Test this action", density: .regular) { testTapped() }
+                        .help(testTooltip)
+                        .disabled(testing || model == nil)
+                }
                 if testing {
                     ProgressView().controlSize(.small)
+                    if isRunCommand {
+                        Button(RunCommandForm.stopWaiting) {
+                            model?.stopWaitingForTest()
+                            testing = false
+                        }
+                        .buttonStyle(.plain)
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.accent)
+                        .help(RunCommandForm.stopWaitingHelp)
+                    }
                 }
             }
             if let result, showsResult {
-                TestResultSection(result: result.result, type: action.type, copyText: copy) {
+                TestResultSection(
+                    result: result.result, type: action.type, copyText: copy,
+                    command: isRunCommand ? RunCommandForm.slug(action.config) : nil
+                ) {
                     model?.lastTestResult = nil
                 }
             }
@@ -70,6 +94,13 @@ struct InspectorFooter: View {
                 // HTTP Request keeps these in its Settings tab (D-138).
                 OnErrorRow(document: document, actionID: action.id)
                 TimeoutRow(document: document, actionID: action.id)
+                if let help = runCommandTimeoutHelp {
+                    Text(help)
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, InspectorMetrics.controlInset)
+                }
                 if action.type == .approval {
                     // D-143: the footer's Timeout bounds posting the question, not the wait.
                     Text(ApprovalForm.timeoutHelp)
@@ -112,6 +143,25 @@ struct InspectorFooter: View {
     }
 
     /// A plain click tests at once; ⌥-click, or no run yet, asks first (#24).
+    private var isRunCommand: Bool {
+        action.type == .runCommand
+    }
+
+    private var testTooltip: String {
+        switch action.type {
+        case .approval: ApprovalForm.testTooltip
+        case .runCommand: RunCommandForm.testTooltip
+        default: Self.testTooltip
+        }
+    }
+
+    /// D-166: the script's own limit, when its header is readable.
+    private var runCommandTimeoutHelp: String? {
+        guard isRunCommand else { return nil }
+        let slug = RunCommandForm.slug(document.action(id: action.id)?.config ?? action.config)
+        return model?.commandCatalog?.command(slug)?.spec.map(RunCommandForm.timeoutHelp)
+    }
+
     private func testTapped() {
         if ModifierKeys.isOptionDown() || lastRun == nil {
             showsSheet = true
@@ -123,6 +173,7 @@ struct InspectorFooter: View {
     private func startTest() {
         guard let model else { return }
         testing = true
+        testStarted = Date()
         model.lastTestResult = nil
         model.testAction(document.flow.id, slug: action.slug)
     }
@@ -139,9 +190,10 @@ struct TestResultSection: View {
     var type: ActionType?
     /// Writes the pasteboard for the viewer's copies; its "Copy JSON" button confirms itself (D-129).
     let copyText: @MainActor (String) -> Void
+    var command: String?
     let onClose: () -> Void
     var body: some View {
-        let presentation = TestResultPresentation(result, type: type)
+        let presentation = TestResultPresentation(result, type: type, command: command)
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             SectionHeader("Test result")
             HStack(spacing: DesignTokens.Spacing.sp2) {
@@ -164,6 +216,9 @@ struct TestResultSection: View {
             )
             if let preview = presentation.approvalPreview {
                 ApprovalPreviewCard(preview: preview)
+            }
+            if let errorOutput = presentation.errorOutput {
+                RunCommandErrorOutput(title: errorOutput.title, text: errorOutput.text)
             }
             if let note = presentation.inputNote {
                 Text(note)

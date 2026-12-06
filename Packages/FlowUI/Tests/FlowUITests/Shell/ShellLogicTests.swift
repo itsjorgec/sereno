@@ -9,11 +9,11 @@ import Testing
 @Suite("Shell logic")
 @MainActor
 struct ShellLogicTests {
-    @Test("the palette lists the 12 types grouped by category in the tray's category order")
+    @Test("the palette lists the 13 types grouped by category in the tray's category order")
     func paletteGroups() {
         let groups = ActionPaletteItems.grouped(ActionPaletteItems.matching(""))
         #expect(groups.map(\.category) == ActionCategory.allCases)
-        #expect(groups.flatMap(\.types).count == 12)
+        #expect(groups.flatMap(\.types).count == 13)
         #expect(groups[0].types == [.deviceEvent, .schedule, .webhook])
     }
 

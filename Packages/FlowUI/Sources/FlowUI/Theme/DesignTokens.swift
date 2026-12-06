@@ -374,6 +374,8 @@ public extension DesignTokens {
         public static let copyConfirmation: TimeInterval = 2
         /// ``copyConfirmation`` as a `Duration` (D-129).
         public static let copyConfirmationDuration: Duration = .seconds(2)
+        /// How often an elapsed-seconds label counts up ("Running… 12 s" on a Run Command test, D-166).
+        public static let elapsedTick: TimeInterval = 1
 
         /// Cubic-bezier control points for a `.timingCurve` animation (DESIGN.md §2.3).
         public struct EasingCurve: Sendable, Equatable {

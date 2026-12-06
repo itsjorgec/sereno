@@ -256,6 +256,16 @@ struct ActionInspector: View {
                         visibleRows.remove(id)
                     }
                 }
+            } else if action.type == .runCommand {
+                RunCommandInspectorForm(
+                    action: action, document: document, model: model, environment: environment
+                ) { id, visible in
+                    if visible {
+                        visibleRows.insert(id)
+                    } else {
+                        visibleRows.remove(id)
+                    }
+                }
             } else if isHTTP {
                 HTTPRequestBody(
                     action: action, document: document, environment: environment,

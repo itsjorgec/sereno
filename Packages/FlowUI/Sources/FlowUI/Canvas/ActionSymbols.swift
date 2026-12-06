@@ -14,6 +14,6 @@ public enum ActionSymbols {
         .deviceEvent: "bolt", .schedule: "clock", .webhook: "globe", .httpRequest: "arrow.up.right",
         .deviceAction: "lightbulb", .condition: "arrow.triangle.branch", .transform: "shuffle", .delay: "hourglass",
         .store: "cylinder", .notify: "bell", .sendToFlow: "arrow.right.square",
-        .approval: "hand.raised",
+        .approval: "hand.raised", .runCommand: "terminal",
     ]
 }

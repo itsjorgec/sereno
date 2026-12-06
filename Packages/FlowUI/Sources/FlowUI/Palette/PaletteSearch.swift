@@ -168,6 +168,8 @@ public enum PaletteSearch {
     /// permission).
     static let keywords: [ActionType: [String]] = [
         .approval: ["approve", "deny", "ask", "confirm", "permission"],
+        // D-169: Run Command is also found by script, shell, command and terminal.
+        .runCommand: ["script", "shell", "command", "terminal"],
     ]
 
     static func actions(_ query: String) -> [PaletteItem] {
