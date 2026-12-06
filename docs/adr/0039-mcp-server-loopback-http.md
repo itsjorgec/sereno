@@ -2,6 +2,9 @@
 
 - Status: Accepted (Jorge, 2026-12-06)
 - Date: 2026-11-17
+- Amendment (2026-12-06): this ADR says "ten tools" throughout. ADR 0042 added a read-only `list_commands`, so the
+  server now lists eleven (`MCPTools+*.swift` under `Packages/FlowServices/Sources/FlowServices/MCP/`). The text
+  below is left as decided; read "ten" as "ten, plus `list_commands`".
 - Deciders: Jorge (author); orchestrator (Claude Fable 5.1)
 - PRD: §1 D8, §5.4, §10, §16, §17; ADR 0008, 0018, 0019, 0020, 0029, 0036, 0038
 

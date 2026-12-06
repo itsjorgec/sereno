@@ -1,16 +1,19 @@
 # Template language reference (copy for the sereno-flows skill)
 
-<!-- A verbatim copy of docs/TEMPLATE.md in the Sereno repository, made so the skill works when only this folder is
-     copied to ~/.claude/skills/. Regenerate it from docs/TEMPLATE.md whenever that file changes (ADR 0036):
-     cp docs/TEMPLATE.md .claude/skills/sereno-flows/references/templates.md and put this header back.
-     Links into docs/ below point at the repository and do not resolve from a copied skill. Last synced 2026-11-14. -->
+<!-- A copy of docs/guides/templates.md in the Sereno repository, made so the skill works when only this folder is
+     copied to ~/.claude/skills/. Regenerate it from docs/guides/templates.md whenever that file changes (ADR 0036):
+     drop that file's front matter (the first block between --- lines) and its "# Template language reference"
+     heading, then paste the rest under this header. The body is identical to the guide's body; its links already
+     use absolute https addresses, so they resolve from a copied skill. -->
 
 
 How to read values from earlier actions and compute with them in a Flow. The language is deliberately small:
 paths, literals, operators and a fixed list of filters. There is no scripting, no loops and no variables.
 
-Specs behind this page: [PRD §6.1 and §8](PRD.md), [ADR 0022](adr/0022-template-language-grammar-and-semantics.md),
-[ADR 0003](adr/0003-json-event-model-and-template-syntax.md), [D-17](DECISIONS.md). Every example below was run
+Specs behind this page: [PRD §6.1 and §8](https://github.com/itsjorgec/sereno/blob/main/docs/PRD.md),
+[ADR 0022](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0022-template-language-grammar-and-semantics.md),
+[ADR 0003](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0003-json-event-model-and-template-syntax.md),
+[D-17](https://github.com/itsjorgec/sereno/blob/main/docs/DECISIONS.md). Every example below was run
 through the engine; the result shown is the real result.
 
 Examples use this sample context:
@@ -67,12 +70,19 @@ Every action sees these roots (PRD §6.1):
 
 ### The home
 
-Every Flow belongs to one HomeKit home (ADR 0041). `{{ flow.home }}` is its name (`"Beach House"`),
-`{{ flow.home_id }}` its stable id, and `{{ trigger.device.home }}` the name of the triggering device's home (on a
-Device Event or Device Action event). All three are `null` on a Flow with no home. A device's home is always the
-Flow's home, so there is no `trigger.device.home_id`. Names change and can repeat: key rows on the id. A Flow that
-wants per-home rows writes `{{ flow.home_id }}` (and `{{ flow.home }}` for display) in its Store `row`; user tables
-have no home column of their own. A Flow that reads any of the three declares `requires.app_min_version: "0.4.0"`.
+Every Flow belongs to one HomeKit home (ADR 0041). Three paths name it:
+
+| Expression | Result | What it is |
+|---|---|---|
+| `{{ flow.home }}` | `"Beach House"` | The name of the Flow's home. |
+| `{{ flow.home_id }}` | `"6A1C…"` | The home's stable id. Names change and can repeat; the id does not. |
+| `{{ trigger.device.home }}` | `"Beach House"` | The name of the device's home, on a Device Event or Device Action event. |
+
+All three are `null` on a Flow with no home (HomeKit not connected yet, or no homes). A device's home is always the
+Flow's home, so there is no `trigger.device.home_id`; use `flow.home_id`. Write `{{ flow.home_id }}` into a Store row
+when you want to keep rows per home and filter them later (`WHERE home_id = :home` in a dashboard panel). A home's
+name leaves the Mac only in a field you send, like any other value. A Flow document whose templates read any of
+the three declares `requires.app_min_version: "0.4.0"`.
 
 ### `null`
 

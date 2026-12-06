@@ -1,5 +1,5 @@
 // ActionPalette — the Add Action filtering the ⌘K palette (`Palette/CommandPalette.swift`, task 6.13) builds its
-// Actions group from: the 11 types in tray order, grouped by category (`ActionType.allCases` order).
+// Actions group from: the 13 types in tray order, grouped by category (`ActionType.allCases` order).
 
 import FlowEngine
 import Foundation

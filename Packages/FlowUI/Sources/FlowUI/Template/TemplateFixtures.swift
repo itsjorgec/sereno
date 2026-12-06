@@ -1,9 +1,9 @@
-// TemplateFixtures — the docs/TEMPLATE.md sample context as a Flow and a `TemplateContext`, for previews and
+// TemplateFixtures — the docs/guides/templates.md sample context as a Flow and a `TemplateContext`, for previews and
 // tests of the template editor, autocomplete and inspector (DESIGN §8). UIKit-free.
 
 import FlowEngine
 
-/// A small Flow whose samples are the `docs/TEMPLATE.md` sample context, seen from its `notify_me` action.
+/// A small Flow whose samples are the `docs/guides/templates.md` sample context, seen from its `notify_me` action.
 ///
 /// Path: `desk_lamp` (Device Event) → `weather` → `lamps` → `readings` (HTTP) → `save_row` (Store, never run:
 /// declared shape) → `build` (Transform, never run: declared `any`) → `notify_me` (Notify). Off the path:
@@ -39,7 +39,7 @@ public enum TemplateFixtures {
         ]
     )
 
-    /// The `docs/TEMPLATE.md` sample context: `trigger` (via `desk_lamp`), `weather`, `lamps`, `readings`,
+    /// The `docs/guides/templates.md` sample context: `trigger` (via `desk_lamp`), `weather`, `lamps`, `readings`,
     /// `env`, `now`, plus `flow`.
     public static let samples: [String: JSONValue] = [
         "desk_lamp": [

@@ -1,4 +1,4 @@
-// InspectorPreviews — one #Preview per action type over the docs/TEMPLATE.md fixture Flow (`TemplateFixtures`),
+// InspectorPreviews — one #Preview per action type over the docs/guides/templates.md fixture Flow (`TemplateFixtures`),
 // with its samples, plus Flow settings and multi-select.
 
 import FlowEngine

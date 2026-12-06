@@ -18,7 +18,7 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 > rough edges and build from source. See [`docs/PLAN.md`](docs/PLAN.md) for task-by-task status,
 > [`CHANGELOG.md`](CHANGELOG.md) for what changed, [`docs/DESIGN.md`](docs/DESIGN.md) for the UI spec, and
 > [`docs/PRD.md`](docs/PRD.md) for the product spec. The template language is documented in
-> [`docs/TEMPLATE.md`](docs/TEMPLATE.md).
+> [`docs/guides/templates.md`](docs/guides/templates.md).
 
 What works today:
 

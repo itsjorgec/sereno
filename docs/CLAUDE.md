@@ -29,7 +29,7 @@ Each question has one owner file; other files link to it instead of restating it
 | `DESIGN.md` | Look and behavior: tokens §2, canvas §5, keys §7, inspector §8, components §12 | |
 | `DECISIONS.md` | Which UI rule is `D-NN`, and is it accepted? | One row per rule |
 | `PLAN.md` | Current slice, working rules, task tables, open items | Start here for status |
-| `TEMPLATE.md` | How does the `{{ }}` language behave? | User-facing reference |
+| `TEMPLATE.md` | Pointer only: the template reference moved to `guides/templates.md` | Moved |
 | `guides/` | How do I set something up end to end (a Google sign-in, approval channels)? | User-facing how-tos, one per topic |
 | `adr/` | Why this graph, concurrency, secrets, webhook, runtime, host services? | Index: `adr/README.md` |
 | `research/` | What was measured or verified (HomeKit on Catalyst, canvas perf)? | Dated records |
@@ -47,7 +47,7 @@ Each question has one owner file; other files link to it instead of restating it
 - Secrets never appear in any document: no credential values, webhook secrets or Team IDs (SECURITY.md).
 - The Flow and dashboard formats are a public contract an assistant writes against (ADR 0036, D-127): a change to
   the document shape, a config field, a capability slug, a template filter, a dashboard field or visualization
-  option, or the panel SQL allowlist updates `.claude/skills/sereno-flows/references/` (and `TEMPLATE.md`, which
+  option, or the panel SQL allowlist updates `.claude/skills/sereno-flows/references/` (and `guides/templates.md`, which
   `references/templates.md` copies) in the same change.
 - Keep lines at 120 columns, headings in sentence case, no marketing tone in specs.
 
@@ -62,8 +62,8 @@ Decision, Consequences, Alternatives and Related (150 to 400 words, link instead
 and add a row to the index table in `adr/README.md`. Cite it from code comments and the guide that depends on it.
 
 **Add a decision row.** Append `| D-NN | date | decision | spec | mockup | phase 1 | status |` to the table in
-`DECISIONS.md` with the next number (the last is D-176; D-149 to D-156 are reserved by the onboarding plan's
-tours; D-171 to D-176 are Help, ADR 0043).
+`DECISIONS.md` with the next number (the last is D-178; D-149 to D-156 are reserved by the onboarding plan's
+tours; D-171 to D-178 are Docs, ADR 0043).
 State the rule in the DESIGN section it names in the same change. Use `Proposed` unless the owner already approved
 it.
 

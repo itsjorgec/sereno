@@ -151,4 +151,4 @@ swift run --package-path Packages/FlowFormat sereno-validate Fixtures/sample-flo
 - [ADR 0009](../../docs/adr/0009-flow-export-format-in-mvp-community-sharing-phase-2.md),
   [0029](../../docs/adr/0029-import-backup-and-diagnostics-documents.md),
   [0019](../../docs/adr/0019-keychain-only-secrets.md)
-- `docs/PRD.md` §10 (format and example), `Fixtures/README.md`, `docs/TEMPLATE.md` for template validation rules.
+- `docs/PRD.md` §10 (format and example), `Fixtures/README.md`, `docs/guides/templates.md` for template validation rules.
