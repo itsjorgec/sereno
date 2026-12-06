@@ -1196,7 +1196,7 @@ kbd { font-size: var(--fs-xs); line-height: 16px; min-width: 16px; padding: 0 4p
     var states = slice(
       row('Device', pb({ t: 'Ceiling Fan' }), [['help', 'Unreachable since Nov 3, 2026 at 9:12 AM']]) + RULE +
       row('Device', pb({ t: 'Choose a device', cls: 'is-ph' }), [['', '<span class="chipx is-warn">Unmapped: porch_lamp' + chipX + '</span>'], ['warn', 'Choose one of your devices to finish the import.']]) + RULE +
-      row('Device', pb({ t: 'homekit:00000000-0000-4000…0000000000B2' }), [['', '<span class="chipx is-warn">homekit:00000000…980000000B2' + chipX + '</span>'], ['warn', 'Some selected devices are not in this Home.']]) + RULE +
+      row('Device', pb({ t: 'homekit:00000000-F16E-5A0C…E980000000B2' }), [['', '<span class="chipx is-warn">homekit:00000000…000000000B2' + chipX + '</span>'], ['warn', 'Some selected devices are not in this Home.']]) + RULE +
       row('Capability', pb({ t: 'Choose a capability…', cls: 'is-ph' }), [['warn', '“Color temperature” is not offered by the chosen device.']]));
     var nodes = canvas([
       node('trigger', I.device_event, 'Back door opened', ID1 + ' · contact equals open', { title: ID1 + ' · contact equals open' }),
