@@ -1,7 +1,7 @@
 // SendToFlowExecutor — A8 Send to Flow (PRD §7.2 A8; ADR 0006; ADR 0023 §4; D-32).
 
 /// Renders `payload` and starts the target Flow through
-/// ``RunCoordinator/startChild(flowSlug:payload:parent:home:mode:)``
+/// ``RunCoordinator/startChild(flowSlug:payload:caller:mode:)``
 /// (PRD §7.2 A8), in the calling Flow's home only (ADR 0041 §3). `fire_and_forget` emits `{ "run_id" }` at once. `wait`
 /// releases the run's limiter slot,
 /// waits for the child and emits its return value (`null` when it has none); a child that ends `failed` or
@@ -25,8 +25,7 @@ public struct SendToFlowExecutor: ActionExecutor, TimeoutExplaining {
         let child = try await coordinator.startChild(
             flowSlug: config.targetFlow,
             payload: payload,
-            parent: input.run,
-            home: input.flow.homeID,
+            caller: input,
             mode: config.mode
         )
         guard config.mode == .wait else {
@@ -45,7 +44,7 @@ public struct SendToFlowExecutor: ActionExecutor, TimeoutExplaining {
     }
 
     func timeoutError(for input: ExecutionInput) async -> ActionError? {
-        guard await coordinator.pausedChild(of: input.run.id) != nil else { return nil }
+        guard await coordinator.pausedChild(of: input.run.id, execution: input.executionID) != nil else { return nil }
         let target = input.action.config["target_flow"]?.stringValue ?? "?"
         return ActionError(
             code: ActionError.RunnerCode.flowFailed,

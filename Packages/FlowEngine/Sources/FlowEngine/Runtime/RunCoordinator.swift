@@ -22,7 +22,7 @@ public struct RunOutcome: Sendable, Hashable {
 /// (PRD §5.2, ADR 0023 §4).
 ///
 /// Trigger sources call ``start(flow:trigger:event:)``; the Send to Flow executor calls
-/// ``startChild(flowSlug:payload:parent:home:mode:)``. When the `executors` passed to `init` have none for
+/// ``startChild(flowSlug:payload:caller:mode:)``. When the `executors` passed to `init` have none for
 /// `send_to_flow`, every run gets the built-in ``SendToFlowExecutor`` bound to this coordinator; it is
 /// attached per run rather than stored, so the coordinator and its executor never form a retain cycle.
 public actor RunCoordinator {
@@ -54,10 +54,11 @@ public actor RunCoordinator {
     private var waitingRuns: [RunID: Lineage] = [:]
     /// Waiting runs being resumed or cancelled right now, so two answers cannot both act.
     private var claimed: Set<RunID> = []
-    /// Parent run → the child its current Send to Flow `wait` is for (ADR 0040 §3: `flow_failed` at the timeout
-    /// when that child is paused). Replaced by the parent's next `wait`, so an earlier paused child never explains
-    /// a later wait's timeout.
-    private var awaitedChildOf: [RunID: RunID] = [:]
+    /// Parent run → the child its latest Send to Flow `wait` started, and the execution that started it (ADR 0040
+    /// §3: `flow_failed` at the timeout when that child is paused). Keyed by execution as well as parent so an
+    /// earlier paused child never explains a later wait's timeout, even one that fires before the later wait has
+    /// started its own child.
+    private var awaitedChildOf: [RunID: (execution: ExecutionID, child: RunID)] = [:]
     /// Resumes and cancels that arrived while their run was still executing (an answer faster than the pause).
     private var settleWaiters: [RunID: [CheckedContinuation<Void, Never>]] = [:]
     /// Resumed runs enqueued and not yet paused again or ended: a cancel of one goes to its runner.
@@ -102,16 +103,17 @@ public actor RunCoordinator {
 
     /// Starts a Send to Flow child run (PRD §7.2 A8; ADR 0006; ADR 0023 §4). The payload becomes the trigger
     /// event of every enabled trigger of the target. Throws `ActionError` with `flow_depth_exceeded` past
-    /// ``Run/maxDepth``, `flow_not_found` (no Flow with that slug in `home`, the caller's home: a call never
-    /// crosses homes, ADR 0041 §3), `flow_cycle` for a `wait` into a Flow already blocked further up the chain of
-    /// waiting runs (itself included), and `flow_no_trigger`.
+    /// ``Run/maxDepth``, `flow_not_found` (no Flow with that slug in the caller's home: a call never crosses
+    /// homes, ADR 0041 §3), `flow_cycle` for a `wait` into a Flow already blocked further up the chain of waiting
+    /// runs (itself included), and `flow_no_trigger`. `caller` is the Send to Flow attempt asking: its run is the
+    /// parent, its Flow's home the one searched, and its execution the one ``pausedChild(of:execution:)`` matches.
     public func startChild(
         flowSlug: String,
         payload: JSONValue,
-        parent: Run,
-        home: HomeID?,
+        caller: ExecutionInput,
         mode: SendToFlowConfig.Mode
     ) async throws -> RunID {
+        let parent = caller.run
         let depth = parent.depth + 1
         guard depth <= Run.maxDepth else {
             throw ActionError(
@@ -120,7 +122,7 @@ public actor RunCoordinator {
             )
         }
         guard let slug = Slug(rawValue: flowSlug),
-              let target = try await flows.flow(slug: slug, in: home)
+              let target = try await flows.flow(slug: slug, in: caller.flow.homeID)
         else {
             throw ActionError(code: ActionError.RunnerCode.flowNotFound, message: "No Flow has the slug \(flowSlug).")
         }
@@ -144,7 +146,7 @@ public actor RunCoordinator {
         )
         let child = await enqueue(job)
         if mode == .wait {
-            awaitedChildOf[parent.id] = child
+            awaitedChildOf[parent.id] = (caller.executionID, child)
         }
         return child
     }
@@ -167,10 +169,13 @@ public actor RunCoordinator {
         return outcome
     }
 
-    /// The `wait`ed child of `parent` that paused at an Approval, if any.
-    func pausedChild(of parent: RunID) -> RunID? {
-        guard let child = awaitedChildOf[parent], waitingRuns[child] != nil else { return nil }
-        return child
+    /// The child that `execution` of `parent` started with a `wait` and that paused at an Approval, if any. A
+    /// child started by another execution (an earlier step, or an earlier attempt of this one) never counts.
+    func pausedChild(of parent: RunID, execution: ExecutionID) -> RunID? {
+        guard let awaited = awaitedChildOf[parent], awaited.execution == execution,
+              waitingRuns[awaited.child] != nil
+        else { return nil }
+        return awaited.child
     }
 
     // MARK: - Observing and cancelling

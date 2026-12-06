@@ -58,8 +58,8 @@ Notify in FlowServices (ADR 0023 §5). Triggers are not executors; a trigger sou
   `flow_deleted`). `cancel(_:)` and `cancelAll()` never touch a waiting run. Bounds live in `Approvals`.
 - Homes (ADR 0041): `Flow.homeID` (`nil` = unassigned) is set once and never changes; slugs are unique per home.
   Send to Flow resolves `target_flow` with `FlowProvider.flow(slug:in:)` in the caller's home only
-  (`RunCoordinator.startChild(…home:…)`); `flow(slug:)` is "any home" and kept only for providers written before
-  homes (the protocol's default `flow(slug:in:)` filters it). `FlowValidationContext.forFlow(_:among:…)` builds the
+  (`RunCoordinator.startChild(…caller:…)` reads the caller's `flow.homeID`); `flow(slug:)` is "any home" and kept
+  only for providers written before homes (the protocol's default `flow(slug:in:)` filters it). `FlowValidationContext.forFlow(_:among:…)` builds the
   per-home context: `flowSlugs` of the Flow's own home, `webhookPaths` of every other Flow in any home
   (`webhook_path_taken`, an error), `deviceHomes` for `device_in_other_home` (a warning; never for a Flow with no
   home). The context root `flow` has `home` (name, from `RunEnvironment.homeName(of:)`, default `nil`) and
