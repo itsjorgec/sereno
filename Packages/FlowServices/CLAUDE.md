@@ -2,8 +2,10 @@
 
 The runtime half of Sereno that talks to the system: the HTTP Request, Notify and Webhook executors, the secret
 store, diagnostics, and `AppRuntime`, the actor that assembles engine, store and device hub into one running system.
-It owns no UI and never imports HomeKit, so `swift test` runs all of it on a plain macOS runner. The App injects the
-HomeKit backend; FlowUI observes `AppRuntime` through `RuntimeObserver`. See the root `CLAUDE.md` for the repo map.
+Since ADR 0042 it also runs the Run Command action (thirteen action types: three triggers and ten actions), but never
+starts a process: the App's `CommandHost` does, through the AppKit bridge. It owns no UI and never imports HomeKit,
+so `swift test` runs all of it on a plain macOS runner. The App injects the HomeKit backend; FlowUI
+observes `AppRuntime` through `RuntimeObserver`. See the root `CLAUDE.md` for the repo map.
 
 ## Layering
 
@@ -27,10 +29,12 @@ HomeKit backend; FlowUI observes `AppRuntime` through `RuntimeObserver`. See the
 | `Diagnostics/` | `sereno.diagnostics` v1 | `DiagnosticsReport`, `RuntimeStatusReport`, `LogCollector` |
 | `DeviceLog/` | Device event log and `devices_cache` writer (ADR 0030); `DeviceLogLastChange.swift` is what the UI reads back: recording state, exclusions, last change per capability; `DeviceLogCatchUp.swift` writes one log-only `state` row per device and run, compared only against first values read in this run, when it differs from the newest logged one (ADR 0030 notes) | `DeviceEventRecorder`, `DeviceLogSink`, `DeviceLogRecording`, `DeviceLastChanges` |
 | `Approvals/` | ADR 0040: the Approval action and its answers. `ApprovalExecutor` (renders, caps, posts, returns `.suspended`; `ApprovalPreviewExecutor` is Test, which sends nothing), `ApprovalCoordinator` (+`Lifecycle`: one actor; asks, accepts each answer once by token hash, arms a timer per pending row on the injected clock, `reconcile(repost:)` at launch / wake, cancel paths, counts), `ApprovalChannel` protocol (`post` → `message_ref`, `update`, `replyEphemerally`) with `RecordingApprovalChannel`, `Channels/MacApprovalChannel` (`sereno.approval` category, `MacApprovalNotification` pure helpers), `ApprovalInboundHandler` (per-kind route of the listener), `ApprovalServer` (`127.0.0.1:8645`, four paths), `SlackSignature` / `DiscordSignature`, `ReachabilityCheck`, `ApprovalWording` (D-148 strings), `ApprovalChannelRegistry` (where Slack / Discord / Teams register) | `ApprovalCoordinator`, `ApprovalServer`, `ApprovalChannel`, `ApprovalInboundHandler` |
-| `MCP/` | The Sereno MCP server (ADR 0039): Streamable HTTP on `127.0.0.1:8643`, `POST /mcp`, JSON in and out, no SSE or session. Ten tools: `list_devices`, `list_flows`, `get_flow`, `validate_flow`, `create_or_update_flow`, `list_runs`, `get_run`, `query_table`, `runtime_status`, `list_credentials`. Protocol and tools are pure functions over `Sendable` values; `AppRuntime+MCP.swift` starts it when `mcp.enabled`. ADR 0041 §8: `list_devices`, `list_flows`, `get_flow`, `validate_flow`, `create_or_update_flow` and `list_runs` take an optional `home` (an id, or a name matching one home; default the app's selected home), resolved by `MCPTools+Homes.swift` (`MCPHomeScope`); results carry `home: { id, name }`; `runtime_status` lists `homes`; `list_runs` filters by `home_id` in the query (`RunViewsRepository.runs(home:)`) | `MCPServer`, `MCPProtocol`, `MCPTools`, `MCPTokenStore`, `KeychainMCPTokenStore` |
+| `Commands/` | ADR 0042 Run Command. `CommandHost` (the seam to the App's `BridgeCommandHost`; `UnavailableCommandHost`), `CommandCatalog` (one actor per `AppRuntime`, built in `init` so busy / abandoned state outlives stop/start: scans through the host, joins approvals, MAC check, `invoke(slug:values:stepTimeoutSeconds:)` = status → argv → busy → slot (4 app-wide, a fifth waits within its timeout) → `host.run` → event or `RunCommandFailure`; a timed-out run is abandoned until `host.exited(runID:)`; changed-during-run revokes; one log line per run), `CommandApprovals` (HMAC-SHA256 over `CommandApprovalRecord.macMessage` with a 256-bit key from `CommandApprovalKeyStore`: `KeychainCommandApprovalKeyStore` service `<bundle id>.commands`, account `sereno.commands.approval-key`; `InMemoryCommandApprovalKeyStore`), `UnavailableCommandApprovalStore` (the fail-closed default), `RunCommandExecutor` (credential check, renders params, runs `invoke` detached so the runner's timeout returns at once), `CommandsService` (Settings / inspector surface, implemented in `Runtime/AppRuntime+Commands.swift`) | `CommandCatalog`, `RunCommandExecutor`, `CommandApprovals`, `CommandHost` |
+| `MCP/` | The Sereno MCP server (ADR 0039): Streamable HTTP on `127.0.0.1:8643`, `POST /mcp`, JSON in and out, no SSE or session. Eleven tools: `list_devices`, `list_flows`, `get_flow`, `validate_flow`, `create_or_update_flow`, `list_runs`, `get_run`, `query_table`, `runtime_status`, `list_credentials`, `list_commands` (ADR 0042 §10, `MCPTools+Commands.swift`: read-only names, titles, params and status; never content, hash, path or output). Protocol and tools are pure functions over `Sendable` values; `AppRuntime+MCP.swift` starts it when `mcp.enabled`. ADR 0041 §8: `list_devices`, `list_flows`, `get_flow`, `validate_flow`, `create_or_update_flow` and `list_runs` take an optional `home` (an id, or a name matching one home; default the app's selected home), resolved by `MCPTools+Homes.swift` (`MCPHomeScope`); results carry `home: { id, name }`; `runtime_status` lists `homes`; `list_runs` filters by `home_id` in the query (`RunViewsRepository.runs(home:)`) | `MCPServer`, `MCPProtocol`, `MCPTools`, `MCPTokenStore`, `KeychainMCPTokenStore` |
 
-Test doubles live in the same folders: `ScriptedTransport`, `RecordingNotificationChannel`. `CredentialResolver` and
-`SymbolicFlowExport` sit in `Secrets/` and `Diagnostics/`. `AppRuntime` is split by extension: `+Triggers`, `+UI`,
+Test doubles live in the same folders: `ScriptedTransport`, `RecordingNotificationChannel`; `FakeCommandHost` lives
+in `Tests/FlowServicesTests/Commands/` with `CommandHarness` (a catalog over in-memory approvals and key).
+`CredentialResolver` and `SymbolicFlowExport` sit in `Secrets/` and `Diagnostics/`. `AppRuntime` is split by extension: `+Triggers`, `+UI`,
 `+UIData`, `+Export`, `+Import`, `+Dashboards` (list, load, save, delete, the Home dashboard,
 `dashboardRefreshSignals()`), `+CapabilityAliases` (ADR 0037 §7: `capabilityAliases()` lists each stored alias with
 the hub's devices carrying its characteristic and their last values, `saveCapabilityAlias(_:)`,
@@ -133,6 +137,17 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
   repeated name leaves the Flow for the assignment pass, the dashboard All homes). Home names and ids never
   reach a log line, the diagnostics report (`home_count` only) or a Slack / Discord / Teams message; the Mac
   notification and Mac approval subtitle name the home only when more than one home exists.
+- Run Command (ADR 0042): FlowServices never creates a process; only `CommandHost.run` does, in the App. The
+  approval store is a factory `AppRuntime(commandApprovals:)` over the opened database (the App passes `{ $0 }`,
+  FlowStore's `AppDatabase: CommandApprovalStore`); the default `UnavailableCommandApprovalStore` reads nothing and
+  throws on write, so nothing approves or runs without it, and `stop()` detaches it. A record whose MAC fails, or any
+  record while the key is unreadable, is "Needs approval"; a read error never mints a new key. `approve` re-reads the
+  file and refuses a moved hash (`fileChanged`) or an invalid header; there is no MCP path to approve, revoke, run,
+  test or reveal (`AppRuntimeCommandsTests.mcpNeverApproves` scans `MCP/`). The approval key is not a credential:
+  never in `SecretStore`, Credentials, exports, backups, diagnostics or logs. Only an explicit `timeout_seconds`
+  lowers the header's timeout (`Action.timeoutSeconds` answers 30 s when absent). Log lines: `command: <slug>
+  ok|error <code> <ms>`, slug `.private`; never a parameter value, argv, stdout, stderr, header or file contents.
+  Diagnostics carry `commands` counts only (`DiagnosticsReport.CommandsSummary`: runs and failures of this session).
 - `start()` never waits for backends to connect (HomeKit takes about 8 s); a trigger that cannot register becomes a
   `TriggerIssue` in `RuntimeStatus`, never a throw.
 

@@ -49,7 +49,7 @@ struct MCPRuntimeTests {
             ["jsonrpc": "2.0", "id": 2, "method": "tools/list"],
             token: token
         )
-        #expect(list.json?["result"]?["tools"]?.arrayValue?.count == 10)
+        #expect(list.json?["result"]?["tools"]?.arrayValue?.count == 11)
         #expect(await harness.runtime.loadMCPConfiguration().enabled)
         await harness.runtime.stop()
     }

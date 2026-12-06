@@ -27,6 +27,8 @@ public struct DiagnosticsReport: Sendable, Hashable, Codable {
     /// Size and span of the device event log, numbers and dates only (ADR 0030 §5); `nil` while stopped or when
     /// the log could not be read.
     public var deviceLog: DeviceLogSummary?
+    /// Run Command counts (ADR 0042 §6): never a slug, header, hash or output; `nil` while stopped.
+    public var commands: CommandsSummary?
     public var log: [LogEntry]
     /// Why the log is empty, when `OSLogStore` could not be read.
     public var logCollectionError: String?
@@ -43,6 +45,7 @@ public struct DiagnosticsReport: Sendable, Hashable, Codable {
         devices: [DeviceSummary] = [],
         runs: [RunSummary] = [],
         deviceLog: DeviceLogSummary? = nil,
+        commands: CommandsSummary? = nil,
         log: [LogEntry] = [],
         logCollectionError: String? = nil,
         errors: [String] = []
@@ -56,13 +59,14 @@ public struct DiagnosticsReport: Sendable, Hashable, Codable {
         self.devices = devices
         self.runs = runs
         self.deviceLog = deviceLog
+        self.commands = commands
         self.log = log
         self.logCollectionError = logCollectionError
         self.errors = errors
     }
 
     enum CodingKeys: String, CodingKey {
-        case format, app, system, runtime, settings, flows, devices, runs, log, errors
+        case format, app, system, runtime, settings, flows, devices, runs, log, errors, commands
         case formatVersion = "format_version"
         case generatedAt = "generated_at"
         case deviceLog = "device_log"
@@ -187,6 +191,34 @@ public extension DiagnosticsReport {
             self.oldest = oldest
             self.newest = newest
             self.enabled = enabled
+        }
+    }
+
+    /// The scripts folder as numbers (ADR 0042 §6): commands, ready, needing approval (or changed since), and runs
+    /// and failures in the last 24 h of this session.
+    struct CommandsSummary: Sendable, Hashable, Codable {
+        /// The bridge loaded with the v6 members.
+        public var available: Bool
+        public var commands: Int
+        public var ready: Int
+        public var needingApproval: Int
+        public var runs24h: Int
+        public var failures24h: Int
+
+        public init(available: Bool, commands: Int, ready: Int, needingApproval: Int, runs24h: Int, failures24h: Int) {
+            self.available = available
+            self.commands = commands
+            self.ready = ready
+            self.needingApproval = needingApproval
+            self.runs24h = runs24h
+            self.failures24h = failures24h
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case available, commands, ready
+            case needingApproval = "needing_approval"
+            case runs24h = "runs_24h"
+            case failures24h = "failures_24h"
         }
     }
 
