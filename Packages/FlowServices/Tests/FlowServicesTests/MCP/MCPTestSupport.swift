@@ -202,7 +202,7 @@ struct MCPRuntimeHarness {
         Issue.record("Timed out waiting for the simulated Home", sourceLocation: sourceLocation)
     }
 
-    /// The ten tools over this runtime, as the server builds them.
+    /// The eleven tools over this runtime, as the server builds them.
     var mcp: MCPProtocol {
         MCPProtocol(tools: MCPTools.all(runtime: runtime), serverVersion: "test")
     }

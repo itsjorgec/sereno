@@ -197,6 +197,7 @@ extension AppRuntime {
         } catch {
             report.errors.append("settings: \(error)")
         }
+        report.commands = await commandsSection()
         let devices = await system.hub.devices()
         report.devices = devices.sorted { $0.id.rawValue < $1.id.rawValue }.map(Self.summary)
         var flows: [Flow] = []

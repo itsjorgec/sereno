@@ -104,11 +104,17 @@ public actor AppRuntime {
     let transport: any HTTPTransport
     /// The scripts folder and `NSUserUnixTask` through the bridge (ADR 0042 §3); `UnavailableCommandHost` by default.
     let commandHost: any CommandHost
+    /// Builds the approval store over the opened database (the App passes `{ $0 }`, FlowStore's `AppDatabase:
+    /// CommandApprovalStore`); the default fails closed: no approval reads back, none can be written (ADR 0042 §8).
+    let makeCommandApprovals: @Sendable (AppDatabase) -> any CommandApprovalStore
+    /// The command catalog: approvals (MAC-checked), busy and abandoned sets, the four-run cap (ADR 0042 §3, §6).
+    /// Built here, not in `start()`, so a timed-out script stays busy across a stop/start.
+    let commands: CommandCatalog
     let makeSecrets: @Sendable (AppDatabase) -> any SecretStore
     let makeRunStore: (@Sendable (AppDatabase) -> any RunStore)?
     let onEvent: (@Sendable (RuntimeEvent) -> Void)?
     /// Every run event, for FlowUI's observers (ADR 0027 §3); `events()` subscribes.
-    nonisolated let bus = RuntimeEventBus()
+    nonisolated let bus: RuntimeEventBus
     /// Every device-log flush and prune, for the Data tab (``deviceLogFlushes()``); owned here rather than by the
     /// recorder so a subscription made before `start()` or across a restart keeps working.
     nonisolated let deviceLogBus = DeviceLogFlushBus()
@@ -148,6 +154,9 @@ public actor AppRuntime {
     ///   - runStore: replaces `RunRepository` as the store the observing wrapper forwards to — a test hook.
     ///   - commandHost: Run Command's host (the App's `BridgeCommandHost`, ADR 0042 §3); none by default, which makes
     ///     every run `command_unavailable`.
+    ///   - commandApprovals: builds the approval store over the opened database; the default fails closed, so no
+    ///     command runs unless the host passes the real store (ADR 0042 §8).
+    ///   - commandApprovalKeys: where the approval MAC key lives (the data-protection Keychain by default).
     ///   - onEvent: every run start/finish, execution finish and store write failure (`--run-fixture` console).
     public init(
         configuration: AppRuntimeConfiguration,
@@ -160,6 +169,10 @@ public actor AppRuntime {
         approvalChannels: [any ApprovalChannel] = [],
         approvalHandlers: [any ApprovalInboundHandler] = [],
         commandHost: any CommandHost = UnavailableCommandHost(),
+        commandApprovals: @escaping @Sendable (AppDatabase) -> any CommandApprovalStore = { _ in
+            UnavailableCommandApprovalStore()
+        },
+        commandApprovalKeys: any CommandApprovalKeyStore = AppRuntime.keychainCommandApprovalKeys(),
         onEvent: (@Sendable (RuntimeEvent) -> Void)? = nil
     ) {
         self.configuration = configuration
@@ -170,6 +183,10 @@ public actor AppRuntime {
         self.approvalHandlers = approvalHandlers
         self.transport = transport
         self.commandHost = commandHost
+        makeCommandApprovals = commandApprovals
+        let bus = RuntimeEventBus()
+        self.bus = bus
+        commands = CommandCatalog(host: commandHost, keys: commandApprovalKeys) { bus.publish(.commandsChanged) }
         makeSecrets = secrets
         makeRunStore = runStore
         self.onEvent = onEvent
@@ -247,6 +264,7 @@ public actor AppRuntime {
         }
         await system.recorder.stop()
         await system.hub.shutdown()
+        await commands.attach(nil)
         registered = [:]
         registeredFlows = [:]
         flowsLoaded = false
@@ -416,6 +434,7 @@ public actor AppRuntime {
             }
         )
         let approvals = makeApprovalCoordinator(database: database, secrets: secrets)
+        await commands.attach(makeCommandApprovals(database))
         var runExecutors = executors(database: database, hub: hub, secrets: secrets)
         runExecutors.register(ApprovalExecutor(coordinator: approvals), for: .approval)
         let coordinator = await RunCoordinator(
@@ -499,7 +518,7 @@ public actor AppRuntime {
             NotifyExecutor(channels: notificationChannels, homeSubtitle: Self.homeSubtitle(in: database)),
             for: .notify
         )
-        executors.register(RunCommandExecutor(host: commandHost), for: .runCommand)
+        executors.register(RunCommandExecutor(catalog: commands), for: .runCommand)
         return executors
     }
 
