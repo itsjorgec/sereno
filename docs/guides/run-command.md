@@ -1,3 +1,8 @@
+---
+section: Guides
+order: 1
+---
+
 # Run Command: run your own script from a Flow
 
 Run Command lets a Flow run a script you wrote, such as a speed test, a backup or a call to a tool Sereno has no

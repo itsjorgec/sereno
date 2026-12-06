@@ -1,10 +1,19 @@
+---
+title: Templates
+description: The {{ }} language that reads values from earlier steps, with its operators and filters.
+section: Templates
+order: 1
+---
+
 # Template language reference
 
 How to read values from earlier actions and compute with them in a Flow. The language is deliberately small:
 paths, literals, operators and a fixed list of filters. There is no scripting, no loops and no variables.
 
-Specs behind this page: [PRD §6.1 and §8](PRD.md), [ADR 0022](adr/0022-template-language-grammar-and-semantics.md),
-[ADR 0003](adr/0003-json-event-model-and-template-syntax.md), [D-17](DECISIONS.md). Every example below was run
+Specs behind this page: [PRD §6.1 and §8](https://github.com/itsjorgec/sereno/blob/main/docs/PRD.md),
+[ADR 0022](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0022-template-language-grammar-and-semantics.md),
+[ADR 0003](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0003-json-event-model-and-template-syntax.md),
+[D-17](https://github.com/itsjorgec/sereno/blob/main/docs/DECISIONS.md). Every example below was run
 through the engine; the result shown is the real result.
 
 Examples use this sample context:
