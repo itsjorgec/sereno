@@ -34,6 +34,7 @@ All under `Sources/FlowUI/`.
 | `Dashboards/` | Dashboards section: list, grid, panels (the only `import Charts`), editor, time range (own guide) | `DashboardModel`, `DashboardDocument`, `PanelRunner` |
 | `Devices/` | Devices table and device page (own guide) | `DevicesModel`, `DevicesTable`, `DevicePageView`, `LatestWinsWriter` |
 | `Data/` | Data overview, grid, query mode, sheets (own guide) | `DataModel`, `DataGrid`, `BuiltInTable`, `DataOpenRequest` |
+| `Docs/` | The Docs section (ADR 0043, D-171 to D-178): bundled `docs/guides` pages read through DocsKit, the page list with search, the reading column, callouts, example cards (Copy, Open in Sereno), Learn more targets (own guide) | `DocsModel`, `DocsSource`, `DocTopic`, `DocsSection`, `DocPageView`, `DocBlockView`, `DocExampleCard` |
 | `Credentials/` | Credentials section (names and kinds only, ADR 0019) | `CredentialsModel`, `CredentialsTable` |
 | `Import/` | Import plan and mapping sheet for a `sereno.flow` or a `sereno.dashboard` (by `format`, D-127: tables read, missing user tables, refused tables, Replace / Import as copy); ⌘V on the Flows list with no Flow open sends a whole `sereno.flow` document on the clipboard through the same sheet (`AppModel.pasteFlow()` → `pendingPaste`, `ImportPlan.isFlowDocument`, D-122), and ⌘V on the Dashboards list page a `sereno.dashboard` (`AppModel.pasteDashboard()`, `ImportPlan.isDashboardDocument`); both keys live in `ShellKeyCommands`. Dashboard export is `App/AppModel+Export.swift`. ⌘V on Settings › Custom capabilities plans a `sereno.capability_aliases` paste ("3 new, 1 already named here", Replace / Keep mine, Writable arrives off) | `ImportPlan`, `ImportSummary` ("What it does", D-134; `scripts` for "Runs the script …", D-168), `ImportCommandRow` (the Commands section over FlowFormat's `FlowCommands.uses(in:catalog:)`, D-168), `DashboardImportPlan`, `ImportModel`, `ImportSheet`, `CapabilityAliasesPastePlan` + `CapabilityAliasesPasteSheet` |
 | `Settings/` | Settings panes; MCP (`MCPPane`, D-139: client-generic words, URL, Claude Code command, JSON for other clients); Custom capabilities (D-130, ADR 0037 §8): `SectionGrid` over one row per characteristic UUID a device reports or an alias names, inline Name, copy cell, ⋯ menu, rows that open to their devices (D-135; a nested row opens the device page through `AppModel.showDevicePage`); the row editor sheet (D-131) with its pure `CustomCapabilityDraft`; the Flow usage for the confirm is computed from the Flows list (`CustomCapabilityFlowUsage`), not by the runtime; ⌘C / ⌘V reach the pane through `AppModel+CapabilityAliases` (`CustomCapabilitiesKeyTarget`) and `ShellKeyCommands`; Approval channels (D-146, ADR 0040 §4 to §6): the channel list with status words, the per-kind editor, the public URL and vendor URLs with copy, Check reachability, the guides' entry points; it reaches the runtime only through `ApprovalChannelsService`; Commands (D-163 to D-165, ADR 0042 §10): the scripts folder, one row per script with its status, Approve… (Touch ID, after the whole file is shown), Test run, Revoke, the Terminal setup guide; it reaches the runtime only through `CommandsService` | `SettingsView`, `SettingsPane`, `SettingsModel` (`DeviceLogForm` = the four `device_log.*` keys), `CustomCapabilitiesModel` (+ `CustomCapabilitiesService`, `CustomCapabilitiesListing`), `CustomCapabilitiesPane`, `CustomCapabilitySheet`, `ApprovalChannelsPane`, `ApprovalChannelsModel`, `ApprovalChannelEditor`, `ApprovalChannelDraft`, `ApprovalChannelStatus`, `ApprovalChannelsService`, `CommandsPane`, `CommandsModel`, `CommandApprovalSheet`, `CommandTestRunSheet` |
@@ -51,6 +52,7 @@ All under `Sources/FlowUI/`.
 - `Sources/FlowUI/Data/CLAUDE.md`: the Data grid's perf rule, Built-in tables, opening Data from elsewhere.
 - `Sources/FlowUI/Devices/CLAUDE.md`: the device page, live writes and verification, the device log.
 - `Sources/FlowUI/Inspector/CLAUDE.md`: generated forms, legacy capabilities, live "Now", field recipes.
+- `Sources/FlowUI/Docs/CLAUDE.md`: the Docs section, Learn more topics, example cards, link handling.
 
 ## Invariants
 
@@ -124,7 +126,8 @@ the rules are in `Sources/FlowUI/Controls/CLAUDE.md`. A new local-day or calenda
   `withObservationTracking` loop records it a turn later, so navigation code never touches `NavigationHistory`
   (pure, `App/NavigationHistory.swift`; the model side is
   `App/AppModel+Navigation.swift`). A new place type or a new way to open one only has to show up in
-  `currentPlace` and `restore(_:)`; anything that sets a place across two turns records a stray entry, which is why
+  `currentPlace` and `restore(_:)` (the Docs page is `NavigationPlace.docs(pageID)`, opened only through
+  `AppModel.showDocs(...)`); anything that sets a place across two turns records a stray entry, which is why
   the Data section takes a request with the synchronous `DataModel.begin(_:)`. `AppModel.devicesModel` and
   `dataModel` live for the window (sections keep their place) but are started and stopped per visit
   (`DevicesView` / `DataView` `.task` and `.onDisappear`), so `start()` must be safe after `stop()`;

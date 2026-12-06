@@ -8,6 +8,22 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-12-06 (in-app Docs, ADR 0043; D-171 to D-178)
+
+- A Docs section in the sidebar (Help › Sereno Help, ⌘?): 23 pages bundled from `docs/guides/`, a page list with
+  search, callouts, code with Copy, tables and images, Learn more links from the inspector, and example cards with
+  Copy and Open in Sereno (the ⌘V import sheet, marked "From Sereno Docs").
+- `DocsKit`, a Foundation-only package: front matter, Markdown to a block tree, links and anchors, the search index,
+  and the drift tests that keep the pages valid.
+- MCP tools `list_docs` and `read_doc`: read-only access to the same pages.
+
+### Changed — 2026-12-06 (guides)
+
+- The template language guide moved from `docs/TEMPLATE.md` to `docs/guides/templates.md`; `docs/TEMPLATE.md` is a
+  pointer.
+- `docs/guides/approvals-setup.md`: each step's Open, Copy, Save as credential, Required and Sereno lines are a
+  nested list, so they render as separate lines (no wording change).
+
 ### Docs — 2026-12-06 (in-app Help proposed)
 
 - ADR 0043 (Proposed): the Markdown guides under `docs/guides/` become the app's Help, bundled at build time and
