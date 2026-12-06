@@ -198,6 +198,11 @@ Chart series (§14) reuse `accent` and the five `cat.*` tokens in that order; no
 
 The twelfth action, Approval, has two output ports (Approved, Denied) and its own node look: D-142.
 
+The thirteenth action, Run Command (D-169, ADR 0042), uses the HTTP Request layout: category `io` colour, symbol
+`terminal`, label "Run Command", subtitle the chosen command's header name (the slug when it is not Ready, "No
+script" when none is chosen), ports input, output and error. A node whose command is not Ready, or whose params
+do not match the script's header, carries the standard warning badge with the matching D-166 line (D-168).
+
 ```
 ┌─┬──────────────────────────────────────────────┐
 │▌│ [icon]  Name (13 semibold)              ● badge│   ▌ = 4px category stripe
@@ -277,6 +282,8 @@ Validated in `mockups/01-canvas.html`.
   category, the one-line description, and "Click to add · Drag onto the canvas"; it follows the pointer along the
   rail without a new delay and hides on exit, click, drag or ⎋ (D-52). Action rows in the palette lead with the
   action's icon tile (20 pt in the 28 pt row) instead of a colour dot; Find rows too (D-59).
+- **Run Command in the palette (D-169).** Palette and tray description "Runs an approved script from Sereno's
+  scripts folder."; ⌘K also matches "script", "shell", "command" and "terminal".
 - **Find:** ⌘F opens the palette in find mode (results limited to this Flow's nodes; choosing one selects and
   centers it). ⌘⇧F searches across Flows (Phase 1).
 - **Delete:** ⌫ removes the selection and reconnects through (A→B→C minus B = A→C); ⇧⌫ leaves the gap.
@@ -420,6 +427,24 @@ settings (D-137), the request bar and tabs (A) for HTTP Request only (D-138).
   problems that have no field ("Not reachable from any trigger." with "Show on canvas ›", which selects and centres
   the node) and "Jump to first ›" only while a field problem exists and its field is scrolled out of view. An
   import's open device is said once, by the Device field's own line.
+- **Run Command (D-166, ADR 0042):** the D-137 shell; header "<name>", under it "Run Command · <slug> auto".
+  *Command* is a popup (96 pt label column) of Ready commands by header name with the slug after it in monospace
+  `textSecondary`, a divider, then "Open Settings › Commands…"; an ⓘ after the label reads "Only scripts you put
+  in Sereno's scripts folder can run. Sereno can't add or change them." The header description sits under the
+  popup. With no Ready command the popup is disabled and reads "No approved scripts"; a slug that is not Ready
+  shows in monospace `warning` with one line per status (missing, needs approval, changed since approval, can't
+  run) ending in "Open Settings › Commands ›". *Parameters* is a stacked group, one row per declared parameter in
+  header order, the label the id with `_` as spaces: string is a template field, integer and number a number
+  field with the `{{ }}` button, boolean an `AccentSwitch` with the `{{ }}` button, enum a popup with the `{{ }}`
+  button. Help sits under each, built from the header ("Whole number, 1 or more. Optional.", "One of fast, full.",
+  "Passed as --server-id=<value>.") plus the header's `help` line. Errors, in `danger`: "Required by the script.",
+  the failed rule ("Must be 1 or more.", "Can't start with “-”.", "Must be one of fast, full."), "A credential
+  can't be passed to a script."; a key the header lacks is a `warning` with a "Remove" text button. *Output* is a
+  read-only line: "JSON, parsed for the next steps", "Text" or "Nothing (output is ignored)". The Timeout help
+  reads "The script allows up to 120 s; the lower limit applies." **Test this action** runs the script for real
+  (tooltip "Runs the script now with these values."); while it runs the button reads "Running… 12 s" and a "Stop
+  waiting" text button appears (help "Sereno stops waiting; the script may keep running."). The result shows the
+  run summary line and the output as the JSON tree, which feeds autocomplete downstream.
 - **HTTP Request (D-138, mockup 09 A):** the same header and footer; the problem count is a small pill in the
   header ("2 problems", red with an error) whose list gives "Jump ›" per field problem (switches tab, scrolls and
   focuses) and "Show on canvas ›" for the field-less one; no top line. The body: first the request bar, a Method
@@ -612,6 +637,12 @@ Validated in `mockups/03-run-and-events.html`.
 - **Event pane:** Input / Output / Error tabs. JSON viewer: `json.*` colors, per-node collapse, expand/collapse
   all, search that filters and highlights, click a value to copy it, click a key to copy `{{ slug.path }}`,
   Tree/Raw toggle, payloads over 256 KB truncated with a "Show more" marker (PRD §9.1).
+- **Run Command in the Event pane (D-167).** Input tab: the rendered params as the JSON tree, then "Ran:
+  ookla_speedtest --server-id=1234" in monospace (argv joined by spaces, an entry with a space in single quotes).
+  Output tab: one summary line above the tree, "ookla_speedtest · exit 0 · 31.2 s", or "ookla_speedtest · failed ·
+  exit 2 · 0.4 s" (or "exit status unknown"); the stderr tail sits in an "Error output" disclosure, marked "(last
+  8 KB)" when cut. Error messages follow the `command_*` codes in D-167. Automation health (D-124) lists a Flow
+  whose command is not Ready as "Script needs approval", "Script changed" or "Script missing".
 - **Test this action:** from the toolbar, node menu, or Event pane; a sheet states which run's input is used;
   the node badge pulses while running; the result (output or error event) replaces the Event pane. Test results
   are not stored as executions of the run (Test ≠ Run) and clear when another run is selected.
@@ -1021,6 +1052,43 @@ divider; a column that cannot filter shows no lines and no divider (`Controls/Ta
   on this Mac", Port, Status), Connect (the URL with a plain Copy, "Copy for Claude Code", "Copy JSON for other
   clients"), Token (masked, Reveal, Rotate behind a D-105 red confirm) and Activity, and asks for Touch ID on
   turning access on, Reveal, both connect copies and Rotate, never on turning it off or copying the URL.
+- **Commands (D-163 to D-165, ADR 0042).** Settings › Commands (`SettingsPane.commands`, title "Commands", symbol
+  `terminal`) sits after Approval channels and before MCP, deep links `commands` and `scripts`, laid out like
+  Webhook server. Its intro reads "A Run Command step runs a script you put in Sereno's scripts folder. Sereno can
+  list and run those scripts, never add or change them. Each script needs your approval before its first run and
+  after every change." and the title row ends with a "How to write a script" text button that opens the
+  `run-command` guide. *Scripts folder* is one row: the path in monospace with `~` for the home folder, "Open
+  Scripts Folder" and a Copy Path `CopyButton`; with the folder missing the path is `textSecondary` and the button
+  is disabled ("The folder doesn't exist yet. Step 2 below creates it."); with the bridge missing the group says
+  "Run Command needs Sereno's macOS helper, which didn't load. Reinstall Sereno." in `warning`. The *empty state*
+  is "No scripts yet" and four numbered steps (24 pt circles, the D-147 anatomy, no ticks): open the folder,
+  create a script by pasting a copyable Terminal block that writes an example and runs `chmod +x`, approve it
+  with Touch ID, add a Run Command step; under them "Sereno never runs this for you: you paste it, so you see
+  what it does." The pane rescans on appear and on app activation; there is no Refresh button.
+  *Scripts* is one 28 pt row per command file, sorted by slug: status dot, header name, slug in monospace
+  `textSecondary`, status word, one trailing button and a ⋯ menu. Status words, first failing check wins: Ready
+  (`success`, "Test run"), Needs approval (`warning`, "Approve…"), Changed since approval (`warning`, "Review
+  changes…"), Not executable (`warning`, "Run chmod +x on it in Terminal." with a copy button), Invalid (`danger`,
+  the parser's message with its line), Running… (`accent` spinner) and Still running (`warning`, "Timed out 3 min
+  ago. Sereno can't stop it; quit it in Activity Monitor if it's stuck."). The ⋯ menu holds Reveal in Finder, Copy
+  name and Revoke approval (no prompt; toast "Approval revoked for “Hello”"). Approve… is disabled when the Mac
+  cannot confirm with Touch ID or a password. Selecting a row shows a detail group: Description, File, Parameters
+  table, Output, Timeout, Approval (date and the first 12 hex of the SHA-256), Used by (links to Flows), Last run
+  and lint Warnings ("Uses eval: arguments could run as code.", "$@ is not quoted: write \"$@\"."). *Test run*
+  (Ready only) asks for required parameters in a small sheet, then shows "Exit 0 · 31.2 s", the output and an
+  "Error output" disclosure. *Other files* (collapsed, hidden when empty) lists entries that are not commands
+  with the reason ("Names can't have an extension. Rename it to speedtest.", "A link. Put a small script here
+  instead.", "A folder."); hidden files are not listed.
+  *Approve… sheet (D-165):* title "Approve “Ookla speed test”?", the message "Flows will be able to run this
+  script whenever they ask. It runs as you, outside Sereno's sandbox, and can do anything you can. Sereno checks
+  this file before every run; if it changes, runs stop until you approve it again. Programs it starts, like
+  /opt/homebrew/bin/speedtest, are not checked.", the whole file in a read-only monospace view (at most 320 pt
+  tall) and the SHA-256 in `textTertiary`. Cancel (⎋) and a primary "Approve…" that asks for owner authentication
+  every time, whatever the D-133 switch says; Cancel or a failed prompt changes nothing and shows no toast;
+  success turns the row Ready with the toast "Approved “Ookla speed test”". If the file changed while the sheet
+  was open it closes and the row shows "The file changed while you were reviewing it. Review it again."
+  "Review changes…" opens the same sheet titled "Approve the new “Ookla speed test”?" with a unified line diff
+  (removed lines `danger` tint, added lines `success` tint) above the full file.
 - **Status item (menu-bar mode, D-41):** the app symbol (warning while reconnecting, danger when not authorized or
   failed) with a menu of a summary line, Open Sereno, Run Flow ▸ (enabled Flows), Settings… and Quit Sereno.
 - **First launch (PRD §3 C4, C5):** HomeKit permission sheet with a denied state that shows the recovery path;
@@ -1112,6 +1180,15 @@ every quoted string of the file cut to 64 characters with "…". A line holding 
 door write, an insecure TLS call or a raw device id is `warning` with the `exclamationmark.triangle` before it; the
 rest are `textSecondary`. A Flow with none of these has no section. Device rows show the ref's type on one line and
 at most eight capability chips, then a "+N" chip.
+
+**Import sheet: Commands (D-168, ADR 0042).** "What it does" gains one line per Run Command step, "Runs the script
+ookla_speedtest" (slug in monospace). A "Commands" section, shown only when the Flow has a Run Command step, has
+one row per distinct slug: "`ookla_speedtest` · Ready" in `success`, or in `warning` "· Not in the scripts
+folder. The step fails until you add the script and approve it.", "· Needs your approval in Settings ›
+Commands.", "· Changed since approval." or "· Can't run: <detail>". Under a row, parameter mismatches in
+`warning`: "Sets “foo”, which the script doesn't declare. It is ignored." and "Doesn't set “server_id”, which the
+script requires." Nothing in this section blocks the import; the Flow arrives disabled as always, and enabling a
+Flow with such a step is allowed and asks nothing extra.
 
 **Duplicate to home (D-159, D-162; ADR 0041 §6).** The same sheet with a target home: title "Duplicate to <home>",
 the subtitle naming the Flow and "The copy starts disabled.", mapping rows "<room · device> → pick a <type> in

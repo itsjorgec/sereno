@@ -8,6 +8,33 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-12-05 (Run Command, ADR 0042)
+
+- Run Command, a thirteenth action that runs a script you put in Sereno's scripts folder (Apple's user-scripts
+  folder for the app, `~/Library/Application Scripts/<signing id>`). Sereno can list and run scripts there but
+  cannot write to the folder, so it never creates or changes one. Only a file in that folder can run, never a path
+  a Flow names. The Flow stores the file name (a lowercase slug with no extension), plus `params`.
+- Scripts start with a `#!` line and a full interpreter path (not `/usr/bin/env`) and describe themselves with
+  `# sereno:` header lines: `name`, `description`, `output` (`json`, `text` or `none`), `timeout` (1 to 3,600
+  seconds, default 120), `param` (string, integer, number, boolean or enum, with `required`, `default`, `min`,
+  `max`, `flag` and `pattern`) and `help`. Arguments are passed as an argument list, never through a shell, and a
+  value never starts with `-`.
+- Settings › Commands: the scripts folder with Open Scripts Folder, a copyable Terminal setup for an example, and
+  one row per script with its status (Ready, Needs approval, Changed since approval, Not executable, Invalid,
+  Running, Still running), Test run, Reveal in Finder and Revoke approval. A script is approved with Touch ID or
+  your password after you read the whole file; any change to the file stops its runs until you approve it again.
+  Approvals stay on this Mac and are not exported or backed up.
+- The inspector lists approved scripts and builds a parameter form from the header; run history shows the
+  arguments and an exit summary; the import sheet reports which scripts a document needs and whether they are
+  Ready; the canvas node warns when a script is missing, unapproved or changed.
+- Limits: 1 MiB of output (a JSON script's output becomes the step's `output`), the last 8 KiB of error output, one
+  run at a time per script, and no secrets or credentials in parameters. Sereno cannot stop a script that
+  outlives its timeout; the row shows "Still running" until it exits.
+- An assistant connected over MCP gets a read-only `list_commands` tool (eleven tools in all). It cannot approve,
+  run or write a script. The sereno-flows skill documents `run_command` and the header so an assistant can draft
+  a script for you to place and approve.
+- Guide: `docs/guides/run-command.md`, with the Ookla speed test as the worked example.
+
 ### Added — 2026-11-30 (multiple homes, Flow format 0.4.0)
 
 - Multiple HomeKit homes (ADR 0041). A home picker chooses what the window shows; every home's enabled Flows keep
