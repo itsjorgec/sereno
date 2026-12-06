@@ -70,7 +70,7 @@ string         := "'" ( char | escape )* "'" | '"' ( char | escape )* '"'      e
   range, or a key applied to a non-object all yield `null` — never an error (PRD §8). A bracket expression must
   evaluate to a string (key) or an integral number (index); anything else is `typeMismatch`. Negative indexes
   yield `null`.
-- **Truthiness.** Only `null` and `false` are falsy (Liquid/node-graph automation semantics, which the target user knows).
+- **Truthiness.** Only `null` and `false` are falsy (Liquid semantics, which the target user knows).
   `0`, `""`, `[]`, `{}` are truthy. `!`, `&&`, `||` return booleans; `&&`/`||` short-circuit, so an error in an
   unevaluated right operand is not raised.
 - **Equality (D-17).** `==`/`!=` compare numerically when both operands are numeric — a number, or a string
@@ -192,7 +192,7 @@ Template.renaming(_:root:to:)   String → String                       rewrites
   operators in output tags, so its precedence gives no guidance; filters-bind-tight reads naturally with the
   Condition rule editor.
 - **JS-style falsy values (`0`, `""`)** — rejected: surprising for HomeKit values (`brightness == 0` is a
-  legitimate value), and node-graph automation users expect Liquid.
+  legitimate value), and users of automation tools expect Liquid.
 - **Errors instead of `null` for unknown paths** — rejected by PRD §8.
 
 ## Decisions taken on the open points (Jorge, 2026-09-30, checkpoint (c))

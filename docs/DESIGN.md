@@ -614,7 +614,7 @@ Validated in `mockups/03-run-and-events.html`.
   Tree/Raw toggle, payloads over 256 KB truncated with a "Show more" marker (PRD §9.1).
 - **Test this action:** from the toolbar, node menu, or Event pane; a sheet states which run's input is used;
   the node badge pulses while running; the result (output or error event) replaces the Event pane. Test results
-  are not stored as executions of the run (Test ≠ Run, as in node-graph automation) and clear when another run is selected.
+  are not stored as executions of the run (Test ≠ Run) and clear when another run is selected.
 - **Re-run with this event** clones the run's trigger event into a new run, which animates through the path and
   is selected. The toolbar Run button does the same with a synthetic trigger event.
 

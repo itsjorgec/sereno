@@ -1,6 +1,6 @@
 # Sereno
 
-Sereno is a native Mac app that brings the node-graph automation automation model — a small,
+Sereno is a native Mac app that brings a simple automation model — a small,
 fixed vocabulary of composable actions, JSON events flowing between them, a
 visual node canvas, and shareable templates — to home automation, with
 HomeKit as the first device backend. It exists because Apple's Home

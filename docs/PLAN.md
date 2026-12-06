@@ -422,7 +422,7 @@ Started 2026-10-02 at Jorge's request after the slice-7 hands-on pass ("the acti
 very good clean up … across all device types"; "Lamp is now true / Was false · 2026-10-03T03:31:27Z" should read
 "Lamp is now on" with a readable time; "what's this custom thing?"; a Device Event test shows the declared shape).
 No ADR: nothing architectural changes; the UI rules are D-43 to D-47 (Proposed). The logo candidates are the
-orchestrator's own work (`docs/brand/logo-candidates.html`, direction "Apple and node-graph automation had a baby").
+orchestrator's own work (`docs/brand/logo-candidates.html`, direction "Apple restraint meets a node-and-edge flow language").
 
 Shared rules as in slice 7 (exclusive files; `swift test` on macOS; DESIGN tokens; previews; no app launches by
 agents; conventional commits with the model's Co-Authored-By). `Packages/FlowUI/Sources/FlowUI/Devices/DeviceLabels.swift`
