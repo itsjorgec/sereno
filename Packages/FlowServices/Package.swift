@@ -1,5 +1,6 @@
 // swift-tools-version: 6.0
-// FlowServices — HTTP Request, Webhook listener, Notify, secrets and the app runtime (ADR 0026).
+// FlowServices — HTTP Request, Webhook listener, Notify, secrets and the app runtime (ADR 0026); the MCP server, whose
+// `list_docs` / `read_doc` read the bundled Docs pages through DocsKit (ADR 0043 §8).
 
 import PackageDescription
 
@@ -14,6 +15,7 @@ let package = Package(
         .package(path: "../FlowStore"),
         .package(path: "../DeviceKit"),
         .package(path: "../FlowFormat"),
+        .package(path: "../DocsKit"),
     ],
     targets: [
         .target(
@@ -23,6 +25,7 @@ let package = Package(
                 "FlowStore",
                 .product(name: "DeviceKit", package: "DeviceKit"),
                 "FlowFormat",
+                "DocsKit",
             ],
             swiftSettings: [.enableUpcomingFeature("ExistentialAny")]
         ),
@@ -31,6 +34,7 @@ let package = Package(
             dependencies: [
                 "FlowServices",
                 .product(name: "SimulatedBackend", package: "DeviceKit"),
+                "DocsKit",
             ]
         ),
     ],

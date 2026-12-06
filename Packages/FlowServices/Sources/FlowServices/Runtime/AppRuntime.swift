@@ -21,6 +21,9 @@ public struct AppRuntimeConfiguration: Sendable {
     public var approvals: ApprovalServerConfiguration
     /// Receives the `approvals:` console lines (the os log by default; tests collect them).
     public var approvalsLog: @Sendable (String) -> Void
+    /// The bundled Docs pages and skill examples MCP's `list_docs` / `read_doc` read (ADR 0043 §8); the app
+    /// bundle's `guides/` and `examples/` by default, so the App passes nothing.
+    public var docs: MCPDocsLocation
 
     public init(
         databaseURL: URL? = nil,
@@ -28,7 +31,8 @@ public struct AppRuntimeConfiguration: Sendable {
         mcp: MCPServerConfiguration = .init(),
         mcpTokens: @escaping @Sendable (AppDatabase) -> any MCPTokenStore = AppRuntimeConfiguration.keychainMCPTokens,
         approvals: ApprovalServerConfiguration = .init(),
-        approvalsLog: @escaping @Sendable (String) -> Void = ApprovalsLog.osLog
+        approvalsLog: @escaping @Sendable (String) -> Void = ApprovalsLog.osLog,
+        docs: MCPDocsLocation = .bundled()
     ) {
         self.databaseURL = databaseURL
         self.webhook = webhook
@@ -36,6 +40,7 @@ public struct AppRuntimeConfiguration: Sendable {
         self.mcpTokens = mcpTokens
         self.approvals = approvals
         self.approvalsLog = approvalsLog
+        self.docs = docs
     }
 
     /// The app's token store: the data-protection Keychain, service `<bundle id>.mcp` (ADR 0039 §3).
@@ -110,6 +115,8 @@ public actor AppRuntime {
     /// The command catalog: approvals (MAC-checked), busy and abandoned sets, the four-run cap (ADR 0042 §3, §6).
     /// Built here, not in `start()`, so a timed-out script stays busy across a stop/start.
     let commands: CommandCatalog
+    /// The Docs pages behind MCP's `list_docs` / `read_doc`, read once on first use and kept across stop/start.
+    nonisolated let docs: MCPDocs
     let makeSecrets: @Sendable (AppDatabase) -> any SecretStore
     let makeRunStore: (@Sendable (AppDatabase) -> any RunStore)?
     let onEvent: (@Sendable (RuntimeEvent) -> Void)?
@@ -187,6 +194,7 @@ public actor AppRuntime {
         let bus = RuntimeEventBus()
         self.bus = bus
         commands = CommandCatalog(host: commandHost, keys: commandApprovalKeys) { bus.publish(.commandsChanged) }
+        docs = MCPDocs(location: configuration.docs)
         makeSecrets = secrets
         makeRunStore = runStore
         self.onEvent = onEvent

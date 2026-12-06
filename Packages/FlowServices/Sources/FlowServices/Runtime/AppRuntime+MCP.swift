@@ -121,7 +121,7 @@ extension AppRuntime {
         return configuration
     }
 
-    /// The server over the eleven tools, holding this runtime weakly (the runtime owns it).
+    /// The server over the thirteen tools, holding this runtime weakly (the runtime owns it).
     func makeMCPServer(configuration: MCPServerConfiguration) -> MCPServer {
         let version = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
             ?? FlowFormat.currentAppVersion
