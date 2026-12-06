@@ -183,7 +183,7 @@ extension RunExecution {
     static func runError(_ error: any Error, action: Slug) -> RunError {
         switch error {
         case let error as ActionError:
-            RunError(code: error.code, message: error.message, action: action)
+            RunError(code: error.code, message: error.message, action: action, details: error.details)
         case let error as TemplateError:
             RunError(
                 code: ActionError.RunnerCode.templateError,

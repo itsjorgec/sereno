@@ -77,6 +77,9 @@ public struct ImportSummary: Sendable, Hashable {
                 ))
             case .schedule, .condition, .transform, .delay, .store, .notify, .sendToFlow, .approval:
                 break
+            case .runCommand:
+                // Wave 1: UI (D-168) adds "Runs the script <slug>" and the Commands section.
+                break
             }
         }
         var lines: [Line] = []

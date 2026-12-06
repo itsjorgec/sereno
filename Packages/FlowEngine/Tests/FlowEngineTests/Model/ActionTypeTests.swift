@@ -3,13 +3,13 @@ import Testing
 
 @Suite("ActionType")
 struct ActionTypeTests {
-    @Test("Exactly the twelve types of PRD §7.3 and ADR 0040 §1, in order")
-    func theTwelve() {
-        #expect(ActionType.allCases.count == 12)
+    @Test("Exactly the thirteen types of PRD §7.3, ADR 0040 §1 and ADR 0042 §1, in order")
+    func theThirteen() {
+        #expect(ActionType.allCases.count == 13)
         #expect(ActionType.allCases.map(\.rawValue) == [
             "device_event", "schedule", "webhook", "http_request", "device_action",
             "condition", "transform", "delay", "store", "notify", "send_to_flow",
-            "approval",
+            "approval", "run_command",
         ])
         #expect(ActionType.allCases.filter(\.isTrigger).count == 3)
     }
@@ -21,7 +21,7 @@ struct ActionTypeTests {
             .deviceAction: .device,
             .condition: .logic, .delay: .logic, .sendToFlow: .logic, .approval: .logic,
             .transform: .data, .store: .data,
-            .httpRequest: .io, .notify: .io,
+            .httpRequest: .io, .notify: .io, .runCommand: .io,
         ]
         for type in ActionType.allCases {
             #expect(type.category == expected[type], "\(type.rawValue)")
@@ -65,8 +65,11 @@ struct ActionTypeTests {
         #expect(ActionType.allCases.map(\.label) == [
             "Device Event", "Schedule", "Webhook", "HTTP Request", "Device Action",
             "Condition", "Transform", "Delay", "Store", "Notify", "Send to Flow",
-            "Approval",
+            "Approval", "Run Command",
         ])
+        #expect(ActionType.runCommand.summaryDescription == "Runs an approved script from Sereno's scripts folder.")
+        #expect(ActionType.runCommand.outputPorts == [.default])
+        #expect(ActionType.runCommand.accepts(outputPort: .error))
         #expect(ActionType.approval.summaryDescription
             == "Pauses the Run until a person approves or denies, or the wait runs out.")
         #expect(ActionType.deviceEvent.summaryDescription

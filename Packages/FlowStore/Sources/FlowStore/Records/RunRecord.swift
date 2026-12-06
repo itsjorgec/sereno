@@ -165,6 +165,13 @@ extension RunError {
             self.init(code: Self.unreadableCode, message: "The stored error could not be read (it was truncated).")
             return
         }
-        self.init(code: code, message: message, action: json["action"]?.stringValue.flatMap(Slug.init(rawValue:)))
+        // Members beside code / message / action are the error's details (ADR 0042 §2 `exit_code`, `stderr`, …).
+        let details = (json.objectValue ?? [:]).filter { !["code", "message", "action"].contains($0.key) }
+        self.init(
+            code: code,
+            message: message,
+            action: json["action"]?.stringValue.flatMap(Slug.init(rawValue:)),
+            details: details.isEmpty ? nil : details
+        )
     }
 }

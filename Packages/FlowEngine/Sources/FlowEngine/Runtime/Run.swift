@@ -56,16 +56,24 @@ public struct RunError: Sendable, Hashable, Codable {
     public var message: String
     /// The action that failed, when there is one.
     public var action: Slug?
+    /// Extra members of the error object (``ActionError/details``; ADR 0042 §2 `exit_code`, `stderr`,
+    /// `duration_ms`). `nil` for almost every error; `code`, `message` and `action` always win over a detail of the
+    /// same name.
+    public var details: [String: JSONValue]?
 
-    public init(code: String, message: String, action: Slug? = nil) {
+    public init(code: String, message: String, action: Slug? = nil, details: [String: JSONValue]? = nil) {
         self.code = code
         self.message = message
         self.action = action
+        self.details = details
     }
 
     /// The event delivered on the `error` port and stored as the execution's error (PRD §7).
     public var event: JSONValue {
-        var body: [String: JSONValue] = ["code": .string(code), "message": .string(message)]
+        var body: [String: JSONValue] = details ?? [:]
+        body["code"] = .string(code)
+        body["message"] = .string(message)
+        body["action"] = nil
         if let action {
             body["action"] = .string(action.rawValue)
         }

@@ -1,7 +1,8 @@
-// ActionType — the closed set of 12 action types (PRD §7.3, ADR 0005 as amended by ADR 0040 §1).
+// ActionType — the closed set of 13 action types (PRD §7.3, ADR 0005 as amended by ADR 0040 §1 and ADR 0042 §1).
 
-/// One of the twelve action types: three triggers and nine actions (PRD §7.1–§7.3, ADR 0005, amended by
-/// ADR 0040 §1 to add `approval`). The set is closed; `allCases` is declaration order, which is the order
+/// One of the thirteen action types: three triggers and ten actions (PRD §7.1–§7.3, ADR 0005, amended by
+/// ADR 0040 §1 to add `approval` and ADR 0042 §1 to add `run_command`). The set is closed; `allCases` is declaration
+/// order, which is the order
 /// the tray and the ⌘K palette use (`mockups/shared/sample-flow.js` `ACTION_TYPES`).
 public enum ActionType: String, CaseIterable, Sendable, Codable {
     /// T1, starts a Run from a device capability change (PRD §7.1).
@@ -28,6 +29,9 @@ public enum ActionType: String, CaseIterable, Sendable, Codable {
     case sendToFlow = "send_to_flow"
     /// A9, pauses the Run until a person approves or denies, or the wait runs out (ADR 0040 §2).
     case approval
+    /// A10, runs an approved script from Sereno's scripts folder (ADR 0042 §2). Declared last so the order of the
+    /// first twelve is unchanged.
+    case runCommand = "run_command"
 
     /// The colour / grouping family of the type (DESIGN §2.4).
     public var category: ActionCategory {
@@ -36,7 +40,7 @@ public enum ActionType: String, CaseIterable, Sendable, Codable {
         case .deviceAction: .device
         case .condition, .delay, .sendToFlow, .approval: .logic
         case .transform, .store: .data
-        case .httpRequest, .notify: .io
+        case .httpRequest, .notify, .runCommand: .io
         }
     }
 
@@ -61,6 +65,7 @@ public enum ActionType: String, CaseIterable, Sendable, Codable {
         case .notify: "Notify"
         case .sendToFlow: "Send to Flow"
         case .approval: "Approval"
+        case .runCommand: "Run Command"
         }
     }
 
@@ -80,6 +85,7 @@ public enum ActionType: String, CaseIterable, Sendable, Codable {
         case .notify: "Sends a local macOS notification."
         case .sendToFlow: "Runs another Flow with a payload, waiting for its return or not."
         case .approval: "Pauses the Run until a person approves or denies, or the wait runs out."
+        case .runCommand: "Runs an approved script from Sereno's scripts folder."
         }
     }
 
@@ -99,7 +105,7 @@ public enum ActionType: String, CaseIterable, Sendable, Codable {
     }
 
     /// Whether the type has an `error` output port. Triggers do not (D-02; PRD §7 "every action"
-    /// covers the nine actions).
+    /// covers the ten actions).
     public var hasErrorPort: Bool {
         !isTrigger
     }

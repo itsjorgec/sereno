@@ -38,6 +38,7 @@ public extension ActionType {
         case .notify: NotifyConfig.self
         case .sendToFlow: SendToFlowConfig.self
         case .approval: ApprovalConfig.self
+        case .runCommand: RunCommandConfig.self
         }
     }
 }

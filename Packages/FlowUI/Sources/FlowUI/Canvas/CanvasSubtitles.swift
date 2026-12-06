@@ -37,6 +37,9 @@ public enum CanvasSubtitles {
             line(deviceAction(action.config, devices, aliases: aliases), label: action.type.label, measure: measure)
         case .approval:
             approval(action.config, channels: devices.approvalChannels, measure: measure)
+        case .runCommand:
+            // Wave 1: UI (D-169) shows the header name when the command is Ready, "No script" when none is chosen.
+            plain(trimmed(action.config["command"]?.stringValue ?? "", label: action.type.label), measure: measure)
         default: plain(summaryText(for: action), measure: measure)
         }
     }
@@ -52,7 +55,8 @@ public enum CanvasSubtitles {
         let config = action.config
         let text = switch action.type {
         // Drawn by `subtitle(for:devices:aliases:measure:)` with names (D-93) and channels (D-142).
-        case .deviceEvent, .deviceAction, .approval: ""
+        // Run Command is drawn by `subtitle(for:devices:aliases:measure:)` too.
+        case .deviceEvent, .deviceAction, .approval, .runCommand: ""
         case .schedule: schedule(config)
         case .webhook: webhook(config)
         case .httpRequest: httpRequest(config)
