@@ -381,6 +381,8 @@ struct UserTablesQueryTests {
             // ADR 0040 §8: approval state never reaches a query, a panel or an MCP client.
             ("SELECT token_hash FROM pending_approvals", "pending_approvals"),
             ("SELECT config FROM approval_channels", "approval_channels"),
+            // ADR 0042 §8: command approvals never reach a query, a panel or an MCP client.
+            ("SELECT content, mac FROM command_approvals", "command_approvals"),
         ]
         for (sql, table) in refused {
             do {
