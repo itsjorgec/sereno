@@ -32,9 +32,14 @@ public struct ImportSummary: Sendable, Hashable {
     static let maxItems = 6
 
     public let lines: [Line]
+    /// One slug per Run Command step, in action order (D-168 "Runs the script ookla_speedtest").
+    public let scripts: [String]
+
+    /// "Runs the script " before each of ``scripts`` (the slug is drawn in monospace).
+    public static let scriptPrefix = "Runs the script "
 
     public var isEmpty: Bool {
-        lines.isEmpty
+        lines.isEmpty && scripts.isEmpty
     }
 
     /// The line of `kind`, if there is one.
@@ -50,6 +55,7 @@ public struct ImportSummary: Sendable, Hashable {
         var sends: [Item] = []
         var hooks: [Item] = []
         var rawIn: [Item] = []
+        var scripts: [String] = []
         let byRef = Dictionary(rows.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
         for entry in document.actions {
             let config = entry.config
@@ -78,8 +84,7 @@ public struct ImportSummary: Sendable, Hashable {
             case .schedule, .condition, .transform, .delay, .store, .notify, .sendToFlow, .approval:
                 break
             case .runCommand:
-                // Wave 1: UI (D-168) adds "Runs the script <slug>" and the Commands section.
-                break
+                scripts.append(Self.fragment(RunCommandForm.slug(config)))
             }
         }
         var lines: [Line] = []
@@ -98,6 +103,7 @@ public struct ImportSummary: Sendable, Hashable {
         add(.webhooks, "Webhooks: ", hooks)
         add(.rawDeviceID, "Uses a raw device id, which the mapping cannot change: ", rawIn)
         self.lines = lines
+        self.scripts = scripts
     }
 
     // MARK: Items

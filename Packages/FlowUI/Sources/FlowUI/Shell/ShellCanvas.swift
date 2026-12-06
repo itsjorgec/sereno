@@ -18,7 +18,8 @@ import SwiftUI
                 flow: document.flow,
                 selection: document.selection,
                 runOverlay: model.runOverlay,
-                deviceNames: devices.names.with(approvalChannels: model.approvalChannelNames),
+                deviceNames: devices.names.with(approvalChannels: model.approvalChannelNames)
+                    .with(commands: model.commandCatalog),
                 options: $options,
                 commands: commands
             )

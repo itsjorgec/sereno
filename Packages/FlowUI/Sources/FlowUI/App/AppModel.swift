@@ -103,6 +103,9 @@ public final class AppModel {
     public var message: String?
     /// The most recent "Test this action" outcome, by action slug (D-20, D-24: cleared when a run is selected).
     public var lastTestResult: (slug: Slug, result: ActionTestResult)?
+    /// Counts "Test this action" presses and "Stop waiting" (D-166): a result whose count is no longer current is
+    /// dropped, so a script that keeps running after Stop waiting never fills the result later.
+    @ObservationIgnored var testGeneration = 0
     /// The selected run mapped onto the canvas (DESIGN §9, D-23); the runs drawer (6.8) sets it, `nil` clears.
     public var runOverlay: CanvasRunOverlay?
     public var homeKitSheetDismissed = false
@@ -157,6 +160,14 @@ public final class AppModel {
     /// Counts the reads of ``approvalChannels``. A channel's readiness also depends on the public URL and the
     /// credentials, which change without changing a record, so the inspector keys its readiness on this too.
     public internal(set) var approvalsRevision = 0
+    /// The scripts folder's commands as last read (ADR 0042 §7): the Run Command inspector, node line, run history
+    /// and import sheet read it. `nil` until the first read; reread on `RuntimeEvent.commandsChanged`
+    /// (`AppModel+Commands`).
+    public internal(set) var commandCatalog: CommandCatalogSnapshot?
+    /// Where the catalog is read from: the runtime, or a fake in tests.
+    @ObservationIgnored var commandsService: any CommandsService
+    /// Drops a catalog read that finishes after a newer one.
+    @ObservationIgnored var commandsGeneration = 0
     /// Turning off a Flow whose runs wait at an Approval asks first (D-145); the shell shows the sheet.
     public internal(set) var pendingDisable: PendingWaitingRunsConfirm?
     /// The home the window chose (D-157); `nil` follows the runtime's selection (`AppModel+Homes`).
@@ -273,6 +284,7 @@ public final class AppModel {
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.runtime = runtime
+        commandsService = runtime
         let observer = observer ?? RuntimeObserver(runtime: runtime)
         self.observer = observer
         hostServices = services ?? NoHostServices()
@@ -341,6 +353,7 @@ public final class AppModel {
         subscribeToEvents()
         await reload()
         await reloadApprovalChannels()
+        await reloadCommandCatalog()
         await observer.refresh()
         await reloadHomeNotice()
         loadState = .loaded
@@ -396,6 +409,9 @@ public final class AppModel {
                 }
                 if case .approvalsChanged = event {
                     await self?.reloadApprovalChannels()
+                }
+                if case .commandsChanged = event {
+                    await self?.reloadCommandCatalog()
                 }
             }
         }
@@ -627,11 +643,19 @@ extension AppModel: EditorCommandHandling {
         guard let action = document?.flow.action(slug) ?? flows.first(where: { $0.id == flowID })?.action(slug)
         else { return }
         let runtime = runtime
+        testGeneration += 1
+        let generation = testGeneration
         Task { [weak self] in
             await self?.document?.flush()
             let result = await runtime.testAction(flowID: flowID, actionID: action.id)
-            self?.lastTestResult = (slug, result)
+            guard let self, generation == testGeneration else { return }
+            lastTestResult = (slug, result)
         }
+    }
+
+    /// "Stop waiting" on a Run Command test (D-166): forgets the pending test; the script may keep running.
+    public func stopWaitingForTest() {
+        testGeneration += 1
     }
 
     public func openDevice(_: FlowID, slug _: Slug) {

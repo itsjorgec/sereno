@@ -25,6 +25,7 @@ enum SchemaFixtures {
         .notify: ["channel", "title", "body", "sound", "actions"],
         .sendToFlow: ["target_flow", "payload", "mode"],
         .approval: ["channel", "title", "body", "timeout", "on_timeout", "responders", "labels"],
+        .runCommand: ["command", "params"],
     ]
 
     /// Keys the engine accepts with any JSON value, so a wrong-type probe cannot show they are read.

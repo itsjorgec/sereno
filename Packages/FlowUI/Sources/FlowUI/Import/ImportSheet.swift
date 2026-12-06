@@ -58,6 +58,10 @@ struct ImportSheet: View {
                     if !summary.isEmpty {
                         whatItDoes(summary)
                     }
+                    let commands = FlowCommands.uses(in: plan.document, catalog: model.app.commandCatalog)
+                    if !commands.isEmpty {
+                        commandsSection(commands)
+                    }
                     if !plan.deviceRows.isEmpty {
                         mapping(plan)
                     }
@@ -121,6 +125,52 @@ struct ImportSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
+            }
+            ForEach(Array(summary.scripts.enumerated()), id: \.offset) { _, slug in
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text(ImportSummary.scriptPrefix)
+                        .font(DesignTokens.Typography.subtitle)
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                    Text(slug)
+                        .font(DesignTokens.Typography.mono(DesignTokens.Typography.fsSM))
+                        .foregroundStyle(DesignTokens.Colors.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    /// D-168: one row per distinct slug with its status, and the parameter mismatches under it. Never blocks.
+    private func commandsSection(_ commands: [FlowCommandUse]) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+            SectionHeader("Commands")
+            ForEach(commands) { use in
+                let row = ImportCommandRow(use)
+                VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+                    HStack(alignment: .firstTextBaseline, spacing: DesignTokens.Spacing.sp2) {
+                        Image(systemName: row.isReady ? "checkmark.circle" : "exclamationmark.triangle")
+                            .foregroundStyle(row.isReady ? DesignTokens.Colors.success : DesignTokens.Colors.warning)
+                            .accessibilityHidden(true)
+                        Text(row.slug)
+                            .font(DesignTokens.Typography.template)
+                            .foregroundStyle(DesignTokens.Colors.textPrimary)
+                        if !row.statusText.isEmpty {
+                            Text("· " + row.statusText)
+                                .font(DesignTokens.Typography.subtitle)
+                                .foregroundStyle(row.isReady ? DesignTokens.Colors.success : DesignTokens.Colors
+                                    .warning)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    ForEach(row.mismatches, id: \.self) { line in
+                        Text(line)
+                            .font(DesignTokens.Typography.subtitle)
+                            .foregroundStyle(DesignTokens.Colors.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.leading, DesignTokens.Spacing.sp5)
+                    }
+                }
             }
         }
     }

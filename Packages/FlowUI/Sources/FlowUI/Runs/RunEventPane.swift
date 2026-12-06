@@ -78,7 +78,21 @@ struct RunEventPane: View {
         if tab == .output, let line = runs.approvalOutputLine(for: step) {
             approvalSummary(line, comment: ApprovalRunText.commentLine(step.execution))
         }
-        if let value = RunSteps.value(of: step.execution, tab: tab) {
+        let command = step.execution.actionType == .runCommand ? runCommandText(step) : nil
+        if tab == .output, let command, command.summary != nil || command.errorOutput != nil {
+            runCommandHead(command)
+        }
+        if tab == .input, let command, let params = command.params {
+            VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp2) {
+                JSONViewer(value: params, rootSlug: step.slug.rawValue + ".params", onToast: { runs.app.message = $0 })
+                    .id("\(step.id)-params")
+                if let ran = command.ran {
+                    RunCommandLine(text: ran)
+                }
+            }
+            .padding(DesignTokens.Spacing.sp2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        } else if let value = RunSteps.value(of: step.execution, tab: tab) {
             JSONViewer(
                 value: value,
                 rootSlug: tab == .input ? step.inputSlug : step.slug.rawValue,
@@ -98,6 +112,43 @@ struct RunEventPane: View {
 
     /// The Approval's line above the JSON (D-145): what it asked while waiting, else the decision; the comment in
     /// quotes under it when there is one.
+    /// What the Event pane shows for a Run Command step (D-167).
+    private struct RunCommandStepText {
+        var summary: String?
+        var errorOutput: RunCommandRunText.ErrorOutput?
+        var params: JSONValue?
+        var ran: String?
+    }
+
+    private func runCommandText(_ step: RunStep) -> RunCommandStepText {
+        let execution = step.execution
+        let flowAction = runs.selectedRow.flatMap { runs.flow(of: $0.run)?.action(step.slug) }
+        let slug = execution.output?.objectValue?["command"]?.stringValue
+            ?? flowAction.map { RunCommandForm.slug($0.config) } ?? step.slug.rawValue
+        let params = RunCommandRunText.params(output: execution.output)
+        return RunCommandStepText(
+            summary: RunCommandRunText.summary(slug: slug, output: execution.output, error: execution.error),
+            errorOutput: RunCommandRunText.errorOutput(output: execution.output, error: execution.error),
+            params: params,
+            ran: RunCommandRunText.ranLine(
+                slug: slug, params: params, spec: runs.app.commandCatalog?.command(slug)?.spec
+            )
+        )
+    }
+
+    private func runCommandHead(_ text: RunCommandStepText) -> some View {
+        VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
+            if let summary = text.summary {
+                RunCommandLine(text: summary)
+            }
+            if let errorOutput = text.errorOutput {
+                RunCommandErrorOutput(title: errorOutput.title, text: errorOutput.text)
+            }
+        }
+        .padding(.horizontal, DesignTokens.Spacing.sp3)
+        .padding(.top, DesignTokens.Spacing.sp2)
+    }
+
     private func approvalSummary(_ line: String, comment: String?) -> some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             Text(line)

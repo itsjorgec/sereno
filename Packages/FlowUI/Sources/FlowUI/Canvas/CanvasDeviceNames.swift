@@ -5,6 +5,7 @@
 // whether the Home has answered (`HomeAnswer`, the inspector's rule).
 
 import DeviceKit
+import FlowEngine
 import Foundation
 import Observation
 
@@ -44,6 +45,16 @@ public struct CanvasDeviceNames: Sendable, Hashable {
     }
 
     /// Before the Home has answered: nodes show the capability part only (D-93).
+    /// The scripts folder's commands (ADR 0042 §7) for the Run Command node's line and warning (D-168, D-169);
+    /// `nil` until read.
+    public var commands: CommandCatalogSnapshot?
+
+    public func with(commands catalog: CommandCatalogSnapshot?) -> CanvasDeviceNames {
+        var copy = self
+        copy.commands = catalog
+        return copy
+    }
+
     public static let notLoaded = CanvasDeviceNames(entries: [:], isLoaded: false, aliases: .empty)
 
     /// The lookup over `devices`; `isLoaded` says whether the Home has answered (a list in hand usually has).

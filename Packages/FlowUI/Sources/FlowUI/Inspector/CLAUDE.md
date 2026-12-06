@@ -27,7 +27,8 @@ capability controls the form uses live in `Controls/Fields/` (`Controls/CLAUDE.m
 | `KeyValueEditor`, `KeyValueRows` | A JSON object field as rows: `.compact` section (D-137) or `.grid` with tick boxes (D-138); nested values keep `JSONEditor` |
 | `HTTPRequestBody`, `HTTPRequestLayout`, `HTTPAuth` | HTTP Request: request bar, tab strip and tabs from `FieldSchema.httpPlacement`; the Auth helper over Headers / Params |
 | `InspectorViewState` | Per open Flow, never saved: the HTTP tab per node, key/value rows (unticked ones) and Raw mode |
-| `ActionSchemas`, `FieldSchema` | The form of each of the 12 types, mirroring FlowEngine `Config/` (`ActionSchemas.table`) |
+| `RunCommandForm`, `RunCommandInspectorForm` | Run Command (D-166): popup of Ready commands from `AppModel.commandCatalog`, the status lines, one row per header parameter with its help and rule problems (literals checked with `CommandArguments.check`, templates when the step runs), keys the header lacks with Remove, Output; also the node line (D-169) and its warning (D-168). The footer's Test reads "Running… N s" with Stop waiting (`AppModel.stopWaitingForTest()` drops the late result) |
+| `ActionSchemas`, `FieldSchema` | The form of each of the 13 types, mirroring FlowEngine `Config/` (`ActionSchemas.table`) |
 | `InspectorFieldRow`, `InspectorFieldCoding` | A schema row to its control; raw config read / write |
 | `InspectorData` | The Home as the form sees it: devices, live `feed` while a picker is open, `knownNames`, `isHomeLoaded`, last-run samples, credential names |
 | `InspectorFooter`, `TestActionSheet`, `TestResultFormatting` | Test this action and its result; footer fields |

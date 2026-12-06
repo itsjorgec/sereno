@@ -38,8 +38,7 @@ public enum CanvasSubtitles {
         case .approval:
             approval(action.config, channels: devices.approvalChannels, measure: measure)
         case .runCommand:
-            // Wave 1: UI (D-169) shows the header name when the command is Ready, "No script" when none is chosen.
-            plain(trimmed(action.config["command"]?.stringValue ?? "", label: action.type.label), measure: measure)
+            runCommand(action.config, commands: devices.commands, measure: measure)
         default: plain(summaryText(for: action), measure: measure)
         }
     }
@@ -474,6 +473,9 @@ public struct CanvasSubtitle: Sendable, Hashable {
         case missingDevice
         /// An Approval names a channel slug no channel on this Mac has: "Unknown channel" (D-142).
         case unknownChannel
+        /// A Run Command whose command is not Ready or whose params mismatch (D-168): `word` is the line as drawn
+        /// (the slug, or the header name), `line` the matching D-166 sentence.
+        case command(word: String, line: String)
 
         /// The words on the node, always at the start of the line.
         public var text: String {
@@ -481,6 +483,7 @@ public struct CanvasSubtitle: Sendable, Hashable {
             case .needsDevice: CanvasSubtitles.chooseDevice
             case .missingDevice: CanvasSubtitles.missingDevice
             case .unknownChannel: CanvasSubtitles.unknownChannel
+            case let .command(word, _): word
             }
         }
 
@@ -490,6 +493,7 @@ public struct CanvasSubtitle: Sendable, Hashable {
             case .needsDevice: "Needs a device"
             case .missingDevice: "Device is no longer in this Home"
             case .unknownChannel: "Approval channel not on this Mac"
+            case let .command(_, line): line
             }
         }
     }

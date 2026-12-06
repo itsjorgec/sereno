@@ -120,3 +120,22 @@ extension CanvasSubtitles {
         return text
     }
 }
+
+// MARK: - Run Command (D-168, D-169)
+
+extension CanvasSubtitles {
+    /// The command's header name when Ready, the slug when not ("No script" with none chosen); a command that is
+    /// not Ready, or whose params mismatch, draws its word in `warning` and hovers the D-166 sentence.
+    static func runCommand(
+        _ config: [String: JSONValue], commands: CommandCatalogSnapshot?, measure: CanvasTextMeasure
+    ) -> CanvasSubtitle {
+        let line = RunCommandForm.nodeLine(config: config, catalog: commands)
+        guard let warning = line.warning else {
+            return CanvasSubtitle(text: line.text, isShortened: !measure.fits(line.text))
+        }
+        return CanvasSubtitle(
+            text: line.text, fullText: warning, warning: .command(word: line.text, line: warning), isShortened: true,
+            spoken: "\(line.text), \(warning)"
+        )
+    }
+}
