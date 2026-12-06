@@ -434,7 +434,7 @@ public final class RunsModel {
         case let .runFinished(run, _): runFinished(run)
         case let .executionStarted(execution, _): executionChanged(execution)
         case .approvalsChanged: approvalsChanged()
-        case .storeWriteFailed, .flowsChangedInStore, .capabilityAliasesChanged, .mcpChanged: break
+        case .storeWriteFailed, .flowsChangedInStore, .capabilityAliasesChanged, .mcpChanged, .commandsChanged: break
         }
     }
 

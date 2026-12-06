@@ -1,7 +1,8 @@
 // HostServices — the seam between FlowUI and the macOS-only services the App target owns (ADR 0028): the login
 // item (`SMAppService`), menu-bar mode and the Dock icon (the macOSBridge status item and activation policy), the
 // keep-awake power assertion, the sleep/wake evidence the bridge reports, the D-28 resize cursors and a mouse's
-// back / forward buttons (D-101) and the Touch ID confirmation of sensitive actions (ADR 0038). FlowUI never
+// back / forward buttons (D-101), the Touch ID confirmation of sensitive actions (ADR 0038) and the owner
+// authentication that approves a Run Command script (ADR 0042 §7). FlowUI never
 // imports AppKit, ServiceManagement or LocalAuthentication (ADR 0016); Settings › General and the sleep banner read
 // `AppModel.hostStatus` and call the
 // setters. `NoHostServices` is what previews and `swift test` get.
@@ -171,6 +172,12 @@ public protocol HostServices: AnyObject {
     /// the owner confirmed; every failure (cancel, fallback declined, lockout) is `false` (ADR 0038 §4). Only
     /// `AppModel.confirmSensitive(_:)` calls it, and only while the status is `on`.
     func confirmSensitiveAction(reason: String) async -> Bool
+    /// Approving a Run Command script (ADR 0042 §7, D-165): **always** shows the system's Touch ID / password dialog
+    /// (`LAContext.evaluatePolicy(.deviceOwnerAuthentication)`), whatever "Confirm sensitive actions with Touch ID"
+    /// says, and returns whether the owner confirmed; every failure is `false`. `reason` follows "Sereno is trying
+    /// to" ("approve the script “ookla_speedtest” so Flows can run it") and is never logged. Approve… is disabled
+    /// while `status.sensitiveConfirmation` is `unavailable` (the policy cannot be evaluated, D-164).
+    func authenticateOwner(reason: String) async -> Bool
 }
 
 public extension HostServices {
@@ -184,6 +191,11 @@ public extension HostServices {
 
     func confirmSensitiveAction(reason _: String) async -> Bool {
         true
+    }
+
+    /// Additive (ADR 0042 §7): a host that cannot authenticate the owner never approves a script.
+    func authenticateOwner(reason _: String) async -> Bool {
+        false
     }
 
     /// Additive (ADR 0028 §3): a host without the bridge's button monitor never calls it.

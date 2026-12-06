@@ -102,6 +102,8 @@ public actor AppRuntime {
     let approvalChannels: [any ApprovalChannel]
     let approvalHandlers: [any ApprovalInboundHandler]
     let transport: any HTTPTransport
+    /// The scripts folder and `NSUserUnixTask` through the bridge (ADR 0042 §3); `UnavailableCommandHost` by default.
+    let commandHost: any CommandHost
     let makeSecrets: @Sendable (AppDatabase) -> any SecretStore
     let makeRunStore: (@Sendable (AppDatabase) -> any RunStore)?
     let onEvent: (@Sendable (RuntimeEvent) -> Void)?
@@ -144,6 +146,8 @@ public actor AppRuntime {
     ///   - transport: HTTP Request's transport.
     ///   - secrets: builds the credential store over the opened database (`KeychainSecretStore` in the app).
     ///   - runStore: replaces `RunRepository` as the store the observing wrapper forwards to — a test hook.
+    ///   - commandHost: Run Command's host (the App's `BridgeCommandHost`, ADR 0042 §3); none by default, which makes
+    ///     every run `command_unavailable`.
     ///   - onEvent: every run start/finish, execution finish and store write failure (`--run-fixture` console).
     public init(
         configuration: AppRuntimeConfiguration,
@@ -155,6 +159,7 @@ public actor AppRuntime {
         runStore: (@Sendable (AppDatabase) -> any RunStore)? = nil,
         approvalChannels: [any ApprovalChannel] = [],
         approvalHandlers: [any ApprovalInboundHandler] = [],
+        commandHost: any CommandHost = UnavailableCommandHost(),
         onEvent: (@Sendable (RuntimeEvent) -> Void)? = nil
     ) {
         self.configuration = configuration
@@ -164,6 +169,7 @@ public actor AppRuntime {
         self.approvalChannels = approvalChannels
         self.approvalHandlers = approvalHandlers
         self.transport = transport
+        self.commandHost = commandHost
         makeSecrets = secrets
         makeRunStore = runStore
         self.onEvent = onEvent
@@ -479,7 +485,8 @@ public actor AppRuntime {
         }
     }
 
-    /// Pure + Store + Device Action + HTTP Request + Notify (ADR 0023 §5, ADR 0026 §6); Send to Flow is attached
+    /// Pure + Store + Device Action + HTTP Request + Notify + Run Command (ADR 0023 §5, ADR 0026 §6, ADR 0042 §3); Send
+    /// to Flow is attached
     /// by the coordinator.
     func executors(database: AppDatabase, hub: DeviceHub, secrets: any SecretStore) -> ActionExecutors {
         var executors = ActionExecutors.pure(clock: clock)
@@ -492,6 +499,7 @@ public actor AppRuntime {
             NotifyExecutor(channels: notificationChannels, homeSubtitle: Self.homeSubtitle(in: database)),
             for: .notify
         )
+        executors.register(RunCommandExecutor(host: commandHost), for: .runCommand)
         return executors
     }
 

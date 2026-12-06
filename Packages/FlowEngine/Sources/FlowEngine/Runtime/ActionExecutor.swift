@@ -83,10 +83,14 @@ public struct ActionError: Error, Sendable, Hashable {
     public var code: String
     /// Human-readable; never includes context values (ADR 0022 §7).
     public var message: String
+    /// Extra members of the error object beside `code`, `message` and `action` (ADR 0042 §2: a Run Command that ran
+    /// adds `exit_code`, `stderr`, `duration_ms`). `nil` for every other executor. Never a context value or a secret.
+    public var details: [String: JSONValue]?
 
-    public init(code: String, message: String) {
+    public init(code: String, message: String, details: [String: JSONValue]? = nil) {
         self.code = code
         self.message = message
+        self.details = details
     }
 
     /// Codes the runner itself produces (ADR 0023 §3–§5).

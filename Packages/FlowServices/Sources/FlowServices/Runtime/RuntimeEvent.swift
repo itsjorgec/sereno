@@ -28,6 +28,10 @@ public enum RuntimeEvent: Sendable, Hashable {
     /// or deleted, or the approvals listener changed state. Views read `status.approvals` or the channel list again.
     /// Carries nothing: never a token, an id, a responder or the question's text.
     case approvalsChanged
+    /// The command catalog changed (ADR 0042 §3): an approval was stored or revoked, a run started or ended, an
+    /// abandoned run exited, or a scan found the folder different. Settings › Commands, the inspector and the import
+    /// sheet read `commandCatalog()` again. Carries nothing: never a slug, a hash or output.
+    case commandsChanged
 
     /// One console line (no prefix): status, slugs and the error code; never a payload (ADR 0022 §7).
     public var consoleLine: String {
@@ -60,6 +64,8 @@ public enum RuntimeEvent: Sendable, Hashable {
             return "mcp changed"
         case .approvalsChanged:
             return "approvals changed"
+        case .commandsChanged:
+            return "commands changed"
         }
     }
 }
