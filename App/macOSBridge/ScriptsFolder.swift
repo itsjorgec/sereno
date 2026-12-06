@@ -64,6 +64,9 @@ final class ScriptsFolder {
 
     /// A command file is at most 256 KiB (ADR 0042 §4 check 2).
     static let maxFileBytes = 262_144
+    /// At most this many directory entries (by name order) are listed; the rest are left out and counted in one
+    /// log line (security review 2026-12-06, L2: the listing runs on the main thread).
+    static let maxListedEntries = 256
     /// The slug rule `[a-z][a-z0-9_]{0,47}` (ADR 0042 §4; FlowEngine's `CommandFileName`, which this bundle cannot
     /// link).
     static let maxSlugLength = 48
@@ -109,7 +112,42 @@ final class ScriptsFolder {
         let completion: ([String: Any]) -> Void
     }
 
+    /// What `lstat` reports about a regular file; a listing reuses a cached entry only while all five match
+    /// (any change to the bytes, name or mode changes ctime, so a match means the bytes were not touched).
+    private struct StatKey: Equatable {
+        var device: UInt64
+        var inode: UInt64
+        var size: Int64
+        var modified: timespec
+        var changed: timespec
+
+        init(_ info: stat) {
+            device = UInt64(bitPattern: Int64(info.st_dev))
+            inode = info.st_ino
+            size = info.st_size
+            modified = info.st_mtimespec
+            changed = info.st_ctimespec
+        }
+
+        init(_ identity: Identity) {
+            device = identity.device
+            inode = identity.inode
+            size = identity.size
+            modified = identity.modified
+            changed = identity.changed
+        }
+
+        static func == (lhs: StatKey, rhs: StatKey) -> Bool {
+            lhs.device == rhs.device && lhs.inode == rhs.inode && lhs.size == rhs.size
+                && lhs.modified.tv_sec == rhs.modified.tv_sec && lhs.modified.tv_nsec == rhs.modified.tv_nsec
+                && lhs.changed.tv_sec == rhs.changed.tv_sec && lhs.changed.tv_nsec == rhs.changed.tv_nsec
+        }
+    }
+
     private var pending: [UUID: PendingRun] = [:]
+    /// Listing entries of regular files by name, keyed by the `fstat` of the descriptor they were read from. Used
+    /// by `listing()` only: `entry(named:)` (approval) and `run` (the pre-run hash) always read the file again.
+    private var listingCache: [String: (key: StatKey, entry: [String: Any])] = [:]
 
     // MARK: Folder
 
@@ -124,8 +162,39 @@ final class ScriptsFolder {
     /// folder is missing or unreadable.
     func listing() -> [[String: Any]] {
         guard let folder = folderURL(),
-              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
-        return names.sorted().compactMap { entry(named: $0, in: folder) }
+              let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
+        else {
+            listingCache = [:]
+            return []
+        }
+        let sorted = names.sorted()
+        if sorted.count > Self.maxListedEntries {
+            let skipped = sorted.count - Self.maxListedEntries
+            Self.logger.notice("scripts folder: \(skipped, privacy: .public) entries over the listing cap left out")
+        }
+        let listed = sorted.prefix(Self.maxListedEntries)
+        let kept = Set(listed)
+        listingCache = listingCache.filter { kept.contains($0.key) }
+        return listed.compactMap { cachedEntry(named: $0, in: folder) }
+    }
+
+    private func cachedEntry(named name: String, in folder: URL) -> [String: Any]? {
+        let path = folder.appendingPathComponent(name, isDirectory: false).path
+        var info = stat()
+        guard lstat(path, &info) == 0 else {
+            listingCache[name] = nil
+            return nil
+        }
+        if info.st_mode & S_IFMT == S_IFREG, let cached = listingCache[name], cached.key == StatKey(info) {
+            return cached.entry
+        }
+        listingCache[name] = nil
+        var key: StatKey?
+        let fresh = entry(named: name, in: folder, readKey: &key)
+        if let fresh, let key, key == StatKey(info) {
+            listingCache[name] = (key, fresh)
+        }
+        return fresh
     }
 
     /// One entry re-read through a fresh descriptor; `nil` for a name that fails the slug rule or does not exist.
@@ -135,6 +204,12 @@ final class ScriptsFolder {
     }
 
     private func entry(named name: String, in folder: URL) -> [String: Any]? {
+        var unused: StatKey?
+        return entry(named: name, in: folder, readKey: &unused)
+    }
+
+    /// `readKey` is the `fstat` of the descriptor the bytes were hashed from, when they were.
+    private func entry(named name: String, in folder: URL, readKey: inout StatKey?) -> [String: Any]? {
         let path = folder.appendingPathComponent(name, isDirectory: false).path
         var info = stat()
         guard lstat(path, &info) == 0 else { return nil }
@@ -159,6 +234,7 @@ final class ScriptsFolder {
             if let contents, let sha256 = identity.sha256 {
                 entry[MacBridgeScriptKey.sha256] = sha256
                 entry[MacBridgeScriptKey.contents] = contents
+                readKey = StatKey(identity)
             } else {
                 entry[MacBridgeScriptKey.tooLarge] = true
             }

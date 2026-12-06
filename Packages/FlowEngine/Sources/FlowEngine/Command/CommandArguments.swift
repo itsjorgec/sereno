@@ -86,13 +86,26 @@ public enum CommandArguments {
         if text.utf8.count > maxValueBytes {
             return .failure(.tooLong)
         }
-        if text.hasPrefix("-") {
+        // Bytes, not grapheme clusters: "-\u{301}rf" is one cluster that is not "-", yet argv starts with 0x2D.
+        if text.utf8.first == UInt8(ascii: "-") {
             return .failure(.leadingDash)
+        }
+        if let first = text.unicodeScalars.first, hidesLead(first) {
+            return .failure(.leadingMark)
         }
         return typed(value, text: text, param: param)
     }
 
     // MARK: - Types
+
+    /// A combining mark (M*) or format character (Cf) first would attach to, or hide, whatever the script prints
+    /// before the value; refused so a value always starts with a visible character of its own.
+    static func hidesLead(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .nonspacingMark, .spacingMark, .enclosingMark, .format: true
+        default: false
+        }
+    }
 
     private static func typed(
         _ value: JSONValue,
@@ -284,6 +297,7 @@ public enum CommandParamRule: Error, Sendable, Hashable {
     /// Over ``CommandArguments/maxValueBytes`` UTF-8 bytes.
     case tooLong
     case leadingDash
+    case leadingMark
     /// A `$credential:` placeholder in the rendered value (or a credential template, from the config check).
     case credential
     /// The header's `pattern` did not match the whole value.
@@ -308,6 +322,7 @@ public enum CommandParamRule: Error, Sendable, Hashable {
         case .controlCharacter: "Can't contain control characters or line breaks."
         case .tooLong: "Must be at most \(CommandArguments.maxValueBytes) bytes."
         case .leadingDash: "Can't start with “-”."
+        case .leadingMark: "Can't start with an accent or an invisible character."
         case .credential: "A credential can't be passed to a script."
         case .patternMismatch: "Doesn't match the script's pattern."
         case .defaultPatternMismatch: "Use letters, digits, spaces and . _ : / @ + - only."

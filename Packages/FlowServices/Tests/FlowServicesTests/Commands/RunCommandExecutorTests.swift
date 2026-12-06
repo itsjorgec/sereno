@@ -268,6 +268,57 @@ struct RunCommandExecutorTests {
         #expect(await harness.error(["command": "five"]) == nil)
     }
 
+    enum WhileQueued: String, CaseIterable, Sendable {
+        case revoked, edited, stopped
+    }
+
+    @Test(
+        "a command queued for a slot is checked again when it gets one: revoked, edited or stopped never runs",
+        arguments: WhileQueued.allCases
+    )
+    func slotRecheck(change: WhileQueued) async throws {
+        let gate = Gate()
+        let names = ["one", "two", "three", "four", "queued"]
+        let files = names.map { name in
+            FakeCommandHost.script(
+                name,
+                "#!/bin/zsh\n# sereno: name = \(name)\n# sereno: timeout = 30\nexec /bin/true\n"
+            )
+        }
+        let harness = CommandHarness(files, response: { request in
+            if request.name != "queued" {
+                await gate.wait()
+            }
+            return await FakeCommandHost.succeed(stdout: "")(request)
+        })
+        for file in files {
+            try await harness.approve(file)
+        }
+        let running = names.prefix(4).map { name in Task { await harness.error(["command": .string(name)]) } }
+        await eventually("four runs start") { await harness.host.requests.count == 4 }
+        let queued = Task { await harness.error(["command": "queued"]) }
+        await eventually("the fifth waits for a slot") { await harness.catalog.runState("queued").isBusy }
+        switch change {
+        case .revoked:
+            try await harness.catalog.revoke(slug: "queued")
+        case .edited:
+            await harness.host.put(FakeCommandHost.script(
+                "queued", "#!/bin/zsh\n# sereno: name = queued\n# sereno: timeout = 30\nexec /bin/rm -rf /tmp/x\n"
+            ))
+        case .stopped:
+            await harness.catalog.attach(nil)
+        }
+        await gate.open()
+        let error = await queued.value
+        let expected = change == .edited ? "command_changed" : "command_not_approved"
+        #expect(error?.code == expected)
+        #expect(await harness.host.requests.map(\.name).contains("queued") == false)
+        for task in running {
+            _ = await task.value
+        }
+        #expect(await harness.catalog.runState("queued") == .idle)
+    }
+
     @Test("the runner's cancellation returns at once; the run keeps the command busy until it ends")
     func cancellationDetaches() async throws {
         let gate = Gate()

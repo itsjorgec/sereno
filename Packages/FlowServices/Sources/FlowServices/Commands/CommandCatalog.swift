@@ -23,6 +23,10 @@ actor CommandCatalog {
     private var store: any CommandApprovalStore = UnavailableCommandApprovalStore()
     private var states: [String: CommandRunState] = [:]
     private var activeRuns = 0
+    private var runningScan: (id: Int, task: Task<CommandCatalogSnapshot, Never>)?
+    private var queuedScan: Task<CommandCatalogSnapshot, Never>?
+    /// The last queued approval write (``serialized(_:)``).
+    private var writeTail: Task<Void, Never> = Task {}
     private var slotWaiters: [(id: UUID, continuation: CheckedContinuation<Bool, Never>)] = []
     /// When each run of this session finished and whether it failed, pruned to 24 h (diagnostics counts).
     private var recentRuns: [(at: Date, failed: Bool)] = []
@@ -44,8 +48,49 @@ actor CommandCatalog {
 
     // MARK: - Reading
 
-    /// Rescans the folder and joins approvals (MAC-checked) and run states.
+    /// Rescans the folder and joins approvals (MAC-checked) and run states. Coalesced (security review 2026-12-06,
+    /// L2: the bridge lists and hashes on the main thread): a call made while a scan runs waits for one more scan
+    /// that starts after it, shared by every call made meanwhile, so a burst costs at most two scans and nobody
+    /// gets a result older than their call.
     func snapshot() async -> CommandCatalogSnapshot {
+        if let queuedScan {
+            waitingCallers += 1
+            return await queuedScan.value
+        }
+        if let running = runningScan {
+            waitingCallers += 1
+            let next = Task {
+                _ = await running.task.value
+                return await self.startQueuedScan()
+            }
+            queuedScan = next
+            return await next.value
+        }
+        return await startScan()
+    }
+
+    /// Number of folder scans so far, and of calls that waited for a queued scan (tests).
+    private(set) var scanCount = 0
+    private(set) var waitingCallers = 0
+
+    private func startQueuedScan() async -> CommandCatalogSnapshot {
+        queuedScan = nil
+        return await startScan()
+    }
+
+    private func startScan() async -> CommandCatalogSnapshot {
+        scanCount += 1
+        let id = scanCount
+        let task = Task { await self.scan() }
+        runningScan = (id, task)
+        let result = await task.value
+        if runningScan?.id == id {
+            runningScan = nil
+        }
+        return result
+    }
+
+    private func scan() async -> CommandCatalogSnapshot {
         guard await host.isAvailable() else { return .unavailable }
         let files = await host.listScripts()
         let records = await (try? store.commandApprovals()) ?? []
@@ -107,6 +152,10 @@ actor CommandCatalog {
 
     /// Stores an approval of `slug` at exactly `sha256` (ADR 0042 §7). Re-reads the file first.
     func approve(slug: String, sha256: String, now: Date = Date()) async throws -> CommandApprovalOutcome {
+        try await serialized { catalog in try await catalog.approveNow(slug: slug, sha256: sha256, now: now) }
+    }
+
+    private func approveNow(slug: String, sha256: String, now: Date) async throws -> CommandApprovalOutcome {
         guard !(store is UnavailableCommandApprovalStore) else { throw CommandApprovalStoreError.unavailable }
         guard let current = await listing(slug) else { return .notFound }
         guard let contents = current.file.contents, current.file.sha256 == sha256 else { return .fileChanged }
@@ -123,10 +172,50 @@ actor CommandCatalog {
         return .approved(row)
     }
 
+    /// Deletes the approval of `slug`, then rotates the MAC key and re-seals the approvals that remain (security
+    /// review 2026-12-06, L1): a saved copy of the deleted row no longer verifies. If the rotation fails, every
+    /// approval reads "Needs approval" (the approvals actor is poisoned and the remaining rows are deleted, best
+    /// effort) and the error is thrown.
     func revoke(slug: String) async throws {
+        try await serialized { catalog in try await catalog.revokeAndRotate(slug: slug) }
+    }
+
+    private func revokeAndRotate(slug: String) async throws {
         try await store.revokeCommandApproval(slug: slug)
-        onChange()
+        defer { onChange() }
         Self.logger.notice("command approval revoked: \(slug, privacy: .private)")
+        let current = store
+        do {
+            let remaining = try await current.commandApprovals()
+            let rotated = try await approvals.rotate(remaining: remaining)
+            for record in rotated.resealed {
+                try await current.saveCommandApproval(record)
+            }
+            for dropped in rotated.dropped {
+                try await current.revokeCommandApproval(slug: dropped)
+            }
+        } catch {
+            await approvals.poison()
+            for record in await (try? current.commandApprovals()) ?? [] {
+                try? await current.revokeCommandApproval(slug: record.slug)
+            }
+            Self.logger.error("command approval key rotation failed; every approval needs approval again")
+            throw error
+        }
+    }
+
+    /// Runs approval writes one at a time, so an approve sealed with the old key cannot land in the middle of a
+    /// rotation.
+    private func serialized<T: Sendable>(
+        _ body: @escaping @Sendable (CommandCatalog) async throws -> T
+    ) async throws -> T {
+        let previous = writeTail
+        let task = Task { [self] in
+            await previous.value
+            return try await body(self)
+        }
+        writeTail = Task { _ = try? await task.value }
+        return try await task.value
     }
 
     // MARK: - Running
@@ -190,6 +279,14 @@ actor CommandCatalog {
             record(failed: true)
             return Invocation(result: .failure(failure), arguments: built.argv)
         }
+        // The slot wait can last the whole timeout: a revoke, an edit or a stop in that time must win. Check again,
+        // and require the same bytes the first check approved (security review 2026-12-06, M2).
+        if let failure = await recheck(slug: slug, sha256: sha) {
+            releaseSlot()
+            states[slug] = nil
+            onChange()
+            return Invocation(result: .failure(failure), arguments: built.argv)
+        }
         let remaining = max(0.001, timeout - Date().timeIntervalSince(waitStart))
         let request = ScriptRunRequest(
             name: slug, expectedSHA256: sha, arguments: built.argv, timeoutSeconds: remaining
@@ -211,6 +308,17 @@ actor CommandCatalog {
         let mapped = await map(result, request: request, mode: spec.output, built: built, timeout: timeout)
         record(failed: (try? mapped.get()) == nil)
         return Invocation(result: mapped, arguments: built.argv)
+    }
+
+    /// `nil` when `slug` is still Ready at `sha256` with a store attached; else the refusal to return.
+    private func recheck(slug: String, sha256: String) async -> RunCommandFailure? {
+        guard !(store is UnavailableCommandApprovalStore) else { return .notApproved(slug) }
+        guard let row = await listing(slug) else { return .unknown(slug) }
+        if let failure = row.status.failure(slug: slug) {
+            return failure
+        }
+        guard row.status == .ready, row.file.sha256 == sha256 else { return .changed(slug) }
+        return nil
     }
 
     private func map(
@@ -237,8 +345,8 @@ actor CommandCatalog {
             return .failure(.timeout(slug, seconds: timeout, durationMs: millis, stderr: stderr, truncated: truncated))
         case let .completed(exit):
             if exit.identityChanged {
-                try? await store.revokeCommandApproval(slug: slug)
-                onChange()
+                // The same revoke as the button's, key rotation included (security review 2026-12-06, L1).
+                try? await revoke(slug: slug)
                 return .failure(.changedDuringRun(slug, durationMs: millis))
             }
             let exitCode = exit.exitStatus ?? (exit.succeeded ? 0 : nil)

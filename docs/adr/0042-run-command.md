@@ -619,6 +619,44 @@ generated columns for charts. The owner's existing rows can be brought over with
 12. **Lint as warnings, or refuse `eval`?** *Recommend:* warnings; Sereno cannot parse shell reliably and a false
     refusal would push users to obfuscate.
 
+## Note 2026-12-06 (security review)
+
+Correction to §8: the key lives in the data-protection Keychain, which shows no prompt. Another process cannot
+read it because the item is bound to Sereno's code signature (team and access group), not because macOS asks.
+A process running as the user that cannot read the key still cannot forge a valid row; it can only delete rows
+(which revokes) or copy one and put it back later, which the key rotation below stops.
+
+An independent review of the built feature found six issues, all fixed in one change:
+
+1. **Leading dash judged on bytes.** A parameter value is refused when its first UTF-8 byte is `-` (a grapheme
+   check let `"-\u{301}rf"` and `"-\u{200D}x"` through), and when its first scalar is a combining mark (M*) or a
+   format character (Cf): "Can't start with an accent or an invisible character." (`CommandParamRule.leadingMark`).
+2. **Slot wait re-checked.** A run that waited for one of the four slots looks the command up again once it has
+   the slot: it must still be Ready, at the same SHA-256 as the first check, with an approval store attached
+   (runtime not stopped); else the slot is released and the run fails `command_not_approved` /
+   `command_changed` without reaching the host.
+3. **Key rotation on revoke.** Every revoke (the button, and the automatic one after
+   `command_changed_during_run`) deletes the row, then replaces the HMAC key and re-seals every remaining record
+   that verifies under the old key (others are deleted). A saved copy of a revoked row no longer verifies.
+   Approve and revoke run one at a time. Fail closed: if the old key cannot be read or the new one cannot be
+   stored, no record validates for the rest of the session, the remaining rows are deleted (best effort), and
+   the next approval mints a new key first.
+4. **Cheaper listing.** The bridge members are synchronous and main-actor by contract (ADR 0028), so the scan
+   stays on the main thread; instead `scriptsListing()` lists at most the first 256 entries by name (the rest are
+   left out, counted in one log line) and answers an unchanged regular file (same `st_dev`, `st_ino`, `st_size`,
+   mtime, ctime as when it was read) from a cache. `readUserScript(_:)` and the pre-run hash in `runUserScript`
+   always read the file again. `CommandCatalog.snapshot()` is coalesced: calls made during a scan share one later
+   scan, so a burst of runtime events costs at most two scans. Moving the scan off the main thread needs a
+   completion-based bridge member (a later bridge version).
+5. **Invisible characters.** A file containing a bidi override or isolate (U+202A–202E, U+2066–2069), a
+   zero-width or direction mark (U+200B–200F), U+2028, U+2029, U+0085, U+FEFF (a leading BOM included) or a C0
+   control other than tab and line feed is Invalid ("Line N: invisible or direction-changing character
+   (U+XXXX)."), so it cannot be approved.
+6. **Import guard.** `scripts/check-imports.sh` rule (viii) also refuses `dlsym` of a spawn/exec/fork/system
+   symbol, `NSClassFromString` of a task class (including the `"NSTa…"` prefix), `openApplication`, `LSOpen*`,
+   `OSAScript` and `NSAppleEventDescriptor`, and allows `NSWorkspace` open / `activateFileViewerSelecting` only in
+   `App/macOSBridge/ScriptsFolder.swift`. Names built by string concatenation are out of scope.
+
 ## Related
 
 ADR 0003 and 0005 (no language; the set grows to thirteen), 0011 (no App Store for MVP; this keeps Phase 3 open),

@@ -289,7 +289,7 @@ script that is not there or not approved, a `params` key the header does not dec
 or a literal value that breaks the header's rules is a **warning**: the Flow still imports, disabled.
 
 **Parameter values** (checked when the step runs): a scalar; no control characters; at most 1,024 bytes; **never
-starts with `-`** (so negative numbers cannot be passed); a string matches the header's `pattern`, or by default only
+starts with `-`** (so negative numbers cannot be passed), nor with an accent or invisible character; a string matches the header's `pattern`, or by default only
 letters, digits, spaces and `. _ : / @ + -`, at most 256 characters; integers have no fraction; booleans are
 `true`/`false`; an enum value is one of its members. Each value is one argument; there is no shell, no stdin and no
 environment from Sereno, and **never a secret**: a script that needs a token reads it itself (the `security` tool,
@@ -321,7 +321,9 @@ has no Homebrew. Sereno reads the header as text and never runs a file to learn 
 
 Header grammar: lines in the leading comment block (line 2 up to the first line that is neither blank nor a comment)
 that start exactly with `# sereno:`; a `# sereno:` line after the first command makes the file invalid. Spaces
-around `=` and `,` are trimmed; keys are lowercase; at most 64 header lines of 500 characters.
+around `=` and `,` are trimmed; keys are lowercase; at most 64 header lines of 500 characters. A file containing an
+invisible or direction-changing character anywhere (bidi controls, zero-width characters, U+2028/2029, U+0085, a
+BOM, a control character other than tab) is invalid and cannot be approved.
 
 ```
 # sereno: name = <text>                    required, 1–60 characters

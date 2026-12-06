@@ -307,7 +307,7 @@ table of the ten slowest results with `result_url`. Ask an assistant over MCP to
 | Needs approval | Not approved yet | **Approve…**, read the file, confirm with Touch ID |
 | Changed since approval | The file differs from what you approved | **Review changes…** shows the difference; approve again if it is yours |
 | Not executable | The execute bit is off | Run `chmod +x` on it (the row has a copy button) |
-| Invalid | The header or line 1 is wrong | Fix the line the row names. Common: no `#!` full path, `/usr/bin/env`, Windows line endings, a missing `name`, an unknown key |
+| Invalid | The header or line 1 is wrong | Fix the line the row names. Common: no `#!` full path, `/usr/bin/env`, Windows line endings, an invisible or direction-changing character, a missing `name`, an unknown key |
 | Running… | A run is in progress | Wait |
 | Still running | It passed its timeout and Sereno can't stop it | Quit it in Activity Monitor; find out why it hangs |
 
@@ -324,7 +324,7 @@ name (extension, capitals, hyphen), is a link or is a folder.
 | `command_changed` | The file changed since you approved it | Review and approve it again |
 | `command_not_executable` | The execute bit is off | `chmod +x` |
 | `command_invalid` | The header does not parse (a line is named) | Fix that line |
-| `command_param_invalid` | A value failed its type or rule | Check the named parameter; a value can't start with `-` |
+| `command_param_invalid` | A value failed its type or rule | Check the named parameter; a value can't start with `-`, an accent or an invisible character |
 | `credential_misuse` | A credential was used as a parameter | Read the secret inside the script instead |
 | `command_busy` | The same script is still running | Wait, or space out the schedule |
 | `command_timeout` | It did not finish in time | Raise `timeout` in the header (up to 3600) and approve the new file; check the script |

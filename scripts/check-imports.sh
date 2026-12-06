@@ -26,6 +26,10 @@
 #         `setAttributes`, `FileHandle(forWriting`, `forUpdating`, `O_WRONLY`, `O_RDWR`, `O_CREAT`,
 #         `chmod`, `rename(`, `unlink(` (comments included). The bridge member
 #         `applicationScriptsDirectory()` is a method name, not the lookup, and is allowed.
+#   (viii) No indirect launch (security review 2026-12-06): no `dlsym` of a spawn/exec/fork/system
+#         symbol, no `NSClassFromString` of a task class, no `openApplication`, `LSOpen*`,
+#         `OSAScript` or `NSAppleEventDescriptor`; `NSWorkspace` open and
+#         `activateFileViewerSelecting` only in App/macOSBridge/ScriptsFolder.swift.
 #
 # Usage: scripts/check-imports.sh [--help]
 #
@@ -47,6 +51,9 @@ Enforces the PRD §5.1 / ADR 0016 import-layering rules across Packages/ and App
   - no process creation (Process, NSTask, posix_spawn, fork, exec*, system(, popen(,
     NSAppleScript, NSUserAppleScriptTask, NSUserAutomatorTask) anywhere under Packages/ or App/;
     NSUserUnixTask only in App/macOSBridge/ScriptsFolder.swift (ADR 0042)
+  - no indirect launch: dlsym of spawn/exec/fork/system, NSClassFromString of a task class,
+    openApplication, LSOpen*, OSAScript, NSAppleEventDescriptor; NSWorkspace open /
+    activateFileViewerSelecting only in App/macOSBridge/ScriptsFolder.swift
   - only App/Sereno/ may `import LocalAuthentication` (the Touch ID confirmation, ADR 0038)
   - the scripts-folder lookup only in App/macOSBridge/ScriptsFolder.swift, which uses no
     write API (ADR 0042 §3)
@@ -135,6 +142,27 @@ while IFS= read -r line; do
 done < <(code_grep '\bNSUser(Unix|Script)Task\b')
 
 # --- (vi) `import LocalAuthentication` only under App/Sereno/ ------------------
+# Indirect ways to start a process or another app (security review 2026-12-06): a spawn/exec/fork/system symbol
+# looked up with dlsym, a task class looked up by name, Launch Services, OSA scripting and raw Apple events.
+indirect_pattern='dlsym.*(spawn|exec|fork|system)|NSClassFromString\([[:space:]]*"NS(User)?(Unix|Script|AppleScript|Automator)?Task|NSClassFromString\([[:space:]]*"NSTa|openApplication|\bLSOpen|OSAScript|NSAppleEventDescriptor'
+while IFS= read -r line; do
+  [[ -z "$line" ]] && continue
+  report "$line: indirect process or app launch is forbidden (ADR 0042 §3) — no dlsym of spawn/exec/fork/system, task classes by name, openApplication, LSOpen*, OSAScript or NSAppleEventDescriptor"
+done < <(code_grep "$indirect_pattern")
+
+# NSWorkspace open / reveal: only the scripts folder's Reveal and Open Folder (ADR 0042 §3).
+workspace_allowed=("$scripts_file")
+while IFS= read -r line; do
+  [[ -z "$line" ]] && continue
+  file="${line%%:*}"
+  allowed=0
+  for ok in "${workspace_allowed[@]}"; do
+    [[ "$file" == "$ok" ]] && allowed=1
+  done
+  [[ "$allowed" -eq 1 ]] && continue
+  report "$line: NSWorkspace open/activateFileViewerSelecting may appear only in ${workspace_allowed[*]} (ADR 0042 §3)"
+done < <(code_grep 'NSWorkspace.*\.(open|activateFileViewerSelecting)\b|\.activateFileViewerSelecting\b')
+
 while IFS= read -r line; do
   [[ -z "$line" ]] && continue
   file="${line%%:*}"

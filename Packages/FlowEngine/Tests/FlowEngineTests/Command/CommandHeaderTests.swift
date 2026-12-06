@@ -161,6 +161,35 @@ struct CommandHeaderTests {
         #expect(CommandHeader.parse(Data(repeating: 0x0A, count: CommandHeader.maxFileBytes)).firstIssue?.line == 1)
     }
 
+    @Test(
+        "An invisible or direction-changing character anywhere makes the file invalid, naming line and code",
+        arguments: [
+            "\u{202A}", "\u{202B}", "\u{202C}", "\u{202D}", "\u{202E}", "\u{2066}", "\u{2067}", "\u{2068}", "\u{2069}",
+            "\u{200B}", "\u{200C}", "\u{200D}", "\u{200E}", "\u{200F}", "\u{2028}", "\u{2029}", "\u{0085}", "\u{FEFF}",
+            "\u{01}", "\u{1B}", "\u{1F}", "\u{0B}", "\u{0C}",
+        ]
+    )
+    func invisibleCharacter(character: String) throws {
+        let scalar = try #require(character.unicodeScalars.first)
+        let code = String(scalar.value, radix: 16, uppercase: true)
+        let hex = String(repeating: "0", count: 4 - code.count) + code
+        let expected = "invisible or direction-changing character (U+\(hex))."
+        let inBody = CommandHeader.parse(CommandFixture.data(
+            "#!/bin/zsh\n# sereno: name = X\nexec /bin/echo \"a\(character)b\"\n"
+        ))
+        #expect(inBody.firstIssue == CommandHeaderIssue(line: 3, expected))
+        #expect(inBody.firstIssue?.text == "Line 3: " + expected)
+        let inHeader = CommandFixture.parse(["# sereno: name = X\(character)"])
+        #expect(inHeader.firstIssue == CommandHeaderIssue(line: 2, expected))
+        #expect(CommandHeader.parse(CommandFixture.data(character + "#!/bin/zsh\n")).firstIssue?.line == 1)
+    }
+
+    @Test("Tabs and ordinary non-ASCII text stay valid")
+    func visibleCharactersStayValid() {
+        let result = CommandFixture.parse(["# sereno: name = Café\tbar", "# sereno: description = Très bien – ok"])
+        #expect(result.spec?.name == "Café\tbar")
+    }
+
     @Test("Line 1 rules: #! and an absolute path, never /usr/bin/env, at most one argument", arguments: [
         ("echo hi", "Line 1: the first line must be #! and a full path."),
         ("#!", "Line 1: the first line must be #! and a full path."),
