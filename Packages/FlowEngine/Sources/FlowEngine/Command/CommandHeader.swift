@@ -64,6 +64,9 @@ public enum CommandHeader {
         if let crIndex = lines.firstIndex(where: { $0.contains("\r") }) {
             return .invalid([CommandHeaderIssue(line: crIndex + 1, crlfMessage)])
         }
+        if let issue = invisibleCharacterIssue(data, lines) {
+            return .invalid([issue])
+        }
         let interpreter: (path: String, argument: String?)
         switch shebang(lines[0]) {
         case let .success(value): interpreter = value
@@ -101,6 +104,33 @@ public enum CommandHeader {
 
     /// The index just past the leading comment block: line 2 onward up to the first line that is neither blank nor
     /// starts with `#` (leading spaces ignored).
+    /// Bidi overrides and isolates, zero-width and line/paragraph separators, NEL, BOM and C0 controls other than
+    /// tab hide what a script really does from the person approving it, so a file holding any of them is invalid
+    /// (and can't be approved). Line feeds are already split out; a CR is reported before this check.
+    static func isInvisible(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case 0x09: false
+        case 0x00 ... 0x1F, 0x85, 0x200B ... 0x200F, 0x2028, 0x2029, 0x202A ... 0x202E, 0x2066 ... 0x2069, 0xFEFF:
+            true
+        default: false
+        }
+    }
+
+    static func invisibleCharacterIssue(_ data: Data, _ lines: [String]) -> CommandHeaderIssue? {
+        // String(data:encoding:) drops a leading byte-order mark, so look for it in the bytes.
+        if data.starts(with: [0xEF, 0xBB, 0xBF]) {
+            return CommandHeaderIssue(line: 1, "invisible or direction-changing character (U+FEFF).")
+        }
+        for (index, line) in lines.enumerated() {
+            if let scalar = line.unicodeScalars.first(where: isInvisible) {
+                let code = String(scalar.value, radix: 16, uppercase: true)
+                let padded = String(repeating: "0", count: max(0, 4 - code.count)) + code
+                return CommandHeaderIssue(line: index + 1, "invisible or direction-changing character (U+\(padded)).")
+            }
+        }
+        return nil
+    }
+
     static func leadingBlockEnd(_ lines: [String]) -> Int {
         var index = 1
         while index < lines.count {

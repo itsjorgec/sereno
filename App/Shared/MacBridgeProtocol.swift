@@ -150,7 +150,10 @@ import Foundation
     /// a regular file `open(O_RDONLY | O_NOFOLLOW)` + `fstat` + read + CryptoKit SHA-256 of that same descriptor.
     /// Keys: `name`, `kind`, `ownerExecutable`, `size`, `modifiedAt`, `inode`, `device`, and for a regular file of at
     /// most 256 KiB `sha256` and `contents`; a larger one has `tooLarge` and no bytes; an unreadable one `readError`.
-    /// Empty when the folder is missing.
+    /// Empty when the folder is missing. At most the first 256 entries in name order (the rest are left out and
+    /// counted in one log line); a regular file whose `(st_dev, st_ino, st_size, st_mtimespec, st_ctimespec)` is
+    /// unchanged since the last listing is answered from a cache instead of being read and hashed again (security
+    /// review 2026-12-06). `readUserScript(_:)` and `runUserScript` never use that cache.
     @objc optional func scriptsListing() -> [[String: Any]]
 
     /// One entry as in `scriptsListing()`, re-read through a fresh `O_NOFOLLOW` descriptor (approval re-checks the

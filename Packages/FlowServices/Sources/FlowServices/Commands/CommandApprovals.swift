@@ -2,7 +2,9 @@
 // the fail-closed approval store `AppRuntime` uses unless the host passes the real one.
 //
 // The MAC is HMAC-SHA256 over `CommandApprovalRecord.macMessage` (`"v1\n" + slug + "\n" + sha256 + "\n" +
-// approved_at`) with a 256-bit key generated on the first approval. The key is NOT a credential: it has its own
+// approved_at`) with a 256-bit key generated on the first approval and replaced on every revoke, the surviving
+// records re-sealed with the new one (`rotate(remaining:)`), so a copy of a revoked row cannot be put back. The key
+// is NOT a credential: it has its own
 // store (like the MCP token, ADR 0039 §3), so it never appears in `SecretStore.names()`, Credentials, templates,
 // exports, backups, diagnostics or a log line. `KeychainCommandApprovalKeyStore` is not unit-tested, like
 // `KeychainSecretStore`: the data-protection Keychain needs a signed app bundle.
@@ -131,6 +133,9 @@ public struct UnavailableCommandApprovalStore: CommandApprovalStore {
 actor CommandApprovals {
     private let keys: any CommandApprovalKeyStore
     private var cachedKey: SymmetricKey?
+    /// Set when a rotation failed part-way: no record validates for the rest of the process, and the next seal
+    /// must mint a new key first (fail closed, security review 2026-12-06).
+    private var poisoned = false
 
     init(keys: any CommandApprovalKeyStore) {
         self.keys = keys
@@ -138,8 +143,8 @@ actor CommandApprovals {
 
     /// Whether `record.mac` is the HMAC of its message under the stored key; `false` without a key.
     func isValid(_ record: CommandApprovalRecord) async -> Bool {
-        guard let key = await existingKey(), let mac = Self.bytes(fromHex: record.mac) else { return false }
-        return HMAC<SHA256>.isValidAuthenticationCode(mac, authenticating: record.macMessage, using: key)
+        guard !poisoned, let key = await existingKey() else { return false }
+        return Self.verifies(record, key: key)
     }
 
     /// A record for `slug` at `sha256`, stamped `approvedAt` (whole seconds) and MACed; creates the key on the
@@ -151,6 +156,66 @@ actor CommandApprovals {
         return CommandApprovalRecord(
             slug: slug, sha256: sha256, approvedAt: stamp, content: content, mac: Self.mac(message, key: key)
         )
+    }
+
+    /// Replaces the key with a fresh one and re-seals every record of `remaining` that verifies under the old key
+    /// (same slug, hash, time and content); records that do not verify are returned in `dropped`. Called after every
+    /// revoke, so a copy of a revoked row (or of any row MACed before) no longer verifies (security review
+    /// 2026-12-06, L1). Fail closed: if the new key cannot be stored, or the old one cannot be read, nothing
+    /// validates until a later seal stores a new key.
+    func rotate(
+        remaining: [CommandApprovalRecord]
+    ) async throws -> (resealed: [CommandApprovalRecord], dropped: [String]) {
+        let oldKey: SymmetricKey?
+        do {
+            oldKey = try await readKey()
+        } catch {
+            poison()
+            throw error
+        }
+        var keep: [CommandApprovalRecord] = []
+        var dropped: [String] = []
+        for record in remaining {
+            if let oldKey, !poisoned, Self.verifies(record, key: oldKey) {
+                keep.append(record)
+            } else {
+                dropped.append(record.slug)
+            }
+        }
+        let newKey = SymmetricKey(size: .bits256)
+        do {
+            try await keys.setApprovalKey(newKey.withUnsafeBytes { Data($0) })
+        } catch {
+            poison()
+            throw error
+        }
+        cachedKey = newKey
+        poisoned = false
+        let resealed = keep.map { record in
+            var copy = record
+            copy.mac = Self.mac(record.macMessage, key: newKey)
+            return copy
+        }
+        return (resealed, dropped)
+    }
+
+    /// Forgets the key and refuses every record until a new key is stored.
+    func poison() {
+        poisoned = true
+        cachedKey = nil
+    }
+
+    private static func verifies(_ record: CommandApprovalRecord, key: SymmetricKey) -> Bool {
+        guard let mac = bytes(fromHex: record.mac) else { return false }
+        return HMAC<SHA256>.isValidAuthenticationCode(mac, authenticating: record.macMessage, using: key)
+    }
+
+    private func readKey() async throws -> SymmetricKey? {
+        if let cachedKey {
+            return cachedKey
+        }
+        guard let data = try await keys.approvalKey(), data.count == 32 else { return nil }
+        return SymmetricKey(data: data)
     }
 
     /// Lowercase hex HMAC-SHA256 of `message`.
@@ -174,6 +239,14 @@ actor CommandApprovals {
     }
 
     private func keyCreatingIfNeeded() async throws -> SymmetricKey {
+        if poisoned {
+            // A failed rotation may have left an old key that a replayed row verifies under: never seal with it.
+            let key = SymmetricKey(size: .bits256)
+            try await keys.setApprovalKey(key.withUnsafeBytes { Data($0) })
+            cachedKey = key
+            poisoned = false
+            return key
+        }
         if let cachedKey {
             return cachedKey
         }

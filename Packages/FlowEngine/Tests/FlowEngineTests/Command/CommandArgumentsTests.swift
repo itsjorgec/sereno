@@ -97,6 +97,25 @@ struct CommandArgumentsTests {
         #expect(Self.rule(string, true) == nil)
     }
 
+    @Test("A leading dash is judged on the bytes, and a leading mark or format character is refused", arguments: [
+        ("-\u{301}rf", CommandParamRule.leadingDash),
+        ("-\u{200D}x", .leadingDash),
+        ("-", .leadingDash),
+        ("\u{301}rf", .leadingMark),
+        ("\u{200D}x", .leadingMark),
+        ("\u{200B}x", .leadingMark),
+        ("\u{FEFF}x", .leadingMark),
+        ("\u{202E}x", .leadingMark),
+        ("\u{903}x", .leadingMark),
+        ("\u{20DD}x", .leadingMark),
+        ("e\u{301}", nil),
+        ("x-y", nil),
+    ] as [(String, CommandParamRule?)])
+    func leadingBytes(value: String, expected: CommandParamRule?) {
+        let any = CommandParam(id: "s", type: .string, max: 2000, pattern: "(?s).*")
+        #expect(Self.rule(any, .string(value)) == expected)
+    }
+
     @Test("A credential placeholder is credential_misuse, naming no value")
     func credential() {
         let spec = Self.spec([CommandParam(id: "token", type: .string, pattern: ".*")])
@@ -201,6 +220,7 @@ struct CommandArgumentsTests {
             (.controlCharacter, "Can't contain control characters or line breaks."),
             (.tooLong, "Must be at most 1024 bytes."),
             (.leadingDash, "Can't start with “-”."),
+            (.leadingMark, "Can't start with an accent or an invisible character."),
             (.credential, "A credential can't be passed to a script."),
             (.patternMismatch, "Doesn't match the script's pattern."),
             (.defaultPatternMismatch, "Use letters, digits, spaces and . _ : / @ + - only."),

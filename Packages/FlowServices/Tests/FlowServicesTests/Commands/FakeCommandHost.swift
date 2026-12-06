@@ -17,11 +17,18 @@ actor FakeCommandHost: CommandHost {
     private(set) var revealed: [String] = []
     private var response: Response
     private var abandoned: Set<UUID> = []
+    private(set) var listCount = 0
+    private var listGate: Gate?
     private var exitWaiters: [UUID: [CheckedContinuation<Void, Never>]] = [:]
 
     init(_ files: [ScriptFile] = [], response: @escaping Response = FakeCommandHost.succeed()) {
         self.files = Dictionary(files.map { ($0.name, $0) }, uniquingKeysWith: { _, last in last })
         self.response = response
+    }
+
+    /// Makes every later `listScripts()` wait on `gate` after taking its copy of the files.
+    func setListGate(_ gate: Gate?) {
+        listGate = gate
     }
 
     func setAvailable(_ value: Bool) {
@@ -62,8 +69,13 @@ actor FakeCommandHost: CommandHost {
         available
     }
 
-    func listScripts() -> [ScriptFile] {
-        available ? files.values.sorted { $0.name < $1.name } : []
+    func listScripts() async -> [ScriptFile] {
+        listCount += 1
+        let listed = available ? files.values.sorted { $0.name < $1.name } : []
+        if let listGate {
+            await listGate.wait()
+        }
+        return listed
     }
 
     func readScript(name: String) -> ScriptFile? {
