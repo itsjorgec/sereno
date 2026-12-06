@@ -15,7 +15,8 @@ enforce; a page that breaks it fails `swift test` here, and CI with it.
 - The **test** target depends on FlowFormat to validate the pages' examples (ADR 0043 §4, §10). Tests may cross
   the layering rule's package line; the library may not, so FlowUI and FlowServices get DocsKit without FlowFormat
   being involved at run time (they have it anyway).
-- Imported by: FlowUI (the Docs section) today; FlowServices (MCP `list_docs` / `read_doc`, ADR 0043 §8) in wave 2.
+- Imported by: FlowServices (MCP `list_docs` / `read_doc`, ADR 0043 §8: `MCP/MCPDocs.swift`, `MCPTools+Docs.swift`)
+  and FlowUI (the Docs section).
 - The app bundles `docs/guides` and `.claude/skills/sereno-flows/references/examples` as folder references
   (`App/project.yml`), copied as `Contents/Resources/guides/` and `examples/`; `scripts/build-app.sh` fails if a
   copy differs from the repository. The composition root hands both URLs to `DocsLibrary(root:examplesRoot:)`.

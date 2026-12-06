@@ -32,7 +32,8 @@ Packages/DocsKit       pure Swift (Foundation only): the Docs pages under docs/g
 Packages/FlowStore     GRDB over one SQLite file: Flows, runs, credentials metadata, user tables, migrations
 Packages/DeviceKit     device model and hub; HomeKitAdapter (the only HomeKit import); SimulatedBackend
 Packages/FlowServices  the runtime (AppRuntime, runner, scheduler), HTTP, webhook, notify, secrets, diagnostics,
-                       approvals, Run Command's catalog and executor (Commands/), the MCP server
+                       approvals, Run Command's catalog and executor (Commands/), the MCP server (its
+                       `list_docs` / `read_doc` read the bundled Docs through DocsKit, ADR 0043 §8)
 Packages/FlowUI        every SwiftUI view: shell, canvas (UIKit/CALayer), inspector, runs, dashboards, devices, data,
                        credentials, settings
 App/Sereno             the thin Catalyst host: composition root, HostServices, RuntimeHost, menu bar
@@ -55,7 +56,8 @@ hops away: this map, then that list.
 - Only `Packages/DeviceKit/Sources/HomeKitAdapter` may `import HomeKit`; only `App/` may import `HomeKitAdapter`.
 - Only `FlowUI` (and `App/`) may import SwiftUI, UIKit or AppKit. `FlowUI` never imports HomeKit, AppKit,
   ServiceManagement or GRDB; it reaches the host through the `HostServices` protocol (ADR 0028).
-- `FlowServices` may use Network, UserNotifications and Security, never GRDB directly (go through FlowStore).
+- `FlowServices` may use Network, UserNotifications and Security, never GRDB directly (go through FlowStore). It
+  depends on DocsKit for the MCP Docs tools only.
 - No process creation anywhere (`Process`, `NSTask`, `posix_spawn`, `system(`, AppleScript tasks). The single
   exception is `NSUserUnixTask` in `App/macOSBridge/ScriptsFolder.swift`, for Run Command (ADR 0042 §3). Files move
   only through `.fileExporter` / `.fileImporter` (ADR 0018).

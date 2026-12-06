@@ -5,15 +5,15 @@ import DeviceKit
 import FlowEngine
 import Foundation
 
-/// The eleven tools of ADR 0039 §4 (amended by ADR 0042 §10: `list_commands` last), in their fixed order, over a
-/// runtime held weakly (the runtime owns the server).
+/// The thirteen tools of ADR 0039 §4 (amended by ADR 0042 §10: `list_commands`, then ADR 0043 §8: `list_docs` and
+/// `read_doc` last), in their fixed order, over a runtime held weakly (the runtime owns the server).
 enum MCPTools {
     static func all(runtime: AppRuntime) -> [MCPTool] {
         let source = MCPRuntimeSource(runtime: runtime)
         return [
             listDevices(source), listFlows(source), getFlow(source), validateFlow(source),
             createOrUpdateFlow(source), listRuns(source), getRun(source), queryTable(source), runtimeStatus(source),
-            listCredentials(source), listCommands(source),
+            listCredentials(source), listCommands(source), listDocs(runtime.docs), readDoc(runtime.docs),
         ]
     }
 

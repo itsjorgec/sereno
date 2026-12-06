@@ -212,6 +212,7 @@ Sereno runs an MCP server on this Mac. With it on, an assistant that speaks MCP 
 history and data tables, and save new Flows into Sereno. Every Flow it saves lands **disabled**: you read it on the
 canvas and turn it on yourself. It cannot run a Flow, enable, disable or delete one, or touch a device, and secret
 values never go through it. It can list your scripts (`list_commands`) but never read, approve, run or write one.
+It can read Sereno's own Docs pages (`list_docs`, `read_doc`), so it answers from the guides of your version.
 Any MCP client that supports HTTP servers with a header works, for example Claude Code or Cursor.
 
 - **Turn it on.** Settings › MCP, switch "Allow MCP clients on this Mac" (Touch ID). It is off until you do this.

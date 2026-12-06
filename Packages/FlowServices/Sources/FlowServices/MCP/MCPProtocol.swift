@@ -62,7 +62,7 @@ struct MCPProtocol: Sendable {
         ])
     }
 
-    /// The eleven tools in their fixed order; `cursor` is accepted and ignored (one page).
+    /// The thirteen tools in their fixed order; `cursor` is accepted and ignored (one page).
     private func listTools(_ params: JSONValue?) -> Result<JSONValue, JSONRPCError> {
         guard params == nil || params?.objectValue != nil else { return .failure(.params("params must be an object.")) }
         return .success(["tools": .array(tools.map(\.listing))])
