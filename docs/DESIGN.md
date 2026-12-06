@@ -77,6 +77,11 @@ page, the pickers and the "Set to" controls is one of these, none is written int
 - `Motion.continuousWriteInterval` 100 ms: the shortest gap between two writes of one slider while it is dragged
   (D-96), so at most ten writes a second per device and capability.
 
+- `Metrics.Docs` (D-177, D-178; `DesignTokens.swift`): `readingWidth` 720 (the reading column's widest), `quoteBar` 3,
+  `calloutSymbolColumn` 16, `notFoundSymbol` 32 and `notFoundTopInset` 120, `exampleIconTile` 26,
+  `exampleCollapsedLines` 12 (an example's JSON shows this many lines until "Show all"), `imageMaxPixels` 4096,
+  `searchResultLimit` 20 and `paletteResultLimit` 3 (D-173). The section itself is described in §15.
+
 Pane limits (PRD §11.1 "all panes remember size per window"): sidebar 200–360 pt, inspector 300–560 pt, runs
 drawer 160 pt to 60% of the window height. Panes are resized by dragging their
 inner edge (6 pt hit area, `col-resize`/`row-resize` cursor), double-click resets the default, and ⌘1 / ⌘2 / ⌘3
@@ -120,6 +125,8 @@ window, in memory, 50 entries.
 | `t.errorBeat` | 800 ms | a field that refused its text keeps its `danger` border (D-121) |
 | `t.copyConfirmation` | 2 s | a copy button shows its green check and "Copied" (§2.5, D-129) |
 | `t.deviceLogRefresh` | 10 s | device-log dashboard panels re-run at most once per window (§14.10, D-119 note 2026-11-14) |
+| `t.docsHighlightHold` | 1 s | a Learn more target heading keeps its `accentSoft` tint, then fades over `t.slow` (D-174) |
+| `t.docsHighlightHoldReduced` | 2 s | the same hold with Reduce Motion; it disappears without a fade |
 | `ease` | cubic-bezier(0.2, 0.8, 0.2, 1) | default |
 | `ease.in` | cubic-bezier(0.4, 0, 1, 1) | dismissals |
 
@@ -150,6 +157,7 @@ becomes a static highlight.
 | `success` | #34C759 | #30D158 | ok badge |
 | `successSoft` | success 14% | success 20% | test-result panel |
 | `info` | #5AC8FA | #64D2FF | |
+| `infoSoft` | #5AC8FA 16% | #64D2FF 22% | Docs `[!NOTE]` callout fill (D-177) |
 | `scrim` | black 28% | black 50% | behind sheets / modal popovers |
 | `cat.trigger` | #FF9500 | #FF9F0A | device_event, schedule, webhook |
 | `cat.device` | #34C759 | #30D158 | device_action |
@@ -1513,6 +1521,14 @@ The "Add humidity panels" samples (§14.1) are written this way: all three use `
 and the line ("Humidity by room over time", x = `bucket`) groups by `:bucket_seconds`.
 The automation health samples use `started_at BETWEEN :from AND :to`; "Runs per day by Flow" groups by
 `max(:bucket_seconds, 86400)`, so a day is its finest bucket and a coarser span (or the ladder) coarsens it.
+
+## 15. Docs (ADR 0043; D-171 to D-178)
+
+The in-app Docs section: a page list with search beside a reading column (`Metrics.Docs.readingWidth` 720), callouts,
+code with Copy, tables, example cards with Open in Sereno, and Learn more links from the inspector. The rules are the
+rows D-171 to D-178 in `docs/DECISIONS.md` (D-177 and D-178 supersede the first drawing of the section and the
+example card); the drawing is `mockups/12-docs.html`; tokens are in §2.2 to §2.4; the code map is
+`Packages/FlowUI/Sources/FlowUI/Docs/CLAUDE.md`. Opening Docs and ⌘? are in §7.
 
 ## Appendix A. Review script for checkpoint (a)
 

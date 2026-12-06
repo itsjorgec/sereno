@@ -44,12 +44,14 @@
 > **2026-12-06: Docs and onboarding is the current work** (ADR 0043 Accepted with D-171 to D-176, the owner's answers
 > of 2026-12-06; its PRD sentences are applied). The in-app documentation is **Docs**, a section of the main
 > window's sidebar (not a window), opened by Help › Sereno Help and ⌘?. The plan and its chunk tables are
-> `docs/plans/2026-11-28-onboarding-and-guided-tutorials.md` "Project Management". **Now:** Wave 1a DocsKit,
-> bundling and drift tests (Chunks L, M), 1b the first pages (O) and 1c mockup 12, the Docs section (N), in
-> parallel. **Next:** 1d after 1a, the Docs section itself (P, then Learn more Q) with the MCP tools (S) beside it;
-> then Wave 2 (examples R, Docs close J1, hands-on K1). **Waiting:** the tutorial waves T1 to T4 wait on a Practice
-> Home ADR (a simulated home on `SimulatedBackend`, owner's answer to questions 2 and 6), not written yet; its open
-> questions are in the plan's "Practice Home".
+> `docs/plans/2026-11-28-onboarding-and-guided-tutorials.md` "Project Management". **Built and merged: Wave 1** (1a DocsKit,
+> bundling and drift tests; 1b the first pages, 23 in all; 1c mockup 12; 1d the Docs section, Learn more and the MCP
+> `list_docs` / `read_doc` tools; main e7b2d85). **Next:** the owner's hands-on pass of Docs; then Wave 2 (examples R,
+> Docs close J1, hands-on K1). **Waiting:** the tutorial waves T1 to T4 wait on a Practice Home ADR (a simulated home
+> on `SimulatedBackend`, owner's answer to questions 2 and 6), not written yet; its open questions are in the plan's
+> "Practice Home". **Open owner items:** accept D-177 and D-178; `.source` links (D-176 says GitHub links, the code
+> draws plain text "(in Sereno's source)"): keep plain text or switch to GitHub links; the Help menu item's name; the
+> PRD §6 "Template" definition; Learn more is not yet wired in Settings panes and run-error lines.
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge

@@ -39,22 +39,22 @@ own, and the connection stays encrypted all the way to this Mac: Tailscale canno
 on Tailscale's site and in Terminal; Sereno never installs or runs Tailscale for you.
 
 1. Install Tailscale on this Mac and sign in. Any account type works; the Personal plan is free.
-   Open: **Download Tailscale** <https://tailscale.com/download/mac>
+   - Open: **Download Tailscale** <https://tailscale.com/download/mac>
 2. In the Tailscale admin console, open **DNS**. Turn on **MagicDNS** if it is off, then under **HTTPS
    Certificates** click **Enable HTTPS**. Funnel needs both.
-   Open: **DNS settings** <https://login.tailscale.com/admin/dns>
+   - Open: **DNS settings** <https://login.tailscale.com/admin/dns>
 3. Open **Terminal** on this Mac and run this command. It publishes only the `/approvals` path of this Mac's
    Tailscale address and sends it to Sereno. `--bg` keeps it running after you close Terminal and after a restart.
-   Copy: **Funnel command** = `tailscale funnel --bg --https=443 --set-path=/approvals http://127.0.0.1:{port}`
+   - Copy: **Funnel command** = `tailscale funnel --bg --https=443 --set-path=/approvals http://127.0.0.1:{port}`
    If Terminal says the command is not found, open the Tailscale menu in the menu bar, choose **Settings**, and
    install the command line tool from there. If Tailscale says Funnel is not enabled for your network, it prints a
    link: open it, click **Enable**, and run the command again.
-   Required
+   - Required
 4. Run this command to see the address Funnel gave this Mac. It ends in `.ts.net`.
-   Copy: **Status command** = `tailscale funnel status`
+   - Copy: **Status command** = `tailscale funnel status`
 5. Copy the address up to `.ts.net` (leave out `/approvals`) and paste it into **Public URL** in Sereno.
-   Sereno: Public URL
-   Required
+   - Sereno: Public URL
+   - Required
 6. In Sereno, click **Check reachability**. Sereno sends one request to your address and waits for it to come
    back through the tunnel. "Reachable through …" means it works.
    If it says the request never arrived at Sereno, run step 3 again with
@@ -77,24 +77,24 @@ Terminal; Sereno never installs or runs the tunnel for you.
 
 1. Sign in to Cloudflare and make sure your domain is listed under **Websites** (or **Domains**) with an
    **Active** status.
-   Open: **Cloudflare dashboard** <https://dash.cloudflare.com/>
+   - Open: **Cloudflare dashboard** <https://dash.cloudflare.com/>
 2. Open **Zero Trust**, then **Networks** › **Tunnels**, and click **Create a tunnel**. Choose **Cloudflared**,
    name it `sereno`, and click **Save tunnel**.
-   Open: **Zero Trust** <https://one.dash.cloudflare.com/>
+   - Open: **Zero Trust** <https://one.dash.cloudflare.com/>
 3. Under **Choose your environment** pick **macOS**. Cloudflare shows the commands that install the connector on
    this Mac; copy them from Cloudflare's page into Terminal and run them. They contain your tunnel's key: do not
    share them. When Cloudflare shows the connector as **Connected**, click **Next**.
-   Required
+   - Required
 4. Add a public hostname (Cloudflare may call it a **published application route**). **Subdomain**: a name you
    choose, for example `sereno`. **Domain**: your domain. **Path**: the value below. **Service**: **HTTP** and the
    address below. Click **Save**. Add no other route for this hostname.
-   Copy: **Path** = `/approvals/*`
-   Copy: **Service address** = `localhost:{port}`
-   Required
+   - Copy: **Path** = `/approvals/*`
+   - Copy: **Service address** = `localhost:{port}`
+   - Required
 5. Paste `https://` followed by the hostname from step 4 (for example `https://sereno.example.com`) into
    **Public URL** in Sereno.
-   Sereno: Public URL
-   Required
+   - Sereno: Public URL
+   - Required
 6. In Sereno, click **Check reachability**. "Reachable through …" means it works.
 
 Do not use a "quick tunnel" (an address ending in `trycloudflare.com`): its address changes every time it starts,
@@ -111,41 +111,41 @@ nothing to Slack until a Flow asks a question. You need a Public URL first (Tail
 
 1. Open **Your Apps** on Slack's site and click **Create New App**, then **From a manifest**. Pick your workspace
    and click **Next**.
-   Open: **Your Apps** <https://api.slack.com/apps>
+   - Open: **Your Apps** <https://api.slack.com/apps>
 2. Choose the **JSON** tab, replace what is there with the manifest below, click **Next**, then **Create**. It
    names the app "Sereno", lets it post messages and nothing else, and sets where Slack sends button clicks.
-   Copy: **App manifest** =
-   ```json
-   {
-     "display_information": { "name": "Sereno" },
-     "features": { "bot_user": { "display_name": "Sereno", "always_online": false } },
-     "oauth_config": { "scopes": { "bot": ["chat:write"] } },
-     "settings": {
-       "interactivity": { "is_enabled": true, "request_url": "https://{host}/approvals/slack" },
-       "org_deploy_enabled": false,
-       "socket_mode_enabled": false,
-       "token_rotation_enabled": false
+   - Copy: **App manifest** =
+     ```json
+     {
+       "display_information": { "name": "Sereno" },
+       "features": { "bot_user": { "display_name": "Sereno", "always_online": false } },
+       "oauth_config": { "scopes": { "bot": ["chat:write"] } },
+       "settings": {
+         "interactivity": { "is_enabled": true, "request_url": "https://{host}/approvals/slack" },
+         "org_deploy_enabled": false,
+         "socket_mode_enabled": false,
+         "token_rotation_enabled": false
+       }
      }
-   }
-   ```
+     ```
 3. Check the address: open **Interactivity & Shortcuts**. **Interactivity** is on and the **Request URL** is the
    one below. If you change your Public URL later, paste the new one here and click **Save Changes**.
-   Copy: **Interactivity Request URL** = `https://{host}/approvals/slack`
+   - Copy: **Interactivity Request URL** = `https://{host}/approvals/slack`
 4. Open **Install App** (or **OAuth & Permissions**) and click **Install to** your workspace, then **Allow**.
    Copy the **Bot User OAuth Token**; it starts with `xoxb-`. Paste it below.
-   Save as credential: `slack_approvals` (Bearer)
-   Required
+   - Save as credential: `slack_approvals` (Bearer)
+   - Required
 5. Open **Basic Information**. Under **App Credentials**, click **Show** beside **Signing Secret**, copy it and
    paste it below. Sereno uses it to check that each click really comes from Slack.
-   Save as credential: `slack_approvals_signing` (Custom)
-   Required
+   - Save as credential: `slack_approvals_signing` (Custom)
+   - Required
 6. In Slack, open the channel where questions should appear and type `/invite @Sereno`. Then click the channel's
    name at the top; the **Channel ID** is at the bottom of the **About** tab. Paste it into Sereno.
-   Sereno: Channel ID
-   Required
+   - Sereno: Channel ID
+   - Required
 7. Choose who may answer. For each person, open their profile in Slack, click **⋯** and choose **Copy member ID**
    (it starts with `U`). Paste each one into **Who can answer** in Sereno.
-   Sereno: Who can answer
+   - Sereno: Who can answer
 8. In Sereno, turn the channel on and click **Check reachability**. Then add an Approval to a Flow, choose this
    channel, and run it: the question appears in the channel.
 
@@ -161,32 +161,32 @@ running when you do the last step, because Discord checks the address right away
 
 1. Open the **Developer Portal**, click **New Application**, name it "Sereno", accept the terms and click
    **Create**.
-   Open: **Developer Portal** <https://discord.com/developers/applications>
+   - Open: **Developer Portal** <https://discord.com/developers/applications>
 2. On **General Information**, copy the **Public Key** and paste it into **Public key** in Sereno. It is public,
    so Sereno keeps it with the channel, not in Credentials.
-   Sereno: Public key
-   Required
+   - Sereno: Public key
+   - Required
 3. Open **Bot** and click **Reset Token**, then **Yes, do it!**, and copy the token. Paste it below. Leave the
    **Privileged Gateway Intents** off; Sereno needs none of them.
-   Save as credential: `discord_approvals` (Custom)
-   Required
+   - Save as credential: `discord_approvals` (Custom)
+   - Required
 4. Open **OAuth2** › **URL Generator**. Under **Scopes** tick **bot**; under **Bot Permissions** tick **View
    Channels** and **Send Messages**. Copy the generated URL at the bottom, open it in your browser, choose your
    server and click **Authorize**.
 5. In the Discord app, open **User Settings** › **Advanced** and turn on **Developer Mode**. Right-click the
    channel where questions should appear and choose **Copy Channel ID**. Paste it into Sereno.
-   Sereno: Channel ID
-   Required
+   - Sereno: Channel ID
+   - Required
 6. Choose who may answer: right-click each person and choose **Copy User ID**. Paste each one into **Who can
    answer** in Sereno.
-   Sereno: Who can answer
+   - Sereno: Who can answer
 7. In Sereno, turn the channel on and click **Check reachability**. It must say "Reachable through …" before the
    next step.
 8. Back on **General Information**, paste the address below into **Interactions Endpoint URL** and click **Save
    Changes**. Discord sends a check to Sereno; if Discord says the address could not be verified, make sure
    Sereno is open, the channel is on and the Public key matches, then save again.
-   Copy: **Interactions Endpoint URL** = `https://{host}/approvals/discord`
-   Required
+   - Copy: **Interactions Endpoint URL** = `https://{host}/approvals/discord`
+   - Required
 
 ## Set up Teams approvals
 
@@ -201,27 +201,27 @@ not sign the request itself, so the encrypted connection has to end on this Mac.
 1. In the Azure portal, click **Create a resource**, search for **Azure Bot** and click **Create**. **Bot
    handle**: `sereno-approvals`. **Pricing tier**: **Free (F0)**. **Type of App**: **Single Tenant**. **Creation
    type**: **Create new Microsoft App ID**. Click **Review + create**, then **Create**.
-   Open: **Azure portal** <https://portal.azure.com/>
+   - Open: **Azure portal** <https://portal.azure.com/>
 2. Open the new bot, then **Configuration**. Paste the address below into **Messaging endpoint** and click
    **Apply**. Copy the **Microsoft App ID** and the **App Tenant ID** into Sereno.
-   Copy: **Messaging endpoint** = `https://{host}/approvals/teams`
-   Sereno: App ID, Tenant ID
-   Required
+   - Copy: **Messaging endpoint** = `https://{host}/approvals/teams`
+   - Sereno: App ID, Tenant ID
+   - Required
 3. Still on **Configuration**, click **Manage Password**, then **New client secret**, and click **Add**. Copy the
    secret's **Value** (not its ID) and paste it below. It is shown only once.
-   Save as credential: `teams_approvals` (Custom)
-   Required
+   - Save as credential: `teams_approvals` (Custom)
+   - Required
 4. Open **Channels**, choose **Microsoft Teams**, accept the terms and click **Apply**.
 5. Open the Teams **Developer Portal**, click **Apps** › **New app**, name it "Sereno", and under **App
    features** add a **Bot** that uses your existing bot's App ID, for the **Team** scope. Then choose **Publish**
    › **Download the app package**.
-   Open: **Teams Developer Portal** <https://dev.teams.microsoft.com/apps>
+   - Open: **Teams Developer Portal** <https://dev.teams.microsoft.com/apps>
 6. In Teams, open **Apps** › **Manage your apps** › **Upload an app** and choose the package. Add it to the team
    where questions should appear. Sereno's channel status changes from "Install the bot in a team to finish" to
    "Ready" once Teams says hello. If uploading is not allowed, your Teams admin has to allow custom apps.
-   Required
+   - Required
 7. Choose who may answer: in the Microsoft Entra admin center open **Users**, choose each person and copy their
    **Object ID** into **Who can answer** in Sereno.
-   Open: **Entra admin center** <https://entra.microsoft.com/>
-   Sereno: Who can answer
+   - Open: **Entra admin center** <https://entra.microsoft.com/>
+   - Sereno: Who can answer
 8. In Sereno, turn the channel on and click **Check reachability**.
