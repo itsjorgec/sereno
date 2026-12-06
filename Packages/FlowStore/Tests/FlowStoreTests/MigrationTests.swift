@@ -35,7 +35,15 @@ struct MigrationTests {
         ("device_state_log", ["id", "device_id", "capability", "value", "observed_at", "previous", "kind"]),
         ("credentials", ["name", "keychain_ref", "kind", "created_at", "last_used_at", "note"]),
         ("settings", ["key", "value"]),
-        ("dashboards", ["id", "slug", "name", "description", "definition", "created_at", "updated_at", "home_id",
+        ("dashboards", [
+            "id",
+            "slug",
+            "name",
+            "description",
+            "definition",
+            "created_at",
+            "updated_at",
+            "home_id",
             "mcp_saved_at",
         ]),
         ("capability_aliases", [

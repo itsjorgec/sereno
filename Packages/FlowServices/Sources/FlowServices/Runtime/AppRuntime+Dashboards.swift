@@ -25,9 +25,13 @@ public struct DashboardSummary: Identifiable, Sendable, Hashable {
     public var updatedAt: Date
     /// The dashboard's home (`dashboards.home_id`, ADR 0041 §7); `nil` is All homes.
     public var homeID: HomeID?
+    /// An assistant saved it over MCP and nobody has saved it in the app since (ADR 0044 §4): the only dashboards
+    /// MCP may replace.
+    public var isAssistantDraft: Bool
 
     public init(
-        slug: Slug, name: String, description: String?, panelCount: Int, updatedAt: Date, homeID: HomeID? = nil
+        slug: Slug, name: String, description: String?, panelCount: Int, updatedAt: Date, homeID: HomeID? = nil,
+        isAssistantDraft: Bool = false
     ) {
         self.slug = slug
         self.name = name
@@ -35,6 +39,7 @@ public struct DashboardSummary: Identifiable, Sendable, Hashable {
         self.panelCount = panelCount
         self.updatedAt = updatedAt
         self.homeID = homeID
+        self.isAssistantDraft = isAssistantDraft
     }
 }
 
@@ -86,7 +91,8 @@ public extension AppRuntime {
             let panelCount = (try? Self.decodeDefinition(record.definition).panels.count) ?? 0
             return DashboardSummary(
                 slug: slug, name: record.name, description: record.description,
-                panelCount: panelCount, updatedAt: record.updatedAt, homeID: record.homeID
+                panelCount: panelCount, updatedAt: record.updatedAt, homeID: record.homeID,
+                isAssistantDraft: record.isAssistantDraft
             )
         }
     }
@@ -121,6 +127,38 @@ public extension AppRuntime {
             try await ensureHomeStored(dashboard.homeID, in: system)
         }
         try await repository.save(record, at: now)
+    }
+
+    /// Whether the dashboard with `slug` is an assistant draft (ADR 0044 §4); `false` when there is none.
+    func isAssistantDraft(dashboard slug: Slug) async throws -> Bool {
+        try await dashboardRepository().load(slug: slug.rawValue)?.isAssistantDraft ?? false
+    }
+
+    /// Saves `dashboard` as an assistant wrote it over MCP (ADR 0044 §4), with its `homeID`. `replacing == nil`
+    /// creates it (its id must be new and its slug free); otherwise only the assistant draft with that slug is
+    /// replaced, keeping the stored id and created date. Returns the dashboard as stored.
+    ///
+    /// - Throws: `AssistantDashboardSaveError` (not found, not an assistant draft, id taken),
+    ///   `DashboardRepositoryError.slugTaken`, ``AppRuntimeError/notRunning``.
+    @discardableResult
+    func saveDashboardFromAssistant(_ dashboard: Dashboard, replacing: Slug?) async throws -> Dashboard {
+        let repository = try dashboardRepository()
+        let now = await clock.now
+        let record = try DashboardRecord(
+            id: dashboard.id.uuidString,
+            slug: dashboard.slug.rawValue,
+            name: dashboard.name,
+            description: dashboard.description,
+            definition: Self.encodeDefinition(dashboard.definition),
+            createdAt: now,
+            updatedAt: now,
+            homeID: dashboard.homeID
+        )
+        if let system {
+            try await ensureHomeStored(dashboard.homeID, in: system)
+        }
+        let saved = try await repository.saveFromAssistant(record, replacing: replacing?.rawValue, at: now)
+        return try Self.dashboard(from: saved, slug: dashboard.slug)
     }
 
     /// Deletes the dashboard with `slug`; returns whether one existed.
