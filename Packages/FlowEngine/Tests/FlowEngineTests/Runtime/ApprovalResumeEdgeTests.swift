@@ -138,9 +138,11 @@ struct ApprovalResumeEdgeTests {
 
     @Test("A second wait that times out on a running child is a timeout, not the earlier paused child's flow_failed")
     func stalePausedChild() async throws {
+        let gate = Gate()
+        let probe = Probe()
         let harness = RunnerHarness {
             $0.register(SuspendingExecutor(), for: .approval)
-            $0.register(HangingExecutor(), for: .notify)
+            $0.register(BlockingExecutor(gate: gate, probe: probe), for: .notify)
         }
         await harness.flows.add(Build.chain("asks", [Approval.ask()]))
         await harness.flows.add(Build.chain("slow", [Build.action("hang", .notify)]))
@@ -148,9 +150,19 @@ struct ApprovalResumeEdgeTests {
         first.config["on_error"] = "continue"
         let parent = Build.chain("caller", [first, Build.sendToFlow("second", target: "slow", timeout: 5)])
         let id = try await harness.start(parent)
+        // `first` times out only once its child has paused at the Approval, so the timeout is explained.
+        let firstPaused = await waitUntil("the first child to pause at its Approval") {
+            guard let execution = await harness.executions(id, "first").first?.id else { return false }
+            return await harness.coordinator.pausedChild(of: id, execution: execution) != nil
+        }
+        try #require(firstPaused)
+        // Any other execution (a later step whose timeout fires before it has started its own child) sees none.
+        #expect(await harness.coordinator.pausedChild(of: id, execution: ExecutionID()) == nil)
         await waitForSleeper(on: harness.clock, deadline: harness.at(5))
         await harness.clock.advance(by: 5)
+        // `second` times out while its own child is running and the first child is still paused.
         await waitForSleeper(on: harness.clock, deadline: harness.at(10))
+        try #require(await probe.waitFor(count: 1))
         await harness.clock.advance(by: 5)
         let outcome = try #require(await harness.coordinator.completion(of: id))
         #expect(await harness.executions(id, "first").first?.error?.code == "flow_failed")
