@@ -757,7 +757,9 @@ Added to `docs/DECISIONS.md` when the work starts (status Proposed), with the ru
 
 *(2026-12-06)* D-155's subject was decided and built as D-147; D-149 to D-156 stay reserved for the tours. Docs'
 rules are already rows, Accepted 2026-12-06: D-171 the Docs section, D-172 opening Docs and ⌘?, D-173 search, D-174
-Learn more, D-175 the example card, D-176 links and images. DESIGN §15 becomes "Docs and tutorials" (§15.1 Docs
+Learn more, D-175 the example card, D-176 links and images; mockup 12 added D-177 and D-178 (Proposed), which
+supersede D-171 and D-175 with its details (page counts, no table of contents, `infoSoft`, Import switches to
+Flows). DESIGN §15 becomes "Docs and tutorials" (§15.1 Docs
 section, §15.2 Learn more, §15.3 examples, §15.4 tours, §15.5 guides), written by Chunks J1 and J2 from what was
 built.
 
@@ -910,7 +912,7 @@ were built with the approval system (D-147).
 | Q. Learn more: `DocTopic`, inspector, Settings, run errors | 1d | pending | M, O, P |
 | S. MCP `list_docs`, `read_doc`, SKILL.md §11 | 1d | pending | L, M |
 | R. Runnable examples and the palette's Docs group | 2 | pending | P |
-| J1. Docs close: D-171 to D-176 in DESIGN §15, PLAN, CHANGELOG, folder guides | 2 | pending | P, Q, R, S |
+| J1. Docs close: D-171 to D-178 in DESIGN §15, PLAN, CHANGELOG, folder guides | 2 | pending | P, Q, R, S |
 | K1. Docs hands-on and accessibility pass | 2 | pending | J1 |
 | PH. Practice Home ADR (not this document) | — | to write | questions 2 and 6 answered |
 | A. Tour model, engine and persistence | T1 | ⏸ Practice Home ADR | PH |
@@ -1089,11 +1091,12 @@ R, then J1 and K1.
 - **Depends on**: P.
 - **Acceptance criteria**:
   - [ ] Open in Sereno shows the import sheet with "From Sereno Docs. It starts disabled."; the imported Flow is
-        disabled and in the selected home; nothing runs; Back returns to the page.
+        disabled and in the selected home; nothing runs; the app switches to Flows with the new Flow open
+        (D-178), and Back returns to the page.
 - **Verification**: `swift test --filter Example`; Catalyst build; hands-on with one example.
 
 #### Chunk J1: Docs close
-- **What**: D-171 to D-176 stated in DESIGN §15 (§15.1 to §15.3) from what was built; the DocsKit and FlowUI `Docs/`
+- **What**: D-171 to D-178 stated in DESIGN §15 (§15.1 to §15.3) from what was built; the DocsKit and FlowUI `Docs/`
   folder guides listed in `docs/CLAUDE.md` "Agent guides" and FlowUI's Sub-maps; PLAN rows; CHANGELOG.
 - **Modules/files touched**: `docs/DESIGN.md`, `docs/PLAN.md`, `CHANGELOG.md`, `docs/CLAUDE.md`,
   `Packages/FlowUI/CLAUDE.md`, this file.

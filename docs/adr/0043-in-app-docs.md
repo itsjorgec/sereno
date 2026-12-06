@@ -142,9 +142,11 @@ change. At run time a malformed block is ignored and the fallbacks apply (the pa
   depends on no other package. FlowUI depends on DocsKit for the views; FlowServices depends on DocsKit for the MCP
   tools. FlowFormat is not involved at run time; DocsKit's **test** target depends on FlowFormat to validate
   embedded examples. Views live in a new `Packages/FlowUI/Sources/FlowUI/Docs/` folder with its own `CLAUDE.md`.
-- **Rendering** is SwiftUI with DesignTokens only (D-171): headings in the panel-title and body scales, body text
+- **Rendering** is SwiftUI with DesignTokens only (D-171, D-177): headings in the panel-title and body scales, body text
   at `fs.md` with `lh.normal`, code in `font.mono` on `surfaceSunken`, tables as a plain grid with `border`
-  hairlines, callouts in the `*Soft` fills with a symbol, images scaled to the reading column. Text is selectable.
+  hairlines, callouts in the `*Soft` fills with a symbol (a note callout needs a new `infoSoft` token, added with
+  the build, never a literal), images scaled to the reading column. Text is selectable. There is no "On this page"
+  table of contents in v1.
   A page is one lazily stacked list of blocks, so a long page scrolls without laying out every block.
 
 ### 5. The Docs section, navigation and search
@@ -154,11 +156,13 @@ change. At run time a malformed block is ignored and the fallbacks apply (the pa
   and not a second scene. It is opened by that row, by Help › Sereno Help (⌘?), by every Learn more link and by the
   palette. There is one main window, so there is never a second copy of Docs, and menu-bar mode (ADR 0028) and
   window restoration need nothing new.
-- **Layout** (D-171): inside the section, a page list column with the search field on top and the docs sections as
-  disclosure groups listing their pages; the page in a reading column of bounded width; the app version in the
-  footer. Moving between pages joins the main window's Back and Forward history (D-101, ⌘[ / ⌘]), so Back from a
-  page reached by Learn more returns to the Flow, pane or run it came from. The last page shown is kept per Mac in
-  `UserDefaults` (`ui.docs.lastPage`), never in the database or a backup.
+- **Layout** (D-171, D-177; `mockups/12-docs.html`): Docs is the last row of the main sidebar list, after
+  Credentials. Inside the section, a page list column with the search field ("Search Docs") on top and the docs
+  sections in the order of §3 (Getting started first, with Start here as its order-0 page) as disclosure groups
+  that show their page counts and list their pages; the page in a reading column of bounded width; the app version
+  in the footer. Moving between pages joins the main window's Back and Forward history (D-101, ⌘[ / ⌘]; there is no
+  Docs-scoped pair), so Learn more leaves the canvas and Back returns to the Flow, pane or run it came from. The
+  last page shown is kept per Mac in `UserDefaults` (`ui.docs.lastPage`), never in the database or a backup.
 - **Keys** (D-172): ⌘? opens the Docs section, the macOS convention; the bare `?` keeps the keyboard overlay, and
   Help › Keyboard Shortcuts stays, showing `?`. The system "Sereno Help" item becomes ours and opens Docs. In the
   Docs section ⌘F focuses its search (⌘F's find mode, D-05, belongs to an open Flow), ↑ ↓ ↩ walk the results,
@@ -193,7 +197,7 @@ change. At run time a malformed block is ignored and the fallbacks apply (the pa
 
 - **Inline:** a fenced block whose info string is `json sereno-example` holding a whole `sereno.flow` or
   `sereno.dashboard` document. GitHub highlights it as JSON and ignores the second word; the app draws it as an
-  example card (D-175) with Copy (D-129) and **Open in Sereno**.
+  example card (D-175, D-178) with Copy (D-129) and **Open in Sereno**.
 - **By reference:** a link to one of the skill's examples by its repository-relative path
   (`[ISP speed test](../../.claude/skills/sereno-flows/references/examples/isp-speed-sample.flow.json)`) renders the
   same card from the bundled `examples/` copy. The skill's examples are already asserted by `SkillExamplesTests`;
@@ -201,7 +205,8 @@ change. At run time a malformed block is ignored and the fallbacks apply (the pa
 - **Open in Sereno** hands the document to the path ⌘V already uses (D-122 for Flows, D-127 for dashboards): the
   import sheet with What it does (D-134), the device mapping, the Commands section (D-168), into the **selected
   home** (ADR 0041), and the Flow **arrives disabled** (`FlowImporter`). The sheet opens over the Docs section;
-  Back returns to the page after the import. Nothing runs, enables or writes to a device from Docs.
+  after Import the app switches to Flows with the new Flow open, disabled, and Back returns to the page. Nothing
+  runs, enables or writes to a device from Docs.
 - An example that does not decode in the running build (it cannot ship, §10, but the renderer is defensive) is drawn
   as plain code with no button and the line "This example doesn't open in this version."
 - Rules for authors, enforced by tests: an example has no credential value (references only), no raw device ids
@@ -396,4 +401,5 @@ outside the bundle and user-chosen paths), 0028 (menu-bar mode; Docs adds no win
 paste path, skill examples), 0039 (MCP; two tools added), 0040 §6 and 0042 §11 (the guides that are transcribed
 today), 0041 (examples import into the selected home). D-101 (Back / Forward), D-122 and D-127 (paste to import),
 D-129 (copy), D-134 (What it does), D-147 and D-163 (interactive guides), D-149 to D-156 (tours, reserved), D-171 to
-D-176 (this ADR's UI rules). Onboarding PRD, revised 2026-12-06.
+D-176 (this ADR's UI rules; D-177 and D-178 supersede D-171 and D-175 with mockup 12's details). Onboarding PRD,
+revised 2026-12-06.
