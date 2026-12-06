@@ -8,6 +8,13 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Docs — 2026-12-06 (in-app Help proposed)
+
+- ADR 0043 (Proposed): the Markdown guides under `docs/guides/` become the app's Help, bundled at build time and
+  drawn natively in a Sereno Help window (⌘?) with search, "Learn more" links, runnable examples and two read-only
+  MCP tools; UI rules D-171 to D-176 (Proposed). The onboarding PRD is now "Help, onboarding and guided tutorials",
+  with Help as its first wave and ten questions for the owner (H1 to H10).
+
 ### Docs — 2026-12-06 (owner acceptances)
 
 - ADRs 0035 to 0039 are Accepted (OAuth 2.0 credentials, ADR 0035, is approved to build and not built yet). The ADR

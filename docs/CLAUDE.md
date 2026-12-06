@@ -16,6 +16,7 @@ Each question has one owner file; other files link to it instead of restating it
   `run-command.md`): what to do, in plain words.
   The why stays in the ADR they cite and the look in `DESIGN.md`. Screenshots live in `guides/images/<guide>/` and
   follow that folder's README.
+  ADR 0043 (Proposed) bundles this folder as the app's Help: if accepted, every `.md` here is a page users see.
 - The root `CHANGELOG.md` says what shipped. `README.md` and `CONTRIBUTING.md` serve people, not agents.
 
 ## Map
@@ -59,7 +60,8 @@ Decision, Consequences, Alternatives and Related (150 to 400 words, link instead
 and add a row to the index table in `adr/README.md`. Cite it from code comments and the guide that depends on it.
 
 **Add a decision row.** Append `| D-NN | date | decision | spec | mockup | phase 1 | status |` to the table in
-`DECISIONS.md` with the next number (the last is D-170; D-149 to D-156 are reserved by the onboarding plan).
+`DECISIONS.md` with the next number (the last is D-176; D-149 to D-156 are reserved by the onboarding plan's
+tours; D-171 to D-176 are Help, ADR 0043).
 State the rule in the DESIGN section it names in the same change. Use `Proposed` unless the owner already approved
 it.
 
