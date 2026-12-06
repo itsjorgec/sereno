@@ -307,12 +307,12 @@ struct SecretRedactorTests {
         let run = String(repeating: "z", count: 200_000)
         let start = ContinuousClock.now
         let result = SecretRedactor.redact(run)
-        #expect(ContinuousClock.now - start < .seconds(1))
+        #expect(ContinuousClock.now - start < PerfBudget.scaled(.seconds(1)))
         #expect(result == run)
         let mixed = String(repeating: "token", count: 40000) + "=" + String(repeating: "x", count: 1000)
         let started = ContinuousClock.now
         #expect(SecretRedactor.redact(mixed).hasSuffix("=\(mask)"))
-        #expect(ContinuousClock.now - started < .seconds(1))
+        #expect(ContinuousClock.now - started < PerfBudget.scaled(.seconds(1)))
     }
 
     @Test func oneMegabyteValueIsFast() {
@@ -328,7 +328,7 @@ struct SecretRedactorTests {
         #expect(value.description.utf8.count > 1_000_000)
         let start = ContinuousClock.now
         let redacted = SecretRedactor.redact(value)
-        #expect(ContinuousClock.now - start < .seconds(1))
+        #expect(ContinuousClock.now - start < PerfBudget.scaled(.seconds(1)))
         #expect(redacted["blob_0"] == .string(long))
         #expect(redacted["text_0"]?.stringValue?.contains("Bearer \(mask)") == true)
         #expect(redacted["list_0"]?[1]?.stringValue?.hasPrefix("https://\(mask)@h/") == true)

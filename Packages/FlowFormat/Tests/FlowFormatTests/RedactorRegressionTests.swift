@@ -19,7 +19,7 @@ struct SecretRedactorRegressionTests {
             let text = String(repeating: unit, count: 100_000 / unit.count) // 100 KB, no whitespace or stop
             let start = ContinuousClock.now
             #expect(SecretRedactor.redact(text) == text)
-            #expect(ContinuousClock.now - start < .seconds(1), "\(unit)")
+            #expect(ContinuousClock.now - start < PerfBudget.scaled(.seconds(1)), "\(unit)")
         }
     }
 }

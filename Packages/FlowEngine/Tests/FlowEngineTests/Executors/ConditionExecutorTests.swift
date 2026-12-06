@@ -107,7 +107,7 @@ struct ConditionExecutorTests {
             )
         }
         #expect(!result)
-        #expect(elapsed < .seconds(2))
+        #expect(elapsed < PerfBudget.scaled(.seconds(2)))
         #expect(ConditionOperators.regexLimitWarning(.string(String(repeating: "a", count: 70 * 1024)), pattern: "a")
             == "The text matched by matches_regex is longer than 64 KB; the rule is false.")
         let longPattern = JSONValue.string(String(repeating: "a", count: 513))

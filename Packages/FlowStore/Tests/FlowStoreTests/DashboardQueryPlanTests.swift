@@ -152,8 +152,11 @@ struct DashboardQueryPlanTests {
                         timing.rows, timing.truncated ? " (truncated)" : ""
                     ))
                 }
-                // Generous for CI machines; on the M-series Mac these run in tens of milliseconds.
-                #expect(timing.milliseconds < 1000, "\(sample.name) at \(days) d: \(timing.milliseconds) ms")
+                // Generous: on the M-series Mac these run in tens of milliseconds (PerfBudget scales the bound on CI).
+                #expect(
+                    timing.milliseconds < 1000 * Double(PerfBudget.scale),
+                    "\(sample.name) at \(days) d: \(timing.milliseconds) ms"
+                )
             }
         }
     }

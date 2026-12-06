@@ -187,6 +187,8 @@ the webhook tests use a real loopback listener on an ephemeral port (`port: 0`).
 Every wait in a test is bounded (`testWaitLimit`, 30 s: a hang guard, generous because parallel CI runners stall) and fails with a message instead of hanging: `waitUntil("what") { … }` in
 `RuntimeTestSupport.swift`, `waitFor(count:)` on the recorders' collectors, and assertions on recorded events wait
 for the events themselves, not for a counter. Prefer gates and `ManualClock` over wall-clock timing.
+A wall-clock performance budget uses `PerfBudget.scaled(<local budget>)` (`Support/PerfBudget.swift`): unchanged
+locally, times 3 when `CI=true`; the rule is in `Packages/FlowEngine/CLAUDE.md` "Testing".
 
 ## Gotchas
 

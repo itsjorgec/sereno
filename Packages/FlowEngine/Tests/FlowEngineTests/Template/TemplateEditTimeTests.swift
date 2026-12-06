@@ -297,6 +297,6 @@ struct TemplateEditTimeTests {
             }
         }
         #expect(last.stringValue?.hasPrefix("Hello 18.4 at ") == true)
-        #expect(elapsed < .seconds(2), "took \(elapsed)")
+        #expect(elapsed < PerfBudget.scaled(.seconds(2)), "took \(elapsed)")
     }
 }

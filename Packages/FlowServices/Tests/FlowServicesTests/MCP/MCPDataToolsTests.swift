@@ -168,7 +168,7 @@ struct MCPDataToolsTests {
         let executions = try Self.executions(of: run, count: 20, payload: payload)
         let start = ContinuousClock.now
         let result = MCPTools.runResult(run, executions: executions, redactor: SecretRedactor())
-        #expect(ContinuousClock.now - start < .seconds(5))
+        #expect(ContinuousClock.now - start < PerfBudget.scaled(.seconds(5)))
         #expect(result.byteCount <= MCPTools.runResultLimitBytes)
         #expect(result["truncated"] == true)
         let entries = try #require(result["executions"]?.arrayValue)

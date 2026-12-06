@@ -127,7 +127,10 @@ struct ValueListTimingTests {
             }
             let best = warm.min() ?? .zero
             lines.append("\(probe.label): \(count) values, cold \(Self.ms(cold)) ms, warm \(Self.ms(best)) ms")
-            #expect(cold < .seconds(5) && best < .seconds(5), "\(probe.label) took \(cold) / \(best)")
+            #expect(
+                cold < PerfBudget.scaled(.seconds(5)) && best < PerfBudget.scaled(.seconds(5)),
+                "\(probe.label) took \(cold) / \(best)"
+            )
         }
         if prints {
             print(lines.joined(separator: "\n"))

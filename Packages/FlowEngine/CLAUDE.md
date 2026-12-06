@@ -113,6 +113,12 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
   `Tests/FlowEngineTests/Support/BoundedWaits.swift`. `ManualClock.waitForSleeper` returns `false` when its task is
   cancelled (and `true` once a sleeper is there), so a cancelled wait ends.
   `InMemoryRunStore` and `InMemoryFlowProvider` stand in for FlowStore.
+- Wall-clock performance budgets (`elapsed < budget`) are written as `PerfBudget.scaled(<local budget>)`
+  (`Tests/FlowEngineTests/Support/PerfBudget.swift`). The budget is what the code must meet on the developer's Mac
+  and is enforced unchanged there; when `CI=true` (GitHub Actions sets it) it is multiplied by
+  `PerfBudget.ciFactor` (3), because shared runners run the debug build about 2x slower and stall under
+  `--parallel`. Never raise a local budget to make CI pass, never skip a budget on CI. FlowFormat, FlowStore,
+  FlowServices and FlowUI carry the same file. Hang guards (`testWaitLimit`) are a different thing and are not scaled.
 - Everything runs on plain macOS; nothing needs the app.
 
 ## Gotchas

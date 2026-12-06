@@ -60,7 +60,7 @@ struct DashboardQueryTests {
             #expect(error.kind == .timedOut(.milliseconds(50)))
             #expect(error.message == "The query took longer than 0.05 s.")
         }
-        #expect(ContinuousClock.now - started < .seconds(2))
+        #expect(ContinuousClock.now - started < PerfBudget.scaled(.seconds(2)))
         let after = try await tables.query(sql: "SELECT COUNT(*) FROM user_humidity")
         #expect(after.rows == [[1]])
         // The handler is cleared: the unbounded path runs a query longer than the old deadline to completion.

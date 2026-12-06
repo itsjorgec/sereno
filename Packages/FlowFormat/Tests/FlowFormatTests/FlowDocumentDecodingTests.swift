@@ -39,7 +39,7 @@ struct FlowDocumentDecodingTests {
         #expect(document.actions.count == 500)
         #expect(document.edges.count == 800)
         #expect(FlowValidator.validate(document).isEmpty)
-        #expect(elapsed < .seconds(1), "decode took \(elapsed), expected well under a second")
+        #expect(elapsed < PerfBudget.scaled(.seconds(1)), "decode took \(elapsed), expected well under a second")
     }
 
     @Test func encodeIsDeterministicAndRoundTrips() throws {
