@@ -43,9 +43,8 @@ What works today:
 - **Touch ID** (or your Mac password) before the actions that matter most
   ([ADR 0038](docs/adr/0038-touch-id-confirmation.md)).
 
-Not built yet: OAuth 2.0 credentials for non-HomeKit APIs (proposed in
-[ADR 0035](docs/adr/0035-oauth2-credentials.md)), and restoring a backup. Several ADRs linked above still read
-Proposed: the feature is built and waits for the maintainer's hands-on review.
+Not built yet: OAuth 2.0 credentials for non-HomeKit APIs (accepted in
+[ADR 0035](docs/adr/0035-oauth2-credentials.md)), and restoring a backup. Every ADR linked above is Accepted.
 
 Fan speed was confirmed on real hardware; window-covering, door and garage-door position writes are covered by
 tests and the simulator only. If you have one, please confirm a position write works and tell us.

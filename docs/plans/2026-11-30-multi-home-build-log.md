@@ -90,7 +90,8 @@ table agree with the build (D-162 gained where a dashboard's Home is chosen).
 
 ## Owner to review
 
-1. **The PRD sentences** in ADR 0041 ("PRD sentences this ADR needs"); the PRD is not edited without your approval:
+1. **The PRD sentences** in ADR 0041 ("PRD sentences this ADR needs"); the PRD is not edited without your approval.
+   **Applied 2026-12-06** (owner's approval, 2026-12-06), all five:
    - §6 Flow row: "A directed graph of Actions. Belongs to one home. Has a name, slug (unique within its home),
      description, enabled flag, version (integer, bumps on save), tags."
    - §6 Device row: "A DAL entity with a stable ID, name, home, room, type, and a set of typed **Capabilities** …"
@@ -101,7 +102,7 @@ table agree with the build (D-162 gained where a dashboard's Home is chosen).
      Flows."
 2. **D-162** (Proposed in `docs/DECISIONS.md`): the picker's Shared and Missing tags, empty states, the Duplicate
    sheet's wording, Settings' home lists, where a dashboard's Home is chosen (a dashboard can move between homes; a
-   Flow cannot).
+   Flow cannot). **Accepted 2026-12-06** (owner).
 3. **App version.** Flow documents that use the new home template values require Sereno 0.4.0, but the app's own
    version setting still says 0.1.0 (`App/Config/Shared.xcconfig`, older than this build). Decide when to raise it.
 

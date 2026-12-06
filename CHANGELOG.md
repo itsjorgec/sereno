@@ -8,6 +8,18 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Docs — 2026-12-06 (owner acceptances)
+
+- ADRs 0035 to 0039 are Accepted (OAuth 2.0 credentials, ADR 0035, is approved to build and not built yet). The ADR
+  index now shows ADR 0041 as Accepted and ADR 0005 as amended by ADRs 0040 and 0042 (thirteen types).
+- Every Proposed UI rule in `docs/DECISIONS.md` (52 rows, D-62 to D-162) is Accepted; the earlier status text stays
+  in each row.
+- `docs/PRD.md`: the Approval action is §7.2 A9 (so A8, A9, A10 run in order), with `ignore_flow_writes`, waiting
+  runs, the approvals tables, the `sereno.approval` notification category and the tunnel paragraph (ADR 0040);
+  Flows and devices belong to a home (ADR 0041); the MCP server is local Streamable HTTP on port 8643 inside the
+  app (ADR 0039), with the listener ports 8642 webhook, 8643 MCP, 8644 OAuth redirect and 8645 approvals; an
+  action is one of 13 types; §18 questions 1, 2, 3 and 5 are marked resolved.
+
 ### Changed — 2026-12-06 (Data grid headers, D-170)
 
 - Data grid column headers show the column name only: the type tag beside the title is gone (open tables, built-in

@@ -687,10 +687,25 @@ Sizes are lines including tests (S under 500, M under 1,500, L above).
   hours must still rewrite the message; `chat.update` with the bot token has no such limit.
 - **Teams in the first build** — deferred in §4(d).
 
-## PRD sentences this ADR needs (verbatim, ready to paste; the PRD is not edited here)
+## PRD sentences this ADR needs (verbatim, ready to paste; applied 2026-12-06, see below)
 
 The quoted lines below are paste-ready and run past 120 columns on purpose: the PRD's own paragraphs are single
 long lines, and a wrapped paste would change its layout.
+
+Applied 2026-12-06 (owner's approval, Jorge, 2026-12-06), item by item:
+
+- 1. Overtaken by ADR 0042, applied 2026-12-05: the heading reads `## 7. Action specification (the 13)`.
+- 2. Applied 2026-12-06: the **A9. Approval** block sits between A8 and A10, so §7.2 runs A8, A9, A10.
+- 3. Overtaken by ADR 0042, applied 2026-12-05: §7.3 reads "3 triggers + 10 actions = 13 (ADR 0005 as amended by
+  ADR 0040 and ADR 0042)".
+- 4. Applied 2026-12-06 (T1 Config, `ignore_flow_writes`).
+- 5. Applied 2026-12-06 (A5, the `waiting` sentence, before "Phase 2: persisted timers").
+- 6. Applied 2026-12-06, with "LAN binding opt-in" narrowed to the Webhook trigger (ADR 0039 §1 and ADR 0040 allow
+  no LAN option on 8643 and 8645).
+- 7. Applied 2026-12-06 (§9.1, after the retention paragraph).
+- 8. Applied 2026-12-06 (§13).
+- 9. Applied 2026-12-06, reconciled: Teams was built in phase 1 with Slack and Discord (build log D3), so the
+  Phase 2 bullet keeps "Deny with a reason" and Touch ID per Approve and says Teams shipped.
 
 1. Under `## 7. Action specification (the 11)`, the heading becomes:
    `## 7. Action specification (the 12)`

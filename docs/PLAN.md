@@ -34,6 +34,13 @@
 > **2026-11-16: inspector redesign built (I.1, I.2; D-137, D-138 Proposed; this file, "Inspector redesign").**
 > **2026-11-17: MCP server designed (ADR 0039 Proposed, D-139; this file, "MCP server").**
 > **2026-11-30: approvals (ADR 0040 Accepted 2026-11-29, D-142 to D-148 Proposed) built except the Flow-side UI; this file, "Approvals (ADR 0040)"; owner review list in `docs/plans/2026-11-30-approvals-build-log.md`.**
+> **2026-12-06: owner acceptances recorded** (Jorge, 2026-12-06: "Approve ADR stuff. accept proposed designs; accept
+> UI rules."). ADRs 0035 to 0039 are Accepted (0035 OAuth is approved to build and not built yet; its own PRD
+> sentences land with OA.4); every Proposed row in `docs/DECISIONS.md` (52 rows, D-62 to D-162) is Accepted; the PRD
+> carries ADR 0040's nine sentences (two had been overtaken by ADR 0042's wording), ADR 0041's five, ADR 0039's
+> transport and ports, and §18 Q1, Q2, Q3 and Q5 as resolved. The "Proposed" and "awaiting the owner" notes above
+> and in the blocks below are history. Still open and not part of this: the threshold button, the Flows ▾ chooser
+> and the PRD §11.1 wireframe, the SPI sleep read, the D-101 state-keeping part, and the other items in each block.
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
@@ -1112,7 +1119,7 @@ Apple Watch counts) on five UI gestures only (enabling a Flow with a lock / secu
 saving an enabled Flow that gained one; binding the webhook server to `0.0.0.0`; Export everything and Export
 diagnostics; Delete credential; turning the setting off), never in the runtime. D-133 (Proposed) is the Settings ›
 General switch and the prompt's place. The owner asked for it, so TI.1 starts without waiting for the acceptance; the
-ADR and D-133 stay Proposed until he says so. One Opus day; TI.2 after it. This block takes the `TI.` prefix.
+ADR and D-133 stay Proposed until he says so (both Accepted 2026-12-06). One Opus day; TI.2 after it. This block takes the `TI.` prefix.
 
 | id | task | files (exclusive) | owner model | status |
 |---|---|---|---|---|
@@ -1181,6 +1188,8 @@ device or enable write stay out". Also his call: whether `create_or_update_flow`
 ADR refuses and asks the user to disable it first); whether a replace should keep the stored name when the document
 renames it (the ADR takes the document's); when to add the `2026-07-28` era (the ADR defers it until Claude Code
 stops falling back to `initialize`).
+Applied 2026-12-06 (owner's approval): D8, §5.4 and the §16 bullet now follow ADR 0039; `docs/PRD.md` also drops the
+stale "no MCP" and "MCP later" phrases. ADR 0039 and D-139 are Accepted.
 
 **UI pass follow-ups (2026-11-05).**
 
@@ -1480,12 +1489,13 @@ Owner's go 2026-11-29: build it all, log decisions, revisit at the end
 | 6 | Slack channel | ☑ |
 | 7 | Discord channel | ☑ |
 | 8 | FlowUI and App: D-142 to D-148, Settings › Approval channels, guides, notifications | ◐ Settings, guides and App done; Flow-side surfaces (palette, node, inspector, drawer, trigger row) in progress |
-| 9 | Docs: ADR status, CLAUDE.md, CHANGELOG, DESIGN lines, PLAN, build log | ☑ (this change; PRD sentences ⏸ owner) |
+| 9 | Docs: ADR status, CLAUDE.md, CHANGELOG, DESIGN lines, PLAN, build log | ☑ (this change; PRD sentences applied 2026-12-06) |
 | 10 | Teams channel (token service, JWT verifier, Adaptive Card, install capture) | ☑ built, not tried on a live tenant |
 | 11 | Final QA, then the owner's hands-on pass | ⏸ |
 
 Open for the owner: the nine PRD sentences (ADR 0040 §11), accepting D-142 to D-148, the unconfirmed vendor details
-and the hands-on test plan (all in the build log).
+and the hands-on test plan (all in the build log). Note 2026-12-06: the PRD sentences are applied and D-142 to D-148
+are Accepted; the vendor details and the hands-on pass stay open.
 
 ## Checkpoint (a) review log
 

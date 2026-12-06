@@ -1,6 +1,6 @@
 # 0035. OAuth 2.0 credentials: sign in once, tokens refresh themselves
 
-- Status: Proposed
+- Status: Accepted (Jorge, 2026-12-06; approved to build, not built yet)
 - Date: 2026-11-09
 - Deciders: Jorge (author); orchestrator (Claude Fable 5.1)
 - PRD: §5.4, §5.5, §6, §7.2 A1, §9.1; DESIGN §10 (Credentials view); ADR 0005, 0018, 0019, 0020, 0026, 0029;
@@ -157,7 +157,7 @@ setters. FlowUI: the sheet, the table status, the Webhook popup filter; it talks
 `CredentialsModel` and opens the URL itself. FlowEngine and FlowFormat change nothing. `App/` changes nothing:
 `AppRuntime.start` does the wrapping.
 
-### 9. UI rules (DESIGN §10, Proposed D-116 to D-118)
+### 9. UI rules (DESIGN §10, D-116 to D-118; Proposed, accepted 2026-12-06)
 
 Kind "OAuth 2.0" in the Credentials sheet with a Provider popup (Google, Custom), Client ID, Client secret
 (write-only, optional for Custom), Scopes (preset-filled, editable), Custom's two endpoint fields, and a

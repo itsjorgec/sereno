@@ -9,7 +9,8 @@ Proposed). Where a decision and ADR 0040 disagree, the ADR wins until the owner 
 
 - D1. ADR 0040 was treated as Accepted for building, on the owner's go. Its status is now Accepted (2026-11-29).
 - D2. The PRD is not edited. The nine sentences in ADR 0040 §11 stay pending the owner's approval, as PRD wording
-  always does.
+  always does. Note 2026-12-06: approved by the owner and applied 2026-12-06 (items 1 and 3 had been overtaken by
+  ADR 0042's wording; see the item list in ADR 0040's "PRD sentences" section).
 - D3. Teams is built too (the owner: "entire system", "same for teams stuff"), as the last code wave. It has not
   been tried against a live tenant.
 - D4. The approval UI rules take D-142 onward. The draft onboarding PRD's proposed D-142 to D-149 move to D-149 to
@@ -108,10 +109,10 @@ Proposed). Where a decision and ADR 0040 disagree, the ADR wins until the owner 
 ## Owner to review
 
 1. **The nine PRD sentences** in ADR 0040 §11 ("PRD sentences this ADR needs"). They are not pasted into
-   `docs/PRD.md`; your approval is required for each.
+   `docs/PRD.md`; your approval is required for each. **Applied 2026-12-06** (owner's approval, 2026-12-06).
 2. **D-142 to D-148**, all Proposed in `docs/DECISIONS.md`: Approval in the palette and canvas, the inspector, the
    Device Event "Ignore changes made by Flows" row, waiting runs in the drawer, Settings › Approval channels, the
-   setup guides, and what the person answering sees.
+   setup guides, and what the person answering sees. **Accepted 2026-12-06** (owner).
 3. **Vendor details not confirmed against the live service** (written from documentation, checked in tests only
    against invented data):
    - Slack: the exact method names used to post and update a message.

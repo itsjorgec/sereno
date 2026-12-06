@@ -1,6 +1,6 @@
 # 0037. Custom capability aliases: name a vendor characteristic once, see the name everywhere
 
-- Status: Proposed (the owner is reviewing mockup 08; code starts on his go)
+- Status: Accepted (Jorge, 2026-12-06; was Proposed while the owner reviewed mockup 08)
 - Date: 2026-11-15
 - Deciders: Jorge (owner's request, 2026-11-15); orchestrator (Claude Fable 5.1)
 - PRD: §12 (`Capability`, `custom("<id>")`), §11.9 (Devices), §9.1 (settings), §10 (documents); DESIGN §10;
@@ -274,7 +274,7 @@ D-109, D-113, D-122, D-127, D-128, D-129; D-130 to D-132 (this ADR's UI). Mockup
 
 ## Notes (2026-11-16, as built)
 
-Status stays Proposed; CA.1 to CA.5 are built and await the owner's hands-on. What the code does that this text did not
+Status stayed Proposed at the time (accepted 2026-12-06, see the status line); CA.1 to CA.5 were built and awaited the owner's hands-on. What the code does that this text did not
 say, or said differently:
 
 - (a) **Writes need backend support after all.** "No backend changes" (§7) was wrong for writes. HomeKit custom

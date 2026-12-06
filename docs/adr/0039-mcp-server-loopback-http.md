@@ -1,6 +1,6 @@
 # 0039. The Sereno MCP server: loopback HTTP inside the app, read and author only
 
-- Status: Proposed
+- Status: Accepted (Jorge, 2026-12-06)
 - Date: 2026-11-17
 - Deciders: Jorge (author); orchestrator (Claude Fable 5.1)
 - PRD: §1 D8, §5.4, §10, §16, §17; ADR 0008, 0018, 0019, 0020, 0029, 0036, 0038
@@ -233,7 +233,7 @@ Request checks that fail write `mcp: refused <status>` with the HTTP status only
 polling. The `os.Logger` category is `mcp`, subsystem `sereno.services`; `.public` only for tool names, status
 codes and counts.
 
-### 6. Settings › MCP (D-139, Proposed)
+### 6. Settings › MCP (D-139; Proposed, accepted 2026-12-06)
 
 A new pane `SettingsPane.claude`, title "Claude", deep links `claude`, `claude-access` and `mcp`, placed after
 Webhook server and laid out like `WebhookPane`:
