@@ -41,6 +41,15 @@
 > transport and ports, and §18 Q1, Q2, Q3 and Q5 as resolved. The "Proposed" and "awaiting the owner" notes above
 > and in the blocks below are history. Still open and not part of this: the threshold button, the Flows ▾ chooser
 > and the PRD §11.1 wireframe, the SPI sleep read, the D-101 state-keeping part, and the other items in each block.
+> **2026-12-06: Docs and onboarding is the current work** (ADR 0043 Accepted with D-171 to D-176, the owner's answers
+> of 2026-12-06; its PRD sentences are applied). The in-app documentation is **Docs**, a section of the main
+> window's sidebar (not a window), opened by Help › Sereno Help and ⌘?. The plan and its chunk tables are
+> `docs/plans/2026-11-28-onboarding-and-guided-tutorials.md` "Project Management". **Now:** Wave 1a DocsKit,
+> bundling and drift tests (Chunks L, M), 1b the first pages (O) and 1c mockup 12, the Docs section (N), in
+> parallel. **Next:** 1d after 1a, the Docs section itself (P, then Learn more Q) with the MCP tools (S) beside it;
+> then Wave 2 (examples R, Docs close J1, hands-on K1). **Waiting:** the tutorial waves T1 to T4 wait on a Practice
+> Home ADR (a simulated home on `SimulatedBackend`, owner's answer to questions 2 and 6), not written yet; its open
+> questions are in the plan's "Practice Home".
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge

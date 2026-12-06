@@ -74,4 +74,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0040 | Approvals: an `approval` action, waiting runs, Slack / Discord / Teams buttons over the user's tunnel, the flow-write guard | Accepted (2026-11-29) | 2026-11-28 |
 | 0041 | Multiple homes: a home picker, Flows owned by one home, "Duplicate to home…", per-home dashboards | Accepted (2026-11-30) | 2026-11-30 |
 | 0042 | Run Command: a thirteenth action that runs approved scripts from the user scripts folder | Accepted (2026-12-05) | 2026-12-05 |
-| 0043 | In-app Help: the repository's Markdown guides, bundled at build time and rendered natively | Proposed | 2026-12-06 |
+| 0043 | In-app Docs: the repository's Markdown guides, bundled at build time and rendered natively | Accepted (2026-12-06) | 2026-12-06 |
