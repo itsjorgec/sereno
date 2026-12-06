@@ -82,12 +82,13 @@ struct MCPPaneLinkTests {
         #expect(SettingsPane.resolve(link: "mcp", current: .general) == .mcp)
     }
 
-    /// D-146 puts Approval channels between Webhook server and MCP.
-    @Test func comesAfterWebhookAndApprovalChannels() throws {
+    /// D-146 puts Approval channels between Webhook server and MCP; D-163 puts Commands before MCP.
+    @Test func comesAfterWebhookApprovalChannelsAndCommands() throws {
         let all = SettingsPane.allCases
         let webhook = try #require(all.firstIndex(of: .webhook))
         #expect(all[webhook + 1] == .approvals)
-        #expect(all[webhook + 2] == .mcp)
+        #expect(all[webhook + 2] == .commands)
+        #expect(all[webhook + 3] == .mcp)
         #expect(SettingsPane.mcp.title == "MCP")
         #expect(SettingsPane.mcp.symbol == "sparkles")
     }
