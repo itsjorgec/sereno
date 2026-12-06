@@ -1,8 +1,11 @@
 # CI for Sereno.
 #
-# Requires `macos-26` (arm64) because it selects the newest Xcode 26.x on the runner
-# and the app/package code targets Swift 6 / Xcode 26 toolchain features (see
-# docs/PLAN.md "Phase 1 — slice 1" and docs/adr/0021-xcodegen-toolchain-deployment-floors.md).
+# Runs on the `xcode-27` image (macOS 27, arm64) with Xcode 27.2 selected explicitly: the toolchain the project is
+# built and tested with locally (Xcode 27.2 27B52, Swift 6.4). The `macos-26` image tops out at Xcode 26.6
+# (Swift 6.3), which rejects code Swift 6.4 accepts and formats doubles differently in one FlowStore test.
+# The lint and project tools are pinned to the versions in docs/PLAN.md (SwiftFormat 0.63.0, SwiftLint 0.65.1,
+# XcodeGen 2.46.0) and checked by SHA-256: Homebrew ships a newer SwiftFormat whose new rules (repeatedGuard,
+# docComments, contentBuilder, ...) fail the tree. Bump a pin together with its checksum and the PLAN toolchain line.
 #
 # Jobs:
 #   packages — matrix over the six local SPM packages (FlowEngine, FlowFormat,
@@ -19,6 +22,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -27,10 +31,13 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  XCODE_APP: /Applications/Xcode_27.2.app
+
 jobs:
   packages:
     name: packages (${{ matrix.package }})
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -46,10 +53,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode 27.2
         run: |
-          # shellcheck disable=SC2012  # glob is a fixed Xcode_26*.app pattern; ls+sort -V picks the newest
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
           swift --version
 
@@ -57,9 +63,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Packages/${{ matrix.package }}/.build
-          key: ${{ runner.os }}-spm-${{ matrix.package }}-${{ hashFiles('Packages/**/Package.resolved', 'Packages/**/Package.swift') }}
+          key: ${{ runner.os }}-xcode27.2-spm-${{ matrix.package }}-${{ hashFiles('Packages/**/Package.resolved', 'Packages/**/Package.swift') }}
           restore-keys: |
-            ${{ runner.os }}-spm-${{ matrix.package }}-
+            ${{ runner.os }}-xcode27.2-spm-${{ matrix.package }}-
 
       - name: swift build
         working-directory: Packages/${{ matrix.package }}
@@ -89,51 +95,79 @@ jobs:
 
   app:
     name: app (Catalyst, unsigned)
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode 27.2
         run: |
-          # shellcheck disable=SC2012  # glob is a fixed Xcode_26*.app pattern; ls+sort -V picks the newest
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
           swift --version
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen 2.46.0 (pinned)
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/xcodegen"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $dir/xcodegen.zip" \
+            | shasum -a 256 -c -
+          unzip -q "$dir/xcodegen.zip" -d "$dir"
+          echo "$dir/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: Generate Xcode project
-        run: xcodegen generate --spec App/project.yml
+        run: |
+          xcodegen --version
+          xcodegen generate --spec App/project.yml
 
       - name: Build app (unsigned)
         run: scripts/build-app.sh --no-sign
 
   lint:
     name: lint
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode 26
+      - name: Select Xcode 27.2
         run: |
-          # shellcheck disable=SC2012  # glob is a fixed Xcode_26*.app pattern; ls+sort -V picks the newest
-          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          sudo xcode-select -s "$XCODE_APP"
           xcodebuild -version
           swift --version
 
-      - name: Install SwiftLint and SwiftFormat
-        run: brew install swiftlint swiftformat
+      - name: Install SwiftFormat 0.63.0 and SwiftLint 0.65.1 (pinned)
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/lint-tools"
+          mkdir -p "$dir/bin"
+          curl -fsSL -o "$dir/swiftformat.zip" \
+            https://github.com/nicklockwood/SwiftFormat/releases/download/0.63.0/swiftformat.zip
+          curl -fsSL -o "$dir/swiftlint.zip" \
+            https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip
+          echo "28c7802e11fa5ae113d903066439c6bb1be20a8ac1ad9709c42616a7e273fb0f  $dir/swiftformat.zip" \
+            | shasum -a 256 -c -
+          echo "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0  $dir/swiftlint.zip" \
+            | shasum -a 256 -c -
+          unzip -q -o "$dir/swiftformat.zip" swiftformat -d "$dir/bin"
+          unzip -q -o "$dir/swiftlint.zip" swiftlint -d "$dir/bin"
+          chmod +x "$dir/bin/swiftformat" "$dir/bin/swiftlint"
+          echo "$dir/bin" >> "$GITHUB_PATH"
 
       - name: swiftformat --lint
-        run: swiftformat --lint .
+        run: |
+          swiftformat --version
+          swiftformat --lint .
 
       - name: swiftlint --strict
-        run: swiftlint --strict --reporter github-actions-logging
+        run: |
+          swiftlint version
+          swiftlint --strict --reporter github-actions-logging
 
       - name: Lint Phase 0 mockups
         run: python3 scripts/lint-mockups.py
@@ -149,7 +183,9 @@ jobs:
           done
 
       - name: Install shellcheck
-        run: brew install shellcheck
+        run: brew list shellcheck >/dev/null 2>&1 || brew install shellcheck
 
       - name: shellcheck
-        run: shellcheck scripts/*.sh
+        run: |
+          shellcheck --version
+          shellcheck scripts/*.sh

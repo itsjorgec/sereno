@@ -31,8 +31,8 @@ reliably, and keep your own sensor data on your own Mac. It is open source
 ### Prerequisites
 
 - **macOS 26** or newer.
-- **Xcode 26 or newer**, from the Mac App Store (CI uses the newest Xcode 26.x; Xcode 27.2 also builds and tests
-  clean). Launch it once so it finishes its
+- **Xcode 26 or newer**, from the Mac App Store (CI builds and tests with Xcode 27.2 on GitHub's `xcode-27`
+  runner; Xcode 26.x is no longer checked by CI). Launch it once so it finishes its
   first-run setup, and make sure the command line agrees with you about which
   Xcode is in charge: `xcode-select -p` should print a path inside
   `Xcode.app`, not `/Library/Developer/CommandLineTools`.
