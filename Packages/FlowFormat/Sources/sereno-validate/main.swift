@@ -4,10 +4,10 @@
 //   swift run --package-path Packages/FlowFormat sereno-validate path/to/flow.json
 //   cat flow.json | swift run --package-path Packages/FlowFormat sereno-validate -
 //
-// Prints one `severity: path: message` line per finding and a summary line. Exits 0 when there are no errors,
-// 1 on errors, 2 when the input cannot be read or is not JSON. No colours, no dependencies, no network, no
-// `Process` (PRD §5.4). Everything but reading the bytes and exiting is `DocumentReport` in FlowFormat, which the
-// tests cover.
+// Prints one `severity: path: message` line per finding and a summary line (just "Valid." when there are no
+// findings). Exits 0 when there are no errors, 1 on errors, 2 when the input cannot be read or is not JSON. No
+// colours, no dependencies, no network, no `Process` (PRD §5.4). Everything but reading the bytes and exiting is
+// `DocumentReport` in FlowFormat, which the tests cover.
 import FlowFormat
 import Foundation
 
@@ -17,7 +17,8 @@ guard arguments.count == 1, let argument = arguments.first, argument != "--help"
     usage: sereno-validate <path/to/flow.json | ->
 
     Validates a sereno.flow, sereno.dashboard or sereno.capability_aliases document and prints each finding as
-    "severity: path: message". Exit status: 0 no errors, 1 errors, 2 unreadable input.
+    "severity: path: message", then a summary line. A document with no findings prints "Valid." instead.
+    Exit status: 0 no errors, 1 errors, 2 unreadable input.
     """
     FileHandle.standardError.write(Data((usage + "\n").utf8))
     exit(arguments.count == 1 ? 0 : 2)

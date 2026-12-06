@@ -7,7 +7,7 @@ order: 1
 
 Run Command lets a Flow run a script you wrote, such as a speed test, a backup or a call to a tool Sereno has no
 action for. It is for people who are comfortable in Terminal. Why it works the way it does is in
-[ADR 0042](../adr/0042-run-command.md); how it looks is in [DESIGN.md](../DESIGN.md).
+[ADR 0042](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0042-run-command.md); how it looks is in [DESIGN.md](https://github.com/itsjorgec/sereno/blob/main/docs/DESIGN.md).
 
 ## What it is, and why only one folder
 

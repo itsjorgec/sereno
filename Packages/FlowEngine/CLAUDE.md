@@ -77,11 +77,11 @@ Notify, Approval and Run Command in FlowServices (ADR 0023 §5). Triggers are no
 Adding a fourteenth action type is out of scope: ADR 0005 (amended by ADR 0040 §1 and ADR 0042 §1) fixes the set
 at 13, enumerated in `ActionType` (`Model/ActionType.swift`). Extend the existing thirteen instead.
 
-**Add a template filter** (ADR 0022 §4, `docs/TEMPLATE.md` §6):
+**Add a template filter** (ADR 0022 §4, `docs/guides/templates.md` §6):
 1. Add the implementation and a `FilterSpec` row to `Filters.table` in `Template/Filters.swift` (arity is exact).
 2. Add the matching `FilterSignature` to `Template.filterSignatures` in `Template/FilterSignatures.swift`; the
    autocomplete reads it.
-3. Document it in `docs/TEMPLATE.md` §6 (table row and any subsection).
+3. Document it in `docs/guides/templates.md` §6 (table row and any subsection).
 4. Test it in `Tests/FlowEngineTests/Template/TemplateFilterTests.swift`. A test there compares
    `Filters.table.keys` with `filterSignatures`, so a missed step fails.
 5. Run the coverage gate (below). Every line under `Template/` must be covered.
@@ -127,7 +127,7 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
 - `matches_regex` is capped: left text over 64 KB or a pattern over 512 characters makes the rule `false` with a
   `warning` on that rule's output entry. Patterns built from event data are the user's risk.
 - `map:` and `filter:` take an expression in a string literal; `item` is the element root and `true`, `false`,
-  `null` and `item` are reserved slugs (`docs/TEMPLATE.md` §8).
+  `null` and `item` are reserved slugs (`docs/guides/templates.md` §8).
 - `format_date` uses the `env.timezone` root for its zone and falls back to `TimeZone.current`; a test that
   formats dates must set the zone explicitly.
 - A string that is exactly one `{{ … }}` (no text, not even a space, around it) renders to the expression's
@@ -162,5 +162,5 @@ scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEng
   [0022](../../docs/adr/0022-template-language-grammar-and-semantics.md),
   [0023](../../docs/adr/0023-runner-execution-model.md),
   [0024](../../docs/adr/0024-scheduler.md)
-- `docs/TEMPLATE.md` (user-facing language reference), `docs/PRD.md` §5–§7 (event model, the actions;
+- `docs/guides/templates.md` (user-facing language reference), `docs/PRD.md` §5–§7 (event model, the actions;
   ADR 0040 and 0042 add Approval and Run Command).

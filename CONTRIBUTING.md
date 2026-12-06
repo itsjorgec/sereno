@@ -186,7 +186,7 @@ open a follow-up issue for a component that needs re-scoping.
   `sereno.flow` and `sereno.dashboard` documents from its `references/`. A
   change to the document shape, a config field, a capability slug, a template
   filter, a dashboard field or the panel SQL allowlist updates those
-  references (and `docs/TEMPLATE.md`, which `references/templates.md` copies)
+  references (and `docs/guides/templates.md`, which `references/templates.md` copies)
   in the same pull request; `SkillExamplesTests` in FlowFormat keeps the
   examples valid and the two dashboard examples equal to the app's exports.
 

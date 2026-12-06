@@ -1,5 +1,5 @@
 // TemplateValidationSummary — the inspector's validation banner text for one action (DESIGN §8 "Validation
-// banner", TEMPLATE.md §2). UIKit-free; the inspector (task 6.7) renders it.
+// banner", docs/guides/templates.md §2). UIKit-free; the inspector (task 6.7) renders it.
 
 import FlowEngine
 

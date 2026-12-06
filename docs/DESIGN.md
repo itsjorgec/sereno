@@ -277,7 +277,7 @@ Validated in `mockups/01-canvas.html`.
   splices A→B→C.
 - **Add:** ⌘K palette (560 pt wide, top at 16% of window height; fuzzy search grouped Actions / Flows / Devices /
   Commands with right-aligned shortcut hints; ↑↓ ↩ ⎋); double-click on empty canvas opens the palette anchored to
-  that point; the left tray rail (44 pt) lists the 11 types grouped by category for drag-to-canvas. Hovering a
+  that point; the left tray rail (44 pt) lists the 13 types grouped by category for drag-to-canvas. Hovering a
   tile for 250 ms shows a hover card to its right (240 pt, popover surface and shadow): icon tile, name with the
   category, the one-line description, and "Click to add · Drag onto the canvas"; it follows the pointer along the
   rail without a new delay and hides on exit, click, drag or ⎋ (D-52). Action rows in the palette lead with the
@@ -1125,7 +1125,7 @@ no canvas or HomeKit dependency). All live in `Packages/FlowUI` unless noted.
 | 8 | `Minimap` ★ | viewport thumbnail, click/drag | 1 |
 | 9 | `CommandPalette` ★ | ⌘K: fuzzy search over actions, Flows, devices, commands; find mode | SwiftUI |
 | 10 | `ContextMenus` ★ | node / edge / canvas / port / sidebar Flow menus (§6) via `UIContextMenuInteraction` | 1 |
-| 11 | `ActionTray` ★ | left rail of 11 types, drag to canvas | 1 |
+| 11 | `ActionTray` ★ | left rail of 13 types, drag to canvas | 1 |
 | 12 | `Toolbar` ★ | Back / Forward (D-101), Flows popover (if sidebar hidden, D-77), name, enabled, Run/Test/Share, zoom, theme | SwiftUI |
 | 13 | `Sidebar` ★ | source list: Flows (search, tags, status), Devices, Data, Credentials, Runs, Settings row, health pill | SwiftUI |
 | 14 | `Inspector` | header with the slug line, problems once per field and the thin top line, schema-generated form, footer (§8, D-137); HTTP Request: request bar, tabs, problems pill (D-138) | 15–18 |

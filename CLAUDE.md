@@ -16,7 +16,7 @@ for the directory you are in (the full list is in `docs/CLAUDE.md`).
 | How the UI must look and behave | `docs/DESIGN.md` (tokens §2, canvas §3–§5, inspector §8, keyboard map) |
 | A UI rule that is not in DESIGN yet | `docs/DECISIONS.md` (`D-NN` rows; add a row, never delete one) |
 | What is being built now, and the working rules | `docs/PLAN.md` ("Start here", "Working rules", slice tables) |
-| Template filters and grammar | `docs/TEMPLATE.md` |
+| Template filters and grammar | `docs/guides/templates.md` |
 | What changed | `CHANGELOG.md` |
 | How to build, sign, lint, name branches | `README.md` "Build & run", `CONTRIBUTING.md` |
 
@@ -96,7 +96,7 @@ are never committed.
 ## How to extend (pointers; the recipes are in each directory's CLAUDE.md)
 
 - A new config field on an action: `FlowEngine/Config`, then `FlowUI/Inspector/ActionSchemas.swift`, then tests.
-- A new template filter: `FlowEngine/Template`, `docs/TEMPLATE.md`, keep the coverage gate at 100 %.
+- A new template filter: `FlowEngine/Template`, `docs/guides/templates.md`, keep the coverage gate at 100 %.
 - A Docs page: a `.md` file under `docs/guides/` (no code change; the next build bundles it). Front matter, link,
   image and example rules are in `Packages/DocsKit/CLAUDE.md`; `swift test` in `Packages/DocsKit` checks the tree.
 - A new setting or host capability: `FlowStore` settings key, `FlowUI/Settings`, `HostServices` (and the bridge

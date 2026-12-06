@@ -1,5 +1,5 @@
 // FilterSignatures — the filter list with signatures the autocomplete shows after `|` (DESIGN §8, ADR 0004,
-// ADR 0022 §4). The rows mirror `Filters.table` and `docs/TEMPLATE.md` §6; a test keeps the names in step.
+// ADR 0022 §4). The rows mirror `Filters.table` and `docs/guides/templates.md` §6; a test keeps the names in step.
 
 /// One filter as the autocomplete lists it: name, argument count and a one-line summary (DESIGN §8 "lists the
 /// PRD §8 filters with signatures").
@@ -23,7 +23,7 @@ public struct FilterSignature: Sendable, Hashable {
 }
 
 public extension Template {
-    /// Every filter, in `docs/TEMPLATE.md` §6 order.
+    /// Every filter, in `docs/guides/templates.md` §6 order.
     static let filterSignatures: [FilterSignature] = [
         FilterSignature(name: "default", arity: 1 ... 1, summary: "null, \"\", [] and {} become the argument"),
         FilterSignature(name: "round", arity: 0 ... 1, summary: "number to number, half away from zero"),
