@@ -62,7 +62,7 @@ struct FlowRunsViewTests {
         let queue = try SchemaFixtureTests.database(upTo: "v009_capability_aliases")
         try queue.write { db in try Self.insertHistory(db, now: Date()) }
         try SchemaMigrator.migrator.migrate(queue)
-        #expect(try queue.read(SchemaMigrator.appliedVersion) == 13)
+        #expect(try queue.read(SchemaMigrator.appliedVersion) == 14)
         let (runs, flows) = try queue.read { db in
             try (
                 Int.fetchOne(db, sql: "SELECT count(*) FROM builtin_flow_runs"),

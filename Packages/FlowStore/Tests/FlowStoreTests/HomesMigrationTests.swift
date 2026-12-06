@@ -77,16 +77,16 @@ struct HomesMigrationTests {
         return queue
     }
 
-    @Test("v012 → v013 keeps every row, leaves Flows unassigned and dashboards All homes, and matches schema-v13")
+    @Test("v012 → v013 keeps every row, leaves Flows unassigned and dashboards All homes, and matches the head schema")
     func upgradeFromV12() async throws {
         let queue = try Self.v12Database()
         #expect(try await queue.read(SchemaMigrator.appliedVersion) == 12)
 
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 13)
+        #expect(try await database.schemaVersion() == 14)
         let dump = try await queue.read { db in try SchemaMigrator.canonicalSchemaDump(db) }
-        #expect(try dump == SchemaFixtureTests.fixture("schema-v13"))
+        #expect(try dump == SchemaFixtureTests.fixture("schema-v14"))
 
         let counts = try await database.read { db in
             try [
@@ -145,7 +145,7 @@ struct HomesMigrationTests {
 
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 13)
+        #expect(try await database.schemaVersion() == 14)
         let flows = try await FlowRepository(database: database).allFlows()
         #expect(flows.map(\.slug.rawValue).sorted() == [
             "anywhere", "assistant_draft", "deck_light", "evening_lamp", "notify_all", "porch",
