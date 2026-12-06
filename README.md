@@ -75,7 +75,7 @@ git clone <this repository>
 cd sereno
 scripts/bootstrap.sh          # check the toolchain, install missing xcodegen/swiftlint/swiftformat (asks first;
                               # --yes skips the prompts), write App/Local.xcconfig, generate the Xcode project
-for p in FlowEngine FlowFormat FlowStore DeviceKit FlowServices FlowUI; do (cd Packages/$p && swift test); done
+for p in FlowEngine FlowFormat FlowStore DeviceKit FlowServices FlowUI DocsKit; do (cd Packages/$p && swift test); done
                               # the first run needs network: GRDB is fetched
 swiftformat --lint . && swiftlint --strict && scripts/check-imports.sh && shellcheck scripts/*.sh   # lint, as CI
 scripts/build-app.sh --open                    # build the Catalyst app and launch it (paid team)
@@ -394,7 +394,7 @@ sereno/
 ├── App/             — project.yml (XcodeGen spec), Catalyst app sources, macOSBridge AppKit bundle,
 │                      Config/*.xcconfig, Local.xcconfig.example; the .xcodeproj is generated, never
 │                      committed, and DerivedData is created by a build
-├── Packages/        — FlowEngine, FlowFormat, FlowStore, DeviceKit, FlowServices, FlowUI
+├── Packages/        — FlowEngine, FlowFormat, FlowStore, DeviceKit, FlowServices, FlowUI, DocsKit
 │                      (six local SPM packages)
 ├── .claude/skills/  — sereno-flows, the Claude skill that writes Flows and dashboards
 ├── Fixtures/        — sample Flows, runner and perf fixtures, device snapshots for the simulator

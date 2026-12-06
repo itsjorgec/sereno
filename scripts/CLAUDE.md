@@ -18,7 +18,7 @@ root `CLAUDE.md`.
 | Script | Purpose | Notes |
 |---|---|---|
 | `bootstrap.sh [--yes]` | Toolchain, Homebrew tools, `App/Local.xcconfig`, project | Idempotent |
-| `build-app.sh` | `xcodegen` if stale, `xcodebuild` for Catalyst into `App/DerivedData` | CI: `--no-sign`; a signed build is Release unless `--debuggable` (Debug carries `get-task-allow`; the script fails on it otherwise) |
+| `build-app.sh` | `xcodegen` if stale, `xcodebuild` for Catalyst into `App/DerivedData` | CI: `--no-sign`; a signed build is Release unless `--debuggable` (Debug carries `get-task-allow`; the script fails on it otherwise); fails if the bundled `guides/` or `examples/` differ from the repository (ADR 0043 §2) |
 | `check-imports.sh` | Five import and shell-out rules over `Packages/` and `App/` | Exit 1 lists `file:line` |
 
 | `build-app.sh` | `xcodegen` if stale, `xcodebuild` for Catalyst into `App/DerivedData` | CI: `--no-sign` |

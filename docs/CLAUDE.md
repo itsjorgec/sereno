@@ -16,7 +16,9 @@ Each question has one owner file; other files link to it instead of restating it
   `run-command.md`): what to do, in plain words.
   The why stays in the ADR they cite and the look in `DESIGN.md`. Screenshots live in `guides/images/<guide>/` and
   follow that folder's README.
-  ADR 0043 (Proposed) bundles this folder as the app's Help: if accepted, every `.md` here is a page users see.
+  ADR 0043 bundles this folder as the app's Docs section: every `.md` here is a page users see. The authoring
+  rules (front matter, links, images, examples) are in `Packages/DocsKit/CLAUDE.md`; DocsKit's tests fail on a
+  page that breaks them.
 - The root `CHANGELOG.md` says what shipped. `README.md` and `CONTRIBUTING.md` serve people, not agents.
 
 ## Map
@@ -100,6 +102,7 @@ covered by their parent's guide (or, for `Fixtures/` and `docs/adr/`, by their R
 | `App/CLAUDE.md` | Catalyst host, macOSBridge, signing, launch rules |
 | `Packages/FlowEngine/CLAUDE.md` | Model, templates, scheduler, runner, dashboard model |
 | `Packages/FlowFormat/CLAUDE.md` | Flow / dashboard / backup documents, validator, `sereno-validate` |
+| `Packages/DocsKit/CLAUDE.md` | Docs pages: front matter, block model, links, search; authoring rules for `guides/` |
 | `Packages/FlowStore/CLAUDE.md` | SQLite, migrations, user tables, filters and local days |
 | `Packages/DeviceKit/CLAUDE.md` | Device model, capabilities, HomeKit mapping, simulator |
 | `Packages/FlowServices/CLAUDE.md` | Runtime, HTTP, webhook, notify, secrets, device log |

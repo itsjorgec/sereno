@@ -52,7 +52,12 @@ struct GuidesDriftTests {
             #expect(report.errors.isEmpty, "\(page.path) \(label):\n\(report.text)")
             let text = try #require(String(bytes: data, encoding: .utf8), "\(page.path) \(label): not UTF-8")
             #expect(!text.contains("homekit:"), "\(page.path) \(label): use $device.<ref>, never a raw device id")
-            #expect(SecretRedactor.redact(text) == text, "\(page.path) \(label): holds a credential-shaped value")
+            // No credential value. Not `SecretRedactor`: it masks every value under a key like `secret`, and a
+            // Webhook's `secret` holds a credential *name*, so it would flag the skill's own clean example.
+            #expect(
+                DocsLibrary.credentialShapedStrings(in: text).isEmpty,
+                "\(page.path) \(label): holds a credential-shaped value"
+            )
         }
     }
 
