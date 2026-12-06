@@ -1,3 +1,8 @@
+---
+section: Guides
+order: 3
+---
+
 # Connect Sereno to Gmail with a Google sign-in
 
 This guide takes you from nothing to a Flow that checks your Gmail inbox every morning and notifies you. It is the

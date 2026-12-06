@@ -1,0 +1,66 @@
+---
+title: Webhook
+description: Starts a Run when an HTTP request hits a local URL.
+section: Actions
+order: 3
+---
+
+# Webhook
+
+A trigger. It starts a run when something on your Mac (a Shortcut, a script, another app) sends an HTTP request to
+`http://127.0.0.1:8642/hooks/<path>`.
+
+## Settings
+
+| Field | Config key | Default | What it does |
+|---|---|---|---|
+| Path | `path` | (required) | The part after `/hooks/`. Letters, digits and `- _ . ~ /`. |
+| Methods | `methods` | `["POST"]` | Which of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` it accepts. |
+| Secret | `secret` | generated | The **name** of a credential holding the shared secret. Leave it empty and Sereno creates one in Credentials, named `webhook.<flow>.<trigger>`, when the trigger is first registered. |
+| Respond | `respond_with` | `202 immediately` | `202 immediately`, or `wait for flow result`: answer with the Flow's return value, or time out after 30 seconds. |
+
+Every request must carry the secret, as the `X-Sereno-Secret` header or a `?secret=` query parameter:
+
+```sh
+curl -X POST http://127.0.0.1:8642/hooks/movie-night \
+  -H "X-Sereno-Secret: <the secret>" \
+  -H "Content-Type: application/json" \
+  -d '{"scene": "movie"}'
+```
+
+A missing or wrong secret, and a path that does not exist, both get `401` with an empty body, so a caller cannot
+probe which paths exist. A body over 1 MB gets `413`.
+
+## The server
+
+**Settings › Webhook server** holds the port (8642 by default), the base URL with a copy button, and the bind
+address. By default the server answers only on this Mac (`127.0.0.1`). Opening it to your network (`0.0.0.0`) asks
+for Touch ID or your password and shows a warning: there is no TLS, and the shared secret is the only protection.
+See [Security](../security.md#the-webhook-server).
+
+A path belongs to one Flow across all your homes; a second Flow using the same path is an error.
+
+## What it emits
+
+```json
+{
+  "method": "POST",
+  "path": "movie-night",
+  "headers": { "content-type": "application/json" },
+  "query": {},
+  "body": { "scene": "movie" },
+  "received_at": "2026-12-06T20:15:02Z"
+}
+```
+
+`body` is parsed when the request is JSON, else it is a string. Later steps read `{{ trigger.body.scene }}`.
+
+To answer the caller with data, set **Respond** to `wait for flow result` and mark the step whose output to send
+with **Set as Flow return** in its right-click menu.
+
+## Example
+
+[Movie night scene](../../../.claude/skills/sereno-flows/references/examples/webhook-movie-scene.flow.json): a POST
+dims the living room lamp and turns the TV backlight on. Create the credential named in its Secret first.
+
+Related: [HTTP Request](http-request.md), [Send to Flow](send-to-flow.md), [Security](../security.md).

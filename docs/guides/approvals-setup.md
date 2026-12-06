@@ -1,3 +1,8 @@
+---
+section: Guides
+order: 2
+---
+
 # Approval setup guides
 
 The text of the five "Show me how" guides in Settings › Approval channels (D-147, ADR 0040 §6). This file is the
