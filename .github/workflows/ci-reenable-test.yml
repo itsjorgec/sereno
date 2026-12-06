@@ -1,0 +1,189 @@
+# CI for Sereno.
+#
+# Runs on the `xcode-27` image (macOS 27, arm64) with Xcode 27.2 selected explicitly: the toolchain the project is
+# built and tested with locally (Xcode 27.2 27B52, Swift 6.4). The `macos-26` image tops out at Xcode 26.6
+# (Swift 6.3), which rejects code Swift 6.4 accepts and formats doubles differently in one FlowStore test.
+# The lint and project tools are pinned to the versions in docs/PLAN.md (SwiftFormat 0.63.0, SwiftLint 0.65.1,
+# XcodeGen 2.46.0) and checked by SHA-256: Homebrew ships a newer SwiftFormat whose new rules (repeatedGuard,
+# docComments, contentBuilder, ...) fail the tree. Bump a pin together with its checksum and the PLAN toolchain line.
+#
+# Jobs:
+#   packages — matrix over the six local SPM packages (FlowEngine, FlowFormat,
+#              FlowStore, DeviceKit, FlowServices, FlowUI); `swift build` + `swift test --parallel`
+#              in each package directory, independent of Xcode/Catalyst (PRD §5.1).
+#   app      — generates the Xcode project with XcodeGen from `App/project.yml` and
+#              builds the Catalyst app unsigned via `scripts/build-app.sh --no-sign`.
+#   lint     — SwiftFormat/SwiftLint (`--strict`), the Phase 0 mockup linter, the
+#              import-layering check (`scripts/check-imports.sh`), and shell-script
+#              sanity (`bash -n` + `shellcheck`) on every script.
+name: CI (ci/reenable test, temporary)
+
+on:
+  push:
+    branches: [ci/reenable]
+
+concurrency:
+  group: ci-test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  XCODE_APP: /Applications/Xcode_27.2.app
+
+jobs:
+  packages:
+    name: packages (${{ matrix.package }})
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - FlowEngine
+          - FlowFormat
+          - FlowStore
+          - DeviceKit
+          - FlowServices
+          - FlowUI
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 27.2
+        run: |
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+          swift --version
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: Packages/${{ matrix.package }}/.build
+          key: ${{ runner.os }}-xcode27.2-spm-${{ matrix.package }}-${{ hashFiles('Packages/**/Package.resolved', 'Packages/**/Package.swift') }}
+          restore-keys: |
+            ${{ runner.os }}-xcode27.2-spm-${{ matrix.package }}-
+
+      - name: swift build
+        working-directory: Packages/${{ matrix.package }}
+        run: swift build
+
+      - name: swift test
+        working-directory: Packages/${{ matrix.package }}
+        run: swift test --parallel
+
+      # The local-day rules (D-106) cut by the process's time zone; on a UTC runner the SQL 'localtime' cut and a
+      # plain UTC cut agree, so the date suites run again in zones on both sides of UTC, where they would not.
+      - name: swift test, date suites (TZ=America/Chicago, TZ=Pacific/Auckland)
+        if: matrix.package == 'FlowStore' || matrix.package == 'FlowUI'
+        working-directory: Packages/${{ matrix.package }}
+        env:
+          DATE_SUITES: >-
+            UserTablesLocalDayTests|UserTablesDateBoundTests|UserTablesValueListTests|ReviewFValueListTests|TableFilterDateBoundTests|TableFilterMatcherParityTests|TableFilterMatcherTests|ValueRoundTripTests|TimeRangeTests|TimeRangeModelTests|CalendarMonthTests|DateTimeFieldTextTests|CalendarHostedTests
+        run: |
+          for zone in America/Chicago Pacific/Auckland; do
+            echo "TZ=$zone"
+            TZ="$zone" swift test --parallel --filter "$DATE_SUITES"
+          done
+
+      - name: Template, cron and command parser coverage gate (ADR 0022, ADR 0024, ADR 0042)
+        if: matrix.package == 'FlowEngine'
+        run: scripts/coverage-gate.sh --package Packages/FlowEngine --min 100 Sources/FlowEngine/Template Sources/FlowEngine/Schedule/CronExpression.swift Sources/FlowEngine/Schedule/CronField.swift Sources/FlowEngine/Schedule/CronError.swift Sources/FlowEngine/Command
+
+  app:
+    name: app (Catalyst, unsigned)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 27.2
+        run: |
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen 2.46.0 (pinned)
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/xcodegen"
+          mkdir -p "$dir"
+          curl -fsSL -o "$dir/xcodegen.zip" \
+            https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  $dir/xcodegen.zip" \
+            | shasum -a 256 -c -
+          unzip -q "$dir/xcodegen.zip" -d "$dir"
+          echo "$dir/xcodegen/bin" >> "$GITHUB_PATH"
+
+      - name: Generate Xcode project
+        run: |
+          xcodegen --version
+          xcodegen generate --spec App/project.yml
+
+      - name: Build app (unsigned)
+        run: scripts/build-app.sh --no-sign
+
+  lint:
+    name: lint
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 27.2
+        run: |
+          sudo xcode-select -s "$XCODE_APP"
+          xcodebuild -version
+          swift --version
+
+      - name: Install SwiftFormat 0.63.0 and SwiftLint 0.65.1 (pinned)
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/lint-tools"
+          mkdir -p "$dir/bin"
+          curl -fsSL -o "$dir/swiftformat.zip" \
+            https://github.com/nicklockwood/SwiftFormat/releases/download/0.63.0/swiftformat.zip
+          curl -fsSL -o "$dir/swiftlint.zip" \
+            https://github.com/realm/SwiftLint/releases/download/0.65.1/portable_swiftlint.zip
+          echo "28c7802e11fa5ae113d903066439c6bb1be20a8ac1ad9709c42616a7e273fb0f  $dir/swiftformat.zip" \
+            | shasum -a 256 -c -
+          echo "c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0  $dir/swiftlint.zip" \
+            | shasum -a 256 -c -
+          unzip -q -o "$dir/swiftformat.zip" swiftformat -d "$dir/bin"
+          unzip -q -o "$dir/swiftlint.zip" swiftlint -d "$dir/bin"
+          chmod +x "$dir/bin/swiftformat" "$dir/bin/swiftlint"
+          echo "$dir/bin" >> "$GITHUB_PATH"
+
+      - name: swiftformat --lint
+        run: |
+          swiftformat --version
+          swiftformat --lint .
+
+      - name: swiftlint --strict
+        run: |
+          swiftlint version
+          swiftlint --strict --reporter github-actions-logging
+
+      - name: Lint Phase 0 mockups
+        run: python3 scripts/lint-mockups.py
+
+      - name: Check import layering (PRD §5.1)
+        run: scripts/check-imports.sh
+
+      - name: Shell syntax check
+        run: |
+          for f in scripts/*.sh; do
+            echo "bash -n $f"
+            bash -n "$f"
+          done
+
+      - name: Install shellcheck
+        run: brew list shellcheck >/dev/null 2>&1 || brew install shellcheck
+
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          shellcheck scripts/*.sh
