@@ -33,18 +33,35 @@ struct ContentView: View {
             TokenGalleryView()
                 .onAppear { applyMinimumWindowSize() }
         } else if let host = RuntimeHost.shared {
-            AppShellView(runtime: host.runtime, observer: host.observer, services: SerenoHostServices.shared)
-                .onAppear {
-                    applyMinimumWindowSize()
-                    // D-126: the window comes back at the size, position and full screen it had at the last quit.
-                    SerenoHostServices.shared?.restoreWindowFrame()
-                }
+            AppShellView(
+                runtime: host.runtime, observer: host.observer, services: SerenoHostServices.shared,
+                docs: Self.docsSource
+            )
+            .onAppear {
+                applyMinimumWindowSize()
+                // D-126: the window comes back at the size, position and full screen it had at the last quit.
+                SerenoHostServices.shared?.restoreWindowFrame()
+            }
         } else {
             diagnosticsBody
         }
     }
 
     private static let arguments = CommandLine.arguments
+
+    /// The bundled Docs (ADR 0043 §2): `docs/guides` and the skill's examples, copied by the folder references in
+    /// `App/project.yml` to `Contents/Resources/guides/` and `examples/`; the footer names this build's version.
+    private static let docsSource: DocsSource = {
+        let resources = Bundle.main.resourceURL
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""
+        let version = build.isEmpty || build == short ? short : "\(short) (\(build))"
+        return DocsSource(
+            root: resources?.appending(path: "guides", directoryHint: .isDirectory),
+            examplesRoot: resources?.appending(path: "examples", directoryHint: .isDirectory),
+            appVersion: version
+        )
+    }()
 
     /// `--perf-canvas <id> --perf-interactive`: the canvas harness in interactive mode.
     private static let interactivePerfLaunch: PerfCanvasLaunch? = {

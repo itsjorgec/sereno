@@ -180,7 +180,7 @@ struct DashboardListModelTests {
 struct DashboardSectionTests {
     @Test("Dashboards sits above Flows; Flows stays the first-launch section")
     func sectionOrder() throws {
-        #expect(AppSection.allCases == [.dashboards, .flows, .devices, .data, .credentials, .settings])
+        #expect(AppSection.allCases == [.dashboards, .flows, .devices, .data, .credentials, .docs, .settings])
         let app = try AppModel(runtime: UITest.runtime(), defaults: UITest.defaults(), autosaveDelay: nil)
         #expect(app.selectedSection == .flows)
         #expect(app.dashboardRoute == .list)

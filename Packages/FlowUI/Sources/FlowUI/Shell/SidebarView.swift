@@ -92,6 +92,9 @@ struct SidebarView: View {
                     if section == .dashboards, model.selectedSection == .dashboards {
                         model.showDashboardList()
                     }
+                    if section == .docs {
+                        model.showDocs()
+                    }
                     model.selectedSection = section
                     model.sidebarActive = true
                 }

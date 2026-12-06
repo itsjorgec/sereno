@@ -248,7 +248,8 @@ struct PaletteOverlay: View {
             openFlowID: document?.flow.id,
             devices: devices.filter { HomeScope.contains($0.home?.id, scope: scope) },
             disabledCommands: Set(MenuCommand.allCases.filter { !relay.isEnabled($0) }),
-            otherHomes: others
+            otherHomes: others,
+            docsIndex: appModel?.docsModel.index
         )
     }
 

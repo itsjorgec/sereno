@@ -124,6 +124,7 @@ extension PaletteItem {
         case .flows: .symbol(AppSection.flows.symbol)
         case .devices: .symbol(AppSection.devices.symbol)
         case .commands: .symbol("command")
+        case .docs: .symbol(AppSection.docs.symbol)
         }
     }
 }

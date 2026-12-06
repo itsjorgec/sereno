@@ -17,6 +17,8 @@ public enum AppSection: String, CaseIterable, Sendable, Hashable {
     case devices
     case data
     case credentials
+    /// The bundled user guides (ADR 0043, D-177): the last sidebar row, after Credentials.
+    case docs
     case settings
 
     public var label: String {
@@ -26,6 +28,7 @@ public enum AppSection: String, CaseIterable, Sendable, Hashable {
         case .devices: "Devices"
         case .data: "Data"
         case .credentials: "Credentials"
+        case .docs: "Docs"
         case .settings: "Settings"
         }
     }
@@ -38,6 +41,7 @@ public enum AppSection: String, CaseIterable, Sendable, Hashable {
         case .devices: "lightbulb"
         case .data: "tablecells"
         case .credentials: "key"
+        case .docs: "book"
         case .settings: "gearshape"
         }
     }
@@ -144,6 +148,10 @@ public final class AppModel {
     /// The Credentials section's model while the section has one (`CredentialsView` sets it), so Back / Forward can
     /// stand down under its sheets (D-101). Replaced when the section builds a new one.
     var credentialsModel: CredentialsModel?
+    /// The Docs section's model (ADR 0043), kept for the window's life: the page shown is a Back / Forward place.
+    let docsModel: DocsModel
+    /// The pending paste came from a Docs example's Open in Sereno (D-178): the import sheet says so.
+    var importFromDocs = false
     /// The window's Back / Forward list (D-101); `AppModel+Navigation.swift` records and moves through it.
     var navigation = NavigationHistory(start: .flow(nil))
     /// The pane Settings shows while it is on screen (Settings reports it); `nil` otherwise.
@@ -277,6 +285,7 @@ public final class AppModel {
         runtime: AppRuntime,
         observer: RuntimeObserver? = nil,
         services: (any HostServices)? = nil,
+        docs: DocsSource = .none,
         defaults: UserDefaults = .standard,
         clipboard: (any FlowClipboard)? = nil,
         autosaveDelay: Duration? = EditorDocument.defaultAutosaveDelay,
@@ -295,6 +304,7 @@ public final class AppModel {
         self.now = now
         devicesModel = DevicesModel.live(runtime: runtime, observer: observer, defaults: defaults, clock: now)
         dataModel = DataModel(runtime: runtime, defaults: defaults, now: now)
+        docsModel = DocsModel(source: docs, defaults: defaults)
         sort = defaults.string(forKey: Keys.sort).flatMap(FlowSort.init(rawValue:)) ?? .name
         theme = defaults.string(forKey: Keys.theme).flatMap(ThemePreference.init(rawValue:)) ?? .system
         sleepBannerDismissed = defaults.bool(forKey: Keys.sleepBannerDismissed)
@@ -318,6 +328,8 @@ public final class AppModel {
     public func start() {
         guard startTask == nil else { return }
         observer.start()
+        // The Docs pages and index load off the main actor, so ⌘K's Docs group has them (D-173).
+        docsModel.start()
         startTask = Task { [weak self] in
             await self?.load()
         }
@@ -596,18 +608,6 @@ public final class AppModel {
         selectedSection = .flows
         drawerScope = .allFlows
         layout.drawerOpen = true
-    }
-
-    /// ⌘, and the pinned Settings row (D-34); the health pill passes `"homekit"` (DESIGN §10).
-    public func showSettings(pane: String? = nil) {
-        settingsPane = pane
-        selectedSection = .settings
-    }
-
-    /// Switches to Data and opens `request` there ("View history in Data" on a device page, D-85).
-    func showData(_ request: DataOpenRequest) {
-        pendingDataOpen = request
-        selectedSection = .data
     }
 
     func report(_ error: any Error, doing what: String) {

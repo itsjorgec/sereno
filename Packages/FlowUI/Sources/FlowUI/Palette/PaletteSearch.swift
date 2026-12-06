@@ -3,6 +3,7 @@
 // (`CommandPalette`) renders the sections and `PaletteChoice` says what a row does.
 
 import DeviceKit
+import DocsKit
 import FlowEngine
 import Foundation
 
@@ -33,6 +34,8 @@ public enum PaletteGroup: Sendable, Hashable, CaseIterable {
     case devices
     case commands
     case nodes
+    /// Up to three Docs pages for the query, after the other groups (D-173).
+    case docs
 
     public var title: String {
         switch self {
@@ -41,6 +44,7 @@ public enum PaletteGroup: Sendable, Hashable, CaseIterable {
         case .devices: "Devices"
         case .commands: "Commands"
         case .nodes: "Nodes"
+        case .docs: "Docs"
         }
     }
 }
@@ -57,6 +61,8 @@ public enum PaletteChoice: Sendable, Hashable {
     case openNode(FlowID, Slug)
     /// "Switch to <home>" (D-157).
     case switchHome(HomeID)
+    /// A Docs search result: opens the Docs section at that page and heading (D-173).
+    case openDoc(pageID: String, anchor: String?)
 }
 
 public struct PaletteItem: Identifiable, Sendable, Hashable {
@@ -85,19 +91,23 @@ public struct PaletteContext: Sendable {
     public var disabledCommands: Set<MenuCommand>
     /// The homes the Commands group offers "Switch to <home>" for (D-157): the other homes, empty with one home.
     public var otherHomes: [(id: HomeID, name: String)]
+    /// The Docs search index, for the Docs group (D-173); nil before the pages load.
+    public var docsIndex: DocsIndex?
 
     public init(
         flows: [Flow] = [],
         openFlowID: FlowID? = nil,
         devices: [Device] = [],
         disabledCommands: Set<MenuCommand> = [],
-        otherHomes: [(id: HomeID, name: String)] = []
+        otherHomes: [(id: HomeID, name: String)] = [],
+        docsIndex: DocsIndex? = nil
     ) {
         self.flows = flows
         self.openFlowID = openFlowID
         self.devices = devices
         self.disabledCommands = disabledCommands
         self.otherHomes = otherHomes
+        self.docsIndex = docsIndex
     }
 
     /// Whether a canvas is there to insert into (Actions group, Add and Find in Flow).
@@ -147,6 +157,7 @@ public enum PaletteSearch {
                     group: .commands,
                     items: commands(query, disabled: context.disabledCommands) + homes(query, context)
                 ),
+                PaletteSection(group: .docs, items: docs(query, context)),
             ]
         case .findInFlow:
             let found = context.openFlow.map { nodes(in: $0, query: query, prefixFlowName: false) } ?? []
@@ -222,9 +233,10 @@ public enum PaletteSearch {
             PaletteItem,
             Double
         )? in
-            guard let score = bestScore(query, primary: [command.title], secondary: []) else { return nil }
+            guard let score = bestScore(query, primary: [command.paletteTitle], secondary: [command.title])
+            else { return nil }
             let item = PaletteItem(
-                id: "command:\(command.rawValue)", group: .commands, title: command.title, detail: "",
+                id: "command:\(command.rawValue)", group: .commands, title: command.paletteTitle, detail: "",
                 shortcut: command.shortcut?.display, choice: .command(command), type: nil
             )
             return (item, score)
@@ -244,6 +256,18 @@ public enum PaletteSearch {
             return (item, score)
         }
         return rank(scored, query: query)
+    }
+
+    /// Up to three Docs results for a non-empty query (D-173): "<page title> — <heading>", the section as detail.
+    static func docs(_ query: String, _ context: PaletteContext) -> [PaletteItem] {
+        guard !query.isEmpty, let index = context.docsIndex else { return [] }
+        return index.search(query, limit: DesignTokens.Metrics.Docs.paletteResultLimit).map { result in
+            let title = result.heading.map { "\(result.title) — \($0)" } ?? result.title
+            return PaletteItem(
+                id: "doc:\(result.pageID)#\(result.anchor ?? "")", group: .docs, title: title, detail: result.section,
+                shortcut: nil, choice: .openDoc(pageID: result.pageID, anchor: result.anchor), type: nil
+            )
+        }
     }
 
     // MARK: Find

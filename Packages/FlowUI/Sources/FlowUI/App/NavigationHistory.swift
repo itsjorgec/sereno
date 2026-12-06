@@ -28,6 +28,9 @@ enum NavigationPlace: Hashable, Sendable {
     case dashboardList
     case dashboard(Slug)
     case credentials
+    /// A Docs page by id (ADR 0043 §5): every page is its own place, so Back from a page reached by Learn more
+    /// returns to where the user was.
+    case docs(String)
     case settings(SettingsPane)
 
     /// The same place, whatever its filters, query mode or pane: recording it updates the entry instead of adding one.

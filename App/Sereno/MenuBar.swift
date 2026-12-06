@@ -29,14 +29,10 @@ enum MenuBar {
             title: MenuModel.flow.title, children: elements(MenuModel.flow)
         ), afterMenu: .edit)
         builder.insertChild(menu(MenuModel.view), atEndOfMenu: .view)
-        // The system's "Sereno Help" owns ⌘?, the key Keyboard Shortcuts wants (UIKit hides the loser), so it
-        // is rebuilt without its key equivalent beside ours.
+        // D-172: our "Sereno Help" (⌘?, opens the Docs section) replaces the system item of the same name, which had
+        // no Help Book behind it; Keyboard Shortcuts follows it. The menu keeps the system's search field.
         if let help = builder.menu(for: .help) {
-            let systemHelp = UICommand(title: "Sereno Help", action: Selector(("showHelp:")))
-            builder.replace(
-                menu: .help,
-                with: help.replacingChildren(MenuModel.help.items.commands.map(uiCommand) + [systemHelp])
-            )
+            builder.replace(menu: .help, with: help.replacingChildren(MenuModel.help.items.commands.map(uiCommand)))
         }
         if builder.menu(for: .preferences) != nil {
             builder.replace(menu: .preferences, with: menu(MenuModel.application))

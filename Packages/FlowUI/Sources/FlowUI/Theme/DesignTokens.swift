@@ -467,6 +467,8 @@ public extension DesignTokens {
         public static let successSoft = Color("successSoft", bundle: .module)
         /// `info` (DESIGN.md §2.4).
         public static let info = Color("info", bundle: .module)
+        /// `infoSoft`: info 16% / 22%, the fill of a Docs `[!NOTE]` callout (D-177).
+        public static let infoSoft = Color("infoSoft", bundle: .module)
         /// `scrim` — behind sheets / modal popovers (DESIGN.md §2.4).
         public static let scrim = Color("scrim", bundle: .module)
         /// `cat.trigger` — device_event, schedule, webhook (DESIGN.md §2.4, §3).
@@ -743,4 +745,36 @@ public extension DesignTokens.Metrics {
     static let inspectorProblemsWidth: CGFloat = 300
     /// The opacity of a grid row kept unticked (not sent), 0.5 (D-138).
     static let inspectorUntickedOpacity: Double = 0.5
+}
+
+// MARK: - Docs (D-177, D-178, ADR 0043 §4, §9; DESIGN.md §2.2)
+
+public extension DesignTokens.Metrics {
+    enum Docs {
+        /// `docs.readingW`: the reading column's widest (D-177).
+        public static let readingWidth: CGFloat = 720
+        /// A block quote's leading bar (D-177).
+        public static let quoteBar: CGFloat = 3
+        /// The callout symbol's column (mockup 12 `.callout`).
+        public static let calloutSymbolColumn: CGFloat = 16
+        /// The not-found page's symbol and its top inset (mockup 12 `.nf`).
+        public static let notFoundSymbol: CGFloat = 32
+        public static let notFoundTopInset: CGFloat = 120
+        /// The example card's icon tile (D-178, mockup 12 `.ex-ic`).
+        public static let exampleIconTile: CGFloat = 26
+        /// An example's JSON shows this many lines until "Show all" (D-178).
+        public static let exampleCollapsedLines = 12
+        /// The largest image side that loads, in pixels (ADR 0043 §9).
+        public static let imageMaxPixels = 4096
+        /// Search results the page list shows, and the ⌘K palette's Docs group (D-173).
+        public static let searchResultLimit = 20
+        public static let paletteResultLimit = 3
+    }
+}
+
+public extension DesignTokens.Motion {
+    /// A Learn more target heading keeps its `accentSoft` tint this long, then fades over `slow` (D-174); with
+    /// Reduce Motion it holds `docsHighlightHoldReduced` and disappears without a fade.
+    static let docsHighlightHold: Duration = .seconds(1)
+    static let docsHighlightHoldReduced: Duration = .seconds(2)
 }

@@ -61,6 +61,7 @@ public extension AppModel {
         pendingImport = nil
         pendingPaste = nil
         pendingDuplicate = nil
+        importFromDocs = false
     }
 
     /// Reads `url` (security-scoped) and builds the import sheet's model; an unreadable or undecodable file shows a

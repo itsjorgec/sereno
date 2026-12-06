@@ -136,6 +136,12 @@ struct ActionInspector: View {
                     isOn: Binding(get: { action.enabled }, set: { document.setActionEnabled(action.id, $0) })
                 )
                 .help(action.enabled ? "Disable this action" : "Enable this action")
+                if let model {
+                    // D-174: the action type's Docs page; Back returns here.
+                    IconButton(systemImage: "questionmark.circle", label: Self.learnLabel(action.type)) {
+                        model.showDocs(.action(action.type))
+                    }
+                }
             }
             if let note {
                 Text(note.text)
@@ -144,6 +150,11 @@ struct ActionInspector: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    /// The Learn more button's tooltip and spoken label (D-174): "Learn about Delay".
+    static func learnLabel(_ type: ActionType) -> String {
+        "Learn about \(type.label)"
     }
 
     private var slugCheck: SlugCheck {

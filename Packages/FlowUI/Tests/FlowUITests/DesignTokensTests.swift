@@ -18,7 +18,7 @@ struct DesignTokensTests {
         "border", "borderStrong",
         "textPrimary", "textSecondary", "textTertiary", "textOnAccent",
         "accent", "accentSoft",
-        "danger", "dangerSoft", "warning", "warningSoft", "success", "successSoft", "info",
+        "danger", "dangerSoft", "warning", "warningSoft", "success", "successSoft", "info", "infoSoft",
         "scrim",
         "catTrigger", "catDevice", "catLogic", "catData", "catIO",
         "gridDot", "edge",
