@@ -75,3 +75,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0041 | Multiple homes: a home picker, Flows owned by one home, "Duplicate to home…", per-home dashboards | Accepted (2026-11-30) | 2026-11-30 |
 | 0042 | Run Command: a thirteenth action that runs approved scripts from the user scripts folder | Accepted (2026-12-05) | 2026-12-05 |
 | 0043 | In-app Docs: the repository's Markdown guides, bundled at build time and rendered natively | Accepted (2026-12-06) | 2026-12-06 |
+| 0044 | MCP: dashboards and capability aliases | Accepted (2026-12-06) | 2026-12-06 |
