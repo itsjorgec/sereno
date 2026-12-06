@@ -2,6 +2,7 @@
 // and the MCP `list_commands` tool (ADR 0042 §3, §6, §7, §10).
 
 import FlowEngine
+import FlowFormat
 @testable import FlowServices
 import FlowStore
 import Foundation
@@ -13,6 +14,7 @@ struct CommandRuntimeHarness {
     let host: FakeCommandHost
     let store: InMemoryCommandApprovalStore
     let keys: InMemoryCommandApprovalKeyStore
+    let clock = ManualClock(now: RuntimeHarness.t0)
 
     init(
         _ files: [ScriptFile] = [FakeCommandHost.hello, FakeCommandHost.speedtest],
@@ -36,7 +38,7 @@ struct CommandRuntimeHarness {
                 webhook: WebhookServerConfiguration(port: 0), mcp: .init(port: 0), mcpTokens: { _ in tokens }
             ),
             backends: [],
-            clock: ManualClock(now: RuntimeHarness.t0),
+            clock: clock,
             notificationChannels: [],
             secrets: { _ in InMemorySecretStore() },
             commandHost: host,
@@ -45,9 +47,9 @@ struct CommandRuntimeHarness {
         )
     }
 
-    func call(_ tool: String) async -> JSONValue {
+    func call(_ tool: String, _ arguments: JSONValue = [:]) async -> JSONValue {
         let mcp = MCPProtocol(tools: MCPTools.all(runtime: runtime), serverVersion: "test")
-        let result = await mcp.handle(method: "tools/call", params: ["name": .string(tool), "arguments": [:]])
+        let result = await mcp.handle(method: "tools/call", params: ["name": .string(tool), "arguments": arguments])
         guard case let .success(value) = result else {
             Issue.record("tools/call \(tool) failed: \(result)")
             return .null
@@ -212,6 +214,46 @@ struct AppRuntimeCommandsTests {
         await harness.runtime.stop()
     }
 
+    @Test("validate_flow and create_or_update_flow check Run Command steps against the live catalog (warnings)")
+    func mcpValidatesAgainstCatalog() async throws {
+        let harness = CommandRuntimeHarness()
+        await harness.runtime.start()
+        let document: JSONValue = [
+            "format": "sereno.flow",
+            "format_version": 1,
+            "flow": ["slug": "nightly", "name": "Nightly"],
+            "actions": [
+                [
+                    "slug": "start", "type": "webhook", "name": "Start", "config": ["path": "nightly"],
+                    "position": ["x": 0, "y": 0],
+                ],
+                [
+                    "slug": "greet", "type": "run_command", "name": "Greet", "config": ["command": "hello"],
+                    "position": ["x": 240, "y": 0],
+                ],
+                [
+                    "slug": "backup", "type": "run_command", "name": "Backup", "config": ["command": "backup_nas"],
+                    "position": ["x": 480, "y": 0],
+                ],
+            ],
+            "edges": [["from": "start", "to": "greet"], ["from": "greet", "to": "backup"]],
+        ]
+        let checked = try #require(await harness.call("validate_flow", ["document": document])["structuredContent"])
+        #expect(checked["ok"] == true)
+        let messages = (checked["issues"]?.arrayValue ?? []).compactMap { issue -> String? in
+            issue["severity"] == "warning" ? issue["message"]?.stringValue : nil
+        }
+        #expect(messages.contains { $0.hasPrefix(FlowCommands.notReadyCode + ": Action \"greet\"") })
+        #expect(messages.contains { $0.hasPrefix(FlowCommands.unknownCode + ": Action \"backup\"") })
+
+        let saved = await harness.call("create_or_update_flow", ["document": document, "device_map": [:]])
+        #expect(saved["isError"] == false)
+        let warnings = (saved["structuredContent"]?["warnings"]?.arrayValue ?? []).compactMap(\.stringValue)
+        #expect(warnings.contains { $0.hasPrefix(FlowCommands.unknownCode + ": ") })
+        #expect(saved["structuredContent"]?["enabled"] == false)
+        await harness.runtime.stop()
+    }
+
     @Test("no MCP tool source reaches a command call that changes state or runs a script")
     func mcpNeverApproves() throws {
         let folder = URL(fileURLWithPath: #filePath)
@@ -228,5 +270,45 @@ struct AppRuntimeCommandsTests {
                 #expect(!source.contains(forbidden), "\(file.lastPathComponent) mentions \(forbidden)")
             }
         }
+    }
+
+    @Test("Test this action: a Run Command step is not raced against 30 s; the host gets the header's 120 s")
+    func actionRunsPastThirtySeconds() async throws {
+        let gate = Gate()
+        let harness = CommandRuntimeHarness { request in
+            await gate.wait()
+            return await FakeCommandHost.succeed()(request)
+        }
+        await harness.runtime.start()
+        let sha = try #require(FakeCommandHost.hello.sha256)
+        _ = try await harness.runtime.approveCommand(slug: "hello", sha256: sha)
+        let flow = Flow(
+            slug: "speed",
+            name: "Speed",
+            enabled: false,
+            actions: [
+                Action(slug: "start", type: .webhook, name: "Start", config: ["path": "speed"]),
+                Action(slug: "speed_test", type: .runCommand, name: "Speed test", config: ["command": "hello"]),
+            ],
+            edges: [Edge(from: "start", to: "speed_test")]
+        )
+        let repository = try #require(await harness.runtime.flowRepository)
+        let saved = try await repository.save(flow, at: RuntimeHarness.t0)
+        let actionID = try #require(saved.action("speed_test")).id
+        let runtime = harness.runtime
+        let pending = Task { await runtime.testAction(flowID: saved.id, actionID: actionID, input: ["x": 1]) }
+        let deadline = ContinuousClock.now + .seconds(3)
+        while await harness.host.requests.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let request = try #require(await harness.host.requests.first)
+        // No timeout_seconds on the step: the header's default (120 s) applies, not the runner's 30 s.
+        #expect(request.timeoutSeconds > 119 && request.timeoutSeconds <= 120)
+        await harness.clock.advance(by: 31)
+        await gate.open()
+        let result = await pending.value
+        #expect(result.error == nil)
+        #expect(result.output?["output"] == ["ok": true])
+        await harness.runtime.stop()
     }
 }

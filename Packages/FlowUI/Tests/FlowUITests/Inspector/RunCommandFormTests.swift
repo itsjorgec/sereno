@@ -272,6 +272,32 @@ struct ImportCommandsTests {
             == "Not in the scripts folder. The step fails until you add the script and approve it.")
     }
 
+    @Test("the plan checks against the live catalog: warnings that never block, listed once (Commands section)")
+    func planUsesLiveCatalog() {
+        let document = FlowDocument(
+            flow: .init(slug: "speed", name: "Speed"),
+            actions: [
+                .init(slug: "start", type: .webhook, name: "Start", config: ["path": "speed"]),
+                .init(slug: "run", type: .runCommand, name: "Run", config: ["command": "backup_nas"]),
+            ],
+            edges: [.init(from: "start", to: "run")]
+        )
+        let catalog = CommandFixtures.catalog(CommandFixtures.listing("ookla_speedtest", status: .ready))
+        let plan = FlowImportPlan(
+            document: document, devices: [], credentialNames: [], existing: nil, commands: catalog
+        )
+        #expect(plan.issues.contains { $0.message.hasPrefix(FlowCommands.unknownCode + ": ") })
+        #expect(plan.commandWarnings.count == 1)
+        #expect(!plan.warnings.contains(where: FlowCommands.isCatalogFinding))
+        #expect(!plan.blocked)
+        #expect(plan.commandUses.map(\.command) == ["backup_nas"])
+        #expect(plan.commandUses.first?.status == .missing)
+
+        let offline = FlowImportPlan(document: document, devices: [], credentialNames: [], existing: nil)
+        #expect(offline.commandWarnings.isEmpty)
+        #expect(offline.commandUses.first?.status == nil)
+    }
+
     @Test("What it does names each Run Command step")
     func summary() {
         let document = FlowDocument(

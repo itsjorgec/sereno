@@ -30,6 +30,7 @@ public enum ImportPlan: Sendable, Hashable {
     ///   - credentialNames: the Keychain's credential names (never values).
     ///   - dashboards: the stored dashboards and user tables a dashboard document is checked against.
     ///   - existing: the stored Flow with a slug, for the conflict section.
+    ///   - commands: the runtime's live command catalog, for the Run Command findings (warnings, ADR 0042 §10).
     /// - Throws: `FlowFormatError` for a file that is not a readable `.flow.json` or needs a newer Sereno
     ///   (`requiresNewerApp`); ``ImportFileError/tooLarge``; ``ImportFileError/unreadableDashboard(_:)``.
     public static func make(
@@ -37,6 +38,7 @@ public enum ImportPlan: Sendable, Hashable {
         devices: [Device],
         credentialNames: [String],
         dashboards: DashboardImportContext = DashboardImportContext(),
+        commands: CommandCatalogSnapshot? = nil,
         existing: (Slug) -> Flow?
     ) throws -> ImportPlan {
         guard data.count <= maxFileBytes else { throw ImportFileError.tooLarge }
@@ -53,7 +55,8 @@ public enum ImportPlan: Sendable, Hashable {
             document: document,
             devices: devices,
             credentialNames: credentialNames,
-            existing: existing(document.flow.slug)
+            existing: existing(document.flow.slug),
+            commands: commands
         ))
     }
 
@@ -167,8 +170,10 @@ public struct FlowImportPlan: Sendable, Hashable {
     }
 
     public let document: FlowDocument
-    /// Everything `FlowValidator` found; errors block the import.
+    /// Everything `FlowValidator` found, with the Run Command findings against `commands`; errors block the import.
     public let issues: [FlowIssue]
+    /// The command catalog the plan was checked against (`nil`: none, so no Run Command findings).
+    public let commands: CommandCatalogSnapshot?
     /// One per `device_refs` entry, by ref slug.
     public var deviceRows: [ImportDeviceRow]
     /// One per `credential_refs` name.
@@ -183,12 +188,14 @@ public struct FlowImportPlan: Sendable, Hashable {
 
     /// `sources` (Duplicate to home only) are the source Flow's devices by ref: a row is pre-picked only when one
     /// target device has the same type, room name and device name (D-159), never by capabilities alone.
+    /// `commands` is the runtime's live catalog: its findings are warnings that never block (ADR 0042 §10).
     public init(
         document: FlowDocument, devices: [Device], credentialNames: [String], existing: Flow?,
-        sources: [Slug: Device]? = nil
+        sources: [Slug: Device]? = nil, commands: CommandCatalogSnapshot? = nil
     ) {
         self.document = document
-        issues = FlowValidator.validate(document)
+        self.commands = commands
+        issues = FlowValidator.validate(document, commands: commands)
         deviceRows = (document.deviceRefs ?? [:])
             .sorted { $0.key < $1.key }
             .map { ref, device in
@@ -211,8 +218,20 @@ public struct FlowImportPlan: Sendable, Hashable {
         issues.filter { $0.severity == .error }
     }
 
+    /// The warnings for the Issues list. The Run Command catalog findings are left out: the "Commands" section
+    /// lists them per command (D-168, ``commandUses``), so each shows once.
     public var warnings: [FlowIssue] {
-        issues.filter { $0.severity == .warning }
+        issues.filter { $0.severity == .warning && !FlowCommands.isCatalogFinding($0) }
+    }
+
+    /// The Run Command catalog findings (`command_unknown`, `command_not_ready`, the parameter checks); warnings.
+    public var commandWarnings: [FlowIssue] {
+        issues.filter(FlowCommands.isCatalogFinding)
+    }
+
+    /// One entry per distinct command against the plan's catalog: the import sheet's "Commands" section (D-168).
+    public var commandUses: [FlowCommandUse] {
+        FlowCommands.uses(in: document, catalog: commands)
     }
 
     /// Any validation error, or (Duplicate to home) a Webhook path that is empty, malformed or taken: the sheet

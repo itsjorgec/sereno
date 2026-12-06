@@ -9,17 +9,6 @@ import FlowEngine
 import FlowServices
 import SwiftUI
 
-extension DesignTokens.Metrics {
-    /// The Approve sheet: wide enough for an 80-column script in the monospace face (D-165).
-    static let commandSheetWidth: CGFloat = 600
-    /// The approval sheet's file view is at most 320 pt tall (D-165).
-    static let commandFileMaxHeight: CGFloat = 320
-    /// The diff above it in "Review changes…".
-    static let commandDiffMaxHeight: CGFloat = 200
-    /// The Test run output preview in the detail group.
-    static let commandOutputMaxHeight: CGFloat = 220
-}
-
 struct CommandsPane: View {
     let app: AppModel
     @State private var model: CommandsModel

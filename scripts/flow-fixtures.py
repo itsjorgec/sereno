@@ -44,6 +44,8 @@ ALL_ACTION_TYPES = [
     "store",
     "notify",
     "send_to_flow",
+    "approval",  # ADR 0040 §2: ports approved, denied, error
+    "run_command",  # ADR 0042 §2: ports input, default, error
 ]
 
 LAYER_SIZE = 12
@@ -166,6 +168,8 @@ def ports_for_type(type_):
         return ["default"]
     if type_ == "condition":
         return ["true", "false", "error"]
+    if type_ == "approval":
+        return ["approved", "denied", "error"]
     return ["default", "error"]
 
 

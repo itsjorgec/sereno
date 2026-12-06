@@ -112,8 +112,9 @@ extension RunExecution {
     /// the injected clock; the loser is cancelled (ADR 0023 §3). An executor that returns a result keeps it
     /// even when the run was cancelled meanwhile; the walk notices the cancellation before the next execution.
     ///
-    /// Delay is exempt: its `duration` / `until` is its own bound (PRD §7.2 A5), so it runs with no timeout
-    /// race; run cancellation still reaches its sleep.
+    /// Delay and Run Command are exempt (`ActionType.boundsOwnTime`): Delay's `duration` / `until` is its own
+    /// bound (PRD §7.2 A5) and Run Command's executor enforces the header `timeout` lowered by the step's
+    /// `timeout_seconds` (ADR 0042 §6), so they run with no timeout race; run cancellation still reaches them.
     private func attempt(_ action: Action, _ input: ExecutionInput, started: Date) async -> AttemptResult {
         guard let executor = job.executors[action.type] else {
             return .failed(RunError(
@@ -123,7 +124,7 @@ extension RunExecution {
             ))
         }
         let seconds = action.timeoutSeconds > 0 ? action.timeoutSeconds : Action.defaultTimeoutSeconds
-        let deadline = action.type == .delay ? nil : started.addingTimeInterval(seconds)
+        let deadline = action.type.boundsOwnTime ? nil : started.addingTimeInterval(seconds)
         do {
             guard let result = try await Self.race(executor, input, deadline: deadline, clock: services.clock) else {
                 if let explaining = executor as? any TimeoutExplaining,

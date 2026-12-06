@@ -80,7 +80,7 @@ struct HomesUpgradeTests {
         defer { try? FileManager.default.removeItem(at: upgraded.directory) }
         let (runtime, secrets, mac, plain) = (upgraded.runtime, upgraded.secrets, upgraded.mac, Self.plain)
         let database = try #require(await runtime.database)
-        #expect(try await database.schemaVersion() == 13)
+        #expect(try await database.schemaVersion() == FlowStore.schemaVersion)
         let repository = try #require(await runtime.flowRepository)
         try await poll("every Flow assigned") {
             try await repository.allFlows().allSatisfy { $0.homeID != nil }

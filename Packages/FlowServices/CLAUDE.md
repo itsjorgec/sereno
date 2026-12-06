@@ -145,8 +145,10 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
   file and refuses a moved hash (`fileChanged`) or an invalid header; there is no MCP path to approve, revoke, run,
   test or reveal (`AppRuntimeCommandsTests.mcpNeverApproves` scans `MCP/`). The approval key is not a credential:
   never in `SecretStore`, Credentials, exports, backups, diagnostics or logs. Only an explicit `timeout_seconds`
-  lowers the header's timeout (`Action.timeoutSeconds` answers 30 s when absent). Log lines: `command: <slug>
-  ok|error <code> <ms>`, slug `.private`; never a parameter value, argv, stdout, stderr, header or file contents.
+  lowers the header's timeout (`Action.timeoutSeconds` answers 30 s when absent); the runner and `testAction`
+  do not race a Run Command step against that 30 s (`ActionType.boundsOwnTime`), the catalog and host enforce it.
+  Log lines: `command: <slug> ok|error <code> <ms>`, slug `.private`; never a parameter value, argv, stdout,
+  stderr, header or file contents.
   Diagnostics carry `commands` counts only (`DiagnosticsReport.CommandsSummary`: runs and failures of this session).
 - `start()` never waits for backends to connect (HomeKit takes about 8 s); a trigger that cannot register becomes a
   `TriggerIssue` in `RuntimeStatus`, never a throw.

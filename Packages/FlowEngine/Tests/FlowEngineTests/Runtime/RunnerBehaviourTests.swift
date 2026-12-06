@@ -299,6 +299,27 @@ struct RunnerEdgeCaseTests {
         #expect(try #require(await harness.coordinator.completion(of: other)).run.error?.code == "timeout")
     }
 
+    @Test("Run Command is exempt from the runner's timeout race: a 40 s script without timeout_seconds completes")
+    func runCommandBoundsItsOwnTime() async throws {
+        let clock = ManualClock(now: RunnerHarness.t0)
+        let harness = RunnerHarness(clock: clock) {
+            $0.register(ClockSleepingExecutor(clock: clock, seconds: 40), for: .runCommand)
+        }
+        let flow = Build.chain("speed", [Build.action("speed_test", .runCommand, ["command": "ookla_speedtest"])])
+        let id = try await harness.start(flow)
+        await waitForSleeper(on: clock, deadline: harness.at(40))
+        // Only the executor's own sleep is pending: the runner set no 30 s deadline.
+        #expect(await clock.sleeperDeadlines == [harness.at(40)])
+        await clock.advance(by: 31)
+        #expect(await harness.coordinator.outcome(of: id) == nil)
+        await clock.advance(to: harness.at(40))
+        let outcome = try #require(await harness.coordinator.completion(of: id))
+        #expect(outcome.run.status == .succeeded)
+        #expect(await harness.output(id, "speed_test")?["slept"] == 40)
+        #expect(ActionType.runCommand.boundsOwnTime && ActionType.delay.boundsOwnTime)
+        #expect(!ActionType.httpRequest.boundsOwnTime)
+    }
+
     @Test("The coordinator keeps the latest 512 completed outcomes and forgets the oldest")
     func outcomeCache() async throws {
         let harness = RunnerHarness()
