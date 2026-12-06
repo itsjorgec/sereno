@@ -5,6 +5,11 @@
 - Amendment (2026-12-06): this ADR says "ten tools" throughout. ADR 0042 added a read-only `list_commands`, so the
   server now lists eleven (`MCPTools+*.swift` under `Packages/FlowServices/Sources/FlowServices/MCP/`). The text
   below is left as decided; read "ten" as "ten, plus `list_commands`".
+- Amendment (2026-12-06, ADR 0044): §4's "not in v1" list named dashboards. ADR 0043 §8 added `list_docs` and
+  `read_doc`, and ADR 0044 adds `list_dashboards`, `get_dashboard`, `validate_dashboard`,
+  `create_or_update_dashboard`, `list_capability_aliases` and `create_or_update_capability_alias`: nineteen tools.
+  A dashboard is replaced only when an assistant created it and nobody saved it in the app since; an alias an
+  enabled Flow uses, or a Writable one, is not changed; nothing is deleted over MCP.
 - Deciders: Jorge (author); orchestrator (Claude Fable 5.1)
 - PRD: §1 D8, §5.4, §10, §16, §17; ADR 0008, 0018, 0019, 0020, 0029, 0036, 0038
 

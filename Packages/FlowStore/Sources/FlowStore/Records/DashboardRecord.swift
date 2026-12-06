@@ -20,6 +20,10 @@ public struct DashboardRecord: Sendable, Hashable, Identifiable, FetchableRecord
     public var updatedAt: Date
     /// The home the dashboard shows (v013, ADR 0041 §7); `nil` is All homes.
     public var homeID: HomeID?
+    /// An assistant saved this row over MCP and nobody has saved it since (v015, ADR 0044 §4): `mcp_saved_at` equals
+    /// `updated_at`. Read from the row; never written from this value (only
+    /// ``DashboardRepository/saveFromAssistant(_:replacing:at:)`` sets the column).
+    public var isAssistantDraft: Bool
 
     public init(
         id: String,
@@ -29,7 +33,8 @@ public struct DashboardRecord: Sendable, Hashable, Identifiable, FetchableRecord
         definition: String,
         createdAt: Date = Date(),
         updatedAt: Date = Date(),
-        homeID: HomeID? = nil
+        homeID: HomeID? = nil,
+        isAssistantDraft: Bool = false
     ) {
         self.id = id
         self.slug = slug
@@ -39,6 +44,7 @@ public struct DashboardRecord: Sendable, Hashable, Identifiable, FetchableRecord
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.homeID = homeID
+        self.isAssistantDraft = isAssistantDraft
     }
 
     public init(row: Row) throws {
@@ -50,5 +56,7 @@ public struct DashboardRecord: Sendable, Hashable, Identifiable, FetchableRecord
         createdAt = try StoredValue.date(row["created_at"], "dashboards", "created_at")
         updatedAt = try StoredValue.date(row["updated_at"], "dashboards", "updated_at")
         homeID = (row["home_id"] as String?).map(HomeID.init)
+        let assistantSave: String? = row["mcp_saved_at"]
+        isAssistantDraft = assistantSave != nil && assistantSave == (row["updated_at"] as String?)
     }
 }

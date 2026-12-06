@@ -14,6 +14,8 @@ enum MCPTools {
             listDevices(source), listFlows(source), getFlow(source), validateFlow(source),
             createOrUpdateFlow(source), listRuns(source), getRun(source), queryTable(source), runtimeStatus(source),
             listCredentials(source), listCommands(source), listDocs(runtime.docs), readDoc(runtime.docs),
+            listDashboards(source), getDashboard(source), validateDashboard(source), createOrUpdateDashboard(source),
+            listCapabilityAliases(source), createOrUpdateCapabilityAlias(source),
         ]
     }
 

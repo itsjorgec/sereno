@@ -39,9 +39,9 @@ struct CommandApprovalRepositoryTests {
 
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 14)
+        #expect(try await database.schemaVersion() == 15)
         let dump = try await queue.read { db in try SchemaMigrator.canonicalSchemaDump(db) }
-        #expect(try dump == SchemaFixtureTests.fixture("schema-v14"))
+        #expect(try dump == SchemaFixtureTests.fixture("schema-v15"))
         #expect(try await database.commandApprovals().isEmpty)
         #expect(try await database.commandApprovalCount() == 0)
         let flows = try await database.read { db in try String.fetchAll(db, sql: "SELECT slug FROM flows") }

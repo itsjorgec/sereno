@@ -84,9 +84,9 @@ struct HomesMigrationTests {
 
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 14)
+        #expect(try await database.schemaVersion() == 15)
         let dump = try await queue.read { db in try SchemaMigrator.canonicalSchemaDump(db) }
-        #expect(try dump == SchemaFixtureTests.fixture("schema-v14"))
+        #expect(try dump == SchemaFixtureTests.fixture("schema-v15"))
 
         let counts = try await database.read { db in
             try [
@@ -145,7 +145,7 @@ struct HomesMigrationTests {
 
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 14)
+        #expect(try await database.schemaVersion() == 15)
         let flows = try await FlowRepository(database: database).allFlows()
         #expect(flows.map(\.slug.rawValue).sorted() == [
             "anywhere", "assistant_draft", "deck_light", "evening_lamp", "notify_all", "porch",

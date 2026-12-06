@@ -86,3 +86,12 @@ Writing alias files from the chat is allowed only when the user asks for one; pr
 (owner decision pending, ADR 0037 §12). When asked: ask for the UUIDs (from the device page's "Copy characteristic
 id" or a listing they paste), never invent one, always write `"writable": false`, validate, and give the block in one
 JSON code block.
+
+## With the Sereno MCP server
+
+When `list_capability_aliases` and `create_or_update_capability_alias` are listed (SKILL.md §11 rule 12, ADR 0044),
+read `list_capability_aliases` first: its `unnamed` list gives the UUIDs the user's devices report, with HomeKit's
+name when there is one, so you never ask for or invent a UUID. Save one alias per call with
+`create_or_update_capability_alias` (`alias`: one entry as above). It is checked like a pasted file, saved with
+Writable off whatever you send, and refused when an enabled Flow uses the alias or the alias is Writable (the user
+changes those in Settings › Custom capabilities). Nothing is deleted over MCP.

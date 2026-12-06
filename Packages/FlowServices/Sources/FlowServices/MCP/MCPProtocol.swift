@@ -25,10 +25,13 @@ struct MCPProtocol: Sendable {
     static let instructions = """
     Sereno is a home automation app on this Mac. Its tools read the HomeKit devices it knows (last-known state, \
     no live reads), its Flows and their run history, its user tables and built-in views (read-only SELECT), its \
-    runtime status and the names of its credentials, and they validate and save Flows as sereno.flow documents. \
-    A saved Flow is always disabled: the user reviews it on the canvas and enables it in the app. This server \
-    cannot run, enable, disable or delete a Flow, cannot replace an enabled Flow, cannot write to or read live \
-    from a device, cannot reveal a credential value, and has no resources or prompts.
+    runtime status and the names of its credentials, and they validate and save Flows as sereno.flow documents, \
+    dashboards as sereno.dashboard documents and capability aliases. A saved Flow is always disabled: the user \
+    reviews it on the canvas and enables it in the app. A dashboard is replaced only when this server created it \
+    and nobody changed it in the app since; an alias an enabled Flow uses, or a writable one, is not changed. This \
+    server cannot run, enable, disable or delete a Flow, cannot delete a dashboard or an alias, cannot replace an \
+    enabled Flow, cannot write to or read live from a device, cannot reveal a credential value, and has no \
+    resources or prompts.
     """
 
     let tools: [MCPTool]

@@ -18,7 +18,7 @@ struct MCPFlowToolsTests {
 
     // MARK: tools/list
 
-    @Test("tools/list: the thirteen tools in the ADRs' order, each with title, description and a strict schema")
+    @Test("tools/list: the nineteen tools in the ADRs' order, each with title, description and a strict schema")
     func toolsList() async throws {
         let harness = try MCPRuntimeHarness()
         let result = try await harness.mcp.handle(method: "tools/list", params: ["cursor": "ignored"]).get()
@@ -26,6 +26,8 @@ struct MCPFlowToolsTests {
         #expect(tools.compactMap { $0["name"]?.stringValue } == [
             "list_devices", "list_flows", "get_flow", "validate_flow", "create_or_update_flow", "list_runs", "get_run",
             "query_table", "runtime_status", "list_credentials", "list_commands", "list_docs", "read_doc",
+            "list_dashboards", "get_dashboard", "validate_dashboard", "create_or_update_dashboard",
+            "list_capability_aliases", "create_or_update_capability_alias",
         ])
         for tool in tools {
             #expect(tool["title"]?.stringValue?.isEmpty == false)
