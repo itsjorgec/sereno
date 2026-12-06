@@ -273,6 +273,16 @@ struct TableFilterMatcherTests {
         #expect(TableFilterEditor.placeholder(for: .json) == "key")
     }
 
+    @Test("a Data grid column's type is its header menu's first line (D-170); section columns have none")
+    func gridColumnTypeCaption() {
+        #expect(TableFilterColumn(GridColumn(name: "watts", type: .number)).typeCaption == "Number column")
+        #expect(TableFilterColumn(GridColumn(name: "room", type: .text)).typeCaption == "Text column")
+        #expect(TableFilterColumn(GridColumn(name: "on", type: .boolean)).typeCaption == "Boolean column")
+        #expect(TableFilterColumn(GridColumn(name: "at", type: .datetime)).typeCaption == "Date and time column")
+        #expect(TableFilterColumn(GridColumn(name: "data", type: .json)).typeCaption == "JSON column")
+        #expect(TableFilterColumn(id: "name", title: "Name", type: .text).typeCaption == nil)
+    }
+
     @Test("a Data grid column keeps its menu line and monospace chip; upsert edits in place")
     func gridColumnAndUpsert() {
         let column = TableFilterColumn(GridColumn(name: "room", type: .text))

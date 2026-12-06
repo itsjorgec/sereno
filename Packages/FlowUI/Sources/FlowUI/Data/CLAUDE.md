@@ -10,7 +10,8 @@ tests): see `Packages/FlowUI/CLAUDE.md`. SQL itself lives in FlowStore (`UserTab
 
 - DESIGN §10 (Data tab, table view); ADR 0030 (device event log), ADR 0032 §3 (retention).
 - D-57 Built-in group, D-68 retention, D-74 Add table from CSV, D-75 one flat overview with a Built-in pill,
-  D-102 table look, D-103 Filter, D-106 header menus (`Controls/CLAUDE.md`), D-108 local days (Proposed).
+  D-102 table look, D-103 Filter, D-106 header menus (`Controls/CLAUDE.md`), D-170 name-only headers, D-108 local
+  days (Proposed).
 - `Data/BuiltInTable.swift` + `DataModel.isBuiltIn` are the one switch for the read-only Built-in group; a built-in
   is read through the read-only query path, never written. The group has three tables (D-57 note 2026-11-15):
   Device events, Flow runs (`builtin_flow_runs`) and Flows (`builtin_flows`). Each has its column table
@@ -50,9 +51,10 @@ tests): see `Packages/FlowUI/CLAUDE.md`. SQL itself lives in FlowStore (`UserTab
 - The row menu is attached per cell (D-141): `DataGridRowMenu` gets the cell (`DataGridMenuCell`: column, stored
   value, alias text) and leads with "Filter for …" / "Exclude …" (`QuickFilter.value(of:type:)` reads the stored value
   as the SQL reads its column), applied with `replaceFilters(on:with:)`; none in query mode.
-- The grid is not `SectionGrid` (frozen column, type tags, ⇧-click sort, expandable cells), but shares its look:
-  `DataGridCellChrome` (`DataGridLook.swift`) and `Metrics.TableLook`. The dashboard's table panel and the panel
-  editor's Rows grid draw `DataGridCell` too, so a change here shows in Dashboards.
+- The grid is not `SectionGrid` (frozen column, ⇧-click sort, expandable cells), but shares its look:
+  `DataGridCellChrome` (`DataGridLook.swift`) and `Metrics.TableLook`. Headers show the name only (D-170): the type
+  is the header menu's first line (`TableFilterColumn.typeCaption`, `DataFormat.typeCaption`) and the Columns
+  popover's tag. The dashboard's table panel and the panel editor's Rows grid draw `DataGridCell` too, so a change here shows in Dashboards.
 - Opening Data from elsewhere goes through `DataModel+Open`: a `DataOpenRequest` (carried by
   `AppModel.pendingDataOpen`) opens a table with `DataFilterPreset`s set as ordinary removable `RowFilter`s, chips in
   product words ("View history in Data" uses the hidden `device_id` column). Take a request with the synchronous

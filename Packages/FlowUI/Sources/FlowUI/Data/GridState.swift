@@ -38,7 +38,7 @@ enum DataMetrics {
     static let cellMonoSize: CGFloat = 12
     /// How many rows the import preview shows.
     static let importPreviewRows = 20
-    /// The sort-order badge and type tag size (`.th-ord`, `.th-type { font-size: 9px }`).
+    /// The sort-order badge and small tag size (`.th-ord`, `.th-type { font-size: 9px }`).
     static let badgeSize: CGFloat = 9
 }
 
@@ -109,7 +109,7 @@ public struct GridColumn: Sendable, Hashable, Identifiable {
         type == .number
     }
 
-    /// The header's type tag (`.th-type`, mockup 04 `TYPE_TAG`).
+    /// The short type tag (mockup 04 `TYPE_TAG`) the Columns popover shows; the header shows the name only (D-170).
     public var typeTag: String {
         DataFormat.typeTag(type)
     }

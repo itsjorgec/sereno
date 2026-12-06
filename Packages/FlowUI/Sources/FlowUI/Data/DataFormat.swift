@@ -6,7 +6,8 @@ import FlowStore
 import Foundation
 
 enum DataFormat {
-    /// The header type tag (mockup 04 `TYPE_TAG`), also the SQL autocomplete's column badge.
+    /// The short type tag (mockup 04 `TYPE_TAG`): the SQL autocomplete's column badge, the Columns popover and the
+    /// Filter editor's Column menu. The grid header no longer draws it (D-170).
     static func typeTag(_ type: ColumnType) -> String {
         switch type {
         case .text: "str"
@@ -14,6 +15,17 @@ enum DataFormat {
         case .boolean: "bool"
         case .datetime: "ts"
         case .json: "json"
+        }
+    }
+
+    /// The header menu's type line (D-170): the type in words, since the header shows the name only.
+    static func typeCaption(_ type: ColumnType) -> String {
+        switch type {
+        case .text: "Text column"
+        case .number: "Number column"
+        case .boolean: "Boolean column"
+        case .datetime: "Date and time column"
+        case .json: "JSON column"
         }
     }
 

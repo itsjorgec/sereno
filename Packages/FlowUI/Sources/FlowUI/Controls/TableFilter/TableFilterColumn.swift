@@ -18,10 +18,13 @@ struct TableFilterColumn: Identifiable, Hashable, Sendable {
     let placeholder: String?
     /// A Data grid column: an identifier, so its chip shows the column (and a raw value) in monospace.
     let isIdentifier: Bool
+    /// The header menu's first line, quiet ("Number column"): a Data grid column's type, which its header no longer
+    /// shows (D-170); `nil` draws no line (the section tables).
+    let typeCaption: String?
 
     init(
         id: String, title: String, type: ColumnType, menuTitle: String? = nil, placeholder: String? = nil,
-        isIdentifier: Bool = false
+        isIdentifier: Bool = false, typeCaption: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -29,13 +32,15 @@ struct TableFilterColumn: Identifiable, Hashable, Sendable {
         self.menuTitle = menuTitle ?? title
         self.placeholder = placeholder
         self.isIdentifier = isIdentifier
+        self.typeCaption = typeCaption
     }
 
-    /// A Data grid column, shown as the Data table always showed it ("name  type tag" in the menu, monospace chips).
+    /// A Data grid column, shown as the Data table always showed it ("name  type tag" in the Filter editor's Column
+    /// menu, monospace chips), with its type as the header menu's first line (D-170).
     init(_ column: GridColumn) {
         self.init(
             id: column.name, title: column.name, type: column.type, menuTitle: "\(column.name)  \(column.typeTag)",
-            isIdentifier: true
+            isIdentifier: true, typeCaption: DataFormat.typeCaption(column.type)
         )
     }
 }

@@ -9,7 +9,7 @@
 // rounded ends (`DataGridLook`). Tokens: `DesignTokens.Metrics.TableLook`.
 //
 // Why a custom grid and not SwiftUI `Table`: on Catalyst `Table` cannot freeze a column, draw custom header
-// content (type tag, sort-order badges), take ⇧-click as a secondary sort, or grow a row for an expanded JSON cell.
+// content (sort-order badges), take ⇧-click as a secondary sort, or grow a row for an expanded JSON cell.
 // A two-axis `TopLeadingScrollView` over a `LazyVStack` with a pinned section header gives the sticky header; the
 // frozen `id` column is offset by the horizontal scroll position, so it stays at the leading edge while the rest
 // scrolls under it. Rows are lazy, so a 500-row page only builds what is on screen.
@@ -215,9 +215,10 @@ private struct ScrollIdentity: Hashable {
 }
 
 /// A header cell as the system table draws one (D-102): the name in small semibold accent, a chevron after it when
-/// the column is a sort key (with the key's order number, quiet, when there are several), and the type tag quiet at
-/// the far end. Click sorts, ⇧-click adds a secondary key (table pages only); the trailing 6 pt strip resizes
-/// (D-28), shown only under the pointer, and a double-click on it resets the width.
+/// the column is a sort key (with the key's order number, quiet, when there are several). No type tag (D-170): the
+/// type is in the header menu's first line and the Columns popover. Click sorts, ⇧-click adds a secondary key (table
+/// pages only); the trailing 6 pt strip resizes (D-28), shown only under the pointer, and a double-click on it
+/// resets the width.
 struct DataGridHeaderCell: View {
     let column: GridColumn
     let width: CGFloat
@@ -257,14 +258,13 @@ struct DataGridHeaderCell: View {
     /// Everything but the menu button: a click here sorts (the button takes its own clicks).
     private var sortArea: some View {
         HStack(spacing: DesignTokens.Spacing.sp2) {
+            // Name only (D-170): a number column's title sits right, over its right-aligned values.
             if column.isNumeric {
-                typeTag
                 Spacer(minLength: 0)
             }
             title
             if !column.isNumeric {
                 Spacer(minLength: 0)
-                typeTag
             }
         }
         .frame(maxHeight: .infinity)
@@ -299,13 +299,6 @@ struct DataGridHeaderCell: View {
                 .fixedSize()
             }
         }
-    }
-
-    private var typeTag: some View {
-        Text(column.typeTag.uppercased())
-            .font(DesignTokens.Typography.ui(DataMetrics.badgeSize))
-            .foregroundStyle(DesignTokens.Colors.textTertiary)
-            .fixedSize()
     }
 
     private var grip: some View {

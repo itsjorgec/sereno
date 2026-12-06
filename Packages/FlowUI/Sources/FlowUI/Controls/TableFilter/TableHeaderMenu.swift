@@ -1,8 +1,9 @@
 // TableHeaderMenu — the Excel-style menu of one column (D-106; mockup 07 `.hmenu`), rendered from the pure
-// `TableHeaderMenuState`: the two sort rows flush left (the owner's correction 1: no tick column; the active sort is
-// accent text with a trailing checkmark), the condition (text and numbers: Condition and a value; dates: quick
-// ranges and From / To; JSON: "Has key" and a hint, no list), the value checklist with its search, and Clear /
-// Cancel / Apply. Sorting acts at once and closes the menu; the rest takes effect on Apply (↩), Cancel (⎋) discards.
+// `TableHeaderMenuState`: a Data grid column's type line, quiet (D-170), the two sort rows flush left (the owner's
+// correction 1: no tick column; the active sort is accent text with a trailing checkmark), the condition (text and
+// numbers: Condition and a value; dates: quick ranges and From / To; JSON: "Has key" and a hint, no list), the value
+// checklist with its search, and Clear / Cancel / Apply. Sorting acts at once and closes the menu; the rest takes
+// effect on Apply (↩), Cancel (⎋) discards.
 //
 // Keys: the search field holds focus (a number column's value field instead, the mockup's rule), so ↑ ↓ move a
 // drawn highlight over the sort rows, the quick ranges, "Select all" and the values; Space ticks the highlighted row
@@ -44,6 +45,17 @@ struct TableHeaderMenu: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let caption = state.column.typeCaption {
+                // The Data grid column's type, which its header no longer shows (D-170).
+                Text(caption)
+                    .font(DesignTokens.Typography.subtitle)
+                    .foregroundStyle(DesignTokens.Colors.textTertiary)
+                    .padding(.horizontal, DesignTokens.Spacing.sp1 + DesignTokens.Spacing.sp1 / 2)
+                    .padding(.vertical, DesignTokens.Spacing.sp1)
+                if state.canSort || state.canFilter {
+                    TableMenuSeparator()
+                }
+            }
             if state.canSort {
                 sortRow(ascending: true)
                 sortRow(ascending: false)

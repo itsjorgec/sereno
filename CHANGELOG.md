@@ -8,6 +8,13 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-12-06 (Data grid headers, D-170)
+
+- Data grid column headers show the column name only: the type tag beside the title is gone (open tables, built-in
+  tables, query results, dashboard table panels), so a number column's name no longer truncates to make room for
+  it. The type is the first line of the column's header menu ("Number column") and still shows in the Columns
+  popover.
+
 ### Added — 2026-12-05 (Run Command, ADR 0042)
 
 - Run Command, a thirteenth action that runs a script you put in Sereno's scripts folder (Apple's user-scripts
