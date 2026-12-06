@@ -112,6 +112,7 @@ Sereno.app (Catalyst, SwiftUI UI)
 ├── FlowStore       — SQLite access, migrations, Store action tables, event history (GRDB.swift, ADR 0014)
 ├── DeviceKit       — Device Abstraction Layer protocols + HomeKitAdapter (only package that imports HomeKit)
 ├── FlowFormat      — export/import JSON schema, codecs, validation (pure Swift; shared by the MCP server, ADR 0039)
+├── DocsKit         — the bundled Docs pages: front matter, Markdown block model, links, search (pure Swift; ADR 0043)
 └── macOSBridge     — AppKit bundle: menu bar item, native window/menu extras (loaded via Bundle at runtime)
 ```
 
@@ -126,7 +127,7 @@ Rules: `FlowEngine` and `FlowFormat` must compile and test on macOS without Cata
 Swift 6 strict concurrency. `FlowEngine` is actor-based: `FlowRunner` actor per Flow; `Scheduler` actor; `DeviceHub` actor in DeviceKit. Cancellation propagated via structured concurrency; a Delay is a cancellable `Task.sleep`.
 
 ### 5.4 Sandbox readiness
-Don't require sandbox in MVP, but: no writes outside the app container except user-chosen export paths (security-scoped bookmarks); no shelling out: the app never creates a process (`Process`, `NSTask`, `posix_spawn` and the like are forbidden), with one exception, the Run Command action (§7.2 A10), which runs only an executable file the user placed in Sereno's Application Scripts folder, through Apple's `NSUserUnixTask` in the AppKit bridge, after the owner approved that file's exact contents (ADR 0042); the app never writes to that folder; network via `URLSession` only; local listeners bound to loopback by default on fixed, documented ports — 8642 for the Webhook trigger (§7.1 T3), 8643 for the MCP server (ADR 0039), 8644 for the OAuth sign-in redirect (ADR 0035), 8645 for approval answers (ADR 0040) — LAN binding opt-in for the Webhook trigger only (edited 2026-09-30, ADR 0020; ports edited 2026-12-06). This keeps a future App Store build feasible. Approval buttons in Slack, Discord or Teams reach the Mac only through a public HTTPS URL the user provides by running a tunnel on this Mac (Tailscale Funnel or Cloudflare Tunnel) that forwards the `/approvals/` path to `127.0.0.1:8645`; Sereno never binds a public address, never runs or installs the tunnel, verifies every inbound request with the vendor's signature, and sends nothing to a vendor unless a Flow's Approval action says so or the user presses "Check reachability" (ADR 0040 §5–§6).
+Don't require sandbox in MVP, but: no writes outside the app container except user-chosen export paths (security-scoped bookmarks); no shelling out: the app never creates a process (`Process`, `NSTask`, `posix_spawn` and the like are forbidden), with one exception, the Run Command action (§7.2 A10), which runs only an executable file the user placed in Sereno's Application Scripts folder, through Apple's `NSUserUnixTask` in the AppKit bridge, after the owner approved that file's exact contents (ADR 0042); the app never writes to that folder; network via `URLSession` only; local listeners bound to loopback by default on fixed, documented ports — 8642 for the Webhook trigger (§7.1 T3), 8643 for the MCP server (ADR 0039), 8644 for the OAuth sign-in redirect (ADR 0035), 8645 for approval answers (ADR 0040) — LAN binding opt-in for the Webhook trigger only (edited 2026-09-30, ADR 0020; ports edited 2026-12-06). This keeps a future App Store build feasible. Approval buttons in Slack, Discord or Teams reach the Mac only through a public HTTPS URL the user provides by running a tunnel on this Mac (Tailscale Funnel or Cloudflare Tunnel) that forwards the `/approvals/` path to `127.0.0.1:8645`; Sereno never binds a public address, never runs or installs the tunnel, verifies every inbound request with the vendor's signature, and sends nothing to a vendor unless a Flow's Approval action says so or the user presses "Check reachability" (ADR 0040 §5–§6). Docs pages are the repository's Markdown files under `docs/guides/`, copied read-only into the app bundle at build time; the app never downloads documentation, never loads a remote image, never interprets HTML in a page and opens an external link only in the user's browser after a click (ADR 0043).
 
 ### 5.5 Secrets
 Credentials for HTTP actions (API keys, bearer tokens) live in a **Credentials** store backed by Keychain, referenced from actions as `{{ credentials.name }}`. Never written to SQLite, run logs, or exports.
@@ -423,6 +424,9 @@ VoiceOver labels on nodes/ports, full keyboard operability (11.5), Dynamic Type 
 ### 11.13 Dashboards view
 See `docs/DESIGN.md` §14 (D-63 to D-70).
 
+### 11.14 Docs
+The user guides in `docs/guides/` (Markdown, optional front matter) are bundled at build time and shown natively in the Docs section of the main window's sidebar (Help › Sereno Help, ⌘?) with sections, full-text search and Back / Forward, offline and always matching the running version. Every action's inspector, the Settings panes and run errors link to the page that explains them ("Learn more"). A Flow or dashboard example in a page opens through the import sheet, disabled. The MCP server reads the same pages (`list_docs`, `read_doc`). No web view. See ADR 0043, DESIGN §15 and the onboarding PRD.
+
 ---
 
 ## 12. Device Abstraction Layer (DeviceKit)
@@ -456,10 +460,10 @@ public protocol DeviceBackend: Sendable {
 ```
 Sereno/
 ├── README.md, LICENSE (Apache-2.0), CONTRIBUTING.md, CODE_OF_CONDUCT.md, SECURITY.md, CHANGELOG.md
-├── docs/            — PRD (this), DESIGN.md, ARCHITECTURE.md, actions reference, template reference, ADRs/
+├── docs/            — PRD (this), DESIGN.md, ADRs/, and guides/: the user documentation the app bundles as its Docs (ADR 0043)
 ├── mockups/         — Phase 0 HTML/JS
 ├── App/             — Xcode project, Catalyst target, macOSBridge bundle, Assets, Local.xcconfig.example
-├── Packages/        — FlowEngine, FlowStore, DeviceKit, FlowFormat, FlowUI (local SPM)
+├── Packages/        — FlowEngine, FlowStore, DeviceKit, FlowFormat, FlowServices, FlowUI, DocsKit (local SPM)
 ├── Fixtures/        — sample Flows, perf fixture, HomeKit simulator snapshots
 ├── scripts/         — bootstrap.sh (checks Xcode, copies xcconfig), lint, release
 └── .github/         — CI (swift build/test on macOS runner; SwiftLint/SwiftFormat), issue/PR templates, labels
@@ -491,6 +495,7 @@ Sereno/
 7. Launch at login, menu-bar mode, diagnostics export.
 8. Dogfood: capture humidity for every sensor into a user table and read it on a dashboard (ADR 0032); run for 2 weeks; fix reliability bugs.
 9. Marketing site (static, one page: pitch, screenshots, build-from-source instructions, GitHub link).
+10. Docs and onboarding: in-app Docs from the bundled guides (ADR 0043), then guided tutorials (`docs/plans/2026-11-28-onboarding-and-guided-tutorials.md`).
 
 **Phase 2**
 - ~~MCP server (local stdio sidecar)~~ Moved up to the end of phase 1 (2026-11-17) and built as Streamable HTTP on `127.0.0.1:8643` inside the app, read and author only, Flows saved disabled (ADR 0039, superseding ADR 0008); `run_flow` and every device or enable write stay out. The Claude skill that describes the Flow format shipped with ADR 0036.
@@ -518,7 +523,7 @@ Open core. The app is free and local forever. Optional paid **cloud services**, 
 3. ~~Free vs paid developer account for MVP~~ Resolved 2026-09-30: paid Apple Developer Program, so builds need no 7-day re-sign (ADR 0011; PLAN "Signing").
 4. ~~App name~~ Resolved 2026-09-30: **Sereno** (the Spanish night watchman who held the keys and kept the lamps lit). "Flow" stays the unit name.
 5. ~~Should Webhook trigger ship in MVP if only loopback is bound?~~ Resolved 2026-09-28: yes, loopback by default with LAN binding opt-in; useful for local scripts/Shortcuts → Sereno bridging (ADR 0020).
-6. Should the author's existing cloud pipeline be migrated via a bundled sample Flow (doubles as a tutorial)?
+6. ~~Should the author's existing cloud pipeline be migrated via a bundled sample Flow (doubles as a tutorial)?~~ Resolved 2026-12-06: the humidity capture Flow is a runnable example in Docs that opens through the import sheet, disabled (ADR 0043 §7).
 
 ---
 
