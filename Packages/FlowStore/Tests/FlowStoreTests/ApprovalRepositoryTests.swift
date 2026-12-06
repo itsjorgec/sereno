@@ -593,7 +593,7 @@ struct ApprovalSettingsTests {
         }
         try SchemaMigrator.migrator.migrate(queue)
         let database = AppDatabase(writer: queue)
-        #expect(try await database.schemaVersion() == 14)
+        #expect(try await database.schemaVersion() == 15)
         #expect(try await ApprovalChannelRepository(database: database).list().map(\.slug) == ["mac"])
         #expect(try await ApprovalRepository(database: database).pendingCount() == 0)
         let runs = try await database.read { db in try String.fetchAll(db, sql: "SELECT id FROM runs") }

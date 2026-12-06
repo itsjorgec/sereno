@@ -65,7 +65,8 @@ message }]`, `notice` (`DashboardValidator.sqlGuardNotice`), `home`. The checks,
 1. `DashboardValidator.validate(data:)`, the paste path's own checks: envelope, strict keys (unknown keys are
    warnings), slug grammar, visualizations, frames and overlaps, `refresh_seconds`, `time_range`, `home_scope`, a
    panel whose SQL does not start with `SELECT` or `WITH`, a table outside the allowlist, a parameter other than
-   `:from`, `:to`, `:bucket_seconds`, `:home`. `path` is `dashboard.panels[<index>]` for a panel finding, else `document`.
+   `:from`, `:to`, `:bucket_seconds`, `:home`. `path` is `dashboard.panels[<index>]` for a panel finding, else
+   `document`.
 2. More than **100 panels** is an error (`too_many_panels`). The request cap of 1 MB already bounds the document; this
    bounds the dry runs below.
 3. When nothing failed, a **dry run of every panel's SQL through the real panel path**
@@ -97,9 +98,9 @@ Input: `document` (object), `replace_slug` (string, optional), `home` (optional)
   replace keeps the stored id and created date; the document may carry a new slug if that slug is free.
 - **The marker.** Migration `v015_dashboard_assistant_saves` adds one nullable column, `dashboards.mcp_saved_at`
   (`StoreTimestamp` text). A save through this tool writes `updated_at` and `mcp_saved_at` with the same text in one
-  transaction. Every other save (the editor, the time range picker, paste, restore, the Home dashboard) leaves the
-  column as it is and moves `updated_at`, so "created by an assistant and unchanged since" is exactly
-  `mcp_saved_at IS NOT NULL AND mcp_saved_at = updated_at`. The check and the write are one transaction
+  transaction. Every other save (the editor, the time range picker, paste, restore, the Home dashboard) goes through
+  `DashboardRepository.save`, which clears the column and moves `updated_at`, so "created by an assistant and
+  unchanged since" is `mcp_saved_at IS NOT NULL AND mcp_saved_at = updated_at` (the second half is a second guard). The check and the write are one transaction
   (`DashboardRepository.saveFromAssistant`), so an edit in the app between the two cannot be lost. The column is not
   in any document, export, backup or diagnostics, and a restored dashboard is the user's (`NULL`). It is an engine
   table column the query guard already refuses (`dashboards` is not a `user_*` table).
