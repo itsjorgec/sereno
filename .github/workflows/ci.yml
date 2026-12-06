@@ -8,8 +8,8 @@
 # docComments, contentBuilder, ...) fail the tree. Bump a pin together with its checksum and the PLAN toolchain line.
 #
 # Jobs:
-#   packages — matrix over the six local SPM packages (FlowEngine, FlowFormat,
-#              FlowStore, DeviceKit, FlowServices, FlowUI); `swift build` + `swift test --parallel`
+#   packages — matrix over the seven local SPM packages (FlowEngine, FlowFormat,
+#              FlowStore, DeviceKit, FlowServices, FlowUI, DocsKit); `swift build` + `swift test --parallel`
 #              in each package directory, independent of Xcode/Catalyst (PRD §5.1).
 #   app      — generates the Xcode project with XcodeGen from `App/project.yml` and
 #              builds the Catalyst app unsigned via `scripts/build-app.sh --no-sign`.
@@ -49,6 +49,7 @@ jobs:
           - DeviceKit
           - FlowServices
           - FlowUI
+          - DocsKit
     steps:
       - name: Checkout
         uses: actions/checkout@v4

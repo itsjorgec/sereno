@@ -27,6 +27,8 @@ Packages/FlowEngine    pure Swift: Flow model, JSON values, template language, g
                        Run Command's script header and argument rules (Command/)
 Packages/FlowFormat    pure Swift: sereno.flow / dashboard / backup documents, validator, importer, redaction;
                        the sereno-validate command (ADR 0036)
+Packages/DocsKit       pure Swift (Foundation only): the Docs pages under docs/guides/ (bundled): front matter,
+                       Markdown block model, links and anchors, search, drift tests (ADR 0043)
 Packages/FlowStore     GRDB over one SQLite file: Flows, runs, credentials metadata, user tables, migrations
 Packages/DeviceKit     device model and hub; HomeKitAdapter (the only HomeKit import); SimulatedBackend
 Packages/FlowServices  the runtime (AppRuntime, runner, scheduler), HTTP, webhook, notify, secrets, diagnostics,
@@ -48,7 +50,8 @@ hops away: this map, then that list.
 
 ## Layering (enforced by `scripts/check-imports.sh`, ADR 0016)
 
-- `FlowEngine` and `FlowFormat` import nothing but Foundation. No UI, no HomeKit, no GRDB, no Combine.
+- `FlowEngine`, `FlowFormat` and `DocsKit` import nothing but Foundation. No UI, no HomeKit, no GRDB, no Combine;
+  `DocsKit` depends on no other package (its tests use FlowFormat to validate page examples).
 - Only `Packages/DeviceKit/Sources/HomeKitAdapter` may `import HomeKit`; only `App/` may import `HomeKitAdapter`.
 - Only `FlowUI` (and `App/`) may import SwiftUI, UIKit or AppKit. `FlowUI` never imports HomeKit, AppKit,
   ServiceManagement or GRDB; it reaches the host through the `HostServices` protocol (ADR 0028).
@@ -78,7 +81,7 @@ hops away: this map, then that list.
 
 ```sh
 scripts/bootstrap.sh                                  # one-time: toolchain, Homebrew tools, Local.xcconfig, xcodeproj
-for p in FlowEngine FlowFormat FlowStore DeviceKit FlowServices FlowUI; do (cd Packages/$p && swift test); done
+for p in FlowEngine FlowFormat FlowStore DeviceKit FlowServices FlowUI DocsKit; do (cd Packages/$p && swift test); done
 swiftformat . --config .swiftformat && swiftlint --strict && scripts/check-imports.sh && shellcheck scripts/*.sh
 xcodegen generate --spec App/project.yml              # after adding or moving any file under App/
 scripts/build-app.sh                                  # signed (needs App/Local.xcconfig); --no-sign otherwise
@@ -94,6 +97,8 @@ are never committed.
 
 - A new config field on an action: `FlowEngine/Config`, then `FlowUI/Inspector/ActionSchemas.swift`, then tests.
 - A new template filter: `FlowEngine/Template`, `docs/TEMPLATE.md`, keep the coverage gate at 100 %.
+- A Docs page: a `.md` file under `docs/guides/` (no code change; the next build bundles it). Front matter, link,
+  image and example rules are in `Packages/DocsKit/CLAUDE.md`; `swift test` in `Packages/DocsKit` checks the tree.
 - A new setting or host capability: `FlowStore` settings key, `FlowUI/Settings`, `HostServices` (and the bridge
   if AppKit is needed, as an `@objc optional` member with a note in ADR 0028).
 - A new document or export: `FlowFormat` type with `format` and `format_version`, redaction, validator, tests.

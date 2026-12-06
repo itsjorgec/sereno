@@ -4,8 +4,9 @@
 # Rules enforced:
 #   (i)   `import HomeKit` may appear only under
 #         Packages/DeviceKit/Sources/HomeKitAdapter/ (PRD §5.1).
-#   (ii)  Packages/FlowEngine/Sources and Packages/FlowFormat/Sources are pure Swift:
-#         no UIKit / AppKit / SwiftUI / HomeKit / GRDB / Combine imports (PRD §5.1).
+#   (ii)  Packages/FlowEngine/Sources, Packages/FlowFormat/Sources and Packages/DocsKit/Sources are pure Swift:
+#         no UIKit / AppKit / SwiftUI / HomeKit / GRDB / Combine imports (PRD §5.1); DocsKit imports
+#         Foundation only (ADR 0043 §4).
 #   (iii) Only Packages/FlowUI (and App/, which this script does not restrict) may
 #         import SwiftUI / UIKit / AppKit — every other package under Packages/*/Sources
 #         must not (PRD §5.1).
@@ -44,7 +45,8 @@ Usage: scripts/check-imports.sh
 
 Enforces the PRD §5.1 / ADR 0016 import-layering rules across Packages/ and App/:
   - only DeviceKit/Sources/HomeKitAdapter may `import HomeKit`
-  - FlowEngine and FlowFormat stay pure Swift (no UI/Charts/HomeKit/GRDB/Combine imports)
+  - FlowEngine and FlowFormat stay pure Swift (no UI/Charts/HomeKit/GRDB/Combine imports);
+    DocsKit imports Foundation only (ADR 0043)
   - only FlowUI (of the packages) may `import SwiftUI`/`UIKit`/`AppKit`/`Charts`
   - FlowServices may import Network/UserNotifications/Security but never GRDB (use FlowStore) or HomeKit
   - only App/ may `import HomeKitAdapter`
@@ -85,13 +87,20 @@ while IFS= read -r line; do
 done < <(grep -rn --include='*.swift' -E '^[[:space:]]*import[[:space:]]+HomeKit\b' Packages App 2>/dev/null || true)
 
 # --- (ii) FlowEngine / FlowFormat purity -------------------------------------
-for dir in Packages/FlowEngine/Sources Packages/FlowFormat/Sources; do
+for dir in Packages/FlowEngine/Sources Packages/FlowFormat/Sources Packages/DocsKit/Sources; do
   [[ -d "$dir" ]] || continue
   while IFS= read -r line; do
     [[ -z "$line" ]] && continue
     report "$line: purity violation — $dir must stay pure Swift (no UIKit/AppKit/SwiftUI/Charts/HomeKit/GRDB/Combine) (PRD §5.1)"
   done < <(grep -rn --include='*.swift' -E '^[[:space:]]*import[[:space:]]+(UIKit|AppKit|SwiftUI|Charts|HomeKit|GRDB|Combine)\b' "$dir" 2>/dev/null || true)
 done
+
+# DocsKit (ADR 0043 §4) is stricter still: Foundation and nothing else, not even another Sereno package.
+while IFS= read -r line; do
+  [[ -z "$line" ]] && continue
+  report "$line: Packages/DocsKit/Sources may import Foundation only (ADR 0043 §4)"
+done < <(grep -rnE --include='*.swift' '^[[:space:]]*(@[A-Za-z_]+[[:space:]]+)*import[[:space:]]+' Packages/DocsKit/Sources 2>/dev/null \
+  | grep -vE ':[[:space:]]*import[[:space:]]+Foundation[[:space:]]*$' || true)
 
 # --- (iii) only FlowUI may import SwiftUI/UIKit/AppKit among the packages ---
 while IFS= read -r line; do
