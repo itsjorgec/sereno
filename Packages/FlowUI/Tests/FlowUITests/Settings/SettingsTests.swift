@@ -214,7 +214,7 @@ struct SettingsPaneTests {
         #expect(SettingsPane.resolve(link: nil, current: .webhook) == .webhook)
     }
 
-    @Test func eightPanesInOrder() {
+    @Test func ninePanesInOrder() {
         #expect(SettingsPane.allCases.map(\.title) == [
             "General",
             "HomeKit",
@@ -222,11 +222,13 @@ struct SettingsPaneTests {
             "Notifications",
             "Webhook server",
             "Approval channels",
+            "Commands",
             "MCP",
             "Advanced",
         ])
         #expect(SettingsPane.allCases == [
-            .general, .homekit, .customCapabilities, .notifications, .webhook, .approvals, .mcp, .advanced,
+            .general, .homekit, .customCapabilities, .notifications, .webhook, .approvals, .commands, .mcp,
+            .advanced,
         ])
     }
 }

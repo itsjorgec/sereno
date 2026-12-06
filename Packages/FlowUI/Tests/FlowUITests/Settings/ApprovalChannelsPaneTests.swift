@@ -496,7 +496,7 @@ struct ApprovalChannelsPaneTests {
         let all = SettingsPane.allCases
         let index = try #require(all.firstIndex(of: .approvals))
         #expect(all[index - 1] == .webhook)
-        #expect(all[index + 1] == .mcp)
+        #expect(all[index + 1] == .commands, "Commands follows (D-163)")
     }
 
     @Test func introAndNotes() {
