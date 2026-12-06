@@ -121,6 +121,17 @@ xcodebuild "${args[@]}" build
 app="$derived_data/Build/Products/${configuration}-maccatalyst/Sereno.app"
 [ -d "$app" ] || die "build reported success but ${app} is missing"
 
+# The Docs pages and the skill examples ride along as folder references (ADR 0043 §2). An incremental build can miss
+# a new or deleted file, so the copies must match the repository exactly, or the build fails instead of shipping
+# stale Docs.
+for pair in "docs/guides:guides" ".claude/skills/sereno-flows/references/examples:examples"; do
+  source_dir="$repo_root/${pair%%:*}"
+  bundled_dir="$app/Contents/Resources/${pair##*:}"
+  [ -d "$bundled_dir" ] || die "the built app has no ${pair##*:}/ folder (ADR 0043 §2); run xcodegen and rebuild"
+  diff -r "$source_dir" "$bundled_dir" >/dev/null \
+    || die "${bundled_dir} differs from ${pair%%:*}; rebuild (stale folder reference, ADR 0043 §2)"
+done
+
 # xcodebuild rewrites files inside the bundle but not the folder's own date, and macOS caches an app's icon by path and
 # folder date, so a rebuilt app keeps showing the generic icon in the Dock and AltTab; touching the folder busts it.
 touch "$app"

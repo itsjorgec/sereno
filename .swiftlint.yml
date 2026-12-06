@@ -9,6 +9,7 @@ excluded:
   - Packages/DeviceKit/.build
   - Packages/FlowServices/.build
   - Packages/FlowUI/.build
+  - Packages/DocsKit/.build
   - App/DerivedData
   - .claude
 disabled_rules:

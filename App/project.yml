@@ -48,6 +48,15 @@ targets:
     sources:
       - path: Sereno
       - path: Shared
+      # The Docs pages (ADR 0043 §2): folder references, copied as they are at build time into
+      # Contents/Resources/guides/ and Contents/Resources/examples/, so a new page needs no xcodegen run and no code
+      # change. DocsKit reads them; scripts/build-app.sh checks the copies match the repository.
+      - path: ../docs/guides
+        type: folder
+        buildPhase: resources
+      - path: ../.claude/skills/sereno-flows/references/examples
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: FlowUI
         product: FlowUI
