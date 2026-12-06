@@ -350,7 +350,11 @@ Waves 1 and 2 can run in parallel (wave 2 only needs `HomeID`, which wave 1 land
 - **Store a home column on `device_state_log` and `runs`.** Rejected: a join is exact (§7) and avoids a write per
   event and a backfill.
 
-## PRD sentences this ADR needs (for the owner's approval; the PRD is not edited here)
+## PRD sentences this ADR needs (approved and applied 2026-12-06)
+
+Applied 2026-12-06 (owner's approval, Jorge, 2026-12-06): each of the five items below is applied as written. In
+§9.1 the `devices_cache` and `dashboards` lines gained `home_id` at the end of their column lists, and `homes` is a
+new line.
 
 - §6 Flow row: "A directed graph of Actions. Belongs to one home. Has a name, slug (unique within its home),
   description, enabled flag, version (integer, bumps on save), tags."

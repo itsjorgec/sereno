@@ -8,11 +8,11 @@
 
 ## 0. TL;DR
 
-A native Mac app that brings a pro-grade automation model (a small set of composable actions, JSON events flowing between them, a node canvas UI, shareable templates) to home automation enthusiasts, with HomeKit as the first device backend, an embedded SQLite store, and — post-MVP — an MCP server so Claude can build Flows from natural language.
+A native Mac app that brings a pro-grade automation model (a small set of composable actions, JSON events flowing between them, a node canvas UI, shareable templates) to home automation enthusiasts, with HomeKit as the first device backend, an embedded SQLite store, and a local MCP server an assistant can use to read the setup and author Flows (ADR 0039, moved into phase 1 on 2026-11-17).
 
-Positioning: the power-user alternative to Apple Shortcuts / Home app automations. Open source (Apache-2.0). First user is the author.
+Positioning: the power-user alternative to Apple Shortcuts / Home app automations. Open source (Apache-2.0).
 
-**MVP priority order:** 1) canvas UX → 2) HomeKit reliability → 3) action reliability. Everything else (MCP, community library, dashboards, iOS, cloud services) is phase 2+.
+**MVP priority order:** 1) canvas UX → 2) HomeKit reliability → 3) action reliability. Everything else (community library, iOS, cloud services) is phase 2+. Dashboards (ADR 0031) and the local MCP server (ADR 0039) were moved into phase 1.
 
 **Build order:** Phase 0 UI/UX deep-dive with HTML/JS mockups → Phase 1 MVP in Swift.
 
@@ -29,7 +29,7 @@ Positioning: the power-user alternative to Apple Shortcuts / Home app automation
 | D5 | Exactly 13 action types (§7): the MVP's 11, Approval (ADR 0040) and Run Command (ADR 0042). The set stays closed; there is no plugin mechanism and no scripting language. | Minimalism: a few building blocks an enthusiast learns in an afternoon. |
 | D6 | Send to Flow supports both *wait for result* and *fire-and-forget*, with a depth limit for loop safety. | |
 | D7 | HomeKit is the only shipped device backend. Device Abstraction Layer (DAL) designed now so Home Assistant and Matter can be added later. | HA is the most requested future backend. |
-| D8 | MCP server: phase 2, local stdio only. | Remote = auth + exposure; defer. |
+| D8 | MCP server: Streamable HTTP on `127.0.0.1:8643` inside the app, one local client authenticated by a bearer token kept in the Keychain, read and author only; moved up to the end of phase 1 (ADR 0039, which supersedes ADR 0008's "phase 2, local stdio only"). | Remote = auth + exposure; remote MCP stays the phase-3 cloud service (§17). A stdio server is a child process of the client, which the app cannot be and may not spawn. |
 | D9 | Community sharing: phase 2. Versioned Flow export format ships in MVP. | Export format underpins both sharing and MCP. |
 | D10 | Notifications: macOS local only in MVP. Notify action is channel-based for future push/iOS. | |
 | D11 | Apache-2.0. No Mac App Store for MVP. MVP user = author, dev-signed builds. | See §3 for the signing constraint this creates. |
@@ -56,7 +56,7 @@ Apple Home automations and Shortcuts are shallow: limited conditions, no data tr
 5. Be easy to contribute to.
 
 ### 2.4 Non-goals (MVP)
-No iOS app, no cloud sync, no accounts, no MCP, no community library UI, no dashboards, no App Store, no device pairing (users pair in Apple Home), no non-HomeKit backends.
+No iOS app, no cloud sync, no accounts, no remote MCP, no community library UI, no App Store, no device pairing (users pair in Apple Home), no non-HomeKit backends. (Dashboards, ADR 0031, and the local MCP server, ADR 0039, were moved into phase 1.)
 
 ---
 
@@ -109,9 +109,9 @@ Single Catalyst app process, three logical layers as separate Swift packages (lo
 Sereno.app (Catalyst, SwiftUI UI)
 ├── FlowUI          — canvas, inspector, run viewer, settings (SwiftUI + UIKit/Core Animation for the canvas)
 ├── FlowEngine      — Flow model, template language, scheduler, runner, run logs (pure Swift, no UI, no HomeKit)
-├── FlowStore       — SQLite access, migrations, Store action tables, event history (GRDB.swift or SQLite.swift; *open*: pick one)
+├── FlowStore       — SQLite access, migrations, Store action tables, event history (GRDB.swift, ADR 0014)
 ├── DeviceKit       — Device Abstraction Layer protocols + HomeKitAdapter (only package that imports HomeKit)
-├── FlowFormat      — export/import JSON schema, codecs, validation (pure Swift; shared by MCP later)
+├── FlowFormat      — export/import JSON schema, codecs, validation (pure Swift; shared by the MCP server, ADR 0039)
 └── macOSBridge     — AppKit bundle: menu bar item, native window/menu extras (loaded via Bundle at runtime)
 ```
 
@@ -126,7 +126,7 @@ Rules: `FlowEngine` and `FlowFormat` must compile and test on macOS without Cata
 Swift 6 strict concurrency. `FlowEngine` is actor-based: `FlowRunner` actor per Flow; `Scheduler` actor; `DeviceHub` actor in DeviceKit. Cancellation propagated via structured concurrency; a Delay is a cancellable `Task.sleep`.
 
 ### 5.4 Sandbox readiness
-Don't require sandbox in MVP, but: no writes outside the app container except user-chosen export paths (security-scoped bookmarks); no shelling out: the app never creates a process (`Process`, `NSTask`, `posix_spawn` and the like are forbidden), with one exception, the Run Command action (§7.2 A10), which runs only an executable file the user placed in Sereno's Application Scripts folder, through Apple's `NSUserUnixTask` in the AppKit bridge, after the owner approved that file's exact contents (ADR 0042); the app never writes to that folder; network via `URLSession` only; local listeners bound to loopback by default on fixed, documented ports — 8642 for the Webhook trigger (§7.1 T3), 8643 reserved for a future MCP socket transport (ADR 0008 keeps MCP on stdio) — LAN binding opt-in (edited 2026-09-30, ADR 0020). This keeps a future App Store build feasible.
+Don't require sandbox in MVP, but: no writes outside the app container except user-chosen export paths (security-scoped bookmarks); no shelling out: the app never creates a process (`Process`, `NSTask`, `posix_spawn` and the like are forbidden), with one exception, the Run Command action (§7.2 A10), which runs only an executable file the user placed in Sereno's Application Scripts folder, through Apple's `NSUserUnixTask` in the AppKit bridge, after the owner approved that file's exact contents (ADR 0042); the app never writes to that folder; network via `URLSession` only; local listeners bound to loopback by default on fixed, documented ports — 8642 for the Webhook trigger (§7.1 T3), 8643 for the MCP server (ADR 0039), 8644 for the OAuth sign-in redirect (ADR 0035), 8645 for approval answers (ADR 0040) — LAN binding opt-in for the Webhook trigger only (edited 2026-09-30, ADR 0020; ports edited 2026-12-06). This keeps a future App Store build feasible. Approval buttons in Slack, Discord or Teams reach the Mac only through a public HTTPS URL the user provides by running a tunnel on this Mac (Tailscale Funnel or Cloudflare Tunnel) that forwards the `/approvals/` path to `127.0.0.1:8645`; Sereno never binds a public address, never runs or installs the tunnel, verifies every inbound request with the vendor's signature, and sends nothing to a vendor unless a Flow's Approval action says so or the user presses "Check reachability" (ADR 0040 §5–§6).
 
 ### 5.5 Secrets
 Credentials for HTTP actions (API keys, bearer tokens) live in a **Credentials** store backed by Keychain, referenced from actions as `{{ credentials.name }}`. Never written to SQLite, run logs, or exports.
@@ -137,12 +137,12 @@ Credentials for HTTP actions (API keys, bearer tokens) live in a **Credentials**
 
 | Concept | Definition |
 |---------|-----------|
-| **Flow** | A directed graph of Actions. Has a name, slug, description, enabled flag, version (integer, bumps on save), tags. |
-| **Action** | A node. Has a type (one of 11), slug (unique within Flow, auto-derived from name, renamable), config (typed per action), position (x, y), optional notes. |
+| **Flow** | A directed graph of Actions. Belongs to one home. Has a name, slug (unique within its home), description, enabled flag, version (integer, bumps on save), tags. |
+| **Action** | A node. Has a type (one of 13, §7), slug (unique within Flow, auto-derived from name, renamable), config (typed per action), position (x, y), optional notes. |
 | **Edge** | Directed connection A → B. Conditions/branches use labeled output ports (`true`/`false`, `matched`/`unmatched`). |
 | **Event** | An immutable JSON object emitted by an Action when it completes. Downstream actions receive the *full chain* of upstream events, addressed by slug. |
 | **Run** | One execution of a Flow from a trigger, with a tree of Action Executions, each recording input, output, status, duration, error. |
-| **Device** | A DAL entity with a stable ID, name, room, type, and a set of typed **Capabilities** (e.g., `on_off`, `brightness`, `temperature`, `motion`, `lock`). |
+| **Device** | A DAL entity with a stable ID, name, home, room, type, and a set of typed **Capabilities** (e.g., `on_off`, `brightness`, `temperature`, `motion`, `lock`). |
 | **Credential** | Named secret in Keychain. |
 | **Template** | The Flow export JSON (§10). |
 
@@ -152,7 +152,7 @@ Every action's output is stored under its slug. A downstream action's template c
 {
   "<slug>": <that action's output event>,   // for every upstream action on the path
   "trigger": <alias of the triggering action's event>,
-  "flow": { "name", "slug", "run_id", "started_at" },
+  "flow": { "name", "slug", "home", "home_id", "run_id", "started_at" },
   "now": <ISO-8601>, "credentials": <opaque; resolved at send time>,
   "env": { "timezone", "sunrise", "sunset" }
 }
@@ -168,7 +168,7 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 ### 7.1 Triggers (no inputs; start a Run)
 
 **T1. Device Event**
-- Config: `device_id` (one device, or `"any"` for every device that reports `capability` — 2026-10-31, ADR 0032 §2), `capability`, `condition` (`changed` | `equals` | `greater_than` | `less_than` | `between` | `crosses_above` | `crosses_below`), `value(s)`, `debounce_ms` (default 0), `only_if_changed` (default true).
+- Config: `device_id` (one device, or `"any"` for every device that reports `capability` — 2026-10-31, ADR 0032 §2), `capability`, `condition` (`changed` | `equals` | `greater_than` | `less_than` | `between` | `crosses_above` | `crosses_below`), `value(s)`, `debounce_ms` (default 0), `only_if_changed` (default true), `ignore_flow_writes` (default false; a change a Flow's own Device Action produced within 5 s does not fire — 2026-11-28, ADR 0040 §7).
 - Emits: `{ "device": { id, name, room, type }, "capability", "value", "previous_value", "changed_at" }`.
 - Reliability: subscription re-established on HomeKit reconnect; missed transitions during reconnect are reconciled by state diff (emit if value differs from last known).
 
@@ -206,7 +206,7 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 
 **A5. Delay**
 - Config: `duration` (templated; `30s`, `5m`, `2h`, or seconds integer), `until` (ISO time, alternative).
-- Emits: `{ "delayed_ms", "resumed_at" }`. Survives app restart? *MVP: no* (run marked `aborted: app_restart`). Phase 2: persisted timers.
+- Emits: `{ "delayed_ms", "resumed_at" }`. Survives app restart? *MVP: no* (run marked `aborted: app_restart`). A Run paused at an Approval is `waiting`, not `running`, and is left alone at launch (ADR 0040 §3). Phase 2: persisted timers.
 
 **A6. Store**
 - Config: `table` (created on first write; name slug), `row` (JSON built from templates), `mode` (`insert` | `upsert` with `key_fields[]`), `each` (optional; a template that renders to an array of at most 1 000 elements; `row` is written once per element with `item` bound to it, all rows in one transaction — 2026-11-05, ADR 0033 §4).
@@ -221,6 +221,12 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 - Config: `target_flow`, `payload` (JSON template), `mode` (`wait` | `fire_and_forget`). The common `timeout_seconds` bounds `wait` mode (D-32, 2026-09-28).
 - `wait` mode emits the target Flow's designated **Return** value (a Flow may mark one action's output as its return; default = last completed action). `fire_and_forget` emits `{ "run_id" }`.
 - Loop safety: max call depth 8; a Flow cannot `wait`-call itself; cycles detected at save time (warning) and at run time (hard stop).
+
+**A9. Approval**
+- Config: `channel` (an approval channel from Settings › Approval channels; default `mac`, this Mac's notifications), `title`, `body` (templated), `timeout` (duration, `30s`…`7d`, default `10m`), `on_timeout` (`denied` | `approved`, default `denied`), `responders[]` (who may answer, per channel), `labels` (`approve`, `deny` button titles) — 2026-11-28, ADR 0040.
+- Output ports: `approved`, `denied`.
+- Emits: `{ "decision": "approved" | "denied" | "timed_out", "decided_by": { channel, id, name } | null, "decided_at", "waited_ms", "comment", "channel" }`.
+- The Run pauses as `waiting` until a person answers through the channel or the timeout passes; an answer is accepted once, from an allowed responder, within the window. Approvals are answered only by a person through a channel: never by a Flow, a template, the HTTP Request action or the MCP server.
 
 **A10. Run Command**
 - Config: `command` (the slug of an executable file in Sereno's Application Scripts folder, `~/Library/Application Scripts/<bundle id>/`; the file name is the slug), `params` (values for the parameters the file's `# sereno:` header declares; templated; typed and checked; a value never starts with `-`; never a credential) — 2026-12-05, ADR 0042.
@@ -249,19 +255,22 @@ Deliberately tiny. Implemented in `FlowEngine/Template` as a hand-written lexer/
 
 ### 9.1 Engine tables
 ```
-flows(id, slug UNIQUE, name, description, enabled, version, created_at, updated_at, tags JSON)
+flows(id, home_id, slug, name, description, enabled, version, created_at, updated_at, tags JSON, UNIQUE(home_id, slug))  -- ADR 0041
+homes(id, name, is_primary, removed_at, updated_at)                  -- ADR 0041
 actions(id, flow_id, slug, type, name, config JSON, position_x, position_y, notes, enabled, UNIQUE(flow_id, slug))
 edges(id, flow_id, from_action_id, from_port, to_action_id)
 flow_versions(id, flow_id, version, snapshot JSON, saved_at)         -- undo/history, keep last 50
 runs(id, flow_id, flow_version, trigger_action_id, status, started_at, finished_at, error JSON)
 action_executions(id, run_id, action_id, status, input JSON, output JSON, error JSON, started_at, finished_at, attempt)
-devices_cache(id, backend, name, room, type, capabilities JSON, last_seen, reachable)
+devices_cache(id, backend, name, room, type, capabilities JSON, last_seen, reachable, home_id)
 device_state_log(id, device_id, capability, value JSON, observed_at)  -- ring buffer, default 30 days
 credentials(name, keychain_ref)                                       -- name only; secret in Keychain
 settings(key, value JSON)
-dashboards(id, slug UNIQUE, name, description, definition JSON, created_at, updated_at)  -- ADR 0031
+dashboards(id, slug UNIQUE, name, description, definition JSON, created_at, updated_at, home_id)  -- ADR 0031; home_id NULL = all homes (ADR 0041)
 ```
 Retention: `runs`/`action_executions` pruned by age (default 30 days) and size (default 500 MB). Large event payloads (>256 KB) are truncated with a marker.
+
+Run statuses are `running`, `waiting` (paused at an Approval; holds no runtime slot; survives a relaunch; the only status `markInterruptedRuns` leaves alone), `succeeded`, `failed`, `aborted`. Approvals (ADR 0040): migration v012 adds `pending_approvals` (runtime state, never exported) and `approval_channels` (channel kinds, ids and credential names, never a secret; in backups since format version 4).
 
 Device log (ADR 0030, D-57): migration `v005_device_log` added `device_state_log.previous` and `.kind`,
 `devices_cache.removed_at` and the view `builtin_device_events` (the log joined to `devices_cache`). Settings
@@ -292,7 +301,7 @@ Numbered SQL migrations in `FlowStore/Migrations`, applied at launch, tested in 
 
 ## 10. Flow export format (`.flow.json`)
 
-Ships in MVP; is the contract for sharing (phase 2) and MCP (phase 2).
+Ships in MVP; is the contract for sharing (phase 2) and for the MCP server (ADR 0039).
 
 ```json
 {
@@ -431,13 +440,14 @@ public protocol DeviceBackend: Sendable {
 - `Capability` is a closed enum of normalized capabilities, each with a value type and unit; the set changes only by an ADR (ADR 0034 holds the current list: lights, locks, sensors, fans, climate, coverings, security, water, air quality). Unmapped characteristics surface as `custom(String)` so nothing is inaccessible.
 - `HomeKitAdapter` maps HomeKit services/characteristics → capabilities; unmapped characteristics surface as `custom("<UUID>")` so nothing is inaccessible.
 - Device IDs are stable: `homekit:<accessory-UUID>:<service-UUID>`.
+- Devices carry the HomeKit home they belong to; the app shows one home at a time and runs every home's Flows (ADR 0041).
 - Reliability requirements: automatic re-subscription after `HMHomeManager` reloads; exponential-backoff reconnect; per-device reachability tracking; write verification (§7.2 A2); a "HomeKit health" panel in Settings with last event time and subscription counts.
 - Future adapters (documented stubs, not implemented): `HomeAssistantAdapter` over the HA WebSocket API; `MatterAdapter` via Apple's Matter framework.
 
 ---
 
 ## 13. Notifications
-`UNUserNotificationCenter` local notifications. Categories registered for future action buttons. Channel abstraction: `NotificationChannel` protocol with `macos` implementation; future `push` (APNs via cloud service), `ios_companion`.
+`UNUserNotificationCenter` local notifications. Categories registered for future action buttons. Channel abstraction: `NotificationChannel` protocol with `macos` implementation; future `push` (APNs via cloud service), `ios_companion`. A second category, `sereno.approval`, carries Approve and Deny actions that require an unlocked Mac (`authenticationRequired`); they answer the Approval action of §7.2 A9 and nothing else (ADR 0040 §4).
 
 ---
 
@@ -483,8 +493,8 @@ Sereno/
 9. Marketing site (static, one page: pitch, screenshots, build-from-source instructions, GitHub link).
 
 **Phase 2**
-- MCP server (local stdio, in-process or sidecar over Unix socket): tools `list_devices`, `list_flows`, `get_flow`, `create_or_update_flow` (takes export JSON, validates, returns diagnostics), `run_flow`, `get_run`, `query_table`. Plus a Claude Code skill/plugin describing the Flow format and action vocabulary.
-- Persisted timers (Delay survives restart), notification action buttons, frames/notes.
+- ~~MCP server (local stdio sidecar)~~ Moved up to the end of phase 1 (2026-11-17) and built as Streamable HTTP on `127.0.0.1:8643` inside the app, read and author only, Flows saved disabled (ADR 0039, superseding ADR 0008); `run_flow` and every device or enable write stay out. The Claude skill that describes the Flow format shipped with ADR 0036.
+- Persisted timers (Delay survives restart), notification action buttons, frames/notes. Approval channels: "Deny with a reason" filling `comment`; Touch ID per Approve on the Mac channel (ADR 0040; Teams, designed in ADR 0040 §4(d), was built in phase 1 with Slack and Discord).
 - Exact "Run from here": an engine seam (`RunCoordinator.start(flow:startingAt:event:path:)`) that executes the chosen action first with the original trigger event and the last run's upstream outputs seeded, so history and `{{ }}` references match the real path. MVP re-roots a copy of the Flow at the action instead (decided 2026-09-30; see PLAN slice-6 open items).
 - Restore a backup (`sereno.backup`) through the import sheet with a multi-Flow mapping step; MVP writes backups and recognises them on import.
 - Community library: GitHub-hosted registry of `.flow.json` first; in-app browser later.
@@ -503,11 +513,11 @@ Open core. The app is free and local forever. Optional paid **cloud services**, 
 ---
 
 ## 18. Open questions
-1. SQLite library: GRDB.swift vs SQLite.swift vs raw `sqlite3` — decide in first week (lean GRDB).
-2. Canvas rendering: `CALayer`-per-node vs single custom-drawn layer — prototype both in week 1 of Phase 1 against the perf fixture.
-3. Free vs paid developer account for MVP — paid recommended (no 7-day re-sign).
+1. ~~SQLite library: GRDB.swift vs SQLite.swift vs raw `sqlite3`~~ Resolved 2026-09-28: GRDB.swift (ADR 0014).
+2. ~~Canvas rendering: `CALayer`-per-node vs single custom-drawn layer~~ Resolved 2026-09-30: a `CALayer` per node, chosen after prototyping both against the perf fixture (ADR 0015).
+3. ~~Free vs paid developer account for MVP~~ Resolved 2026-09-30: paid Apple Developer Program, so builds need no 7-day re-sign (ADR 0011; PLAN "Signing").
 4. ~~App name~~ Resolved 2026-09-30: **Sereno** (the Spanish night watchman who held the keys and kept the lamps lit). "Flow" stays the unit name.
-5. Should Webhook trigger ship in MVP if only loopback is bound? (Yes — useful for local scripts/Shortcuts → Sereno bridging; LAN binding opt-in.)
+5. ~~Should Webhook trigger ship in MVP if only loopback is bound?~~ Resolved 2026-09-28: yes, loopback by default with LAN binding opt-in; useful for local scripts/Shortcuts → Sereno bridging (ADR 0020).
 6. Should the author's existing cloud pipeline be migrated via a bundled sample Flow (doubles as a tutorial)?
 
 ---

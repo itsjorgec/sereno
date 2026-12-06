@@ -1,6 +1,6 @@
 # 0038. Touch ID confirmation for sensitive actions
 
-- Status: Proposed
+- Status: Accepted (Jorge, 2026-12-06)
 - Date: 2026-11-15
 - Deciders: Jorge (author); orchestrator (Claude Fable 5.1)
 - PRD: §3 C4 (always-on), §5.4 (listeners), §5.5 (secrets), §7.2 A2 (Device Action); ADR 0016, 0019, 0020, 0028,

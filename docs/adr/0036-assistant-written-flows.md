@@ -1,6 +1,6 @@
 # 0036. Flows written by an assistant: a Claude skill, a validator command, paste to import
 
-- Status: Proposed
+- Status: Accepted (Jorge, 2026-12-06)
 - Date: 2026-11-14
 - Deciders: Jorge (author)
 - PRD: §5.4 (sandbox, no shelling out), §5.5 (secrets), §7 (the eleven actions), §8 (templates), §10 (the format)

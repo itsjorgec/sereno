@@ -36,7 +36,7 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0002 | Embedded SQLite as the only datastore | Accepted | 2026-09-19 |
 | 0003 | JSON events between actions, addressed by a small `{{ }}` template language | Accepted | 2026-09-19 |
 | 0004 | First-class step-reference autocomplete from real run data | Accepted | 2026-09-19 |
-| 0005 | Fixed set of 11 action types for MVP | Accepted (amended by 0040: twelve types, still closed) | 2026-09-19 |
+| 0005 | Fixed set of 11 action types for MVP | Accepted (amended by 0040 and 0042: thirteen types, still closed) | 2026-09-19 |
 | 0006 | Send to Flow: wait and fire-and-forget, with a call-depth limit | Accepted | 2026-09-19 |
 | 0007 | HomeKit-only device backend, with a Device Abstraction Layer designed for more | Accepted | 2026-09-19 |
 | 0008 | MCP server deferred to phase 2, local stdio only | Superseded by 0039 | 2026-09-19 |
@@ -66,11 +66,11 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0032 | Sensor history: capture Flow per capability, per-table retention, SQL rollups | Accepted | 2026-10-31 |
 | 0033 | Device Action modes: `set` and `get`, Store `each` | Accepted | 2026-10-31 |
 | 0034 | Capability set v2: 29 standard capabilities for fans, climate, coverings, security, water and air | Accepted | 2026-11-06 |
-| 0035 | OAuth 2.0 credentials: sign in once, tokens refresh themselves | Proposed | 2026-11-09 |
-| 0036 | Flows written by an assistant: a Claude skill, a validator command, paste to import | Proposed | 2026-11-14 |
-| 0037 | Custom capability aliases: name a vendor characteristic once, see the name everywhere | Proposed | 2026-11-15 |
-| 0038 | Touch ID confirmation for sensitive actions | Proposed | 2026-11-15 |
-| 0039 | The Sereno MCP server: loopback HTTP inside the app, read and author only | Proposed | 2026-11-17 |
+| 0035 | OAuth 2.0 credentials: sign in once, tokens refresh themselves | Accepted (2026-12-06) | 2026-11-09 |
+| 0036 | Flows written by an assistant: a Claude skill, a validator command, paste to import | Accepted (2026-12-06) | 2026-11-14 |
+| 0037 | Custom capability aliases: name a vendor characteristic once, see the name everywhere | Accepted (2026-12-06) | 2026-11-15 |
+| 0038 | Touch ID confirmation for sensitive actions | Accepted (2026-12-06) | 2026-11-15 |
+| 0039 | The Sereno MCP server: loopback HTTP inside the app, read and author only | Accepted (2026-12-06) | 2026-11-17 |
 | 0040 | Approvals: an `approval` action, waiting runs, Slack / Discord / Teams buttons over the user's tunnel, the flow-write guard | Accepted (2026-11-29) | 2026-11-28 |
-| 0041 | Multiple homes: a home picker, Flows owned by one home, "Duplicate to home…", per-home dashboards | Proposed | 2026-11-30 |
-| 0042 | Run Command: a thirteenth action that runs approved scripts from the user scripts folder | Accepted | 2026-12-05 |
+| 0041 | Multiple homes: a home picker, Flows owned by one home, "Duplicate to home…", per-home dashboards | Accepted (2026-11-30) | 2026-11-30 |
+| 0042 | Run Command: a thirteenth action that runs approved scripts from the user scripts folder | Accepted (2026-12-05) | 2026-12-05 |
