@@ -8,7 +8,7 @@
 
 ## 0. TL;DR
 
-A native Mac app that brings a pro-grade automation model (a small set of composable actions, JSON events flowing between them, a node canvas UI, shareable templates) to consumer home automation, with HomeKit as the first device backend, an embedded SQLite store, and — post-MVP — an MCP server so Claude can build Flows from natural language.
+A native Mac app that brings a pro-grade automation model (a small set of composable actions, JSON events flowing between them, a node canvas UI, shareable templates) to home automation enthusiasts, with HomeKit as the first device backend, an embedded SQLite store, and — post-MVP — an MCP server so Claude can build Flows from natural language.
 
 Positioning: the power-user alternative to Apple Shortcuts / Home app automations. Open source (Apache-2.0). First user is the author.
 
