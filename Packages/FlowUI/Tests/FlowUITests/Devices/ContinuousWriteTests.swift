@@ -14,13 +14,14 @@ import FlowEngine
 import Foundation
 import Testing
 
-/// Waits until `condition` holds; after 5 s records an issue naming what never happened and returns `false`.
+/// Waits until `condition` holds; after `testWaitLimit` records an issue naming what never happened and returns
+/// `false`.
 @MainActor
 @discardableResult
 func until(
     _ what: String, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () async -> Bool
 ) async -> Bool {
-    let deadline = ContinuousClock.now + .seconds(5)
+    let deadline = ContinuousClock.now + testWaitLimit
     while ContinuousClock.now < deadline {
         if await condition() {
             return true

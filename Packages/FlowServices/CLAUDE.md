@@ -184,9 +184,11 @@ swiftformat . --config .swiftformat && swiftlint --strict
 Tests run the whole runtime on `SimulatedBackend`, `ManualClock` and in-memory stores (`RuntimeTestSupport.swift`);
 the webhook tests use a real loopback listener on an ephemeral port (`port: 0`). Runtime logs use subsystems
 `sereno.services` and `sereno.flowservices`; `LogCollector` reads only `sereno.*` from this process.
-Every wait in a test is bounded (about 5 s) and fails with a message instead of hanging: `waitUntil("what") { … }` in
+Every wait in a test is bounded (`testWaitLimit`, 30 s: a hang guard, generous because parallel CI runners stall) and fails with a message instead of hanging: `waitUntil("what") { … }` in
 `RuntimeTestSupport.swift`, `waitFor(count:)` on the recorders' collectors, and assertions on recorded events wait
 for the events themselves, not for a counter. Prefer gates and `ManualClock` over wall-clock timing.
+A wall-clock performance budget uses `PerfBudget.scaled(<local budget>)` (`Support/PerfBudget.swift`): unchanged
+locally, times 3 when `CI=true`; the rule is in `Packages/FlowEngine/CLAUDE.md` "Testing".
 
 ## Gotchas
 

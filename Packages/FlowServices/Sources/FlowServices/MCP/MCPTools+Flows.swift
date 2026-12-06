@@ -87,7 +87,10 @@ extension MCPTools {
                 let devices = try await source.hub().devices()
                 do {
                     let flow: Flow? = if let slug {
-                        try await Slug(rawValue: slug).asyncFlatMap { try await flow(slug: $0, in: scope, flows) }
+                        // `MCPTools.` because the local `flow` above shadows the static helper (Swift 6.3 rejects
+                        // the bare call; Swift 6.4 accepts it).
+                        try await Slug(rawValue: slug)
+                            .asyncFlatMap { try await MCPTools.flow(slug: $0, in: scope, flows) }
                     } else {
                         try await id.flatMap(UUID.init(uuidString:))
                             .asyncFlatMap { try await flows.flow(id: FlowID(uuid: $0)) }

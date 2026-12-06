@@ -127,7 +127,7 @@ struct CanvasSceneTests {
                 _ = scene.nodeSpatialIndex.ids(containing: CGPoint(x: node.frame.midX, y: node.frame.midY))
             }
         }
-        #expect(elapsed < .milliseconds(500))
+        #expect(elapsed < PerfBudget.scaled(.milliseconds(500)))
     }
 
     @Test("Viewport maps points both ways, zooms around the anchor, and fit caps at 100% (D-03)")

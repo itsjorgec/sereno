@@ -6,8 +6,10 @@ import FlowEngine
 import Foundation
 import Testing
 
-/// How long any test wait may take before it records an issue and gives up.
-let testWaitLimit: Duration = .seconds(5)
+/// How long any test wait may take before it records an issue and gives up. A hang guard only: a passing test
+/// never reaches it, so it is generous. `swift test --parallel` on a shared CI runner can stall every test for
+/// several seconds at once, and a 3–5 s limit then failed waits whose condition was about to hold.
+let testWaitLimit: Duration = .seconds(30)
 
 /// Waits until some task sleeps on `clock` (with exactly `deadline` when one is given), or records an issue naming
 /// what was wanted and what the clock had after `timeout`.

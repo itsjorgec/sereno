@@ -171,6 +171,6 @@ struct JSONTreeModelTests {
         var rows: [JSONTreeRow] = []
         let elapsed = clock.measure { rows = JSONTreeFlattener.flatten(value) }
         #expect(rows.count >= 5000)
-        #expect(elapsed < .milliseconds(50), "flatten took \(elapsed)")
+        #expect(elapsed < PerfBudget.scaled(.milliseconds(50)), "flatten took \(elapsed)")
     }
 }

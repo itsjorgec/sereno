@@ -108,6 +108,8 @@ scripts/build-app.sh --no-sign                  # compiles the UIKit and SwiftUI
 `swift test` covers everything UIKit-free (`EditorDocument`, schemas, menu model, canvas math) against an in-memory
 `AppRuntime` on `SimulatedBackend`. Views and the UIKit canvas are checked by the Catalyst build, previews and a
 hands-on pass. Launch rules for the real app are in `App/CLAUDE.md`.
+A wall-clock performance budget uses `PerfBudget.scaled(<local budget>)` (`Tests/FlowUITests/App/PerfBudget.swift`):
+unchanged locally, times 3 when `CI=true`; the rule is in `Packages/FlowEngine/CLAUDE.md` "Testing".
 
 Hosted tests (an offscreen window counting view bodies through a DEBUG probe) all live inside the one
 `.serialized` suite `SectionGridInvalidationTests`, because probes are global and views are shared across sections;

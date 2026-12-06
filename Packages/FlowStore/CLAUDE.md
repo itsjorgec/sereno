@@ -163,6 +163,8 @@ cd Packages/FlowStore && swift test --parallel   # first resolve needs network f
 
 - Tests use `AppDatabase.inMemory()` or a temporary file database (`Tests/FlowStoreTests/TestSupport.swift`).
   No coverage gate applies.
+- Wall-clock performance budgets use `PerfBudget.scaled(<local budget>)` (`Tests/FlowStoreTests/PerfBudget.swift`):
+  unchanged locally, times 3 when `CI=true`; the rule is in `Packages/FlowEngine/CLAUDE.md` "Testing".
 - `Fixtures/schema-v<N>.sql` are frozen schema dumps; `SchemaFixtureTests` re-derives them. Any drift is a
   reviewed diff.
 - Nothing here needs the app or HomeKit; everything runs on plain macOS.

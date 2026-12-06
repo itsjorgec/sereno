@@ -145,8 +145,11 @@ struct AutomationHealthQueryTests {
                     ))
                 }
                 #expect(!timing.result.rows.isEmpty, "\(name) at \(days) d returned no rows")
-                // Generous for CI machines; on the M-series Mac these run in tens of milliseconds.
-                #expect(timing.milliseconds < 1000, "\(name) at \(days) d: \(timing.milliseconds) ms")
+                // Generous: on the M-series Mac these run in tens of milliseconds (PerfBudget scales the bound on CI).
+                #expect(
+                    timing.milliseconds < 1000 * Double(PerfBudget.scale),
+                    "\(name) at \(days) d: \(timing.milliseconds) ms"
+                )
             }
         }
         let parameters = Self.parameters(days: 30, end: end)

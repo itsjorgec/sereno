@@ -64,11 +64,11 @@ struct DeviceLogLastChangeRuntimeTests {
         }
     }
 
-    /// Polls every 5 ms of wall time, for at most 5 s, then records an issue instead of hanging.
+    /// Polls every 5 ms of wall time, for at most `testWaitLimit`, then records an issue instead of hanging.
     static func eventually(
         _ what: String, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () async throws -> Bool
     ) async throws {
-        let deadline = ContinuousClock.now + .seconds(5)
+        let deadline = ContinuousClock.now + testWaitLimit
         while ContinuousClock.now < deadline {
             if try await condition() {
                 return

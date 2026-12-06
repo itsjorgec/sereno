@@ -126,6 +126,8 @@ swift run --package-path Packages/FlowFormat sereno-validate Fixtures/sample-flo
   encoded export of `Dashboard.automationHealth()` / the device-log humidity panels with fixed ids and date. After
   changing a sample in FlowEngine, regenerate the file from that test's `automationHealthExport()`.
 
+- Wall-clock performance budgets use `PerfBudget.scaled(<local budget>)` (`Support/PerfBudget.swift`): unchanged
+  locally, times 3 when `CI=true`; the rule is in `Packages/FlowEngine/CLAUDE.md` "Testing".
 - Fixtures: `Tests/FlowFormatTests/Fixtures/` is a bundled copy; `Support/Fixtures.swift` loads it and
   `FlowDocumentDecodingTests.bundledFixturesMatchRepoFixtures` fails if it drifts from the root `Fixtures/`.
 - `RunnerFixtureConfigTests` runs every `Fixtures/runner/*.flow.json` through typed config validation.
