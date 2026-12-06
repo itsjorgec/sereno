@@ -422,8 +422,9 @@ sereno/
 
 ## Contributing
 
-See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to propose changes, branch
-naming, commit conventions, and the ADR process.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how changes land (fork, branch, pull request, CI, review, squash
+merge), commit conventions and the ADR process. New action or trigger types need an accepted ADR first. Report
+security issues privately as described in [`SECURITY.md`](SECURITY.md), never in a public issue.
 
 ## License
 
