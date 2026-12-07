@@ -84,6 +84,17 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         }
     }
 
+    /// The standard responder action a command rides on instead of a relay key command, when the system's own
+    /// menu item carries it. Sereno Help is the system Help item (`showHelp:`, ⌘?): macOS gives ⇧⌘/ to "Show Help
+    /// menu" (the Help menu's search field) unless the Help menu's standard item owns the key, so a custom
+    /// `UIKeyCommand` for ⌘? never fires. The App keeps that item and implements `showHelp(_:)`, which relays here.
+    public var standardAction: String? {
+        switch self {
+        case .openDocs: "showHelp:"
+        default: nil
+        }
+    }
+
     public var title: String {
         switch self {
         case .newFlow: "Add Flow"
@@ -169,7 +180,8 @@ public enum MenuCommand: String, Sendable, Hashable, CaseIterable {
         case .refreshDashboard: KeyShortcut("r", [.command, .option])
         case .settings: KeyShortcut(",")
         // D-172: ⌘? is Sereno Help; the keyboard map keeps the bare "?" (`ShellKeyCommands`), which a menu item
-        // cannot hold without taking the key from text fields, so its menu item carries no key equivalent.
+        // cannot hold without taking the key from text fields, so its menu item carries no key equivalent. The
+        // ⌘? item itself is the system's Help item (`standardAction`); this value is what the palette and map show.
         case .openDocs: KeyShortcut("?")
         case .closeFlow, .keyboardShortcuts, .duplicateToHome, .setAsReturn, .toggleGrid, .toggleSnap, .toggleMinimap,
              .themeSystem, .themeLight, .themeDark: nil

@@ -113,6 +113,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         MenuBar.perform(sender)
     }
 
+    /// Help › Sereno Help and ⌘? (D-172): the system Help item's standard action, relayed to open Docs.
+    @objc func showHelp(_: Any?) {
+        MenuActionRelay.shared.perform(.openDocs)
+    }
+
     override func validate(_ command: UICommand) {
         super.validate(command)
         MenuBar.validate(command)

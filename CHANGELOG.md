@@ -14,6 +14,13 @@ once it has a first release.
   grey ring whatever the last run was, so a green dot no longer reads as "enabled". Every dot has a tooltip and
   spoken label ("Last run succeeded 9 min ago", "Last run failed …", "Never run"), and VoiceOver reads "disabled".
 
+### Fixed — 2026-12-07 (⌘? opens Docs)
+
+- ⌘? (Help › Sereno Help) opens the Docs section again (D-172). Sereno Help is now the system's own Help item
+  (`showHelp:`), which the app delegate relays to Docs; the custom ⌘? key command that replaced it never fired,
+  because macOS gives ⇧⌘/ to "Show Help menu" unless the standard Help item owns it. The bare `?` still opens the
+  keyboard map.
+
 ### Fixed — 2026-12-07 (Run Command after an in-place rebuild)
 
 - Run Command no longer fails every run with `command_unknown` ("No script … in Sereno's scripts folder.") after the
