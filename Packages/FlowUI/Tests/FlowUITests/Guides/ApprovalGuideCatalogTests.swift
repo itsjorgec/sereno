@@ -209,6 +209,33 @@ enum GuideDocumentParser {
         )
     }
 
+    /// The data lines of a step, each written as a nested bullet; `Required` is the fifth, matched whole.
+    static let markers = ["Open: ", "Copy: ", "Save as credential: ", "Sereno: "]
+
+    /// The fenced value under a `Copy:` bullet whose line ends in `=`: the fence and every body line sit two spaces
+    /// in, under the bullet's text. Returns the value and the index of the closing fence.
+    private static func fencedValue(_ raw: [String], after copyLine: Int) throws -> (String, Int) {
+        let indent = "  "
+        var index = copyLine + 1
+        guard index < raw.count, raw[index].hasPrefix(indent + "```") else {
+            throw Failure(description: "no fence under \(raw[copyLine])")
+        }
+        index += 1
+        var body: [String] = []
+        while index < raw.count, !raw[index].trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+            let line = raw[index]
+            guard line.isEmpty || line.hasPrefix(indent) else {
+                throw Failure(description: "fence body not under its bullet: \(line)")
+            }
+            body.append(String(line.dropFirst(line.isEmpty ? 0 : indent.count)))
+            index += 1
+        }
+        guard index < raw.count, raw[index] == indent + "```" else {
+            throw Failure(description: "unclosed fence under \(raw[copyLine])")
+        }
+        return (body.joined(separator: "\n"), index)
+    }
+
     // swiftlint:disable:next cyclomatic_complexity
     private static func step(_ raw: [String]) throws -> GuideStep {
         var text: [String] = []
@@ -228,7 +255,14 @@ enum GuideDocumentParser {
         }
         var index = 0
         while index < raw.count {
-            let line = raw[index]
+            // A step's data lines are nested bullets ("- Open: …"), so the Docs page draws each on its own line;
+            // a bullet that is not one of the five markers fails below rather than reading as text.
+            let isBullet = raw[index].hasPrefix("- ")
+            let line = isBullet ? String(raw[index].dropFirst(2)) : raw[index]
+            let isMarker = line == "Required" || markers.contains(where: line.hasPrefix)
+            guard isBullet == isMarker else {
+                throw Failure(description: isBullet ? "unknown bullet: \(line)" : "not a nested bullet: \(line)")
+            }
             if line.hasPrefix("Open: ") {
                 flush()
                 seenDirective = true
@@ -245,13 +279,9 @@ enum GuideDocumentParser {
                 if let value = match.2 {
                     copies.append(GuideCopy(label: String(match.1), value: String(value)))
                 } else {
-                    index += 2 // the opening fence
-                    var body: [String] = []
-                    while index < raw.count, !raw[index].trimmingCharacters(in: .whitespaces).hasPrefix("```") {
-                        body.append(raw[index])
-                        index += 1
-                    }
-                    copies.append(GuideCopy(label: String(match.1), value: body.joined(separator: "\n")))
+                    let (value, end) = try fencedValue(raw, after: index)
+                    copies.append(GuideCopy(label: String(match.1), value: value))
+                    index = end
                 }
             } else if line.hasPrefix("Save as credential: ") {
                 flush()

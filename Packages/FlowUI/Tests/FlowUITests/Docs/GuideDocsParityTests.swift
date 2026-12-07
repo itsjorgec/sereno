@@ -74,6 +74,66 @@ struct GuideDocsParityTests {
         }
     }
 
+    static func stepItems(under title: String, in page: DocPage) -> [[DocBlock]]? {
+        guard let start = page.blocks.firstIndex(where: { block in
+            if case let .heading(2, text, _) = block {
+                return text.plainText == title
+            }
+            return false
+        }) else { return nil }
+        for block in page.blocks[(start + 1)...] {
+            if case .heading(2, _, _) = block {
+                return nil
+            }
+            if case let .list(true, _, items) = block {
+                return items
+            }
+        }
+        return nil
+    }
+
+    /// The Docs page draws each `Open:` / `Copy:` / `Save as credential:` / `Sereno:` / `Required` line as its own
+    /// bullet under the step, and a note as its own paragraph, never run into the step text or a bullet.
+    @Test("each approval step's data lines render as separate bullets on approvals-setup.md")
+    func approvalStepDataLinesAreSeparate() throws {
+        let page = try #require(DocsTestSupport.library().page(id: "approvals-setup"))
+        let markers = GuideDocumentParser.markers + ["Required"]
+        for guide in ApprovalGuides.all {
+            let items = try #require(Self.stepItems(under: guide.title, in: page), "no '## \(guide.title)' list")
+            for (index, pair) in zip(items, guide.steps).enumerated() {
+                let (blocks, step) = pair
+                let label = "\(guide.slug) step \(index + 1)"
+                var bullets: [String] = []
+                var notes: [String] = []
+                for block in blocks.dropFirst() {
+                    switch block {
+                    case let .list(false, _, children):
+                        for child in children {
+                            guard case let .paragraph(inline)? = child.first else {
+                                Issue.record("\(label): a bullet that is not text")
+                                continue
+                            }
+                            bullets.append(inline.plainText)
+                        }
+                    case let .paragraph(inline):
+                        notes.append(Self.words(inline.plainText))
+                    default:
+                        continue
+                    }
+                }
+                let expected = step.opens.count + step.copies.count + (step.credential == nil ? 0 : 1)
+                    + (step.fields.isEmpty ? 0 : 1) + (step.required ? 1 : 0)
+                #expect(bullets.count == expected, "\(label): bullets \(bullets)")
+                for bullet in bullets {
+                    let hits = markers.filter { bullet.contains($0) }
+                    #expect(hits.count == 1 && markers.contains(where: bullet.hasPrefix), "\(label): \(bullet)")
+                    #expect(!bullet.contains("\n"), "\(label): a line ran into “\(bullet)”")
+                }
+                #expect(notes == step.notes.map(Self.words), "\(label): notes")
+            }
+        }
+    }
+
     @Test("the script guide's wrapper is the page's example")
     func wrapperExample() throws {
         let page = try #require(DocsTestSupport.library().page(id: "run-command"))

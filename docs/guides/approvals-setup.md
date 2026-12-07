@@ -15,10 +15,14 @@ How to read this file (maintainers):
 - `## <title>` starts a guide; the line under it gives its slug, its "as of" date and where it opens from.
 - The paragraph after that is the guide's preface, shown above the steps.
 - Each numbered item is one step. Bold words are the vendor's exact page and button names (drawn semibold).
-- Under a step, `Open:` is an "Open <page>" button with a fixed https address; `Copy:` is a copy button
-  (D-129) with its label and value; `Save as credential:` is the secret paste field with the preset name and kind
-  (onboarding PRD question 11); `Required` marks a step that gates the steps after it; `Sereno:` names the field
-  in the channel editor the step fills, which the step's "Fill in" button focuses.
+- Under a step, each of these is a nested bullet (`   - `), one per line, so the Docs page draws it on its own
+  line: `Open:` is an "Open <page>" button with a fixed https address; `Copy:` is a copy button (D-129) with its
+  label and value (a value that spans lines follows as a fenced block indented under the `Copy:` bullet);
+  `Save as credential:` is the secret paste field with the preset name and kind (onboarding PRD question 11);
+  `Required` marks a step that gates the steps after it; `Sereno:` names the field in the channel editor the step
+  fills, which the step's "Fill in" button focuses.
+- Plain text under a step after one of those bullets is a note, shown below the step's buttons. It is its own
+  paragraph, with a blank line before and after it; without the blank lines Markdown runs it into the bullet above.
 - `{host}` is the Public URL's host from the pane, `{port}` the listener port (default 8645). While no Public URL
   is set, a value that needs `{host}` shows "Set a public URL first" in place of its copy button.
 - Every guide ends with the same line: "Wording on these sites changes. If a button reads slightly differently,
@@ -46,9 +50,11 @@ on Tailscale's site and in Terminal; Sereno never installs or runs Tailscale for
 3. Open **Terminal** on this Mac and run this command. It publishes only the `/approvals` path of this Mac's
    Tailscale address and sends it to Sereno. `--bg` keeps it running after you close Terminal and after a restart.
    - Copy: **Funnel command** = `tailscale funnel --bg --https=443 --set-path=/approvals http://127.0.0.1:{port}`
+
    If Terminal says the command is not found, open the Tailscale menu in the menu bar, choose **Settings**, and
    install the command line tool from there. If Tailscale says Funnel is not enabled for your network, it prints a
    link: open it, click **Enable**, and run the command again.
+
    - Required
 4. Run this command to see the address Funnel gave this Mac. It ends in `.ts.net`.
    - Copy: **Status command** = `tailscale funnel status`
