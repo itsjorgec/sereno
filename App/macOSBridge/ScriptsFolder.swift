@@ -148,11 +148,38 @@ final class ScriptsFolder {
     /// Listing entries of regular files by name, keyed by the `fstat` of the descriptor they were read from. Used
     /// by `listing()` only: `entry(named:)` (approval) and `run` (the pre-run hash) always read the file again.
     private var listingCache: [String: (key: StatKey, entry: [String: Any])] = [:]
+    /// The folder, resolved once (see `folderURL()`).
+    private var resolvedFolder: URL?
+    /// Whether the one log line for a failed lookup was written.
+    private var loggedLookupFailure = false
+
+    /// Resolves the folder at once, while the bundle on disk is still the one this process was launched from.
+    init() {
+        resolvedFolder = Self.lookUpFolder()
+    }
 
     // MARK: Folder
 
     /// `~/Library/Application Scripts/<code-signing identifier>`, whether or not it exists. Never created here.
+    ///
+    /// Looked up once and kept: the identifier cannot change while the process runs, but the lookup can start
+    /// failing. Foundation re-reads the code signature from the executable on disk on every call, and once the app
+    /// is rebuilt in place under a running process (a universal binary replaced), Security fails with ENOEXEC and
+    /// the call throws for the rest of the process's life. Every Run Command then read `command_unknown` until a
+    /// relaunch (2026-12-06 incident). A failed lookup is retried on the next call, never cached.
     func folderURL() -> URL? {
+        if let resolvedFolder {
+            return resolvedFolder
+        }
+        resolvedFolder = Self.lookUpFolder()
+        if resolvedFolder == nil, !loggedLookupFailure {
+            loggedLookupFailure = true
+            Self.logger.error("scripts folder: the Application Scripts folder could not be looked up")
+        }
+        return resolvedFolder
+    }
+
+    private static func lookUpFolder() -> URL? {
         try? FileManager.default.url(
             for: .applicationScriptsDirectory, in: .userDomainMask, appropriateFor: nil, create: false
         )

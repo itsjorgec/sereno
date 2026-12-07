@@ -350,4 +350,17 @@ struct RunCommandExecutorTests {
         await #expect(throws: ActionError.self) { _ = try await executor.execute(harness.input(["command": "hello"])) }
         #expect(await host.requests.isEmpty)
     }
+
+    /// 2026-12-06 incident guard: a run reads the folder itself through the host, so it never depends on a folder
+    /// scan (Settings › Commands, MCP) having happened, and a script placed after launch runs without one.
+    @Test("a run reads the folder itself: no scan needed, a script added after launch runs, a missing one is unknown")
+    func runReadsFolderWithoutScan() async throws {
+        let harness = CommandHarness([])
+        await harness.host.put(FakeCommandHost.speedtest)
+        try await harness.approve(FakeCommandHost.speedtest)
+        _ = try await harness.executor.execute(harness.input(["command": "ookla_speedtest"]))
+        #expect(await harness.host.requests.count == 1)
+        #expect(await harness.error(["command": "not_there"])?.code == "command_unknown")
+        #expect(await harness.catalog.scanCount == 0)
+    }
 }
