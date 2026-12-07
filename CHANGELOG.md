@@ -8,6 +8,13 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Fixed — 2026-12-07 (Run Command after an in-place rebuild)
+
+- Run Command no longer fails every run with `command_unknown` ("No script … in Sereno's scripts folder.") after the
+  app is rebuilt in place while it runs. The macOSBridge now resolves the Application Scripts folder once, at load,
+  instead of asking Foundation on every call; that lookup re-reads the code signature from disk and fails for the
+  rest of the process's life once the universal binary is replaced. Only a relaunch used to recover.
+
 ### Added — 2026-12-06 (MCP dashboards and capability aliases, ADR 0044)
 
 - Six MCP tools (nineteen in all): `list_dashboards`, `get_dashboard` (a `sereno.dashboard` document, redacted like
