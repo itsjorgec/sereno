@@ -31,8 +31,17 @@ enum MenuBar {
         builder.insertChild(menu(MenuModel.view), atEndOfMenu: .view)
         // D-172: our "Sereno Help" (⌘?, opens the Docs section) replaces the system item of the same name, which had
         // no Help Book behind it; Keyboard Shortcuts follows it. The menu keeps the system's search field.
+        // D-172: Help is Sereno Help (⌘?, opens Docs), then Keyboard Shortcuts. Sereno Help is the system's own
+        // `showHelp:` item, kept as it is: macOS hands ⇧⌘/ to "Show Help menu" (the search field) unless the
+        // standard Help item owns the key, so a relay `UIKeyCommand` for ⌘? never fired. `AppDelegate.showHelp(_:)`
+        // takes the action (no UIKit or SwiftUI responder implements it, so it reaches the delegate before
+        // NSApplication's "Help isn't available") and relays `.openDocs`.
         if let help = builder.menu(for: .help) {
-            builder.replace(menu: .help, with: help.replacingChildren(MenuModel.help.items.commands.map(uiCommand)))
+            let children = MenuModel.help.items.commands.map { command -> UIMenuElement in
+                guard let raw = command.standardAction else { return uiCommand(command) }
+                return standardItem(Selector(raw), in: help.children) ?? standardFallback(command, action: raw)
+            }
+            builder.replace(menu: .help, with: help.replacingChildren(children))
         }
         if builder.menu(for: .preferences) != nil {
             builder.replace(menu: .preferences, with: menu(MenuModel.application))
@@ -80,6 +89,30 @@ enum MenuBar {
             }
         }
         return groups.filter { !$0.isEmpty }.map { UIMenu(title: "", options: .displayInline, children: $0) }
+    }
+
+    /// The system's menu element that sends `action` (the Help menu's "Sereno Help"), searched through inline groups.
+    private static func standardItem(_ action: Selector, in elements: [UIMenuElement]) -> UIMenuElement? {
+        for element in elements {
+            if let command = element as? UICommand, command.action == action {
+                return command
+            }
+            if let menu = element as? UIMenu, let found = standardItem(action, in: menu.children) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// Used only when the system menu has no such item: the same action and key, under our title.
+    private static func standardFallback(_ command: MenuCommand, action: String) -> UICommand {
+        guard let shortcut = command.shortcut else {
+            return UICommand(title: command.title, action: Selector(action))
+        }
+        return UIKeyCommand(
+            title: command.title, action: Selector(action), input: shortcut.input,
+            modifierFlags: flags(shortcut.modifiers)
+        )
     }
 
     private static func uiCommand(_ command: MenuCommand) -> UICommand {

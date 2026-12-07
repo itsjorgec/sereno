@@ -76,6 +76,20 @@ struct MenuModelTests {
         #expect(MenuCommand.allCases.filter { $0 != .rename }.allSatisfy { $0.routing == .relay })
     }
 
+    @Test("⌘? is the system Help item's showHelp:, and the bare ? stays the keyboard map's")
+    func helpKeys() {
+        // Only Sereno Help rides on a standard action; the App keeps the system item that sends it, the one item
+        // macOS lets own ⇧⌘/ over "Show Help menu".
+        #expect(MenuCommand.allCases.filter { $0.standardAction != nil } == [.openDocs])
+        #expect(MenuCommand.openDocs.standardAction == "showHelp:")
+        #expect(MenuCommand.openDocs.shortcut == KeyShortcut("?", .command))
+        // No other command claims ? at any modifiers, and Keyboard Shortcuts' item has no key: the bare ? is the
+        // shell's hidden key command, which a ⌘ press never matches.
+        #expect(MenuCommand.allCases.filter { $0.shortcut?.input == "?" || $0.shortcut?.input == "/" } == [.openDocs])
+        #expect(MenuCommand.keyboardShortcuts.shortcut == nil)
+        #expect(MenuCommand.openDocs.inPalette)
+    }
+
     @Test("toggles are the View menu's checkmarks")
     func toggles() {
         let toggles = MenuCommand.allCases.filter(\.isToggle)
