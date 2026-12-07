@@ -315,6 +315,15 @@ public extension DesignTokens {
             public static let spacing: CGFloat = 2
         }
 
+        /// A row of the sidebar Flows list (DESIGN.md §10, D-179).
+        public enum FlowRow {
+            /// The opacity of a disabled Flow's name and relative time.
+            public static let disabledTextOpacity: Double = 0.5
+            /// The width of the status dot's ring, 1.5 pt; a hollow dot (never run, or any disabled Flow) is the
+            /// ring alone.
+            public static let dotRing: CGFloat = 1.5
+        }
+
         /// The look of the system `Table` (the Devices table) that the Data grid and the dashboard table panel draw
         /// by hand (D-102). Measured from the Devices table as Catalyst draws it (UI pass 2026-11-06).
         public enum TableLook {
