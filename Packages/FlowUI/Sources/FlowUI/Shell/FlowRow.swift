@@ -26,7 +26,8 @@ struct FlowRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DesignTokens.Spacing.sp1) {
             HStack(spacing: DesignTokens.Spacing.sp2) {
-                FlowStatusDot(dot: summary?.dot ?? .never)
+                FlowStatusDot(dot: presentation.dot, hollow: presentation.dotIsHollow)
+                    .help(presentation.dotDescription)
                 if renaming {
                     renameField
                 } else {
@@ -37,14 +38,18 @@ struct FlowRow: View {
                         .foregroundStyle(selected ? DesignTokens.Colors.accent : DesignTokens.Colors.textPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
+                        .opacity(presentation.textOpacity)
+                }
+                if presentation.showsDisabledPill {
+                    BadgePill(FlowRowPresentation.disabledPillText, accessibilityLabel: "Disabled", style: .outlined)
                 }
                 Spacer(minLength: DesignTokens.Spacing.sp1)
-                Text(FlowListing.statusText(summary, now: now))
+                Text(presentation.statusText)
                     .font(DesignTokens.Typography.ui(DesignTokens.Typography.fsXS))
                     .foregroundStyle(DesignTokens.Colors.textTertiary)
                     .lineLimit(1)
+                    .opacity(presentation.textOpacity)
             }
-            .opacity(flow.enabled ? 1 : 0.5)
             if homeMissing {
                 BadgePill("Home missing", accessibilityLabel: "Home missing")
                     .padding(.leading, DesignTokens.Metrics.dotSize + DesignTokens.Spacing.sp2)
@@ -127,9 +132,66 @@ struct FlowRow: View {
         return hovering ? DesignTokens.Colors.surfaceHover : .clear
     }
 
+    private var presentation: FlowRowPresentation {
+        FlowRowPresentation(enabled: flow.enabled, summary: summary, now: now)
+    }
+
     private var accessibilityText: String {
-        let state = (flow.enabled ? "" : ", disabled") + (homeMissing ? ", home missing" : "")
-        return "\(flow.name)\(state), \(FlowListing.statusText(summary, now: now))"
+        presentation.accessibilityLabel(name: flow.name, homeMissing: homeMissing)
+    }
+}
+
+/// What a Flows list row shows for its state (D-179): the "Disabled" pill, the dot's look and its description.
+/// Pure, so the rules are tested without a view.
+struct FlowRowPresentation: Equatable {
+    static let disabledPillText = "Disabled"
+
+    let enabled: Bool
+    let summary: FlowRunSummary?
+    let now: Date
+
+    /// The last run's dot; `.never` when there is no summary.
+    var dot: FlowRunSummary.Dot {
+        summary?.dot ?? .never
+    }
+
+    /// Only a disabled Flow gets the pill; the normal state stays quiet.
+    var showsDisabledPill: Bool {
+        !enabled
+    }
+
+    /// A disabled Flow's dot is the grey ring alone, so a green dot never reads as "on"; never run is hollow too.
+    var dotIsHollow: Bool {
+        !enabled || dot == .never
+    }
+
+    /// The name and relative time are dimmed for a disabled Flow.
+    var textOpacity: Double {
+        enabled ? 1 : DesignTokens.Metrics.FlowRow.disabledTextOpacity
+    }
+
+    /// The right-hand text: "Never run", "Running…" or a relative time.
+    var statusText: String {
+        FlowListing.statusText(summary, now: now)
+    }
+
+    /// The dot's tooltip and spoken label: "Last run succeeded 9 min ago", "Last run failed …", "Never run".
+    var dotDescription: String {
+        guard let summary, summary.dot != .never else { return "Never run" }
+        let when = summary.at.map { " " + FlowListing.relativeTime($0, now: now) } ?? ""
+        switch summary.dot {
+        case .never: return "Never run"
+        case .running: return "Running now"
+        case .succeeded: return "Last run succeeded\(when)"
+        case .failed: return "Last run failed\(when)"
+        case .aborted: return "Last run was stopped\(when)"
+        }
+    }
+
+    /// The row's VoiceOver label: "Porch lights, disabled, Last run succeeded 9 min ago".
+    func accessibilityLabel(name: String, homeMissing: Bool) -> String {
+        let state = (enabled ? "" : ", disabled") + (homeMissing ? ", home missing" : "")
+        return "\(name)\(state), \(dotDescription)"
     }
 }
 
@@ -158,11 +220,13 @@ struct RenameSession: Equatable {
 
 struct FlowStatusDot: View {
     let dot: FlowRunSummary.Dot
+    /// The grey ring alone, whatever the status (a disabled Flow's row, D-179).
+    var hollow = false
 
     var body: some View {
         Circle()
-            .fill(fill)
-            .overlay(Circle().strokeBorder(stroke, lineWidth: DesignTokens.Metrics.hairline * 1.5))
+            .fill(hollow ? .clear : fill)
+            .overlay(Circle().strokeBorder(stroke, lineWidth: DesignTokens.Metrics.FlowRow.dotRing))
             .frame(width: DesignTokens.Metrics.dotSize, height: DesignTokens.Metrics.dotSize)
             .accessibilityHidden(true)
     }
@@ -178,7 +242,7 @@ struct FlowStatusDot: View {
     }
 
     private var stroke: Color {
-        dot == .never ? DesignTokens.Colors.borderStrong : fill
+        dot == .never || hollow ? DesignTokens.Colors.borderStrong : fill
     }
 }
 
@@ -192,7 +256,8 @@ struct FlowStatusDot: View {
             onCommitRename: { _ in }, onCancelRename: {}, onTag: { _ in }
         )
         FlowRow(
-            flow: Flow(slug: "off", name: "Disabled Flow", enabled: false), summary: .never, selected: false,
+            flow: Flow(slug: "off", name: "Disabled Flow", enabled: false),
+            summary: FlowRunSummary(dot: .succeeded, at: .now.addingTimeInterval(-540)), selected: false,
             sidebarActive: true, now: .now, renaming: false, focus: $focus,
             onCommitRename: { _ in }, onCancelRename: {}, onTag: { _ in }
         )

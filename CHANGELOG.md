@@ -8,6 +8,12 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Changed — 2026-12-07 (disabled Flows in the Flows list, D-179)
+
+- A disabled Flow's row in the Flows list shows an outlined "Disabled" pill after its name, and its status dot is a
+  grey ring whatever the last run was, so a green dot no longer reads as "enabled". Every dot has a tooltip and
+  spoken label ("Last run succeeded 9 min ago", "Last run failed …", "Never run"), and VoiceOver reads "disabled".
+
 ### Fixed — 2026-12-07 (Run Command after an in-place rebuild)
 
 - Run Command no longer fails every run with `command_unknown` ("No script … in Sereno's scripts folder.") after the

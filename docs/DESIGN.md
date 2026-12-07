@@ -77,6 +77,8 @@ page, the pickers and the "Set to" controls is one of these, none is written int
 - `Motion.continuousWriteInterval` 100 ms: the shortest gap between two writes of one slider while it is dragged
   (D-96), so at most ten writes a second per device and capability.
 
+- `Metrics.FlowRow` (D-179; `DesignTokens.swift`): `disabledTextOpacity` 0.5 (a disabled Flow's name and relative
+  time in the Flows list) and `dotRing` 1.5 (the status dot's ring; a hollow dot is the ring alone).
 - `Metrics.Docs` (D-177, D-178; `DesignTokens.swift`): `readingWidth` 720 (the reading column's widest), `quoteBar` 3,
   `calloutSymbolColumn` 16, `notFoundSymbol` 32 and `notFoundTopInset` 120, `exampleIconTile` 26,
   `exampleCollapsedLines` 12 (an example's JSON shows this many lines until "Show all"), `imageMaxPixels` 4096,
@@ -805,7 +807,13 @@ divider; a column that cannot filter shows no lines and no divider (`Controls/Ta
   "Review". The inspector's Flow settings show "Home · <home>" under the slug line.
 - **Flows list:** search field (⌘F when the sidebar has focus), sort menu (name · updated · last run; default name),
   "+" (⌘N). Row: status dot (last run: ok / error / running / never), name (dimmed when disabled), relative time
-  or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6.
+  or "Running…" on the right, tag chips below. Double-click renames inline. Context menu per §6. A disabled Flow
+  (D-179) shows a "Disabled" pill right after its name (`fsXS`, `textSecondary`, no fill, `borderStrong` hairline,
+  `r.pill`: the outlined `BadgePill`, so it never reads as a tag chip); an enabled Flow shows no pill. Its name and
+  relative time are dimmed to `FlowRow.disabledTextOpacity`, and its dot is the grey `borderStrong` ring alone
+  whatever the last run was, so a green dot never reads as "on". Every dot has a tooltip and spoken label: "Last run
+  succeeded 9 min ago", "Last run failed …", "Last run was stopped …", "Running now" or "Never run"; the row's
+  VoiceOver label is "<name>[, disabled][, home missing], <that text>".
 - **Devices view (§11.9; D-80 to D-86, D-104, mockup 05).** A readings table that opens a device as a full page.
   - *Header* (D-78, D-104): title "Devices", search, Filter (D-103) with its "Where" chips under the bar, then
     the "N unreachable" chip (a `danger` toggle that filters to the unreachable devices; shown only while N is above

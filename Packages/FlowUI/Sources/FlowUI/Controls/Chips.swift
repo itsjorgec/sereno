@@ -70,13 +70,22 @@ public struct Chip: View {
 
 /// A small non-interactive label next to a name, e.g. "Built-in" (D-75): raised fill, secondary text, pill radius.
 public struct BadgePill: View {
+    /// `raised` is the D-75 look; `outlined` (no fill, `borderStrong` hairline) marks a state rather than a kind,
+    /// e.g. "Disabled" on a Flows list row (D-179), so it never reads as a tag chip.
+    public enum Style: Sendable, Hashable {
+        case raised
+        case outlined
+    }
+
     private let text: String
     private let spoken: String
+    private let style: Style
 
     /// `accessibilityLabel` is what VoiceOver reads ("Built-in table" by default, its first use).
-    public init(_ text: String, accessibilityLabel: String = "Built-in table") {
+    public init(_ text: String, accessibilityLabel: String = "Built-in table", style: Style = .raised) {
         self.text = text
         spoken = accessibilityLabel
+        self.style = style
     }
 
     public var body: some View {
@@ -87,7 +96,14 @@ public struct BadgePill: View {
             .fixedSize()
             .padding(.horizontal, DesignTokens.Spacing.sp1)
             .background(
-                DesignTokens.Colors.surfaceRaised, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.pill)
+                style == .raised ? DesignTokens.Colors.surfaceRaised : .clear,
+                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.pill)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.pill).strokeBorder(
+                    style == .outlined ? DesignTokens.Colors.borderStrong : .clear,
+                    lineWidth: DesignTokens.Metrics.hairline
+                )
             )
             .accessibilityLabel(spoken)
     }
