@@ -76,3 +76,4 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0042 | Run Command: a thirteenth action that runs approved scripts from the user scripts folder | Accepted (2026-12-05) | 2026-12-05 |
 | 0043 | In-app Docs: the repository's Markdown guides, bundled at build time and rendered natively | Accepted (2026-12-06) | 2026-12-06 |
 | 0044 | MCP: dashboards and capability aliases | Accepted (2026-12-06) | 2026-12-06 |
+| 0045 | iPhone companion: a read-only viewer and widgets, fed by encrypted snapshots in the user's iCloud | Proposed | 2026-12-08 |

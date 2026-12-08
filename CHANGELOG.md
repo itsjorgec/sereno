@@ -8,6 +8,13 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Docs — 2026-12-08 (iPhone companion proposed)
+
+- ADR 0045 (Proposed): a read-only iPhone companion and small widgets (for HomeView, which shows only iPhone
+  widgets), fed by signed snapshots the Mac publishes, off by default, into the user's CloudKit private database in
+  end-to-end-encrypted fields. The Mac stays the only engine and reads nothing back. Wave plan and hardware spikes in
+  `docs/plans/2026-12-08-iphone-companion.md`; PRD and README sentences await the owner's approval.
+
 ### Changed — 2026-12-07 (disabled Flows in the Flows list, D-179)
 
 - A disabled Flow's row in the Flows list shows an outlined "Disabled" pill after its name, and its status dot is a

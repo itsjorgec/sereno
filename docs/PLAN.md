@@ -60,6 +60,11 @@
 > user (applied: yes), refusing every change to a Writable alias (applied), the 100-panel cap (applied), no
 > `get_settings` (applied). An open Dashboards list does not refresh when an assistant saves; it shows the new
 > dashboard the next time it loads.
+> **2026-12-08: iPhone companion proposed** (ADR 0045 Proposed; the owner's decisions of 2026-12-08: an iPhone app,
+> reached through iCloud). A read-only phone app and small widgets (the only route onto HomeView) read signed,
+> end-to-end-encrypted snapshots that the Mac publishes, opt-in, to the user's CloudKit private database. Waves and
+> spikes: `docs/plans/2026-12-08-iphone-companion.md`. **Waiting:** Jorge accepts the ADR, answers its seven open
+> questions and approves its eleven PRD, README and CLAUDE.md sentences; no code before that.
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
