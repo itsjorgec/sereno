@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sereno — Webhook test listener (inspector states)</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<link rel="stylesheet" href="shared/node.css">
+<script src="shared/theme.js"></script>
+<script>
+  (function () {
+    var t = new URLSearchParams(location.search).get('theme');
+    if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+/* Mockup 13: the Webhook trigger's test listener (ADR 0046, D-180). A design board, not an app: each frame is a
+   picture of one state of the inspector. Live bits: the request rows (select one to see its detail), the detail
+   tabs, the copy buttons (D-129) and "Use as sample event". Colours, type, radii, spacing and motion come from
+   shared/tokens.css. Hosts, addresses, ids and names are invented; the body is UniFi-alarm-like, not a real one. */
+
+/* PROPOSED TOKENS — mockup-only layout values, none new to DesignTokens (the app has them as Metrics already). */
+:root {
+  --insp-demo-w: 380px;    /* the inspector's default width */
+  --label-w: 96px;         /* D-60 label column */
+  --field-h: 24px;         /* Metrics.popupFieldHeight */
+  --list-max-h: 168px;     /* six 28 pt rows, then the list scrolls */
+}
+
+button { appearance: none; -webkit-appearance: none; border: 0; margin: 0; padding: 0; background: transparent;
+  font: inherit; color: inherit; cursor: default; text-align: inherit; }
+[hidden] { display: none !important; }
+svg { display: block; }
+html, body { height: auto; min-height: 100%; }
+body { background: var(--surface-sunken); overflow: auto; }
+.page { padding: var(--sp-8) var(--sp-8) var(--sp-10); max-width: 1500px; }
+.page-head { display: flex; align-items: flex-start; gap: var(--sp-4); margin-bottom: var(--sp-6); flex-wrap: wrap; }
+.page-head h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.page-head p { margin: var(--sp-1) 0 0; color: var(--text-secondary); max-width: 880px; }
+.page-head .spacer { flex: 1; }
+.page-nav { display: flex; gap: var(--sp-1); align-items: center; flex-wrap: wrap; }
+.page-nav a { font-size: var(--fs-sm); color: var(--accent); text-decoration: none; padding: 4px 8px; border-radius: var(--r-control); }
+.page-nav a:hover { background: var(--surface-hover); }
+.toolbar-btn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-control); color: var(--text-secondary); }
+.toolbar-btn:hover { background: var(--surface-hover); color: var(--text-primary); }
+.block { margin-bottom: var(--sp-10); }
+.eyebrow { font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); text-transform: uppercase;
+  letter-spacing: 0.04em; display: flex; gap: var(--sp-2); align-items: center; }
+.badge { font-size: var(--fs-xs); font-weight: var(--fw-semibold); padding: 1px 6px; border-radius: var(--r-pill);
+  background: var(--accent-soft); color: var(--accent); letter-spacing: 0; text-transform: none; }
+h2 { margin: 2px 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
+.lead { margin: 0 0 var(--sp-4); color: var(--text-secondary); max-width: 900px; }
+.stage { display: flex; flex-wrap: wrap; gap: var(--sp-6); align-items: flex-start; }
+.fig { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; max-width: 100%; }
+.fig-cap { font-size: var(--fs-sm); color: var(--text-secondary); max-width: var(--insp-demo-w); }
+.fig-cap b { color: var(--text-primary); font-weight: var(--fw-semibold); }
+.mono { font-family: var(--font-mono); font-size: 12px; }
+
+/* inspector (as mockups 09 and 11) */
+.insp { width: var(--insp-demo-w); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-node);
+  box-shadow: var(--shadow-node); overflow: hidden; display: flex; flex-direction: column; }
+.insp-body { padding: var(--sp-3) var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-2); }
+.hair { height: 1px; background: var(--border); margin: var(--sp-1) 0; }
+.ih { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; }
+.ih-icon { flex: none; width: 26px; height: 26px; border-radius: var(--r-control); display: grid; place-items: center;
+  color: var(--cat-trigger); background: color-mix(in srgb, var(--cat-trigger) 16%, transparent); }
+.ih-icon svg { width: 15px; height: 15px; }
+.ih-main { flex: 1; min-width: 0; }
+.ih-name { font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+.ih-type { font-size: var(--fs-sm); color: var(--text-secondary); display: flex; gap: 6px; }
+.ih-type .auto { color: var(--text-tertiary); }
+.switch { position: relative; width: 34px; height: 20px; border-radius: var(--r-full); background: var(--border-strong); flex: none; display: inline-block; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--text-on-accent); box-shadow: var(--shadow-node); }
+.switch.is-on { background: var(--accent); }
+.switch.is-on::after { transform: translateX(14px); }
+.frow { display: grid; grid-template-columns: var(--label-w) minmax(0, 1fr); column-gap: var(--sp-3); row-gap: 3px; align-items: center; }
+.frow > .lbl { font-size: var(--fs-sm); color: var(--text-secondary); min-height: var(--field-h); display: flex; align-items: center; }
+.frow > .ctl { min-width: 0; min-height: var(--field-h); display: flex; align-items: center; gap: var(--sp-2); }
+.frow > .sub { grid-column: 2; min-width: 0; }
+.fld { display: flex; align-items: center; gap: 6px; min-height: var(--field-h); padding: 0 var(--sp-2); width: 100%; min-width: 0;
+  background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-control); font-size: var(--fs-md); }
+.fld .v { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb { display: flex; align-items: center; gap: 6px; height: var(--field-h); padding: 0 6px 0 var(--sp-2); width: 100%;
+  background: var(--surface-raised); border: 1px solid var(--border); border-radius: var(--r-control); font-size: var(--fs-md); }
+.pb .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pb svg { width: 11px; height: 11px; color: var(--text-secondary); }
+.chip { font-family: var(--font-mono); font-size: 11px; padding: 1px 6px; border-radius: var(--r-pill); background: var(--surface-active); }
+.help { font-size: var(--fs-sm); color: var(--text-tertiary); line-height: 1.35; }
+.help.is-2 { color: var(--text-secondary); }
+.help code, .warnline code, .note code { font-family: var(--font-mono); font-size: 11px; }
+.warnline { font-size: var(--fs-sm); color: var(--warning); display: flex; gap: 5px; line-height: 1.35; }
+.warnline svg { width: 12px; height: 12px; flex: none; margin-top: 1px; }
+.warnline .go { color: var(--accent); white-space: nowrap; }
+.btn { height: 22px; padding: 0 var(--sp-2); border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface-raised);
+  font-size: var(--fs-sm); display: inline-flex; align-items: center; justify-content: center; gap: 5px; white-space: nowrap; flex: none; }
+.btn svg { width: 11px; height: 11px; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.btn-wide { height: 28px; font-size: var(--fs-md); padding: 0 var(--sp-3); }
+.text-btn { color: var(--accent); font-size: var(--fs-sm); padding: 2px 6px; border-radius: var(--r-control); white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+.text-btn:hover { background: var(--surface-hover); }
+.copy { color: var(--accent); font-size: var(--fs-sm); padding: 2px 6px; border-radius: var(--r-control); display: inline-grid; white-space: nowrap; flex: none; }
+.copy > span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 4px; }
+.copy .done { visibility: hidden; color: var(--success); }
+.copy.is-done .idle { visibility: hidden; }
+.copy.is-done .done { visibility: visible; }
+.copy svg { width: 11px; height: 11px; }
+.copy:hover { background: var(--surface-hover); }
+
+/* listener section */
+.lhead { display: flex; align-items: center; gap: var(--sp-2); min-height: var(--field-h); }
+.lhead .spacer { flex: 1; }
+.live { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); color: var(--accent); }
+.live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+  animation: pulse 1.6s var(--ease) infinite; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .live::before { animation: none; } }
+.stopped { font-size: var(--fs-sm); color: var(--text-secondary); display: inline-flex; gap: 6px; align-items: center; }
+.stopped::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--border-strong); }
+.urlbox { display: flex; align-items: center; gap: var(--sp-1); min-height: var(--field-h); padding: 0 2px 0 var(--sp-2);
+  background: var(--surface-sunken); border: 1px solid var(--border); border-radius: var(--r-control); min-width: 0; }
+.urlbox .u { font-family: var(--font-mono); font-size: 11px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.empty { border: 1px dashed var(--border-strong); border-radius: var(--r-panel); padding: var(--sp-4) var(--sp-3);
+  text-align: center; font-size: var(--fs-sm); color: var(--text-secondary); display: flex; flex-direction: column; gap: 4px; }
+.empty .help { color: var(--text-tertiary); }
+.note { font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.35; }
+
+.reqs { border: 1px solid var(--border); border-radius: var(--r-panel); overflow: hidden; background: var(--surface-raised); }
+.reqs-h, .req { display: grid; grid-template-columns: 50px 34px minmax(0, 1fr) 38px 102px; column-gap: 6px; align-items: center;
+  padding: 0 var(--sp-2); font-size: var(--fs-sm); }
+.reqs-h { height: 22px; color: var(--text-tertiary); border-bottom: 1px solid var(--border); }
+.reqs-list { max-height: var(--list-max-h); overflow: auto; }
+.req { height: var(--row-h); border-top: 1px solid var(--border); }
+.req:first-child { border-top: 0; }
+.req:hover { background: var(--surface-hover); }
+.req.is-sel { background: var(--accent-soft); }
+.req .t, .req .m, .req .sz { font-variant-numeric: tabular-nums; }
+.req .m { font-family: var(--font-mono); font-size: 11px; }
+.req .from { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11px; }
+.req .sz { text-align: right; color: var(--text-secondary); }
+.ans { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+.ans b { font-family: var(--font-mono); font-size: 11px; font-weight: var(--fw-semibold); }
+.ans.ok { color: var(--success); }
+.ans.bad { color: var(--danger); }
+.ans.warn { color: var(--warning); }
+.ans.ran { color: var(--accent); }
+.others { font-size: var(--fs-sm); color: var(--text-secondary); display: flex; gap: 5px; }
+.others svg { width: 12px; height: 12px; flex: none; margin-top: 1px; color: var(--warning); }
+
+.detail { border: 1px solid var(--border); border-radius: var(--r-panel); background: var(--surface-raised); display: flex; flex-direction: column; }
+.d-sum { padding: var(--sp-2) var(--sp-3) var(--sp-1); display: flex; flex-direction: column; gap: 3px; }
+.d-sum .line { font-size: var(--fs-md); }
+.d-sum .meta { font-size: var(--fs-sm); color: var(--text-secondary); }
+.verdict { font-size: var(--fs-sm); display: flex; gap: 5px; line-height: 1.35; }
+.verdict svg { width: 12px; height: 12px; flex: none; margin-top: 1px; }
+.verdict.ok { color: var(--success); } .verdict.bad { color: var(--danger); }
+.tabs { display: flex; gap: var(--sp-3); padding: 0 var(--sp-3); border-bottom: 1px solid var(--border); height: 28px; align-items: flex-end; }
+.tabs button { font-size: var(--fs-md); color: var(--text-secondary); padding-bottom: 5px; border-bottom: 2px solid transparent; }
+.tabs .is-on { color: var(--text-primary); border-bottom-color: var(--accent); }
+.tabs .spacer { flex: 1; }
+.tabs .copy { margin-bottom: 3px; color: var(--accent); }
+.d-body { padding: var(--sp-2) var(--sp-3); max-height: 260px; overflow: auto; }
+.d-foot { border-top: 1px solid var(--border); padding: var(--sp-2) var(--sp-3); display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.json { font-family: var(--font-mono); font-size: 12px; line-height: 17px; white-space: pre; color: var(--text-primary); }
+.json .k { color: var(--json-key); } .json .s { color: var(--json-string); } .json .n { color: var(--json-number); }
+.json .z { color: var(--json-null); } .json .b { color: var(--json-bool); }
+.json .mask { color: var(--text-tertiary); }
+#sample-json { overflow-x: auto; }
+.json .tw { color: var(--text-tertiary); }
+.hdrs { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--sp-3); row-gap: 3px; font-family: var(--font-mono); font-size: 11px; }
+.hdrs .hk { color: var(--json-key); }
+.hdrs .hv { overflow-wrap: anywhere; }
+.hdrs .mask { color: var(--text-tertiary); }
+.hdrs .why { color: var(--text-tertiary); font-family: var(--font-ui); font-size: var(--fs-xs); }
+
+.sample-h { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); font-weight: var(--fw-semibold); color: var(--text-secondary); letter-spacing: 0.04em; }
+.sample-h .spacer { flex: 1; }
+.sample-src { font-size: var(--fs-sm); color: var(--text-secondary); display: flex; gap: var(--sp-1); align-items: center; flex-wrap: wrap; }
+.toast { align-self: flex-start; font-size: var(--fs-sm); padding: 3px 8px; border-radius: var(--r-control); background: var(--success-soft); color: var(--success); }
+
+/* canvas node footer */
+.node-row { position: relative; width: 300px; height: 112px; }
+.node-row .node { position: absolute; left: 10px; top: 10px; }
+.node-footer.is-listen { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="page-head">
+    <div>
+      <h1>Webhook test listener</h1>
+      <p>Mockup 13 (ADR 0046, D-180). The Webhook trigger's inspector gains a "Test requests" group between the form
+        and SAMPLE EVENT. Listen arms the trigger's path for 10 minutes, even while the Flow is off; requests are
+        listed with Sereno's answer and the true reason for a refusal; nothing runs and nothing is saved. Frames are
+        pictures of one state, top to bottom in time.</p>
+    </div>
+    <div class="spacer"></div>
+    <nav class="page-nav" aria-label="On this page">
+      <a href="#idle">Idle</a><a href="#waiting">Listening</a><a href="#list">Requests</a>
+      <a href="#stopped">Stopped</a><a href="#node">Node</a>
+      <button class="toolbar-btn" data-theme-toggle aria-label="Switch appearance"></button>
+    </nav>
+  </header>
+
+  <!-- ============================================================ idle -->
+  <section class="block" id="idle">
+    <div class="eyebrow">D-180 <span class="badge">inspector</span></div>
+    <h2>Idle</h2>
+    <p class="lead">One row under the form. The left frame is a Flow that is off (the common case while wiring a sender);
+      the right one is on, so the group warns that test requests will run it.</p>
+    <div class="stage">
+      <figure class="fig">
+        <div class="fig-cap"><b>Flow off.</b> Listen is the only control.</div>
+        <div class="insp"><div class="insp-body">
+          <div class="ih">
+            <div class="ih-icon"><i data-i="hook"></i></div>
+            <div class="ih-main"><div class="ih-name">UniFi alarm</div>
+              <div class="ih-type"><span>Webhook</span><span>·</span><span class="mono">unifi_alarm</span><span class="auto">auto</span></div></div>
+            <span class="switch is-on" role="switch" aria-checked="true" aria-label="Enabled"></span>
+          </div>
+          <div class="hair"></div>
+          <div class="frow"><div class="lbl">Path</div><div class="ctl"><div class="fld"><span class="v mono">unifi-alarm</span></div></div>
+            <div class="sub help">Called at http://studio-mac.local:8642/hooks/unifi-alarm (port in Settings).</div></div>
+          <div class="frow"><div class="lbl">Methods</div><div class="ctl"><span class="chip">POST</span></div></div>
+          <div class="frow"><div class="lbl">Secret</div><div class="ctl"><button class="pb"><span class="t">unifi_webhook_secret</span><i data-i="updown"></i></button></div></div>
+          <div class="frow"><div class="lbl">Respond</div><div class="ctl"><button class="pb"><span class="t">Right away (202 Accepted)</span><i data-i="updown"></i></button></div></div>
+          <div class="hair"></div>
+          <div class="frow"><div class="lbl">Test requests</div><div class="ctl"><button class="btn"><i data-i="ear"></i>Listen</button></div>
+            <div class="sub help">Send a test from your device and see what arrives. Nothing runs and nothing is saved. Stops after 10 minutes.</div></div>
+          <div class="hair"></div>
+          <div class="sample-h">SAMPLE EVENT<span class="spacer"></span></div>
+          <div class="help">No sample event yet</div>
+        </div></div>
+      </figure>
+      <figure class="fig">
+        <div class="fig-cap"><b>Flow on.</b> Same row, and a warning: listening watches, it does not stop real runs.</div>
+        <div class="insp"><div class="insp-body">
+          <div class="frow"><div class="lbl">Test requests</div><div class="ctl"><button class="btn"><i data-i="ear"></i>Listen</button></div>
+            <div class="sub help">Send a test from your device and see what arrives. Nothing is saved. Stops after 10 minutes.</div>
+            <div class="sub warnline"><i data-i="warn"></i><span>This Flow is on: requests you send also run it.</span></div></div>
+        </div></div>
+        <div class="fig-cap"><b>Refused.</b> Another Flow owns the path; nothing is armed.</div>
+        <div class="insp"><div class="insp-body">
+          <div class="frow"><div class="lbl">Test requests</div><div class="ctl"><button class="btn"><i data-i="ear"></i>Listen</button></div>
+            <div class="sub warnline"><i data-i="warn"></i><span>“Garage alerts” uses <code>/hooks/unifi-alarm</code>. Change this Path or turn that Flow off. <span class="go">Open “Garage alerts” ›</span></span></div></div>
+        </div></div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================ listening, nothing yet -->
+  <section class="block" id="waiting">
+    <div class="eyebrow">D-180 <span class="badge">inspector</span></div>
+    <h2>Listening, no request yet</h2>
+    <p class="lead">The countdown, Stop, the address to paste into the sender with Copy (D-129), and how to send the
+      secret. On loopback the address is 127.0.0.1 and a warning says a network device cannot reach it.</p>
+    <div class="stage">
+      <figure class="fig">
+        <div class="fig-cap"><b>Network binding on</b> (Settings › Webhook server › Bind 0.0.0.0)</div>
+        <div class="insp"><div class="insp-body">
+          <div class="frow"><div class="lbl">Test requests</div>
+            <div class="ctl"><span class="live" aria-live="polite">Listening · 9:48 left</span><span style="flex:1"></span><button class="btn">Stop</button></div></div>
+          <div class="urlbox"><span class="u">http://studio-mac.local:8642/hooks/unifi-alarm</span>
+            <button class="copy" data-copy><span class="idle"><i data-i="copy"></i>Copy</span><span class="done"><i data-i="check"></i>Copied</span></button></div>
+          <div class="note">Send the secret <b>unifi_webhook_secret</b> as the <code>X-Sereno-Secret</code> header, or add <code>?secret=</code> to the address.
+            Sereno never shows a secret's value; use one you created in Credentials.</div>
+          <div class="empty" aria-live="polite"><span>Waiting for a request…</span>
+            <span class="help">Send a test webhook from the UniFi console. Each one shows here within a second.</span></div>
+        </div></div>
+      </figure>
+      <figure class="fig">
+        <div class="fig-cap"><b>Loopback only</b> (the default): only this Mac can call it</div>
+        <div class="insp"><div class="insp-body">
+          <div class="frow"><div class="lbl">Test requests</div>
+            <div class="ctl"><span class="live">Listening · 9:48 left</span><span style="flex:1"></span><button class="btn">Stop</button></div></div>
+          <div class="urlbox"><span class="u">http://127.0.0.1:8642/hooks/unifi-alarm</span>
+            <button class="copy" data-copy><span class="idle"><i data-i="copy"></i>Copy</span><span class="done"><i data-i="check"></i>Copied</span></button></div>
+          <div class="warnline"><i data-i="warn"></i><span>Only this Mac can reach this address. A device on your network, like a UniFi console, can't until the webhook server listens on your network. <span class="go">Open Settings › Webhook server ›</span></span></div>
+          <div class="note">Send the secret <b>unifi_webhook_secret</b> as the <code>X-Sereno-Secret</code> header, or add <code>?secret=</code> to the address.</div>
+          <div class="empty"><span>Waiting for a request…</span></div>
+        </div></div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================ list and detail -->
+  <section class="block" id="list">
+    <div class="eyebrow">D-180 <span class="badge">inspector</span></div>
+    <h2>Requests and one request's detail</h2>
+    <p class="lead">Newest first. The answer column is what the sender got and, locally, why. The sender only ever sees
+      an empty 401 for a wrong secret, the same as for a path that does not exist. Click a row; ↑ ↓ move, ⌘C copies the
+      selected request as JSON (masked). The right frame shows SAMPLE EVENT after "Use as sample event".</p>
+    <div class="stage">
+      <figure class="fig">
+        <div class="fig-cap"><b>Four requests</b>, the newest selected</div>
+        <div class="insp"><div class="insp-body">
+          <div class="frow"><div class="lbl">Test requests</div>
+            <div class="ctl"><span class="live">Listening · 6:12 left</span><span style="flex:1"></span><button class="btn">Stop</button></div></div>
+          <div class="urlbox"><span class="u">http://studio-mac.local:8642/hooks/unifi-alarm</span>
+            <button class="copy" data-copy><span class="idle"><i data-i="copy"></i>Copy</span><span class="done"><i data-i="check"></i>Copied</span></button></div>
+          <div class="reqs" role="listbox" aria-label="Test requests" tabindex="0" id="reqs">
+            <div class="reqs-h"><span>Time</span><span>Method</span><span>From</span><span style="text-align:right">Size</span><span>Answer</span></div>
+            <div class="reqs-list">
+              <div class="req is-sel" role="option" aria-selected="true" data-r="ok"><span class="t">2:41:07</span><span class="m">POST</span><span class="from">192.168.1.1</span><span class="sz">1.1 KB</span><span class="ans ok"><b>200</b>Captured</span></div>
+              <div class="req" role="option" aria-selected="false" data-r="secret"><span class="t">2:39:52</span><span class="m">POST</span><span class="from">192.168.1.1</span><span class="sz">1.1 KB</span><span class="ans bad"><b>401</b>Wrong secret</span></div>
+              <div class="req" role="option" aria-selected="false" data-r="method"><span class="t">2:38:30</span><span class="m">GET</span><span class="from">192.168.1.1</span><span class="sz">0 B</span><span class="ans bad"><b>405</b>Wrong method</span></div>
+              <div class="req" role="option" aria-selected="false" data-r="nosecret"><span class="t">2:37:14</span><span class="m">POST</span><span class="from">192.168.1.1</span><span class="sz">1.1 KB</span><span class="ans bad"><b>401</b>No secret</span></div>
+            </div>
+          </div>
+          <div class="others"><i data-i="warn"></i><span>Also 2 requests to <code>/hooks/unifi_alarm</code>, which nothing uses (last at 2:36 PM).</span></div>
+
+          <div class="detail" id="detail">
+            <div class="d-sum">
+              <div class="line" id="d-line"><span class="mono">POST /hooks/unifi-alarm</span></div>
+              <div class="meta" id="d-meta">From 192.168.1.1 · 1.1 KB · today at 2:41:07 PM</div>
+              <div class="verdict ok" id="d-verdict"><i data-i="check"></i><span>Answered 200. The secret and method match. Nothing ran: the Flow is off.</span></div>
+            </div>
+            <div class="tabs" role="tablist">
+              <button role="tab" data-tab="body" class="is-on" aria-selected="true">Body</button>
+              <button role="tab" data-tab="headers" aria-selected="false">Headers (6)</button>
+              <button role="tab" data-tab="query" aria-selected="false">Query (0)</button>
+              <span class="spacer"></span>
+              <button class="copy" data-copy><span class="idle">Copy JSON</span><span class="done"><i data-i="check"></i>Copied</span></button>
+            </div>
+            <div class="d-body" id="d-body"></div>
+            <div class="d-foot" id="d-foot">
+              <button class="btn btn-primary" id="use-sample">Use as sample event</button>
+              <span class="help">Fills SAMPLE EVENT so later steps can insert these fields.</span>
+            </div>
+          </div>
+        </div></div>
+      </figure>
+
+      <figure class="fig">
+        <div class="fig-cap"><b>After "Use as sample event"</b>: the section below the group, scrolled into view</div>
+        <div class="insp"><div class="insp-body">
+          <div class="sample-h">SAMPLE EVENT<span class="spacer"></span>
+            <button class="copy" data-copy><span class="idle">Copy JSON</span><span class="done"><i data-i="check"></i>Copied</span></button></div>
+          <div class="sample-src"><span>From a test request at 2:41 PM, not saved with the Flow.</span><button class="text-btn">Use last run</button></div>
+          <div class="json" id="sample-json"></div>
+          <div class="help">Click a key to insert its <code>{{ unifi_alarm.… }}</code> reference.</div>
+          <div class="toast" id="toast" hidden>Sample event set from the 2:41 PM request</div>
+        </div></div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================ stopped -->
+  <section class="block" id="stopped">
+    <div class="eyebrow">D-180 <span class="badge">inspector</span></div>
+    <h2>Stopped and timed out</h2>
+    <p class="lead">The list stays until the Flow closes, Clear, or the next Listen. The path no longer answers for a Flow
+      that is off: from now on it is a 401 like any unknown path.</p>
+    <div class="stage">
+      <figure class="fig">
+        <div class="fig-cap"><b>Timed out</b> after 10 minutes</div>
+        <div class="insp"><div class="insp-body">
+          <div class="frow"><div class="lbl">Test requests</div>
+            <div class="ctl"><span class="stopped">Stopped after 10 minutes · 4 requests</span></div>
+            <div class="sub" style="display:flex;gap:8px"><button class="btn"><i data-i="ear"></i>Listen again</button><button class="text-btn">Clear</button></div></div>
+          <div class="reqs">
+            <div class="reqs-h"><span>Time</span><span>Method</span><span>From</span><span style="text-align:right">Size</span><span>Answer</span></div>
+            <div class="reqs-list">
+              <div class="req"><span class="t">2:41:07</span><span class="m">POST</span><span class="from">192.168.1.1</span><span class="sz">1.1 KB</span><span class="ans ok"><b>200</b>Captured</span></div>
+              <div class="req"><span class="t">2:39:52</span><span class="m">POST</span><span class="from">192.168.1.1</span><span class="sz">1.1 KB</span><span class="ans bad"><b>401</b>Wrong secret</span></div>
+              <div class="req"><span class="t">2:38:30</span><span class="m">GET</span><span class="from">192.168.1.1</span><span class="sz">0 B</span><span class="ans bad"><b>405</b>Wrong method</span></div>
+              <div class="req"><span class="t">2:37:14</span><span class="m">POST</span><span class="from">192.168.1.1</span><span class="sz">1.1 KB</span><span class="ans bad"><b>401</b>No secret</span></div>
+            </div>
+          </div>
+        </div></div>
+      </figure>
+      <figure class="fig">
+        <div class="fig-cap"><b>Stopped by another Flow</b> turned on with the same path</div>
+        <div class="insp"><div class="insp-body">
+          <div class="frow"><div class="lbl">Test requests</div>
+            <div class="ctl"><span class="stopped">Stopped · 1 request</span></div>
+            <div class="sub warnline"><i data-i="warn"></i><span>Stopped: “Garage alerts” was turned on and uses <code>/hooks/unifi-alarm</code>.</span></div>
+            <div class="sub" style="display:flex;gap:8px"><button class="btn"><i data-i="ear"></i>Listen again</button><button class="text-btn">Clear</button></div></div>
+        </div></div>
+        <div class="fig-cap"><b>Flow on</b>: a request that ran the Flow</div>
+        <div class="insp"><div class="insp-body">
+          <div class="reqs">
+            <div class="reqs-list">
+              <div class="req is-sel"><span class="t">2:44:19</span><span class="m">POST</span><span class="from">192.168.1.1</span><span class="sz">1.1 KB</span><span class="ans ran"><b>202</b>Ran</span></div>
+            </div>
+          </div>
+          <div class="verdict ok"><i data-i="check"></i><span>Answered 202. The Flow ran. <button class="text-btn">Open run ›</button></span></div>
+        </div></div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ============================================================ canvas node -->
+  <section class="block" id="node">
+    <div class="eyebrow">D-180 <span class="badge">canvas</span></div>
+    <h2>The trigger node while listening</h2>
+    <p class="lead">Listening goes on when another node is selected or the inspector is hidden (⌘2); the node's footer
+      says so, in the Approval waiting footer's look.</p>
+    <div class="stage">
+      <figure class="fig"><div class="node-row canvas-bg" id="node-host"></div></figure>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  const P = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const I = {
+    hook: P('<path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/>'),
+    updown: P('<path d="m7 15 5 5 5-5M7 9l5-5 5 5"/>'),
+    warn: P('<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>'),
+    err: P('<circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/>'),
+    check: P('<path d="M20 6 9 17l-5-5"/>'),
+    copy: P('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+    ear: P('<path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a3.5 3.5 0 1 1-7 0"/><path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 1 0 4"/>')
+  };
+  document.querySelectorAll('i[data-i]').forEach(el => {
+    el.outerHTML = (I[el.dataset.i] || '').replace('<svg ', '<svg class="' + (el.className || '') + '" ');
+  });
+
+  // ---- a tiny JSON pretty printer with the viewer's colours
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  function render(v, ind) {
+    ind = ind || '';
+    const pad = ind + '  ';
+    if (v === null) return '<span class="z">null</span>';
+    if (typeof v === 'number') return '<span class="n">' + v + '</span>';
+    if (typeof v === 'boolean') return '<span class="b">' + v + '</span>';
+    if (typeof v === 'string') return v.indexOf('•••') >= 0 ? '<span class="mask">"' + esc(v) + '"</span>' : '<span class="s">"' + esc(v) + '"</span>';
+    if (Array.isArray(v)) return v.length ? '[\n' + v.map(x => pad + render(x, pad)).join(',\n') + '\n' + ind + ']' : '[]';
+    const ks = Object.keys(v);
+    return ks.length ? '{\n' + ks.map(k => pad + '<span class="k">"' + esc(k) + '"</span>: ' + render(v[k], pad)).join(',\n') + '\n' + ind + '}' : '{}';
+  }
+
+  // ---- invented, UniFi-alarm-like body (no real ids)
+  const BODY = {
+    alarm: {
+      name: 'Driveway person after dark',
+      sources: [{ device: 'A1B2C3D4E5F6', type: 'include' }],
+      conditions: [{ condition: { type: 'is', source: 'person' } }],
+      triggers: [{ key: 'person', device: 'A1B2C3D4E5F6', eventId: '000000000000000000000abc', timestamp: 1797280867000 }],
+      eventPath: '/protect/events/event/000000000000000000000abc',
+      eventLocalLink: 'https://192.168.1.1/protect/events/event/000000000000000000000abc'
+    },
+    timestamp: 1797280867120
+  };
+  const HEADERS = [
+    ['content-type', 'application/json'],
+    ['content-length', '1131'],
+    ['host', 'studio-mac.local:8642'],
+    ['user-agent', 'example-alarm-client/1.0'],
+    ['authorization', 'Bearer •••', 'masked'],
+    ['x-sereno-secret', '•••', 'masked · matches unifi_webhook_secret']
+  ];
+  const R = {
+    ok: { line: 'POST /hooks/unifi-alarm', meta: 'From 192.168.1.1 · 1.1 KB · today at 2:41:07 PM', cls: 'ok',
+      verdict: 'Answered 200. The secret and method match. Nothing ran: the Flow is off.', headers: HEADERS, body: BODY, use: 'Use as sample event' },
+    secret: { line: 'POST /hooks/unifi-alarm', meta: 'From 192.168.1.1 · 1.1 KB · today at 2:39:52 PM', cls: 'bad',
+      verdict: 'Answered 401 with an empty body. The X-Sereno-Secret header doesn’t match unifi_webhook_secret. The sender sees the same answer as for a path that doesn’t exist.',
+      headers: HEADERS.slice(0, 5).concat([['x-sereno-secret', '•••', 'masked · does not match']]), body: BODY, use: 'Use body as sample event' },
+    method: { line: 'GET /hooks/unifi-alarm', meta: 'From 192.168.1.1 · 0 B · today at 2:38:30 PM', cls: 'bad',
+      verdict: 'Answered 405. This trigger accepts POST only; add GET to Methods to accept it.',
+      headers: [['host', 'studio-mac.local:8642'], ['user-agent', 'example-alarm-client/1.0'], ['x-sereno-secret', '•••', 'masked · matches unifi_webhook_secret']], body: null, use: null },
+    nosecret: { line: 'POST /hooks/unifi-alarm', meta: 'From 192.168.1.1 · 1.1 KB · today at 2:37:14 PM', cls: 'bad',
+      verdict: 'Answered 401 with an empty body. No secret was sent: no X-Sereno-Secret header and no ?secret=.',
+      headers: HEADERS.slice(0, 4), body: BODY, use: 'Use body as sample event' }
+  };
+  let current = 'ok', tab = 'body';
+  const body = document.getElementById('d-body');
+  function draw() {
+    const r = R[current];
+    document.getElementById('d-line').innerHTML = '<span class="mono">' + r.line + '</span>';
+    document.getElementById('d-meta').textContent = r.meta;
+    const v = document.getElementById('d-verdict');
+    v.className = 'verdict ' + r.cls;
+    v.innerHTML = (r.cls === 'ok' ? I.check : I.err) + '<span>' + r.verdict + '</span>';
+    document.querySelector('[data-tab="headers"]').textContent = 'Headers (' + r.headers.length + ')';
+    if (tab === 'body') body.innerHTML = r.body ? '<div class="json">' + render(r.body) + '</div>' : '<div class="help">No body.</div>';
+    if (tab === 'headers') body.innerHTML = '<div class="hdrs">' + r.headers.map(h =>
+      '<span class="hk">' + h[0] + '</span><span class="hv' + (h[2] ? ' mask' : '') + '">' + esc(h[1]) +
+      (h[2] ? ' <span class="why">' + h[2] + '</span>' : '') + '</span>').join('') + '</div>';
+    if (tab === 'query') body.innerHTML = '<div class="help">No query parameters.</div>';
+    const foot = document.getElementById('d-foot');
+    foot.hidden = !r.use;
+    if (r.use) document.getElementById('use-sample').textContent = r.use;
+  }
+  document.querySelectorAll('#reqs .req').forEach(row => row.addEventListener('click', () => {
+    document.querySelectorAll('#reqs .req').forEach(x => { x.classList.toggle('is-sel', x === row); x.setAttribute('aria-selected', x === row); });
+    current = row.dataset.r; draw();
+  }));
+  document.getElementById('reqs').addEventListener('keydown', e => {
+    const rows = Array.from(document.querySelectorAll('#reqs .req'));
+    const i = rows.findIndex(x => x.classList.contains('is-sel'));
+    const j = e.key === 'ArrowDown' ? Math.min(rows.length - 1, i + 1) : e.key === 'ArrowUp' ? Math.max(0, i - 1) : i;
+    if (j !== i) { e.preventDefault(); rows[j].click(); }
+  });
+  document.querySelectorAll('.tabs [data-tab]').forEach(b => b.addEventListener('click', () => {
+    tab = b.dataset.tab;
+    document.querySelectorAll('.tabs [data-tab]').forEach(x => { x.classList.toggle('is-on', x === b); x.setAttribute('aria-selected', x === b); });
+    draw();
+  }));
+
+  // ---- SAMPLE EVENT after "Use as sample event": the T3 event shape, masked, secret header dropped
+  const EVENT = {
+    method: 'POST', path: '/hooks/unifi-alarm',
+    headers: { 'content-type': 'application/json', 'content-length': '1131', host: 'studio-mac.local:8642',
+      'user-agent': 'example-alarm-client/1.0', authorization: 'Bearer •••' },
+    query: {}, body: BODY, received_at: '2026-12-14T20:41:07Z'
+  };
+  document.getElementById('sample-json').innerHTML = render({ unifi_alarm: EVENT });
+  document.getElementById('use-sample').addEventListener('click', () => {
+    const t = document.getElementById('toast');
+    t.hidden = false; setTimeout(() => { t.hidden = true; }, 2000);
+  });
+
+  // ---- copy confirmation (D-129)
+  document.querySelectorAll('[data-copy]').forEach(b => {
+    let t = null;
+    b.addEventListener('click', () => {
+      b.classList.add('is-done'); clearTimeout(t);
+      t = setTimeout(() => b.classList.remove('is-done'), 2000);
+    });
+  });
+
+  // ---- the trigger node's footer while listening
+  document.getElementById('node-host').innerHTML =
+    '<div class="node is-selected" data-category="trigger" data-status="never">' +
+    '<div class="node-header"><div class="node-icon">' + I.hook + '</div><div class="node-title"><div class="node-name">UniFi alarm</div>' +
+    '<div class="node-subtitle">POST /hooks/unifi-alarm</div></div><div class="node-badge"></div></div>' +
+    '<div class="node-footer is-listen">Listening · 6 min left · 4 requests</div>' +
+    '<div class="node-ports"><div class="port port-out" data-port="default"></div></div></div>';
+
+  draw();
+})();
+</script>
+</body>
+</html>

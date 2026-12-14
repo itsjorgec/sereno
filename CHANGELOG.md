@@ -8,6 +8,14 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Docs — 2026-12-14 (webhook test listener proposed)
+
+- ADR 0046 (Proposed), D-180 (Proposed) and mockup 13: a Listen button on the Webhook trigger's inspector arms its
+  path for ten minutes, even while the Flow is off, and lists each request with Sereno's answer and the true reason
+  for a refusal (wrong secret, wrong method, too large, rate limited; the caller still gets the same empty `401`).
+  Captures stay in memory with credentials masked, run nothing on a disabled Flow, never reach MCP, and one can
+  become the inspector's sample event. The PRD sentence and six questions await the owner.
+
 ### Docs — 2026-12-08 (iPhone companion proposed)
 
 - ADR 0045 (Proposed): a read-only iPhone companion and small widgets (for HomeView, which shows only iPhone
