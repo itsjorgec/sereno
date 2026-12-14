@@ -65,6 +65,11 @@
 > end-to-end-encrypted snapshots that the Mac publishes, opt-in, to the user's CloudKit private database. Waves and
 > spikes: `docs/plans/2026-12-08-iphone-companion.md`. **Waiting:** Jorge accepts the ADR, answers its seven open
 > questions and approves its eleven PRD, README and CLAUDE.md sentences; no code before that.
+> **2026-12-14: webhook test listener proposed** (ADR 0046 Proposed, D-180 Proposed, `mockups/13-webhook-listen.html`;
+> the owner's request of 2026-12-14, wiring UniFi alarm webhooks). Listen on the Webhook trigger's inspector captures
+> requests to its path for ten minutes, in memory, with Sereno's answer and the true reason; nothing runs on a
+> disabled Flow. **Waiting:** Jorge accepts the ADR and D-180, answers its six open questions and approves its one PRD
+> sentence (§7.1 T3); no code before that.
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge
