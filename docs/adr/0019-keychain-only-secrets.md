@@ -33,6 +33,11 @@ the same redaction; deleting a credential is blocked while any action references
 a redirect to another scheme, host or port, because the system forwards custom headers such as `X-Api-Key` across it
 (ADR 0026 §2 note).
 
+*Note (2026-12-15, Proposed):* ADR 0047 (Proposed) would make one exception to "never shown again": a webhook secret
+that Sereno generates is shown once, in the Webhook trigger's inspector, at the moment it is generated or rotated,
+with a Copy button; it is never shown again, there is no reveal. Everything else in this ADR is unchanged. Until
+ADR 0047 is accepted, no secret is shown.
+
 ## Consequences
 
 ### Positive

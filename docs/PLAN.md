@@ -70,6 +70,12 @@
 > requests to its path for ten minutes, in memory, with Sereno's answer and the true reason; nothing runs on a
 > disabled Flow. **Waiting:** Jorge accepts the ADR and D-180, answers its six open questions and approves its one PRD
 > sentence (§7.1 T3); no code before that.
+> **2026-12-15: webhook test listener accepted; show-once webhook secrets proposed.** ADR 0046 Accepted with the
+> owner's six answers (Resolved 2026-12-15) and a new §10, the webhook response standard (RFC 9457 problem bodies,
+> status codes unchanged; amends ADR 0020); D-180 Accepted; PRD §7.1 T3 carries the test-listener and responses
+> bullets. ADR 0047 (Proposed) and D-181 (Proposed): a generated webhook secret is shown once with Copy, "Rotate
+> secret" makes a new one, no reveal (amends ADR 0019). **Next:** the ADR 0046 build (listener, then the response
+> standard). **Waiting:** Jorge accepts ADR 0047 and D-181; no ADR 0047 code before that.
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge

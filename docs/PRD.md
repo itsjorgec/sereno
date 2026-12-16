@@ -182,6 +182,8 @@ Common to all: `name`, `slug`, `notes`, `enabled`, `on_error` (`stop` | `continu
 - Config: `path` (auto-generated slug, editable), `secret` (auto-generated; checked as `X-Sereno-Secret` header or `?secret=`), `methods` (default `POST`), `respond_with` (`202 immediately` | `wait for flow result`, timeout 30s).
 - Server: loopback + LAN binding option (`127.0.0.1` default; `0.0.0.0` opt-in with warning); single `URLSession`-free lightweight server (`Network.framework` `NWListener`); port configurable (default 8642). No TLS in MVP.
 - Emits: `{ "method", "path", "headers", "query", "body" (parsed JSON if content-type JSON, else string), "received_at" }`.
+- Test listener (ADR 0046): the trigger's inspector can listen for ten minutes, even while the Flow is off; requests are shown with Sereno's answer and the true reason for a refusal, kept in memory only with credentials masked, and run nothing unless the Flow is enabled. One can become the inspector's sample event. The network binding is unchanged.
+- Responses (ADR 0046 §10, added 2026-12-15): `202 {"run_id"}` when the Flow starts, `200` with the Flow's returned value when waiting, `200 {"captured": true}` for a test listener's capture; every error is an RFC 9457 `application/problem+json` body with no detail that reveals whether a path exists or why a secret failed, and a missing secret, a wrong secret and an unknown path get the same `401`.
 
 ### 7.2 Actions
 
