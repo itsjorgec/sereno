@@ -33,12 +33,19 @@ public actor WebhookServer {
     }
 
     private nonisolated let configurationLock: OSAllocatedUnfairLock<WebhookServerConfiguration>
+    /// The test listener's tap: the watched paths and where observations go (ADR 0046 §1). Behind a lock so a
+    /// connection checks it with one set lookup, without hopping onto the actor.
+    nonisolated let tapLock = OSAllocatedUnfairLock(initialState: WebhookTap())
     let handler: @Sendable (WebhookFire) async -> WebhookOutcome
     let queue = DispatchQueue(label: "sereno.services.webhook")
 
     /// The listener's state, for Settings (DESIGN §10).
     public private(set) var state: WebhookServerState = .stopped
     private var routes: [String: WebhookRegistration] = [:]
+    /// The test listener's routes for Flows that are off or unsaved, by path (ADR 0046 §2). A real registration on
+    /// the same path shadows one (``match(path:)`` prefers it); the listener removes a shadowed route of another
+    /// trigger when it reconciles, and keeps its own trigger's, so turning that Flow off never stops the listener.
+    private var testRoutes: [String: WebhookTestRoute] = [:]
     private var listener: NWListener?
     /// Bumped on every start and stop so callbacks from an older listener are ignored.
     private var generation = 0
@@ -137,8 +144,67 @@ public actor WebhookServer {
     /// Removes the Webhook trigger `actionID`; the listener stops with the last one unless always on.
     public func unregister(actionID: ActionID) {
         routes = routes.filter { $0.value.actionID != actionID }
-        if routes.isEmpty, !configuration.alwaysOn {
+        stopIfIdle()
+    }
+
+    /// Stops the listener when no real route and no test route is left, unless always on.
+    private func stopIfIdle() {
+        if routes.isEmpty, testRoutes.isEmpty, !configuration.alwaysOn {
             stop()
+        }
+    }
+
+    // MARK: - Test routes (ADR 0046 §2)
+
+    /// Registers (or replaces) the test route of the Webhook trigger `actionID` from the open document's config and
+    /// returns the credential name, resolved as ``register(flowID:actionID:slug:flowSlug:config:credentialScope:)``
+    /// does (a generated secret is created when missing). Starts the listener when it is down. Refused when another
+    /// trigger owns the path, really or by a test route; the same trigger's real registration shadows it.
+    @discardableResult
+    func registerTestRoute(
+        flowID: FlowID,
+        action: Action,
+        flowSlug: Slug,
+        config: WebhookConfig,
+        credentialScope: String?
+    ) async throws(WebhookRegistrationError) -> String {
+        let actionID = action.id
+        let slug = action.slug
+        let name = "\(flowSlug).\(slug)"
+        try checkTestPathIsFree(config.path, actionID: actionID, name: name)
+        let credential = try await credentialName(for: config, flowSlug: flowSlug, slug: slug, scope: credentialScope)
+        try checkTestPathIsFree(config.path, actionID: actionID, name: name)
+        testRoutes = testRoutes.filter { $0.value.actionID != actionID }
+        testRoutes[config.path] = WebhookTestRoute(
+            flowID: flowID,
+            actionID: actionID,
+            path: config.path,
+            methods: config.methods,
+            credentialName: credential
+        )
+        await start()
+        return credential
+    }
+
+    /// Removes the test route of `actionID`; the listener stops when nothing else needs it.
+    func removeTestRoute(actionID: ActionID) {
+        let before = testRoutes.count
+        testRoutes = testRoutes.filter { $0.value.actionID != actionID }
+        if testRoutes.count != before {
+            stopIfIdle()
+        }
+    }
+
+    private func checkTestPathIsFree(
+        _ path: String,
+        actionID: ActionID,
+        name: String
+    ) throws(WebhookRegistrationError) {
+        if let owner = routes[path], owner.actionID != actionID {
+            throw .duplicatePath(path: path, existing: "\(owner.flowSlug).\(owner.slug)", new: name)
+        }
+        if let owner = testRoutes[path], owner.actionID != actionID {
+            throw .duplicatePath(path: path, existing: owner.actionID.description, new: name)
         }
     }
 
@@ -171,6 +237,19 @@ public actor WebhookServer {
     /// The trigger owning `path`, if any.
     func route(path: String) -> WebhookRegistration? {
         routes[path]
+    }
+
+    /// The real trigger owning `path`, else the test route on it (ADR 0046 §2).
+    func match(path: String) -> WebhookRouteMatch? {
+        if let live = routes[path] {
+            return .live(live)
+        }
+        return testRoutes[path].map(WebhookRouteMatch.test)
+    }
+
+    /// The test route on `path`, if any.
+    func testRoute(path: String) -> WebhookTestRoute? {
+        testRoutes[path]
     }
 
     // MARK: - Lifecycle
@@ -215,7 +294,7 @@ public actor WebhookServer {
         stop()
         configurationLock.withLock { $0 = new }
         rateLimiter = WebhookRateLimiter(limit: new.rateLimitPerMinute)
-        if wasUp || new.alwaysOn || !routes.isEmpty {
+        if wasUp || new.alwaysOn || !routes.isEmpty || !testRoutes.isEmpty {
             await start()
         }
     }
@@ -344,9 +423,9 @@ public actor WebhookServer {
         connections.count
     }
 
-    /// Counts one request from `address` and answers whether it is within
-    /// ``WebhookServerConfiguration/rateLimitPerMinute``.
-    func admit(_ address: String, at now: Date) -> Bool {
-        rateLimiter.admit(address, at: now)
+    /// Counts one request from `address` and answers `nil` when it is within
+    /// ``WebhookServerConfiguration/rateLimitPerMinute``, else the seconds until it would be admitted again.
+    func admit(_ address: String, at now: Date) -> Int? {
+        rateLimiter.admit(address, at: now) ? nil : rateLimiter.retryAfter(address, at: now)
     }
 }

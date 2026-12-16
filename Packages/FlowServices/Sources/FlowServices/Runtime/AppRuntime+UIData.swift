@@ -293,6 +293,7 @@ public extension AppRuntime {
             Self.logger.error("webhook settings not stored: \(String(describing: error), privacy: .public)")
         }
         await system.webhook.reconfigure(configuration)
+        await system.webhookListener.reconcile()
     }
 }
 

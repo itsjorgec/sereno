@@ -56,13 +56,13 @@ struct WebhookServerTests {
         await harness.server.stop()
     }
 
-    @Test("A missing or wrong secret is 401 with an empty body; unknown paths are the same 401")
+    @Test("A missing or wrong secret is a 401 problem; unknown paths are the same 401")
     func unauthorizedAndNotFound() async throws {
         let harness = WebhookHarness()
         guard let port = try await harness.start() else { return }
         let missing = try await WebhookClient.send(port: port, path: "/hooks/deploy")
         #expect(missing.status == 401)
-        #expect(missing.body.isEmpty)
+        #expect(missing.json == ["type": "about:blank", "title": "Unauthorized", "status": 401])
         let wrong = try await WebhookClient.send(port: port, path: "/hooks/deploy?secret=s3creT")
         #expect(wrong.status == 401)
         let wrongHeader = try await WebhookClient.send(
@@ -150,7 +150,10 @@ struct WebhookServerTests {
         #expect(empty.json == [:])
         let failed = try await WebhookClient.send(port: port, path: "/hooks/deploy?secret=s3cret&case=fail")
         #expect(failed.status == 500)
-        #expect(failed.json == ["error": "flow disabled"])
+        #expect(failed.json == [
+            "type": "about:blank", "title": "Internal Server Error", "status": 500, "detail": "flow disabled",
+        ])
+        #expect(failed.response.value(forHTTPHeaderField: "Content-Type") == "application/problem+json")
         await harness.server.stop()
     }
 
@@ -170,7 +173,10 @@ struct WebhookServerTests {
         await harness.clock.advance(by: 30)
         let response = try await result
         #expect(response.status == 504)
-        #expect(response.json == ["error": "timeout"])
+        #expect(response.json == [
+            "type": "about:blank", "title": "Gateway Timeout", "status": 504,
+            "detail": "The Flow did not finish within 30 seconds.",
+        ])
         await harness.server.stop()
     }
 

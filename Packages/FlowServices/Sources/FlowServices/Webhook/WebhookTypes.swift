@@ -95,13 +95,24 @@ public struct WebhookFire: Sendable, Hashable {
     /// `secret` removed; `body` parsed for `application/json`, else the UTF-8 text, else `""`; `received_at`
     /// ISO-8601 UTC.
     public var event: JSONValue
+    /// Set when a test listener watches the path (ADR 0046 §3): the handler reports the run it starts under this
+    /// id, so the capture can link to it.
+    public var captureID: UUID?
 
-    public init(flowID: FlowID, actionID: ActionID, slug: Slug, respondWith: WebhookConfig.Response, event: JSONValue) {
+    public init(
+        flowID: FlowID,
+        actionID: ActionID,
+        slug: Slug,
+        respondWith: WebhookConfig.Response,
+        event: JSONValue,
+        captureID: UUID? = nil
+    ) {
         self.flowID = flowID
         self.actionID = actionID
         self.slug = slug
         self.respondWith = respondWith
         self.event = event
+        self.captureID = captureID
     }
 }
 
