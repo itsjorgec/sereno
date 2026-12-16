@@ -23,6 +23,8 @@ public extension AppRuntime {
         if flow.enabled {
             await register(flow, in: system)
         }
+        // A session on a path this change took or freed follows it (ADR 0046 §3).
+        await system.webhookListener.reconcile()
         if flow.homeID == nil, flowsLoaded, await !system.hub.homes.isEmpty {
             // Saved without a home while homes are known (an editor save of a Flow made before HomeKit answered):
             // the assignment pass gives it one and applies it again (ADR 0041 §10).
@@ -36,6 +38,8 @@ public extension AppRuntime {
         guard let system else { return }
         await system.approvals.forget(flowID: flowID)
         await unregister(flowID, in: system)
+        await system.webhookListener.stop(flowID: flowID, reason: .flowDeleted)
+        await system.webhookListener.reconcile()
     }
 
     /// Saves the Flow with `enabled` flipped and applies it (PRD §11 Flow toggle); returns the saved Flow.
@@ -261,6 +265,10 @@ extension AppRuntime {
             id = try await system.coordinator.start(flow: flow, trigger: trigger, event: fire.event)
         } catch {
             return .failed("The run could not start.")
+        }
+        if let captureID = fire.captureID {
+            // A listening session watches this path: its capture links to the run (ADR 0046 §3).
+            await system.webhookListener.noteRun(captureID, runID: id.description)
         }
         guard fire.respondWith == .waitForResult else {
             return .accepted(runID: id.description)

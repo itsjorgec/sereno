@@ -77,8 +77,14 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
 - Webhook binds `127.0.0.1:8642` unless Settings opts into LAN; limits are 1 MB body, 16 KB headers, 100 header
   fields, 10 s read, 30 s wait, and on the LAN 60 requests a minute per remote address (`429`; loopback never
   limited, `WebhookRateLimiter`). The secret is checked before routing reveals anything: unknown path, missing or
-  wrong secret and wrong method without the secret are the same empty `401` after the same secret-store lookup
-  (`decoyCredentialName`); `405` only after a good secret. Compared in constant time (ADR 0020, ADR 0026 §3 and
+  wrong secret and wrong method without the secret are the same `401` bytes after the same secret-store lookup
+  (`decoyCredentialName`); `405` only after a good secret. Every error body is an RFC 9457 problem
+  (`HTTPResponse.problem`, `application/problem+json`, `{status, title, type: about:blank}` sorted); a `detail`
+  only after a good secret (400 JSON, run 500, 504); `429` carries `Retry-After` = seconds until the window admits
+  (ADR 0046 §10). Test listener (ADR 0046): `WebhookTestListener` in `RuntimeSystem`, test routes in the server
+  (shadowed by a real route of any trigger, removed by `reconcile()` after `apply`/`forget`), a lock-held tap of
+  watched paths, captures masked (`WebhookCaptureMasker`) and kept in memory only: never the store, logs,
+  diagnostics or MCP (`AppRuntimeWebhookListenTests.nothingPersistsOrLeaks`). Compared in constant time (ADR 0020, ADR 0026 §3 and
   "Hardening (2026-11-15)"). Log lines: method, path, status, `loopback=`. At most 32 connections are served at
   once (`maxConnections`, enforced in `WebhookServer.accept`; one more is closed at once). Never set
   `NWListener.newConnectionLimit`: it is a budget spent per connection and never refilled, so a finite value stops

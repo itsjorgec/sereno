@@ -28,8 +28,12 @@ curl -X POST http://127.0.0.1:8642/hooks/movie-night \
   -d '{"scene": "movie"}'
 ```
 
-A missing or wrong secret, and a path that does not exist, both get `401` with an empty body, so a caller cannot
-probe which paths exist. A body over 1 MB gets `413`.
+A missing or wrong secret, and a path that does not exist, all get the same `401`, byte for byte, so a caller cannot
+probe which paths exist. A body over 1 MB gets `413`. Every error answer is a short JSON problem document
+(`Content-Type: application/problem+json`), such as `{"status":401,"title":"Unauthorized","type":"about:blank"}`.
+Only after a correct secret does it add a `detail`, for a body that is not valid JSON (`400`), a run that could not
+start or failed (`500`) and a wait that ran out (`504`). Successful answers are unchanged: `202 {"run_id": …}`, or
+the Flow's result as `200`.
 
 ## The server
 

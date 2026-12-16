@@ -112,7 +112,9 @@ struct WebhookHardeningTests {
             "GET /favicon.ico HTTP/1.1\r\nHost: x\r\n\r\n",
             "POST / HTTP/1.1\r\nHost: x\r\nX-Sereno-Secret: s3cret\r\n\r\n",
         ]
-        let expected = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        let body = #"{"status":401,"title":"Unauthorized","type":"about:blank"}"#
+        let expected = "HTTP/1.1 401 Unauthorized\r\nContent-Type: application/problem+json\r\n"
+            + "Content-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n" + body
         for request in requests {
             #expect(try await Self.raw(port, request) == expected, "\(request.prefix(40))")
         }
@@ -235,7 +237,7 @@ struct WebhookHardeningTests {
         #expect(try await WebhookClient.send(port: port, path: "/hooks/deploy?secret=wrong").status == 401)
         let limited = try await WebhookClient.send(port: port, path: "/hooks/deploy?secret=s3cret")
         #expect(limited.status == 429)
-        #expect(limited.body.isEmpty)
+        #expect(limited.json == ["type": "about:blank", "title": "Too Many Requests", "status": 429])
         #expect(limited.response.value(forHTTPHeaderField: "Retry-After") == "60")
         #expect(limited.response.value(forHTTPHeaderField: "Connection") == "close")
         #expect(await harness.recorder.fires.count == 1)

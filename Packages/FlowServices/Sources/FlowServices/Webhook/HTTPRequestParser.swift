@@ -41,6 +41,25 @@ struct HTTPRequest: Sendable, Hashable {
     }
 }
 
+/// What could be read of a request the parser refused: the request line and the header fields that parse, for
+/// the test listener (ADR 0046 §1). Never routed, never answered from.
+struct HTTPRequestHead: Sendable, Hashable {
+    var method: String
+    var target: String
+    var headers: [HTTPHeaderField]
+    /// The declared `Content-Length`, when one parsed; the body itself is never read.
+    var declaredBodyBytes: Int?
+
+    var path: String {
+        String(target.prefix { $0 != "?" })
+    }
+
+    var rawQuery: String? {
+        guard let mark = target.firstIndex(of: "?") else { return nil }
+        return String(target[target.index(after: mark)...])
+    }
+}
+
 /// An incremental HTTP/1.1 request parser over raw bytes (ADR 0026 §3).
 ///
 /// Feed it whatever the socket delivers with ``append(_:)``; it answers ``Progress/needMore`` until one whole
@@ -91,6 +110,36 @@ struct HTTPRequestParser: Sendable {
         return result
     }
 
+    /// After a failure (or a peer that went away mid-request), the request line and the header fields that could
+    /// be read, best effort: at most `maxHeaderBytes` of the head and `maxHeaderCount` fields, malformed fields
+    /// skipped; `nil` when no request line parses. The body is never read (ADR 0046 §1).
+    var partialHead: HTTPRequestHead? {
+        if let head {
+            return HTTPRequestHead(
+                method: head.method, target: head.target, headers: head.headers,
+                declaredBodyBytes: head.contentLength
+            )
+        }
+        let end = Self.headerEnd(in: buffer)?.lowerBound ?? buffer.count
+        let bytes = buffer.prefix(min(end, maxHeaderBytes))
+        guard let text = String(data: bytes, encoding: .utf8) ?? String(data: bytes, encoding: .isoLatin1) else {
+            return nil
+        }
+        var lines = text.components(separatedBy: "\r\n")
+        guard !lines.isEmpty else { return nil }
+        let parts = lines.removeFirst().split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 3, Self.isToken(parts[0]), parts[1].hasPrefix("/"),
+              !parts[1].contains(where: \.isWhitespace)
+        else { return nil }
+        // The last line may be cut short by the cap; it is dropped unless the head ended.
+        if end > maxHeaderBytes || Self.headerEnd(in: buffer) == nil, !lines.isEmpty {
+            lines.removeLast()
+        }
+        let headers = lines.prefix(maxHeaderCount).compactMap { try? Self.parseField($0) }
+        let declared = headers.last { $0.name == "content-length" }.flatMap { Int($0.value) }
+        return HTTPRequestHead(method: parts[0], target: parts[1], headers: headers, declaredBodyBytes: declared)
+    }
+
     private mutating func advance() -> Progress {
         if head == nil {
             guard let end = Self.headerEnd(in: buffer) else {
@@ -102,7 +151,10 @@ struct HTTPRequestParser: Sendable {
                     buffer[buffer.startIndex ..< buffer.startIndex + end.lowerBound],
                     maxHeaderCount: maxHeaderCount
                 )
-                guard parsed.contentLength <= maxBodyBytes else { return .failed(.contentTooLarge) }
+                guard parsed.contentLength <= maxBodyBytes else {
+                    head = parsed
+                    return .failed(.contentTooLarge)
+                }
                 head = parsed
                 bodyStart = end.upperBound
             } catch {

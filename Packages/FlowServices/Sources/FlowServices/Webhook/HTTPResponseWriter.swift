@@ -29,20 +29,52 @@ struct HTTPStatus: Sendable, Hashable, CustomStringConvertible {
 /// One response: a status, extra header fields and a body. Every response closes the connection
 /// (one request per connection, ADR 0026 §3).
 struct HTTPResponse: Sendable, Hashable {
+    static let jsonContentType = "application/json; charset=utf-8"
+    static let problemContentType = "application/problem+json"
+
     var status: HTTPStatus
     /// Extra fields beyond `Content-Type`, `Content-Length` and `Connection` (e.g. `Allow` on a `405`).
     var headers: [HTTPHeaderField]
     var body: Data
+    /// The `Content-Type` written when the body is not empty.
+    var contentType: String
 
-    init(status: HTTPStatus, headers: [HTTPHeaderField] = [], body: Data = Data()) {
+    init(
+        status: HTTPStatus,
+        headers: [HTTPHeaderField] = [],
+        body: Data = Data(),
+        contentType: String = HTTPResponse.jsonContentType
+    ) {
         self.status = status
         self.headers = headers
         self.body = body
+        self.contentType = contentType
     }
 
     /// A response whose body is `json`, serialized with sorted keys.
     init(status: HTTPStatus, json: JSONValue, headers: [HTTPHeaderField] = []) {
         self.init(status: status, headers: headers, body: HTTPResponseWriter.encode(json))
+    }
+
+    /// An error answer (ADR 0046 §10, amending ADR 0020): an RFC 9457 `application/problem+json` body
+    /// `{"status", "title", "type": "about:blank"}` with sorted keys, so equal problems are equal bytes. `detail`
+    /// is given only after a correct secret (invalid JSON, a run that failed, a wait that timed out); before the
+    /// secret check a body never says anything else.
+    static func problem(_ status: HTTPStatus, detail: String? = nil, headers: [HTTPHeaderField] = []) -> HTTPResponse {
+        var fields: [String: JSONValue] = [
+            "type": "about:blank",
+            "title": .string(status.reason),
+            "status": .number(Double(status.code)),
+        ]
+        if let detail {
+            fields["detail"] = .string(detail)
+        }
+        return HTTPResponse(
+            status: status,
+            headers: headers,
+            body: HTTPResponseWriter.encode(.object(fields)),
+            contentType: problemContentType
+        )
     }
 }
 
@@ -55,7 +87,7 @@ enum HTTPResponseWriter {
     static func bytes(for response: HTTPResponse, omitBody: Bool = false) -> Data {
         var head = "HTTP/1.1 \(response.status.code) \(response.status.reason)\r\n"
         if !response.body.isEmpty {
-            head += "Content-Type: application/json; charset=utf-8\r\n"
+            head += "Content-Type: \(response.contentType)\r\n"
         }
         head += "Content-Length: \(response.body.count)\r\n"
         head += "Connection: close\r\n"

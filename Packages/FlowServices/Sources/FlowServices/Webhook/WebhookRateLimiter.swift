@@ -43,6 +43,16 @@ struct WebhookRateLimiter: Sendable {
         return true
     }
 
+    /// Whole seconds, at least 1, until `address` is admitted again: when the oldest request it has inside the
+    /// window leaves it (a refused request is never counted, so that is when the next one is admitted). The
+    /// `Retry-After` of a `429` (response standard of 2026-12-15).
+    func retryAfter(_ address: String, at now: Date) -> Int {
+        let horizon = now.addingTimeInterval(-window)
+        guard let oldest = (requests[address] ?? []).first(where: { $0 > horizon }) else { return 1 }
+        let wait = oldest.addingTimeInterval(window).timeIntervalSince(now)
+        return max(1, Int(wait.rounded(.up)))
+    }
+
     private mutating func evict(before horizon: Date, keeping address: String) {
         requests = requests.filter { $0.key == address || ($0.value.last ?? .distantPast) > horizon }
         while requests.count > maxAddresses,

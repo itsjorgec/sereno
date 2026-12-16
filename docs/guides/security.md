@@ -51,8 +51,8 @@ Every listener answers on `127.0.0.1` (this Mac only) unless noted.
 ([ADR 0020](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0020-webhook-trigger-mvp-loopback-default.md))
 
 - It runs only while an enabled Flow has a Webhook trigger, or while you turn it on in **Settings › Webhook server**.
-- Every webhook has a secret. A request without the right one, or for a path that does not exist, gets `401` with an
-  empty body; a body over 1 MB gets `413`.
+- Every webhook has a secret. A request without the right one, or for a path that does not exist, gets the same `401`
+  problem answer whatever the reason, with nothing that says why; a body over 1 MB gets `413`.
 - Opening it to your network (`0.0.0.0`) asks for Touch ID or your password and shows a warning: there is no TLS,
   so anyone on the network who learns the secret can call it, and can read requests in transit.
 

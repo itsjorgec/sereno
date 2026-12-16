@@ -73,6 +73,8 @@ struct RuntimeSystem: Sendable {
     let scheduler: HomeSchedulers
     let deviceSource: DeviceEventSource
     let webhook: WebhookServer
+    /// The Webhook trigger's test listener over `webhook` (ADR 0046 §1).
+    let webhookListener: WebhookTestListener
     let deviceLog: DeviceLogRepository
     let recorder: DeviceEventRecorder
     let mcp: MCPServer
@@ -261,6 +263,7 @@ public actor AppRuntime {
         await system.mcp.stop()
         await system.approvalServer.stop()
         await system.approvals.stop()
+        await system.webhookListener.stopAll(reason: .runtimeStopped)
         await system.webhook.stop()
         await system.scheduler.stop()
         await system.deviceSource.stop()
@@ -457,6 +460,11 @@ public actor AppRuntime {
             maxConcurrentRuns: (try? database.maxConcurrentRuns()) ?? SettingsDefault.maxConcurrentRuns
         )
         await approvals.attach(coordinator)
+        let webhook = await makeWebhookServer(
+            secrets: secrets,
+            database: database,
+            configuration: Self.webhookConfiguration(from: database, defaults: configuration.webhook)
+        )
         return await RuntimeSystem(
             database: database,
             flows: FlowRepository(database: database),
@@ -467,10 +475,10 @@ public actor AppRuntime {
             coordinator: coordinator,
             scheduler: makeScheduler(database: database),
             deviceSource: makeDeviceSource(hub: hub),
-            webhook: makeWebhookServer(
-                secrets: secrets,
-                database: database,
-                configuration: Self.webhookConfiguration(from: database, defaults: configuration.webhook)
+            webhook: webhook,
+            webhookListener: WebhookTestListener(
+                server: webhook, secrets: secrets, clock: clock,
+                flowName: { [weak self] id in await self?.webhookListenFlowName(id) ?? id.description }
             ),
             deviceLog: deviceLog,
             recorder: DeviceEventRecorder(
