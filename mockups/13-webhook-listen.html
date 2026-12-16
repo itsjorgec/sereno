@@ -288,7 +288,8 @@ h2 { margin: 2px 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-s
     <div class="eyebrow">D-180 <span class="badge">inspector</span></div>
     <h2>Requests and one request's detail</h2>
     <p class="lead">Newest first. The answer column is what the sender got and, locally, why. The sender only ever sees
-      an empty 401 for a wrong secret, the same as for a path that does not exist. Click a row; ↑ ↓ move, ⌘C copies the
+      the same 401 for a wrong secret as for a path that does not exist (a problem+json body, byte for byte the same,
+      ADR 0046 §10). Click a row; ↑ ↓ move, ⌘C copies the
       selected request as JSON (masked). The right frame shows SAMPLE EVENT after "Use as sample event".</p>
     <div class="stage">
       <figure class="fig">
@@ -457,13 +458,13 @@ h2 { margin: 2px 0 var(--sp-1); font-size: var(--fs-xl); font-weight: var(--fw-s
     ok: { line: 'POST /hooks/unifi-alarm', meta: 'From 192.168.1.1 · 1.1 KB · today at 2:41:07 PM', cls: 'ok',
       verdict: 'Answered 200. The secret and method match. Nothing ran: the Flow is off.', headers: HEADERS, body: BODY, use: 'Use as sample event' },
     secret: { line: 'POST /hooks/unifi-alarm', meta: 'From 192.168.1.1 · 1.1 KB · today at 2:39:52 PM', cls: 'bad',
-      verdict: 'Answered 401 with an empty body. The X-Sereno-Secret header doesn’t match unifi_webhook_secret. The sender sees the same answer as for a path that doesn’t exist.',
+      verdict: 'Answered 401. The X-Sereno-Secret header doesn’t match unifi_webhook_secret. The sender sees the same answer as for a path that doesn’t exist.',
       headers: HEADERS.slice(0, 5).concat([['x-sereno-secret', '•••', 'masked · does not match']]), body: BODY, use: 'Use body as sample event' },
     method: { line: 'GET /hooks/unifi-alarm', meta: 'From 192.168.1.1 · 0 B · today at 2:38:30 PM', cls: 'bad',
       verdict: 'Answered 405. This trigger accepts POST only; add GET to Methods to accept it.',
       headers: [['host', 'studio-mac.local:8642'], ['user-agent', 'example-alarm-client/1.0'], ['x-sereno-secret', '•••', 'masked · matches unifi_webhook_secret']], body: null, use: null },
     nosecret: { line: 'POST /hooks/unifi-alarm', meta: 'From 192.168.1.1 · 1.1 KB · today at 2:37:14 PM', cls: 'bad',
-      verdict: 'Answered 401 with an empty body. No secret was sent: no X-Sereno-Secret header and no ?secret=.',
+      verdict: 'Answered 401. No secret was sent: no X-Sereno-Secret header and no ?secret=.',
       headers: HEADERS.slice(0, 4), body: BODY, use: 'Use body as sample event' }
   };
   let current = 'ok', tab = 'body';

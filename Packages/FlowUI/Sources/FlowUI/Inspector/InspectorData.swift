@@ -26,8 +26,13 @@ typealias DeviceLastChangesSource = @Sendable ([DeviceID]) async -> [DeviceID: D
 @MainActor
 @Observable
 final class InspectorData {
-    /// Last-run outputs by slug, plus `flow` and `now` (the `TemplateContext.make` samples).
+    /// Last-run outputs by slug, plus `flow` and `now` (the `TemplateContext.make` samples); a test request chosen
+    /// as the Webhook trigger's sample replaces that trigger's output here, in memory (ADR 0046 §8).
     private(set) var samples: [String: JSONValue] = [:]
+    /// The last run's samples before a test request is laid over them.
+    @ObservationIgnored private var runSamples: [String: JSONValue] = [:]
+    /// The test request SAMPLE EVENT shows for the trigger, if one was chosen (D-180).
+    private(set) var testSample: WebhookChosenSample?
     /// The input each action received in that run, by slug.
     private(set) var inputs: [String: JSONValue] = [:]
     /// The run the samples come from; `nil` before any run.
@@ -142,7 +147,8 @@ final class InspectorData {
 
     /// Sets the data directly (previews and tests).
     func apply(_ loaded: InspectorSamples, credentialNames names: [String]? = nil, devices list: [Device]? = nil) {
-        samples = loaded.samples
+        runSamples = loaded.samples
+        publishSamples()
         inputs = loaded.inputs
         run = loaded.run
         if let names {
@@ -150,6 +156,23 @@ final class InspectorData {
         }
         if let list {
             replace(list)
+        }
+    }
+
+    /// Lays a chosen test request over the last run's trigger output, or (`nil`) returns to the last run.
+    func setTestSample(_ sample: WebhookChosenSample?) {
+        guard sample != testSample else { return }
+        testSample = sample
+        publishSamples()
+    }
+
+    private func publishSamples() {
+        var next = runSamples
+        if let testSample {
+            next[testSample.slug.rawValue] = testSample.event
+        }
+        if next != samples {
+            samples = next
         }
     }
 

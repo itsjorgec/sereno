@@ -8,6 +8,32 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-12-15 (webhook test listener, ADR 0046, D-180)
+
+- The Webhook trigger's inspector has a **Test requests** group: Listen arms the trigger's path for ten minutes (even
+  while the Flow is off, or before it is saved) and lists each request, newest first, with Sereno's answer and the
+  true reason for a refusal: Captured, Ran (an enabled Flow runs as usual, with Open run), Wrong secret, No secret,
+  Wrong method, Not JSON, Too large, Headers too large, Malformed, Rate limited. The selected request shows its Body
+  (the JSON tree), Headers and Query, with credentials masked; Copy JSON and ⌘C copy it masked. The address to post
+  to has Copy; on a loopback-only server a warning links Settings › Webhook server. "Listen 10 more minutes" appears in
+  the last minute; Stop, Listen again and Clear; the list stays after a stop until the Flow closes. Requests to paths
+  nothing uses show as one "Also N requests to …" line. Edits of Path, Methods or Secret re-arm the session; another
+  Flow owning the path refuses (or stops) it with that Flow's name. While listening, the trigger node's footer reads
+  "Listening · 6 min left · 4 requests". VoiceOver announces each request.
+- "Use as sample event" makes a captured request SAMPLE EVENT (and the input of "Test this action" on the step right
+  after the trigger) for the open Flow, in memory only, with "Use last run" to go back; a refused request with a JSON
+  body offers "Use body as sample event".
+- Captures live in memory only: never the database, logs, backups, exports, diagnostics or MCP. The listener never
+  changes the bind address or port; a captured request on a disabled Flow answers `200 {"captured": true}` and runs
+  nothing.
+- Webhook response standard (ADR 0046 §10): every error answer of `/hooks/*` is an RFC 9457
+  `application/problem+json` body (`type`, `title`, `status`, sorted, no whitespace), the same bytes for an unknown
+  path, a missing secret and a wrong secret; a `detail` only after a correct secret. Status codes, `Allow` and
+  `Retry-After` stay; `429`'s `Retry-After` is the seconds until the rate window admits the sender again. A caller that
+  read `error` from a `400`, `500` or `504` body reads `detail` now.
+- Docs: mockup 13 says "Answered 401." (the 401 now carries the problem body); ADR 0046 §10's `Retry-After` row
+  describes what the server sends, with a dated note.
+
 ### Docs — 2026-12-15 (webhook test listener accepted; show-once secrets proposed)
 
 - ADR 0046 Accepted with the owner's answers: test requests run an enabled Flow; a capture on a disabled Flow

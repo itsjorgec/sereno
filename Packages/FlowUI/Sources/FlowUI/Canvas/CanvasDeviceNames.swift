@@ -55,6 +55,16 @@ public struct CanvasDeviceNames: Sendable, Hashable {
         return copy
     }
 
+    /// The Webhook trigger's footer while its test listener runs (D-180, "Listening · 6 min left · 4 requests"), by
+    /// slug. Not a device fact either; it travels here so a change redraws only that node.
+    public var listenFooters: [Slug: String] = [:]
+
+    public func with(listenFooters footers: [Slug: String]) -> CanvasDeviceNames {
+        var copy = self
+        copy.listenFooters = footers
+        return copy
+    }
+
     public static let notLoaded = CanvasDeviceNames(entries: [:], isLoaded: false, aliases: .empty)
 
     /// The lookup over `devices`; `isLoaded` says whether the Home has answered (a list in hand usually has).

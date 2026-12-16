@@ -19,7 +19,8 @@ import SwiftUI
                 selection: document.selection,
                 runOverlay: model.runOverlay,
                 deviceNames: devices.names.with(approvalChannels: model.approvalChannelNames)
-                    .with(commands: model.commandCatalog),
+                    .with(commands: model.commandCatalog)
+                    .with(listenFooters: document.webhookListen.canvasFooters),
                 options: $options,
                 commands: commands
             )

@@ -51,6 +51,8 @@ public struct CanvasNode: Sendable, Hashable, Identifiable {
     public var inputPort: CGPoint?
     /// Output-port centres along the bottom edge, including `error` only when an edge leaves it.
     public var outputPorts: [FlowEngine.Port: CGPoint]
+    /// The Webhook trigger's test listener runs: the footer is drawn in `accent` (D-180, the D-142 look).
+    public var isListening = false
 
     public init(
         slug: Slug,
@@ -177,8 +179,11 @@ public struct CanvasScene: Sendable, Hashable {
         let nodes = flow.actions.map { action -> CanvasNode in
             let isReturn = flow.returnAction == action.slug
             let run = CanvasRunStyle.node(action.slug, in: overlay)
+            let listening = devices.listenFooters[action.slug]
+            let runNote = [run.note, listening].compactMap(\.self).joined(separator: " \u{00B7} ")
             let footer = CanvasSubtitles.footer(
-                notes: action.notes, isReturn: isReturn, errorMessage: run.errorMessage, runNote: run.note
+                notes: action.notes, isReturn: isReturn, errorMessage: run.errorMessage,
+                runNote: runNote.isEmpty ? nil : runNote
             )
             let frame = CanvasGeometry.nodeFrame(at: action.position, hasFooter: footer != nil)
             var ports = action.type.outputPorts
@@ -205,6 +210,7 @@ public struct CanvasScene: Sendable, Hashable {
                 outputPorts: CanvasGeometry.outputPortCenters(for: ports, in: frame)
             )
             node.subtitleLine = subtitle
+            node.isListening = listening != nil
             return node
         }
         let bySlug = Dictionary(nodes.map { ($0.slug, $0) }, uniquingKeysWith: { first, _ in first })
