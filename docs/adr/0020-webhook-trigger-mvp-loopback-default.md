@@ -46,6 +46,12 @@ runs only while an enabled Flow has a Webhook trigger, or the user turns the ser
 *Note (2026-11-16):* the owner confirmed the `401` behaviour ("Keep"); the original wording said `404`. Unknown
 webhook paths answer `401` with an empty body, like a wrong or missing secret (ADR 0026 "Hardening (2026-11-15)", row 3).
 
+*Note (2026-12-15):* the owner approved a webhook response standard, ADR 0046 §10. Status codes do not change; every
+error answer, the `401` included, now carries an RFC 9457 `application/problem+json` body (`type` `about:blank`,
+`title` the reason phrase, `status`) instead of an empty one, byte-identical for an unknown path, a missing secret
+and a wrong secret, so a caller still cannot tell which paths exist. A test listener's capture answers
+`200 {"captured": true}`.
+
 ## Related
 
 - 0008 (the future MCP listener §5.4's random-port default applies to)

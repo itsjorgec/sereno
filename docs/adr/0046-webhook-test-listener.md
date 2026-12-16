@@ -1,11 +1,12 @@
 # 0046. Webhook test listener: see test requests in the trigger's inspector, run nothing
 
-- Status: Proposed
+- Status: Accepted (2026-12-15, owner)
 - Date: 2026-12-14
 - Deciders: Jorge Castro (owner), Claude Opus 5.5
 - PRD: §5.4 (listeners), §5.5 (secrets), §7.1 T3, §11.6 (inspector, sample events); ADR 0017, 0019, 0020, 0026 §3
-  and "Hardening (2026-11-15)", 0027 §3, 0029, 0038, 0039, 0041; D-13, D-45, D-129, D-133, D-137;
+  and "Hardening (2026-11-15)", 0027 §3, 0029, 0038, 0039, 0041, 0047; D-13, D-45, D-129, D-133, D-137;
   `mockups/13-webhook-listen.html`; D-180
+- Amends: ADR 0020 (the webhook response standard, §10 below)
 
 ## Context
 
@@ -77,8 +78,10 @@ Flow that is not enabled, a captured request runs nothing. The network stays as 
 The listener registers a **test route** in `WebhookServer`, kept apart from `routes`: path, methods and credential
 name from the document's current config. The credential is resolved exactly as `register` does (a generated
 `webhook.<flow>.<trigger>` is created if missing, so the secret a sender is given before enabling is the one the Flow
-will use). A request to a test route goes through the same checks in the same order; one that passes is captured and
-answered **`200 {"captured": true}`** whatever `respond_with` says (there is no result to wait for), and no
+will use). How a person gets to see a generated secret's value at all is ADR 0047 (show once, rotate to see again);
+this ADR does not show secrets. A request to a test route goes through the same checks in the same order; one that
+passes is captured and answered **`200 {"captured": true}`** whatever `respond_with` says (there is no result to wait for; `200`, not
+`202`, because the request is fully handled and nothing is pending, RFC 9110 §15.3.1 and §15.3.3), and no
 `WebhookFire` is made, so no run, no `onCredentialUsed`, no `last_used` change. The server starts for a test route if
 it is down and stops when the last test route and the last real route are gone (unless `alwaysOn`), binding as
 Settings says.
@@ -100,9 +103,9 @@ Settings says.
 
 ### 4. The true reason, locally only
 
-What the caller receives does not change: an unknown path, a missing secret and a wrong secret stay the same empty
-`401` after the same work (ADR 0020, ADR 0026 hardening row 3). The verdict is computed after the answer is decided
-and is seen only by the local listener. `WebhookCaptureVerdict`: `captured` (200, test route), `ran(runID)`
+What the caller receives does not change: an unknown path, a missing secret and a wrong secret stay the same `401`
+with a byte-identical body (§10) after the same work (ADR 0020, ADR 0026 hardening row 3). The verdict is computed
+after the answer is decided and is seen only by the local listener. `WebhookCaptureVerdict`: `captured` (200, test route), `ran(runID)`
 (202, 200 or 504 as today), `runFailed` (500), `noSecret`, `wrongSecret` (401 both), `wrongMethod(allowed)` (405),
 `invalidJSON` (400), `tooLarge` (413), `headersTooLarge` (431), `malformed` (400, 501), `rateLimited` (429),
 `secretStoreFailed` (500). Requests to **other** paths that no trigger owns are not captured; while listening the
@@ -111,8 +114,12 @@ most common wiring mistake. Connections refused for `maxConnections` are never r
 
 ### 5. Limits and lifetime
 
-- Ten minutes from Listen; "Listen 10 more minutes" restarts the clock. Twenty captures per session, oldest dropped;
+- Ten minutes from Listen; "Listen 10 more minutes" restarts the clock. Twenty captures per session, oldest dropped:
+  a rolling display cap, never a refusal (the 21st request is answered and captured, the oldest leaves the list);
   bodies up to the server's own 1 MB cap, so a session holds at most about 21 MB.
+- The listener adds no rate limit of its own. The existing one stays as it is: 60 requests a minute per sender
+  address, LAN binding only, loopback never limited (`WebhookRateLimiter`, ADR 0026 hardening row 4). A request over
+  it is answered `429` and captured as "Rate limited".
 - A session ends at the deadline, on Stop, when its Flow closes (tab, window, Flows list delete, home switch that
   closes it), when the trigger is deleted, on quit, and on a runtime restart. Selecting another node or hiding the
   inspector does not end it; the trigger's node footer says "Listening · 8 min left" (the Approval waiting footer's
@@ -146,11 +153,68 @@ newest run's trigger output **for the open Flow only, in memory**. SAMPLE EVENT,
 "Test this action" on later steps (D-45) then read it. The section header says where it came from, with a way back
 to the last run (D-180). Only a request that reached the event stage (`captured`, `ran`) offers it; for a rejected
 one with a readable JSON body the button reads "Use body as sample event" and builds the event around the body.
+A chosen sample does not survive a relaunch or the Flow's closing (owner, 2026-12-15): after the first real run, the
+newest run is the sample anyway, and keeping one would be a document change.
 
 ### 9. Not a new action, not a document change
 
 Nothing is added to the Flow document, the thirteen action types, `WebhookConfig`, the `sereno.flow` format or the
 `sereno-flows` skill. The listener is runtime state behind one inspector section.
+
+### 10. The webhook response standard (amends ADR 0020; owner, 2026-12-15)
+
+Every answer of the Webhook listener (`/hooks/*`, test routes included) follows one table. Success bodies are
+`application/json; charset=utf-8`; every error body is an RFC 9457 problem document,
+`Content-Type: application/problem+json`.
+
+| Case | Status | Body |
+|---|---|---|
+| Flow started in the background (`respond_with: 202 immediately`) | `202` | `{"run_id": "…"}` (unchanged) |
+| Flow finished and returned a value (`wait for flow result`) | `200` | the returned value, `{}` when none (unchanged) |
+| Test listener captured it (a test route, §2) | `200` | `{"captured": true}` |
+| Missing secret, wrong secret, or unknown path | `401` | problem, byte-identical for all three |
+| Wrong method, only after a correct secret | `405` | problem, plus `Allow: POST, …` (as today) |
+| Body is `application/json` but does not parse, after a correct secret | `400` | problem, `detail`: "The body is not valid JSON." |
+| Malformed request line, header or framing (before routing) | `400` | problem, no `detail` |
+| Declared body over 1 MB | `413` | problem |
+| Header block over 16 KB or over 100 fields | `431` | problem |
+| `Transfer-Encoding: chunked` (or any transfer coding) | `501` | problem |
+| Over the LAN rate limit (60 a minute per address) | `429` | problem, plus `Retry-After: 60` (seconds, as today) |
+| The secret store failed during the secret check | `500` | problem, no `detail` |
+| The run could not start (either mode); or, waiting, it did not succeed or was lost | `500` | problem, `detail`: today's fixed text, e.g. "The run could not start." |
+| `wait for flow result`: no result within 30 s (the run goes on) | `504` | problem, `detail`: "The Flow did not finish within 30 seconds." |
+
+The codes are the ones `HTTPStatus` (`Webhook/HTTPResponseWriter.swift`) and its callers emit today, read on
+2026-12-15; none is added or removed. `HTTPStatus.notFound` exists but nothing answers `404` since the 2026-11-15
+hardening (ADR 0026 row 3); it stays unused. A `HEAD` request gets the same status and headers with no body.
+
+**Problem bodies.** `{"type": "about:blank", "title": <reason phrase>, "status": <code>}`, with `detail` only where
+the table names one, serialized with sorted keys and no whitespace, so equal problems are equal bytes. `title` is the
+reason phrase `HTTPStatus.reason` already writes on the status line ("Unauthorized", "Content Too Large", "Too Many
+Requests"), as RFC 9457 §4.2.1 asks for `about:blank`. `type` stays `about:blank`, the RFC's default: a URI naming a
+Sereno problem would have to resolve to a page, Sereno publishes no web site, and a type that names the product is a
+fingerprint the hardening's "no `Server` header" (row 5) avoids; no case here needs a type beyond its status.
+No `instance`, no extension members.
+
+**What a body never says.** A `detail` appears only after a correct secret (`400` JSON, `500` run, `504`), so it tells
+a caller nothing it could not already do. Before the secret check (`400` malformed, `401`, `413`, `431`, `501`,
+`429`, the secret-store `500`) there is no `detail` at all: nothing about whether the path exists, whether a secret
+was sent or how close it was, which credential is involved, a Flow's name, an error from the Keychain, or a stack.
+The `401` is the same bytes for an unknown path, a missing secret and a wrong secret, so path probing stays closed
+(ADR 0020, ADR 0026 row 3). No `WWW-Authenticate` is sent on the `401`, although RFC 9110 §15.5.2 asks for one: the
+secret is not an HTTP authentication scheme, and a realm would name the product; this is a deliberate deviation.
+Response hygiene is otherwise unchanged (no `Server` or `Date`, `Connection: close`).
+
+**What changes for callers.** Status codes, `Allow` and `Retry-After` do not change. Responses that were empty
+(`401`, `405`, `413`, `429`, `431`, `501`, the parser's `400`, the secret-store `500`) now carry a short problem body
+and a `Content-Length` above 0; a caller that checks the status is unaffected. The three that carried
+`{"error": "…"}` (`400` JSON, `500` run, `504`) now carry the same text as the problem's `detail`; a caller that
+parsed `error` must read `detail`. The capture detail (D-180) shows the status, not the body, for a refusal.
+
+**Code it implies (not part of this docs change).** `HTTPResponse(problem:detail:headers:)` in `HTTPResponseWriter`,
+a `Content-Type` taken from the response instead of fixed JSON, every error exit in `WebhookServer+Connection`
+switched to it, and `WebhookHardeningTests` (row 5's header-name check, the `401` sameness) extended to compare
+bodies byte for byte.
 
 ## Consequences
 
@@ -159,7 +223,8 @@ Nothing is added to the Flow document, the thirteen action types, `WebhookConfig
 - Wiring a sender (UniFi, a script, Shortcuts) is a loop of "send, look, fix" without running the Flow or reading
   logs, and the refusals that matter most (wrong secret, wrong method, wrong path) are finally visible.
 - Autocomplete knows the sender's real fields before the first real run.
-- The public behaviour of the server, including the `401` sameness, does not change.
+- The status codes the server answers, including the `401` sameness, do not change; error bodies become one
+  documented shape (§10).
 
 ### Negative / risks
 
@@ -183,30 +248,34 @@ Nothing is added to the Flow document, the thirteen action types, `WebhookConfig
 - **A Settings-wide request inspector for all paths:** more exposure and no link to a trigger's sample. Deferred; the
   "other paths" count covers the common mistake.
 
-## PRD sentences to approve
+## PRD sentence (approved 2026-12-15, applied)
 
-Nothing is edited until Jorge approves it. The quoted line is paste-ready and runs past 120 columns, as in ADR 0040
-and 0045: the PRD's bullets are single long lines.
+Applied verbatim to PRD §7.1 T3 as a new bullet after "Emits":
 
-1. PRD §7.1 T3, a new bullet after "Emits":
-   `- Test listener (ADR 0046): the trigger's inspector can listen for ten minutes, even while the Flow is off; requests are shown with Sereno's answer and the true reason for a refusal, kept in memory only with credentials masked, and run nothing unless the Flow is enabled. One can become the inspector's sample event. The network binding is unchanged.`
+`- Test listener (ADR 0046): the trigger's inspector can listen for ten minutes, even while the Flow is off; requests are shown with Sereno's answer and the true reason for a refusal, kept in memory only with credentials masked, and run nothing unless the Flow is enabled. One can become the inspector's sample event. The network binding is unchanged.`
 
-## Open questions for the owner
+A second bullet, for §10, was added on the owner's approval of the response standard (the text is in the PRD).
 
-1. **Enabled Flow:** test requests run it (recommended, §3), or refuse Listen while the Flow is on?
-2. **Answer to a captured request on a disabled Flow:** `200 {"captured": true}` (recommended), or `202` like a real
-   accepted request?
-3. **Keep a chosen sample across relaunches** (a saved sample on the Flow, a document change), or memory only as
-   proposed?
-4. **"Requests to other paths" line** (count and last path only): keep, or drop it?
-5. **Generated secrets cannot be copied** (ADR 0019), so a UniFi console needs a credential whose value Jorge typed.
-   Leave it so (the section's help says it), or a separate ADR for a Touch ID "Copy secret" on generated webhook
-   secrets?
-6. **Ten minutes and twenty requests:** right sizes?
+## Resolved 2026-12-15 (owner)
+
+1. **Enabled Flow:** test requests run it, as recommended (§3); the notice says so (D-180).
+2. **Answer to a captured request on a disabled Flow:** `200 {"captured": true}`. The request is fully handled and
+   nothing is pending, so `200` (RFC 9110 §15.3.1); `202` would mean it was queued (§15.3.3). §2, §10.
+3. **Keep a chosen sample across relaunches:** no. Memory only; after a real run the newest run is the sample anyway.
+   No document change (§8).
+4. **"Requests to other paths" line:** keep it (count and last path), to catch path typos (§4).
+5. **Showing a generated secret:** not in this ADR. ADR 0047 (Proposed) shows a generated webhook secret once, with
+   Copy, and "Rotate secret" to get a new one; D-180's help line points to it once that is built.
+6. **Sizes:** ten minutes with "Listen 10 more minutes"; the list keeps the newest 20 (a rolling display cap, never
+   a refusal). The existing rate limit stays (60 a minute per sender address, LAN binding only); over it the answer
+   is `429` and the list shows "Rate limited" (§5).
+
+Also approved the same day: the webhook response standard (§10), which amends ADR 0020.
 
 ## Related
 
-ADR 0019 (secrets never shown; masking), 0020 (loopback default, the `401` sameness), 0026 §3 and "Hardening
-(2026-11-15)" (caps, rate limit), 0027 §3 (runtime seam), 0029 (diagnostics carry nothing of this), 0038 (Touch ID on
-LAN binding, unchanged), 0039 (MCP gets no tool), 0041 (a test route is per Flow; paths stay global). D-13, D-45,
-D-129, D-137, D-180; `mockups/13-webhook-listen.html`.
+ADR 0019 (secrets never shown; masking), 0020 (loopback default, the `401` sameness; amended by §10), 0026 §3 and
+"Hardening (2026-11-15)" (caps, rate limit), 0027 §3 (runtime seam), 0029 (diagnostics carry nothing of this), 0038
+(Touch ID on LAN binding, unchanged), 0039 (MCP gets no tool), 0041 (a test route is per Flow; paths stay global),
+0047 (show-once webhook secrets, Proposed). D-13, D-45, D-129, D-137, D-180; `mockups/13-webhook-listen.html`.
+RFC 9110 (HTTP semantics), RFC 9457 (problem details).

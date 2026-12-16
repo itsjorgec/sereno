@@ -77,4 +77,5 @@ Copy `0000-template.md` to the next available number, fill it in, and add a row 
 | 0043 | In-app Docs: the repository's Markdown guides, bundled at build time and rendered natively | Accepted (2026-12-06) | 2026-12-06 |
 | 0044 | MCP: dashboards and capability aliases | Accepted (2026-12-06) | 2026-12-06 |
 | 0045 | iPhone companion: a read-only viewer and widgets, fed by encrypted snapshots in the user's iCloud | Proposed | 2026-12-08 |
-| 0046 | Webhook test listener: see test requests in the trigger's inspector, run nothing | Proposed | 2026-12-14 |
+| 0046 | Webhook test listener: see test requests in the trigger's inspector, run nothing; the webhook response standard | Accepted (2026-12-15) | 2026-12-14 |
+| 0047 | Webhook secrets Sereno generates are shown once, with Copy and Rotate | Proposed | 2026-12-15 |

@@ -8,6 +8,19 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Docs — 2026-12-15 (webhook test listener accepted; show-once secrets proposed)
+
+- ADR 0046 Accepted with the owner's answers: test requests run an enabled Flow; a capture on a disabled Flow
+  answers `200 {"captured": true}`; a chosen sample is not kept across relaunches; the "requests to other paths" line
+  stays; ten minutes, newest 20, the existing rate limit shown as "Rate limited". D-180 Accepted. PRD §7.1 T3 gains
+  the approved test-listener bullet.
+- Webhook response standard (ADR 0046 §10, amends ADR 0020; PRD §7.1 T3 "Responses"): status codes unchanged; every
+  error answer carries an RFC 9457 `application/problem+json` body instead of an empty one or `{"error": …}`, the same
+  bytes for an unknown path, a missing secret and a wrong secret; `429` keeps `Retry-After`, `405` keeps `Allow`.
+- ADR 0047 (Proposed) and D-181 (Proposed): a webhook secret Sereno generates is shown once in the trigger's
+  inspector with Copy (local-only clipboard, two-minute expiry) and "Copy it now; Sereno won't show it again.";
+  "Rotate secret" replaces it at once after a confirm. No reveal, no MCP path. ADR 0019 carries a dated note.
+
 ### Docs — 2026-12-14 (webhook test listener proposed)
 
 - ADR 0046 (Proposed), D-180 (Proposed) and mockup 13: a Listen button on the Webhook trigger's inspector arms its
