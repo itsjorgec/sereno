@@ -514,7 +514,11 @@ public final class AppModel {
         guard id != openFlowID || (id != nil && document == nil) else { return }
         if let previous = document {
             previous.detachUndoManager()
-            Task { await previous.flush() }
+            // A test listener ends with its Flow (ADR 0046 §5).
+            Task {
+                await previous.webhookListen.close()
+                await previous.flush()
+            }
         }
         openFlowID = id
         defaults.set(id?.description, forKey: Keys.openFlowID)
@@ -647,10 +651,20 @@ extension AppModel: EditorCommandHandling {
         let generation = testGeneration
         Task { [weak self] in
             await self?.document?.flush()
-            let result = await runtime.testAction(flowID: flowID, actionID: action.id)
+            let input = self?.document.flatMap { Self.testSampleInput(for: action, in: $0) }
+            let result = await runtime.testAction(flowID: flowID, actionID: action.id, input: input)
             guard let self, generation == testGeneration else { return }
             lastTestResult = (slug, result)
         }
+    }
+
+    /// A test request chosen as the trigger's sample event stands in for the last run's input of a step straight after
+    /// that trigger (ADR 0046 §8, D-45); `nil` keeps the runtime's own choice.
+    static func testSampleInput(for action: Action, in document: EditorDocument) -> JSONValue? {
+        guard let sample = document.webhookListen.chosenSample,
+              document.flow.graph.incomingEdges(to: action.slug).contains(where: { $0.from == sample.slug })
+        else { return nil }
+        return sample.event
     }
 
     /// "Stop waiting" on a Run Command test (D-166): forgets the pending test; the script may keep running.

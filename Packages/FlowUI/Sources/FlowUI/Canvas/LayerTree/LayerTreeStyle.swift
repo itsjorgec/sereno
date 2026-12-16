@@ -71,13 +71,14 @@
             categoryTiles[category] ?? border
         }
 
-        /// The footer's text colour: the run's error in `danger`, a waiting Approval's words in `accent` (D-142),
+        /// The footer's text colour: the run's error in `danger`, a waiting Approval's words or a listening Webhook
+        /// trigger's in `accent` (D-142, D-180),
         /// else `textSecondary`.
         func footer(_ node: CanvasNode) -> CGColor {
             if node.errorMessage != nil {
                 return danger
             }
-            return node.badge == .waiting ? accent : textSecondary
+            return node.badge == .waiting || node.isListening ? accent : textSecondary
         }
 
         /// The badge fill and ring for a last-run state (DESIGN §3): `never` is a hollow `borderStrong` ring.

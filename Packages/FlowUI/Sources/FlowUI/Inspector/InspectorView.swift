@@ -52,6 +52,8 @@ public struct InspectorView: View {
         // Unticked rows and the HTTP tabs are kept while this Flow is open, never saved (D-138).
         .onChange(of: document.flow.id) { viewState = InspectorViewState() }
         .task(id: reloadKey) { await data.load(runtime: model?.runtime, flow: document.flow) }
+        // A test request chosen as the trigger's sample (ADR 0046 §8) lives with the open Flow, not this view.
+        .onChange(of: document.webhookListen.chosenSample, initial: true) { _, sample in data.setTestSample(sample) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Inspector")
     }

@@ -179,7 +179,7 @@ Every answer of the Webhook listener (`/hooks/*`, test routes included) follows 
 | Declared body over 1 MB | `413` | problem |
 | Header block over 16 KB or over 100 fields | `431` | problem |
 | `Transfer-Encoding: chunked` (or any transfer coding) | `501` | problem |
-| Over the LAN rate limit (60 a minute per address) | `429` | problem, plus `Retry-After: 60` (seconds, as today) |
+| Over the LAN rate limit (60 a minute per address) | `429` | problem, plus `Retry-After`: the seconds until the sliding window admits this address again (at least 1; 60 for an immediate burst). Note 2026-12-15: this row first said "`Retry-After: 60` (as today)"; the implementation (`WebhookRateLimiter.retryAfter`) sends the real wait, which is more useful to a sender and is what the code does |
 | The secret store failed during the secret check | `500` | problem, no `detail` |
 | The run could not start (either mode); or, waiting, it did not succeed or was lost | `500` | problem, `detail`: today's fixed text, e.g. "The run could not start." |
 | `wait for flow result`: no result within 30 s (the run goes on) | `504` | problem, `detail`: "The Flow did not finish within 30 seconds." |

@@ -52,7 +52,17 @@ struct ActionInspector: View {
                             }
                             InspectorHairline()
                             configuration(environment, scroller)
+                            if action.type == .webhook {
+                                // D-180: the test listener, after the form and before SAMPLE EVENT.
+                                InspectorHairline()
+                                WebhookListenSection(document: document, model: model, action: action)
+                            }
                             InspectorHairline()
+                            if let chosen = data.testSample {
+                                WebhookSampleNote(sample: chosen, hasRun: data.run != nil) {
+                                    document.webhookListen.useLastRun()
+                                }
+                            }
                             sample(context)
                         }
                         .padding(DesignTokens.Spacing.sp4)

@@ -156,6 +156,9 @@ public final class EditorDocument {
     @ObservationIgnored public var credentialNames: Set<String> = []
 
     @ObservationIgnored let runtime: AppRuntime?
+    /// The Webhook trigger's test listener for this Flow (ADR 0046, D-180): lives as long as the document, never
+    /// saved; `AppModel` closes it when the Flow closes.
+    @ObservationIgnored let webhookListen: WebhookListenModel
     @ObservationIgnored let defaults: UserDefaults
     @ObservationIgnored let now: @MainActor () -> Date
     @ObservationIgnored let autosaveDelay: Duration
@@ -183,6 +186,7 @@ public final class EditorDocument {
         self.flow = flow
         lastSaved = flow
         self.runtime = runtime
+        webhookListen = WebhookListenModel(service: runtime, now: now)
         self.defaults = defaults
         self.clipboard = clipboard ?? FlowClipboards.system()
         self.autosaveDelay = autosaveDelay ?? .zero
@@ -312,6 +316,7 @@ public final class EditorDocument {
         }
         issues = validator(flow)
         saveState = .dirty
+        webhookListen.flowChanged(flow)
         scheduleAutosave()
     }
 
