@@ -37,16 +37,23 @@ private actor FakeListenService: WebhookListenService {
         updated.append(action)
         guard var current = sessions[session] else { return nil }
         current.path = action.config["path"]?.stringValue ?? ""
-        sessions[session] = current
-        return current
+        return commit(current)
     }
 
     func extendWebhookListening(session: WebhookListenSession.ID) async -> WebhookListenSession? {
         extended += 1
         guard var current = sessions[session] else { return nil }
         current.expiresAt = current.expiresAt.addingTimeInterval(600)
-        sessions[session] = current
-        return current
+        return commit(current)
+    }
+
+    /// As `WebhookTestListener.commit` does: every change is also published on the session's stream, after whatever
+    /// the stream already holds, so a stale state buffered before the change (the stream's first snapshot) is
+    /// always followed by the current one, whichever order the model sees the direct answer and the stream in.
+    private func commit(_ session: WebhookListenSession) -> WebhookListenSession {
+        sessions[session.id] = session
+        continuations[session.id]?.yield(.session(session))
+        return session
     }
 
     func stopWebhookListening(session: WebhookListenSession.ID) async {
