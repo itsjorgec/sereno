@@ -408,8 +408,8 @@ Validated in `mockups/02-inspector-autocomplete.html`.
 The Approval action's form is D-143, the Device Event trigger's "Ignore changes made by Flows" row is D-144 (ADR 0040).
 The Webhook trigger's "Test requests" group (Listen, the live list of requests with Sereno's answer and the true
 reason, the request detail, "Use as sample event") is D-180 (ADR 0046; Accepted 2026-12-15;
-`mockups/13-webhook-listen.html`). Its Secret row's "Generate secret" / "Rotate secret" button, the rotate confirm and
-the show-once card with Copy are D-181 (ADR 0047; Proposed).
+`mockups/13-webhook-listen.html`). Under its Secret field, for a generated secret, the masked `•••••••` with Copy and
+Rotate (Touch ID on every press, never a reveal) and the rotate confirm are D-181 (ADR 0047; Accepted 2026-12-17).
 
 - **Where it lives:** the right column of the main window (PRD §11.1), 380 pt by default, resizable, hidden/shown
   with ⌘2. It always shows the current selection: a node (config), several nodes (bulk actions), or nothing

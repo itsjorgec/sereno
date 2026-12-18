@@ -76,6 +76,11 @@
 > bullets. ADR 0047 (Proposed) and D-181 (Proposed): a generated webhook secret is shown once with Copy, "Rotate
 > secret" makes a new one, no reveal (amends ADR 0019). **Next:** the ADR 0046 build (listener, then the response
 > standard). **Waiting:** Jorge accepts ADR 0047 and D-181; no ADR 0047 code before that.
+> **2026-12-17: webhook secrets, copy never reveal (ADR 0047 Accepted, D-181 Accepted, owner).** The show-once design
+> was replaced before any code: a generated secret's Secret row shows `•••••••` with Copy and Rotate, Touch ID on every
+> press, local-only clipboard for 2 minutes; rotation re-arms the test listener. Built on `p1/webhook-secret-copy`
+> (FlowServices `AppRuntime+WebhookSecretCopy`, FlowUI `WebhookSecretModel` / `WebhookSecretRow` / `SecretClipboard`);
+> the listener's secret help line now spans the section's width. **Waiting:** Jorge's hands-on pass.
 
 Orchestrator: Claude (Fable 5.1). Source of truth: `docs/PRD.md`. Kickoff rules: `docs/PRD.md` §4 + the kickoff prompt.
 Status: ☐ todo · ◐ in progress · ☑ done · ⊘ cut · ⏸ waiting on Jorge

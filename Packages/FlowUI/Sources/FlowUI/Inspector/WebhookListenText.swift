@@ -73,14 +73,19 @@ enum WebhookListenText {
     static let loopbackWarning = "Only this Mac can reach this address. A device on your network, like a UniFi "
         + "console, can't until the webhook server listens on your network."
 
-    /// "Send the secret <name> as the X-Sereno-Secret header, or add ?secret= to the address."
-    static func secretLine(_ name: String?) -> String? {
+    /// "Send the secret <name> as the X-Sereno-Secret header, or add ?secret= to the address." For a secret Sereno
+    /// generated, the line points at the Secret row's Copy instead (ADR 0047, D-180 as amended 2026-12-17).
+    static func secretLine(_ name: String?, generated: Bool = false) -> String? {
+        if generated {
+            return generatedSecretLine
+        }
         guard let name else { return nil }
         return "Send the secret \(name) as the X-Sereno-Secret header, or add ?secret= to the address."
     }
 
-    /// Until ADR 0047 is built, a generated secret's value is never shown (D-180, ADR 0019).
-    static let generatedSecretLine = "Sereno never shows a secret's value; use one you created in Credentials."
+    /// The line for a generated secret: it can be copied (Touch ID) but is never shown (ADR 0047).
+    static let generatedSecretLine = "Copy the secret above and send it as the X-Sereno-Secret header, or add "
+        + "?secret= to the address."
 
     /// The address a sender posts to: the server's base URL plus the path.
     static func url(port: UInt16, loopbackOnly: Bool, path: String, lanHost: String) -> String {

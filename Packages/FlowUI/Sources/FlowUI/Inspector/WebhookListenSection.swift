@@ -174,11 +174,11 @@ struct WebhookListenSection: View {
                     }
                 }
             }
-            if let line = WebhookListenText.secretLine(session.credentialName) {
-                help(line)
-            }
-            if session.secretIsGenerated {
-                help(WebhookListenText.generatedSecretLine)
+            // Full width, aligned with the address box above (no empty label column on its left).
+            if let line = WebhookListenText.secretLine(
+                session.credentialName, generated: session.secretIsGenerated
+            ) {
+                help(line, inset: false)
             }
             if listen.captures.isEmpty {
                 waitingBox

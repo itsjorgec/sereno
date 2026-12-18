@@ -190,6 +190,15 @@ enum SensitiveReason {
     static let mcpCopy = "copy the MCP token into a connect line"
     static let mcpRotate = "rotate the MCP token"
 
+    /// A generated webhook secret (ADR 0047): asked on every press, whatever the setting says.
+    static func copyWebhookSecret(path: String) -> String {
+        "copy the webhook secret for /hooks/\(path)"
+    }
+
+    static func rotateWebhookSecret(path: String) -> String {
+        "rotate the webhook secret for /hooks/\(path)"
+    }
+
     static func deleteCredential(_ name: String) -> String {
         "delete the credential “\(name)”"
     }

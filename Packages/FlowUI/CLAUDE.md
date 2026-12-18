@@ -64,7 +64,8 @@ All under `Sources/FlowUI/`.
   `Motion`, `Colors`, `Shadows`; `Theme/DesignTokens.swift`). Colours are colorsets in `Resources/Colors.xcassets`
   with light and dark values, mirrored in DESIGN §2. No literal `Color(...)`, hex or magic point sizes in views.
 - Every view has a `#Preview` that compiles; use `ControlPreviewPair` for light and dark side by side.
-- Secrets: credential values are write-only in the UI, never rendered, logged, copied or exported (ADR 0019).
+- Secrets: credential values are write-only in the UI, never rendered, logged, copied or exported (ADR 0019); the
+  one copy is a generated webhook secret's Copy / Rotate (ADR 0047, `WebhookSecretModel`), never drawn.
   Exports show names only; the redactor runs before `AppModel.pendingExport` is set (in FlowServices for backup and
   diagnostics, in `AppModel+Flows` / `AppModel+Export` for a Flow and a dashboard). The canvas ⌘C copy is redacted too
   (`EditorDocument.credentialNames`), so a literal secret typed into a config does not survive a copy.
@@ -78,8 +79,11 @@ All under `Sources/FlowUI/`.
   (`applyMCP()` turning access on, `revealMCPToken()`, `copyMCPConnectLine()` and `copyMCPConnectJSON()` under one
   reason, `rotateMCPToken()`; `copyMCPURL()` never asks) and
   `CredentialsModel.delete(name:)` through their `confirmSensitive` closure (`AppModel.sensitiveConfirmer`),
-  `ExportModel.run`, and the setting's own off (`StartupModel`). Cancel changes nothing and shows nothing. A new
-  sensitive gesture needs an ADR change first.
+  `ExportModel.run`, and the setting's own off (`StartupModel`). Cancel changes nothing and shows nothing. Two
+  gestures ask **every time**, whatever the setting says, through `HostServices.authenticateOwner`: approving a Run
+  Command script (`CommandsModel`) and Copy / Rotate of a generated webhook secret
+  (`AppModel.authenticateOwnerEveryTime`, ADR 0047; the value goes to the clipboard through `Controls/SecretClipboard`,
+  local only, two minutes, never drawn). A new sensitive gesture needs an ADR change first.
 - UI rules live in `docs/DECISIONS.md` as `D-NN` rows (spec in `docs/DESIGN.md`). Check the table before changing
   layout, labels or shortcuts; tests such as `FormChecklistTests` enforce some of them.
 

@@ -63,9 +63,11 @@ is off or the runtime is stopped; excluded capabilities are not in the result) a
 - `AppRuntime`, `WebhookServer`, `ObservedRunStore` and the secret stores are actors (ADR 0017). Values that cross
   them are `Sendable` structs and enums. No `@unchecked Sendable` or `nonisolated(unsafe)` (none exist today).
   `RuntimeEventBus` and `RuntimeObserver` are the deliberate exceptions: a `Mutex` bus and a `@MainActor` poller.
-- Secret values exist in memory in exactly two places: `HTTPRequestExecutor` at send time
-  (`HTTPRequestResolution.swift`) and the Webhook secret check. Never put one in an event, run row, log line,
-  error message or export. Logs carry method, path and status only; `touchLastUsed` takes the name, not the value.
+- Secret values exist in memory in exactly three places: `HTTPRequestExecutor` at send time
+  (`HTTPRequestResolution.swift`), the Webhook secret check, and Copy / Rotate of a generated webhook secret
+  (`Runtime/AppRuntime+WebhookSecretCopy.swift`, ADR 0047: returned as `WebhookSecretValue`, which prints `•••`, for
+  the UI's clipboard write only; the UI asks Touch ID first; never over MCP; log lines are fixed words). Never put
+  one in an event, run row, log line, error message or export. Logs carry method, path and status only; `touchLastUsed` takes the name, not the value.
 - `$credential:` placeholders resolve only in HTTP header values, query values and string bodies; anywhere
   else (including Notify) is `credential_misuse` (ADR 0023 §2, ADR 0026 §2, §4). Only the run's own nonce
   placeholders resolve (`CredentialResolver.resolve(_:trusted:using:)` over `CredentialPlaceholder.trusted(in:)`);

@@ -33,10 +33,11 @@ the same redaction; deleting a credential is blocked while any action references
 a redirect to another scheme, host or port, because the system forwards custom headers such as `X-Api-Key` across it
 (ADR 0026 §2 note).
 
-*Note (2026-12-15, Proposed):* ADR 0047 (Proposed) would make one exception to "never shown again": a webhook secret
-that Sereno generates is shown once, in the Webhook trigger's inspector, at the moment it is generated or rotated,
-with a Copy button; it is never shown again, there is no reveal. Everything else in this ADR is unchanged. Until
-ADR 0047 is accepted, no secret is shown.
+*Note (2026-12-17, ADR 0047 Accepted):* one exception to "a value only leaves the Keychain to be sent or checked": a
+webhook secret that Sereno generates can be copied to the clipboard from the Webhook trigger's inspector, after
+Touch ID (or the Mac password) on every press, local only and cleared after two minutes; "Rotate" replaces it and
+copies the new one. It is still never shown: no reveal anywhere, no MCP path. Everything else here is unchanged.
+(The 2026-12-15 proposal, show once, was replaced by this before any code.)
 
 ## Consequences
 

@@ -78,7 +78,7 @@ Flow that is not enabled, a captured request runs nothing. The network stays as 
 The listener registers a **test route** in `WebhookServer`, kept apart from `routes`: path, methods and credential
 name from the document's current config. The credential is resolved exactly as `register` does (a generated
 `webhook.<flow>.<trigger>` is created if missing, so the secret a sender is given before enabling is the one the Flow
-will use). How a person gets to see a generated secret's value at all is ADR 0047 (show once, rotate to see again);
+will use). How a person hands a generated secret to a sender is ADR 0047 (Copy behind Touch ID, never shown);
 this ADR does not show secrets. A request to a test route goes through the same checks in the same order; one that
 passes is captured and answered **`200 {"captured": true}`** whatever `respond_with` says (there is no result to wait for; `200`, not
 `202`, because the request is fully handled and nothing is pending, RFC 9110 §15.3.1 and §15.3.3), and no
@@ -264,8 +264,8 @@ A second bullet, for §10, was added on the owner's approval of the response sta
 3. **Keep a chosen sample across relaunches:** no. Memory only; after a real run the newest run is the sample anyway.
    No document change (§8).
 4. **"Requests to other paths" line:** keep it (count and last path), to catch path typos (§4).
-5. **Showing a generated secret:** not in this ADR. ADR 0047 (Proposed) shows a generated webhook secret once, with
-   Copy, and "Rotate secret" to get a new one; D-180's help line points to it once that is built.
+5. **Showing a generated secret:** not in this ADR. ADR 0047 (Accepted 2026-12-17) copies a generated webhook secret
+   behind Touch ID and never shows it, with Rotate for a new one; D-180's help line points to its Copy.
 6. **Sizes:** ten minutes with "Listen 10 more minutes"; the list keeps the newest 20 (a rolling display cap, never
    a refusal). The existing rate limit stays (60 a minute per sender address, LAN binding only); over it the answer
    is `429` and the list shows "Rate limited" (§5).
@@ -277,5 +277,5 @@ Also approved the same day: the webhook response standard (§10), which amends A
 ADR 0019 (secrets never shown; masking), 0020 (loopback default, the `401` sameness; amended by §10), 0026 §3 and
 "Hardening (2026-11-15)" (caps, rate limit), 0027 §3 (runtime seam), 0029 (diagnostics carry nothing of this), 0038
 (Touch ID on LAN binding, unchanged), 0039 (MCP gets no tool), 0041 (a test route is per Flow; paths stay global),
-0047 (show-once webhook secrets, Proposed). D-13, D-45, D-129, D-137, D-180; `mockups/13-webhook-listen.html`.
+0047 (copy, never reveal, webhook secrets). D-13, D-45, D-129, D-137, D-180; `mockups/13-webhook-listen.html`.
 RFC 9110 (HTTP semantics), RFC 9457 (problem details).
