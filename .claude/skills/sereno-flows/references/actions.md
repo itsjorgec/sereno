@@ -83,7 +83,7 @@ An HTTP request to `http://127.0.0.1:8642/hooks/<path>` (port in Settings; loopb
 |---|---|---|---|---|
 | `path` | string | yes | | Letters, digits and `- _ . ~ /` only |
 | `methods` | `["GET","POST","PUT","PATCH","DELETE","HEAD"]` subset | no | `["POST"]` | Not empty |
-| `secret` | string | no | none | The **name** of a credential holding the shared secret, checked as `X-Sereno-Secret` or `?secret=`. Never the value. Omit = Sereno generates one, named `webhook.<flow>.<trigger>`, in Credentials; a secret is always required |
+| `secret` | string | no | none | The **name** of a credential holding the shared secret, checked as `X-Sereno-Secret` or `?secret=`. Never the value. Omit = Sereno generates one, named `webhook.<flow>.<trigger>`, in Credentials (the user copies it from the inspector behind Touch ID; it is never shown, ADR 0047); a secret is always required |
 | `respond_with` | `"202 immediately"` \| `"wait for flow result"` | no | `"202 immediately"` | Waiting returns the Flow's `return_action` output or times out at 30 s |
 
 A path is unique across **all** homes (one listener serves them all); a second Flow using it is the error `webhook_path_taken`.

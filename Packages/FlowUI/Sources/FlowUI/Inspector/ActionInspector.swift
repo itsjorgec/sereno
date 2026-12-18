@@ -306,6 +306,10 @@ struct ActionInspector: View {
                                 visibleRows.remove(field.id)
                             }
                         }
+                        if field.id == "secret", WebhookSecretModel.offersCopy(for: action) {
+                            // ADR 0047: a generated secret is copied (Touch ID) or rotated, never shown.
+                            WebhookSecretRow(document: document, model: model, action: action)
+                        }
                     }
                     if let note = ActionSchemas.formNote(for: action) {
                         Text(note)

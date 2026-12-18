@@ -8,6 +8,19 @@ once it has a first release.
 
 ## [Unreleased]
 
+### Added — 2026-12-17 (webhook secrets: copy, never reveal; ADR 0047, D-181)
+
+- ADR 0047 Accepted (owner, 2026-12-17), rewritten from "shown once" to "copy any time, never reveal"; D-181 Accepted.
+  Under a Webhook trigger's empty Secret field the inspector shows `•••••••` with **Copy** and **Rotate**. Copy asks
+  for Touch ID (or the Mac password) on every press, whatever the Touch ID setting says, then puts the generated
+  secret on the clipboard local only (no Universal Clipboard), expiring after 2 minutes, marked concealed and
+  transient; Sereno clears it itself after 2 minutes if it still holds the item. Rotate confirms, asks Touch ID,
+  stores a new value (the old one gets `401` at once), copies it, and re-arms an open test listener session (its list
+  stays). A user-chosen credential gets neither button. No reveal, no log of the value, no MCP path.
+- The test listener's secret help line spans the section's width (it sat in the control column with an empty label
+  area beside it), and for a generated secret reads "Copy the secret above and send it as the X-Sereno-Secret header,
+  or add ?secret= to the address."
+
 ### Added — 2026-12-15 (webhook test listener, ADR 0046, D-180)
 
 - The Webhook trigger's inspector has a **Test requests** group: Listen arms the trigger's path for ten minutes (even

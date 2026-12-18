@@ -179,6 +179,21 @@ final class WebhookListenModel {
         }
     }
 
+    /// The trigger's generated secret was rotated (ADR 0047): a running session on `action` is re-armed at once with
+    /// the trigger as it is now, keeping its list. Nothing happens when no session listens on that trigger.
+    func rearm(_ action: Action) async {
+        guard let session, session.isListening, session.actionID == action.id, let service else { return }
+        updateTask?.cancel()
+        updateTask = nil
+        armedKey = ArmKey(action)
+        armedSlug = action.slug
+        let id = session.id
+        guard let updated = await service.updateWebhookListening(session: id, action: action),
+              self.session?.id == id
+        else { return }
+        apply(updated)
+    }
+
     // MARK: - Selection
 
     func select(_ id: WebhookCapture.ID?) {

@@ -76,6 +76,14 @@ final class StubHostServices: HostServices {
         return answer
     }
 
+    /// Every reason `authenticateOwner` was asked with (ADR 0042 §7, ADR 0047: asks whatever the setting says).
+    var ownerReasons: [String] = []
+
+    func authenticateOwner(reason: String) async -> Bool {
+        ownerReasons.append(reason)
+        return answer
+    }
+
     func release() {
         let waiting = held
         held = []

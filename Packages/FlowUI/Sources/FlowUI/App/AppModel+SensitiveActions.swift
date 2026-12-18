@@ -33,6 +33,18 @@ extension AppModel {
         return await hostServices.confirmSensitiveAction(reason: reason)
     }
 
+    /// Asks the owner **every time**, whatever "Confirm sensitive actions with Touch ID" says (ADR 0047: Copy and
+    /// Rotate of a generated webhook secret; the same host prompt as `confirmSensitive(_:)`, through
+    /// `HostServices.authenticateOwner`). `false` without asking while another prompt is up or when the Mac cannot
+    /// evaluate the policy; every failure (cancel, fallback declined, lockout) is `false`.
+    func authenticateOwnerEveryTime(_ reason: String) async -> Bool {
+        guard hostServices.status.sensitiveConfirmation != .unavailable else { return false }
+        guard !isConfirmingSensitive else { return false }
+        navigationBlocker.set(Self.sensitivePromptToken, presenting: true)
+        defer { navigationBlocker.set(Self.sensitivePromptToken, presenting: false) }
+        return await hostServices.authenticateOwner(reason: reason)
+    }
+
     /// `confirmSensitive(_:)` as a closure for the models that do not know the app model (Settings › Webhook and
     /// Claude, Credentials). A model that is gone refuses.
     var sensitiveConfirmer: @MainActor (String) async -> Bool {

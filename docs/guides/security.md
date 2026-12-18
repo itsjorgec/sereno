@@ -32,6 +32,10 @@ API keys, tokens, passwords and webhook secrets are **credentials**, kept in the
   Request is sent, or when the Webhook trigger checks a caller's secret.
 - Run history, the inspector and logs show `•••• (credentials.<name>)`, never the value.
 - The secret field in Credentials is write-only: once saved, a value is never shown again.
+- A webhook secret Sereno generated is never shown either. The Webhook trigger's **Copy** puts it on this Mac's
+  clipboard for 2 minutes (not Universal Clipboard) after Touch ID or your password, every time; **Rotate** replaces
+  it and copies the new one. Neither is possible over MCP.
+  ([ADR 0047](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0047-webhook-secret-copy-never-reveal.md))
 - A credential cannot be deleted while a Flow uses it. Deleting one asks for Touch ID or your password.
 - Run Command parameters and Approval text refuse credentials (`credential_misuse`).
 
@@ -123,6 +127,9 @@ Touch ID or your account password, once each:
 - **Export everything** and **Export diagnostics**;
 - deleting a credential;
 - turning this setting off.
+
+Copying or rotating a generated webhook secret, and approving a Run Command script, ask every time, whatever this
+setting says.
 
 Cancel means nothing happens. Runs never ask: a Flow that is already on keeps running with nobody at the Mac.
 

@@ -17,6 +17,13 @@ A trigger. It starts a run when something on your Mac (a Shortcut, a script, ano
 | Path | `path` | (required) | The part after `/hooks/`. Letters, digits and `- _ . ~ /`. |
 | Methods | `methods` | `["POST"]` | Which of `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD` it accepts. |
 | Secret | `secret` | generated | The **name** of a credential holding the shared secret. Leave it empty and Sereno creates one in Credentials, named `webhook.<flow>.<trigger>`, when the trigger is first registered. |
+
+With Secret empty, the inspector shows the generated secret as `•••••••` with **Copy** and **Rotate**. The value is
+never shown. Copy asks for Touch ID or your password every time, then puts the secret on the clipboard of this Mac
+only (not your other devices) for 2 minutes, so you can paste it into the sender, such as a UniFi console. Rotate
+asks you to confirm, then Touch ID, then makes a new secret and copies it: the old one stops working at once, so
+update every sender. A Secret that names a credential you created has neither button; manage it in Credentials.
+([ADR 0047](https://github.com/itsjorgec/sereno/blob/main/docs/adr/0047-webhook-secret-copy-never-reveal.md))
 | Respond | `respond_with` | `202 immediately` | `202 immediately`, or `wait for flow result`: answer with the Flow's return value, or time out after 30 seconds. |
 
 Every request must carry the secret, as the `X-Sereno-Secret` header or a `?secret=` query parameter:
