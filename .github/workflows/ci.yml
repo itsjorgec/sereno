@@ -52,7 +52,7 @@ jobs:
           - DocsKit
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Select Xcode 27.2
         run: |
@@ -61,7 +61,7 @@ jobs:
           swift --version
 
       - name: Cache SwiftPM build
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: Packages/${{ matrix.package }}/.build
           key: ${{ runner.os }}-xcode27.2-spm-${{ matrix.package }}-${{ hashFiles('Packages/**/Package.resolved', 'Packages/**/Package.swift') }}
@@ -100,7 +100,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Select Xcode 27.2
         run: |
@@ -134,7 +134,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Select Xcode 27.2
         run: |
